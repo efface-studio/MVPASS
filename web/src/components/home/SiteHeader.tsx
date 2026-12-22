@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 const menu = [
   ["#start", "서비스 소개"],
+  ["#applications", "대관·방문·대여"],
   ["#tablets", "키오스크"],
   ["#kiosk", "얼굴 등록"],
   ["#console", "관리자 기능"],
@@ -62,7 +63,7 @@ export function SiteHeader({ pricing = false }: { pricing?: boolean }) {
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape") { close(); toggle.current?.focus(); }
     };
-    const desktop = matchMedia("(min-width: 941px)");
+    const desktop = matchMedia("(min-width: 1081px)");
     desktop.addEventListener("change", close);
     document.addEventListener("keydown", escape);
     document.addEventListener("pointerdown", outside);
@@ -78,7 +79,7 @@ export function SiteHeader({ pricing = false }: { pricing?: boolean }) {
   return <header className="mp-header" ref={bar}>
     <div className="mp-mast">
       <a className="mp-wordmark" href={home + "#start"} aria-label="MovePass 처음으로" onClick={() => setExpanded(false)}>
-        <Image src="/mvpass.svg" alt="MVPASS" width={142} height={23} unoptimized/>
+        <Image src="/mvpass.svg" alt="MVPASS" width={142} height={23} loading="eager" unoptimized/>
       </a>
       <button className="mp-menu" ref={toggle} type="button" disabled={!interactive} onClick={() => setExpanded(!expanded)}
         aria-label={expanded ? "메뉴 닫기" : "메뉴 열기"} aria-expanded={expanded} aria-controls="site-menu">

@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { Plus } from "lucide-react";
+import { ApplicationScene } from "@/components/home/ApplicationScene";
 import { EnrollmentScene } from "@/components/home/EnrollmentScene";
 import { ConsoleTour } from "@/components/home/ConsoleTour";
 import { KioskScene } from "@/components/home/KioskScene";
@@ -34,6 +35,7 @@ export default async function Home() {
     <SiteHeader />
     <main>
       <KioskScene>{slogan}</KioskScene>
+      <ApplicationScene/>
       <TabletScene/>
       <EnrollmentScene/>
       <ProductFilm/>

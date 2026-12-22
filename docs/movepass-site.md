@@ -28,6 +28,8 @@ npm run start -- -H 127.0.0.1 -p 3410
 
 - [홈페이지](../web/src/app/home/page.tsx)와 [스크롤 전환](../web/src/components/home/useScrollScene.ts), [관리 화면 전환](../web/src/components/home/ConsoleTour.tsx)을 분리했다. 스크롤 중에는 활성 장면의 CSS 변수만 프레임 단위로 갱신한다. 모션 감소 옵션에서는 고정과 확대를 끈다. 터치나 마우스 휠의 기본 스크롤을 가로채지 않는다.
 - [제품 리소스](../web/public/product/)의 `reception.webp`와 `reception-tall.webp`는 연출 사진이다. 브라우저가 화면 비율에 맞는 하나를 선택한다. CSS 원근 변환의 기준은 각 사진에 찍힌 표시 영역의 네 꼭짓점이다. 배경이나 촬영 각도가 바뀌면 투영 값을 재측정한다.
+- 첫 화면은 왼쪽 얼굴인식과 오른쪽 QR 출석을 나란히 배치한다. 스크롤하면 얼굴 확인과 완료 화면, 웹 로그인과 현장 QR 스캔, 완료 화면이 순서대로 나타난다. `checkin-example.svg`는 “MovePass 출석 화면 예시” 문구만 담고 있다. 소개 페이지는 로그인이나 출석 요청을 보내지 않는다.
+- `/home#applications`에는 장소 대관·외부 방문·물품 대여 신청과 사용 종료·퇴실·반납 내역을 담았다. `apply-*`, `receipt-*`와 `admin-*` 예시는 테스트용 사업장과 가상 신청자의 실제 웹 화면을 각각 키오스크 비율과 데스크톱에서 촬영했다. 신청 확인 주소와 전화번호는 포함하지 않는다.
 - `ready.webp`, `checked-in.webp`, `ipad-ready.webp`, `ios-ready.webp`, `ios-checked.webp`는 iOS 출석 앱의 KioskHeader, IdleFace 안의 FaceGlyph, 대기 및 완료 화면을 SwiftUI ImageRenderer로 렌더링했다. 시각과 이름은 가상 값이다. 휴대폰 화면을 녹화하거나 얼굴인식에 사용한 사진을 게시하지 않는다.
 - `admin-overview.webp`, `admin-visits.webp`, `admin-bookings.webp`, `admin-mobile.webp`는 격리한 테스트 DB에 가상 조직과 기기를 등록한 뒤 실제 관리자에서 캡처했다. 소개용 예시이며 상용 고객 수나 실측 성능에 대한 주장이 아니다.
 - `check-in.webp`의 인물과 단말은 연출 이미지다. 양산 하드웨어나 실제 고객 사례를 뜻하지 않는다. 얼굴 등록이나 정확도 평가에 사용하지 않았다.
@@ -35,9 +37,10 @@ npm run start -- -H 127.0.0.1 -p 3410
 ## 스크롤 장면과 동작 계획
 
 ```text
-홈  → 두 손 가볍게. Just show up. → 키오스크 확대 → 태블릿과 휴대폰
+홈  → 두 손 가볍게. Just show up. → 얼굴인식과 QR 출석 → 대관·방문·대여 신청과 처리 결과
+    → 태블릿과 휴대폰
     → 얼굴 등록 안내 → 제품 영상 → 관리자 화면 → iOS 출석과 서버 동기화
-    → 서비스 구매와 유지보수 안내 → 자주 묻는 질문 → 운영사 정보
+    → 자주 묻는 질문 → 운영사 정보
 ```
 
 - 페이지와 FAQ는 서버에서 출력한다. 상단 메뉴와 각 장면은 클라이언트에서 자기 상태만 관리한다. API 요청과 전역 상태 저장소는 필요 없다. `screens`는 표시 이름과 설명, 이미지 경로 및 대체 문구를 가진 읽기 전용 목록이다. `selected`는 현재 탭 번호다. 스크롤 비율은 컴포넌트를 매 프레임 다시 렌더링하지 않도록 별도로 관리한다.
