@@ -136,10 +136,10 @@ def open_portal(request: Request, conn: Connection, link: Portal) -> tuple[Scope
     cfg = request.app.state.settings
     org, site, _ = link.key.split(".")
     org, site = UUID(org), UUID(site)
-    if (slug := tenant(request, allow_main=True)) and resolve(conn, slug) != org:
-        raise HTTPException(404, "이 기관의 신청 링크가 아닙니다.")
     bind(conn, org, site)
     policy = contract_for(conn, org)
+    if (slug := tenant(request, allow_main=True)) and resolve(conn, slug) != org:
+        raise HTTPException(404, "이 기관의 신청 링크가 아닙니다.")
     row = conn.execute(
         """SELECT w.name, w.location, o.name AS organization, p.key_id
         FROM workplaces w JOIN application_portals p ON (w.org_id,w.id)=(p.org_id,p.site_id)
@@ -578,6 +578,10 @@ def submit(ctx: Scope, site: UUID, data: Submission, source: Literal["public", "
         or data.starts > now + 365 * DAY
     ):
         raise HTTPException(422, "지금부터 1년 이내의 이용 일시를 선택해 주세요")
+    if data.kind in ("room", "item") and data.starts > now + ctx.contract.advance_days * DAY:
+        raise HTTPException(
+            422, f"이 기관에서는 {ctx.contract.advance_days}일 전부터 신청할 수 있습니다."
+        )
     if source in ("public", "kiosk"):
         public_limit(ctx, site)
     resource_name = None
