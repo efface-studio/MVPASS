@@ -17,3 +17,4 @@
 .application-details dt { color: var(--color-muted); }
 .application-details dd { font-weight: 540; font-variant-numeric: tabular-nums; }
 @media (forced-colors: active) { .request-consent input[type="checkbox"] { appearance: auto; } }
+.asset-photo { grid-column:1/-1; width:100%; height:clamp(135px,29vw,220px); object-fit:cover; border-radius:12px; }

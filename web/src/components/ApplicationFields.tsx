@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { localDate } from "@/lib/api";
 import { applicationKinds, type Asset, type Kind } from "@/lib/applications";
+import { CatalogPhoto } from "./CatalogPhoto";
 import { Picker } from "./Picker";
 import { CalendarField } from "./CalendarField";
 
@@ -15,12 +16,14 @@ interface FieldsProps {
 
 export function ApplicationFields({kind,assets,organization,staff=false}: FieldsProps) {
   const [now] = useState(() => Math.floor(Date.now()/1000));
+  const [resource,choose]=useState("");
   const type = applicationKinds[kind];
   const choices = assets.filter(asset=>asset.kind===kind);
   return <>
     {kind !== "visitor" && <>
+      <CatalogPhoto photo={choices.find(choice=>choice.id===resource)?.photo}/>
       <label>{type.object}
-        <Picker label={type.object} name="resource_id" required placeholder={type.object+" 선택"}
+        <Picker label={type.object} name="resource_id" value={resource} onChange={choose} required placeholder={type.object+" 선택"}
           options={choices.map(r => ({ value:r.id,label:r.name+" · "+ (kind==="room"?"정원 ":"보유 ")+r.units+type.unit }))}/>
       </label>
       <label>{type.units}<input type="text" inputMode="numeric" defaultValue="1" name="quantity" pattern="[1-9][0-9]{0,5}" maxLength={6} required/></label>

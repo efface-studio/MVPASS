@@ -26,8 +26,8 @@ async function asset(page:Page, type:string, name:string) {
 }
 
 async function portal(page:Page) {
-  await button(page,"신청 링크").click();
-  const view=dialog(page,"사업장 신청 링크");
+  await button(page,"접수 설정").click();
+  const view=dialog(page,"접수 설정");
   await expect(view.getByRole("link").or(button(view,"신청 링크 발급"))).toBeVisible();
   if (await button(view,"신청 링크 발급").isVisible()) {
     await button(view,"신청 링크 발급").click();
@@ -141,7 +141,7 @@ test("외부 신청 취소와 만료된 신청 주소 차단",async ({page,brows
   await button(user,"신청 취소").click();
   await button(dialog(user,"신청을 취소할까요?"),"신청 취소").click();
   await expect(user.getByRole("heading",{name:"외부 방문 · 취소"})).toBeVisible();
-  await button(page,"신청 링크").click();
+  await button(page,"접수 설정").click();
   await button(page,"신청 중지").click();
   await button(dialog(page,"신청 링크 중지"),"중지").click();
   await expect(button(page,"신청 링크 발급")).toBeVisible();
@@ -150,4 +150,51 @@ test("외부 신청 취소와 만료된 신청 주소 차단",async ({page,brows
   await user.goto(new URL(url).origin+"/apply");
   await expect(user.getByRole("heading",{name:"사업장 신청 링크가 필요합니다"})).toBeVisible();
   await user.close();
+});
+
+test("장소·물품 사진과 접수 설정, 검색, 중지, 보관 및 복구", async ({page,browser})=>{
+  const name="센터 촬영용 마이크";
+  await button(page,"장소·물품 관리").click();
+  await button(page,"물품 등록").click();
+  const editor=dialog(page,"물품 등록");
+  await editor.getByLabel("물품 이름").fill(name);
+  await button(editor,"무선 마이크").click();
+  await button(editor,"등록").click();
+  const row=page.getByRole("row").filter({hasText:name});
+  await expect(row.locator(".asset-thumb")).toHaveJSProperty("naturalWidth",960);
+  const link=await portal(page);
+  await button(page,"접수 설정").click();
+  for(const action of ["시작","중지"]){
+    const title="키오스크 접수 "+action;
+    await button(page,title).click();
+    await button(dialog(page,title),action).click();
+    await expect(page.getByRole("link",{name:"신청 화면 열기"})).toHaveAttribute("href",link);
+  }
+  await page.keyboard.press("Escape");
+  const user=await browser.newPage({viewport:{width:375,height:810}});
+  await user.goto(link);
+  await button(user,"물품 대여").click();
+  await button(user,"대여 물품").click();
+  await user.getByRole("option",{name:new RegExp(name)}).click();
+  await expect(user.getByRole("img",{name:"무선 마이크 예시 사진"})).toHaveJSProperty("naturalWidth",960);
+  await user.close();
+  const search=page.getByRole("searchbox",{name:"장소·물품 검색"});
+  await search.fill("일치하지 않는 이름");
+  await expect(row).toHaveCount(0);
+  await search.fill("촬영용");
+  async function change(action:string) {
+    await button(row,action).click();
+    await button(dialog(page,"장소·물품 "+action),action).click();
+  }
+  await change("접수 중지");
+  await expect(button(row,"접수 재개")).toBeVisible();
+  await change("보관");
+  await expect(row).toHaveCount(0);
+  await button(page,"접수 상태").click();
+  await page.getByRole("option",{name:"보관함"}).click();
+  await change("복구");
+  await change("접수 재개");
+  await expect(button(row,"접수 중지")).toBeVisible();
+  await page.setViewportSize({width:375,height:820});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });

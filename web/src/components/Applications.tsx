@@ -4,7 +4,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { Link2, Plus } from "lucide-react";
 import { errorText, koreanTime, localDate, query, request, segment, textField, useResource } from "@/lib/api";
 import {
-  applicationKinds, kindOrder, newReceipt, readSubmission, requestStatus, requestTimes,
+  applicationKinds, intakeSource, kindOrder, newReceipt, readSubmission, requestStatus, requestTimes,
   type Applicant, type Application, type Kind, type ManagedAsset, type RequestAction, type RequestState,
 } from "@/lib/applications";
 import type { Context, Filter, Page } from "@/lib/types";
@@ -49,7 +49,7 @@ function ApplicationDetails({row}: {row:Application}) {
       {row.name && <div><dt>신청자</dt><dd>{row.name}{row.affiliation && " · "+row.affiliation}</dd></div>}
       {row.resource_name && <div><dt>{type.object}</dt><dd>{row.resource_name} · {row.quantity}{type.unit}</dd></div>}
       <div><dt>이용 일시</dt><dd>{requestTimes(row)}</dd></div>
-      <div><dt>접수 일시</dt><dd>{localDate(row.submitted_at).replace("T"," ")} · {row.source==="public"?"온라인":"관리자"}</dd></div>
+      <div><dt>접수 일시</dt><dd>{localDate(row.submitted_at).replace("T"," ")} · {intakeSource[row.source]}</dd></div>
       {row.started_at && <div><dt>{type.start}</dt><dd>{localDate(row.started_at).replace("T"," ")}</dd></div>}
       {row.finished_at && <div><dt>{type.finish}</dt><dd>{localDate(row.finished_at).replace("T"," ")}</dd></div>}
     </dl>
@@ -113,7 +113,7 @@ function RequestRows({ctx,rows,now}: {ctx:Context; rows:Application[]; now:numbe
           <td><strong>{time[0]}</strong><small>{time[1]}까지</small></td>
           <td>{row.name ? <><strong>{row.name}</strong><small>{row.affiliation}</small></> : ctx.session.role==="auditor"?"비공개":"정보 삭제"}</td>
           <td>{row.resource_name??type.title}{row.kind!=="visitor" && <small>{row.quantity}{type.unit}</small>}</td>
-          <td>{row.site_name}<small>{row.source==="public"?"온라인 신청":"관리자 접수"}</small></td>
+          <td>{row.site_name}<small>{intakeSource[row.source]}</small></td>
           <td><Pill tone={late?"bad":tone[row.state]}>{requestStatus(row.kind,row.state)}</Pill>
             {late && <small className="negative">{row.kind==="item"?"반납 지연":"시간 초과"}</small>}</td>
           <td><div className="actions">
@@ -188,7 +188,7 @@ export function Applications({ctx,filter}: {ctx:Context;filter:Filter}) {
           {k==="visitor"?"외부 방문객":applicationKinds[k].title}</button>)}
         <button aria-pressed={tab==="resources"} onClick={()=>select("resources")}>장소·물품 관리</button>
       </div>
-      {enabled && <button className="btn" onClick={()=>show("links")}><Link2/>신청 링크</button>}
+      {enabled && <button className="btn" onClick={()=>show("links")}><Link2/>접수 설정</button>}
     </div>
     {ctx.session.role!=="auditor" && !enabled && <p className="notice">활성 사업장을 선택하거나 등록하면 신청을 접수할 수 있습니다.</p>}
     {tab==="resources" ? <ResourceList ctx={ctx}/> : <>

@@ -10,7 +10,11 @@ export type Kind = keyof typeof applicationKinds;
 export type AssetKind = Exclude<Kind,"visitor">;
 export type RequestState = "pending"|"approved"|"declined"|"canceled"|"in_use"|"completed"|"expired";
 export type RequestAction = "approve"|"decline"|"cancel"|"start"|"finish";
+export const catalogPhotos = { "seminar-room":"세미나실", "robot-workshop":"로봇 체험", "wireless-mic":"무선 마이크" };
+export type CatalogPhotoKey = keyof typeof catalogPhotos;
+export const intakeSource = {public:"온라인 신청",admin:"관리자 접수",kiosk:"키오스크 접수"};
 export interface Asset {
+  photo: CatalogPhotoKey | null;
   id: string;
   name: string;
   units: number;
@@ -21,8 +25,10 @@ export interface ManagedAsset extends Asset {
   site_name: string;
   enabled: boolean;
   in_use: number;
+  archived: boolean;
 }
 export interface Portal {
+  kiosk_enabled: boolean;
   enabled: boolean;
   key: string | null;
 }
@@ -53,7 +59,7 @@ export interface Application extends Receipt {
   resource_id: string | null;
   name: string | null;
   affiliation: string | null;
-  source: "public"|"admin";
+  source: keyof typeof intakeSource;
 }
 export interface ApplicationCounts {
   kind: Kind;

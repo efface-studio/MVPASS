@@ -190,6 +190,8 @@ export function HistoryPage({ ctx, filter }: { ctx: Context; filter: Filter }) {
 }
 
 const actions: Record<string,string> = {
+  "portal.kiosk_opened":"키오스크 접수 시작","portal.kiosk_closed":"키오스크 접수 중지","application.kiosk":"키오스크 신청 접수",
+  "resource.pause":"신청 일시 중지","resource.resume":"신청 재개","resource.archive":"장소·물품 보관","resource.restore":"장소·물품 복구",
   "portal.issued":"신청 링크 발급","portal.closed":"신청 링크 중지","resource.created":"장소·물품 등록","resource.updated":"장소·물품 수정",
   "application.received":"온라인 신청 접수","application.created":"관리자 신청 접수","application.contact":"신청자 상세 조회",
   "application.withdrawn":"신청자 취소","application.approved":"신청 승인","application.declined":"신청 반려",
