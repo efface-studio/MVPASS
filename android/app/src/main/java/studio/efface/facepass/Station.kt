@@ -9,7 +9,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Base64
 
-data class Screen(val message: String, val state: String, val online: Boolean, val paired: Boolean)
+data class Screen(
+    val message: String, val state: String, val online: Boolean, val paired: Boolean,
+    val purpose: Purpose, val progress: List<Int>, val greeting: String?
+)
 
 // All state, inference and disk/network writes run on a single serial worker.
 class Station(private val context: Context, private val render: (Screen) -> Unit) : AutoCloseable {
@@ -29,14 +32,76 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
     private var ticketExpiry = 0L
     private var nextFrame = 0L
     private var status = "unpaired"
+    private var purpose = Purpose.ATTENDANCE
+    private var editing = false
+    private var grant: String? = null
+    private var grantDeadline = 0L
+    private var completedUntil = 0L
     var cameraReady = false
     private var lastScreen: Screen? = null
     private fun uptime() = SystemClock.elapsedRealtime()
 
-    private fun show(reason: String) {
-        val screen = Screen(reason,status,online,client != null)
-        if (lastScreen != screen) { render(screen); lastScreen = screen }
+    private fun show(reason: String,greeting: String? = null) {
+        val progress = enrollment?.let { enrollmentProgress(it.count,capture?.progress ?: 0) }
+            ?: if (reason == "enrolled" && uptime() < completedUntil) listOf(100,100,100) else emptyList()
+        val screen = Screen(reason,status,online,client != null,purpose,progress,greeting)
+        if (lastScreen != screen) {
+            render(screen)
+            lastScreen = screen.copy(greeting = null)
+        }
     }
+
+    fun edit() {
+        editing = true
+        cancelEnrollment()
+        grant = null
+        grantDeadline = 0
+    }
+
+    fun closeOperator() {
+        grant = null
+        grantDeadline = 0
+        editing = false
+    }
+
+    fun verifyOperator(code: String): RegistrationGrant {
+        check(editing && online && purpose != Purpose.ACCESS && status in setOf("pending","ready"))
+        grant = null
+        require(code.matches(Regex("[0-9]{6}")))
+        val answer = checkNotNull(client).post("operator",JSONObject().put("key",code))
+        check(answer.getString("purpose") == purpose.code)
+        if (answer.getString("action") != "unlocked") throw Retry("key")
+        val expires = answer.getLong("expires_at")
+        val seconds = expires-epoch()
+        check(seconds in 1..180L+30)
+        val details = RegistrationGrant(answer.getString("site_name"),expires,answer.getLong("valid_until"),
+            answer.getBoolean("can_enroll") && gallery != null)
+        grant = answer.getString("grant")
+        grantDeadline = uptime()+minOf(180L,seconds)*1000L
+        return details
+    }
+
+    fun createProfile(name: String, affiliation: String, evidence: String?): Boolean {
+        require(validField(name) && validField(affiliation) && (evidence == null || validField(evidence)))
+        check(online && editing && uptime() < grantDeadline && purpose != Purpose.ACCESS)
+        val payload = JSONObject().put("grant",checkNotNull(grant))
+            .put("name",name).put("affiliation",affiliation).put("consent_ref",evidence)
+        try {
+            val result = checkNotNull(client).post("register",payload)
+            check(result.getString("purpose") == purpose.code)
+            if (result.getString("action") == "exists") throw Retry("exists")
+            check(result.getString("action") == "registered")
+            if (result.has("ticket")) {
+                check(evidence != null)
+                connect(result.getString("ticket"))
+                return enrollment != null
+            }
+            nextFrame = uptime()+2500
+            show("registered")
+            return false
+        } finally { closeOperator() }
+    }
+
 
     fun connect(json: String) {
         if (client != null) {
@@ -54,7 +119,10 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
             val api = DeviceApi(config,store)
             val body = JSONObject().put("code",config.getString("code"))
                 .put("public_key",store.provision()).put("platform","android")
-            check(api.post("pair",body).getString("action") == "paired")
+            val reply = api.post("pair",body)
+            check(reply.getString("action") == "paired" && !reply.optBoolean("local_sync"))
+            purpose = Purpose.from(reply.getString("purpose"))
+            config.put("purpose",purpose.code)
             config.remove("code")
             store.write("config",config.toString().toByteArray())
             client = api
@@ -70,6 +138,7 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
 
     private fun invalidate(state: String, forget: Boolean = false) {
         cancelEnrollment()
+        if (state != "pending") closeOperator()
         models?.close()
         models = null
         capture = null
@@ -131,7 +200,9 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
         try {
             if (client == null) {
                 val raw = store.read("config") ?: return show("unpaired")
-                client = DeviceApi(JSONObject(String(raw,Charsets.UTF_8)),store)
+                val config = JSONObject(String(raw,Charsets.UTF_8))
+                client = DeviceApi(config,store)
+                purpose = Purpose.from(config.optString("purpose","attendance"))
             }
             val api = checkNotNull(client)
             if (!online) { show("offline"); return }
@@ -145,11 +216,12 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
                 info.lowMemory -> "memory"
                 else -> "ok"
             }
-            val req = JSONObject().put("app_version","0.1.0").put("revision",previous)
+            val req = JSONObject().put("app_version",BuildConfig.VERSION_NAME).put("revision",previous)
                 .put("model_version",gallery?.profile?.version).put("health",health)
                 .put("memory_mb",info.availMem/1048576)
             val began = uptime()
             val res = api.post("sync",req)
+            purpose = Purpose.from(res.getString("purpose"))
             when (val action = res.getString("action")) {
                 "wipe" -> {
                     invalidate("unpaired",true)
@@ -180,7 +252,7 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
                 else -> error("Invalid response")
             }
             flush(api)
-            if (uptime() >= nextFrame) show("absent")
+            if (uptime() >= nextFrame && enrollment == null && !editing) show("absent")
         } catch (_: Exception) {
             invalidate("sync_error")
             show("sync_error")
@@ -190,7 +262,7 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
     fun resetCapture() = cancelEnrollment()
 
     fun needsFrame(): Boolean {
-        if (uptime() < nextFrame) return false
+        if (!cameraReady || editing || uptime() < nextFrame) return false
         if (power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE) {
             capture?.clear()
             show("thermal")
@@ -225,6 +297,7 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
         val res = checkNotNull(client).post("enroll",body)
         check(res.getString("action") == "enrolled")
         nextFrame = uptime()+2800
+        completedUntil = nextFrame
         show("enrolled")
         sync()
     }
@@ -241,30 +314,30 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
         store.write("event-$id",event.toString().toByteArray())
         val result = if (connected) {
             val start = uptime()
-            val res = checkNotNull(client).post("decide",event)
-            check(res.getString("id") == id)
-            val action = res.getString("action")
-            check(action == "allow" || action == "deny")
-            store.remove("event-$id")
+            val reply = checkNotNull(client).post("decide",event)
+            val outcome = confirmation(purpose,match.reason,id,reply)
             check(uptime()-start <= 5000)
-            when {
-                action == "allow" && match.reason == "candidate" -> "allow"
-                res.optString("reason") == "forbidden" -> "forbidden"
-                match.reason == "candidate" -> "denied"
-                else -> match.reason
-            }
-        } else if (match.reason == "candidate") "allow" else match.reason
-        if (result == "allow") {
+            store.remove("event-$id")
+            outcome
+        } else confirmation(purpose,match.reason,id,null)
+        if (result.message in setOf("allow","attended","redeemed","queued")) {
             val now = checkNotNull(lease).now(epoch(),uptime(),connected)
             check(match.person != null && now >= match.person.start && now < match.person.end)
         }
-        nextFrame = uptime()+2600
-        show(result)
+        nextFrame = uptime() + if (result.greeting == null) 2600 else 5000
+        show(result.message,result.greeting)
     }
 
     fun frame(faces: List<Face>, rgb: RgbFrame, timestampMs: Long) {
         val roster = gallery ?: return
         try {
+            val person = faces.singleOrNull()
+            val active = enrollment
+            if (active != null && person != null && !active.accepts(person.yaw)) {
+                capture?.clear()
+                show(when (active.count) { 1 -> "left"; 2 -> "right"; else -> "front" })
+                return
+            }
             val scan = checkNotNull(capture).accept(faces,rgb,timestampMs)
             val connected = online
             val now = checkNotNull(lease).now(epoch(),uptime(),connected)

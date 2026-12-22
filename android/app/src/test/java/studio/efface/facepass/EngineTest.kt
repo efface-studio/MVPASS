@@ -65,7 +65,9 @@ class EngineTest {
         })
         fun add(t: Long) = capture.accept(listOf(face),rgb,t)
         assertNull(add(1))
+        assertEquals(33,capture.progress)
         failure("multiple") { capture.accept(listOf(face,face),rgb,2) }
+        assertEquals(0,capture.progress)
         assertNull(add(101))
         assertNull(add(201))
         assertNull(add(501))
@@ -76,7 +78,9 @@ class EngineTest {
         assertNull(add(801))
         assertNull(add(850))
         assertNull(add(901))
+        assertEquals(66,capture.progress)
         assertEquals(200L,add(1001)?.spanMs)
+        assertEquals(0,capture.progress)
         assertEquals(1,calls)
     }
 
@@ -86,9 +90,16 @@ class EngineTest {
         assertNull(flow.add(shot))
         failure("pose") { flow.add(shot) }
         failure("inconsistent") { flow.add(shot.copy(yaw = -20.0,vector = vector(0.0))) }
-        assertEquals(0,flow.count)
-        assertNull(flow.add(shot))
-        assertNull(flow.add(shot.copy(yaw = -20.0)))
-        assertEquals(3,flow.add(shot.copy(yaw = 20.0))?.size)
+        assertEquals(1,flow.count)
+        assertFalse(flow.accepts(Double.NaN))
+        assertFalse(flow.accepts(Double.NEGATIVE_INFINITY))
+        assertFalse(flow.accepts(subjectYaw(-20.0)))
+        assertTrue(flow.accepts(subjectYaw(20.0)))
+        assertNull(flow.add(shot.copy(yaw = subjectYaw(20.0))))
+        failure("pose") { flow.add(shot.copy(yaw = subjectYaw(20.0))) }
+        failure("spoof") { flow.add(shot.copy(yaw = 20.0,live = 0.0)) }
+        failure("inconsistent") { flow.add(shot.copy(yaw = 20.0,vector = vector(0.0))) }
+        assertEquals(2,flow.count)
+        assertEquals(3,flow.add(shot.copy(yaw = subjectYaw(-20.0)))?.size)
     }
 }

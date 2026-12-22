@@ -7,6 +7,11 @@ import java.net.URI
 import java.security.AlgorithmParameters
 import java.security.KeyFactory
 import java.security.Signature
+import java.security.KeyStore
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManagerFactory
 import java.security.spec.ECGenParameterSpec
 import java.security.spec.ECParameterSpec
 import java.security.spec.ECPoint
@@ -23,6 +28,23 @@ class DeviceApi(config: JSONObject, private val store: DeviceStore) {
     private val base = URI(config.getString("url"))
     private val device = UUID.fromString(config.getString("device_id")).toString()
     private val org = UUID.fromString(config.getString("org_id")).toString()
+    // Optional private CA, scoped to this device endpoint. Keep HTTPS hostname checks.
+    private val sockets = if (config.has("tls_ca")) {
+        val raw = Base64.getDecoder().decode(config.getString("tls_ca"))
+        require(raw.size in 1..16384)
+        val root = CertificateFactory.getInstance("X.509")
+            .generateCertificate(raw.inputStream()) as X509Certificate
+        require(root.basicConstraints >= 0)
+        root.checkValidity()
+        val certs = KeyStore.getInstance(KeyStore.getDefaultType()).apply {
+            load(null,null)
+            setCertificateEntry("facepass",root)
+        }
+        val trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+        trust.init(certs)
+        SSLContext.getInstance("TLS").apply { init(null,trust.trustManagers,null) }.socketFactory
+    } else null
+
     private val pinnedKey = run {
         val raw = Base64.getDecoder().decode(config.getString("server_key"))
         require(raw.size == 65 && raw[0] == 4.toByte())
@@ -45,6 +67,7 @@ class DeviceApi(config: JSONObject, private val store: DeviceStore) {
         val conn = base.resolve(path).toURL().openConnection() as HttpsURLConnection
         val response = try {
             conn.apply {
+                sockets?.let { sslSocketFactory = it }
                 requestMethod = "POST"
                 instanceFollowRedirects = false
                 useCaches = false

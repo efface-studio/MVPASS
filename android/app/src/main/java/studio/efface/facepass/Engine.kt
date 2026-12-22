@@ -45,6 +45,8 @@ class Vector private constructor(private val values: FloatArray) {
 data class Person(val id: String, val start: Long, val end: Long, val vectors: List<Vector>)
 data class Match(val reason: String, val person: Person? = null, val best: Double? = null, val next: Double? = null)
 data class Point(val x: Double, val y: Double)
+// ML Kit uses the unmirrored image axis, the API uses the person's own left (-).
+fun subjectYaw(imageYaw: Double) = -imageYaw
 data class Face(val center: Point, val width: Double, val yaw: Double, val marks: List<Point>)
 
 data class Profile(
@@ -183,6 +185,7 @@ data class Scan(val vector: Vector, val live: Double, val yaw: Double, val spanM
 
 class Capture(private val profile: Profile, private val models: Models) {
     private val frames = mutableListOf<FloatArray>()
+    val progress get() = minOf(99,frames.size * 100 / profile.frames)
     private var initial: Face? = null
     private var start = 0L
     private var last = 0L
@@ -220,19 +223,17 @@ class Capture(private val profile: Profile, private val models: Models) {
 class Enrollment(private val p: Profile) {
     private val shots = mutableListOf<Scan>()
     val count get() = shots.size
+    fun accepts(yaw: Double) = yaw.isFinite() && when (count) {
+        0 -> abs(yaw) <= p.frontYaw
+        1 -> yaw <= -p.sideYaw
+        2 -> yaw >= p.sideYaw
+        else -> false
+    }
+
     fun add(shot: Scan): List<Scan>? {
-        require(shot.live in p.padMin..1.0 && shot.spanMs >= p.minSpanMs)
-        val pose = when (count) {
-            0 -> abs(shot.yaw) <= p.frontYaw
-            1 -> shot.yaw <= -p.sideYaw
-            2 -> shot.yaw >= p.sideYaw
-            else -> false
-        }
-        if (!pose) throw Retry("pose")
-        if (shots.any { it.vector.similarity(shot.vector) < p.consistency }) {
-            shots.clear()
-            throw Retry("inconsistent")
-        }
+        if (shot.live !in p.padMin..1.0 || shot.spanMs < p.minSpanMs) throw Retry("spoof")
+        if (!accepts(shot.yaw)) throw Retry("pose")
+        if (shots.any { it.vector.similarity(shot.vector) < p.consistency }) throw Retry("inconsistent")
         shots.add(shot)
         return if (count == 3) shots.toList() else null
     }
