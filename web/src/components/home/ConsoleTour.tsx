@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { Expand, X } from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
+import { ramp, useScrollScene } from "./useScrollScene";
 
 const screens = [
   {
@@ -25,36 +26,70 @@ const screens = [
   },
 ] as const;
 
+function moveConsole(stage: HTMLElement, p: number) {
+  const inside = ramp(p, 0, 0.205);
+  stage.style.setProperty("--inside", inside.toFixed(4));
+}
+
 export function ConsoleTour() {
   const [selected, select] = useState(0);
+  const current = useRef(0);
   const screen = screens[selected] ?? screens[0];
   const dialog = useRef<HTMLDialogElement>(null);
   const tabs = useRef<HTMLDivElement>(null);
+
+  function change(index: number) {
+    if (index === current.current || dialog.current?.open) return;
+    current.current = index;
+    select(index);
+  }
+  // Snap the preview, tab, and caption to one index without moving the page.
+  const { scene, seek } = useScrollScene(moveConsole, p => {
+    change(p < .38 ? 0 : p < .69 ? 1 : 2);
+  });
+  function goTo(index: number) {
+    change(index);
+    seek([0.21, 0.535, 0.87][index] ?? 0);
+  }
   function arrows(event: KeyboardEvent) {
     const n = screens.length;
     const position = { ArrowRight:(selected+1)%n, ArrowLeft:(selected+n-1)%n, Home:0, End:n-1 };
     if (!Object.hasOwn(position, event.key)) return;
     const next = position[event.key as keyof typeof position];
     event.preventDefault();
-    select(next);
-    tabs.current?.querySelectorAll("button")[next]?.focus();
+    goTo(next);
+    tabs.current?.querySelectorAll("button")[next]?.focus({preventScroll:true});
   }
-  return <section className="mp-tour" id="console" aria-labelledby="tour-title">
-    <div className="mp-frame">
-      <h2 id="tour-title">여러 지점의 출석과 예약을<br/>한 화면에서 관리하세요.</h2>
-      <div ref={tabs} role="tablist" aria-label="관리자 화면 선택" className="mp-tabs" onKeyDown={arrows}>
-        {screens.map(({label}, i) => <button key={label} role="tab" id={"tour-tab-"+i}
-          type="button" aria-selected={selected === i} aria-controls="tour-panel" tabIndex={selected === i ? 0 : -1}
-          onClick={() => select(i)}>{label}</button>)}
-      </div>
-      <div role="tabpanel" id="tour-panel" aria-labelledby={"tour-tab-"+selected}>
-        <p>{screen.copy}</p>
-        <button className="mp-window" type="button" aria-label={screen.label+" 화면 크게 보기"}
-          onClick={() => dialog.current?.showModal()}>
-          <Image key={screen.src} src={screen.src} alt={screen.alt} width={1995} height={1275} unoptimized/>
-          <span><Expand size={18} aria-hidden="true"/></span>
-        </button>
-        <small>이해를 돕기 위해 예시 데이터를 사용한 실제 관리자 화면입니다.</small>
+  return <section ref={scene} className="mp-tour" id="console" aria-labelledby="tour-title">
+    <div className="mp-tour-stage" data-pin>
+      <div className="mp-frame mp-theater" data-index={selected}>
+        <h2 id="tour-title">여러 지점의 출석과 예약을<br/>한 화면에서 관리하세요.</h2>
+        <div ref={tabs} role="tablist" aria-label="관리자 화면 선택" className="mp-tabs" onKeyDown={arrows}>
+          {screens.map(({label}, i) => <button key={label} role="tab" id={"tour-tab-"+i}
+            type="button" aria-selected={selected === i} aria-controls="tour-panel" tabIndex={selected === i ? 0 : -1}
+            onClick={() => goTo(i)}>{label}</button>)}
+        </div>
+        <div role="tabpanel" id="tour-panel" aria-labelledby={"tour-tab-"+selected}>
+          <div className="mp-caption">
+            {screens.map(({label,copy}, i) => <p key={label} aria-hidden={selected !== i}>{copy}</p>)}
+          </div>
+          <button className="mp-window" type="button" aria-label={screen.label+" 화면 크게 보기"}
+            onClick={() => dialog.current?.showModal()}>
+            <span className="mp-view">
+              <span className="mp-slides">
+                {screens.map(({label,src,alt}, i) =>
+                  <span key={label} aria-hidden={selected !== i} className="mp-slide">
+                    <Image src={src} alt={alt} width={1995} height={1275} unoptimized />
+                  </span>)}
+              </span>
+              <span className="mp-window-bar" aria-hidden="true">
+                <Image src={screens[0].src} alt="" width={1995} height={1275} unoptimized />
+              </span>
+            </span>
+            <span className="mp-expand"><Expand size={18} aria-hidden="true"/></span>
+          </button>
+          <small>예시 데이터로 구성한 실제 관리자 화면입니다.</small>
+        </div>
       </div>
     </div>
     <dialog className="mp-zoom" ref={dialog} aria-label={screen.label+" 화면 크게 보기"}>

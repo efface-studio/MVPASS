@@ -1,14 +1,6 @@
 @import "tailwindcss";
 @import "./workspace.css";
 
-@font-face {
-  font-family: "Pretendard Variable";
-  font-style: normal;
-  font-weight: 45 920;
-  font-display: swap;
-  src: url("/fonts/PretendardVariable.woff2") format("woff2");
-}
-
 @theme {
   --color-ink: #151c2a;
   --color-muted: #616c80;
@@ -64,7 +56,7 @@ label { display: flex; flex-direction: column; gap: 7px; font-size: 14px; font-w
 .signin { min-height: 100dvh; display: grid; place-items: center; background: white; padding: 30px 24px; }
 .sign-panel { width: min(100%,376px); margin: 0 auto 6vh; }
 .sign-panel form { display: grid; gap: 19px; }
-.sign-brand { margin-bottom: 26px; }
+.sign-brand { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: 14px; }
 .sign-panel p.muted { margin-top: -11px; margin-bottom: 12px; font-size: 15px; }
 .sign-panel input:not([type=checkbox]) { min-height: 50px; font-size: 16px; }
 .sign-panel .btn { justify-content: space-between; margin-top: 8px; padding: 14px 18px; font-size: 16px; border-radius: 11px; }

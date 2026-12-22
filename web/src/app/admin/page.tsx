@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { Console } from "@/components/Console";
+import "./font.css";
 
 export const metadata = {
   title: "MovePass · 관리자",
