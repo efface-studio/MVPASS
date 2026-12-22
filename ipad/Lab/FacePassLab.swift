@@ -42,7 +42,7 @@ struct LabView: View {
         .padding(.horizontal,22).padding(.vertical,14).frame(maxWidth: 630)
         .frame(maxWidth: .infinity,maxHeight: .infinity)
         .background(Color.white.ignoresSafeArea()).foregroundStyle(Palette.ink)
-        .preferredColorScheme(.light).tint(Palette.blue)
+        .preferredColorScheme(.light).tint(camera.brand.ink).environment(\.kioskBrand,camera.brand)
         .overlay { protection }
         .onAppear { if phase == .active && !captured { load() } }
         .onChange(of: phase) { value in
@@ -194,7 +194,7 @@ struct LabView: View {
         }
         CameraWindow(session: camera.session,active: true,highlight: state.holding,direction: state.direction)
         if state.step == .compare {
-            ProgressView(value: Double(state.percent),total: 100).tint(Palette.blue)
+            ProgressView(value: Double(state.percent),total: 100).tint(camera.brand.ink)
                 .accessibilityLabel("출석 확인 진행률")
         } else { CaptureMeters(titles: state.steps,values: state.percentages) }
         VStack(spacing: 7) {

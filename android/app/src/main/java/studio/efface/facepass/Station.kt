@@ -11,7 +11,7 @@ import java.util.Base64
 
 data class Screen(
     val message: String, val state: String, val online: Boolean, val paired: Boolean,
-    val purpose: Purpose, val progress: List<Int>, val greeting: String?
+    val purpose: Purpose, val progress: List<Int>, val greeting: String?, val brand: KioskBrand=KioskBrand()
 )
 
 // All state, inference and disk/network writes run on a single serial worker.
@@ -44,7 +44,7 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
     private fun show(reason: String,greeting: String? = null) {
         val progress = enrollment?.let { enrollmentProgress(it.count,capture?.progress ?: 0) }
             ?: if (reason == "enrolled" && uptime() < completedUntil) listOf(100,100,100) else emptyList()
-        val screen = Screen(reason,status,online,client != null,purpose,progress,greeting)
+        val screen = Screen(reason,status,online,client != null,purpose,progress,greeting,client?.branding ?: KioskBrand())
         if (lastScreen != screen) {
             render(screen)
             lastScreen = screen.copy(greeting = null)

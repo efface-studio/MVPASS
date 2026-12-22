@@ -11,21 +11,60 @@ enum Palette {
     static let warning = Color(red: 0.65, green: 0.24, blue: 0.08)
 }
 
+private struct BrandKey: EnvironmentKey {
+    static let defaultValue = KioskBrand()
+}
+
+extension EnvironmentValues {
+    var kioskBrand: KioskBrand {
+        get { self[BrandKey.self] }
+        set { self[BrandKey.self] = newValue }
+    }
+}
+
+extension KioskBrand {
+    private var rgb: [Double]? {
+        guard let hex = accent, hex.count == 7, hex.first == "#", let raw = Int(hex.dropFirst(),radix:16) else { return nil }
+        return [16,8,0].map { Double((raw >> $0) & 255)/255 }
+    }
+    private func luminance(_ values: [Double]) -> Double {
+        zip(values,[0.2126,0.7152,0.0722]).reduce(0) { sum, item in
+            let x = item.0
+            return sum + item.1 * (x <= 0.04045 ? x/12.92 : pow((x+0.055)/1.055,2.4))
+        }
+    }
+    var fill: Color {
+        guard let values = rgb else { return Palette.blue }
+        return Color(red:values[0],green:values[1],blue:values[2])
+    }
+    var ink: Color {
+        guard var values = rgb else { return Palette.blue }
+        while luminance(values) > 0.16 { values = values.map { $0 * 0.95 } }
+        return Color(red:values[0],green:values[1],blue:values[2])
+    }
+    var label: Color { luminance(rgb ?? []) > 0.179 ? .black : .white }
+}
+
 struct MovePassMark: View {
+    @Environment(\.kioskBrand) private var brand
     var body: some View {
-        Image("MovePassLogo")
-            .resizable()
-            .scaledToFit()
-            .frame(width: 122, height: 20)
-            .accessibilityLabel("MovePass")
+        if let bytes = brand.logo, let logo = UIImage(data: bytes) {
+            Image(uiImage:logo).resizable().scaledToFit()
+                .frame(maxWidth:134,maxHeight:40,alignment:.leading)
+                .accessibilityLabel("기관 로고")
+        } else {
+            Image("MovePassLogo").resizable().scaledToFit()
+                .frame(width:122,height:20).accessibilityLabel("MovePass")
+        }
     }
 }
 
 struct MainAction: ButtonStyle {
+    @Environment(\.kioskBrand) private var brand
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.headline).frame(maxWidth: .infinity, minHeight: 54)
-            .foregroundStyle(.white).background(Palette.blue, in: RoundedRectangle(cornerRadius: 13))
+            .foregroundStyle(brand.label).background(brand.fill, in: RoundedRectangle(cornerRadius: 13))
             .opacity(enabled ? (configuration.isPressed ? 0.78 : 1) : 0.4)
     }
 }
@@ -51,6 +90,7 @@ struct KioskHeader: View {
 }
 
 struct CaptureMeters: View {
+    @Environment(\.kioskBrand) private var brand
     let titles: [String]
     let values: [Int]
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -58,7 +98,7 @@ struct CaptureMeters: View {
         HStack(spacing: 14) {
             ForEach(titles.indices, id: \.self) { i in
                 let amount = values.indices.contains(i) ? min(100,max(0,values[i])) : 0
-                let color = amount == 100 ? Palette.green : Palette.blue
+                let color = amount == 100 ? Palette.green : brand.ink
                 VStack(alignment: .leading, spacing: 5) {
                     Text(titles[i]).font(.subheadline.weight(.medium)).foregroundStyle(Palette.muted)
                     HStack(spacing: 4) {
@@ -82,6 +122,7 @@ struct CaptureMeters: View {
 
 // Only the arrow moves. The text stays anchored to the requested side of the preview.
 struct TurnBadge: View {
+    @Environment(\.kioskBrand) private var brand
     let direction: HeadTurn
     let holding: Bool
     let phase: Double
@@ -100,9 +141,9 @@ struct TurnBadge: View {
             Text(holding ? "유지" : left ? "왼쪽" : "오른쪽")
                 .font(.system(size: 15, weight: .semibold)).lineLimit(1)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(holding ? Color.white : brand.label)
         .frame(width: 66,height: 70)
-        .background(holding ? Palette.green : Palette.blue, in: RoundedRectangle(cornerRadius: 18))
+        .background(holding ? Palette.green : brand.fill, in: RoundedRectangle(cornerRadius: 18))
         .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.56),lineWidth: 1) }
     }
 }

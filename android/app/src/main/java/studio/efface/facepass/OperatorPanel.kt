@@ -36,10 +36,10 @@ class OperatorPanel(
     private val owner: Activity,
     private val worker: Executor,
     private val station: Station,
+    private val blue: Int,
 ) {
     private val dp = owner.resources.displayMetrics.density
     private val ink = "#101D35".toColorInt()
-    private val blue = "#2458DD".toColorInt()
     private val muted = "#52647D".toColorInt()
     private val pale = "#F0F4FA".toColorInt()
     private val dialog = Dialog(owner)

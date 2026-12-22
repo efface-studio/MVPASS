@@ -47,6 +47,28 @@ class MainActivity: ComponentActivity() {
     private var paired = false
     private var purpose = Purpose.ATTENDANCE
     private var panel: OperatorPanel? = null
+    private var brand: KioskBrand?=null
+    private var emphasis = "#2458DD".toColorInt()
+
+    private fun applyBrand(value: KioskBrand) {
+        if (brand==value) return
+        brand=value
+        val logo=findViewById<ImageView>(R.id.institutionLogo)
+        val bitmap=value.logo?.let {
+            val bytes=java.util.Base64.getDecoder().decode(it)
+            BitmapFactory.decodeByteArray(bytes,0,bytes.size)
+        }
+        if (bitmap==null) logo.setImageResource(R.drawable.mvpass) else logo.setImageBitmap(bitmap)
+        logo.contentDescription=getString(if (bitmap==null) R.string.app_name else R.string.institution_logo)
+        val accent=value.accent?.takeIf { it.matches(Regex("#[0-9A-F]{6}")) }?.toColorInt()
+        emphasis=accent ?: "#2458DD".toColorInt()
+        while(Color.luminance(emphasis)>0.16f) {
+            emphasis=Color.rgb((Color.red(emphasis)*.95).toInt(),(Color.green(emphasis)*.95).toInt(),(Color.blue(emphasis)*.95).toInt())
+        }
+        findViewById<Button>(R.id.setup).setTextColor(emphasis)
+        findViewById<GuideView>(R.id.guide).accent=accent ?: "#2458DD".toColorInt()
+        findViewById<StepView>(R.id.steps).accent=if(accent==null) "#204FCC".toColorInt() else emphasis
+    }
     private var pixels = IntArray(0)
     private val hideName = Runnable { clearGreeting() }
     private var camera: ProcessCameraProvider? = null
@@ -161,7 +183,7 @@ class MainActivity: ComponentActivity() {
         }
         clearGreeting()
         panel?.close()
-        panel=OperatorPanel(this,worker,station).also { it.open(paired,purpose) }
+        panel=OperatorPanel(this,worker,station,emphasis).also { it.open(paired,purpose) }
     }
 
     private fun clearGreeting() {
@@ -173,6 +195,7 @@ class MainActivity: ComponentActivity() {
 
     private fun render(screen: Screen) {
         if (isDestroyed || !visible) return
+        applyBrand(screen.brand)
         paired = screen.paired
         purpose = screen.purpose
         if (screen.state == "blocked" || !screen.paired) panel?.close()

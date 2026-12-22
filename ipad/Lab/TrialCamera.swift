@@ -12,6 +12,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     @Published private(set) var notice: String?
     @Published private(set) var attendance: (greeting: String,time: Date,repeatVisit: Bool)?
     @Published private(set) var server = LinkState()
+    @Published private(set) var brand = KioskBrand()
     @Published private(set) var recentScans = RecentScans()
     @Published private(set) var directory: [TrialMember] = []
     @Published private(set) var loaded = false
@@ -98,12 +99,13 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         network.async { [weak self] in
             guard let self else { return }
             let result = self.link.sync(reports,liveIDs: live,platform:kind,health:health,memoryMB:memoryMB)
+            let brand = self.link.branding
             self.worker.async { [weak self] in
                 guard let self else { return }
                 self.syncing = false
                 guard self.hasRoster else { return }
                 guard self.sessionID == generation else { self.synchronize(); return }
-                self.updateLink(result)
+                self.updateLink(result, brand:brand)
                 if self.syncAgain {
                     self.syncAgain = false
                     self.synchronize()
@@ -117,7 +119,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         }
     }
 
-    private func updateLink(_ result: LocalLink.Result) {
+    private func updateLink(_ result: LocalLink.Result, brand: KioskBrand) {
         var updatedState = result.state
         if let device = updatedState.device {
             do {
@@ -162,6 +164,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         let amount = roster.people.count
         DispatchQueue.main.async {
             guard self.loaded else { return }
+            if self.brand != brand { self.brand = brand }
             if self.server != snapshot { self.server = snapshot }
             if self.count != amount { self.count = amount }
             if !self.directory.isEmpty { self.showDirectory() }
@@ -288,6 +291,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         loaded = false
         count = 0
         server = LinkState()
+        brand = KioskBrand()
         recentScans = RecentScans()
         worker.async {
             self.hasRoster = false

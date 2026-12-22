@@ -19,6 +19,7 @@ final class LocalLink {
     private let pendingName = "attendance-setup-v1"
     private static let cursorName = "attendance-receipts-v1"
     private var api: DeviceAPI?
+    var branding: KioskBrand { api?.branding ?? KioskBrand() }
     private var cursor: LocalCheckpoint?
     private var body: JSON = [:]
     // A short-lived receipt is consumed only if the exact event has since

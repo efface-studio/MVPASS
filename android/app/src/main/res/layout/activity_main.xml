@@ -3,7 +3,8 @@
     android:orientation="vertical" android:fitsSystemWindows="true">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:gravity="center_vertical" android:paddingHorizontal="22dp" android:paddingVertical="14dp">
-        <ImageView android:layout_width="122dp" android:layout_height="20dp"
+        <ImageView android:id="@+id/institutionLogo" android:layout_width="122dp" android:layout_height="38dp"
+            android:scaleType="fitCenter"
             android:contentDescription="@string/app_name" android:src="@drawable/mvpass"/>
         <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1"/>
         <TextClock android:layout_width="wrap_content" android:layout_height="wrap_content"
