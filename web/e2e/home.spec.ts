@@ -62,7 +62,7 @@ test("모바일 첫 사진이 주소창 아래 실제 보이는 높이를 채우
   await expect(page.locator(".mp-stage")).toHaveAttribute("data-state","start");
   await page.evaluate(() => document.fonts.ready);
   const session = browserName === "chromium" ? await page.context().newCDPSession(page) : null;
-  for (const [width,height,bars] of [[402,780,90],[402,690,0],[390,844,84],[375,667,0],[320,568,0],[430,932,76],[844,390,40]] as const) {
+  for (const [width,height,bars] of [[402,780,90],[402,690,0],[390,844,84],[375,667,0],[320,568,0],[430,932,76],[390,600,0],[520,740,0],[844,390,40]] as const) {
     await page.setViewportSize({width,height});
     await session?.send("Emulation.setSmallViewportHeightDifferenceOverride",{difference:bars});
     const box = await page.evaluate(async ()=>{
@@ -73,7 +73,8 @@ test("모바일 첫 사진이 주소창 아래 실제 보이는 높이를 채우
       return {
         stage:rect(".mp-stage").bottom, photo:rect(".mp-lobby").bottom,
         top:title.top, gap:rect(".mp-screen").top-title.bottom,
-        width:document.documentElement.scrollWidth,
+        unit:rect(".mp-hardware").width, photoWidth:rect(".mp-lobby").width,
+        bottom:rect(".mp-screen").bottom, width:document.documentElement.scrollWidth,
       };
     });
     expect(box.stage).toBeGreaterThanOrEqual(height - 1);
@@ -81,7 +82,10 @@ test("모바일 첫 사진이 주소창 아래 실제 보이는 높이를 채우
     expect(box.width).toBe(width);
     if (height > width) {
       expect(box.top).toBeGreaterThan(63 + .09 * height);
-      expect(box.gap).toBeGreaterThan(48);
+      expect(box.unit/box.photoWidth).toBeGreaterThanOrEqual(1.099);
+      expect(box.unit/box.photoWidth).toBeLessThan(1.17);
+      expect(box.gap).toBeGreaterThan(40);
+      expect(box.bottom).toBeLessThan(height);
     }
   }
 });
