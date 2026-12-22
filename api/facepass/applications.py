@@ -10,9 +10,10 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.encoders import jsonable_encoder
 from psycopg import Connection
+from psycopg.types.json import Jsonb
 from pydantic import Field, StringConstraints, model_validator
 
-from . import booking_rules, branding
+from . import booking_rules, branding, rentals
 from .admin import page
 from .auth import Admin, admin
 from .db import Scope, bind, connection, needed
@@ -74,15 +75,24 @@ class Submission(Data):
     event_id: UUID | None = None
     form: FormAnswers = Field(default_factory=FormAnswers)
     resource_id: UUID | None = None
-    starts: Stamp
-    ends: Stamp
+    starts: Stamp = 0
+    ends: Stamp = 0
+    rental: rentals.Loan | None = None
     quantity: Units = 1
     contact: Contact
     consent: Literal["site-requests-v1"]
 
     @model_validator(mode="after")
     def valid(self):
-        if self.ends <= self.starts or self.ends - self.starts > 30 * DAY:
+        if self.rental:
+            if (
+                self.kind != "item"
+                or self.starts
+                or self.ends
+                or self.resource_id == self.rental.linked_id
+            ):
+                raise ValueError("즉시 대여 신청을 확인하세요.")
+        elif not self.starts or self.ends <= self.starts or self.ends - self.starts > 30 * DAY:
             raise ValueError("신청 기간은 최대 30일입니다")
         if self.event_id:
             if (
@@ -312,6 +322,8 @@ def kiosk_intake(data: Intake, t: Terminal = Depends(terminal)):
             (t.org, t.site, data.kind, data.after, data.after),
         ).fetchall()
     booking_rules.describe(t, t.site, rows)
+    rentals.describe(t, t.site, rows)
+    page_size = 20 if any("rental" in row for row in rows) else 72
     return t.reply(
         "catalog",
         name=w["name"],
@@ -319,10 +331,10 @@ def kiosk_intake(data: Intake, t: Terminal = Depends(terminal)):
         kind=data.kind,
         consent=VERSION,
         retention_days=KEEP // DAY,
-        resources=jsonable_encoder(rows[:72]),
+        resources=jsonable_encoder(rows[:page_size]),
         form=form,
         events=jsonable_encoder(upcoming[:5]),
-        more=len(rows) > 72 or len(upcoming) > 5,
+        more=len(rows) > page_size or len(upcoming) > 5,
     )
 
 
@@ -344,8 +356,8 @@ def resources(
     site = ctx.allow_site(site_id)
     return ctx.conn.execute(
         """SELECT r.id,r.name,r.kind,r.units,r.enabled,r.archived,r.photo,r.site_id,w.name AS site_name,
-             coalesce((SELECT sum(a.quantity) FROM applications a
-                 WHERE (a.org_id,a.site_id,a.resource_id)=(r.org_id,r.site_id,r.id)
+             coalesce((SELECT sum(CASE WHEN a.linked_id=r.id THEN 1 ELSE a.quantity END) FROM applications a
+                 WHERE (a.org_id,a.site_id)=(r.org_id,r.site_id) AND r.id IN(a.resource_id,a.linked_id)
                  AND a.state='in_use'),0) AS in_use
              FROM resources r JOIN workplaces w ON (w.org_id,w.id)=(r.org_id,r.site_id)
              WHERE r.org_id=%s AND (%s::uuid IS NULL OR r.site_id=%s) AND w.deleted_at IS NULL
@@ -370,8 +382,8 @@ def create_resource(data: Resource, ctx: Admin = Depends(admin)):
 
 def ensure_idle(ctx: Scope, site: UUID, resource: UUID):
     if ctx.conn.execute(
-        """SELECT 1 FROM applications WHERE org_id=%s AND site_id=%s AND resource_id=%s
-             AND (state='in_use' OR (state IN ('pending','approved') AND ends>%s)) LIMIT 1""",
+        """SELECT 1 FROM applications WHERE org_id=%s AND site_id=%s AND %s IN(resource_id,linked_id)
+             AND (state='in_use' OR (state IN ('pending','approved') AND coalesce(pickup_until,ends)>%s)) LIMIT 1""",
         (ctx.org, site, resource, epoch()),
     ).fetchone():
         raise HTTPException(409, "진행 중인 신청을 먼저 처리해 주세요")
@@ -412,6 +424,10 @@ def update_resource(resource_id: UUID, data: Resource, ctx: Admin = Depends(admi
         raise HTTPException(409, "등록된 자원의 종류는 변경할 수 없습니다")
     if old["units"] > data.units:
         ensure_idle(ctx, data.site_id, resource_id)
+        if old["kind"] == "item":
+            rules = rentals.stored(ctx, data.site_id, resource_id)["settings"]
+            if rules and rules["max_quantity"] > data.units:
+                raise HTTPException(409, "보유 수량에 맞게 물품별 대여 한도를 먼저 낮춰 주세요.")
     photo = data.photo if "photo" in data.model_fields_set else old["photo"]
     ctx.conn.execute(
         """UPDATE resources SET name=%s,units=%s,enabled=%s,photo=%s
@@ -449,6 +465,7 @@ def available(ctx: Scope):
         (ctx.org, ctx.site),
     ).fetchall()
     booking_rules.describe(ctx, ctx.site, rows)
+    rentals.describe(ctx, ctx.site, rows)
     return {
         "kinds": ctx.contract.kinds,
         "resources": [r for r in rows if ctx.contract.has(r["kind"])],
@@ -484,9 +501,10 @@ def check_capacity(
         """WITH periods AS (
             SELECT greatest(starts,%s) AS first,
                CASE WHEN state='in_use' AND ends<=%s THEN %s ELSE least(ends,%s) END AS last,
-               CASE WHEN kind='room' THEN 1 ELSE quantity END AS amount
+               CASE WHEN kind='room' OR linked_id=%s THEN 1 ELSE quantity END AS amount
             FROM applications
-            WHERE org_id=%s AND site_id=%s AND resource_id=%s
+            WHERE org_id=%s AND site_id=%s AND %s IN(resource_id,linked_id)
+              AND (state='in_use' OR pickup_until IS NULL OR pickup_until>%s)
               AND state IN ('approved','in_use') AND id IS DISTINCT FROM %s::uuid
               AND starts<%s AND (ends>%s OR (state='in_use' AND ends<=%s))
         ), changes AS (
@@ -495,7 +513,21 @@ def check_capacity(
         ), totals AS (
             SELECT sum(sum(delta)) OVER (ORDER BY tick) AS busy FROM changes GROUP BY tick
         ) SELECT coalesce(max(busy),0) AS peak FROM totals""",
-        (start, now, end, end, ctx.org, site, resource["id"], exclude, end, start, now),
+        (
+            start,
+            now,
+            end,
+            end,
+            resource["id"],
+            ctx.org,
+            site,
+            resource["id"],
+            now,
+            exclude,
+            end,
+            start,
+            now,
+        ),
     ).fetchone()["peak"]
     if kind == "room" and peak > 0:
         raise HTTPException(409, "이미 대관이 확정된 시간입니다. 다른 시간을 선택해 주세요.")
@@ -522,6 +554,8 @@ def read_contact(ctx: Admin, row: dict, now: int):
 
 
 def status(row: dict, now: int) -> State:
+    if row["state"] == "approved" and row.get("pickup_until") and now >= row["pickup_until"]:
+        return "expired"
     if not row["event_id"] and row["state"] in ("pending", "approved") and row["ends"] <= now:
         return "expired"
     return row["state"]
@@ -544,6 +578,8 @@ def summary(row: dict, now: int) -> dict:
         "updated_at",
     )
     result = {**{key: row[key] for key in fields}, "state": status(row, now)}
+    if row.get("rental"):
+        result.update(rental=row["rental"], pickup_until=row["pickup_until"])
     if row.get("cancel_until") is not None:
         result["cancel_until"] = row["cancel_until"]
     return result
@@ -569,11 +605,22 @@ def public_limit(ctx: Scope, site: UUID):
         raise HTTPException(429, "신청이 많습니다. 잠시 후 다시 시도해 주세요.")
 
 
-def submit(ctx: Scope, site: UUID, data: Submission, source: Literal["public", "admin", "kiosk"]):
+def submit(
+    ctx: Scope,
+    site: UUID,
+    data: Submission,
+    source: Literal["public", "admin", "kiosk"],
+    *,
+    member: UUID | None = None,
+):
     ctx.contract.require(data.kind)
     digest = receipt_hash(ctx, site, data.nonce)
     body = data.model_dump(mode="json", exclude={"key"})
     # A replay of a request from before the form migration must keep its hash.
+    if member:
+        body["member"] = str(member)
+    if not data.rental:
+        body.pop("rental")
     if not data.event_id:
         body.pop("event_id")
     if not data.form.answers and data.form.revision == 0:
@@ -595,7 +642,7 @@ def submit(ctx: Scope, site: UUID, data: Submission, source: Literal["public", "
         ):
             raise HTTPException(409, "다른 내용으로 접수된 신청입니다. 새 신청을 시작해 주세요.")
         return summary(previous, now)
-    if (
+    if not data.rental and (
         data.ends <= now
         or (not data.event_id and data.starts < now - 300)
         or data.starts > now + 365 * DAY
@@ -608,6 +655,8 @@ def submit(ctx: Scope, site: UUID, data: Submission, source: Literal["public", "
     if source in ("public", "kiosk"):
         public_limit(ctx, site)
     resource_name = None
+    rental = pickup_until = linked_id = started_at = None
+    starts, ends = data.starts, data.ends
     cancel_until = None
     automatic = bool(data.event_id)
     event_name = event_location = None
@@ -632,12 +681,27 @@ def submit(ctx: Scope, site: UUID, data: Submission, source: Literal["public", "
         ):
             raise HTTPException(422, "현재 양식에 있는 항목만 입력해 주세요.")
         answers = check_answers(form, data.form)
-        resource = resource_lock(ctx, site, data.resource_id)
+        if data.kind == "item":
+            linked_id = data.rental.linked_id if data.rental else None
+            resource, linked = rentals.lock_items(ctx, site, data.resource_id, linked_id)
+            rental = rentals.terms(ctx, site, resource, linked, data.rental, data.quantity, member)
+            if rental:
+                now = starts = epoch()
+                automatic = True
+                if rental["self_service"]:
+                    started_at = now
+                else:
+                    pickup_until = now + rental["pickup_minutes"] * 60
+                ends = (pickup_until or now) + rental["duration_minutes"] * 60
+                if linked:
+                    check_capacity(ctx, site, linked, "item", 1, starts, ends, now)
+        else:
+            resource = resource_lock(ctx, site, data.resource_id)
         if data.kind == "room" and (rules := booking_rules.effective(ctx, site, data.resource_id)):
             booking_rules.validate(rules, data.starts, data.ends, now, ctx.contract.advance_days)
             cancel_until = data.starts - rules.cancel_notice * 60
             automatic = rules.automatic
-        check_capacity(ctx, site, resource, data.kind, data.quantity, data.starts, data.ends, now)
+        check_capacity(ctx, site, resource, data.kind, data.quantity, starts, ends, now)
         resource_name = resource["name"]
     else:
         # An old receipt stays readable after switching to events. Only a
@@ -667,8 +731,8 @@ def submit(ctx: Scope, site: UUID, data: Submission, source: Literal["public", "
     row = ctx.conn.execute(
         """INSERT INTO applications(org_id,site_id,id,kind,resource_id,resource_name,starts,ends,
             quantity,state,source,receipt_hash,request_hash,contact_box,consent_version,submitted_at,updated_at,intake_device_id,
-            event_id,event_name,event_location,cancel_until)
-           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
+            event_id,event_name,event_location,cancel_until,rental,linked_id,pickup_until,started_at)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
         (
             ctx.org,
             site,
@@ -676,10 +740,10 @@ def submit(ctx: Scope, site: UUID, data: Submission, source: Literal["public", "
             data.kind,
             data.resource_id,
             resource_name,
-            data.starts,
-            data.ends,
+            starts,
+            ends,
             data.quantity,
-            "approved" if automatic else "pending",
+            "in_use" if started_at else "approved" if automatic else "pending",
             source,
             digest,
             request_hash,
@@ -692,6 +756,10 @@ def submit(ctx: Scope, site: UUID, data: Submission, source: Literal["public", "
             event_name,
             event_location,
             cancel_until,
+            Jsonb(rental) if rental else None,
+            linked_id,
+            pickup_until,
+            started_at,
         ),
     ).fetchone()
     ctx.audit(
@@ -778,9 +846,12 @@ def transition(ctx: Scope, row: dict, action: str, *, public=False):
     ctx.contract.require(row["kind"])
     site = row["site_id"]
     expected, target = TRANSITIONS[action]
-    resource = None
+    resource = linked = None
     if action in ("approve", "start") and row["resource_id"]:
-        resource = resource_lock(ctx, site, row["resource_id"])
+        if row.get("linked_id"):
+            resource, linked = rentals.lock_items(ctx, site, row["resource_id"], row["linked_id"])
+        else:
+            resource = resource_lock(ctx, site, row["resource_id"])
     now = epoch()
     if row["event_id"]:
         if action not in ("attend", "cancel") or (action == "cancel" and now >= row["ends"]):
@@ -800,6 +871,11 @@ def transition(ctx: Scope, row: dict, action: str, *, public=False):
         raise HTTPException(409, "취소 마감 시간이 지났습니다. 담당자에게 문의해 주세요.")
     if action == "start" and row["starts"] > now:
         raise HTTPException(409, "이용 시작 시각이 되지 않았습니다")
+    ends = row["ends"]
+    if action == "start" and row.get("rental"):
+        ends = now + row["rental"]["duration_minutes"] * 60
+        if linked:
+            check_capacity(ctx, site, linked, "item", 1, now, ends, now, row["id"])
     if resource:
         check_capacity(
             ctx,
@@ -808,12 +884,12 @@ def transition(ctx: Scope, row: dict, action: str, *, public=False):
             row["kind"],
             row["quantity"],
             max(row["starts"], now),
-            row["ends"],
+            ends,
             now,
             row["id"],
         )
     updated = ctx.conn.execute(
-        """UPDATE applications SET state=%s,updated_at=%s,
+        """UPDATE applications SET state=%s,updated_at=%s,ends=%s,
            started_at=CASE WHEN %s THEN %s ELSE started_at END,
            finished_at=CASE WHEN %s THEN %s ELSE finished_at END,
            contact_box=CASE WHEN %s THEN NULL ELSE contact_box END
@@ -821,6 +897,7 @@ def transition(ctx: Scope, row: dict, action: str, *, public=False):
         (
             target,
             now,
+            ends,
             action in ("start", "attend"),
             now,
             action in ("finish", "attend"),
@@ -893,7 +970,7 @@ def list_requests(
     for clause, value in (
         ("a.site_id=%s", site),
         ("a.kind=%s", kind),
-        ("a.resource_id=%s", resource_id),
+        ("%s IN(a.resource_id,a.linked_id)", resource_id),
         ("a.event_id=%s", event_id),
         ("a.ends>%s", starts),
         ("a.starts<%s", ends),
@@ -902,13 +979,15 @@ def list_requests(
             filters.append(clause)
             args.append(value)
     if state == "expired":
-        filters.append("a.event_id IS NULL AND a.state IN ('pending','approved') AND a.ends<=%s")
+        filters.append(
+            "a.event_id IS NULL AND a.state IN ('pending','approved') AND coalesce(a.pickup_until,a.ends)<=%s"
+        )
         args.append(now)
     elif state:
         filters.append("a.state=%s")
         args.append(state)
         if state in ("pending", "approved"):
-            filters.append("(a.event_id IS NOT NULL OR a.ends>%s)")
+            filters.append("(a.event_id IS NOT NULL OR coalesce(a.pickup_until,a.ends)>%s)")
             args.append(now)
     rows = ctx.conn.execute(
         """SELECT a.*,w.name AS site_name,count(*) OVER() AS total FROM applications a
@@ -983,7 +1062,7 @@ def application_counts(site_id: UUID | None = None, ctx: Admin = Depends(admin))
     return ctx.conn.execute(
         """SELECT kind,
              count(*) FILTER (WHERE state='pending' AND ends>%s) AS pending,
-             count(*) FILTER (WHERE state='approved' AND ends>%s) AS approved,
+             count(*) FILTER (WHERE state='approved' AND coalesce(pickup_until,ends)>%s) AS approved,
              count(*) FILTER (WHERE state='in_use') AS active,
              count(*) FILTER (WHERE state='in_use' AND ends<=%s) AS overdue
           FROM applications WHERE org_id=%s AND (%s::uuid IS NULL OR site_id=%s)

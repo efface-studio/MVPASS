@@ -36,6 +36,7 @@ FEATURES = (
     Feature("room", "장소 대관", "신청과 대여", "standard"),
     Feature("room_rules", "예약 시간·제한 설정", "신청과 대여", "standard", ("room",)),
     Feature("item", "물품 대여·반납", "신청과 대여", "standard"),
+    Feature("item_rules", "물품별 대여·수령 설정", "신청과 대여", "standard", ("item",)),
     Feature("online", "온라인 신청 링크", "신청과 대여", any_of=KINDS),
     Feature("onsite", "키오스크 현장 신청", "신청과 대여", requires=("kiosk",), any_of=KINDS),
     Feature("forms", "가입·신청 항목 설정", "신청과 대여", any_of=("people", *KINDS)),

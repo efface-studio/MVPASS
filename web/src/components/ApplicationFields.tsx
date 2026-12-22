@@ -7,6 +7,7 @@ import { ContactFields, FormNotice, QuestionFields } from "./QuestionFields";
 import { CatalogPhoto } from "./CatalogPhoto";
 import { Picker } from "./Picker";
 import type { LoadSlots } from "@/lib/booking";
+import { RentalFields } from "./RentalFields";
 import { BookingSlots } from "./BookingSlots";
 import { CalendarField } from "./CalendarField";
 
@@ -16,17 +17,19 @@ interface FieldsProps {
   applicant?: {name:string;phone?:string};
   organization: string;
   staff?: boolean;
+  member?:boolean;
   loadSlots:LoadSlots;
 }
 
-export function ApplicationFields({kind,intake,organization,staff=false,applicant,loadSlots}: FieldsProps) {
+export function ApplicationFields({kind,intake,organization,staff=false,applicant,loadSlots,member=false}: FieldsProps) {
   const [now] = useState(() => Math.floor(Date.now()/1000));
   const [resource,choose]=useState("");
   const type = applicationKinds[kind];
   const choices = intake.resources.filter(asset=>asset.kind===kind);
   const asset=choices.find(choice=>choice.id===resource);
   const event=intake.events.find(e=>e.id===resource);
-  const form=kind==="visitor"?event:intake.forms[kind];
+  const blocked=asset?.rental_closed||asset?.rental?.available===0||(asset?.rental?.members_only&&!member);
+  const form=blocked?undefined:kind==="visitor"?event:intake.forms[kind];
   const labels=form?[
     ...(form.name_rule==="hidden"?[]:["이름"]),
     ...(form.phone_rule==="hidden"?[]:["연락처"]),
@@ -50,12 +53,15 @@ export function ApplicationFields({kind,intake,organization,staff=false,applican
       <CatalogPhoto photo={asset?.photo}/>
       <label>{type.object}
         <Picker label={type.object} name="resource_id" value={resource} onChange={choose} required placeholder={type.object+" 선택"}
-          options={choices.map(r => ({ value:r.id,label:r.name+" · "+ (kind==="room"?"정원 ":"보유 ")+r.units+type.unit }))}/>
+          options={choices.map(r => ({ value:r.id, disabled:r.rental_closed,label:r.name+" · "+
+            (r.rental_closed?"접수 중지":r.rental?("현재 "+r.rental.available+"개"+(r.rental.members_only?" · 회원 전용":"")):(kind==="room"?"정원 ":"보유 ")+r.units+type.unit) }))}/>
       </label>
+      {asset?.rental?<RentalFields key={asset.id} offer={asset.rental} items={choices} member={member}/>:<>
       <label>{type.units}<input type="text" inputMode="numeric" defaultValue="1" name="quantity" pattern="[1-9][0-9]{0,5}" maxLength={6} required/></label>
     {asset?.booking?<BookingSlots key={resource} resource={resource} policy={asset.booking} load={loadSlots}/>:<>
     <label>시작 일시 (한국 시간)<CalendarField name="starts" label="시작 일시" defaultValue={localDate(now)} timed required/></label>
     <label>종료 일시 (한국 시간)<CalendarField name="ends" label="종료 일시" defaultValue={localDate(now+3600)} timed required/></label>
+    </>}
     </>}
     </>}
     {form&&<div className="form-responses" key={event?.id??kind}>

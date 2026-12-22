@@ -133,7 +133,7 @@ def remove_site(site_id: UUID, ctx: Admin = Depends(admin)):
         raise HTTPException(409, "단말의 데이터 폐기 확인 후 삭제할 수 있습니다")
     if ctx.conn.execute(
         """SELECT 1 FROM applications WHERE org_id=%s AND site_id=%s AND
-           (state='in_use' OR (state IN ('pending','approved') AND ends>%s)) LIMIT 1""",
+           (state='in_use' OR (state IN ('pending','approved') AND coalesce(pickup_until,ends)>%s)) LIMIT 1""",
         (ctx.org, site_id, epoch()),
     ).fetchone():
         raise HTTPException(409, "남아 있는 대관·방문·대여 신청을 먼저 처리해 주세요")
