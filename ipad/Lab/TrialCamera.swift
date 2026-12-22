@@ -645,7 +645,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             }
         }
         network.async {
-            let answer = self.link.authorize(personID,device: grant.device)
+            let answer = self.link.authorize(personID,device: grant.device,face:face)
             self.complete(personID,id: id,face: face,answer: answer)
         }
     }
@@ -690,7 +690,12 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                             if let web = answer.attended, TrialMember.sameDay(web,now) { previous = web }
                         }
                     }
-                    if previous == nil { try self.roster.confirm(personID,now: now,face: face) }
+                    let moment = answer?.eventTime ?? now
+                    guard TrialMember.sameDay(moment,now) else {
+                        failure("날짜가 바뀌었습니다. 다시 출석해 주세요.")
+                        return
+                    }
+                    if previous == nil { try self.roster.confirm(personID,now: moment,face: face) }
                     self.timing.finished = uptime()
                     let stats = self.timing
                     let greeting = latest.welcome
@@ -698,7 +703,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                     DispatchQueue.main.async {
                         if self.sequence == id {
                             if face { self.lastScan = stats }
-                            self.presentAttendance(greeting,at: original ?? now,repeatVisit: original != nil)
+                            self.presentAttendance(greeting,at: original ?? moment,repeatVisit: original != nil)
                         }
                     }
                     self.synchronize()

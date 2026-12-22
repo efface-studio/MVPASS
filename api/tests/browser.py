@@ -31,8 +31,13 @@ def check():
             t = Trial(client, cfg, authority)
             d = paired(t)
             service_member(t, name="연결 대상", affiliation="웹 시험")
-            receipt = d.post("local-sync", {**PING, "member": member()})
-            assert receipt["results"] == ["attended", "attended"]
+            profile = member()
+            today = profile["entries"].pop()
+            receipt = d.post("local-sync", {**PING, "member": profile})
+            assert receipt["results"] == ["attended"]
+            proposal = d.post("local-sync", {**PING, "check": [profile["id"]], "propose": today})
+            live = d.post("local-sync", {**PING, "confirm": proposal["confirmation"]})
+            assert live["results"] == ["attended"]
             env.update(FP_TEST_ORGANIZATION=t.slug, FP_TEST_PASSWORD=t.password)
         server = uvicorn.Server(
             uvicorn.Config(

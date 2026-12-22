@@ -38,6 +38,11 @@ struct LocalReport {
         byFace = eligible(member.faceConfirmations ?? [])
     }
 
+    func singleEvent(after offset: Int, at time: Date, method: String) -> Bool {
+        guard offset >= 0, offset == dates.count-1, dates[offset] == time else { return false }
+        return method == (byFace.contains(time) ? "face" : "operator")
+    }
+
     func batch(from offset: Int) -> (payload: [String:Any],count: Int) {
         let window = dates.dropFirst(offset).prefix(64)
         let faces = window.isEmpty ? [] : Set(byFace)

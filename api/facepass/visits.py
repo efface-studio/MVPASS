@@ -321,7 +321,7 @@ def export_visits(
                 }[r["method"]],
                 r["device_name"] or "—",
                 "단말 동기화"
-                if r["method"].startswith("local_")
+                if r["method"].startswith("local_") and r["mode"] == "offline"
                 else "온라인"
                 if r["mode"] == "online"
                 else "오프라인",

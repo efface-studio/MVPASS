@@ -21,6 +21,12 @@ final class LocalLink {
     private var api: DeviceAPI?
     private var cursor: LocalCheckpoint?
     private var body: JSON = [:]
+    // A short-lived receipt is consumed only if the exact event has since
+    // been committed to the local roster. No record is created by a lookup.
+    private struct RecentCheck {
+        let id: UUID, moment: Date, method: String, confirmation: JSON
+    }
+    private var recent: RecentCheck?
 
     static func previous(_ files: TrialFiles) throws -> LocalCheckpoint? {
         guard let bytes = try files.read(cursorName) else { return nil }
@@ -110,9 +116,21 @@ final class LocalLink {
                 "health": health]
         do {
             guard try connect(platform: platform), var next = cursor else { return Result(state: LinkState()) }
-            let greeting = try request()
-            guard greeting["action"] as? String == "connected",
-                  let site = greeting["site"] as? String,
+            let greeting: JSON
+            if let check = recent, abs(check.moment.timeIntervalSinceNow) <= 30,
+               let report = reports.first(where: { $0.device == next.device && $0.id == check.id }),
+               let offset = next.offsets[check.id],
+               report.singleEvent(after:offset,at:check.moment,method:check.method) {
+                recent = nil
+                greeting = try request(["confirm":check.confirmation])
+                _ = try next.acknowledge(greeting,id:check.id,count:1)
+                try save(next)
+            } else {
+                if let check = recent, abs(check.moment.timeIntervalSinceNow) > 30 { recent = nil }
+                greeting = try request()
+                guard greeting["action"] as? String == "connected" else { throw Retry("receipt") }
+            }
+            guard let site = greeting["site"] as? String,
                   let revision = greeting["revision"] as? Int64, revision > 0,
                   let issued = greeting["issued_at"] as? Int64,
                   let policy = greeting["offline_seconds"] as? Int, (0...86400).contains(policy)
@@ -216,14 +234,21 @@ final class LocalLink {
         var attended: Date?
         var until: Date?
         var offline: LinkState?
+        var eventTime: Date?
     }
 
     // Send only a device-scoped identifier. Never extend an offline lease after
     // a failed request, invalid signature, server denial or incomplete reply.
-    func authorize(_ id: UUID, device: UUID) -> Authorization {
+    func authorize(_ id: UUID, device: UUID, face: Bool = true) -> Authorization {
+        recent = nil
         guard var next = cursor, next.device == device, !next.blocked else { return Authorization() }
         do {
-            let reply = try request(["check":[id.uuidString.lowercased()]])
+            let moment = Date()
+            let stamp = Int64(moment.timeIntervalSince1970)
+            let method = face ? "face" : "operator"
+            let key = id.uuidString.lowercased()
+            let proposal: JSON = ["at":stamp,"method":method]
+            let reply = try request(["check":[key],"propose":proposal])
             guard reply["action"] as? String == "members", let rows = reply["members"] as? [JSON],
                   let revision = reply["revision"] as? Int64,
                   let seconds = reply["offline_seconds"] as? Int, (0...86400).contains(seconds)
@@ -234,7 +259,15 @@ final class LocalLink {
                 next.directoryRevision = nil
             }
             try save(next)
-            return Authorization(profile: profiles[id],attended: next.today[id],until: next.validUntil[id])
+            if profiles[id] != nil, let ticket = reply["confirmation"] as? JSON {
+                guard ticket["id"] as? String == key, ticket["at"] as? Int64 == stamp,
+                      ticket["method"] as? String == method,
+                      let token = ticket["token"] as? String, token.count == 64,
+                      ticket["checked_at"] as? Int64 != nil else { throw Retry("receipt") }
+                recent = RecentCheck(id:id,moment:moment,method:method,confirmation:ticket)
+            }
+            return Authorization(profile: profiles[id],attended: next.today[id],until: next.validUntil[id],
+                                 eventTime:recent?.moment)
         } catch let issue as Retry where issue.reason == "offline" {
             return Authorization(offline: next.status([],connected:false))
         } catch {
@@ -254,6 +287,7 @@ final class LocalLink {
         try files.remove(configName)
         try files.remove(Self.cursorName)
         cursor = nil
+        recent = nil
         self.api = nil
     }
 }

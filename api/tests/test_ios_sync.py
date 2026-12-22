@@ -148,7 +148,10 @@ def test_swift_device_tls(trial, tmp_path, monkeypatch):
                     client.stdin.write("offline\n")
                     client.stdin.flush()
                     expect("complete")
-                    assert t.admin("GET", "/visits?user_id=" + existing)["total"] == 1
+                    confirmed = t.admin("GET", "/visits?user_id=" + existing)
+                    assert confirmed["total"] == 1
+                    assert confirmed["items"][0]["mode"] == "online"
+                    assert confirmed["items"][0]["method"] == "local_face"
                     assert t.admin("GET", "/people?q=연동 검증")["total"] == 1
                     assert client.wait(timeout=4) == 0
                     assert t.admin("GET", "/people?q=수정 후")["total"] == 0

@@ -5,6 +5,7 @@ service. This interface cannot create a biometric template, a booking or an
 authorization lease. There is no endpoint for submitting a camera frame.
 """
 
+import hmac
 from datetime import datetime
 from typing import Literal
 from uuid import UUID, uuid4, uuid5
@@ -14,8 +15,8 @@ from pydantic import Field, model_validator
 
 from .db import bind
 from .device import Terminal, terminal
-from .schema import Code, Data, Label, SignedReply, Stamp
-from .security import epoch
+from .schema import Code, Data, Digest, Label, SignedReply, Stamp
+from .security import canonical, epoch
 from .visits import KST, record_visit
 
 router = APIRouter(prefix="/v1/device", tags=["단말 출석 동기화"])
@@ -58,11 +59,19 @@ class Member(Data):
         return self
 
 
+class Confirmation(CheckIn):
+    id: UUID
+    checked_at: Stamp
+    token: Digest
+
+
 class LocalSync(Data):
     app_version: Code
     health: Literal["ok", "camera", "memory", "thermal"]
     member: Member | None = None
     retire: UUID | None = None
+    propose: CheckIn | None = None
+    confirm: Confirmation | None = None
     # Bounded reads allow a device to check for changes made by an administrator.
     check: list[UUID] = Field(default_factory=list, max_length=128)
 
@@ -199,11 +208,68 @@ def usable(row, now):
     )
 
 
+def token_for(t: Terminal, ref: UUID, entry: CheckIn, checked_at: int) -> str:
+    # This authenticates a recent site authorization, not facial evidence.
+    fields = [str(t.org), str(t.site), str(t.actor), str(ref), entry.at, entry.method, checked_at]
+    return t.cfg.mac("attendance-confirmation", canonical(fields)).hex()
+
+
+def heartbeat(t: Terminal) -> dict:
+    return dict(
+        revision=t.row["local_revision"],
+        site=t.workplace_row["name"],
+        offline_seconds=t.workplace_row["offline_seconds"],
+    )
+
+
+def confirm_online(t: Terminal, event: Confirmation, now: int) -> SignedReply:
+    if not (
+        0 <= now - event.checked_at <= 30
+        and abs(event.at - event.checked_at) <= 30
+        and hmac.compare_digest(event.token, token_for(t, event.id, event, event.checked_at))
+    ):
+        raise HTTPException(403, "최근 출석 확인 내역이 필요합니다")
+    row = resolve(t, event.id)
+    if not usable(row, now) or not usable(row, event.at):
+        return t.reply("disabled", id=str(event.id), **heartbeat(t))
+    result = record_visit(
+        t,
+        t.site,
+        row["user_id"],
+        "attendance",
+        event.at,
+        event=uuid5(t.actor, f"{event.id}/{event.at}"),
+        offline=False,
+        source="local_face" if event.method == "face" else "local_operator",
+    )
+    if result == "attended":
+        t.audit("local.attended", row["user_id"])
+    return t.reply(
+        "stored",
+        id=str(event.id),
+        results=[result],
+        until=min(row["ends"], row["expires_at"]),
+        **heartbeat(t),
+    )
+
+
 @router.post("/local-sync", response_model=SignedReply)
 def local_sync(data: LocalSync, t: Terminal = Depends(terminal)):
     if not t.row["local_sync"] or t.row["purpose"] != "attendance":
         raise HTTPException(403, "이 단말은 로컬 출석 동기화 대상이 아닙니다")
-    if sum([data.member is not None, data.retire is not None, bool(data.check)]) > 1:
+    if data.propose and len(data.check) != 1:
+        raise HTTPException(422, "출석 확인은 사용자 한 명을 지정하세요")
+    if (
+        sum(
+            [
+                data.member is not None,
+                data.retire is not None,
+                bool(data.check),
+                data.confirm is not None,
+            ]
+        )
+        > 1
+    ):
         raise HTTPException(422, "동기화 종류를 확인하세요")
     now = epoch()
     t.conn.execute(
@@ -224,6 +290,8 @@ def local_sync(data: LocalSync, t: Terminal = Depends(terminal)):
         or t.workplace_row["deleted_at"]
     ):
         return t.reply("blocked")
+    if data.confirm:
+        return confirm_online(t, data.confirm, now)
     if data.retire:
         retire(t, data.retire)
         return t.reply("retired", id=str(data.retire))
@@ -270,10 +338,30 @@ def local_sync(data: LocalSync, t: Terminal = Depends(terminal)):
           WHERE l.org_id=%s AND l.site_id=%s AND l.device_id=%s AND l.local_id=ANY(%s)""",
             (datetime.fromtimestamp(now, KST).date(), t.org, t.site, t.actor, data.check),
         ).fetchall()
+        confirmation = {}
+        attempt = data.propose
+        if (
+            attempt
+            and len(links) == 1
+            and usable(links[0], now)
+            and usable(links[0], attempt.at)
+            and links[0]["attended"] is None
+            and abs(attempt.at - now) <= 30
+            and datetime.fromtimestamp(attempt.at, KST).date()
+            == datetime.fromtimestamp(now, KST).date()
+        ):
+            ref = links[0]["local_id"]
+            confirmation["confirmation"] = dict(
+                id=str(ref),
+                at=attempt.at,
+                method=attempt.method,
+                checked_at=now,
+                token=token_for(t, ref, attempt, now),
+            )
         return t.reply(
             "members",
-            revision=t.row["local_revision"],
-            offline_seconds=t.workplace_row["offline_seconds"],
+            **heartbeat(t),
+            **confirmation,
             members=[
                 {
                     "id": str(r["local_id"]),
@@ -293,9 +381,4 @@ def local_sync(data: LocalSync, t: Terminal = Depends(terminal)):
                 for r in links
             ],
         )
-    return t.reply(
-        "connected",
-        revision=t.row["local_revision"],
-        site=t.workplace_row["name"],
-        offline_seconds=t.workplace_row["offline_seconds"],
-    )
+    return t.reply("connected", **heartbeat(t))

@@ -275,3 +275,63 @@ def test_ticket_budget_disabled_membership_and_invalid_input(trial):
         d.post("local-sync", {**PING, "member": {**who, "link_code": ticket()}})["action"]
         == "stored"
     )
+
+
+def test_online_confirmation_requires_signed_fresh_scoped_authorization(trial, monkeypatch):
+    t = trial
+    d = paired(t)
+    other = paired(t)
+    who = {**member(), "entries": []}
+    assert d.post("local-sync", {**PING, "member": who})["action"] == "stored"
+    proposal = {"at": epoch(), "method": "face"}
+    check = {**PING, "check": [who["id"]], "propose": proposal}
+    d.post("local-sync", {**check, "check": []}, status=422)
+    assert "confirmation" not in d.post(
+        "local-sync", {**check, "propose": {**proposal, "at": epoch() - 60}}
+    )
+    approved = d.post("local-sync", check)["confirmation"]
+    assert t.admin("GET", "/visits")["total"] == 0
+    send = {**PING, "confirm": approved}
+    for field in [
+        dict(method="operator"),
+        dict(at=approved["at"] + 1),
+        dict(id=str(uuid4())),
+        dict(token="0" * 64),
+    ]:
+        d.post("local-sync", {**PING, "confirm": {**approved, **field}}, status=403)
+    other.post("local-sync", send, status=403)
+    with monkeypatch.context() as patch:
+        patch.setattr("facepass.local_attendance.epoch", lambda: approved["checked_at"] + 31)
+        d.post("local-sync", send, status=403)
+    assert t.admin("GET", "/visits")["total"] == 0
+    result = d.post("local-sync", send)
+    assert result["results"] == ["attended"] and result["revision"] > 0
+    assert d.post("local-sync", send)["results"] == ["already_attended"]
+    assert "confirmation" not in d.post("local-sync", check)
+    assert d.post("local-sync", {**PING, "member": {**who, "entries": [proposal]}})["results"] == [
+        "already_attended"
+    ]
+    logs = t.admin("GET", "/visits")
+    assert logs["total"] == 1 and logs["items"][0]["mode"] == "online"
+    assert logs["items"][0]["method"] == "local_face"
+
+
+def test_online_confirmation_checks_revocation_again(trial):
+    t = trial
+    d = paired(t)
+    who = {**member(), "entries": []}
+    d.post("local-sync", {**PING, "member": who})
+    event = d.post(
+        "local-sync",
+        {**PING, "check": [who["id"]], "propose": {"at": epoch(), "method": "operator"}},
+    )
+    user = t.admin("GET", "/people?q=연동 검증")["items"][0]
+    t.admin(
+        "PUT",
+        f"/people/{user['id']}/sites/{t.site}",
+        dict(starts=epoch() - 60, ends=epoch() + 600, enabled=False),
+        204,
+    )
+    answer = d.post("local-sync", {**PING, "confirm": event["confirmation"]})
+    assert answer["action"] == "disabled"
+    assert t.admin("GET", "/visits")["total"] == 0
