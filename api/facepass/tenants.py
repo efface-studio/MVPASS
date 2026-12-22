@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse
 from psycopg import Connection
 
+from . import branding
 from .db import bind, connection
 from .features import contract_for
 
@@ -98,4 +99,5 @@ def info(request: Request, conn: Connection = Depends(connection, scope="functio
     if not found:
         raise HTTPException(404, "기관 주소를 확인해 주세요.")
     org, _ = found
-    return conn.execute("SELECT slug,name FROM organizations WHERE id=%s", (org,)).fetchone()
+    info = conn.execute("SELECT slug,name FROM organizations WHERE id=%s", (org,)).fetchone()
+    return {**info, **branding.public_brand(conn, org)}
