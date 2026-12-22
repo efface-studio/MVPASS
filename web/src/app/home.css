@@ -14,7 +14,7 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
 .mp-site {
   /* Native wheel/touch scrolling. One viewport of each transition brings the
      next section into view, the rest runs while both stages are pinned. */
-  --pace: 1.5;
+  --pace: 3;
   --bridge: max(0px,100svh - var(--nav-h));
   --overlap: calc(var(--pace) * var(--bridge));
   --approach: calc(var(--overlap) - var(--bridge));
@@ -60,8 +60,8 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
 .mp-wordmark { display: flex; justify-self: start; align-items: center; min-height: 44px; }
 .mp-wordmark img { width: clamp(118px,9.7vw,151px); height: auto; }
 .mp-header nav, .mp-actions { display: flex; align-items: center; }
-.mp-header nav { height: 100%; gap: clamp(20px,2.05vw,46px); }
-.mp-header nav a {
+.mp-header nav { height: 100%; gap: clamp(26px,3vw,50px); }
+.mp-header nav :is(a,button) {
   position: relative;
   display: flex;
   align-items: center;
@@ -72,7 +72,7 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
   font-size: clamp(15px,1.12vw,18px);
   font-weight: 550;
 }
-.mp-header nav a::after {
+.mp-header nav > a::after, .mp-features > button::after {
   content: "";
   inset: calc(50% + .78em) 0 auto;
   position: absolute;
@@ -81,8 +81,20 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
   transform: scaleX(0);
   transition: transform .28s ease;
 }
-.mp-header nav a[aria-current], .mp-header nav a:hover { color: #101215; }
-.mp-header nav a:is([aria-current],:hover,:focus-visible,:active)::after { transform: scaleX(1); }
+.mp-header nav :is(a,button):is([aria-current],[data-current=true],:hover) { color: #101215; }
+.mp-header nav > a:is([aria-current],:hover,:focus-visible,:active)::after,
+.mp-features > button:is([data-current=true],[aria-expanded=true],:hover,:focus-visible)::after { transform: scaleX(1); }
+.mp-features { position:relative; height:100%; }
+.mp-features > button { gap:5px; }
+.mp-features > button svg { transition:transform .16s; }
+.mp-features > button[aria-expanded=true] svg { transform:rotate(180deg); }
+.mp-features > div {
+  position:absolute; top:calc(100% - 4px); left:50%; transform:translateX(-50%);
+  min-width:184px; padding:7px; border-radius:14px; background:white; border:1px solid #e5e8ed;
+  box-shadow:0 8px 28px -9px #17263b32;
+}
+.mp-header nav .mp-features a { height:45px; padding-inline:15px; font-size:15px; border-radius:8px; }
+.mp-header nav .mp-features a:is(:hover,:focus-visible,[aria-current]) { color:#1545ca; background:#f2f6ff; }
 .mp-actions { justify-self: end; gap: clamp(20px,2vw,38px); }
 .mp-actions a { display: inline-flex; align-items: center; min-height: 44px; font-size: clamp(14px,1.05vw,16px); font-weight: 575; white-space: nowrap; }
 .mp-login:hover, .mp-footer a:hover { color: var(--blue); }
@@ -107,9 +119,11 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
   .mp-header .mp-menu { grid-column: 3; grid-row: 1; display: grid; place-items: center; width: 40px; height: 44px; margin-right: -8px; }
   .mp-header nav { position: absolute; inset: 100% 0 auto; display: none; height: auto; max-height: calc(100dvh - var(--nav-h)); overflow-y: auto; padding: 12px var(--page-pad) 22px; border-block: 1px solid #ecf0f6; background: white; }
   .mp-header nav.expanded { display: grid; gap: 0; }
-  .mp-header nav a { height: 54px; font-size: 17px; font-weight: 575; }
-  .mp-header nav a::after { content: none; }
-  .mp-header nav a[aria-current] { color: var(--blue); }
+  .mp-header nav :is(a,button) { height:54px; font-size:17px; font-weight:575; }
+  .mp-header nav > a::after, .mp-features > button::after { content:none; }
+  .mp-header nav :is(a[aria-current],button[data-current=true]) { color:var(--blue); }
+  .mp-features > button { width:100%; justify-content:space-between; }
+  .mp-features > div { position:static; transform:none; padding:0 0 8px; border:none; box-shadow:none; }
   .mp-header nav .mp-mobile-contact { display: flex; justify-content: space-between; border-top: 1px solid #ecf0f6; margin-top: 8px; }
 }
 .mp-site main > section { position: relative; }
@@ -253,7 +267,7 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
 .mp-attendance {
   --apply-h: max(475px,100svh - var(--nav-h));
   /* Keep time to read each step of face and QR check-in. */
-  --travel: 738svh;
+  --travel: calc(492svh * var(--pace));
   height: calc(var(--apply-h) + var(--approach) + var(--travel) + var(--overlap));
   margin-bottom: calc(-1 * var(--overlap));
 }
@@ -365,7 +379,7 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
 .mp-opening .mp-slogan [lang="en"] { display: block; margin: .08em 0 0; font-size: .95em; font-weight: 710; letter-spacing: -.047em; }
 .mp-applications {
   --apply-h: max(475px,100svh - var(--nav-h));
-  height: calc(var(--apply-h) + var(--approach) + 360svh + var(--overlap));
+  height: calc(var(--apply-h) + var(--approach) + 240svh * var(--pace) + var(--overlap));
   margin-bottom: calc(-1 * var(--overlap));
 }
 .mp-application-stage, .mp-attendance-stage {
@@ -646,7 +660,7 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
 }
 .mp-enrollment {
   --registration-h: max(540px,100svh - var(--nav-h));
-  height: calc(var(--registration-h) + var(--approach) + 245svh);
+  height: calc(var(--registration-h) + var(--approach) + 490svh * var(--pace) / 3);
 }
 .mp-register {
   position: sticky;
@@ -722,7 +736,7 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
 .mp-in-person a:hover { border-bottom-color: currentColor; }
 .mp-tour {
   --tour-h: max(520px, 100svh - var(--nav-h));
-  height: calc(var(--tour-h) + var(--approach) + 270svh + var(--overlap));
+  height: calc(var(--tour-h) + var(--approach) + 180svh * var(--pace) + var(--overlap));
   text-align: center;
 }
 .mp-tour-stage {
