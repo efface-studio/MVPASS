@@ -5,7 +5,6 @@ import { Console } from "@/components/Console";
 import "./font.css";
 import "../requests.css";
 import "./applications.css";
-import "./branding.css";
 
 export const metadata = {
   title: "MovePass · 관리자",

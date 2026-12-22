@@ -27,14 +27,6 @@ def read_brand(ctx: Admin = Depends(admin)):
     return branding.current(ctx.conn, ctx.org)
 
 
-@router.put("/branding")
-def edit_brand(data: branding.BrandChange, ctx: Admin = Depends(admin)):
-    ctx.owner()
-    updated = branding.update(ctx.conn, ctx.org, data)
-    ctx.audit("branding.updated", ctx.org)
-    return updated
-
-
 def site_values(data: Site, ctx: Admin):
     if data.model_version:
         ctx.contract.require("face")

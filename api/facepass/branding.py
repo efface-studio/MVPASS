@@ -78,5 +78,5 @@ def update(conn: Connection, org: UUID, change: BrandChange) -> dict:
             (accent, "logo" in change.model_fields_set, image, org, change.revision),
         )
     if not result.rowcount:
-        raise HTTPException(409, "다른 관리자가 로고나 강조색을 변경했습니다. 다시 불러와 주세요.")
+        raise HTTPException(409, "로고 또는 강조색을 다른 사용자가 변경했습니다. 다시 불러와 주세요.")
     return current(conn, org)

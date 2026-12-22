@@ -146,7 +146,7 @@ export function History({org,user,revision}:WorkspaceProps & {org?:Customer}) {
             <span>{login} · <time dateTime={created_at}>{updated(created_at)}</time></span>
           </div>
           {s&&<details><summary>변경 내용</summary>
-            {s.subject&&<p>{action==="address"?"이전 주소 "+s.subject+".mvpass.kr":"대상 계정 "+s.subject}</p>}
+            {s.subject&&<p>{action==="address"?"이전 주소 "+s.subject+".mvpass.kr":action==="branding"?s.subject:"대상 계정 "+s.subject}</p>}
             <p>{s.name} · {s.slug&&s.slug+".mvpass.kr · "}{user.plans[s.plan]} · {s.enabled?"이용 중":"일시 중지"}</p>
             {s.admin_hours&&<p>관리자 {s.admin_hours}시간 · 회원 {s.member_hours}시간 · QR {s.qr_seconds}초 · 사전 신청 {s.advance_days}일</p>}
             <p>사용 기능 {s.features.length}개 · {labels(user.options,s.features)}</p>
