@@ -9,7 +9,7 @@ const menu = [
   ["#tablets", "키오스크"],
   ["#kiosk", "얼굴 등록"],
   ["#console", "관리자 기능"],
-  ["#pricing", "요금 안내"],
+  ["#pricing", "구매 안내"],
   ["#faq", "자주 묻는 질문"],
 ] as const;
 const contact = "mailto:contact@efface.dev?subject=MovePass%20도입%20문의";

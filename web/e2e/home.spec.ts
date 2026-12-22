@@ -198,7 +198,7 @@ test("큰 화면에서 역스크롤과 중간 새로고침으로 두 소개 화�
   await expect(page.locator(".mp-header")).toHaveCSS("background-color","rgba(0, 0, 0, 0)");
 });
 
-test("제품 영상은 지연 로드하고 요금은 초기·월 비용을 구분한다", async ({page}) => {
+test("제품 영상은 지연 로드하고 일시 구매와 서버 유지보수 비용을 구분한다", async ({page}) => {
   const media = new Set<string>();
   page.on("request", req => {
     const path = new URL(req.url()).pathname;
@@ -220,9 +220,14 @@ test("제품 영상은 지연 로드하고 요금은 초기·월 비용을 구�
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(player).not.toHaveAttribute("src",/.+/);
   await expect(page.locator(".mp-shot-complete")).toHaveCSS("opacity","1");
-  await page.getByRole("navigation").getByRole("link",{name:"요금 안내"}).click();
+  await page.getByRole("navigation").getByRole("link",{name:"구매 안내"}).click();
   await expect(page.locator("#pricing article")).toHaveCount(3);
-  await expect(page.locator("#pricing article").first()).toContainText("월 유지보수비30,000원초기 설정비100,000원");
+  await expect(page.locator("#pricing article").first()).toContainText("구매비 (1회)100,000원월 유지보수비30,000원");
+  await expect(page.locator("#pricing")).toContainText("서버 관리와 정기 점검");
   await expect(page.locator("#pricing")).toContainText("예시 금액");
+  await expect(page.locator("#pricing")).toContainText("기관·단체·센터에서 쓰는 빈 양식을 보내 주세요");
+  await expect(page.locator("#pricing")).toContainText("Excel이나 PDF로 출력할 수 있도록 제작");
+  const inquiry=await page.getByRole("link",{name:"양식 맞춤 제작 문의"}).getAttribute("href");
+  expect(decodeURIComponent(inquiry??"")).toContain("개인정보를 지운 빈 양식");
   await expect(page.locator("#pricing article a").first()).toHaveAttribute("href",/^mailto:contact@efface\.dev/);
 });

@@ -686,6 +686,15 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
 .mp-plans dd span { margin-left: .13em; font-size: .8em; font-weight: 590; }
 .mp-plans a { margin-top: 26px; color: #1546d4; display: inline-flex; align-self: start; align-items: center; min-height: 44px; gap: 6px; font-size: 16px; font-weight: 610; }
 .mp-plans a:hover { text-decoration: underline; text-underline-offset: 5px; }
+.mp-documents { display: grid; grid-template-columns: 1fr 1.56fr; gap: 18px 46px; padding: clamp(28px,4vw,48px) 0; border-bottom: 1px solid #dfe2e6; }
+.mp-documents h3 { font-size: clamp(21px,1.85vw,27px); font-weight: 670; letter-spacing: -.04em; }
+.mp-documents p { font-size: 17px; line-height: 1.72; }
+.mp-documents a { display: inline-flex; align-items: center; min-height: 44px; gap: 6px; margin-top: 12px; font-size: 16px; font-weight: 610; color: #1546d4; }
+.mp-documents a:hover { text-decoration: underline; text-underline-offset: 5px; }
+@media (max-width: 900px) {
+  .mp-documents { grid-template-columns: 1fr; gap: 10px; }
+  .mp-documents p { font-size: 16px; }
+}
 .mp-terms { margin-top: 20px; }
 .mp-terms p { font-size: 14px; color: #5c636e; }
 @media (max-width: 900px) {

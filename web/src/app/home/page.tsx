@@ -73,7 +73,7 @@ export default async function Home() {
             <a href="#privacy">얼굴 정보 처리 안내</a>
             <a href="#tablets">키오스크 권장 사양</a>
             <a href="#console">관리자 기능</a>
-            <a href="#pricing">요금 안내</a>
+            <a href="#pricing">구매 안내</a>
             <a href="#faq">자주 묻는 질문</a>
             <a href="/admin">관리자 로그인</a>
           </div>
