@@ -22,6 +22,7 @@ router = APIRouter(prefix="/v1/admin", tags=["대관 운영 규칙"])
 
 
 class Rules(Calendar):
+    walk_in: bool = Field(default=False, strict=True)
     conditions: Conditions = Field(default_factory=Conditions)
 
 
@@ -74,6 +75,18 @@ def read(site: UUID, resource_id: UUID | None = None, ctx: Admin = Depends(admin
 
 
 def validate_settings(ctx: Scope, site: UUID, resource_id: UUID | None, rules: Rules):
+    if rules.walk_in:
+        ctx.contract.require("frontdesk")
+        if (
+            not rules.same_day
+            or not rules.automatic
+            or rules.notice
+            or "kiosk" not in rules.conditions.channels
+        ):
+            raise HTTPException(
+                422,
+                "현장 즉시 이용에는 키오스크 접수, 당일 예약, 자동 승인과 사전 마감 0분이 필요합니다.",
+            )
     rules.conditions.check_config(ctx, site_form(ctx, site, "room"))
     if resource_id:
         rules.conditions.validate_asset(room(ctx, site, resource_id)["units"])

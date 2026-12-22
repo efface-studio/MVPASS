@@ -48,7 +48,7 @@ function ReceiptView({siteKey,nonce,initial}: {siteKey:string;nonce:string;initi
   if (!entry) return <Loading error={error}/>;
   const type = applicationKinds[entry.kind];
   const expired=entry.cancel_until!==undefined&&entry.cancel_until<=now;
-  const cancelable = entry.state==="pending" || entry.state==="approved";
+  const cancelable = entry.state==="waiting" || entry.state==="pending" || entry.state==="approved";
   return <section className="receipt" aria-labelledby="receipt-title">
     <header>
       <h2 id="receipt-title">{type.title} · {applicationStatus(entry)}</h2>

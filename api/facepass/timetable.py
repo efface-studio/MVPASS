@@ -165,7 +165,7 @@ def window(rules: Calendar, day: date, now: int, cap: int) -> tuple[Hours | None
     return rules.hours(day)
 
 
-def validate(rules: Calendar, start: int, end: int, now: int, cap: int):
+def validate(rules: Calendar, start: int, end: int, now: int, cap: int, *, walk_in: bool = False):
     day = datetime.fromtimestamp(start, KST).date()
     hours, reason = window(rules, day, now, cap)
     if not hours:
@@ -177,7 +177,7 @@ def validate(rules: Calendar, start: int, end: int, now: int, cap: int):
     unit = rules.interval * 60
     opening = midnight(day) + hours.start * 60
     if (
-        (start - opening) % unit
+        (not walk_in and (start - opening) % unit)
         or (end - start) % unit
         or not rules.minimum_minutes * 60 <= end - start <= rules.maximum * 60
     ):

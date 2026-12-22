@@ -1,5 +1,6 @@
 "use client";
 
+import { can } from "@/lib/features";
 import { useState } from "react";
 import { query, request, useResource } from "@/lib/api";
 import { exampleRules, type RuleResult, type Rules } from "@/lib/booking";
@@ -45,6 +46,11 @@ export function BookingSettings({ctx,close}:ManagementProps) {
       <p>{room?"별도 규칙을 해제하면 사업장 기본값으로 돌아갑니다.":"별도 규칙이 없는 장소에 적용합니다. 기존 신청의 취소 마감은 바뀌지 않습니다."}</p>
       {custom&&<>
         <CalendarEditor draft={draft} update={patch=>modify({...draft,...patch})} limit={data.limit}/>
+        {can(ctx.session,"frontdesk")&&<>
+          <label className="check"><input type="checkbox" checked={!!draft.walk_in}
+            onChange={e=>modify({...draft,walk_in:e.target.checked})}/>키오스크에서 빈 장소 즉시 이용 허용</label>
+          <p>신청한 시각부터 이용합니다. 키오스크 접수와 당일 예약, 자동 승인을 허용하고 사전 마감은 0분으로 설정하세요. 휴관일과 휴게 시간, 기존 예약도 확인합니다.</p>
+        </>}
         <h3>세부 이용 조건</h3>
         <ConditionsEditor ctx={ctx} site={site} kind="room" automatic={draft.automatic} rules={conditions}
           update={patch=>modify({...draft,conditions:{...conditions,...patch}})}/>

@@ -403,6 +403,9 @@ test("규칙을 저장하기 전 가상 신청의 수량과 비용을 확인하�
   const room="규칙 점검실";
   await asset(page,"장소",room);
   const url=await portal(page);
+  const user=await browser.newPage({viewport:{width:320,height:700}});
+  await user.goto(url);
+  await expect(button(user,"장소 대관")).toBeVisible();
   await button(page,"장소 대관").click();
   const label="예약 시간·제한 설정";
   await button(page,label).click();
@@ -429,9 +432,9 @@ test("규칙을 저장하기 전 가상 신청의 수량과 비용을 확인하�
   await expect(preview).toContainText("6,000원");
   expect(await preview.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
   await page.keyboard.press("Escape");
+  await expect(preview).toHaveCount(0);
   await expect(editor).toBeVisible();
-  const user=await browser.newPage({viewport:{width:320,height:700}});
-  await user.goto(url);
+  await user.reload();
   const choose=async()=>{
     await button(user,"장소 대관").click();
     await button(user,"대관 장소").click();
@@ -685,4 +688,53 @@ test("회원 웹 신청 승인과 QR 발급, 대여 신청·취소 및 로그아
   await button(dialog(web,"로그아웃할까요?"),"로그아웃").click();
   await expect(button(web,"로그인")).toBeVisible();
   await web.close();
+});
+
+test("현장 입장 설정과 모바일 행사 대기 신청, 취소 후 자동 배정",async({page,browser})=>{
+  await page.setViewportSize({width:390,height:844});
+  await button(page,"현장 입퇴장").click();
+  await expect(page.getByText("현재 이용 인원")).toBeVisible();
+  await button(page,"입퇴장 설정").click();
+  const setup=dialog(page,"현장 입퇴장 설정");
+  await setup.getByLabel("회원 입장",{exact:true}).check();
+  await setup.getByLabel("비회원 단체 입장").check();
+  await setup.getByLabel("단체당 최대 인원 (명)").fill("12");
+  await setup.getByLabel("동시 입장 정원 (명)").fill("40");
+  await setup.getByLabel("행사 신청자가 직접 참석 확인").check();
+  await button(setup,"설정 저장").click();
+  await expect(setup).not.toBeVisible();
+  await expect(page.getByText("현재 이용 인원").locator("..")).toContainText("40명");
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
+  await page.setViewportSize({width:1280,height:860});
+  await button(page,"행사 관리").click();
+  await button(page,"행사 등록").click();
+  const form=dialog(page,"행사 등록");
+  await form.getByLabel("행사 이름").fill("소규모 체험 교실");
+  await form.getByLabel("행사 장소").fill("준비실");
+  await form.getByLabel("참가 정원 (명)").fill("1");
+  await form.getByLabel("최대 대기 인원 (명)").fill("1");
+  await button(form,"행사 등록").click();
+  await expect(form).not.toBeVisible();
+  const url=await portal(page);
+  const guests=[];
+  for(const who of ["첫 신청","대기 신청"]){
+    const guest=await browser.newPage({viewport:{width:375,height:812}});
+    guests.push(guest);
+    await guest.goto(url);
+    await button(guest,"행사 신청").click();
+    await button(guest,"참여 행사").click();
+    await guest.getByRole("option",{name:/소규모 체험 교실/}).click();
+    await fill(guest,who,true);
+    await guest.getByLabel(/개인정보 수집·이용에 동의합니다/).check();
+    if(guests.length===2)await guest.getByLabel(/대기 신청과 빈자리/).check();
+    await button(guest,"참가 신청").click();
+    await expect(guest.getByRole("heading",{name:guests.length===2?"행사 신청 · 대기 1번":"행사 신청 · 신청 완료"})).toBeVisible();
+  }
+  if(!guests[0]||!guests[1])throw Error("신청 창 두 개가 필요합니다.");
+  await button(guests[0],"신청 취소").click();
+  await button(dialog(guests[0],"신청을 취소할까요?"),"신청 취소").click();
+  await expect(guests[0].getByRole("heading",{name:"행사 신청 · 취소"})).toBeVisible();
+  await guests[1].reload();
+  await expect(guests[1].getByRole("heading",{name:"행사 신청 · 신청 완료"})).toBeVisible();
+  await Promise.all(guests.map(g=>g.close()));
 });

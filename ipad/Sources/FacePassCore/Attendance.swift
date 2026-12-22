@@ -4,7 +4,7 @@ struct AttendanceOptions: Equatable {
     let organization, site: String
     let qr, login, face: Bool
     let kinds: [String]
-    var available: Bool { qr || login }
+    var available: Bool { qr || login || !kinds.isEmpty }
     var heading: String { organization == site || site.isEmpty ? organization : [organization,site].joined(separator: " · ") }
 
     init(_ data: [String:Any] = [:]) {
@@ -26,7 +26,8 @@ struct AttendanceOptions: Equatable {
 }
 
 enum AttendanceStep: Equatable {
-    case home, face, qr, login, sending
+    case home, face, qr, login, sending, service, desk
+    case receipt(Bool)
     case done(String, String, Int64)
     case error(String)
 
@@ -34,6 +35,7 @@ enum AttendanceStep: Equatable {
         switch self {
         case .home: return 0
         case .done: return 5
+        case .receipt(let hasNumber): return hasNumber ? 25 : 8
         case .error: return 12
         case .sending: return 20
         default: return 60

@@ -13,7 +13,7 @@ from psycopg import Connection
 from psycopg.types.json import Jsonb
 from pydantic import Field, StringConstraints, model_validator
 
-from . import booking_rules, branding, rentals, resource_plan, resource_policy
+from . import booking_rules, branding, event_queue, rentals, resource_plan, resource_policy
 from .admin import page
 from .auth import Admin, admin
 from .db import Scope, bind, connection, needed
@@ -23,7 +23,6 @@ from .forms import (
     Photo,
     active_site,
     check_answers,
-    enrollment_count,
     event_for_update,
     events,
     published,
@@ -37,7 +36,9 @@ from .terminal_members import forget, identity
 
 router = APIRouter(tags=["대관·행사·대여"])
 Kind = Literal["room", "visitor", "item"]
-State = Literal["pending", "approved", "declined", "canceled", "in_use", "completed", "expired"]
+State = Literal[
+    "waiting", "pending", "approved", "declined", "canceled", "in_use", "completed", "expired"
+]
 Units = Annotated[int, Field(ge=1, le=100000, strict=True)]
 SiteKey = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}\.[0-9a-f]{32}\.[0-9a-f]{64}$")]
 DAY = 86400
@@ -72,6 +73,7 @@ class Contact(Data):
 
 
 class Submission(Data):
+    wait: bool = Field(default=False, strict=True)
     nonce: Digest
     kind: Kind
     event_id: UUID | None = None
@@ -88,6 +90,8 @@ class Submission(Data):
 
     @model_validator(mode="after")
     def valid(self):
+        if self.wait and not self.event_id:
+            raise ValueError("행사에서만 대기 신청이 가능합니다.")
         if self.rental:
             if (
                 self.kind != "item"
@@ -544,6 +548,8 @@ def stored_contact(ctx: Scope, row: dict, now: int):
 
 
 def status(row: dict, now: int) -> State:
+    if row.get("event_id") and row["state"] == "pending":
+        return "waiting" if row["ends"] > now else "expired"
     if row["state"] in ("pending", "approved") and row.get("deadline") and now >= row["deadline"]:
         return "expired"
     if row["state"] == "approved" and row.get("pickup_until") and now >= row["pickup_until"]:
@@ -553,7 +559,7 @@ def status(row: dict, now: int) -> State:
     return row["state"]
 
 
-def summary(row: dict, now: int) -> dict:
+def summary(row: dict, now: int, ctx: Scope | None = None) -> dict:
     fields = (
         "id",
         "kind",
@@ -570,6 +576,8 @@ def summary(row: dict, now: int) -> dict:
         "updated_at",
     )
     result = {**{key: row[key] for key in fields}, "state": status(row, now)}
+    if result["state"] == "waiting" and ctx:
+        result["position"] = event_queue.position(ctx, row)
     if row.get("resource_id"):
         result.update(resource_plan.public_details(row, now, result["state"]))
     if row.get("rental"):
@@ -606,14 +614,21 @@ def submit(
     source: Literal["public", "admin", "kiosk", "member"],
     *,
     member: UUID | None = None,
+    walk_in: bool = False,
 ):
     ctx.contract.require(data.kind)
     digest = receipt_hash(ctx, site, data.nonce)
     body = data.model_dump(mode="json", exclude={"key"})
     # A replay of a request from before the form migration must keep its hash.
-    for key in ("agreement", "linked_agreement", "member_id"):
+    for key in ("agreement", "linked_agreement", "member_id", "wait"):
         if not body.get(key):
             body.pop(key, None)
+    if walk_in:
+        if data.kind != "room" or source != "kiosk":
+            raise HTTPException(422, "현장 대관을 확인해 주세요.")
+        body["walk_in"] = True
+        body["ends"] = data.ends - data.starts
+        body["starts"] = 0
     if member:
         body["member"] = str(member)
     if not data.rental:
@@ -638,7 +653,7 @@ def submit(
             or not hmac.compare_digest(previous["request_hash"], request_hash)
         ):
             raise HTTPException(409, "다른 내용으로 접수된 신청입니다. 새 신청을 시작해 주세요.")
-        return summary(previous, now)
+        return summary(previous, now, ctx)
     if (not data.rental or data.starts) and (
         data.ends <= now
         or (not data.event_id and data.starts < now - 300)
@@ -657,6 +672,7 @@ def submit(
     starts, ends = data.starts, data.ends
     cancel_until = None
     automatic = bool(data.event_id)
+    queued = False
     event_name = event_location = None
     contact = data.contact.model_dump()
     form = {}
@@ -665,8 +681,8 @@ def submit(
         event = event_for_update(ctx, site, data.event_id)
         if not event["enabled"] or (data.starts, data.ends) != (event["starts"], event["ends"]):
             raise HTTPException(409, "행사 일정과 접수 상태를 다시 확인해 주세요.")
-        if enrollment_count(ctx, site, data.event_id) >= event["units"]:
-            raise HTTPException(409, "행사 정원이 마감되었습니다.")
+        queued = event_queue.enqueue(ctx, site, event, member, data.wait)
+        automatic = not queued
         event_name, event_location = event["name"], event["location"]
         if not ctx.contract.has("forms"):
             event["fields"] = []
@@ -700,6 +716,7 @@ def submit(
             answers=answers,
             consent=data.agreement,
             linked_consent=data.linked_agreement,
+            walk_in=walk_in,
             now=now,
         )
         rental, pickup_until, started_at = decision.rental, decision.pickup, decision.started
@@ -734,8 +751,8 @@ def submit(
     row = ctx.conn.execute(
         """INSERT INTO applications(org_id,site_id,id,kind,resource_id,resource_name,starts,ends,
             quantity,state,source,receipt_hash,request_hash,contact_box,consent_version,submitted_at,updated_at,intake_device_id,
-            event_id,event_name,event_location,cancel_until,rental,linked_id,pickup_until,started_at,member_user,conditions,deadline)
-           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
+            event_id,event_name,event_location,cancel_until,rental,linked_id,pickup_until,started_at,member_user,conditions,deadline,queued_at)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,CASE WHEN %s THEN clock_timestamp() END) RETURNING *""",
         (
             ctx.org,
             site,
@@ -766,6 +783,7 @@ def submit(
             member,
             Jsonb(conditions) if conditions else None,
             deadline,
+            queued,
         ),
     ).fetchone()
     ctx.audit(
@@ -778,7 +796,7 @@ def submit(
         ref,
         site,
     )
-    return summary(row, now)
+    return summary(row, now, ctx)
 
 
 @router.post("/v1/apply/submit", status_code=201)
@@ -833,7 +851,7 @@ def receipt(
     data: Receipt, request: Request, conn: Connection = Depends(connection, scope="function")
 ):
     ctx, _ = open_portal(request, conn, data)
-    return summary(receipt_row(ctx, data), epoch())
+    return summary(receipt_row(ctx, data), epoch(), ctx)
 
 
 @router.post("/v1/apply/cancel")
@@ -850,7 +868,7 @@ def withdraw(
 TRANSITIONS = {
     "approve": ({"pending"}, "approved"),
     "decline": ({"pending"}, "declined"),
-    "cancel": ({"pending", "approved"}, "canceled"),
+    "cancel": ({"pending", "approved", "waiting"}, "canceled"),
     "start": ({"approved"}, "in_use"),
     "finish": ({"in_use"}, "completed"),
     "attend": ({"approved"}, "completed"),
@@ -993,6 +1011,8 @@ def transition(ctx: Scope, row: dict, action: str, *, public=False):
             row["id"],
         ),
     ).fetchone()
+    if action == "cancel" and row["event_id"] and row["state"] == "approved":
+        event_queue.promote(ctx, site, row["event_id"], now)
     audit = "application.withdrawn" if action == "cancel" else "application.self_" + target
     ctx.audit(audit if public else "application." + target, row["id"], site)
     return summary(updated, now)
@@ -1066,10 +1086,15 @@ def list_requests(
             args.append(value)
     if state == "expired":
         filters.append(
-            "a.event_id IS NULL AND a.state IN ('pending','approved') AND coalesce(a.deadline,a.pickup_until,a.ends)<=%s"
+            "((a.event_id IS NULL AND a.state IN ('pending','approved')) OR (a.event_id IS NOT NULL AND a.state='pending')) AND coalesce(a.deadline,a.pickup_until,a.ends)<=%s"
         )
         args.append(now)
+    elif state == "waiting":
+        filters.append("a.event_id IS NOT NULL AND a.state='pending' AND a.ends>%s")
+        args.append(now)
     elif state:
+        if state == "pending":
+            filters.append("a.event_id IS NULL")
         filters.append("a.state=%s")
         args.append(state)
         if state in ("pending", "approved"):
@@ -1078,7 +1103,11 @@ def list_requests(
             )
             args.append(now)
     rows = ctx.conn.execute(
-        """SELECT a.*,w.name AS site_name,count(*) OVER() AS total FROM applications a
+        """SELECT a.*,w.name AS site_name,count(*) OVER() AS total,
+           CASE WHEN a.event_id IS NOT NULL AND a.state='pending' THEN
+             (SELECT count(*) FROM applications q WHERE (q.org_id,q.site_id,q.event_id)=(a.org_id,a.site_id,a.event_id)
+               AND q.state='pending' AND (q.queued_at,q.id)<=(a.queued_at,a.id)) END AS position
+           FROM applications a
          JOIN workplaces w ON (a.org_id,a.site_id)=(w.org_id,w.id) WHERE """
         + " AND ".join(filters)
         + " ORDER BY a.submitted_at DESC,a.id LIMIT %s OFFSET %s",
@@ -1090,6 +1119,7 @@ def list_requests(
         results.append(
             {
                 **summary(row, now),
+                **({"position": row["position"]} if row["position"] and row["ends"] > now else {}),
                 "site_id": row["site_id"],
                 "site_name": row["site_name"],
                 "resource_id": row["resource_id"],
@@ -1149,7 +1179,7 @@ def application_counts(site_id: UUID | None = None, ctx: Admin = Depends(admin))
     site = ctx.allow_site(site_id)
     return ctx.conn.execute(
         """SELECT kind,
-             count(*) FILTER (WHERE state='pending' AND coalesce(deadline,pickup_until,ends)>%s) AS pending,
+             count(*) FILTER (WHERE event_id IS NULL AND state='pending' AND coalesce(deadline,pickup_until,ends)>%s) AS pending,
              count(*) FILTER (WHERE state='approved' AND coalesce(deadline,pickup_until,ends)>%s) AS approved,
              count(*) FILTER (WHERE state='in_use') AS active,
              count(*) FILTER (WHERE state='in_use' AND ends+coalesce((conditions->>'overdue_grace')::int,0)*60<=%s) AS overdue

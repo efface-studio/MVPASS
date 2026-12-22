@@ -26,7 +26,7 @@ import kotlin.math.roundToInt
 
 @SuppressLint("SetTextI18n")
 class TerminalHome(
-    private val host: MainActivity,
+    internal val host: MainActivity,
     private val worker: ScheduledExecutorService,
     private val station: Station,
     private val camera: (Boolean) -> Unit
@@ -52,6 +52,12 @@ class TerminalHome(
     private var step = CheckIn.HOME
     private var screen: Screen? = null
     private var id = 0L
+    private var service = false
+    private var grant: String? = null
+    private var page: DeskPage? = null
+    private var answers: Map<String,String> = emptyMap()
+    private var warning = ""
+    private val desk = DeskRenderer(this)
     @Volatile var scan: Long? = null
         private set
     private val back = object: OnBackPressedCallback(false) {
@@ -66,14 +72,14 @@ class TerminalHome(
 
     private fun dp(value: Int) = (value * host.resources.displayMetrics.density).roundToInt()
 
-    private fun add(view: View, gap: Int = 12) {
+    internal fun add(view: View, gap: Int = 12) {
         val width = minOf(dp(520), (host.resources.displayMetrics.widthPixels-dp(40)).coerceAtLeast(1))
         inner.addView(view,LinearLayout.LayoutParams(width,LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(gap)
         })
     }
 
-    private fun label(copy: String, size: Float, color: Int = 0xFF182336.toInt(), bold: Boolean = false,
+    internal fun label(copy: String, size: Float, color: Int = 0xFF182336.toInt(), bold: Boolean = false,
                       center: Boolean = true, gap: Int = 12) = TextView(host).apply {
         text = copy
         textSize = size
@@ -84,7 +90,7 @@ class TerminalHome(
         add(this,gap)
     }
 
-    private fun button(copy: String, main: Boolean = true, enabled: Boolean = true,
+    internal fun button(copy: String, main: Boolean = true, enabled: Boolean = true,
                        click: () -> Unit) = Button(host).apply {
         text = copy
         textSize = 19f
@@ -101,7 +107,7 @@ class TerminalHome(
         add(this,16)
     }
 
-    private fun touch(seconds: Long = step.seconds) {
+    internal fun touch(seconds: Long = step.seconds) {
         handler.removeCallbacks(reset)
         if (seconds > 0) handler.postDelayed(reset,seconds*1000)
     }
@@ -117,7 +123,20 @@ class TerminalHome(
         panel.scrollTo(0,0)
     }
 
+    private fun clearDesk() {
+        val previous = grant
+        if (previous!=null && !worker.isShutdown) worker.execute {
+            runCatching { station.terminalPost("member-end",JSONObject().put("grant",previous)) }
+        }
+        grant=null
+        service=false
+        page=null
+        answers=emptyMap()
+        warning=""
+    }
+
     fun close() {
+        clearDesk()
         id++
         screen = null
         step = CheckIn.HOME
@@ -161,6 +180,8 @@ class TerminalHome(
 
     private fun select(next: CheckIn, result: CheckInResult? = null) {
         val current = screen ?: return
+        if(next==CheckIn.HOME || next==CheckIn.ERROR) clearDesk()
+        if(next==CheckIn.SERVICE) service=true
         id++
         scan = if (next == CheckIn.QR) id else null
         step = next
@@ -183,7 +204,8 @@ class TerminalHome(
         bottom.setTextColor(accent)
         heading.text = when (next) {
             CheckIn.LOGIN -> "회원 로그인"
-            CheckIn.QR -> "QR 출석"
+            CheckIn.QR -> if (service) "회원 확인" else "QR 출석"
+            CheckIn.DESK,CheckIn.SERVICE,CheckIn.RECEIPT,CheckIn.TICKET -> "현장 접수"
             CheckIn.FACE -> "얼굴인식"
             else -> "출석 체크"
         }
@@ -191,11 +213,21 @@ class TerminalHome(
             CheckIn.HOME -> {
                 setting.text = "관리자 메뉴"
                 label(current.options.heading,17f,0xFF52647D.toInt())
-                label("출석 방법을 선택하세요",24f,bold=true,gap=8)
+                label(if (current.options.kinds.isEmpty()) "출석 방법을 선택하세요" else "이용할 서비스를 선택하세요",24f,bold=true,gap=8)
                 if (current.state == "ready" || current.options.face) button("얼굴인식",false) { select(CheckIn.FACE) }
                 if (current.options.qr) button("QR 출석",false,current.online) { select(CheckIn.QR) }
                 if (current.options.login) button("회원 아이디로 로그인",enabled=current.online) { select(CheckIn.LOGIN) }
-                if (!current.online) label("QR과 회원 로그인은 인터넷 연결이 필요합니다.",15f)
+                if (current.options.kinds.isNotEmpty()) button("현장 접수 · 내역 확인",false,current.online) { select(CheckIn.SERVICE) }
+                if (!current.online) label("회원 확인과 현장 접수는 인터넷 연결이 필요합니다.",15f)
+            }
+            CheckIn.SERVICE -> {
+                label("일반 출석과 별도로 처리합니다.",17f)
+                if (current.options.login) button("회원 로그인") { select(CheckIn.LOGIN) }
+                if (current.options.qr) button("회원 QR로 확인") { select(CheckIn.QR) }
+                button("비회원 접수 · 접수번호 조회",false) { openDesk() }
+            }
+            CheckIn.DESK, CheckIn.RECEIPT, CheckIn.TICKET -> {
+                page?.let { desk.show(it,answers,warning) }
             }
             CheckIn.FACE, CheckIn.QR -> {
                 message.setTextColor(0xFF182336.toInt())
@@ -219,7 +251,7 @@ class TerminalHome(
         camera(useCamera)
     }
 
-    private fun field(title: String, secret: Boolean): EditText {
+    internal fun field(title: String, secret: Boolean): EditText {
         val titleView = label(title,16f,bold=true,center=false,gap=16)
         return EditText(host).apply {
             id = View.generateViewId()
@@ -241,10 +273,10 @@ class TerminalHome(
     }
 
     private fun login() {
-        label("회원 웹과 같은 아이디와 비밀번호로 출석합니다.",16f,center=false)
+        label(if (service) "본인 확인 후 현장 접수와 신청 내역을 이용합니다." else "회원 웹과 같은 아이디와 비밀번호로 출석합니다.",16f,center=false)
         val username = field("아이디",false)
         val password = field("비밀번호",true)
-        val action = button("로그인하고 출석",enabled=false) {
+        val action = button(if(service) "로그인하고 접수 메뉴 열기" else "로그인하고 출석",enabled=false) {
             submit("member-login",JSONObject().put("login",username.text.toString().trim())
                 .put("password",password.text.toString()))
         }
@@ -267,14 +299,51 @@ class TerminalHome(
         }
     }
 
+    internal fun openDesk(command:String="",values:Map<String,String> = emptyMap()) {
+        if (step==CheckIn.SENDING && grant==null) return
+        answers=values
+        val fields=JSONObject().put("request_id",java.util.UUID.randomUUID().toString())
+            .put("command",command).put("values",JSONObject(values))
+        grant?.let { fields.put("grant",it) }
+        submit("desk",fields)
+    }
+
+    private fun receiveDesk(data:JSONObject?) {
+        val next=DeskPage.read(data)
+        if(next!=null) {
+            page=next
+            answers=next.defaults()
+            warning=""
+            if (next.finished) grant=null
+            select(when {
+                !next.finished -> CheckIn.DESK
+                next.ticket.isNotEmpty() -> CheckIn.TICKET
+                else -> CheckIn.RECEIPT
+            })
+        } else if(data?.optString("action")=="rejected" && page!=null) {
+            answers=answers-"ticket"
+            warning=data.optString("reason","입력한 내용을 확인해 주세요.")
+            select(CheckIn.DESK)
+        } else select(CheckIn.ERROR,CheckInResult("연결 상태와 접수 내역을 확인해 주세요."))
+    }
+
     private fun submit(operation: String, fields: JSONObject) {
+        if(service && operation!="desk") fields.put("intent","service")
         select(CheckIn.SENDING)
         val generation = id
         worker.execute {
-            val data = runCatching { station.terminalPost(operation,fields) }.getOrNull()
-            val result = CheckInResult.read(data,operation == "member-qr")
+            fun post()=runCatching { station.terminalPost(operation,fields) }.getOrNull()
+            val data=post() ?: if(operation=="desk") post() else null
             host.runOnUiThread {
-                if (id == generation && screen != null) select(if (result.name == null) CheckIn.ERROR else CheckIn.DONE,result)
+                if(id!=generation || screen==null) return@runOnUiThread
+                if(operation=="desk") receiveDesk(data)
+                else if(service && data?.optString("action")=="verified" && data.optString("grant").length==64) {
+                    grant=data.getString("grant")
+                    openDesk()
+                } else {
+                    val result=CheckInResult.read(data,operation=="member-qr")
+                    select(if(result.name==null) CheckIn.ERROR else CheckIn.DONE,result)
+                }
             }
         }
     }

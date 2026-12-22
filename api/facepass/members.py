@@ -252,7 +252,7 @@ def history(offset: int = Query(0, ge=0, le=100000), ctx: Member = Depends(membe
         (ctx.org, ctx.site, ctx.actor, ctx.contract.kinds, offset),
     ).fetchall()
     return {
-        "items": [applications.summary(r, now) for r in rows],
+        "items": [applications.summary(r, now, ctx) for r in rows],
         "total": rows[0]["total"] if rows else 0,
     }
 

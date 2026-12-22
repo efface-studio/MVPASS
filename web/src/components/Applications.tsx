@@ -2,6 +2,7 @@
 
 import type { LoadSlots } from "@/lib/booking";
 import { RentalSettings } from "./RentalSettings";
+import { FrontDesk } from "./FrontDesk";
 import { ReceiptActions, ReceiptPolicy } from "./ReceiptActions";
 import { RentalDetails } from "./RentalFields";
 import { BookingSettings } from "./BookingSettings";
@@ -25,8 +26,8 @@ import { Picker } from "./Picker";
 import { Empty, Loading, Modal, Pager, Pill } from "./Shared";
 
 const size = 25;
-const states: RequestState[] = ["pending","approved","in_use","completed","declined","canceled","expired"];
-const tone = {pending:"warn", approved:"info", in_use:"good", completed:"", expired:"", canceled:"", declined:"bad"};
+const states: RequestState[] = ["waiting","pending","approved","in_use","completed","declined","canceled","expired"];
+const tone = {waiting:"warn",pending:"warn", approved:"info", in_use:"good", completed:"", expired:"", canceled:"", declined:"bad"};
 const endpoint = (row: Application) => "/applications/"+segment(row.site_id)+"/"+segment(row.id);
 
 function StaffMember({ctx,site,select}:{ctx:Context;site:string;select:(person?:Person)=>void}){
@@ -163,6 +164,7 @@ function RequestRows({ctx,rows,now}: {ctx:Context; rows:Application[]; now:numbe
               <button className="link" onClick={()=>act({row,action:"approve"})}>승인</button>
               <button className="link negative" onClick={()=>act({row,action:"decline"})}>반려</button>
             </>}
+            {canEdit&&row.state==="waiting"&&<button className="link negative" onClick={()=>act({row,action:"cancel"})}>대기 취소</button>}
             {canEdit && row.state==="approved" && <>
               <button className="link" disabled={now<(row.start_from??row.starts)} title={now<(row.start_from??row.starts)?"이용 시작 시각부터 처리할 수 있습니다":undefined}
                 onClick={()=>act({row,action:row.event_id?"attend":"start"})}>{type.start}</button>
@@ -204,7 +206,7 @@ function RequestList({ctx,kind,filter,add,event,clearEvent}: {ctx:Context; kind:
           options={[{value:"",label:kind==="room"?"전체 장소":"전체 물품"},
             ...(options.data??[]).filter(r=>r.kind===kind).map(r=>({value:r.id,label:(ctx.site?"":r.site_name+" · ")+r.name}))]}/>}
         <Picker label="신청 상태" name="state" defaultValue={criteria.state}
-          options={[{value:"",label:"전체 상태"},...states.filter(state=>kind!=="visitor"||["approved","completed","canceled"].includes(state)).map(state=>({value:state,label:requestStatus(kind,state)}))]}/>
+          options={[{value:"",label:"전체 상태"},...states.filter(state=>kind!=="visitor"?state!=="waiting":["waiting","approved","completed","canceled","expired"].includes(state)).map(state=>({value:state,label:requestStatus(kind,state)}))]}/>
         <button type="submit" className="btn">조회</button>
         {(criteria.state || criteria.day || criteria.resource_id) && <button type="button" className="link"
           onClick={()=>{set({state:"",day:"",resource_id:""});turn(0);clear(n=>n+1);}}>초기화</button>}
@@ -221,7 +223,7 @@ function RequestList({ctx,kind,filter,add,event,clearEvent}: {ctx:Context; kind:
 
 export function Applications({ctx,filter}: {ctx:Context;filter:Filter}) {
   const kinds=kindOrder.filter(k=>can(ctx.session,k));
-  const [tab,change]=useState<Kind|"resources"|"events">(filter.kind&&kinds.includes(filter.kind)?filter.kind:kinds[0]??"visitor");
+  const [tab,change]=useState<Kind|"resources"|"events"|"desk">(filter.kind&&kinds.includes(filter.kind)?filter.kind:kinds[0]??"visitor");
   const [event,focus]=useState<ManagedEvent>();
   const enabled=ctx.session.role!=="auditor" && enabledSites(ctx).length>0;
   const [modal,show] = useState<"links"|"new"|"form"|"booking"|"rental"|undefined>(enabled && filter.add?"new":undefined);
@@ -234,6 +236,7 @@ export function Applications({ctx,filter}: {ctx:Context;filter:Filter}) {
       <div className="apply-kinds" role="group" aria-label="신청 관리 구분">
         {kinds.map(k=><button key={k} aria-pressed={k===tab} onClick={()=>select(k)}>{applicationKinds[k].title}</button>)}
         {can(ctx.session,"visitor")&&<button aria-pressed={tab==="events"} onClick={()=>select("events")}>행사 관리</button>}
+        {can(ctx.session,"frontdesk")&&<button aria-pressed={tab==="desk"} onClick={()=>select("desk")}>현장 입퇴장</button>}
         {inventory&&<button aria-pressed={tab==="resources"} onClick={()=>select("resources")}>{resources}</button>}
       </div>
       {enabled&&<div className="actions">
@@ -244,7 +247,7 @@ export function Applications({ctx,filter}: {ctx:Context;filter:Filter}) {
       </div>}
     </div>
     {ctx.session.role!=="auditor" && !enabled && <p className="notice">활성 사업장을 선택하거나 등록하면 신청을 접수할 수 있습니다.</p>}
-    {tab==="events"?<Events ctx={ctx} select={row=>{change("visitor");focus(row);}}/>:tab==="resources" ? <ResourceList ctx={ctx}/> : <>
+    {tab==="desk"?<FrontDesk ctx={ctx} key={ctx.site}/>:tab==="events"?<Events ctx={ctx} select={row=>{change("visitor");focus(row);}}/>:tab==="resources" ? <ResourceList ctx={ctx}/> : <>
       <RequestList ctx={ctx} kind={tab} key={event?.id??tab} filter={filter.kind===tab?filter:{}} event={event} clearEvent={()=>focus(undefined)} add={()=>show("new")}/>
       {modal==="new" && <StaffForm ctx={ctx} kind={tab} close={close} manage={()=>{select(tab==="visitor"?"events":"resources");close();}}/>}
     </>}
