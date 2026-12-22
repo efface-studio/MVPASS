@@ -2,7 +2,7 @@
 
 import { SitePicker, WorkspaceBar } from "./WorkspaceBar";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ListChecks, ChartColumn, ArrowRight, Building2, CalendarDays, ClipboardList, Inbox, House, History, UserRoundCheck, Grip,
+import { Palette, ListChecks, ChartColumn, ArrowRight, Building2, CalendarDays, ClipboardList, Inbox, House, History, UserRoundCheck, Grip,
   Tablet, Users, X } from "lucide-react";
 import { z } from "zod";
 import { errorText, query, request, textField, useResource } from "@/lib/api";
@@ -13,6 +13,9 @@ import { Brand, Loading } from "./Shared";
 import { Performance } from "./Performance";
 import { Dashboard, HistoryPage, AuditPage } from "./Reports";
 import { Devices, People, Sites } from "./Management";
+import { OrganizationBrand } from "./OrganizationBrand";
+import { BrandSettings } from "./BrandSettings";
+import type { Branding } from "@/lib/branding";
 import { IntakeSettings } from "./IntakeSettings";
 import { Applications } from "./Applications";
 import { Bookings, Visits } from "./Services";
@@ -29,6 +32,7 @@ const nav = [
   ["logs", "인증 기록", History, "인증"],
   ["performance", "실적 보고서", ChartColumn, "실적"],
   ["audit", "감사 기록", ClipboardList, "감사"],
+  ["branding", "로고·강조색", Palette, "디자인"],
 ] as const;
 
 const loginData = z.object({
@@ -37,7 +41,7 @@ const loginData = z.object({
   password: z.string().min(1).max(256),
 });
 
-type Institution = { name: string; slug: string };
+type Institution = { name: string; slug: string; branding?: Branding };
 
 function Login({ demo, done, organization }: { organization?: Institution; demo: boolean; done: (user: Session) => void }) {
   const [busy, setBusy] = useState(false);
@@ -116,8 +120,11 @@ export function Console({ demo, tenant=false }: { demo: boolean; tenant?: boolea
     };
   }, [loggedIn]);
   if (session === undefined || (tenant&&!organization)) return <Loading error={error}/>;
-  return session ? <Workspace key={session.org_id+session.revision+session.csrf} session={session} demo={demo} signOut={() => setSession(null)} />
-    : <Login done={setSession} organization={organization} demo={demo} />;
+  return session ? <Workspace key={session.org_id+session.revision+session.csrf} session={session} demo={demo}
+      onBrand={branding=>identify(prev=>prev?{...prev,branding}:prev)} signOut={() => setSession(null)} />
+    : <OrganizationBrand name={organization?.name??""} branding={organization?.branding}>
+      <Login done={setSession} organization={organization} demo={demo} />
+    </OrganizationBrand>;
 }
 
 function currentTab(session: Session): Tab {
@@ -125,7 +132,9 @@ function currentTab(session: Session): Tab {
   return nav.find(([id]) => "#" + id === window.location.hash && allowed(session,id))?.[0] ?? "dashboard";
 }
 
-function Workspace({ session, demo, signOut }: { session: Session; demo: boolean; signOut: () => void }) {
+function Workspace({ session, demo, signOut, onBrand }: { session: Session; demo: boolean; signOut: () => void; onBrand:(brand:Branding)=>void }) {
+  const brand=useResource<Branding>("/branding",0);
+  const [changed,updateBrand]=useState<Branding>();
   const [tab, setTab] = useState<Tab>(()=>currentTab(session));
   const [filter, setFilter] = useState<Filter>({});
   const [site, setSite] = useState(session.site_id ?? "");
@@ -183,7 +192,9 @@ function Workspace({ session, demo, signOut }: { session: Session; demo: boolean
     catch (err) { setNotice(errorText(err)); }
   };
   const showMenu = () => drawer.current?.showModal();
-  return <div className="shell">
+  return <OrganizationBrand name={session.organization} branding={changed??brand.data}
+    apply={value=>{updateBrand(value);onBrand(value);}}>
+    <div className="shell">
     <a href="#content" className="skip">본문으로 이동</a>
     <WorkspaceBar ctx={ctx} showMenu={showMenu} logout={logout} ready={ready} />
     <aside className="rail">
@@ -216,6 +227,7 @@ function Workspace({ session, demo, signOut }: { session: Session; demo: boolean
           {tab === "bookings" && <Bookings ctx={ctx} filter={filter} />}
           {tab === "applications" && <Applications ctx={ctx} filter={filter} />}
           {tab === "forms" && <IntakeSettings ctx={ctx} />}
+          {tab === "branding" && (brand.data?<BrandSettings ctx={ctx}/>:<Loading error={brand.error}/>)}
           {tab === "sites" && <Sites ctx={ctx} />}
           {tab === "people" && <People ctx={ctx} initial={filter.query} add={filter.add} />}
           {tab === "devices" && <Devices ctx={ctx} focus={filter.device_id} add={filter.add} />}
@@ -227,5 +239,5 @@ function Workspace({ session, demo, signOut }: { session: Session; demo: boolean
       </main>
     </div>
     {notice && <div className="toast" role="status">{notice}</div>}
-  </div>;
+  </div></OrganizationBrand>;
 }

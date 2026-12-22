@@ -3,6 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from . import branding
 from .auth import Admin, admin
 from .db import needed
 from .forms import check_answers, site_form, store_signup
@@ -19,6 +20,19 @@ from .schema import (
 from .security import b64, epoch, public_bytes
 
 router = APIRouter(prefix="/v1/admin", tags=["사업장·사용자·단말"])
+
+
+@router.get("/branding")
+def read_brand(ctx: Admin = Depends(admin)):
+    return branding.current(ctx.conn, ctx.org)
+
+
+@router.put("/branding")
+def edit_brand(data: branding.BrandChange, ctx: Admin = Depends(admin)):
+    ctx.owner()
+    updated = branding.update(ctx.conn, ctx.org, data)
+    ctx.audit("branding.updated", ctx.org)
+    return updated
 
 
 def site_values(data: Site, ctx: Admin):

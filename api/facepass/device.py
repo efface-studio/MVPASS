@@ -7,6 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from psycopg import Connection
 
+from . import branding
 from .approvals import artifact
 from .db import Scope, bind
 from .db import connection as pooled
@@ -66,6 +67,12 @@ class Terminal(Scope):
     workplace_row: dict
 
     def reply(self, action: str, **data):
+        if self.request.operation in {"sync", "local-sync"} and action not in {"wipe", "blocked"}:
+            version = self.conn.execute(
+                "SELECT revision FROM organization_branding WHERE org_id=%s", (self.org,)
+            ).fetchone()
+            if version:
+                data["brand_revision"] = version["revision"]
         return self.cfg.sign(
             {
                 "org_id": str(self.org),
@@ -186,11 +193,21 @@ def terminal(
         if not row["public_key"]:
             raise HTTPException(401, unauthorized)
         t.authenticate(row["public_key"])
-        if row["local_sync"] and p.operation not in {"local-sync", "wipe", "apply"}:
+        if row["local_sync"] and p.operation not in {"local-sync", "wipe", "apply", "branding"}:
             raise HTTPException(403, "출석 전용 단말에서 사용할 수 없는 기능입니다")
         if row["state"] != "paired" and p.operation not in {"sync", "wipe", "local-sync"}:
             raise HTTPException(403, "비활성 단말입니다")
     return t
+
+
+@router.post("/branding", response_model=SignedReply)
+def kiosk_brand(data: branding.BrandVersion, t: Terminal = Depends(terminal)):
+    if not t.workplace_row["enabled"] or t.workplace_row["deleted_at"]:
+        raise HTTPException(403, "비활성 사업장입니다")
+    current = branding.current(t.conn, t.org)
+    if current["revision"] == data.revision:
+        return t.reply("unchanged")
+    return t.reply("branding", **current)
 
 
 @router.post("/pair", response_model=SignedReply)

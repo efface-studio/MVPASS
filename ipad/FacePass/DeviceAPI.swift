@@ -63,7 +63,14 @@ private final class Reply: @unchecked Sendable {
 }
 
 // Called only on the station's serial worker. No cookie jar, redirect or response cache.
+struct KioskBrand: Equatable {
+    var revision: Int = 0
+    var logo: Data?
+    var accent: String?
+}
+
 final class DeviceAPI {
+    private(set) var branding = KioskBrand()
     private let base: URL
     private let device, org: String
     private let pinnedKey: P256.Signing.PublicKey
@@ -133,6 +140,18 @@ final class DeviceAPI {
               result["org_id"] as? String == org, result["operation"] as? String == operation,
               let issued = result["issued_at"] as? Int64, abs(epoch()-issued) <= 30
         else { throw Retry("signature") }
+        // Only a verified sync reply can request a tenant logo refresh.
+        if operation == "sync" || operation == "local-sync" {
+            if let version = result["brand_revision"] as? Int {
+                if version != branding.revision,
+                   let value = try? post("branding", ["revision":branding.revision]),
+                   value["action"] as? String == "branding",
+                   let revision = value["revision"] as? Int {
+                    let logo = (value["logo"] as? String).flatMap { Data(base64Encoded:$0) }
+                    branding = KioskBrand(revision:revision,logo:logo,accent:value["accent"] as? String)
+                }
+            } else { branding = KioskBrand() }
+        }
         return result
     }
 }

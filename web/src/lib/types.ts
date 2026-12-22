@@ -128,7 +128,7 @@ export interface Visit extends ServiceEntry {
   reservation_id: string | null;
 }
 
-export type Tab = "dashboard" | "visits" | "bookings" | "applications" | "forms" | "sites" | "people" | "devices" | "logs" | "audit" | "performance";
+export type Tab = "dashboard" | "visits" | "bookings" | "applications" | "branding" | "forms" | "sites" | "people" | "devices" | "logs" | "audit" | "performance";
 export interface Filter { kind?:Kind; requestState?: RequestState; query?:string; add?: boolean; day?:string; purpose?:VisitPurpose; user_id?: string; device_id?: string; label?: string; result?: Outcome }
 export interface Context {
   session: Session;

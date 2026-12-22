@@ -24,6 +24,8 @@ import kotlin.math.abs
 fun epoch() = System.currentTimeMillis() / 1000
 fun uuid() = UUID.randomUUID().toString()
 
+data class KioskBrand(val revision: Int=0, val logo: String?=null, val accent: String?=null)
+
 class DeviceApi(config: JSONObject, private val store: DeviceStore) {
     private val base = URI(config.getString("url"))
     private val device = UUID.fromString(config.getString("device_id")).toString()
@@ -57,6 +59,9 @@ class DeviceApi(config: JSONObject, private val store: DeviceStore) {
         require(base.scheme == "https" && base.host != null && base.userInfo == null &&
             base.query == null && base.fragment == null && base.path in listOf("","/"))
     }
+
+    var branding = KioskBrand()
+        private set
 
     fun post(operation: String, body: JSONObject): JSONObject {
         val path = "/v1/device/$operation"
@@ -106,6 +111,22 @@ class DeviceApi(config: JSONObject, private val store: DeviceStore) {
         check(result.getString("nonce") == nonce && result.getString("device_id") == device &&
             result.getString("org_id") == org && result.getString("operation") == operation &&
             abs(epoch()-result.getLong("issued_at")) <= 30)
+        if (operation == "sync") {
+            val current=result.optInt("brand_revision",0)
+            if (current == 0) branding = KioskBrand()
+            else if (current != branding.revision) {
+                // Cosmetic changes cannot invalidate the signed roster response.
+                runCatching {
+                    val update=post("branding",JSONObject().put("revision",branding.revision))
+                    if (update.getString("action")=="branding") {
+                        branding = KioskBrand(
+                            update.getInt("revision"),
+                            if (update.isNull("logo")) null else update.getString("logo"),
+                            if (update.isNull("accent")) null else update.getString("accent"))
+                    }
+                }
+            }
+        }
         return result
     }
 }

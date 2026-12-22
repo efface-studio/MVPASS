@@ -7,6 +7,7 @@ struct Screen: Equatable {
     var purpose = "attendance"
     var percentages: [Int] = []
     var greeting: String?
+    var brand = KioskBrand()
 }
 
 struct RegistrationGrant: Equatable {
@@ -52,6 +53,7 @@ final class Station {
 
     private func show(_ message: String, greeting: String? = nil) {
         var screen = Screen(message: message,state: status,online: online,paired: client != nil,purpose: purpose)
+        screen.brand = client?.branding ?? KioskBrand()
         screen.greeting = greeting
         if let enrollment {
             screen.percentages = (0..<3).map { index in

@@ -12,6 +12,7 @@ from fastapi.encoders import jsonable_encoder
 from psycopg import Connection
 from pydantic import Field, StringConstraints, model_validator
 
+from . import branding
 from .admin import page
 from .auth import Admin, admin
 from .db import Scope, bind, connection, needed
@@ -176,7 +177,7 @@ def tenant_home(request: Request, conn: Connection = Depends(connection, scope="
         for row in rows:
             key = site_key(request.app.state.settings, org, row["id"], row["key_id"])
             sites.append({"name": row["name"], "location": row["location"], "key": key})
-    return {**entry, "sites": sites}
+    return {**entry, "sites": sites, **branding.public_brand(conn, org)}
 
 
 @router.get("/v1/admin/portals/{site_id}")
@@ -420,7 +421,7 @@ def catalog(
     link: Portal, request: Request, conn: Connection = Depends(connection, scope="function")
 ):
     ctx, info = open_portal(request, conn, link)
-    return {**info, **available(ctx)}
+    return {**info, **available(ctx), **branding.public_brand(conn, ctx.org)}
 
 
 def available(ctx: Scope):

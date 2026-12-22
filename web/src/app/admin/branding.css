@@ -1,0 +1,28 @@
+.brand-layout { display: grid; grid-template-columns: minmax(0,1.35fr) minmax(280px,1fr); gap: 36px; align-items: start; max-width: 1040px; }
+.brand-layout p { color: var(--color-muted); line-height: 1.7; font-size: 14px; }
+.brand-editor { padding: clamp(18px,3vw,32px); }
+.brand-editor fieldset { display: grid; gap: 14px; min-width: 0; }
+.brand-editor fieldset:first-child { padding-bottom: 24px; border-bottom: 1px solid var(--color-line); }
+.brand-editor legend,.brand-sample h2 { float: left; font-size: 18px; font-weight: 680; }
+.brand-editor fieldset+fieldset { margin-top: 24px; }
+.brand-editor small { font-size: 13px; color: var(--color-muted); }
+.logo-row,.color-options { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.brand-editor .file-choice { flex-direction: row; align-items: center; position: relative; overflow: hidden; cursor: pointer; }
+.file-choice input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: pointer; }
+.file-choice:focus-within { outline: 2px solid var(--color-sea); outline-offset: 3px; }
+.color-options { padding: 6px 4px; gap: clamp(9px,2.6vw,14px); }
+.color-options button { width: 35px; height: 35px; display: grid; place-items: center; border-radius: 50%; color: white; }
+.color-options [aria-pressed=true] { outline: 2px solid var(--color-ink); outline-offset: 3px; }
+.logo-row input[type=color] { height: 42px; width: 48px; padding: 4px; cursor: pointer; }
+.logo-row input[type=text] { width: 120px; text-transform: uppercase; font-variant-numeric: tabular-nums; }
+.brand-save { margin-top: 28px; justify-content: flex-end; }
+.brand-sample { background: #f6f8fb; border-radius: 16px; padding: clamp(18px,3vw,30px); }
+.brand-sample h2 { float: none; margin-bottom: 18px; }
+.brand-example { padding: 25px 20px; margin-bottom: 18px; display: grid; gap: 28px; overflow-wrap: anywhere; }
+.brand-example .brand { height: 46px; }
+.brand-example strong { font-size: 20px; }
+.brand-example div { display: flex; gap: 18px; border-bottom: 1px solid var(--color-line); color: var(--color-muted); font-size: 14px; }
+.brand-example div span { color: var(--color-sea); font-weight: 650; border-bottom: 2px solid currentColor; padding-bottom: 9px; }
+.brand-example .btn.primary { pointer-events: none; background: var(--brand-fill); border-color: var(--brand-fill); color: var(--brand-on); }
+@media (max-width: 480px) { .color-options button { width: clamp(25px,calc(11vw - 10px),35px); height: auto; aspect-ratio: 1; } }
+@media (max-width: 840px) { .brand-layout { grid-template-columns: minmax(0,1fr); gap: 24px; } }
