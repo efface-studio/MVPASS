@@ -1,73 +1,28 @@
 """Space availability in Korean local time. Rules are optional for existing venues."""
 
-from datetime import date, datetime, timedelta, timezone
-from typing import Annotated, Literal
+from datetime import date, datetime, timedelta
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from psycopg.types.json import Jsonb
-from pydantic import Field, model_validator
+from pydantic import Field
 
+from . import occupancy, rentals
 from .auth import Admin, admin
 from .db import Scope, needed
-from .forms import active_site
-from .schema import Data, Label
+from .forms import active_site, site_form
+from .resource_policy import KST, Conditions, Positive, Source
+from .schema import Data
 from .security import epoch
+from .timetable import Calendar, Minute, free_hours, midnight, window
+from .timetable import validate as validate
 
-KST = timezone(timedelta(hours=9))
 router = APIRouter(prefix="/v1/admin", tags=["대관 운영 규칙"])
-Minute = Annotated[int, Field(ge=0, le=1440, strict=True)]
-Notice = Annotated[int, Field(ge=0, le=525600, strict=True)]
 
 
-class Hours(Data):
-    start: Minute
-    end: Minute
-
-    @model_validator(mode="after")
-    def ordered(self):
-        if self.start >= self.end:
-            raise ValueError("종료 시각은 시작 시각보다 늦어야 합니다.")
-        return self
-
-
-class Block(Hours):
-    day: date
-    reason: Label | Literal[""] = ""
-
-
-class Rules(Data):
-    # Index 0 is Monday, matching Python date.weekday().
-    weekly: list[Hours | None] = Field(min_length=7, max_length=7)
-    blocks: list[Block] = Field(max_length=240)
-    interval: Literal[10, 15, 20, 30, 60, 90, 120]
-    maximum: Minute
-    advance_days: int = Field(ge=0, le=365, strict=True)
-    same_day: bool = Field(strict=True)
-    cutoff: Minute
-    notice: Notice
-    cancel_notice: Notice
-    automatic: bool = Field(strict=True)
-
-    @model_validator(mode="after")
-    def validate_rules(self):
-        if self.maximum < self.interval or self.maximum % self.interval:
-            raise ValueError("최대 이용 시간은 예약 단위의 배수로 설정하세요.")
-        if not any(self.weekly) or any(h.end - h.start < self.interval for h in self.weekly if h):
-            raise ValueError("예약 단위 이상 운영하는 요일을 선택해 주세요.")
-        if not self.same_day and not self.advance_days:
-            raise ValueError("당일을 제외하면 사전 예약 기간이 필요합니다.")
-        if self.same_day and not self.cutoff:
-            raise ValueError("당일 마감 시간을 확인하세요.")
-        if self.notice >= (self.advance_days + 1) * 1440:
-            raise ValueError("신청 마감이 사전 예약 기간보다 깁니다.")
-        return self
-
-    def public(self, cap: int):
-        return {
-            **self.model_dump(exclude={"blocks", "weekly"}),
-            "advance_days": min(cap, self.advance_days),
-        }
+class Rules(Calendar):
+    conditions: Conditions = Field(default_factory=Conditions)
 
 
 class Edit(Data):
@@ -78,12 +33,17 @@ class Edit(Data):
 class Schedule(Data):
     resource_id: UUID
     day: date | None = None
+    kind: Literal["room", "item"] = "room"
+    quantity: Positive = 1
+    linked_id: UUID | None = None
+    from_day: date | None = None
+    minutes: Minute = 0
 
 
 def room(ctx: Scope, site: UUID, ref: UUID, *, enabled=False):
     return needed(
         ctx.conn.execute(
-            """SELECT id,name,units FROM resources WHERE org_id=%s AND site_id=%s AND id=%s
+            """SELECT id,name,units,kind,enabled,archived FROM resources WHERE org_id=%s AND site_id=%s AND id=%s
            AND kind='room' AND NOT archived AND (enabled OR NOT %s)""",
             (ctx.org, site, ref, enabled),
         ).fetchone()
@@ -124,6 +84,10 @@ def update(site: UUID, data: Edit, resource_id: UUID | None = None, ctx: Admin =
         room(ctx, site, resource_id)
     if data.revision != rules_at(ctx, site, resource_id)["revision"]:
         raise HTTPException(409, "다른 관리자가 대관 설정을 변경했습니다. 다시 불러와 주세요.")
+    if data.settings:
+        data.settings.conditions.check_config(ctx, site_form(ctx, site, "room"))
+        if resource_id:
+            data.settings.conditions.validate_asset(room(ctx, site, resource_id)["units"])
     if data.settings and data.settings.advance_days > ctx.contract.advance_days:
         raise HTTPException(422, f"기관의 사전 신청 한도는 {ctx.contract.advance_days}일입니다.")
     ctx.conn.execute(
@@ -134,7 +98,9 @@ def update(site: UUID, data: Edit, resource_id: UUID | None = None, ctx: Admin =
             ctx.org,
             site,
             resource_id,
-            Jsonb(data.settings.model_dump(mode="json")) if data.settings else None,
+            Jsonb(data.settings.model_dump(mode="json", exclude_unset=True))
+            if data.settings
+            else None,
         ),
     )
     ctx.audit(
@@ -144,145 +110,173 @@ def update(site: UUID, data: Edit, resource_id: UUID | None = None, ctx: Admin =
 
 
 def effective(ctx: Scope, site: UUID, ref: UUID) -> Rules | None:
-    if not ctx.contract.has("room", "room_rules"):
-        return None
     row = ctx.conn.execute(
         """SELECT settings FROM booking_rules WHERE org_id=%s AND site_id=%s AND settings IS NOT NULL
         AND (resource_id IS NULL OR resource_id=%s) ORDER BY resource_id NULLS LAST LIMIT 1""",
         (ctx.org, site, ref),
     ).fetchone()
-    return Rules.model_validate(row["settings"]) if row else None
+    if row:
+        ctx.contract.require("room", "room_rules")
+        return Rules.model_validate(row["settings"])
+    return None
 
 
 def describe(ctx: Scope, site: UUID, resources: list[dict]):
     ids = [r["id"] for r in resources if r["kind"] == "room"]
-    if not ids or not ctx.contract.has("room", "room_rules"):
+    if not ids or not ctx.contract.has("room"):
         return
     rows = ctx.conn.execute(
         """SELECT resource_id,settings FROM booking_rules WHERE org_id=%s AND site_id=%s AND settings IS NOT NULL
          AND (resource_id IS NULL OR resource_id=ANY(%s))""",
         (ctx.org, site, ids),
     ).fetchall()
-    public = {
-        r["resource_id"]: Rules.model_validate(r["settings"]).public(ctx.contract.advance_days)
-        for r in rows
-    }
+    public = {r["resource_id"]: Rules.model_validate(r["settings"]) for r in rows}
     for asset in resources:
         if asset["kind"] == "room" and (rules := public.get(asset["id"], public.get(None))):
-            asset["booking"] = rules
+            if not ctx.contract.has("room_rules"):
+                asset["rental_closed"] = True
+            else:
+                asset["booking"] = rules.public(ctx.contract.advance_days)
+                asset["conditions"] = rules.conditions.public()
 
 
-def midnight(day: date):
-    return int(datetime(day.year, day.month, day.day, tzinfo=KST).timestamp())
-
-
-def window(rules: Rules, day: date, now: int, cap: int) -> tuple[Hours | None, str]:
-    current = datetime.fromtimestamp(now, KST)
-    diff = (day - current.date()).days
-    if diff < 0 or diff > min(cap, rules.advance_days):
-        return None, "사전 예약 기간에 해당하는 날짜를 선택하세요."
-    if not diff:
-        if not rules.same_day:
-            return None, "당일 예약은 받지 않습니다."
-        if current.hour * 60 + current.minute >= rules.cutoff:
-            return None, "오늘 예약은 마감되었습니다."
-    hours = rules.weekly[day.weekday()]
-    if not hours:
-        return None, "휴관일입니다."
-    return hours, ""
-
-
-def validate(rules: Rules, start: int, end: int, now: int, cap: int):
-    day = datetime.fromtimestamp(start, KST).date()
-    hours, reason = window(rules, day, now, cap)
-    if not hours:
-        raise HTTPException(422, reason)
-    base = midnight(day)
-    opening = base + hours.start * 60
-    if start < opening or end > base + hours.end * 60:
-        raise HTTPException(422, "운영 시간 안에서 이용 시간을 선택하세요.")
-    if start < now + rules.notice * 60:
-        raise HTTPException(422, "이 시간의 신청이 마감되었습니다.")
-    unit = rules.interval * 60
-    if (start - opening) % unit or (end - start) % unit or end - start > rules.maximum * 60:
-        raise HTTPException(
-            422, f"{rules.interval}분 단위로 최대 {rules.maximum}분까지 신청할 수 있습니다."
-        )
-    if any(
-        b.day == day and start < base + b.end * 60 and base + b.start * 60 < end
-        for b in rules.blocks
-    ):
-        raise HTTPException(409, "휴관 또는 이용이 제한된 시간입니다.")
-
-
-def schedule(ctx: Scope, site: UUID, query: Schedule):
-    ctx.contract.require("room", "room_rules")
-    ref = query.resource_id
-    room(ctx, site, ref, enabled=True)
-    rules = effective(ctx, site, ref)
-    if not rules:
-        raise HTTPException(409, "대관 설정이 바뀌었습니다. 신청 화면을 다시 열어 주세요.")
-    now = epoch()
+def available_times(
+    ctx: Scope,
+    site: UUID,
+    query: Schedule,
+    resource: dict,
+    rules: Calendar,
+    controls: Conditions,
+    now: int,
+    *,
+    linked: dict | None = None,
+    extra: rentals.Rules | None = None,
+    linked_count: int = 1,
+    exclude: UUID | None = None,
+):
     today = datetime.fromtimestamp(now, KST).date()
     cap = ctx.contract.advance_days
-    day = query.day or today
-    _, reason = window(rules, day, now, cap)
-    if query.day and reason:
-        return {"day": day.isoformat(), "slots": [], "reason": reason}
+    day = query.day or query.from_day or today
+    if (day - today).days not in range(0, min(cap, rules.advance_days) + 1):
+        return {
+            "day": day.isoformat(),
+            "slots": [],
+            "reason": "사전 예약 기간에 해당하는 날짜를 선택하세요.",
+        }
     last = day if query.day else today + timedelta(days=min(cap, rules.advance_days))
-    low, high = midnight(day), midnight(last) + 86400
-    periods = ctx.conn.execute(
-        """SELECT starts,CASE WHEN state='in_use' AND ends<=%s THEN %s ELSE ends END AS ends
-        FROM applications WHERE org_id=%s AND site_id=%s AND resource_id=%s
-        AND state IN ('approved','in_use') AND starts<%s AND (ends>%s OR (state='in_use' AND ends<=%s))
-        ORDER BY starts""",
-        (now, high, ctx.org, site, ref, high, low, now),
-    ).fetchall()
-    busy = {}
-    for b in rules.blocks:
-        if day <= b.day <= last:
-            base = midnight(b.day)
-            busy.setdefault(b.day, []).append((base + b.start * 60, base + b.end * 60))
-    for row in periods:
-        first = max(day, datetime.fromtimestamp(row["starts"], KST).date())
-        while first <= last and midnight(first) < row["ends"]:
-            busy.setdefault(first, []).append((row["starts"], row["ends"]))
-            first += timedelta(days=1)
+    low, high = midnight(day) - 86400, midnight(last) + 172800
+    inventory = occupancy.occupied(
+        ctx, site, [resource, linked] if linked else [resource], low, high, now, exclude
+    )
+    busy = occupancy.blocked(inventory[resource["id"]], resource, query.quantity, controls)
+    if linked:
+        companion = extra.conditions if extra else Conditions()
+        companion.check_quantity(linked_count, linked["units"])
+        busy += occupancy.blocked(inventory[linked["id"]], linked, linked_count, companion)
+    reason = ""
     while day <= last:
-        hours, reason = window(rules, day, now, cap)
-        if hours:
-            base = midnight(day)
-            unit = rules.interval * 60
-            close = base + hours.end * 60
-            slots = []
-            # Walk backwards to compute the longest contiguous end at each start.
-            limit = close - (hours.end - hours.start) * 60 % unit
-            for start in reversed(range(base + hours.start * 60, limit, unit)):
-                if start < now + rules.notice * 60:
-                    break
-                if any(start < end and begin < start + unit for begin, end in busy.get(day, ())):
-                    limit = start
-                elif start <= now + cap * 86400:
-                    slots.append([start, min(limit, start + rules.maximum * 60)])
-            if slots:
+        _, reason = window(rules, day, now, cap)
+        if not reason:
+            today_start = midnight(day)
+            bounds = [(a, b) for a, b in busy if a < today_start + 86400 and b > today_start]
+            picks, reason = free_hours(rules, day, now, cap, bounds, minimum=query.minutes)
+            if extra and extra.calendar:
+                others, _ = free_hours(extra.calendar, day, now, cap, bounds, minimum=query.minutes)
+                other_ends = dict(others)
+                picks = [
+                    [start, min(end, other_ends[start])]
+                    for start, end in picks
+                    if start in other_ends
+                ]
+                if not picks:
+                    reason = "연계 물품을 함께 대여할 수 있는 시간이 없습니다."
+            if picks:
                 return {
                     "day": day.isoformat(),
-                    "slots": slots[::-1],
+                    "slots": picks,
                     "reason": "",
                     "interval": rules.interval,
+                    "minimum": max(
+                        rules.minimum_minutes,
+                        extra.calendar.minimum_minutes if extra and extra.calendar else 0,
+                    ),
                 }
         day += timedelta(days=1)
     return {
-        "day": (query.day or today).isoformat(),
+        "day": (query.day or query.from_day or today).isoformat(),
         "slots": [],
-        "reason": "선택한 날짜에 예약 가능한 시간이 없습니다."
-        if query.day
-        else "예약 기간 내에 가능한 시간이 없습니다.",
+        "reason": reason if query.day else "예약 기간 내에 가능한 시간이 없습니다.",
     }
 
 
+def schedule(
+    ctx: Scope,
+    site: UUID,
+    query: Schedule,
+    *,
+    source: Source = "public",
+    verified=False,
+    exclude: UUID | None = None,
+):
+    ctx.contract.require(query.kind, query.kind + "_rules")
+    ref = query.resource_id
+    linked = extra = None
+    linked_count = 1
+    members_only = False
+    if query.kind == "room":
+        if query.linked_id:
+            raise HTTPException(422, "연계 물품은 물품 대여에서 선택하세요.")
+        asset = room(ctx, site, ref, enabled=True)
+        rules = effective(ctx, site, ref)
+        if not rules:
+            raise HTTPException(409, "대관 설정이 바뀌었습니다. 신청 화면을 다시 열어 주세요.")
+        controls = rules.conditions
+    else:
+        asset = rentals.item(ctx, site, ref, enabled=True)
+        item, _ = rentals.effective(ctx, site, ref)
+        if not item or item.mode != "scheduled" or not item.calendar:
+            raise HTTPException(409, "예약 방식이 바뀌었습니다. 물품을 다시 선택해 주세요.")
+        controls = item.conditions
+        rules = item.calendar
+        members_only = item.members_only
+        if query.quantity > item.max_quantity:
+            raise HTTPException(409, "물품별 한도를 초과합니다.")
+        if query.linked_id:
+            linked = rentals.item(ctx, site, query.linked_id, enabled=True)
+            extra, _ = rentals.effective(ctx, site, query.linked_id)
+            linked_count = query.quantity if item.link_per_unit else 1
+        rentals.verify_link(item, query.linked_id, extra)
+        if extra:
+            extra.conditions.check_entry(source, verified, extra.members_only)
+            if linked_count > extra.max_quantity or extra.calendar.interval != rules.interval:
+                raise HTTPException(409, "연계 물품의 대여 수량이나 시간 단위가 맞지 않습니다.")
+    controls.check_entry(source, verified, members_only)
+    controls.check_quantity(query.quantity, asset["units"])
+    if query.minutes and (query.minutes > rules.maximum or query.minutes % rules.interval):
+        raise HTTPException(422, "이용 시간과 신청 단위를 확인해 주세요.")
+    return available_times(
+        ctx,
+        site,
+        query,
+        asset,
+        rules,
+        controls,
+        epoch(),
+        linked=linked,
+        extra=extra,
+        linked_count=linked_count,
+        exclude=exclude,
+    )
+
+
 @router.post("/booking-slots/{site}")
-def staff_slots(site: UUID, data: Schedule, ctx: Admin = Depends(admin)):
+def staff_slots(
+    site: UUID, data: Schedule, ctx: Admin = Depends(admin), member_id: UUID | None = None
+):
     ctx.allow_site(site)
     active_site(ctx, site)
-    return schedule(ctx, site, data)
+    if member_id:
+        from .resource_policy import member_info
+
+        member_info(ctx, site, member_id, epoch(), epoch())
+    return schedule(ctx, site, data, source="admin", verified=member_id is not None)
