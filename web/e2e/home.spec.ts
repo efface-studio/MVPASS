@@ -179,6 +179,20 @@ test("큰 화면에서 역스크롤과 중간 새로고침으로 두 소개 화�
   for (const frame of frames) expect(Math.min(...frame)).toBeLessThan(.001);
   await expect(page.locator(".mp-tablet-stage")).toHaveCSS("opacity","1");
   await page.reload();
+  await expect(page.locator(".mp-stage")).toHaveAttribute("data-state",/^(start|result)$/);
+  // WebKit can restore the top when reloading before updating scroll history.
+  // Check the actual restored position, then reload at a named location.
+  if (await page.evaluate(() => window.scrollY === 0)) {
+    await expect(page.locator(".mp-copy")).toHaveCSS("opacity","1");
+    await expect(page.locator(".mp-tablet-stage")).toHaveCSS("opacity","0");
+  } else {
+    await expect(page.locator(".mp-tablet-stage")).toHaveCSS("opacity","1");
+    await expect(page.locator(".mp-copy")).toHaveCSS("opacity","0");
+  }
+  await page.getByRole("navigation").getByRole("link", {name:"키오스크", exact:true}).click();
+  await expect(page).toHaveURL(/#tablets$/);
+  await expect(page.locator(".mp-tablet-stage")).toHaveCSS("opacity","1");
+  await page.reload();
   await expect(page.locator(".mp-tablet-stage")).toHaveCSS("opacity","1");
   await expect(page.locator(".mp-copy")).toHaveCSS("opacity","0");
   await expect(page.locator(".mp-header")).toHaveCSS("background-color","rgba(0, 0, 0, 0)");
