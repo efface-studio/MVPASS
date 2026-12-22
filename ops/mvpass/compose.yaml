@@ -1,0 +1,139 @@
+name: mvpass
+
+x-runtime: &runtime
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: local
+    options:
+      max-size: 5m
+      max-file: "3"
+
+x-api: &api
+  image: mvpass-api:${MVPASS_VERSION:-local}
+  user: "${MVPASS_UID:-501}:${MVPASS_GID:-20}"
+  read_only: true
+  tmpfs: ["/tmp:size=32m,mode=1777"]
+  cap_drop: [ALL]
+  networks: [storage]
+  environment:
+    FP_ORIGIN: https://mvpass.kr
+
+services:
+  db:
+    <<: *runtime
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: mvpass
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_owner
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes: [postgres:/var/lib/postgresql/data]
+    secrets: [db_owner]
+    networks: [storage]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "mvpass"]
+      interval: 10s
+      start_interval: 2s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+  migrate:
+    <<: *api
+    command: [migrate]
+    security_opt: ["no-new-privileges:true"]
+    secrets: [db_owner, db_app]
+    depends_on:
+      db: {condition: service_healthy}
+
+  api:
+    <<: [*api, *runtime]
+    build: ../../api
+    secrets: [db_app, master, signer]
+    networks: [storage, application]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/healthz',timeout=3)"]
+      interval: 30s
+      start_interval: 2s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  web:
+    <<: *runtime
+    image: mvpass-web:${MVPASS_VERSION:-local}
+    build: ../../web
+    networks: [presentation]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+      - /app/.next/cache:size=96m,uid=1000,gid=1000
+    environment:
+      FP_DEMO: "0"
+      FP_ADMIN_ROOT: "0"
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/mvpass.svg').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      start_interval: 2s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  gateway:
+    <<: *runtime
+    image: mvpass-gateway:${MVPASS_VERSION:-local}
+    build: .
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /config:size=2m,mode=1777
+      - /data:size=2m,mode=1777
+    networks: [edge, presentation, application]
+    ports: ["127.0.0.1:3418:8080"]
+    depends_on:
+      web: {condition: service_healthy}
+      api: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD","wget","-q","--header=Host: mvpass.kr","-O","/dev/null","http://127.0.0.1:8080/mvpass.svg"]
+      interval: 30s
+      start_interval: 2s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  tunnel:
+    <<: *runtime
+    profiles: [public]
+    image: cloudflare/cloudflared:2026.9.3
+    user: "${MVPASS_UID:-501}:${MVPASS_GID:-20}"
+    command: ["tunnel", "--no-autoupdate", "run", "--token-file", "/run/secrets/tunnel"]
+    secrets: [tunnel]
+    read_only: true
+    cap_drop: [ALL]
+    networks: [edge]
+    depends_on:
+      gateway: {condition: service_healthy}
+
+networks:
+  storage: {internal: true}
+  application: {internal: true}
+  presentation: {internal: true}
+  edge: {}
+
+volumes:
+  postgres: {}
+
+secrets:
+  db_owner:
+    file: ${MVPASS_SECRETS_DIR:?}/db_owner
+  db_app:
+    file: ${MVPASS_SECRETS_DIR:?}/db_app
+  master:
+    file: ${MVPASS_SECRETS_DIR:?}/master
+  signer:
+    file: ${MVPASS_SECRETS_DIR:?}/signer
+  tunnel:
+    file: ${MVPASS_SECRETS_DIR:?}/tunnel

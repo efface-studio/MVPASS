@@ -1,0 +1,59 @@
+{
+	admin off
+	auto_https off
+	persist_config off
+	servers {
+		max_header_size 32KB
+		timeouts {
+			read_header 10s
+			read_body 30s
+			idle 60s
+		}
+	}
+}
+
+:8080 {
+	@wrongHost not host mvpass.kr www.mvpass.kr
+	@secondaryApp {
+		host www.mvpass.kr
+		path /admin /apply /member /v1/*
+	}
+	@secondaryPage {
+		host www.mvpass.kr
+		path / /home /pricing
+	}
+	@plain header X-Forwarded-Proto http
+	@pages {
+		method GET HEAD
+		path / /home /pricing /admin /apply /icon.svg /mvpass.svg /_next/static/* /_next/image /fonts/* /product/* /catalog/*
+	}
+	@api {
+		method GET POST PUT PATCH DELETE
+		path /v1/admin/* /v1/apply/*
+	}
+
+	route {
+		header {
+			-Server
+			Strict-Transport-Security "max-age=86400"
+			X-Content-Type-Options nosniff
+			X-Frame-Options DENY
+			Referrer-Policy no-referrer
+			Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		}
+		respond @wrongHost 404
+		redir @plain https://{host}{uri} 308
+		redir @secondaryApp https://mvpass.kr{uri} 308
+		header @secondaryPage +Link "<https://mvpass.kr{path}>; rel=canonical"
+		request_body {
+			max_size 128KiB
+		}
+		reverse_proxy @api api:8000 {
+			header_up X-Forwarded-Proto https
+		}
+		reverse_proxy @pages web:3000 {
+			header_up X-Forwarded-Proto https
+		}
+		respond 404
+	}
+}
