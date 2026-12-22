@@ -220,6 +220,14 @@ def wipe(_: Data, t: Terminal = Depends(terminal)):
           WHERE org_id=%s AND device_id=%s""",
         (t.org, t.actor),
     )
+    if t.row["local_sync"]:
+        # The acknowledgement follows local erasure. Release only this
+        # terminal's active bindings, keeping unrelated memberships and visits.
+        t.conn.execute(
+            """UPDATE local_members SET retired=true
+            WHERE org_id=%s AND site_id=%s AND device_id=%s AND NOT retired""",
+            (t.org, t.site, t.actor),
+        )
     t.audit("device.wipe_confirmed", t.actor)
     return t.reply("wiped")
 

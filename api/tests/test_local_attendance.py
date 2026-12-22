@@ -350,3 +350,33 @@ def test_device_health_uses_actual_last_signed_status(trial):
         )
     device.post("local-sync", {**PING, "memory_mb": -1}, status=422)
     device.post("local-sync", {**PING, "memory_mb": "1200"}, status=422)
+
+
+def test_wiped_device_releases_only_its_own_links_and_can_be_replaced(trial):
+    t = trial
+    old = paired(t)
+    replacement = paired(t)
+    source = member()
+    other = {**member(), "name": "다른 단말 사용자"}
+    old.post("local-sync", {**PING, "member": source})
+    replacement.post("local-sync", {**PING, "member": other})
+
+    def person():
+        return t.admin("GET", "/people?q=연동 검증")["items"][0]
+
+    key = person()["id"]
+    t.admin("POST", "/devices/" + old.id + "/command", {"command": "wipe"})
+    assert old.post("local-sync", PING)["action"] == "wipe"
+    assert person()["permissions"][0]["local_enrolled"]
+    assert old.post("wipe", {})["action"] == "wiped"
+    assert not person()["permissions"][0]["local_enrolled"]
+    keep = replacement.post("local-sync", {**PING, "check": [other["id"]]})
+    assert keep["members"][0]["active"]
+    assert t.admin("GET", "/visits?user_id=" + key)["total"] == 2
+    code = t.admin(
+        "POST", f"/people/{key}/sites/{t.site}/local-ticket", {"device_id": replacement.id}
+    )
+    source.update(id=str(uuid4()), link_code=code["ticket"], entries=[])
+    assert replacement.post("local-sync", {**PING, "member": source})["action"] == "stored"
+    assert person()["permissions"][0]["local_enrolled"]
+    assert person()["id"] == key
