@@ -1015,7 +1015,12 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
   .mp-copy h1 { font-size: 5.2vw; }
 }
 @media (max-aspect-ratio: 4/5), (max-width: 720px) and (orientation: portrait) {
-  .mp-scene { --travel: calc(98svh * var(--pace)); --portrait-height: max(100svh,595px,146vw); height: calc(var(--portrait-height) + var(--travel) + var(--overlap)); }
+  .mp-scene {
+    /* Fill the visible space as browser bars retract. Keep scroll travel stable. */
+    --portrait-height: max(100dvh,595px,146vw);
+    --travel: calc(98svh * var(--pace));
+    height: calc(var(--portrait-height) + var(--travel) + var(--overlap));
+  }
   .mp-stage { height: var(--portrait-height); }
   .mp-photo { inset: 0; }
   .mp-plane {
@@ -1035,12 +1040,12 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
     border-radius: 1.6% / 1.1%;
     transform: perspective(100cqw) matrix3d(0.9847403,0,0,0,-0.0101337,0.967231,0.0621454,0,0,0,1,0,0,0,0,1);
   }
-  .mp-copy { align-items: start; text-align: center; padding-top: clamp(38px,6.7svh,84px); }
+  .mp-copy { align-items: start; text-align: center; padding-top: clamp(48px,10dvh,108px); }
   .mp-copy h1 { font-size: clamp(34px, min(9.85vw,5.65svh),59px); line-height: 1.22; letter-spacing: -.055em; }
   .mp-opening { margin-top: min(2svh,24px); }
 }
 @media (max-width: 720px) and (max-height: 740px) and (orientation: portrait) {
-  .mp-copy { padding-top: 32px; }
+  .mp-copy { padding-top: clamp(42px,9dvh,72px); }
   .mp-copy h1 { font-size: clamp(33px,8.7vw,40px); }
   .mp-plane { width: max(100%, .595 * var(--portrait-height)); }
 }
@@ -1053,10 +1058,10 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
   .mp-copy h1 { font-size: clamp(36px,7.9vh,49px); }
 }
 @media (max-height: 556px) and (orientation: landscape) {
-  .mp-scene { height: calc(var(--travel) + max(390px, 53vw) + var(--overlap)); }
-  .mp-stage { height: max(390px, 53vw); }
+  .mp-scene { --wide-height: max(100dvh,390px,53vw); height: calc(var(--travel) + var(--wide-height) + var(--overlap)); }
+  .mp-stage { height: var(--wide-height); }
   .mp-copy h1 { font-size: clamp(27px,4.8vw,40px); }
-  .mp-plane { top: 54%; }
+  .mp-plane { top: 54%; width: max(100%,1.92 * var(--wide-height)); }
   .mp-copy > div { padding-bottom: 1%; }
 }
 @media (prefers-reduced-motion: reduce) {
