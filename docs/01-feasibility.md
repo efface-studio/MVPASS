@@ -21,7 +21,7 @@
 | 기본 검출 경로 | Android는 [ML Kit 번들](https://developers.google.com/ml-kit/vision/face-detection/android), iPadOS는 [Vision](https://developer.apple.com/documentation/vision/vndetectfacelandmarksrequest) | 네트워크 없는 첫 실행에서 검출 가능한 구성을 우선한다. 회전·반전과 랜드마크 정의 차이를 플랫폼별로 재검증한다. 눈 뜸·추적 ID는 신원 판정에 쓰지 않는다. |
 | 특징 추출 | [MobileFaceNets 원 논문](https://arxiv.org/abs/1804.07573)의 4.0 MB, LFW 99.55%는 논문 내 특정 모델 결과다. [ArcFace](https://arxiv.org/abs/1801.07698)는 학습 손실함수다. | MobileFaceNet + ArcFace와 더 큰 백본을 같은 대상·세션 분리로 비교한다. 초기 계약은 112×112 RGB와 128차원으로 한정한다. 입력 정규화 또는 차원이 다른 모델은 별도 호환성 검증이 필요하다. |
 | 라이브니스 | 시간축을 가진 별도 PAD 모델. [NIST FATE PAD](https://pages.nist.gov/frvt/html/frvt_pad.html)에서 평가하는 공격 유형과 실제 현장 공격 재료를 구분한다. | 2D 인쇄, 디스플레이 재생, 3D 마스크, 입력 소스 변조를 각각 시험한다. PAD 미제공·오류·단일 프레임·추적 단절은 모두 승인 불가다. |
-| 실행 | [Android LiteRT](https://ai.google.dev/edge/litert/android)와 [iOS LiteRT Swift](https://ai.google.dev/edge/litert/ios/quickstart)는 같은 TFLite 입력 형식과 CPU Interpreter를 지원한다. | CPU를 비교 기준으로 사용한다. [NNAPI는 Android 15에서 deprecated](https://developer.android.com/ndk/guides/neuralnetworks/migration-guide)이다. NPU·Metal은 CompiledModel 호환성, 위임 실패 시 복구, 실제 전력과 판정 차이를 통과한 조합에서만 채택한다. |
+| 실행 | [Android LiteRT](https://ai.google.dev/edge/litert/android)와 [iOS LiteRT Swift](https://ai.google.dev/edge/litert/ios/quickstart)는 같은 TFLite 입력 형식을 지원한다. Android는 CPU Interpreter, iPadOS는 CPU CompiledModel을 사용한다. Swift 2.5.0 패키지의 기존 Interpreter는 Xcode 검증 시 TensorFlowLiteC.framework의 Info.plist가 누락돼 배포 후보에서 제외했다. | CPU를 비교 기준으로 사용한다. [NNAPI는 Android 15에서 deprecated](https://developer.android.com/ndk/guides/neuralnetworks/migration-guide)이다. NPU·Metal은 CompiledModel 호환성, 위임 실패 시 복구, 실제 전력과 판정 차이를 통과한 조합에서만 채택한다. |
 
 ### 권리와 검증의 경계
 
