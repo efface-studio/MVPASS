@@ -7,10 +7,9 @@ export function SiteFooter({ home = "" }: { home?: string }) {
   return <footer className="mp-footer">
     <div className="mp-frame">
       <a className="mp-footer-brand" href={home + "#start"} aria-label="MovePass 홈으로">
-        <Image src="/mvpass.svg" width={128} height={20} alt="MVPASS" unoptimized/>
+        <Image src="/mvpass.svg" width={196} height={31} alt="MVPASS" unoptimized/>
       </a>
       {slogan}
-      <div className="mp-operator">MovePass는 이페이스(efface)가 운영하는 서비스입니다.</div>
       <address>
         <dl>
           <div><dt>상호</dt><dd>이페이스 (efface)</dd></div>
@@ -23,11 +22,12 @@ export function SiteFooter({ home = "" }: { home?: string }) {
       <small>Copyright © 이페이스 (efface). All rights reserved.</small>
       <div className="mp-footer-bottom">
         <div className="mp-footer-links">
-          <a href={home + "#start"}>서비스 소개</a>
-          <a href={home + "#applications"}>대관·방문·대여</a>
-          <a href={home + "#privacy"}>얼굴 정보 처리 안내</a>
+          <a href={home + "#overview"}>서비스 소개</a>
           <a href={home + "#tablets"}>키오스크 권장 사양</a>
+          <a href={home + "#applications"}>대관·행사·대여</a>
           <a href={home + "#console"}>관리자 기능</a>
+          <a href={home + "#attendance"}>출석 방법</a>
+          <a href={home + "#privacy"}>얼굴 정보 처리 안내</a>
           <a href="/pricing">가격 안내</a>
           <a href={home + "#faq"}>자주 묻는 질문</a>
           <a href="/admin">관리자 로그인</a>

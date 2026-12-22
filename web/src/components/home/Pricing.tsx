@@ -1,20 +1,20 @@
+import { Customization } from "./Customization";
 import { ArrowUpRight, Check, X } from "lucide-react";
 
 const plans = [
-  { name: "베이직", summary: "QR 출석과 방문 관리", purchase: 3500000, split12: 299000, split36: 105000, care12: 125000, care36: 75000 },
-  { name: "스탠다드", summary: "예약·대관·대여 통합 관리", purchase: 7000000, split12: 598000, split36: 210000, care12: 250000, care36: 200000 },
-  { name: "기관·단체·센터", summary: "얼굴 등록과 출석·예약 인증", purchase: 10000000, split12: 855000, split36: 300000, care12: 275000, care36: 225000 },
+  { name: "베이직", summary: "QR 출석과 행사 신청", purchase: 3500000, split12: 299000, split36: 105000 },
+  { name: "스탠다드", summary: "예약·대관·대여 통합 관리", purchase: 7000000, split12: 598000, split36: 210000 },
+  { name: "기관·단체·센터", summary: "얼굴 등록과 출석·예약 인증", purchase: 10000000, split12: 855000, split36: 300000 },
 ] as const;
+const monthlyCare = 100000;
 const costs = [
   ["purchase","일시 구매",0],
   ["split12","1년 분납",12],
   ["split36","3년 분납",36],
-  ["care12","1년 약정",0],
-  ["care36","3년 약정",0],
 ] as const;
 
 const documentInquiry = "mailto:contact@efface.dev?subject="+encodeURIComponent("MovePass 제출 양식 맞춤 제작 문의")+
-  "&body="+encodeURIComponent("기관·단체·센터명\n필요한 자료 (예: 월별 출석부, 대관 현황, 방문대장, 대여대장)\n출력 형식 (Excel 또는 PDF)\n\n개인정보를 지운 빈 양식을 첨부해 주세요.");
+  "&body="+encodeURIComponent("기관·단체·센터명\n필요한 자료 (예: 월별 출석부, 대관 현황, 행사 참가자 명단, 대여대장)\n출력 형식 (Excel 또는 PDF)\n\n개인정보를 지운 빈 양식을 첨부해 주세요.");
 
 const coverage = {
   basic: [true, true, true],
@@ -41,11 +41,11 @@ const features = [
     ["등록한 얼굴 정보의 기기 간 동기화", "institution"],
     ["오프라인 얼굴인식 출석 기록 동기화", "institution"],
   ]},
-  { title: "외부 방문객", rows: [
-    ["방문 신청 링크 발급", "basic"],
-    ["키오스크 방문 신청", "basic"],
-    ["방문 목적·담당자 확인", "basic"],
-    ["방문 승인과 입퇴실 관리", "basic"],
+  { title: "행사 신청", rows: [
+    ["행사 신청 링크 발급", "basic"],
+    ["키오스크 현장 참가 신청", "basic"],
+    ["행사별 수집 항목 설정", "basic"],
+    ["참가자 명단·응답과 참석 확인", "basic"],
   ]},
   { title: "장소 대관", rows: [
     ["대관 장소와 정원 설정", "standard"],
@@ -94,7 +94,7 @@ function WebsiteOption() {
       <header><h2>기관 홈페이지</h2><span>선택 상품</span></header>
       <div>
         <strong>기본 구축비 무료</strong>
-        <p>기관의 홈페이지에서 받은 대관, 방문, 대여 신청을 MovePass 관리자가 바로 확인해요.</p>
+        <p>기관의 홈페이지에서 받은 대관, 행사, 대여 신청을 MovePass 관리자가 바로 확인해요.</p>
         <dl>
           <div><dt>1년 약정</dt><dd>월 175,000원</dd></div>
           <div><dt>3년 약정</dt><dd>월 150,000원</dd></div>
@@ -117,7 +117,7 @@ function WebsiteOption() {
       <p>별도 제작 비용은 비교를 위한 예시로 업체와 개발 범위에 따라 달라져요.</p>
       <h4>제작 범위</h4>
       <ul>
-        {["기관 소개","사업 안내","프로그램 안내·신청","장소 대관 신청","방문 신청","물품 대여 신청","공지사항","이용자 관리","메인 화면 관리","배너 관리","게시판 관리","콘텐츠 관리"].map(item=><li key={item}>{item}</li>)}
+        {["기관 소개","사업 안내","프로그램 안내·신청","장소 대관 신청","행사 신청","물품 대여 신청","공지사항","이용자 관리","메인 화면 관리","배너 관리","게시판 관리","콘텐츠 관리"].map(item=><li key={item}>{item}</li>)}
       </ul>
       <p>정기 업데이트와 기본 기능 개선은 유지보수비에 포함돼요. 기관 전용 기능 개발은 범위를 확인한 후 별도로 견적을 드려요.</p>
       <a href={inquiry}>홈페이지 제작 문의 <ArrowUpRight size={16} aria-hidden/></a>
@@ -128,7 +128,7 @@ function WebsiteOption() {
 export function Pricing() {
   return <section className="mp-pricing mp-frame" id="pricing" aria-labelledby="pricing-title">
     <h1 id="pricing-title">서비스 구매와 유지보수</h1>
-    <p>서비스 구매비는 한 번에 내거나 1년 또는 3년에 걸쳐 나눠 낼 수 있어요.<br/>서버 관리와 정기 점검에 드는 월 유지보수비는 별도예요.</p>
+    <p>서비스 구매비는 한 번에 내거나 1년 또는 3년에 걸쳐 나눠 낼 수 있어요.<br/>유지보수비는 모든 등급에서 월 10만 원이고, 서버비는 별도예요.</p>
     <div className="mp-comparison">
       <div className="mp-plan-key">
         <p>얼굴 등록과 얼굴인식 인증은 기관·단체·센터 등급에서만 제공해요.</p>
@@ -145,15 +145,17 @@ export function Pricing() {
           </th>)}
         </tr></thead>
         <tbody className="mp-costs">
-          {costs.map(([key,title,months])=><tr key={key} className={key==="care12"?"mp-care":undefined}>
-            <th scope="row">
-              {key.startsWith("care") && <span>유지보수 </span>}{title}
-            </th>
+          {costs.map(([key,title,months])=><tr key={key}>
+            <th scope="row">{title}</th>
             {plans.map(plan=><td key={plan.name}>
               {won.format(plan[key])}<span>{key==="purchase"?"원":"원/월"}</span>
               {months>0 && <small>총 {won.format(plan[key]*months)}원</small>}
             </td>)}
           </tr>)}
+          <tr className="mp-care">
+            <th scope="row">유지보수 <span>1년·3년 약정</span><small>서버비 별도</small></th>
+            {plans.map(plan=><td key={plan.name}>{won.format(monthlyCare)}<span>원/월</span></td>)}
+          </tr>
         </tbody>
         {features.map(group=><tbody key={group.title} aria-label={group.title}>
           <tr><th scope="rowgroup" colSpan={4}>{group.title}</th></tr>
@@ -173,13 +175,17 @@ export function Pricing() {
       <h2>사용하시던 제출 양식이 있나요?</h2>
       <div>
         <p>베이직은 PDF, 스탠다드와 기관·단체·센터는 Excel과 PDF 두 가지 형식으로 맞춤 제작해 드려요.</p>
-        <p>개인정보를 지운 빈 양식을 보내 주세요. 출석부나 방문대장 등의 항목과 결재란 위치를 함께 확인한 뒤, 사용하시던 서식에 맞춰 출력 기능을 제작해 드려요.</p>
+        <p>개인정보를 지운 빈 양식을 보내 주세요. 출석부나 행사 참가자 명단 등의 항목과 결재란 위치를 함께 확인한 뒤, 사용하시던 서식에 맞춰 출력 기능을 제작해 드려요.</p>
         <a href={documentInquiry}>양식 맞춤 제작 문의 <ArrowUpRight size={17} aria-hidden/></a>
       </div>
     </div>
+    <div className="mp-documents">
+      <h2>우리 기관에 맞춰 바꿀 수 있나요?</h2>
+      <Customization/>
+    </div>
     <div className="mp-terms">
-      <p>서비스 구매비, 서버 유지보수비와 홈페이지 선택 상품은 모두 부가세(VAT) 별도입니다.</p>
-      <p>분납 총액은 월 납부액에 12개월 또는 36개월을 곱한 예시 금액이며 유지보수비는 포함되지 않습니다. 최종 제공 범위와 장비 구매·출장 설치 비용은 견적에서 확인해 주세요.</p>
+      <p>서비스 구매비, 유지보수비와 홈페이지 선택 상품은 모두 부가세(VAT) 별도입니다. 서버비는 유지보수비에 포함되지 않습니다.</p>
+      <p>분납 총액은 월 납부액에 12개월 또는 36개월을 곱한 예시 금액이며 유지보수비와 서버비는 포함되지 않습니다. 최종 제공 범위와 장비 구매·출장 설치 비용은 견적에서 확인해 주세요.</p>
     </div>
   </section>;
 }

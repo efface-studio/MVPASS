@@ -113,6 +113,7 @@
   .mp-plans a svg { width: 14px; }
 }
 .mp-plans .mp-costs td small { display: block; font-size: 13px; color: #556375; margin-top: 2px; font-weight: 480; letter-spacing: -.02em; }
+.mp-care th small { display: block; font-weight: 500; margin-top: 3px; color: #505e72; font-size: clamp(11px,1vw,14px); }
 .mp-plans .mp-costs .mp-care > * { border-top: 6px solid #fff; }
 .mp-website { color: #192735; margin-top: 17px; align-self: stretch; min-width: 0; }
 .mp-option, .mp-option-detail { border-radius: 14px; background: #f5f6f8; }

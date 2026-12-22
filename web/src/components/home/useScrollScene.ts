@@ -76,8 +76,6 @@ export function useScrollScene(
         controller.current = null;
         stage.removeAttribute("style");
         delete stage.dataset.state;
-        delete stage.dataset.shot;
-        delete stage.dataset.open;
       };
     });
     return () => media.revert();
