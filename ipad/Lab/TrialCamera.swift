@@ -186,6 +186,32 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         }
     }
 
+    func linkExisting(_ person: UUID, code: String) {
+        hideDirectory()
+        finish()
+        let id = sequence
+        worker.async {
+            guard self.hasRoster, !self.connection.blocked, self.connection.conflicts.contains(person),
+                  let member = self.roster.people.first(where: { $0.id == person }),
+                  let report = LocalReport(member), report.device == self.connection.device else {
+                DispatchQueue.main.async {
+                    if self.sequence == id { self.error = "등록 상태가 바뀌었습니다. 명단을 다시 확인해 주세요." }
+                }
+                return
+            }
+            self.network.async {
+                let linked = try? self.link.linkExisting(report,code:code)
+                self.worker.async { self.synchronize() }
+                DispatchQueue.main.async {
+                    guard self.sequence == id else { return }
+                    if linked == true { self.notice = "관리자 명단에 연결했습니다." }
+                    else if linked == false { self.error = "연결 코드와 사용자 정보를 확인해 주세요." }
+                    else { self.error = "연결 결과를 받지 못했습니다. 동기화 후 명단을 확인해 주세요." }
+                }
+            }
+        }
+    }
+
     private func gallery() throws -> [[Vector]] {
         let index = try roster.list(batch: files.withReadBatch)
         releaseTimer?.cancel()

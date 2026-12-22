@@ -121,7 +121,7 @@ final class LocalLink {
             }
             var profiles: [UUID:LocalProfile] = [:]
             let check = next.needsDirectory(revision)
-            let known = check ? relevant.map(\.id).filter { (next.offsets[$0] ?? -1) >= 0 || next.inactive.contains($0) } : []
+            let known = check ? relevant.map(\.id).filter { (next.offsets[$0] ?? -1) >= 0 || next.inactive.contains($0) || next.conflicts.contains($0) } : []
             for start in stride(from: 0,to: known.count,by: 128) {
                 let ids = known[start..<min(known.count,start+128)]
                 let reply = try request(["check": ids.map { $0.uuidString.lowercased() }])
@@ -137,7 +137,7 @@ final class LocalLink {
             next.blocked = false
             next.refreshed = Date()
             try save(next)
-            for report in relevant where !next.inactive.contains(report.id) {
+            for report in relevant where !next.inactive.contains(report.id) && !next.conflicts.contains(report.id) {
                 let id = report.id
                 if next.offsets[id] == nil {
                     next.offsets[id] = -1
@@ -147,12 +147,9 @@ final class LocalLink {
                     let batch = report.batch(from: max(0,offset))
                     let reply = try request(["member":batch.payload])
                     let proceed = try next.acknowledge(reply,id: id,count: batch.count)
+                    if proceed && offset < 0 { next.directoryRevision = nil }
                     try save(next)
                     if !proceed { break }
-                    if next.validUntil[id] == nil {
-                        next.validUntil[id] = Date(timeIntervalSince1970: Double(report.expires))
-                        next.directoryRevision = nil
-                    }
                 }
             }
             try save(next)
@@ -176,6 +173,25 @@ final class LocalLink {
             if reason == "blocked" || reason == "wipe" { state.blocked = true }
             return Result(state: state,wipeDevice: reason == "wipe" ? state.device : nil)
         }
+    }
+
+    // Only explicit manager input may resolve a name collision. The one-use
+    // code stays in memory for this request. Never include historical events
+    // until the link to the existing service membership has been confirmed.
+    func linkExisting(_ report: LocalReport, code: String) throws -> Bool {
+        let id = report.id
+        guard var next = cursor, !next.blocked, report.device == next.device,
+              next.conflicts.contains(id), next.offsets[id] == -1,
+              code.utf8.count == 10, code.utf8.allSatisfy({ (48...57).contains($0) })
+        else { throw Retry("link") }
+        next.directoryRevision = nil
+        try save(next)
+        var member = report.batch(from: report.entries.count).payload
+        member["link_code"] = code
+        let reply = try request(["member":member])
+        let linked = try next.acknowledge(reply,id:id,count:0)
+        try save(next)
+        return linked
     }
 
     struct Authorization {

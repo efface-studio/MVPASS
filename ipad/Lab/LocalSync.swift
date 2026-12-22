@@ -64,7 +64,7 @@ struct LinkState: Equatable {
         if blocked { return "단말 사용 중지" }
         if let error { return error }
         if !connected { return device == nil ? "기기 내 저장" : "오프라인 · 기기 내 저장" }
-        if !conflicts.isEmpty { return "동명이인 확인 필요" }
+        if !conflicts.isEmpty { return "기존 사용자 연결 필요" }
         if !rejected.isEmpty { return "출석 기간 확인 필요" }
         return pending == 0 ? "관리자 서버 연결됨" : "동기화 대기 \(pending)건"
     }
@@ -124,10 +124,12 @@ struct LocalCheckpoint: Codable, Equatable {
         case "conflict": conflicts.insert(id); return false
         case "disabled": inactive.insert(id); return false
         case "stored":
-            guard let results = answer["results"] as? [String], results.count == count,
+            guard let until = answer["until"] as? Int64, until > 0,
+                  let results = answer["results"] as? [String], results.count == count,
                   results.allSatisfy({ ["attended","already_attended","out_of_period"].contains($0) })
             else { throw Retry("receipt") }
             if results.contains("out_of_period") { rejected.insert(id) }
+            validUntil[id] = Date(timeIntervalSince1970: Double(until))
             inactive.remove(id)
             conflicts.remove(id)
             offsets[id] = max(0,offsets[id] ?? -1) + count
@@ -163,6 +165,13 @@ struct LocalCheckpoint: Codable, Equatable {
         }
         removals.formUnion(expired)
         inactive.formUnion(expected)
+        // If a receipt was lost after redeeming a code, a signed read of this
+        // device’s local ID is sufficient to resume uploading from the start.
+        for id in profiles.keys where conflicts.contains(id) {
+            offsets[id] = 0
+            conflicts.remove(id)
+        }
+        inactive.subtract(conflicts)
         inactive.subtract(profiles.keys)
         return profiles
     }

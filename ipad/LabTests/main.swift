@@ -393,9 +393,9 @@ checkpoint.offsets[report.id] = -1
 let inFlight = try JSONEncoder().encode(checkpoint)
 checkpoint = try JSONDecoder().decode(LocalCheckpoint.self,from: inFlight)
 precondition(checkpoint.status([report],connected:false).pending == 2)
-mustFail { _ = try checkpoint.acknowledge(["id":idText,"action":"stored","results":[]],id:report.id,count:1) }
-mustFail { _ = try checkpoint.acknowledge(["id":"wrong","action":"stored","results":["attended"]],id:report.id,count:1) }
-let handled = try checkpoint.acknowledge(["id":idText,"action":"stored","results":["already_attended"]],id:report.id,count:1)
+mustFail { _ = try checkpoint.acknowledge(["id":idText,"action":"stored","until":report.expires,"results":[]],id:report.id,count:1) }
+mustFail { _ = try checkpoint.acknowledge(["id":"wrong","action":"stored","until":report.expires,"results":["attended"]],id:report.id,count:1) }
+let handled = try checkpoint.acknowledge(["id":idText,"action":"stored","until":report.expires,"results":["already_attended"]],id:report.id,count:1)
 precondition(handled && checkpoint.status([report],connected:true).pending == 0)
 checkpoint.refreshed = syncDay
 checkpoint.validUntil[report.id] = retained.expires

@@ -59,8 +59,11 @@ class NewPerson(Person):
     permission: Permission
 
 
-class Ticket(Data):
+class DeviceTarget(Data):
     device_id: UUID
+
+
+class Ticket(DeviceTarget):
     basis: Literal["consent", "law"]
     basis_ref: Label
 

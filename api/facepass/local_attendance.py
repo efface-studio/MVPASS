@@ -34,6 +34,7 @@ class Member(Data):
     agreed: Stamp
     expires: Stamp
     consent_version: Literal[1]
+    link_code: str | None = Field(default=None, pattern=r"^[0-9]{10}$")
     entries: list[CheckIn] = Field(default_factory=list, max_length=64)
 
     @model_validator(mode="after")
@@ -68,7 +69,7 @@ class LocalSync(Data):
 
 def resolve(t: Terminal, ref: UUID):
     return t.conn.execute(
-        """SELECT l.user_id,l.retired,l.expires_at,l.agreed_at,
+        """SELECT l.user_id,l.retired,l.expires_at,l.agreed_at,l.created_here,
         u.name,u.affiliation,u.enabled AS active,p.enabled,p.starts,p.ends,p.service_only
         FROM local_members l LEFT JOIN users u ON (u.org_id,u.id)=(l.org_id,l.user_id)
         LEFT JOIN access_permissions p ON (p.org_id,p.site_id,p.user_id)=(l.org_id,l.site_id,l.user_id)
@@ -77,13 +78,60 @@ def resolve(t: Terminal, ref: UUID):
     ).fetchone()
 
 
+def redeem(t: Terminal, member: Member, now: int):
+    # The code alone cannot redirect another member's attendance. Check the
+    # current membership and both identifying fields under the same site lock.
+    key = (t.org, t.site, t.actor)
+    ticket = t.conn.execute(
+        """SELECT e.user_id FROM enrollment_tickets e
+        JOIN access_permissions a ON (a.org_id,a.site_id,a.user_id)=(e.org_id,e.site_id,e.user_id)
+        JOIN users u ON (u.org_id,u.id)=(a.org_id,a.user_id)
+        WHERE e.org_id=%s AND e.site_id=%s AND e.device_id=%s AND e.ticket_hash=%s
+        AND e.expires_at>now() AND e.local_attempts<5 AND a.service_only
+        AND u.enabled AND a.enabled AND a.starts<=%s AND a.ends>%s
+        AND lower(normalize(u.name))=lower(normalize(%s))
+        AND lower(normalize(u.affiliation))=lower(normalize(%s))
+        AND NOT EXISTS (SELECT 1 FROM local_members l WHERE
+           (l.org_id,l.site_id,l.user_id)=(a.org_id,a.site_id,a.user_id) AND NOT l.retired)
+        FOR UPDATE OF e""",
+        (
+            *key,
+            t.cfg.mac("local-ticket", member.link_code.encode()),
+            now,
+            now,
+            member.name,
+            member.affiliation,
+        ),
+    ).fetchone()
+    if not ticket:
+        t.conn.execute(
+            """UPDATE enrollment_tickets SET local_attempts=local_attempts+1
+            WHERE org_id=%s AND site_id=%s AND device_id=%s AND expires_at>now() AND local_attempts<5""",
+            key,
+        )
+        t.audit("local.ticket_rejected", t.actor)
+        return None
+    user = ticket["user_id"]
+    t.conn.execute(
+        """DELETE FROM enrollment_tickets WHERE org_id=%s AND site_id=%s AND device_id=%s AND user_id=%s""",
+        (*key, user),
+    )
+    t.conn.execute(
+        """INSERT INTO local_members(org_id,site_id,device_id,local_id,user_id,agreed_at,expires_at,created_here)
+        VALUES(%s,%s,%s,%s,%s,%s,%s,false)""",
+        (*key, member.id, user, member.agreed, member.expires),
+    )
+    t.audit("local.linked", user)
+    return resolve(t, member.id)
+
+
 def add(t: Terminal, member: Member):
     # Only a new site membership may be inserted. Never attach by name, overwrite
     # an administrator edit, re-enable a user or extend a previous consent.
     if t.conn.execute(
         """SELECT 1 FROM users u JOIN access_permissions a
          ON (a.org_id,a.user_id)=(u.org_id,u.id) WHERE u.org_id=%s AND a.site_id=%s
-         AND lower(u.name)=lower(%s) AND lower(u.affiliation)=lower(%s) LIMIT 1""",
+         AND lower(normalize(u.name))=lower(normalize(%s)) AND lower(normalize(u.affiliation))=lower(normalize(%s)) LIMIT 1""",
         (t.org, t.site, member.name, member.affiliation),
     ).fetchone():
         return None
@@ -115,12 +163,13 @@ def retire(t: Terminal, ref: UUID):
         return
     params = (t.org, t.site, row["user_id"])
     t.conn.execute(
-        """UPDATE local_members SET retired=true WHERE org_id=%s AND site_id=%s AND user_id=%s""",
-        params,
+        """UPDATE local_members SET retired=true WHERE org_id=%s AND site_id=%s AND user_id=%s
+        AND device_id=%s AND local_id=%s""",
+        (*params, t.actor, ref),
     )
     # Detach only the membership created by this device. Leave unrelated sites
     # and separately authorized access records under administrator control.
-    if row["service_only"]:
+    if row["created_here"] and row["service_only"]:
         detached = t.conn.execute(
             """DELETE FROM access_permissions WHERE org_id=%s AND site_id=%s
             AND user_id=%s AND service_only AND basis IS NULL RETURNING user_id""",
@@ -182,7 +231,7 @@ def local_sync(data: LocalSync, t: Terminal = Depends(terminal)):
     if m:
         row = resolve(t, m.id)
         if not row:
-            row = add(t, m)
+            row = redeem(t, m, now) if m.link_code is not None else add(t, m)
             if not row:
                 return t.reply("conflict", id=str(m.id))
         if not usable(row, now) or m.expires != row["expires_at"] or m.agreed != row["agreed_at"]:
@@ -207,7 +256,9 @@ def local_sync(data: LocalSync, t: Terminal = Depends(terminal)):
             )
         if "attended" in results:
             t.audit("local.attended", row["user_id"])
-        return t.reply("stored", id=str(m.id), results=results)
+        return t.reply(
+            "stored", id=str(m.id), results=results, until=min(row["ends"], row["expires_at"])
+        )
     if data.check:
         links = t.conn.execute(
             """SELECT l.local_id,u.name,u.affiliation,l.expires_at,u.enabled AS active,

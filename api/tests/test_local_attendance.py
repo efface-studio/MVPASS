@@ -185,3 +185,93 @@ def test_retirement_keeps_independent_membership(trial):
     assert d.post("local-sync", PING)["action"] == "wipe"
     assert d.post("wipe", {})["action"] == "wiped"
     d.post("local-sync", PING, status=401)
+
+
+def service_member(t, name="연동 검증", affiliation="가상 조직"):
+    now = epoch()
+    body = dict(
+        employee_no="TEST-LINK",
+        name=name,
+        affiliation=affiliation,
+        site_id=t.site,
+        permission=dict(service_only=True, starts=now - 60, ends=now + 3600, enabled=True),
+    )
+    return t.admin("POST", "/people", body, 201)["id"], body["permission"]
+
+
+def test_link_existing_by_scoped_single_use_ticket(trial):
+    t = trial
+    device = paired(t)
+    other = paired(t)
+    user, permission = service_member(t)
+    path = f"/people/{user}/sites/{t.site}/local-ticket"
+    data = {"device_id": device.id}
+    t.admin("POST", path, {"device_id": t.device.id}, 409)
+    who = member()
+    report = {**PING, "member": who}
+    assert device.post("local-sync", report)["action"] == "conflict"
+    first = t.admin("POST", path, data)
+    code = t.admin("POST", path, data)
+    assert len(code["ticket"]) == 10 and code["valid_seconds"] == 300
+    payload = {**who, "link_code": code["ticket"]}
+    for receiver, bad in [
+        (other, payload),
+        (device, {**payload, "link_code": first["ticket"]}),
+        (device, {**payload, "name": "다른 사람"}),
+        (device, {**payload, "affiliation": "다른 소속"}),
+    ]:
+        assert receiver.post("local-sync", {**PING, "member": bad})["action"] == "conflict"
+    assert t.admin("GET", "/visits")["total"] == 0
+    receipt = device.post("local-sync", {**PING, "member": payload})
+    assert receipt["results"] == ["out_of_period", "attended"]
+    assert receipt["until"] == permission["ends"]
+    assert device.post("local-sync", report)["results"] == ["out_of_period", "already_attended"]
+    t.admin("POST", path, data, 409)
+    assert t.admin("GET", "/visits?user_id=" + user)["total"] == 1
+    assert t.admin("GET", "/people?q=TEST-LINK")["items"][0]["permissions"][0]["local_enrolled"]
+    assert device.post("local-sync", {**PING, "retire": who["id"]})["action"] == "retired"
+    assert not t.admin("GET", "/people?q=TEST-LINK")["items"][0]["permissions"][0]["local_enrolled"]
+    assert device.post("local-sync", {**PING, "member": payload})["action"] == "disabled"
+    retry = {**payload, "id": str(uuid4()), "entries": []}
+    assert device.post("local-sync", {**PING, "member": retry})["action"] == "conflict"
+    retry["link_code"] = t.admin("POST", path, data)["ticket"]
+    assert device.post("local-sync", {**PING, "member": retry})["action"] == "stored"
+    device.post("local-sync", {**PING, "retire": who["id"]})
+    assert device.post("local-sync", {**PING, "check": [retry["id"]]})["members"][0]["active"]
+
+
+def test_ticket_budget_disabled_membership_and_invalid_input(trial):
+    t = trial
+    d = paired(t)
+    user, permission = service_member(t)
+    path = f"/people/{user}/sites/{t.site}"
+
+    def ticket():
+        return t.admin("POST", path + "/local-ticket", {"device_id": d.id})["ticket"]
+
+    who = member()
+    one = ticket()
+    d.post("local-sync", {**PING, "member": {**who, "link_code": "fff"}}, status=422)
+    for _ in range(5):
+        assert (
+            d.post(
+                "local-sync", {**PING, "member": {**who, "name": "다른 이름", "link_code": one}}
+            )["action"]
+            == "conflict"
+        )
+    assert (
+        d.post("local-sync", {**PING, "member": {**who, "link_code": one}})["action"] == "conflict"
+    )
+    two = ticket()
+    t.admin("PUT", path, {**permission, "enabled": False}, 204)
+    assert (
+        d.post("local-sync", {**PING, "member": {**who, "link_code": two}})["action"] == "conflict"
+    )
+    t.admin("PUT", path, permission, 204)
+    assert (
+        d.post("local-sync", {**PING, "member": {**who, "link_code": two}})["action"] == "conflict"
+    )
+    assert (
+        d.post("local-sync", {**PING, "member": {**who, "link_code": ticket()}})["action"]
+        == "stored"
+    )

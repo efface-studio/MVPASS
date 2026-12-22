@@ -5,7 +5,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from .auth import Admin, admin
 from .db import needed
-from .schema import DeviceCommand, NewDevice, NewPerson, Permission, Person, Site, Ticket
+from .schema import (
+    DeviceCommand,
+    DeviceTarget,
+    NewDevice,
+    NewPerson,
+    Permission,
+    Person,
+    Site,
+    Ticket,
+)
 from .security import b64, epoch, public_bytes
 
 router = APIRouter(prefix="/v1/admin", tags=["사업장·사용자·단말"])
@@ -294,14 +303,49 @@ def issue_ticket(person_id: UUID, site_id: UUID, data: Ticket, ctx: Admin = Depe
             (data.basis, data.basis_ref, ctx.org, site_id, person_id, epoch()),
         ).fetchone()
     )
+    return store_ticket(ctx, site_id, person_id, device["id"], local=False)
+
+
+@router.post("/people/{person_id}/sites/{site_id}/local-ticket")
+def issue_local_ticket(
+    person_id: UUID, site_id: UUID, data: DeviceTarget, ctx: Admin = Depends(admin)
+):
+    """Authorize linking an existing service account to this attendance terminal only."""
+    ctx.allow_site(site_id)
+    site = ctx.workplace(site_id, lock=True)
+    person = find_user(ctx, person_id)
+    now = epoch()
+    if not site["enabled"] or not person["enabled"]:
+        raise HTTPException(409, "비활성 사용자는 연결할 수 없습니다")
+    if not ctx.conn.execute(
+        """SELECT 1 FROM devices d JOIN access_permissions p ON
+        (d.org_id,d.site_id)=(p.org_id,p.site_id)
+        WHERE d.org_id=%s AND d.site_id=%s AND d.id=%s AND d.local_sync
+        AND d.state='paired' AND p.user_id=%s AND p.service_only AND p.enabled
+        AND p.starts<=%s AND p.ends>%s AND NOT EXISTS (
+            SELECT 1 FROM local_members l WHERE (l.org_id,l.site_id,l.user_id)=
+            (p.org_id,p.site_id,p.user_id) AND NOT l.retired)""",
+        (ctx.org, site_id, data.device_id, person_id, now, now),
+    ).fetchone():
+        raise HTTPException(409, "단말과 사용자의 출석 권한, 기기 등록 상태를 확인해 주세요")
+    return store_ticket(ctx, site_id, person_id, data.device_id, local=True)
+
+
+def store_ticket(ctx: Admin, site_id: UUID, person_id: UUID, device_id: UUID, *, local: bool):
     code = f"{secrets.randbelow(10**10):010d}"
     ctx.conn.execute(
         """INSERT INTO enrollment_tickets(org_id,site_id,user_id,device_id,ticket_hash,expires_at)
         VALUES (%s,%s,%s,%s,%s,now()+interval '5 minutes') ON CONFLICT(org_id,site_id,user_id) DO UPDATE SET
-        device_id=excluded.device_id,ticket_hash=excluded.ticket_hash,expires_at=excluded.expires_at""",
-        (ctx.org, site_id, person_id, device["id"], ctx.cfg.mac("ticket", code.encode())),
+        device_id=excluded.device_id,ticket_hash=excluded.ticket_hash,expires_at=excluded.expires_at,local_attempts=0""",
+        (
+            ctx.org,
+            site_id,
+            person_id,
+            device_id,
+            ctx.cfg.mac("local-ticket" if local else "ticket", code.encode()),
+        ),
     )
-    ctx.audit("face.ticket", person_id, site_id)
+    ctx.audit("local.ticket" if local else "face.ticket", person_id, site_id)
     return {"ticket": code, "valid_seconds": 300}
 
 

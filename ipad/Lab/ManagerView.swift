@@ -17,6 +17,7 @@ struct ManagerView: View {
     @State private var consent = false
     @State private var personal = false
     @State private var sharing = false
+    @State private var linkCode = ""
     @State private var renewing = false
     @State private var rotating = false
     @State private var selected: TrialMember?
@@ -60,7 +61,7 @@ struct ManagerView: View {
                     camera.hideDirectory()
                 }
             }
-            .onChange(of: camera.server.device) { _ in sharing = false }
+            .onChange(of: camera.server.device) { _ in sharing = false; linkCode = "" }
             .onChange(of: camera.directory) { people in
                 if let id = selected?.id {
                     selected = people.first { $0.id == id }
@@ -176,7 +177,7 @@ struct ManagerView: View {
     }
 
     private func status(_ person: TrialMember) -> String {
-        if camera.server.conflicts.contains(person.id) { return "동명이인 확인 필요" }
+        if camera.server.conflicts.contains(person.id) { return "기존 사용자 연결 필요" }
         if camera.server.inactive.contains(person.id) { return "사용 중지" }
         if camera.server.rejected.contains(person.id) { return "출석 기간 확인 필요" }
         if camera.server.accepted.contains(person.id) { return "연동됨" }
@@ -245,6 +246,24 @@ struct ManagerView: View {
         if person.serverConsent == nil, person.consent != nil {
             consentToSync(existing: true)
         }
+        if camera.server.conflicts.contains(person.id), person.serverConsent?.device == camera.server.device {
+            Section {
+                SecureField("연결 코드 10자리",text: $linkCode)
+                    .keyboardType(.numberPad).font(.body.monospacedDigit()).privacySensitive()
+                    .onChange(of: linkCode) { value in
+                        linkCode = String(value.filter { $0.isASCII && $0.isNumber }.prefix(10))
+                    }
+                Button("기존 사용자와 연결") {
+                    let code = linkCode
+                    guard phase == .active, code.count == 10, manager.consume() else { return }
+                    camera.linkExisting(person.id,code:code)
+                    dismiss()
+                }.disabled(linkCode.count != 10 || !camera.server.connected || camera.server.blocked)
+            } header: { Text("관리자 명단에 같은 이름과 소속이 있습니다") }
+            footer: {
+                Text("사용자 본인과 사번을 확인한 뒤 관리자 웹의 사용자 → 관리 → 기기 연결에서 이 기기용 코드를 발급하세요. 유효 시간은 5분입니다.")
+            }
+        }
         if person.consent == nil {
             if renewing {
                 terms
@@ -295,6 +314,6 @@ struct ManagerView: View {
     private func dismissKey() { token = UUID(); revealed = ""; raw = "" }
     private func clearFields() {
         name = ""; affiliation = ""; selected = nil; consent = false; personal = false; renewing = false
-        deleting = false; fieldError = nil; sharing = false
+        deleting = false; fieldError = nil; sharing = false; linkCode = ""
     }
 }

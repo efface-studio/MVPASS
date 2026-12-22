@@ -69,6 +69,21 @@ func run() throws {
           link.authorize(member.id,device:device).profile == nil else { throw Retry("deleted") }
     let final = sync([])
     guard final.state.connected && final.state.accepted.isEmpty else { throw Retry("retire") }
+    print("ready")
+    fflush(stdout)
+    guard let code = readLine() else { throw Retry("interrupted") }
+    var known = try TrialMember(name:"연동 검증",affiliation:"가상 조직",consent:terms)
+    try known.share(with: device,agreed: true,at: Date())
+    try known.confirm(at: Date(),face:true)
+    guard let existing = LocalReport(known) else { throw Retry("report") }
+    let blocked = sync([existing])
+    guard blocked.state.conflicts.contains(known.id),
+          !blocked.state.allows(known), !sync([existing]).state.accepted.contains(known.id) else { throw Retry("collision") }
+    guard try link.linkExisting(existing,code:code) else { throw Retry("link") }
+    let applied = sync([existing])
+    guard applied.state.accepted.contains(known.id),applied.state.pending == 0,
+          !applied.state.conflicts.contains(known.id),applied.state.allows(known),
+          link.authorize(known.id,device:device).attended != nil else { throw Retry("new member") }
 }
 
 DispatchQueue.global().async {

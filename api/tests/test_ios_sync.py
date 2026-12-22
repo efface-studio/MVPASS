@@ -19,6 +19,7 @@ from cryptography.hazmat.primitives.serialization import Encoding
 from facepass.main import create_app
 from facepass.manage import local_attendance
 from facepass.security import b64
+from tests.test_local_attendance import service_member
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -119,7 +120,18 @@ def test_swift_device_tls(trial, tmp_path, monkeypatch):
                     t.admin("DELETE", path, status=204)
                     client.stdin.write("retired\n")
                     client.stdin.flush()
+                    expect("ready")
+                    existing, _ = service_member(t)
+                    ticket = t.admin(
+                        "POST",
+                        f"/people/{existing}/sites/{t.site}/local-ticket",
+                        {"device_id": connection["device_id"]},
+                    )
+                    client.stdin.write(ticket["ticket"] + "\n")
+                    client.stdin.flush()
                     expect("complete")
+                    assert t.admin("GET", "/visits?user_id=" + existing)["total"] == 1
+                    assert t.admin("GET", "/people?q=연동 검증")["total"] == 1
                     assert client.wait(timeout=4) == 0
                     assert t.admin("GET", "/people?q=수정 후")["total"] == 0
                 finally:
