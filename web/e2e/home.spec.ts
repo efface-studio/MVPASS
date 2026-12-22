@@ -56,6 +56,36 @@ test("홈페이지는 관리자 API를 호출하지 않고 출석 과정과 관�
   await expect(page.getByRole("heading",{level:1})).toContainText("두 손 가볍게.");
 });
 
+test("모바일 첫 사진이 주소창 아래 실제 보이는 높이를 채우고 슬로건과 기기가 겹치지 않는다", async ({page, browserName}) => {
+  await page.setViewportSize({width:402,height:780});
+  await page.goto("/home");
+  await expect(page.locator(".mp-stage")).toHaveAttribute("data-state","start");
+  await page.evaluate(() => document.fonts.ready);
+  const session = browserName === "chromium" ? await page.context().newCDPSession(page) : null;
+  for (const [width,height,bars] of [[402,780,90],[402,690,0],[390,844,84],[375,667,0],[320,568,0],[430,932,76],[844,390,40]] as const) {
+    await page.setViewportSize({width,height});
+    await session?.send("Emulation.setSmallViewportHeightDifferenceOverride",{difference:bars});
+    const box = await page.evaluate(async ()=>{
+      const image = document.querySelector<HTMLImageElement>(".mp-lobby")!;
+      await image.decode();
+      const rect = (selector:string) => document.querySelector(selector)!.getBoundingClientRect();
+      const title = rect(".mp-copy h1");
+      return {
+        stage:rect(".mp-stage").bottom, photo:rect(".mp-lobby").bottom,
+        top:title.top, gap:rect(".mp-screen").top-title.bottom,
+        width:document.documentElement.scrollWidth,
+      };
+    });
+    expect(box.stage).toBeGreaterThanOrEqual(height - 1);
+    expect(box.photo).toBeGreaterThanOrEqual(height - 1);
+    expect(box.width).toBe(width);
+    if (height > width) {
+      expect(box.top).toBeGreaterThan(63 + .09 * height);
+      expect(box.gap).toBeGreaterThan(48);
+    }
+  }
+});
+
 test("세로 전용 사진, 모바일 메뉴, 동작 줄이기와 가로 영역을 확인한다",async ({page})=>{
   await page.setViewportSize({width:390,height:844});
   await page.emulateMedia({reducedMotion:"reduce"});
