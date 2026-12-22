@@ -34,7 +34,7 @@ function History({member,revision,refresh}:{member:Member;revision:number;refres
           load={(data,signal)=>request("/applications/"+entry.id+"/slots","POST",data,member.csrf,signal,"member")}
           send={body=>request("/applications/"+entry.id+"/adjust","POST",body,member.csrf,undefined,"member")}
           done={refresh}/>
-        {(entry.state==="pending"||entry.state==="approved")&&entry.cancel_allowed!==false&&<button type="button" className="btn" onClick={()=>cancel(entry)}>신청 취소</button>}
+        {(entry.state==="waiting"||entry.state==="pending"||entry.state==="approved")&&entry.cancel_allowed!==false&&<button type="button" className="btn" onClick={()=>cancel(entry)}>신청 취소</button>}
       </details>)}
     {data&&data.total>20&&<Pager total={data.total} page={page} size={20} set={move}/>}
     {selected&&<Modal title="신청을 취소할까요?" close={()=>cancel(undefined)} danger save="신청 취소" onSave={async()=>{

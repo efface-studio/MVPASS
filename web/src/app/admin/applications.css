@@ -165,3 +165,25 @@ dialog:has(.policy-target)>form>footer {z-index:2;}
   dialog footer:has(.policy-test) {padding-inline:14px;gap:8px;}
   .policy-test {font-size:13px;}
 }
+
+.front-desk { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:18px; }
+.front-desk > label { display:grid; gap:7px; font-size:14px; }
+.front-desk .notice,.desk-ledger,.front-desk > .loading { grid-column:1 / -1; }
+.desk-ledger,.desk-options { display:grid; gap:14px; min-width:0; }
+.desk-options { padding:18px 0 4px; border:0; border-top:1px solid var(--color-line); }
+.desk-options legend { padding-right:14px; font-weight:700; }
+.desk-options p { font-size:14px; line-height:1.65; color:var(--color-muted); }
+.desk-summary { display:flex; flex-wrap:wrap; gap:16px 42px; padding-block:20px; border-block:1px solid var(--color-line); }
+.desk-summary dt,.desk-summary small { color:var(--color-muted); font-size:14px; }
+.desk-summary dd { font-size:24px; font-weight:700; margin-top:5px; }
+.desk-summary div:first-child dd,.desk-ledger summary { color:var(--color-sea); }
+.desk-ledger summary { cursor:pointer; font-size:13px; }
+.desk-ledger .btn[aria-pressed="true"] { color:var(--color-sea); border-color:currentColor; }
+@media (max-width:880px) {
+  .application-nav .apply-kinds { overflow-x:auto; gap:20px; }
+  .application-nav .apply-kinds button { flex:none; }
+  .application-nav .actions { flex-wrap:wrap; }
+  .front-desk { grid-template-columns:minmax(0,1fr); }
+  .desk-summary { gap:12px 26px; }
+  .desk-summary dd { font-size:20px; }
+}

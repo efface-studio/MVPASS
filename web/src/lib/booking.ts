@@ -21,7 +21,7 @@ export interface Calendar extends Booking {
   weekly:(Hours|null)[];
   blocks:Block[];
 }
-export interface Rules extends Calendar { conditions?:import("./conditions").Conditions }
+export interface Rules extends Calendar { walk_in?:boolean; conditions?:import("./conditions").Conditions }
 export interface RuleResult { settings:Rules|null; inherited:Rules|null; revision:number; limit:number }
 export interface Slots {
   day:string;

@@ -57,13 +57,17 @@ export function ApplicationFields({kind,intake,organization,staff=false,applican
       <CatalogPhoto photo={event?.photo}/>
       <label>참여 행사
         <Picker label="참여 행사" name="event_id" value={resource} onChange={choose} required placeholder="참여할 행사 선택"
-          options={intake.events.map(e=>({value:e.id,label:e.name+" · "+(e.registered>=e.units?"마감":(e.units-e.registered)+"자리 남음")}))}/>
+          options={intake.events.map(e=>({value:e.id,label:e.name+" · "+(e.registered>=e.units?(e.waiting<e.wait_limit?"대기 접수":"마감"):(e.units-e.registered)+"자리 남음")}))}/>
       </label>
       {event&&<>
         <p>{event.location} · {requestTimes(event)}</p>
         <input type="hidden" name="starts" value={event.starts}/>
         <input type="hidden" name="ends" value={event.ends}/>
-        {event.registered>=event.units&&<p className="notice error">정원이 마감되었습니다. 다른 행사를 선택하세요.</p>}
+        {event.registered>=event.units&&(event.waiting<event.wait_limit?
+          <div key={event.id} className="request-consent">
+            <p>현재 대기 {event.waiting}명입니다. 자리가 나면 신청 순서대로 자동 확정됩니다. 별도 알림은 없으니 신청 내역을 확인해 주세요.</p>
+            <label className="check"><input type="checkbox" name="wait" required/>{staff?"신청자의 대기 동의를 확인했습니다.":"대기 신청과 빈자리 자동 배정에 동의합니다."}</label>
+          </div>:<p className="notice error">정원이 마감되었습니다. 다른 행사를 선택하세요.</p>)}
       </>}
     </> : <>
       <CatalogPhoto photo={asset?.photo}/>

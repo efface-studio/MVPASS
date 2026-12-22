@@ -30,9 +30,13 @@ export interface EventItem extends FormDefinition {
   ends:number;
   units:number;
   registered:number;
+  waiting:number;
+  wait_limit:number;
+  group_checkin:boolean;
   photo:CatalogPhotoKey|null;
 }
 export interface ManagedEvent extends EventItem {
+  group_total:number;
   site_id:string;
   enabled:boolean;
   attended:number;

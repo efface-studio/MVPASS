@@ -48,6 +48,9 @@ function CheckDialog({ctx,site,kind,assets,chosen,settings,limit,close}:Props&{c
   const choices=assets.filter(a=>a.kind===kind&&a.enabled&&!a.archived&&(!chosen||chosen===a.id));
   const [resource,select]=useState(choices[0]?.id??"");
   const [source,route]=useState<Channel>("admin");
+  const [immediate,setImmediate]=useState(false);
+  const offerNow=kind==="room"&&source==="kiosk"&&"walk_in" in settings&&settings.walk_in;
+  const walk=!!offerNow&&immediate;
   const [identified,verify]=useState(!!loan?.members_only||controls.audience==="members");
   const member=source==="member"||source!=="public"&&identified;
   const [result,show]=useState<Verdict>();
@@ -66,12 +69,12 @@ function CheckDialog({ctx,site,kind,assets,chosen,settings,limit,close}:Props&{c
     if(cal)validateCalendar(cal,limit);
     validateConditions(controls,kind);
     if(loan&&(!loan.pickup.trim()||!loan.return_place.trim()))throw Error("설정 화면에서 수령 장소와 반납 장소를 입력하세요.");
-    const starts=cal?koreanTime(textField(form,"when")):0;
+    const starts=cal&&!walk?koreanTime(textField(form,"when")):0;
     const ends=cal?starts+Number(form.get("minutes"))*60:0;
     const answers=Object.fromEntries(options.flatMap(f=>{
       const v=textField(form,f.key);return v?[[f.key,v]]:[];
     }));
-    const body={kind,settings,source,resource_id:resource,quantity:Number(form.get("count")),starts,ends,verified:member,
+    const body={kind,settings,source,...(walk?{walk_in:true}:{}),resource_id:resource,quantity:Number(form.get("count")),starts,ends,verified:member,
       answers,agreed:form.has("accepted"),affiliation:member?textField(form,"group"):"",
       ...(loan?{linked_id:textField(form,"companion")||null}:{})};
     show(await request("/policy-preview/"+site,"POST",body,ctx.session.csrf));
@@ -88,7 +91,8 @@ function CheckDialog({ctx,site,kind,assets,chosen,settings,limit,close}:Props&{c
           <label>{applicationKinds[kind].units}<input type="number" name="count" min={1} max={100000} inputMode="numeric" defaultValue={controls.minimum??1} required/></label>
           {cal&&<label>이용 시간 (분)<input type="number" min={1} max={1440} name="minutes" inputMode="numeric" defaultValue={cal.minimum||cal.interval} required/></label>}
         </div>
-        {cal?<label>이용 시작 (한국 시간)<CalendarField name="when" label="점검 시작 시각" defaultValue={day+"T"+clock(start)} timed onChange={()=>show(undefined)} required/></label>:
+        {offerNow&&<label className="check"><input type="checkbox" checked={immediate} onChange={e=>setImmediate(e.target.checked)}/>현장에서 지금 바로 이용하는 경우</label>}
+        {walk?<p>키오스크 접수 시각부터 이용하는 경우로 점검합니다.</p>:cal?<label>이용 시작 (한국 시간)<CalendarField name="when" label="점검 시작 시각" defaultValue={day+"T"+clock(start)} timed onChange={()=>show(undefined)} required/></label>:
           <p>지금 신청하는 즉시 대여입니다. 직원 인계 시 승인과 수령 대기 시간까지 배정합니다.</p>}
         {!!loan?.linked_ids.length&&<label>함께 빌릴 물품<select name="companion" required={loan.link_required}>
           <option value="">{loan.link_required?"연계 물품 선택":"추가 안 함"}</option>

@@ -28,6 +28,7 @@ const usage:Record<Feature,{on:Screen[];text:string}>={
   item:{on:channels,text:"물품을 신청하고 대여 수량과 반납을 관리합니다."},
   item_rules:{on:channels,text:"물품별로 회원 전용, 대여 한도, 수령 기한과 인계 방법을 설정합니다."},
   online:{on:["web","admin"],text:"관리자가 연 신청 링크로 웹에서 접수합니다."},
+  frontdesk:{on:channels,text:"키오스크에서 입퇴장·단체 접수·즉시 대관을 처리하고, 온라인에서도 행사 대기를 받습니다."},
   onsite:{on:["kiosk","admin"],text:"사업장이 허용한 단말에서 현장 신청을 받습니다."},
   forms:{on:channels,text:"가입·신청 시 받을 정보를 정하고 입력 화면에 반영합니다."},
   xlsx:{on:["admin"],text:"출석과 이용 기록을 Excel 파일로 내려받습니다."},

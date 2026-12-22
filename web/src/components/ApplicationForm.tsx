@@ -16,6 +16,7 @@ export function ReceiptFacts({entry}:{entry:Receipt}){
   const type=applicationKinds[entry.kind];
   return (
     <dl className="application-details">
+      {entry.state==="waiting"&&<div><dt>대기 순서</dt><dd>{entry.position?entry.position+"번 · ":""}빈자리가 생기면 순서대로 확정됩니다. 신청 내역에서 확인해 주세요.</dd></div>}
       {entry.event_name && <div><dt>행사</dt><dd>{entry.event_name} · {entry.event_location}</dd></div>}
       {entry.resource_name && <div><dt>{type.object}</dt><dd>{entry.resource_name}</dd></div>}
       {entry.kind!=="visitor" && <div><dt>{type.units}</dt><dd>{entry.quantity}{type.unit}</dd></div>}

@@ -10,7 +10,7 @@ export const applicationKinds = {
 export const kindOrder = ["room","visitor","item"] as const;
 export type Kind = keyof typeof applicationKinds;
 export type AssetKind = Exclude<Kind,"visitor">;
-export type RequestState = "pending"|"approved"|"declined"|"canceled"|"in_use"|"completed"|"expired";
+export type RequestState = "waiting"|"pending"|"approved"|"declined"|"canceled"|"in_use"|"completed"|"expired";
 export type RequestAction = "approve"|"decline"|"cancel"|"start"|"finish"|"attend";
 export const catalogPhotos = { "seminar-room":"세미나실", "robot-workshop":"로봇 체험", "wireless-mic":"무선 마이크" };
 export type CatalogPhotoKey = keyof typeof catalogPhotos;
@@ -60,6 +60,7 @@ export interface Catalog extends Intake {
   retention_days: number;
 }
 export interface Receipt {
+  position?:number;
   version?:number;
   resource_id?:string|null;
   linked_id?:string|null;
@@ -126,12 +127,13 @@ export const consentVersion = "site-requests-v1";
 export function requestStatus(kind: Kind, state: RequestState) {
   const type = applicationKinds[kind];
   return {
-    pending: "승인 대기", approved: kind==="visitor"?"신청 완료":"승인", declined: "반려", canceled: "취소",
+    waiting: "순번 대기", pending: "승인 대기", approved: kind==="visitor"?"신청 완료":"승인", declined: "반려", canceled: "취소",
     in_use: type.active, completed: type.done, expired: "기한 만료",
   }[state];
 }
 
 export function applicationStatus(row:Receipt){
+  if(row.state==="waiting"&&row.position)return "대기 "+row.position+"번";
   if(row.rental&&row.state==="approved")return "수령 대기";
   if(row.rental&&row.state==="expired")return "미수령 만료";
   return requestStatus(row.kind,row.state);
@@ -168,5 +170,5 @@ export function readSubmission(data: FormData, kind: Kind, nonce: string) {
   if (!data.has("agree")) throw Error("개인정보 수집·이용 동의를 확인해 주세요.");
   const agreement=textField(data,"agreement")||undefined;
   const linked_agreement=textField(data,"linked_agreement")||undefined;
-  return { kind, nonce, agreement, linked_agreement, resource_id, event_id, starts, ends, rental, quantity, contact, form:readAnswers(data), consent: consentVersion };
+  return { kind, nonce, wait:data.has("wait")||undefined, agreement, linked_agreement, resource_id, event_id, starts, ends, rental, quantity, contact, form:readAnswers(data), consent: consentVersion };
 }
