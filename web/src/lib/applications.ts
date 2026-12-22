@@ -16,6 +16,8 @@ export const catalogPhotos = { "seminar-room":"세미나실", "robot-workshop":"
 export type CatalogPhotoKey = keyof typeof catalogPhotos;
 export const intakeSource = {public:"온라인 신청",admin:"관리자 접수",kiosk:"키오스크 접수"};
 export interface Asset {
+  rental?:import("./rentals").RentalOffer;
+  rental_closed?:boolean;
   booking?:import("./booking").Booking;
   photo: CatalogPhotoKey | null;
   id: string;
@@ -57,6 +59,8 @@ export interface Catalog extends Intake {
   retention_days: number;
 }
 export interface Receipt {
+  rental?:import("./rentals").Loan;
+  pickup_until?:number|null;
   cancel_until?:number;
   id: string;
   kind: Kind;
@@ -106,6 +110,12 @@ export function requestStatus(kind: Kind, state: RequestState) {
   }[state];
 }
 
+export function applicationStatus(row:Receipt){
+  if(row.rental&&row.state==="approved")return "수령 대기";
+  if(row.rental&&row.state==="expired")return "미수령 만료";
+  return requestStatus(row.kind,row.state);
+}
+
 export function requestTimes({starts,ends}: Pick<Receipt,"starts"|"ends">) {
   const a = localDate(starts);
   const b = localDate(ends);
@@ -120,8 +130,10 @@ export function readSubmission(data: FormData, kind: Kind, nonce: string) {
   const event_id=kind==="visitor"?textField(data,"event_id"):null;
   if(kind==="visitor"&&!event_id)throw Error("참여할 행사를 선택하세요.");
   if(data.has("booking-day")&&!data.has("ends"))throw Error("예약 가능한 시작·종료 시간을 선택해 주세요.");
-  const starts = event_id?Number(data.get("starts")):koreanTime(textField(data,"starts"));
-  const ends = event_id?Number(data.get("ends")):koreanTime(textField(data,"ends"));
+  if(data.has("unavailable"))throw Error(textField(data,"unavailable"));
+  const rental=kind==="item"&&data.has("rental_revision")?{revision:Number(data.get("rental_revision")),linked_id:textField(data,"linked_id")||null}:undefined;
+  const starts = rental?0:event_id?Number(data.get("starts")):koreanTime(textField(data,"starts"));
+  const ends = rental?0:event_id?Number(data.get("ends")):koreanTime(textField(data,"ends"));
   const quantity = kind === "visitor" ? 1 : Number(textField(data,"quantity"));
   const resource_id = kind === "visitor" ? null : textField(data,"resource_id");
   const contact = {
@@ -129,8 +141,8 @@ export function readSubmission(data: FormData, kind: Kind, nonce: string) {
   };
   if (kind !== "visitor" && !resource_id) throw Error(applicationKinds[kind].object + " 항목을 선택해 주세요.");
   if (!Number.isSafeInteger(quantity) || quantity < 1) throw Error(applicationKinds[kind].units + " 항목을 확인해 주세요.");
-  if (!(ends > starts) || ends - starts > 30 * 86400) throw Error("종료 시각은 시작 이후 30일 이내로 선택해 주세요.");
+  if (!rental&&(!(ends > starts) || ends - starts > 30 * 86400)) throw Error("종료 시각은 시작 이후 30일 이내로 선택해 주세요.");
   if (contact.phone && !/^0\d{8,10}$/.test(contact.phone)) throw Error("국내 연락처를 지역번호 또는 010부터 입력해 주세요.");
   if (!data.has("agree")) throw Error("개인정보 수집·이용 동의를 확인해 주세요.");
-  return { kind, nonce, resource_id, event_id, starts, ends, quantity, contact, form:readAnswers(data), consent: consentVersion };
+  return { kind, nonce, resource_id, event_id, starts, ends, rental, quantity, contact, form:readAnswers(data), consent: consentVersion };
 }

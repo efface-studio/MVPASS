@@ -25,6 +25,7 @@ const usage:Record<Feature,{on:Screen[];text:string}>={
   room:{on:channels,text:"이용할 공간과 시간을 선택하고 신청을 처리합니다."},
   room_rules:{on:channels,text:"공간별 운영 시간과 마감, 즉시 확정 여부를 정해 모든 접수 경로에 적용합니다."},
   item:{on:channels,text:"물품을 신청하고 대여 수량과 반납을 관리합니다."},
+  item_rules:{on:channels,text:"물품별로 회원 전용, 대여 한도, 수령 기한과 인계 방법을 설정합니다."},
   online:{on:["web","admin"],text:"관리자가 연 신청 링크로 웹에서 접수합니다."},
   onsite:{on:["kiosk","admin"],text:"사업장이 허용한 단말에서 현장 신청을 받습니다."},
   forms:{on:channels,text:"가입·신청 시 받을 정보를 정하고 입력 화면에 반영합니다."},
@@ -35,7 +36,7 @@ const usage:Record<Feature,{on:Screen[];text:string}>={
 };
 
 function requirement(key:Feature,screen:Screen,selected:Feature[]) {
-  if(!["room","visitor","item","forms","room_rules"].includes(key))return;
+  if(!["room","visitor","item","forms","room_rules","item_rules"].includes(key))return;
   if(screen==="web"&&!selected.includes("online")&&!(key==="forms"&&selected.includes("member")))return "온라인 신청 필요";
   if(screen==="kiosk"&&!selected.includes("onsite"))return "현장 신청 필요";
 }

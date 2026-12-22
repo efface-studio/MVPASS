@@ -292,6 +292,56 @@ test("가입 양식의 항목 변경, 접수와 응답 조회",async ({page})=>{
   await expect(dialog(page,"가입 응답")).not.toContainText("비상 연락 메모");
 });
 
+test("물품별 수령 규칙과 연계 품목을 모바일로 신청하고 함께 인계·반납한다",async({page,browser})=>{
+  const mic="대여 검증 마이크",stand="마이크 스탠드";
+  await asset(page,"물품",mic);
+  await asset(page,"물품",stand);
+  const url=await portal(page);
+  await button(page,"물품 대여").click();
+  const label="물품별 대여·수령 설정";
+  await button(page,label).click();
+  const editor=dialog(page,label);
+  await button(editor,"물품 선택").click();
+  await page.getByRole("option",{name:new RegExp(mic)}).click();
+  await editor.getByLabel("즉시 대여와 수령 기한 적용").check();
+  await editor.getByLabel("1회 대여 한도 (개)").fill("2");
+  await editor.getByLabel("수령 장소").fill("1층 안내 데스크");
+  await editor.getByLabel("반납 장소").fill("후문 반납함");
+  await editor.getByLabel("수령 기한 (신청 후 몇 분)").fill("20");
+  await editor.getByLabel(stand,{exact:false}).check();
+  await page.setViewportSize({width:320,height:680});
+  expect(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();
+  await button(editor,"저장").click();
+  await expect(editor).toHaveCount(0);
+  await page.setViewportSize({width:1366,height:800});
+  const visitor=await browser.newPage({viewport:{width:360,height:760}});
+  await visitor.goto(url);
+  await button(visitor,"물품 대여").click();
+  await button(visitor,"대여 물품").click();
+  await visitor.getByRole("option",{name:new RegExp(mic)}).click();
+  await expect(visitor.getByText("직원 인계 · 신청 후 20분 내 수령")).toBeVisible();
+  await button(visitor,"함께 빌릴 물품").click();
+  await visitor.getByRole("option",{name:new RegExp(stand)}).click();
+  await visitor.locator('[name="quantity"]').fill("2");
+  await fill(visitor,"연계 신청",false);
+  await visitor.getByRole("checkbox").check();
+  await button(visitor,"물품 대여 신청").click();
+  await expect(visitor.getByRole("heading",{name:"물품 대여 · 수령 대기"})).toBeVisible();
+  await expect(visitor.locator(".application-details")).toContainText("후문 반납함");
+  await expect(visitor.locator(".application-details")).toContainText(stand+" 1개");
+  await page.reload();
+  await button(page,"물품 대여").click();
+  const row=page.getByRole("row").filter({hasText:mic}).filter({hasText:stand});
+  for(const step of ["대여 처리","반납 처리"]){
+    await button(row,step).click();
+    await button(dialog(page,step),step).click();
+    await expect(dialog(page,step)).toHaveCount(0);
+    await button(visitor,"신청 상태 새로고침").click();
+    await expect(visitor.getByRole("heading",{name:"물품 대여 · "+(step==="대여 처리"?"대여 중":"반납 완료")})).toBeVisible();
+  }
+  await visitor.close();
+});
+
 test("장소별 예약 시간, 제한 구간과 모바일 즉시 확정·취소",async({page,browser})=>{
   const place="예약 시간 검증실";
   await asset(page,"장소",place);

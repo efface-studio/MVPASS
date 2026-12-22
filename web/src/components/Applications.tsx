@@ -1,6 +1,8 @@
 "use client";
 
 import type { LoadSlots } from "@/lib/booking";
+import { RentalSettings } from "./RentalSettings";
+import { RentalDetails } from "./RentalFields";
 import { BookingSettings } from "./BookingSettings";
 import { useCallback, useRef, useState, type FormEvent } from "react";
 import { can } from "@/lib/features";
@@ -11,7 +13,7 @@ import { Events } from "./Events";
 import { Link2, Plus } from "lucide-react";
 import { errorText, koreanTime, localDate, query, request, segment, textField, useResource } from "@/lib/api";
 import {
-  applicationKinds, available, intakeSource, kindOrder, newReceipt, readSubmission, requestStatus, requestTimes,
+  applicationKinds, applicationStatus, available, intakeSource, kindOrder, newReceipt, readSubmission, requestStatus, requestTimes,
   type Applicant, type Application, type Kind, type Intake, type ManagedAsset, type RequestAction, type RequestState,
 } from "@/lib/applications";
 import type { Context, Filter, Page } from "@/lib/types";
@@ -59,7 +61,7 @@ function ApplicationDetails({row}: {row:Application}) {
       {row.name && <div><dt>신청자</dt><dd>{row.name}{row.affiliation && " · "+row.affiliation}</dd></div>}
       {row.event_name && <div><dt>행사</dt><dd>{row.event_name} · {row.event_location}</dd></div>}
       {row.resource_name && <div><dt>{type.object}</dt><dd>{row.resource_name} · {row.quantity}{type.unit}</dd></div>}
-      <div><dt>이용 일시</dt><dd>{requestTimes(row)}</dd></div>
+      {row.rental?<RentalDetails row={row}/>:<div><dt>이용 일시</dt><dd>{requestTimes(row)}</dd></div>}
       <div><dt>접수 일시</dt><dd>{localDate(row.submitted_at).replace("T"," ")} · {intakeSource[row.source]}</dd></div>
       {row.started_at && !row.event_id && <div><dt>{type.start}</dt><dd>{localDate(row.started_at).replace("T"," ")}</dd></div>}
       {row.finished_at && <div><dt>{type.finish}</dt><dd>{localDate(row.finished_at).replace("T"," ")}</dd></div>}
@@ -72,7 +74,7 @@ function RequestDetails({ctx,row,close}: ManagementProps & {row:Application}) {
   const [error,fail] = useState("");
   const [loading,busy] = useState(false);
   const type=applicationKinds[row.kind];
-  return <Modal title={type.title+" · "+requestStatus(row.kind,row.state)} close={close}>
+  return <Modal title={type.title+" · "+applicationStatus(row)} close={close}>
     <ApplicationDetails row={row}/>
     {contact ? <dl className="application-details request-private">
       <div><dt>연락처</dt><dd>{contact.phone||"미수집"}</dd></div>
@@ -104,7 +106,7 @@ function ConfirmAction({ctx,row,action,close}:ManagementProps & Action) {
     <ApplicationDetails row={row}/>
     {danger && <p className="negative">이 작업은 되돌릴 수 없습니다. 신청자 정보가 즉시 삭제됩니다.</p>}
     {action==="approve" && row.kind!=="visitor" && <p>승인할 때 다른 신청과 시간이 겹치는지, 이용 가능한 수량이 충분한지 다시 확인합니다.</p>}
-    {action==="finish" && row.kind==="item" && <p>대여한 물품 {row.quantity}개를 모두 돌려받았는지 확인해 주세요.</p>}
+    {action==="finish" && row.kind==="item" && <p>대여한 물품 {row.quantity}개{row.rental?.linked_name&&"와 "+row.rental.linked_name+" 1개"}를 모두 돌려받았는지 확인해 주세요.</p>}
   </Modal>;
 }
 
@@ -119,14 +121,14 @@ function RequestRows({ctx,rows,now}: {ctx:Context; rows:Application[]; now:numbe
       </tr></thead>
       <tbody>{rows.map(row=>{
         const type=applicationKinds[row.kind];
-        const time=requestTimes(row).split(" – ");
+        const time=requestTimes(row.pickup_until&&!row.started_at?{starts:row.starts,ends:row.pickup_until}:row).split(" – ");
         const late=row.state==="in_use" && row.ends<=now;
         return <tr key={row.id}>
           <td><strong>{time[0]}</strong><small>{time[1]}까지</small></td>
           <td>{row.name ? <><strong>{row.name}</strong><small>{row.affiliation}</small></> : ctx.session.role==="auditor"?"비공개":row.name===""?"이름 미수집":"정보 삭제"}</td>
-          <td>{row.event_name??row.resource_name??type.title}{row.kind!=="visitor" && <small>{row.quantity}{type.unit}</small>}</td>
+          <td>{row.event_name??row.resource_name??type.title}{row.kind!=="visitor" && <small>{row.quantity}{type.unit}{row.rental?.linked_name&&" + "+row.rental.linked_name+" 1개"}</small>}</td>
           <td>{row.site_name}<small>{intakeSource[row.source]}</small></td>
-          <td><Pill tone={late?"bad":tone[row.state]}>{requestStatus(row.kind,row.state)}</Pill>
+          <td><Pill tone={late?"bad":tone[row.state]}>{applicationStatus(row)}</Pill>
             {late && <small className="negative">{row.kind==="item"?"반납 지연":"시간 초과"}</small>}</td>
           <td><div className="actions">
             {canEdit && row.state==="pending" && <>
@@ -194,7 +196,7 @@ export function Applications({ctx,filter}: {ctx:Context;filter:Filter}) {
   const [tab,change]=useState<Kind|"resources"|"events">(filter.kind&&kinds.includes(filter.kind)?filter.kind:kinds[0]??"visitor");
   const [event,focus]=useState<ManagedEvent>();
   const enabled=ctx.session.role!=="auditor" && enabledSites(ctx).length>0;
-  const [modal,show] = useState<"links"|"new"|"form"|"booking"|undefined>(enabled && filter.add?"new":undefined);
+  const [modal,show] = useState<"links"|"new"|"form"|"booking"|"rental"|undefined>(enabled && filter.add?"new":undefined);
   const close=()=>show(undefined);
   const inventory=can(ctx.session,"room","item");
   const resources=can(ctx.session,"room")&&can(ctx.session,"item")?"장소·물품 관리":can(ctx.session,"room")?"장소 관리":"물품 관리";
@@ -207,6 +209,7 @@ export function Applications({ctx,filter}: {ctx:Context;filter:Filter}) {
         {inventory&&<button aria-pressed={tab==="resources"} onClick={()=>select("resources")}>{resources}</button>}
       </div>
       {enabled&&<div className="actions">
+        {tab==="item"&&can(ctx.session,"item_rules")&&<button className="btn" onClick={()=>show("rental")}>물품별 대여·수령 설정</button>}
         {tab==="room"&&can(ctx.session,"room_rules")&&<button className="btn" onClick={()=>show("booking")}>예약 시간·제한 설정</button>}
         {(tab==="room"||tab==="item")&&can(ctx.session,"forms")&&<button className="btn" onClick={()=>show("form")}>신청 항목 설정</button>}
         {can(ctx.session,"online","onsite")&&<button className="btn" onClick={()=>show("links")}><Link2/>접수 설정</button>}
@@ -217,6 +220,7 @@ export function Applications({ctx,filter}: {ctx:Context;filter:Filter}) {
       <RequestList ctx={ctx} kind={tab} key={event?.id??tab} filter={filter.kind===tab?filter:{}} event={event} clearEvent={()=>focus(undefined)} add={()=>show("new")}/>
       {modal==="new" && <StaffForm ctx={ctx} kind={tab} close={close} manage={()=>{select(tab==="visitor"?"events":"resources");close();}}/>}
     </>}
+    {modal==="rental"&&<RentalSettings ctx={ctx} close={close}/>}
     {modal==="booking"&&<BookingSettings ctx={ctx} close={close}/>}
     {modal==="links" && <PortalManager ctx={ctx} close={close}/>}
     {modal==="form" && (tab==="room"||tab==="item") && <FormEditor ctx={ctx} kind={tab} close={close}/>}

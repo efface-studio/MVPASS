@@ -51,6 +51,7 @@ const features = [
   ]},
   { title: "물품 대여", rows: [
     ["대여 물품·보유 수량 관리", "standard"],
+    ["회원 전용·수령 기한·연계 물품·셀프 대여 설정", "standard"],
     ["기간별 대여 가능 수량 확인", "standard"],
     ["대여 승인과 반납 처리", "standard"],
     ["미반납·반납 지연 확인", "standard"],

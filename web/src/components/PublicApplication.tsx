@@ -5,11 +5,12 @@ import Link from "next/link";
 import type { LoadSlots } from "@/lib/booking";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Check, ChevronRight, Copy, RefreshCw } from "lucide-react";
+import { RentalDetails } from "./RentalFields";
 import { ApplicationFields } from "./ApplicationFields";
 import { Brand, Loading, Modal } from "./Shared";
 import { errorText, localDate } from "@/lib/api";
 import {
-  applicationKinds, available as canApply, consentVersion, firstKind, newReceipt, readSubmission, requestStatus, requestTimes,
+  applicationKinds, available as canApply, consentVersion, firstKind, newReceipt, readSubmission, applicationStatus, requestTimes,
   type Catalog, type Kind, type Receipt,
 } from "@/lib/applications";
 
@@ -50,16 +51,16 @@ function ReceiptView({siteKey,nonce,initial}: {siteKey:string;nonce:string;initi
   const cancelable = entry.state==="pending" || entry.state==="approved";
   return <section className="receipt" aria-labelledby="receipt-title">
     <header>
-      <h2 id="receipt-title">{type.title} · {requestStatus(entry.kind,entry.state)}</h2>
+      <h2 id="receipt-title">{type.title} · {applicationStatus(entry)}</h2>
       <button className="icon" aria-label="신청 상태 새로고침" onClick={()=>reload(x=>x+1)}><RefreshCw/></button>
     </header>
     {entry.state==="pending" && <p>신청이 접수되었습니다. 담당자가 승인하면 이용할 수 있습니다.</p>}
-    {entry.state==="approved" && <p>{entry.event_id?"행사 신청이 완료되었습니다. 행사 시간에 맞춰 참여해 주세요.":"신청이 승인되었습니다. 이용 시간에 맞춰 방문해 주세요."}</p>}
+    {entry.state==="approved" && <p>{entry.rental?"수령 기한 안에 물품을 받아 주세요. 기한이 지나면 신청이 자동으로 만료됩니다.":entry.event_id?"행사 신청이 완료되었습니다. 행사 시간에 맞춰 참여해 주세요.":"신청이 승인되었습니다. 이용 시간에 맞춰 방문해 주세요."}</p>}
     <dl className="application-details">
       {entry.event_name && <div><dt>행사</dt><dd>{entry.event_name} · {entry.event_location}</dd></div>}
       {entry.resource_name && <div><dt>{type.object}</dt><dd>{entry.resource_name}</dd></div>}
       {entry.kind!=="visitor" && <div><dt>{type.units}</dt><dd>{entry.quantity}{type.unit}</dd></div>}
-      <div><dt>이용 일시</dt><dd>{requestTimes(entry)}</dd></div>
+      {entry.rental?<RentalDetails row={entry}/>:<div><dt>이용 일시</dt><dd>{requestTimes(entry)}</dd></div>}
       {entry.cancel_until&&<div><dt>취소 마감</dt><dd>{localDate(entry.cancel_until).replace("T"," ")} 전까지</dd></div>}
       <div><dt>접수 일시</dt><dd>{localDate(entry.submitted_at).replace("T"," ")}</dd></div>
       {entry.started_at && <div><dt>{type.start}</dt><dd>{localDate(entry.started_at).replace("T"," ")}</dd></div>}
