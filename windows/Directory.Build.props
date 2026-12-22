@@ -3,6 +3,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Version>0.3.0</Version>
+    <MovePassPackageBuild>3</MovePassPackageBuild>
     <Product>MVPASS</Product>
     <Company>efface</Company>
     <Deterministic>true</Deterministic>

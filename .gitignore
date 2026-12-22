@@ -54,3 +54,14 @@ windows/**/bin/
 windows/.vs/
 *.pfx
 *.user
+
+# Native release files live outside the repository
+*.apk
+*.aab
+*.ipa
+*.xcarchive/
+*.idsig
+*.exe
+*.keystore.*
+*.pass
+*.mobileconfig

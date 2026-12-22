@@ -87,6 +87,7 @@ class Settings:
     device_ca: str | None = None
     platform_origin: str | None = None
     tenant_domain: str | None = None
+    releases: Path | None = None
 
     @classmethod
     def load(cls):
@@ -165,6 +166,7 @@ class Settings:
             ca,
             platform,
             domain,
+            Path(folder) if (folder := os.getenv("FP_INSTALL_DIR")) else None,
         )
 
     def derive(self, name: str) -> bytes:
