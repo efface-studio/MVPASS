@@ -45,16 +45,21 @@ export function useScrollScene(
       const total = () => entrance + distance + departure;
       // Independent timed scrubs drift apart on fast scrolls, refresh and
       // anchor jumps. Both pins must paint from the same actual scroll offset.
+      let previous = NaN;
       const update = (self: ScrollTrigger) => {
         const px = self.progress * total() - entrance;
         const incoming = entrance ? Math.min(1, 1 + px / entrance) : 1;
         const entering = ramp(incoming, .43, .84);
         const leaving = departure ? ramp(px, distance, distance + .85 * departure) : 0;
-        const p = Math.min(1, px / distance);
-        stage.style.setProperty("--enter-stage", entering.toFixed(4));
-        stage.style.setProperty("--leave", leaving.toFixed(4));
+        // Opacity is local to the stage. An inherited custom property here
+        // invalidates the whole dashboard or workbook on every frame.
+        stage.style.opacity = entering.toFixed(4);
+        stage.style.setProperty("--leave", Math.min(leaving,.6).toFixed(4));
         stage.style.pointerEvents = entering < .1 || leaving > .4 ? "none" : "";
-        render(stage, px < 0 ? incoming - 1 : p);
+        const p = px < 0 ? incoming - 1 : Math.min(1, px / distance);
+        if (p === previous) return;
+        previous = p;
+        render(stage, p);
         report(Math.max(0, p));
       };
       const track = ScrollTrigger.create({
