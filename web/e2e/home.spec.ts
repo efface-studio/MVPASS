@@ -361,9 +361,12 @@ test("출석 외 서비스별 FAQ와 큰 푸터 로고·슬로건을 두 페이�
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.goto("/home#faq");
   const faq=page.locator("#faq");
+  await expect(faq.locator("summary")).toHaveCount(8);
+  await expect(faq.locator("summary").filter({hasText:/얼굴인식은 어떤 등급|출석과 예약 이용|대여한 물품|장소 대관은/})).toHaveCount(0);
   for(const [title,detail] of [
-    ["QR 출석","키오스크 카메라"],["장소 대관","승인하면 확정"],["행사 신청","행사별 명단"],
-    ["대여한 물품","반납 처리"],["회원가입","필수 여부"],["자료를 출력","지정 서식 Excel"],["구매 비용","부가세"],
+    ["QR 출석","키오스크 카메라"],["행사 신청","행사별 명단"],["회원가입","필수 여부"],
+    ["인터넷","오프라인"],["얼굴 사진","암호화"],["자료를 출력","지정 서식 Excel"],
+    ["기능을 추가","협의"],["구매 비용","부가세"],
   ] as const) {
     await faq.locator("summary").filter({hasText:title}).click();
     await expect(faq.locator("details[open] p")).toContainText(detail);
