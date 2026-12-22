@@ -4,7 +4,17 @@ import os
 struct Screen: Equatable {
     let message, state: String
     let online, paired: Bool
+    var purpose = "attendance"
+    var percentages: [Int] = []
+    var greeting: String?
 }
+
+struct RegistrationGrant: Equatable {
+    let site: String
+    let expires, validUntil: Int64
+    let biometric: Bool
+}
+
 
 final class Station {
     private let platform: String
@@ -21,6 +31,11 @@ final class Station {
     private var ticketExpiry: Int64 = 0
     private var nextFrame: Int64 = 0
     private var status = "unpaired"
+    private var purpose = "attendance"
+    private var grant: String?
+    private var grantDeadline: Int64 = 0
+    private var completedUntil: Int64 = 0
+    var editing = false
     private var lastScreen: Screen?
     var online = false
     var cameraReady = false
@@ -35,9 +50,82 @@ final class Station {
         self.render = render
     }
 
-    private func show(_ message: String) {
-        let screen = Screen(message: message,state: status,online: online,paired: client != nil)
-        if lastScreen != screen { render(screen); lastScreen = screen }
+    private func show(_ message: String, greeting: String? = nil) {
+        var screen = Screen(message: message,state: status,online: online,paired: client != nil,purpose: purpose)
+        screen.greeting = greeting
+        if let enrollment {
+            screen.percentages = (0..<3).map { index in
+                index < enrollment.count ? 100 : index == enrollment.count ? (capture?.progress ?? 0) : 0
+            }
+        } else if message == "enrolled" && uptime() < completedUntil { screen.percentages = [100,100,100] }
+        if lastScreen != screen {
+            render(screen)
+            // A name is needed only by the visible, short-lived confirmation.
+            screen.greeting = nil
+            lastScreen = screen
+        }
+    }
+
+    func closeOperator() {
+        grant = nil
+        grantDeadline = 0
+        editing = false
+    }
+
+    func verifyOperator(_ code: String) throws -> RegistrationGrant {
+        grant = nil
+        guard online, let client, purpose != "access" else { throw Retry("offline") }
+        editing = true
+        let answer = try client.post("operator",["key":code])
+        guard answer["action"] as? String == "unlocked", let token = answer["grant"] as? String,
+              let site = answer["site_name"] as? String, let expires = answer["expires_at"] as? Int64,
+              let validUntil = answer["valid_until"] as? Int64, expires > epoch()
+        else { throw Retry("key") }
+        grant = token
+        grantDeadline = uptime()+min(expires-epoch(),180)*1000
+        return RegistrationGrant(site: site,expires: expires,validUntil: validUntil,
+                                 biometric: answer["can_enroll"] as? Bool == true && gallery != nil)
+    }
+
+    func createProfile(name: String, affiliation: String, consent: String?) throws -> Bool {
+        guard online, let client, let token = grant, uptime() < grantDeadline else { throw Retry("key") }
+        defer { closeOperator() }
+        var fields: JSON = ["name":name,"affiliation":affiliation,"grant":token]
+        fields["consent_ref"] = consent
+        let reply = try client.post("register",fields)
+        guard let action = reply["action"] as? String, action == "registered" else {
+            throw Retry(reply["action"] as? String == "exists" ? "exists" : "register")
+        }
+        if let ticket = reply["ticket"] as? String {
+            connect(ticket)
+            return enrollment != nil
+        }
+        nextFrame = uptime()+2500
+        show("registered")
+        return false
+    }
+
+    // A managed installation may transfer a one-time configuration into the app container.
+    // Never let it replace a previously paired identity.
+    func provisionIfNeeded() {
+        guard client == nil, online else { return }
+        do {
+            guard try store.read("config") == nil,
+                  let dir = FileManager.default.urls(for: .documentDirectory,in: .userDomainMask).first else { return }
+            let file = dir.appendingPathComponent("FacePass-setup.json")
+            if FileManager.default.fileExists(atPath: file.path) {
+                let metadata = try file.resourceValues(forKeys: [.fileSizeKey,.isRegularFileKey,.creationDateKey])
+                guard metadata.isRegularFile == true, let size = metadata.fileSize, size <= 16384,
+                      let created = metadata.creationDate, Date().timeIntervalSince(created) <= 600 else {
+                    try FileManager.default.removeItem(at: file)
+                    throw Retry("format")
+                }
+                let text = try String(contentsOf: file,encoding: .utf8)
+                connect(text)
+                // Local Network permission can interrupt the first attempt.
+                if client != nil { try FileManager.default.removeItem(at: file) }
+            }
+        } catch { show("pair_error") }
     }
 
     func connect(_ raw: String) {
@@ -59,6 +147,7 @@ final class Station {
             guard res["action"] as? String == "paired" else { throw Retry("pair_error") }
             try store.write("config",bytes: encode(config))
             client = api
+            purpose = res["purpose"] as? String ?? "attendance"
             sync()
         } catch { show("pair_error") }
     }
@@ -71,6 +160,7 @@ final class Station {
 
     private func invalidate(_ state: String) {
         resetCapture()
+        if state != "pending" { closeOperator() }
         capture = nil
         gallery = nil
         lease = nil
@@ -142,7 +232,9 @@ final class Station {
             request["model_version"] = gallery?.profile.version
             let began = uptime()
             let res = try api.post("sync",request)
-            guard let action = res["action"] as? String else { throw Retry("format") }
+            guard let action = res["action"] as? String, let service = res["purpose"] as? String,
+                  ["attendance","reservation","access"].contains(service) else { throw Retry("format") }
+            purpose = service
             switch action {
             case "wipe":
                 invalidate("unpaired")
@@ -184,7 +276,7 @@ final class Station {
     }
 
     func needsFrame() -> Bool {
-        if uptime() < nextFrame { return false }
+        if editing || uptime() < nextFrame { return false }
         if overheating || memoryPressure {
             capture?.clear()
             show(overheating ? "thermal" : "memory")
@@ -210,6 +302,7 @@ final class Station {
         let res = try api.post("enroll",body)
         guard res["action"] as? String == "enrolled" else { throw Retry("ticket") }
         nextFrame = uptime()+2800
+        completedUntil = nextFrame
         show("enrolled")
         sync()
     }
@@ -226,23 +319,36 @@ final class Station {
         event["span_ms"] = scan?.spanMs
         try store.write("event-"+id,bytes: encode(event))
         var result = match.reason == "candidate" ? "allow" : match.reason
+        var greeting: String?
         if online {
             let start = uptime()
             let reply = try api.post("decide",event)
             guard reply["id"] as? String == id, let action = reply["action"] as? String,
                   ["allow","deny"].contains(action), uptime()-start <= 5000 else { throw Retry("sync_error") }
             try store.remove("event-"+id)
+            let reason = reply["reason"] as? String ?? "denied"
             if action == "deny" {
-                let reason = reply["reason"] as? String
-                result = reason == "forbidden" ? "forbidden" : match.reason == "candidate" ? "denied" : match.reason
+                let known = ["forbidden","already_attended","already_used","no_reservation","online_required"]
+                result = known.contains(reason) ? reason : match.reason == "candidate" ? "denied" : match.reason
+            } else {
+                guard match.reason == "candidate", reply["purpose"] as? String == purpose,
+                      ["attendance":"attended","reservation":"redeemed","access":"matched"][purpose] == reason
+                else { throw Retry("sync_error") }
+                if reason == "attended", let fields = reply["welcome"] as? JSON,
+                   let name = fields["name"] as? String, !name.isEmpty, name.count <= 80,
+                   let affiliation = fields["affiliation"] as? String, affiliation.count <= 80 {
+                    greeting = "환영합니다, \(name)님" + (affiliation.isEmpty ? "" : " (\(affiliation))")
+                }
             }
         }
         if result == "allow" {
             let stamp = try now()
             guard let person = match.person, stamp >= person.start, stamp < person.end else { throw Retry("expired") }
+            if purpose == "attendance" { result = online ? "attended" : "queued" }
+            if purpose == "reservation" { result = online ? "redeemed" : "online_required" }
         }
-        nextFrame = uptime()+2600
-        show(result)
+        nextFrame = uptime() + (greeting == nil ? 2600 : 5000)
+        show(result,greeting: greeting)
     }
 
     private var pose: String { enrollment?.count == 1 ? "left" : enrollment?.count == 2 ? "right" : "front" }
@@ -250,6 +356,11 @@ final class Station {
     func frame(_ faces: [Face], rgb: RgbFrame, timestamp: Int64) {
         guard let roster = gallery, let capture else { return }
         do {
+            if let flow = enrollment, faces.count == 1, let face = faces.first, !flow.accepts(face.yaw) {
+                capture.clear()
+                show(pose)
+                return
+            }
             let scan: Scan
             do {
                 guard let ready = try capture.accept(faces,frame: rgb,ms: timestamp)

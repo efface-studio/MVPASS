@@ -8,6 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		1F360C676BAE6EFAA6904F84 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 364D91B518A29B9DCC763697 /* Assets.xcassets */; };
+		2D878FA959EB66F0CAF226D8 /* OperatorPad.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F1EC3BA790BFEEA7901B53F /* OperatorPad.swift */; };
+		36EF8487CE34CBFECDDA94CF /* KioskComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 358EEB30625DF345092ECD5C /* KioskComponents.swift */; };
 		4539523D1D4D2604DCCDC3AD /* DeviceAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = E24885879B0E77C58780D880 /* DeviceAPI.swift */; };
 		51429ABB0FD1FC0D9C56E901 /* DeviceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EB5DEDBF5FF14B89D2832FB /* DeviceStore.swift */; };
 		55A461089F32D2C0093C50D5 /* Camera.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1993CAC20682CB00EC45C0A4 /* Camera.swift */; };
@@ -23,6 +25,8 @@
 
 /* Begin PBXFileReference section */
 		1993CAC20682CB00EC45C0A4 /* Camera.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Camera.swift; sourceTree = "<group>"; };
+		1F1EC3BA790BFEEA7901B53F /* OperatorPad.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OperatorPad.swift; sourceTree = "<group>"; };
+		358EEB30625DF345092ECD5C /* KioskComponents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KioskComponents.swift; sourceTree = "<group>"; };
 		364D91B518A29B9DCC763697 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		5EB5DEDBF5FF14B89D2832FB /* DeviceStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeviceStore.swift; sourceTree = "<group>"; };
 		7A73A12F7FF7D4D7A306C32A /* VisionFrame.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VisionFrame.swift; sourceTree = "<group>"; };
@@ -94,6 +98,8 @@
 				CA84D8ECE53BB60EB1203692 /* Station.swift */,
 				364D91B518A29B9DCC763697 /* Assets.xcassets */,
 				7A73A12F7FF7D4D7A306C32A /* VisionFrame.swift */,
+				358EEB30625DF345092ECD5C /* KioskComponents.swift */,
+				1F1EC3BA790BFEEA7901B53F /* OperatorPad.swift */,
 			);
 			name = FacePass;
 			path = FacePass;
@@ -189,6 +195,8 @@
 				C8293CD658F8AA7B53AE27F5 /* Engine.swift in Sources */,
 				F56DAA8094A50134FD0E73B0 /* Lease.swift in Sources */,
 				F3D5DC6C5B4E7FD20633E719 /* VisionFrame.swift in Sources */,
+				36EF8487CE34CBFECDDA94CF /* KioskComponents.swift in Sources */,
+				2D878FA959EB66F0CAF226D8 /* OperatorPad.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -206,7 +214,8 @@
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = FacePass;
-				INFOPLIST_KEY_NSCameraUsageDescription = "출입 권한 확인과 직원 등록을 위해 단말에서만 얼굴을 인식합니다.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "본인 확인과 사용자 등록을 위해 단말 안에서 얼굴을 인식합니다.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "관리하는 사업장 서버와 사용자를 등록하고 출석 및 예약 정보를 동기화합니다.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIRequiresFullScreen = YES;
@@ -297,7 +306,8 @@
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = FacePass;
-				INFOPLIST_KEY_NSCameraUsageDescription = "출입 권한 확인과 직원 등록을 위해 단말에서만 얼굴을 인식합니다.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "본인 확인과 사용자 등록을 위해 단말 안에서 얼굴을 인식합니다.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "관리하는 사업장 서버와 사용자를 등록하고 출석 및 예약 정보를 동기화합니다.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIRequiresFullScreen = YES;

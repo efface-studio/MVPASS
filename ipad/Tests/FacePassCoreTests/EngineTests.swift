@@ -68,14 +68,19 @@ final class EngineTests: XCTestCase {
             let close = Face(center: face.center, width: 10, yaw: 0, marks: face.marks)
             XCTAssertThrowsError(try rgb.align(close,p))
             func add(_ t: Int64) throws -> Scan? { try capture.accept([face],frame: rgb,ms: t) }
+            XCTAssertEqual(capture.progress,0)
             XCTAssertNil(try add(1))
+            XCTAssertEqual(capture.progress,33)
             XCTAssertThrowsError(try capture.accept([face,face],frame: rgb,ms: 2))
+            XCTAssertEqual(capture.progress,0)
             for t: Int64 in [101,201,501,601] { XCTAssertNil(try add(t)) }
             XCTAssertThrowsError(try add(701)) { XCTAssertEqual(($0 as? Retry)?.reason,"spoof") }
             XCTAssertEqual(model.calls,0)
             model.score = 1
             for t: Int64 in [801,850,901] { XCTAssertNil(try add(t)) }
+            XCTAssertEqual(capture.progress,66)
             XCTAssertEqual(try add(1001)?.spanMs,200)
+            XCTAssertEqual(capture.progress,0)
             XCTAssertEqual(model.calls,1)
         }
         for color: UInt8 in [0,119] {
@@ -91,7 +96,11 @@ final class EngineTests: XCTestCase {
         func shot(_ yaw: Double, _ a: Double = 1) throws -> Scan {
             Scan(vector: try vector(a),live: 1,yaw: yaw,spanMs: 200)
         }
+        XCTAssertFalse(flow.accepts(.nan))
+        XCTAssertTrue(flow.accepts(0))
         XCTAssertNil(try flow.add(shot(0)))
+        XCTAssertTrue(flow.accepts(-20))
+        XCTAssertFalse(flow.accepts(20))
         XCTAssertThrowsError(try flow.add(shot(0)))
         XCTAssertThrowsError(try flow.add(shot(-20,0)))
         XCTAssertEqual(flow.count,0)

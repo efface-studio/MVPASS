@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Security
 
 func epoch() -> Int64 { Int64(Date().timeIntervalSince1970) }
 func uuid() -> String { UUID().uuidString.lowercased() }
@@ -13,7 +14,37 @@ func object(_ data: Data) throws -> JSON {
 
 func encode(_ data: JSON) throws -> Data { try JSONSerialization.data(withJSONObject: data) }
 
-private final class NoRedirect: NSObject, URLSessionTaskDelegate {
+private final class Transport: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let root: SecCertificate?
+    private let host: String
+
+    init(host: String, der: String?) throws {
+        self.host = host
+        if let der {
+            guard let data = Data(base64Encoded: der), let ca = SecCertificateCreateWithData(nil,data as CFData)
+            else { throw Retry("tls") }
+            root = ca
+        } else { root = nil }
+        super.init()
+    }
+
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        guard let root else { completionHandler(.performDefaultHandling,nil); return }
+        let space = challenge.protectionSpace
+        guard space.authenticationMethod == NSURLAuthenticationMethodServerTrust, space.host == host,
+              let trust = space.serverTrust,
+              SecTrustSetPolicies(trust,SecPolicyCreateSSL(true,host as CFString)) == errSecSuccess,
+              SecTrustSetAnchorCertificates(trust,[root] as CFArray) == errSecSuccess,
+              SecTrustSetAnchorCertificatesOnly(trust,true) == errSecSuccess,
+              SecTrustSetNetworkFetchAllowed(trust,false) == errSecSuccess,
+              SecTrustEvaluateWithError(trust,nil) else {
+            completionHandler(.cancelAuthenticationChallenge,nil)
+            return
+        }
+        completionHandler(.useCredential,URLCredential(trust: trust))
+    }
+
     func urlSession(_ session: URLSession, task: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
                     completionHandler: @escaping (URLRequest?) -> Void) {
@@ -36,7 +67,7 @@ final class DeviceAPI {
 
     init(_ config: JSON, store: DeviceStore) throws {
         guard let address = config["url"] as? String, let url = URL(string: address),
-              url.scheme == "https", url.host != nil, url.user == nil, url.password == nil,
+              url.scheme == "https", let host = url.host, url.user == nil, url.password == nil,
               url.query == nil, url.fragment == nil, ["","/"].contains(url.path),
               let d = config["device_id"] as? String, UUID(uuidString: d) != nil,
               let o = config["org_id"] as? String, UUID(uuidString: o) != nil,
@@ -52,7 +83,7 @@ final class DeviceAPI {
         options.httpCookieStorage = nil
         options.httpShouldSetCookies = false
         options.tlsMinimumSupportedProtocolVersion = .TLSv12
-        session = URLSession(configuration: options, delegate: NoRedirect(), delegateQueue: nil)
+        session = URLSession(configuration: options, delegate: try Transport(host: host,der: config["tls_ca"] as? String), delegateQueue: nil)
     }
 
     deinit { session.invalidateAndCancel() }

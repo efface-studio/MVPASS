@@ -218,6 +218,7 @@ final class Capture {
     private let profile: Profile
     private let models: Models
     private var frames: [[Float]] = []
+    var progress: Int { min(99, frames.count * 100 / profile.frames) }
     private var initial: Face?
     private var start: Int64 = 0
     private var last: Int64 = 0
@@ -268,14 +269,18 @@ final class Enrollment {
     var count: Int { shots.count }
     init(_ profile: Profile) { p = profile }
 
+    func accepts(_ yaw: Double) -> Bool {
+        switch count {
+        case 0: return abs(yaw) <= p.frontYaw
+        case 1: return yaw <= -p.sideYaw
+        case 2: return yaw >= p.sideYaw
+        default: return false
+        }
+    }
+
     func add(_ shot: Scan) throws -> [Scan]? {
         guard (p.padMin...1).contains(shot.live), shot.spanMs >= p.minSpanMs else { throw Retry("spoof") }
-        switch count {
-        case 0 where abs(shot.yaw) <= p.frontYaw: break
-        case 1 where shot.yaw <= -p.sideYaw: break
-        case 2 where shot.yaw >= p.sideYaw: break
-        default: throw Retry("pose")
-        }
+        guard accepts(shot.yaw) else { throw Retry("pose") }
         if shots.contains(where: { $0.vector.similarity(shot.vector) < p.consistency }) {
             shots.removeAll()
             throw Retry("inconsistent")

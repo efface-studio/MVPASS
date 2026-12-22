@@ -6,6 +6,11 @@ import Vision
 final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     @Published private(set) var screen = Screen(message: "unpaired",state: "unpaired",online: false,paired: false)
     @Published private(set) var cameraIssue: String?
+    @Published private(set) var authorization: RegistrationGrant?
+    @Published private(set) var operatorError: String?
+    @Published private(set) var submitting = false
+    @Published private(set) var registered = false
+    private var operationID = 0
     let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "studio.efface.facepass.station",qos: .userInitiated)
     private let path = NWPathMonitor()
@@ -16,7 +21,15 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     private var warnings: [NSObjectProtocol] = []
     private let platform = UIDevice.current.userInterfaceIdiom == .phone ? "ios" : "ipados"
     private lazy var station = Station(platform: platform) { [weak self] result in
-        DispatchQueue.main.async { self?.screen = result }
+        DispatchQueue.main.async {
+            guard let self else { return }
+            self.screen = result
+            if result.greeting != nil {
+                DispatchQueue.main.asyncAfter(deadline: .now()+5) {
+                    self.screen.greeting = nil
+                }
+            }
+        }
     }
 
     func start() {
@@ -26,13 +39,14 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
             path.pathUpdateHandler = { [weak self] state in
                 guard let self else { return }
                 self.station.online = state.status == .satisfied
-                if !self.paused { self.station.sync() }
+                if !self.paused { self.station.provisionIfNeeded(); self.station.sync() }
             }
             path.start(queue: queue)
             let timer = DispatchSource.makeTimerSource(queue: queue)
             timer.schedule(deadline: .now()+45,repeating: 45)
             timer.setEventHandler { [weak self] in
                 guard let self, !self.paused else { return }
+                self.station.provisionIfNeeded()
                 self.station.sync()
                 if !self.session.isRunning { self.configure() }
             }
@@ -56,11 +70,13 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
                 }
             })
         }
-        queue.async { self.paused = false; self.configure(); self.station.sync() }
+        queue.async { self.paused = false; self.station.provisionIfNeeded(); self.configure(); self.station.sync() }
     }
 
     func stop() {
+        screen.greeting = nil
         UIApplication.shared.isIdleTimerDisabled = false
+        endEditing()
         queue.async {
             self.paused = true
             self.station.resetCapture()
@@ -69,6 +85,72 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     }
 
     func pair(_ raw: String) { queue.async { self.station.connect(raw.trimmingCharacters(in: .whitespacesAndNewlines)) } }
+
+    func cameraAccess() {
+        if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
+            AVCaptureDevice.requestAccess(for: .video) { [weak self] _ in
+                self?.queue.async { [weak self] in self?.configure(); self?.station.sync() }
+            }
+        } else if AVCaptureDevice.authorizationStatus(for: .video) == .denied {
+            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+        } else { start() }
+    }
+
+    func beginEditing() {
+        endEditing()
+        queue.async { self.station.editing = true; self.station.resetCapture() }
+    }
+
+    func endEditing() {
+        operationID += 1
+        authorization = nil
+        registered = false
+        submitting = false
+        operatorError = nil
+        queue.async { self.station.closeOperator() }
+    }
+
+    func unlock(_ key: String) {
+        guard !submitting else { return }
+        submitting = true
+        operatorError = nil
+        let id = operationID
+        queue.async {
+            let response = Result { try self.station.verifyOperator(key) }
+            DispatchQueue.main.async {
+                guard id == self.operationID else { return }
+                self.submitting = false
+                switch response {
+                case .success(let grant): self.authorization = grant
+                case .failure(let error):
+                    self.operatorError = (error as? Retry)?.reason == "key"
+                        ? "관리자 키가 맞지 않거나 만료되었습니다. 5회 실패하면 새 키가 필요합니다."
+                        : "단말 연결 상태를 확인해 주세요."
+                }
+            }
+        }
+    }
+
+    func register(name: String, affiliation: String, consent: String?) {
+        guard authorization != nil, !submitting else { return }
+        let id = operationID
+        submitting = true
+        operatorError = nil
+        queue.async {
+            let response = Result { try self.station.createProfile(name: name, affiliation: affiliation, consent: consent) }
+            DispatchQueue.main.async {
+                guard id == self.operationID else { return }
+                self.submitting = false
+                self.authorization = nil
+                switch response {
+                case .success: self.registered = true
+                case .failure(let error): self.operatorError = (error as? Retry)?.reason == "exists"
+                    ? "같은 이름과 소속이 이미 있습니다. 관리자 웹에서 확인해 주세요."
+                    : "저장 여부를 관리자 웹에서 확인하고 새로 인증해 주세요."
+                }
+            }
+        }
+    }
 
     private func problem(_ message: String) {
         station.cameraReady = false
@@ -82,9 +164,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         else { problem("camera"); return }
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .notDetermined:
-            AVCaptureDevice.requestAccess(for: .video) { [weak self] _ in
-                self?.queue.async { [weak self] in self?.configure() }
-            }
+            problem("start")
             return
         case .authorized: break
         default: problem("permission"); return
