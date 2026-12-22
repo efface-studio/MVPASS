@@ -1,0 +1,454 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 46;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		04306E38C0CA3D2E5E82EE72 /* TrialCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = D739CEB60C3BC6EA41E75D52 /* TrialCamera.swift */; };
+		2EC3386FB70AA84A4B5F347B /* SFace.cpp in Sources */ = {isa = PBXBuildFile; fileRef = FA0DD7B8E0DF4F531B59E497 /* SFace.cpp */; };
+		33A91F938C6FD6BFA40085B8 /* ORT-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 004BB63AF3D7D364CE791572 /* ORT-LICENSE.txt */; };
+		50C1B520C0465CC93F7DA650 /* ThirdPartyNotices.txt in Resources */ = {isa = PBXBuildFile; fileRef = 397E3666C1FC391E557D34E5 /* ThirdPartyNotices.txt */; };
+		5AC34ACEC903FA76ADDF9BA6 /* SFace-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = C51B8FCE7106D032FCD7314A /* SFace-LICENSE.txt */; };
+		94E7B6492EBCAA2B732C3DCC /* Engine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71FAEA775F972A1A738FC247 /* Engine.swift */; };
+		98A017E2C8CF0BD4A622A812 /* Embedder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74CDBA75D0C5550535B03455 /* Embedder.swift */; };
+		A1484D30F297C23FC00C4E69 /* TrialFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = E272DA92AEE3799BEB6A81B2 /* TrialFlow.swift */; };
+		A8CB66531F9AF26537750BD3 /* VisionFrame.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40594461D2D936AF3EE86907 /* VisionFrame.swift */; };
+		AB87CD3BD385C91D63AE6883 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EADB25FD5207D63911850CBC /* Foundation.framework */; };
+		AF8EC2BA568A693FE90B31C2 /* FacePassLab.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9BEB04F9AEA91049F4F435E /* FacePassLab.swift */; };
+		EB6AB2AD2E81C022650D3C01 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 05531892E033DD9AB104695C /* Assets.xcassets */; };
+		EE07252EAD0D42EF078A1BA2 /* face_recognition_sface_2021dec_int8.onnx in Resources */ = {isa = PBXBuildFile; fileRef = FB3679B7814B66D9BE92FD84 /* face_recognition_sface_2021dec_int8.onnx */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		004BB63AF3D7D364CE791572 /* ORT-LICENSE.txt */ = {isa = PBXFileReference; includeInIndex = 1; path = "ORT-LICENSE.txt"; sourceTree = "<group>"; };
+		05531892E033DD9AB104695C /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = FacePass/Assets.xcassets; sourceTree = "<group>"; };
+		397E3666C1FC391E557D34E5 /* ThirdPartyNotices.txt */ = {isa = PBXFileReference; includeInIndex = 1; path = ThirdPartyNotices.txt; sourceTree = "<group>"; };
+		40594461D2D936AF3EE86907 /* VisionFrame.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = VisionFrame.swift; path = FacePass/VisionFrame.swift; sourceTree = "<group>"; };
+		71FAEA775F972A1A738FC247 /* Engine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Engine.swift; path = Sources/FacePassCore/Engine.swift; sourceTree = "<group>"; };
+		74CDBA75D0C5550535B03455 /* Embedder.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Embedder.swift; sourceTree = "<group>"; };
+		7E593881497A5F321C9D91F8 /* SFace.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = SFace.h; sourceTree = "<group>"; };
+		88D339ED8A00A8CFCA2E1F99 /* FacePassLab.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FacePassLab.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C51B8FCE7106D032FCD7314A /* SFace-LICENSE.txt */ = {isa = PBXFileReference; includeInIndex = 1; path = "SFace-LICENSE.txt"; sourceTree = "<group>"; };
+		D739CEB60C3BC6EA41E75D52 /* TrialCamera.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TrialCamera.swift; sourceTree = "<group>"; };
+		E272DA92AEE3799BEB6A81B2 /* TrialFlow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TrialFlow.swift; sourceTree = "<group>"; };
+		E9BEB04F9AEA91049F4F435E /* FacePassLab.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FacePassLab.swift; sourceTree = "<group>"; };
+		EADB25FD5207D63911850CBC /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		FA0DD7B8E0DF4F531B59E497 /* SFace.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; path = SFace.cpp; sourceTree = "<group>"; };
+		FB3679B7814B66D9BE92FD84 /* face_recognition_sface_2021dec_int8.onnx */ = {isa = PBXFileReference; includeInIndex = 1; path = face_recognition_sface_2021dec_int8.onnx; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		CB126C0B33B8B6775ABFA1CA /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AB87CD3BD385C91D63AE6883 /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		0F04AFFF29C20CA8839C565C /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				88D339ED8A00A8CFCA2E1F99 /* FacePassLab.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		12D8D00F952CF9658929CE5E /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				5B2F6B4C2F536C5FBF216955 /* iOS */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		15D17C27AF29EEE574C47E9F /* LocalAssets */ = {
+			isa = PBXGroup;
+			children = (
+				FB3679B7814B66D9BE92FD84 /* face_recognition_sface_2021dec_int8.onnx */,
+				004BB63AF3D7D364CE791572 /* ORT-LICENSE.txt */,
+				C51B8FCE7106D032FCD7314A /* SFace-LICENSE.txt */,
+				397E3666C1FC391E557D34E5 /* ThirdPartyNotices.txt */,
+			);
+			name = LocalAssets;
+			path = ../.local/lab;
+			sourceTree = "<group>";
+		};
+		5B2F6B4C2F536C5FBF216955 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				EADB25FD5207D63911850CBC /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
+		815D8E2F3376963ED169EDA7 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				40594461D2D936AF3EE86907 /* VisionFrame.swift */,
+				71FAEA775F972A1A738FC247 /* Engine.swift */,
+				05531892E033DD9AB104695C /* Assets.xcassets */,
+			);
+			name = Shared;
+			sourceTree = "<group>";
+		};
+		99A8BD3586D96E67F472E20C = {
+			isa = PBXGroup;
+			children = (
+				0F04AFFF29C20CA8839C565C /* Products */,
+				12D8D00F952CF9658929CE5E /* Frameworks */,
+				C68DAC19CA90EC05B9643BE5 /* Lab */,
+				815D8E2F3376963ED169EDA7 /* Shared */,
+				15D17C27AF29EEE574C47E9F /* LocalAssets */,
+			);
+			sourceTree = "<group>";
+		};
+		C68DAC19CA90EC05B9643BE5 /* Lab */ = {
+			isa = PBXGroup;
+			children = (
+				74CDBA75D0C5550535B03455 /* Embedder.swift */,
+				E9BEB04F9AEA91049F4F435E /* FacePassLab.swift */,
+				FA0DD7B8E0DF4F531B59E497 /* SFace.cpp */,
+				7E593881497A5F321C9D91F8 /* SFace.h */,
+				D739CEB60C3BC6EA41E75D52 /* TrialCamera.swift */,
+				E272DA92AEE3799BEB6A81B2 /* TrialFlow.swift */,
+			);
+			name = Lab;
+			path = Lab;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		BE3F4064CC9780B6ABA63978 /* FacePassLab */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 61FF2FC1DA3BC555EC4DEF5D /* Build configuration list for PBXNativeTarget "FacePassLab" */;
+			buildPhases = (
+				47243DF1BD658328D47967A4 /* Sources */,
+				CB126C0B33B8B6775ABFA1CA /* Frameworks */,
+				0BA78A191D25AC59CFE08C0F /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FacePassLab;
+			productName = FacePassLab;
+			productReference = 88D339ED8A00A8CFCA2E1F99 /* FacePassLab.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		F7827995468BDF63D4DA1E99 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = 5DB1A8FE57C0488B0CEDC350 /* Build configuration list for PBXProject "FacePassLab" */;
+			compatibilityVersion = "Xcode 3.2";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 99A8BD3586D96E67F472E20C;
+			minimizedProjectReferenceProxies = 0;
+			preferredProjectObjectVersion = 100;
+			productRefGroup = 0F04AFFF29C20CA8839C565C /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				BE3F4064CC9780B6ABA63978 /* FacePassLab */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		0BA78A191D25AC59CFE08C0F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EB6AB2AD2E81C022650D3C01 /* Assets.xcassets in Resources */,
+				EE07252EAD0D42EF078A1BA2 /* face_recognition_sface_2021dec_int8.onnx in Resources */,
+				33A91F938C6FD6BFA40085B8 /* ORT-LICENSE.txt in Resources */,
+				5AC34ACEC903FA76ADDF9BA6 /* SFace-LICENSE.txt in Resources */,
+				50C1B520C0465CC93F7DA650 /* ThirdPartyNotices.txt in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		47243DF1BD658328D47967A4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				98A017E2C8CF0BD4A622A812 /* Embedder.swift in Sources */,
+				AF8EC2BA568A693FE90B31C2 /* FacePassLab.swift in Sources */,
+				2EC3386FB70AA84A4B5F347B /* SFace.cpp in Sources */,
+				04306E38C0CA3D2E5E82EE72 /* TrialCamera.swift in Sources */,
+				A1484D30F297C23FC00C4E69 /* TrialFlow.swift in Sources */,
+				A8CB66531F9AF26537750BD3 /* VisionFrame.swift in Sources */,
+				94E7B6492EBCAA2B732C3DCC /* Engine.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		304DF1E3C852E3C897718E95 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				"FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]" = (
+					"$(inherited)",
+					"$(SRCROOT)/../.local/lab/onnxruntime.xcframework/ios-arm64",
+				);
+				"FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]" = (
+					"$(inherited)",
+					"$(SRCROOT)/../.local/lab/onnxruntime.xcframework/ios-arm64_x86_64-simulator",
+				);
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "FacePass Lab";
+				INFOPLIST_KEY_NSCameraUsageDescription = "얼굴 등록과 재인식을 기기 안에서만 시험합니다. 사진은 저장하거나 전송하지 않습니다.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "얼굴 비교와 별도로 기기 소유자를 확인합니다. 출입 승인에는 쓰지 않습니다.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIRequiresFullScreen = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-framework",
+					onnxruntime,
+					"-framework",
+					CoreML,
+					"-framework",
+					Accelerate,
+					"-framework",
+					Metal,
+					"-lc++",
+					"-lz",
+					"-lsqlite3",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = studio.efface.facepass.lab;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_OBJC_BRIDGING_HEADER = Lab/SFace.h;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		54A10311BF236DA6CFB7ED1C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				"FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]" = (
+					"$(inherited)",
+					"$(SRCROOT)/../.local/lab/onnxruntime.xcframework/ios-arm64",
+				);
+				"FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]" = (
+					"$(inherited)",
+					"$(SRCROOT)/../.local/lab/onnxruntime.xcframework/ios-arm64_x86_64-simulator",
+				);
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "FacePass Lab";
+				INFOPLIST_KEY_NSCameraUsageDescription = "얼굴 등록과 재인식을 기기 안에서만 시험합니다. 사진은 저장하거나 전송하지 않습니다.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "얼굴 비교와 별도로 기기 소유자를 확인합니다. 출입 승인에는 쓰지 않습니다.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIRequiresFullScreen = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-framework",
+					onnxruntime,
+					"-framework",
+					CoreML,
+					"-framework",
+					Accelerate,
+					"-framework",
+					Metal,
+					"-lc++",
+					"-lz",
+					"-lsqlite3",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = studio.efface.facepass.lab;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_OBJC_BRIDGING_HEADER = Lab/SFace.h;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		72CEA96472A87664ED095367 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		734F6B46F991D7BA0E10F16D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		5DB1A8FE57C0488B0CEDC350 /* Build configuration list for PBXProject "FacePassLab" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				72CEA96472A87664ED095367 /* Debug */,
+				734F6B46F991D7BA0E10F16D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		61FF2FC1DA3BC555EC4DEF5D /* Build configuration list for PBXNativeTarget "FacePassLab" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				54A10311BF236DA6CFB7ED1C /* Release */,
+				304DF1E3C852E3C897718E95 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = F7827995468BDF63D4DA1E99 /* Project object */;
+}
