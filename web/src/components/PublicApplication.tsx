@@ -1,5 +1,6 @@
 "use client";
 
+import { OrganizationBrand } from "./OrganizationBrand";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Check, ChevronRight, Copy, RefreshCw } from "lucide-react";
@@ -125,7 +126,8 @@ function PublishedPortal({siteKey,code,update}: { siteKey:string; code?:string; 
     return ()=>abort.abort();
   },[siteKey]);
   if (!info) return <Loading error={error}/>;
-  return <>
+  return <OrganizationBrand name={info.organization} branding={info.branding}>
+    <Link href="/" prefetch={false} aria-label="홈으로"><Brand/></Link>
     <div className="portal-site">
       <h1>{info.name}</h1>
       {info.location && <p>{info.location}</p>}
@@ -136,7 +138,7 @@ function PublishedPortal({siteKey,code,update}: { siteKey:string; code?:string; 
         history.replaceState(history.state,"","/apply#"+hash);
         confirm({row,nonce:secret}); update(hash); window.scrollTo({top:0});
       }}/>}
-  </>;
+  </OrganizationBrand>;
 }
 
 export function PublicApplication() {
@@ -149,7 +151,7 @@ export function PublicApplication() {
   },[]);
   const match = fragment?.match(/^([a-f0-9]{32}\.[a-f0-9]{32}\.[a-f0-9]{64})(?:\/([a-f0-9]{64}))?$/);
   return <main className="application-page">
-    <Link href="/" prefetch={false} aria-label="홈으로"><Brand/></Link>
+    {!match?.[1]&&<Link href="/" prefetch={false} aria-label="홈으로"><Brand/></Link>}
     {fragment===undefined ? <Loading/> : match?.[1] ?
       <PublishedPortal key={match[1]} siteKey={match[1]} code={match[2]} update={set}/> :
       <div className="portal-site"><h1>사업장 신청 링크가 필요합니다</h1><p>방문할 사업장에서 받은 주소로 접속해 주세요.</p></div>}

@@ -1,3 +1,4 @@
+import type { Branding } from "./branding";
 import { readAnswers, type Answer, type EventItem, type FormDefinition } from "./forms";
 import { koreanTime, localDate, textField } from "./api";
 
@@ -47,6 +48,7 @@ export function firstKind(intake:Intake) {
   return intake.kinds.find(kind=>available(intake,kind))??intake.kinds[0]??"visitor";
 }
 export interface Catalog extends Intake {
+  branding?:Branding;
   name: string;
   location: string;
   organization: string;

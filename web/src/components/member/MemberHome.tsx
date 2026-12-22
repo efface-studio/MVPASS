@@ -4,9 +4,12 @@ import { useEffect, useState } from "react";
 import { ChevronRight, MapPin } from "lucide-react";
 import { Brand, Loading } from "../Shared";
 import { errorText } from "@/lib/api";
+import type { Branding } from "@/lib/branding";
+import { OrganizationBrand } from "../OrganizationBrand";
 import { origin } from "@/lib/publicSite";
 
 type Home = {
+  branding?:Branding;
   slug:string;
   name:string;
   sites:{name:string;location:string;key:string}[];
@@ -40,11 +43,11 @@ export function MemberHome() {
       err=>{if(!abort.signal.aborted)fail(errorText(err));});
     return ()=>abort.abort();
   },[]);
-  return <main className="member-shell">
+  return <OrganizationBrand name={home?.name??""} branding={home?.branding}><main className="member-shell">
     <header className="member-bar"><a href={origin} aria-label="MVPASS 서비스 소개"><Brand/></a></header>
     {!home?<Loading error={error}/>:<>
       <h1>{home.name}</h1>
       <GuestSites home={home}/>
     </>}
-  </main>;
+  </main></OrganizationBrand>;
 }

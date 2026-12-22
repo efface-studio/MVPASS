@@ -161,3 +161,39 @@ test("상단 검색, 새 등록 창 재열기와 기기 알림, 메뉴 전환", 
   await expect(page.getByRole("table").getByText("연동 검증")).toBeVisible();
   await expect(page.getByRole("table").getByText("연결 대상")).toHaveCount(0);
 });
+
+test("기관 로고와 강조색 편집, 미리보기, 재접속과 기본값 복원",async({page,browser})=>{
+  const org=process.env.FP_TEST_ORGANIZATION;
+  await page.getByRole("link",{name:"로고·강조색",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"로고·강조색"})).toBeVisible();
+  await page.getByLabel("로고 파일").setInputFiles({name:"bad.svg",mimeType:"image/svg+xml",buffer:Buffer.from("<svg/>")});
+  await expect(page.locator(".brand-editor").getByRole("alert")).toContainText("5MB");
+  const png=await page.locator(".topbar .brand img").screenshot();
+  await page.getByLabel("로고 파일").setInputFiles({name:"sample.png",mimeType:"image/png",buffer:png});
+  await expect(page.locator(".brand-example .tenant-mark")).toBeVisible();
+  await page.getByLabel("강조색 코드").fill("#FFF000");
+  await expect(page.locator(".brand-example .btn.primary")).toHaveCSS("color","rgb(0, 0, 0)");
+  await expect(page.locator(".topbar .tenant-mark")).toHaveCount(0);
+  await page.getByLabel("강조색 코드").fill("#087553");
+  await button(page,"변경 사항 저장").click();
+  await expect(page.locator(".topbar .tenant-mark")).toBeVisible();
+  await expect(page.locator(".rail [aria-current] .rail-icon")).toHaveCSS("background-color","rgb(8, 117, 83)");
+  await page.reload();
+  await expect(page.getByLabel("강조색 코드")).toHaveValue("#087553");
+  const guest=await browser.newPage({viewport:{width:360,height:780}});
+  await guest.goto("/member?org="+org);
+  await expect(guest.locator(".tenant-mark img")).toBeVisible();
+  await expect(guest.locator(".organization-brand")).toHaveAttribute("data-accent","#087553");
+  for(const width of [1366,820,390,320]){
+    await page.setViewportSize({width,height:800});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  }
+  await button(page,"로고 삭제").click();
+  await button(page,"기본색").click();
+  await button(page,"변경 사항 저장").click();
+  await expect(page.locator(".topbar .tenant-mark")).toHaveCount(0);
+  await guest.reload();
+  await expect(guest.getByRole("heading",{level:1})).toBeVisible();
+  await expect(guest.locator(".tenant-mark")).toHaveCount(0);
+  await guest.close();
+});
