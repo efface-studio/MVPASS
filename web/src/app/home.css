@@ -10,9 +10,9 @@ body:has(.mp-site) {
   font-family: var(--font-sans);
 }
 html:has(.mp-site) { scroll-behavior: smooth; }
-/* A direct check-in link must land on its frame before the first tap.
-   An interrupted native smooth scroll can stop on the previous sticky screen. */
-html:has(.mp-auth-anchor:target) { scroll-behavior: auto; }
+/* ScrollTrigger restores smooth scrolling inline after load and resize.
+   Keep exact check-in links and reduced motion instant even after that refresh. */
+html:has(.mp-auth-anchor:target) { scroll-behavior: auto !important; }
 html:has(.mp-zoom[open]) { overflow: hidden; }
 .mp-site {
   /* Native wheel/touch scrolling. One viewport of each transition brings the
@@ -1128,7 +1128,7 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
   .mp-copy > div { padding-bottom: 1%; }
 }
 @media (prefers-reduced-motion: reduce), (scripting: none) {
-  html:has(.mp-site) { scroll-behavior: auto; }
+  html:has(.mp-site) { scroll-behavior: auto !important; }
   .mp-site { --bridge: 0px; }
   .mp-scene, .mp-tablets { height: auto; }
   .mp-tablet-stage { position: static; height: auto; padding-block: 54px; }
