@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="MovePass.Checks/MovePass.Checks.csproj" />
+  <Project Path="MovePass.Kiosk/MovePass.Kiosk.csproj" />
+  <Project Path="MovePass.Terminal/MovePass.Terminal.csproj" />
+</Solution>

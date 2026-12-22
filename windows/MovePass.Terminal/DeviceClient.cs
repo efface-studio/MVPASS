@@ -1,0 +1,132 @@
+using System.Globalization;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace MovePass.Terminal;
+
+// Only this public configuration survives pairing. Neither the secret nor a user session is persisted.
+public sealed record DeviceIdentity(Guid Organization, Guid Device, string ServerKey)
+{
+    public const string Origin = "https://devices.mvpass.kr";
+    public static (DeviceIdentity Identity, string Code) ParseInvite(string text)
+    {
+        if (text.Length > 8192) throw new InvalidDataException();
+        var obj = Wire.Read(Encoding.UTF8.GetBytes(text));
+        var url = obj.Text("url");
+        var code = obj.Text("code");
+        if (url is not Origin and not (Origin + "/") || obj.TryGetProperty("tls_ca", out _) ||
+            !Regex.IsMatch(code, @"\A[A-Za-z0-9_-]{43}\z")) throw new InvalidDataException();
+        var identity = new DeviceIdentity(obj.GetProperty("org_id").GetGuid(),
+            obj.GetProperty("device_id").GetGuid(), obj.Text("server_key"));
+        using var check = identity.Server();
+        return (identity, code);
+    }
+
+    public ECDsa Server()
+    {
+        var raw = Convert.FromBase64String(ServerKey);
+        if (Organization == Guid.Empty || Device == Guid.Empty || raw.Length != 65 || raw[0] != 4)
+            throw new InvalidDataException();
+        return ECDsa.Create(new ECParameters
+        {
+            Curve = ECCurve.NamedCurves.nistP256,
+            Q = new ECPoint { X = raw[1..33], Y = raw[33..] }
+        });
+    }
+}
+
+public static class Wire
+{
+    public static JsonElement Read(byte[] raw)
+    {
+        using var doc = JsonDocument.Parse(raw, new JsonDocumentOptions { MaxDepth = 32, AllowDuplicateProperties = false });
+        return doc.RootElement.Clone();
+    }
+
+    public static string Text(this JsonElement element, string name) =>
+        element.GetProperty(name).GetString() ?? throw new InvalidDataException();
+
+    public static string? Optional(this JsonElement element, string name) =>
+        element.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    public static string PublicKey(ECDsa key)
+    {
+        var q = key.ExportParameters(false).Q;
+        if (q.X?.Length != 32 || q.Y?.Length != 32) throw new InvalidDataException();
+        return Convert.ToBase64String([4, .. q.X, .. q.Y]);
+    }
+}
+
+/// Uses the same signed FP1 body and nonce-bound replies as iOS and Android.
+public sealed class DeviceClient(DeviceIdentity identity, ECDsa key, HttpClient http)
+{
+    private const DSASignatureFormat Der = DSASignatureFormat.Rfc3279DerSequence;
+
+    public static HttpClient CreateHttp() => new(new HttpClientHandler
+    {
+        AllowAutoRedirect = false,
+        UseCookies = false,
+        CheckCertificateRevocationList = true
+    })
+    {
+        Timeout = TimeSpan.FromSeconds(10),
+        MaxResponseContentBufferSize = 256 * 1024
+    };
+
+    public async Task PairAsync(string code, CancellationToken cancel)
+    {
+        var response = await SendAsync("pair", new { platform = "windows", code, public_key = Wire.PublicKey(key) }, cancel);
+        if (response.Text("action") != "paired" || response.GetProperty("local_sync").GetBoolean())
+            throw new InvalidDataException();
+    }
+
+    public async Task<JsonElement> SendAsync(string operation, object body, CancellationToken cancel)
+    {
+        if (operation is not ("pair" or "sync" or "wipe" or "branding" or "operator" or "register"
+            or "member-login" or "member-qr" or "member-end" or "desk"))
+            throw new ArgumentException("지원하지 않는 단말 요청입니다.", nameof(operation));
+
+        var path = "/v1/device/" + operation;
+        byte[] raw = JsonSerializer.SerializeToUtf8Bytes(body);
+        try
+        {
+            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
+            var nonce = Guid.NewGuid().ToString();
+            var digest = Convert.ToHexStringLower(SHA256.HashData(raw));
+            var message = string.Join("\n", "FP1", "POST", path, identity.Organization, identity.Device, now, nonce, digest);
+            byte[] sig;
+            lock (key) sig = key.SignData(Encoding.UTF8.GetBytes(message), HashAlgorithmName.SHA256, Der);
+            using var request = new HttpRequestMessage(HttpMethod.Post, DeviceIdentity.Origin + path);
+            request.Headers.Add("X-Org", identity.Organization.ToString());
+            request.Headers.Add("X-Device", identity.Device.ToString());
+            request.Headers.Add("X-Nonce", nonce);
+            request.Headers.Add("X-Time", now);
+            request.Headers.Add("X-Signature", Convert.ToBase64String(sig));
+            request.Content = new ByteArrayContent(raw);
+            request.Content.Headers.ContentType = new("application/json");
+            using var response = await http.SendAsync(request, cancel).ConfigureAwait(false);
+            if (response.StatusCode != HttpStatusCode.OK)
+                throw new HttpRequestException("기기 연결과 이용 권한을 확인하세요.", null, response.StatusCode);
+            var contents = await response.Content.ReadAsByteArrayAsync(cancel).ConfigureAwait(false);
+            if (contents.Length > 256 * 1024) throw new InvalidDataException();
+            var outer = Wire.Read(contents);
+            byte[] data = Convert.FromBase64String(outer.Text("payload"));
+            using var server = identity.Server();
+            if (!server.VerifyData(data, Convert.FromBase64String(outer.Text("signature")), HashAlgorithmName.SHA256, Der))
+                throw new CryptographicException("서버 응답을 확인할 수 없습니다.");
+            var result = Wire.Read(data);
+            long issued = result.GetProperty("issued_at").GetInt64();
+            long received = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (issued < received - 30 || issued > received + 30 || result.Text("nonce") != nonce
+                || result.GetProperty("org_id").GetGuid() != identity.Organization
+                || result.GetProperty("device_id").GetGuid() != identity.Device
+                || result.Text("operation") != operation || result.Text("purpose") != "attendance")
+                throw new InvalidDataException("이 단말에 발급된 응답이 아닙니다.");
+            return result;
+        }
+        finally { CryptographicOperations.ZeroMemory(raw); }
+    }
+}
