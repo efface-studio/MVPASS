@@ -54,7 +54,16 @@ class Permission(Data):
         return self
 
 
+FieldKey = Annotated[str, StringConstraints(pattern=r"^f_[a-z0-9_]{1,32}$")]
+
+
+class FormAnswers(Data):
+    revision: int = Field(default=0, ge=0, le=2147483647, strict=True)
+    answers: dict[FieldKey, str] = Field(default_factory=dict, max_length=12, repr=False)
+
+
 class NewPerson(Person):
+    form: FormAnswers = Field(default_factory=FormAnswers)
     site_id: UUID
     permission: Permission
 

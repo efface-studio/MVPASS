@@ -1,0 +1,322 @@
+"""Versioned site forms. Only the organizer gets to define answer labels and options."""
+
+import json
+import os
+import re
+from datetime import date
+from typing import Annotated, Literal
+from uuid import UUID
+
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from fastapi import APIRouter, Depends, HTTPException
+from psycopg.types.json import Jsonb
+from pydantic import Field, StringConstraints, model_validator
+
+from .auth import Admin, admin
+from .db import Scope, needed
+from .schema import Data, FieldKey, FormAnswers, Label, Stamp
+from .security import canonical, epoch
+
+router = APIRouter(prefix="/v1/admin", tags=["양식과 행사"])
+FormKind = Literal["signup", "room", "item"]
+Photo = Literal["seminar-room", "robot-workshop", "wireless-mic"]
+Choice = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=32, pattern=r"^[^\x00-\x1f\x7f]+$"
+    ),
+]
+
+
+class Question(Data):
+    key: FieldKey
+    label: Label
+    kind: Literal["text", "long", "number", "date", "select", "check"]
+    options: list[Choice] = Field(default_factory=list, max_length=16)
+    required: bool = Field(default=False, strict=True)
+    visible: bool = Field(default=True, strict=True)
+
+    @model_validator(mode="after")
+    def validate_options(self):
+        if self.kind == "select":
+            if len(set(self.options)) != len(self.options) or len(self.options) < 2:
+                raise ValueError("서로 다른 선택지를 두 개 이상 입력해 주세요")
+        elif self.options:
+            raise ValueError("선택형 문항에서만 선택지를 입력할 수 있습니다")
+        return self
+
+
+class FormDefinition(Data):
+    revision: int = Field(ge=0, le=2147483647, strict=True)
+    fields: list[Question] = Field(max_length=12)
+
+    @model_validator(mode="after")
+    def validate_fields(self):
+        keys = {q.key for q in self.fields}
+        labels = {q.label.casefold() for q in self.fields}
+        if len(keys) != len(self.fields) or len(labels) != len(self.fields):
+            raise ValueError("중복 문항을 확인해 주세요")
+        # Bound the encoded size, including escaped Unicode, for signed kiosk pages.
+        if len(canonical(self.model_dump()["fields"])) > 12000:
+            raise ValueError("양식 입력 내용을 줄여 주세요")
+        return self
+
+
+class Event(FormDefinition):
+    site_id: UUID
+    name: Label
+    location: Label
+    starts: Stamp
+    ends: Stamp
+    units: int = Field(ge=1, le=100000, strict=True)
+    photo: Photo | None = None
+    enabled: bool = Field(default=True, strict=True)
+
+    @model_validator(mode="after")
+    def schedule(self):
+        if not 0 < self.ends - self.starts <= 30 * 86400:
+            raise ValueError("행사 기간을 확인해 주세요")
+        return self
+
+
+def active_site(ctx: Scope, site: UUID):
+    row = needed(
+        ctx.conn.execute(
+            "SELECT enabled FROM workplaces WHERE org_id=%s AND id=%s AND deleted_at IS NULL FOR SHARE",
+            (ctx.org, site),
+        ).fetchone()
+    )
+    if not row["enabled"]:
+        raise HTTPException(409, "비활성 사업장입니다")
+
+
+def published(row: dict) -> dict:
+    return {"revision": row["revision"], "fields": [q for q in row["fields"] if q["visible"]]}
+
+
+def site_form(ctx: Scope, site: UUID, kind: FormKind, *, internal=False) -> dict:
+    row = ctx.conn.execute(
+        "SELECT fields,revision FROM site_forms WHERE org_id=%s AND site_id=%s AND kind=%s FOR SHARE",
+        (ctx.org, site, kind),
+    ).fetchone()
+    if row is None:
+        fields = (
+            []
+            if kind == "signup"
+            else [
+                Question(key="f_affiliation", label="소속", kind="text").model_dump(),
+                Question(key="f_purpose", label="이용 목적", kind="text").model_dump(),
+            ]
+        )
+        return {"revision": 0, "fields": fields}
+    return row if internal else published(row)
+
+
+def check_answers(form: dict, submitted: FormAnswers) -> list[dict]:
+    if submitted.revision != form["revision"]:
+        raise HTTPException(409, "양식이 변경되었습니다. 새로고침한 뒤 다시 입력해 주세요.")
+    fields = {q["key"]: q for q in form["fields"] if q["visible"]}
+    if submitted.answers.keys() - fields.keys():
+        raise HTTPException(422, "신청서에 없는 항목입니다.")
+    result = []
+    for key, q in fields.items():
+        value = submitted.answers.get(key, "").strip()
+        kind = q["kind"]
+        if not value:
+            if q["required"]:
+                raise HTTPException(422, "필수 항목을 모두 입력해 주세요.")
+            continue
+        valid = len(value) <= (500 if kind == "long" else 80)
+        if re.search(r"[\x00-\x09\x0b-\x1f\x7f]", value) or ("\n" in value and kind != "long"):
+            valid = False
+        if kind == "select":
+            valid &= value in q["options"]
+        if kind == "check":
+            valid &= value == "확인"
+        if kind == "number":
+            valid &= bool(re.fullmatch(r"-?[0-9]{1,12}(?:\.[0-9]{1,4})?", value))
+        if kind == "date":
+            try:
+                valid &= date.fromisoformat(value).isoformat() == value
+            except ValueError:
+                valid = False
+        if not valid:
+            raise HTTPException(422, "응답 형식이나 선택지를 확인해 주세요.")
+        result.append({**q, "value": value})
+    return result
+
+
+def store_signup(ctx: Scope, site: UUID, user: UUID, answers: list[dict]):
+    if not answers:
+        return
+    nonce = os.urandom(12)
+    cipher = AESGCM(ctx.cfg.derive(f"signup/v1/{ctx.org}/{site}"))
+    box = nonce + cipher.encrypt(nonce, canonical(answers), user.bytes)
+    ctx.conn.execute(
+        "INSERT INTO signup_answers(org_id,site_id,user_id,answer_box) VALUES(%s,%s,%s,%s)",
+        (ctx.org, site, user, box),
+    )
+
+
+@router.post("/people/{user}/sites/{site}/answers")
+def signup_answers(user: UUID, site: UUID, ctx: Admin = Depends(admin)):
+    ctx.allow_site(site)
+    ctx.workplace(site)
+    row = ctx.conn.execute(
+        "SELECT answer_box FROM signup_answers WHERE org_id=%s AND site_id=%s AND user_id=%s",
+        (ctx.org, site, user),
+    ).fetchone()
+    if not row:
+        return []
+    box = row["answer_box"]
+    ctx.audit("signup.viewed", user, site)
+    return json.loads(
+        AESGCM(ctx.cfg.derive(f"signup/v1/{ctx.org}/{site}")).decrypt(
+            box[:12], box[12:], user.bytes
+        )
+    )
+
+
+@router.get("/forms/{site}/{kind}")
+def read_form(site: UUID, kind: FormKind, ctx: Admin = Depends(admin)):
+    ctx.allow_site(site)
+    ctx.workplace(site)
+    return site_form(ctx, site, kind, internal=True)
+
+
+@router.put("/forms/{site}/{kind}")
+def update_form(site: UUID, kind: FormKind, data: FormDefinition, ctx: Admin = Depends(admin)):
+    ctx.allow_site(site)
+    if not ctx.workplace(site, lock=True)["enabled"]:
+        raise HTTPException(409, "비활성 사업장입니다")
+    current = site_form(ctx, site, kind, internal=True)
+    if current["revision"] != data.revision:
+        raise HTTPException(409, "다른 관리자가 양식을 바꿨습니다. 다시 불러와 주세요.")
+    result = ctx.conn.execute(
+        """INSERT INTO site_forms(org_id,site_id,kind,fields) VALUES(%s,%s,%s,%s)
+        ON CONFLICT(org_id,site_id,kind) DO UPDATE SET fields=excluded.fields,revision=site_forms.revision+1
+        RETURNING fields,revision""",
+        (ctx.org, site, kind, Jsonb(data.model_dump()["fields"])),
+    ).fetchone()
+    ctx.audit("form." + kind, site, site)
+    return result
+
+
+def events(
+    ctx: Scope, site: UUID, *, internal=False, after: UUID | None = None, limit: int | None = None
+):
+    rows = ctx.conn.execute(
+        """SELECT e.id,e.site_id,e.name,e.location,e.starts,e.ends,e.units,e.enabled,e.photo,e.fields,e.revision,
+            r.registered,r.attended
+           FROM events e CROSS JOIN LATERAL (
+              SELECT count(*) AS registered,count(*) FILTER(WHERE a.state='completed') AS attended
+                FROM applications a WHERE a.org_id=e.org_id AND a.site_id=e.site_id
+                    AND a.event_id=e.id AND a.state IN ('approved','completed')
+           ) r
+           WHERE e.org_id=%s AND e.site_id=%s AND (%s OR (e.enabled AND e.ends>%s AND e.starts<=%s))
+             AND (%s::uuid IS NULL OR e.id>%s)
+           ORDER BY CASE WHEN %s THEN e.starts END DESC,e.id LIMIT %s""",
+        (ctx.org, site, internal, epoch(), epoch() + 365 * 86400, after, after, internal, limit),
+    ).fetchall()
+    if internal:
+        return rows
+    for row in rows:
+        row.pop("site_id")
+        row.pop("attended")
+        row.update(published(row))
+    if limit is None:
+        rows.sort(key=lambda event: (event["starts"], event["name"]))
+    return rows
+
+
+@router.get("/events")
+def list_events(site_id: UUID, ctx: Admin = Depends(admin)):
+    ctx.allow_site(site_id)
+    ctx.workplace(site_id)
+    return events(ctx, site_id, internal=True)
+
+
+def check_schedule(data: Event):
+    if data.enabled and (data.ends <= epoch() or data.starts > epoch() + 365 * 86400):
+        raise HTTPException(422, "진행 중이거나 1년 이내에 시작하는 행사를 선택해 주세요.")
+
+
+@router.post("/events", status_code=201)
+def create_event(data: Event, ctx: Admin = Depends(admin)):
+    ctx.allow_site(data.site_id)
+    active_site(ctx, data.site_id)
+    check_schedule(data)
+    if data.revision:
+        raise HTTPException(409, "새 행사 양식을 열어 주세요.")
+    row = ctx.conn.execute(
+        """INSERT INTO events(org_id,site_id,name,location,starts,ends,units,enabled,photo,fields)
+        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id,revision""",
+        (
+            ctx.org,
+            data.site_id,
+            data.name,
+            data.location,
+            data.starts,
+            data.ends,
+            data.units,
+            data.enabled,
+            data.photo,
+            Jsonb(data.model_dump()["fields"]),
+        ),
+    ).fetchone()
+    ctx.audit("event.created", row["id"], data.site_id)
+    return row
+
+
+def event_for_update(ctx: Scope, site: UUID, ref: UUID):
+    return needed(
+        ctx.conn.execute(
+            "SELECT * FROM events WHERE org_id=%s AND site_id=%s AND id=%s FOR UPDATE",
+            (ctx.org, site, ref),
+        ).fetchone()
+    )
+
+
+def enrollment_count(ctx: Scope, site: UUID, ref: UUID) -> int:
+    return ctx.conn.execute(
+        """SELECT count(*) AS n FROM applications WHERE org_id=%s AND site_id=%s AND event_id=%s
+        AND state IN ('approved','completed')""",
+        (ctx.org, site, ref),
+    ).fetchone()["n"]
+
+
+@router.put("/events/{ref}")
+def update_event(ref: UUID, data: Event, ctx: Admin = Depends(admin)):
+    site = data.site_id
+    ctx.allow_site(site)
+    active_site(ctx, site)
+    current = event_for_update(ctx, site, ref)
+    if data.revision != current["revision"]:
+        raise HTTPException(409, "다른 관리자가 행사를 수정했습니다. 다시 불러와 주세요.")
+    registered = enrollment_count(ctx, site, ref)
+    if registered and any(
+        getattr(data, k) != current[k] for k in ("name", "location", "starts", "ends")
+    ):
+        raise HTTPException(409, "신청자가 있는 행사는 이름·장소·일시를 바꿀 수 없습니다.")
+    if registered > data.units:
+        raise HTTPException(409, "현재 신청 인원보다 정원이 작습니다.")
+    check_schedule(data)
+    row = ctx.conn.execute(
+        """UPDATE events SET name=%s,location=%s,starts=%s,ends=%s,units=%s,enabled=%s,photo=%s,fields=%s,
+            revision=revision+1 WHERE org_id=%s AND site_id=%s AND id=%s RETURNING id,revision""",
+        (
+            data.name,
+            data.location,
+            data.starts,
+            data.ends,
+            data.units,
+            data.enabled,
+            data.photo,
+            Jsonb(data.model_dump()["fields"]),
+            ctx.org,
+            site,
+            ref,
+        ),
+    ).fetchone()
+    ctx.audit("event.updated", ref, site)
+    return row

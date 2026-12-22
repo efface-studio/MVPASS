@@ -1,4 +1,4 @@
-"""Site-scoped space requests, visitor appointments and equipment loans."""
+"""Site-scoped space requests, event registrations and equipment loans."""
 
 import hmac
 import json
@@ -16,13 +16,22 @@ from .admin import page
 from .auth import Admin, admin, check_origin
 from .db import Scope, bind, connection, needed
 from .device import Terminal, terminal
-from .schema import Data, Digest, Label, SignedReply, Stamp
+from .forms import (
+    Photo,
+    active_site,
+    check_answers,
+    enrollment_count,
+    event_for_update,
+    events,
+    published,
+    site_form,
+)
+from .schema import Data, Digest, FormAnswers, Label, SignedReply, Stamp
 from .security import Settings, canonical, epoch
 
-router = APIRouter(tags=["대관·방문·대여"])
+router = APIRouter(tags=["대관·행사·대여"])
 Kind = Literal["room", "visitor", "item"]
 State = Literal["pending", "approved", "declined", "canceled", "in_use", "completed", "expired"]
-Photo = Literal["seminar-room", "robot-workshop", "wireless-mic"]
 Units = Annotated[int, Field(ge=1, le=100000, strict=True)]
 SiteKey = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}\.[0-9a-f]{32}\.[0-9a-f]{64}$")]
 DAY = 86400
@@ -59,6 +68,8 @@ class Contact(Data):
 class Submission(Data):
     nonce: Digest
     kind: Kind
+    event_id: UUID | None = None
+    form: FormAnswers = Field(default_factory=FormAnswers)
     resource_id: UUID | None = None
     starts: Stamp
     ends: Stamp
@@ -70,7 +81,17 @@ class Submission(Data):
     def valid(self):
         if self.ends <= self.starts or self.ends - self.starts > 30 * DAY:
             raise ValueError("신청 기간은 최대 30일입니다")
-        if self.kind == "visitor":
+        if self.event_id:
+            if (
+                self.kind != "visitor"
+                or self.resource_id
+                or self.quantity != 1
+                or self.contact.host
+                or self.contact.purpose
+                or self.contact.affiliation
+            ):
+                raise ValueError("행사 정보를 확인해 주세요")
+        elif self.kind == "visitor":
             if (
                 self.resource_id
                 or self.quantity != 1
@@ -100,7 +121,7 @@ class Receipt(Portal):
 
 
 class Change(Data):
-    action: Literal["approve", "decline", "cancel", "start", "finish"]
+    action: Literal["approve", "decline", "cancel", "start", "finish", "attend"]
 
 
 def site_key(cfg: Settings, org: UUID, site: UUID, key_id: UUID) -> str:
@@ -193,7 +214,7 @@ class Intake(Data):
 
 @router.post("/v1/device/apply", response_model=SignedReply)
 def kiosk_intake(data: Intake, t: Terminal = Depends(terminal)):
-    # A submission is a pending request only. No face approval, booking redemption,
+    # Intake does not grant access. No face approval, booking redemption,
     # contact lookup, other site, or public portal secret is available here.
     if t.row["purpose"] not in ("attendance", "reservation"):
         raise HTTPException(403, "신청을 받을 수 없는 단말입니다")
@@ -218,7 +239,12 @@ def kiosk_intake(data: Intake, t: Terminal = Depends(terminal)):
     # Keyset paging keeps each signed response under the native 128 KiB cap,
     # even with 80 multi-byte characters per name.
     rows = []
-    if data.kind != "visitor":
+    upcoming = []
+    form = None
+    if data.kind == "visitor":
+        upcoming = events(t, t.site, after=data.after, limit=6)
+    else:
+        form = site_form(t, t.site, data.kind)
         rows = t.conn.execute(
             """SELECT id,kind,name,units,photo FROM resources WHERE org_id=%s AND site_id=%s
             AND kind=%s AND enabled AND (%s::uuid IS NULL OR id>%s) ORDER BY id LIMIT 73""",
@@ -232,7 +258,9 @@ def kiosk_intake(data: Intake, t: Terminal = Depends(terminal)):
         consent=VERSION,
         retention_days=KEEP // DAY,
         resources=jsonable_encoder(rows[:72]),
-        more=len(rows) > 72,
+        form=form,
+        events=jsonable_encoder(upcoming[:5]),
+        more=len(rows) > 72 or len(upcoming) > 5,
     )
 
 
@@ -244,17 +272,6 @@ def resource_lock(ctx: Scope, site: UUID, resource: UUID):
             (ctx.org, site, resource),
         ).fetchone()
     )
-
-
-def active_site(ctx: Scope, site: UUID):
-    row = needed(
-        ctx.conn.execute(
-            """SELECT enabled FROM workplaces WHERE org_id=%s AND id=%s AND deleted_at IS NULL FOR SHARE""",
-            (ctx.org, site),
-        ).fetchone()
-    )
-    if not row["enabled"]:
-        raise HTTPException(409, "비활성 사업장입니다")
 
 
 @router.get("/v1/admin/resources")
@@ -342,12 +359,22 @@ def catalog(
     link: Portal, request: Request, conn: Connection = Depends(connection, scope="function")
 ):
     ctx, info = open_portal(request, conn, link)
-    rows = conn.execute(
+    return {**info, **available(ctx)}
+
+
+def available(ctx: Scope):
+    rows = ctx.conn.execute(
         """SELECT id,kind,name,units,photo FROM resources
            WHERE org_id=%s AND site_id=%s AND enabled ORDER BY kind,name,id""",
         (ctx.org, ctx.site),
     ).fetchall()
-    return {**info, "resources": rows, "consent": VERSION, "retention_days": KEEP // DAY}
+    return {
+        "resources": rows,
+        "events": events(ctx, ctx.site),
+        "forms": {k: site_form(ctx, ctx.site, k) for k in ("room", "item")},
+        "consent": VERSION,
+        "retention_days": KEEP // DAY,
+    }
 
 
 def check_capacity(
@@ -413,7 +440,7 @@ def read_contact(ctx: Admin, row: dict, now: int):
 
 
 def status(row: dict, now: int) -> State:
-    if row["state"] in ("pending", "approved") and row["ends"] <= now:
+    if not row["event_id"] and row["state"] in ("pending", "approved") and row["ends"] <= now:
         return "expired"
     return row["state"]
 
@@ -423,6 +450,9 @@ def summary(row: dict, now: int) -> dict:
         "id",
         "kind",
         "resource_name",
+        "event_id",
+        "event_name",
+        "event_location",
         "quantity",
         "starts",
         "ends",
@@ -456,9 +486,13 @@ def public_limit(ctx: Scope, site: UUID):
 
 def submit(ctx: Scope, site: UUID, data: Submission, source: Literal["public", "admin", "kiosk"]):
     digest = receipt_hash(ctx, site, data.nonce)
-    request_hash = ctx.cfg.mac(
-        "application-body", canonical(data.model_dump(mode="json", exclude={"key"}))
-    )
+    body = data.model_dump(mode="json", exclude={"key"})
+    # A replay of a request from before the form migration must keep its hash.
+    if not data.event_id:
+        body.pop("event_id")
+    if not data.form.answers and data.form.revision == 0:
+        body.pop("form")
+    request_hash = ctx.cfg.mac("application-body", canonical(body))
     ctx.conn.execute(
         "SELECT pg_advisory_xact_lock(%s)", (int.from_bytes(digest[:8], "big", signed=True),)
     )
@@ -475,26 +509,56 @@ def submit(ctx: Scope, site: UUID, data: Submission, source: Literal["public", "
         ):
             raise HTTPException(409, "다른 내용으로 접수된 신청입니다. 새 신청을 시작해 주세요.")
         return summary(previous, now)
-    if data.ends <= now or data.starts < now - 300 or data.starts > now + 365 * DAY:
+    if (
+        data.ends <= now
+        or (not data.event_id and data.starts < now - 300)
+        or data.starts > now + 365 * DAY
+    ):
         raise HTTPException(422, "지금부터 1년 이내의 이용 일시를 선택해 주세요")
     if source in ("public", "kiosk"):
         public_limit(ctx, site)
     resource_name = None
-    if data.resource_id:
+    event_name = event_location = None
+    contact = data.contact.model_dump()
+    answers = []
+    if data.event_id:
+        event = event_for_update(ctx, site, data.event_id)
+        if not event["enabled"] or (data.starts, data.ends) != (event["starts"], event["ends"]):
+            raise HTTPException(409, "행사 일정과 접수 상태를 다시 확인해 주세요.")
+        if enrollment_count(ctx, site, data.event_id) >= event["units"]:
+            raise HTTPException(409, "행사 정원이 마감되었습니다.")
+        event_name, event_location = event["name"], event["location"]
+        answers = check_answers(published(event), data.form)
+    elif data.resource_id:
+        form = site_form(ctx, site, data.kind)
+        if form["revision"] and (data.contact.affiliation or data.contact.purpose):
+            raise HTTPException(422, "현재 양식에 있는 항목만 입력해 주세요.")
+        answers = check_answers(form, data.form)
         resource = resource_lock(ctx, site, data.resource_id)
         check_capacity(ctx, site, resource, data.kind, data.quantity, data.starts, data.ends, now)
         resource_name = resource["name"]
-
+    else:
+        # An old receipt stays readable after switching to events. Only a
+        # previously unconfigured site can accept a legacy appointment.
+        if (
+            data.form.revision
+            or data.form.answers
+            or ctx.conn.execute(
+                "SELECT 1 FROM events WHERE org_id=%s AND site_id=%s LIMIT 1", (ctx.org, site)
+            ).fetchone()
+        ):
+            raise HTTPException(422, "신청할 행사를 선택해 주세요.")
+    if answers:
+        contact["answers"] = answers
     ref = uuid4()
     nonce = os.urandom(12)
     aad = contact_aad(ctx.org, site, ref, data.kind)
-    box = nonce + contact_cipher(ctx.cfg, ctx.org, site).encrypt(
-        nonce, canonical(data.contact.model_dump()), aad
-    )
+    box = nonce + contact_cipher(ctx.cfg, ctx.org, site).encrypt(nonce, canonical(contact), aad)
     row = ctx.conn.execute(
         """INSERT INTO applications(org_id,site_id,id,kind,resource_id,resource_name,starts,ends,
-            quantity,state,source,receipt_hash,request_hash,contact_box,consent_version,submitted_at,updated_at,intake_device_id)
-           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,'pending',%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
+            quantity,state,source,receipt_hash,request_hash,contact_box,consent_version,submitted_at,updated_at,intake_device_id,
+            event_id,event_name,event_location)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
         (
             ctx.org,
             site,
@@ -505,6 +569,7 @@ def submit(ctx: Scope, site: UUID, data: Submission, source: Literal["public", "
             data.starts,
             data.ends,
             data.quantity,
+            "approved" if data.event_id else "pending",
             source,
             digest,
             request_hash,
@@ -513,6 +578,9 @@ def submit(ctx: Scope, site: UUID, data: Submission, source: Literal["public", "
             now,
             now,
             ctx.actor if source == "kiosk" else None,
+            data.event_id,
+            event_name,
+            event_location,
         ),
     ).fetchone()
     ctx.audit(
@@ -581,6 +649,7 @@ TRANSITIONS = {
     "cancel": ({"pending", "approved"}, "canceled"),
     "start": ({"approved"}, "in_use"),
     "finish": ({"in_use"}, "completed"),
+    "attend": ({"approved"}, "completed"),
 }
 
 
@@ -591,6 +660,13 @@ def transition(ctx: Scope, row: dict, action: str, *, public=False):
     if action in ("approve", "start") and row["resource_id"]:
         resource = resource_lock(ctx, site, row["resource_id"])
     now = epoch()
+    if row["event_id"]:
+        if action not in ("attend", "cancel") or (action == "cancel" and now >= row["ends"]):
+            raise HTTPException(409, "행사 신청에 적용할 수 없는 처리입니다.")
+        if action == "attend" and not (row["starts"] <= now < row["ends"] + KEEP):
+            raise HTTPException(409, "행사 시작 후 참석을 확인할 수 있습니다.")
+    elif action == "attend":
+        raise HTTPException(409, "행사 신청을 선택해 주세요.")
     if status(row, now) not in expected:
         raise HTTPException(409, "이미 처리되었거나 이용 기한이 만료된 신청입니다")
     if action == "start" and row["starts"] > now:
@@ -616,9 +692,9 @@ def transition(ctx: Scope, row: dict, action: str, *, public=False):
         (
             target,
             now,
-            action == "start",
+            action in ("start", "attend"),
             now,
-            action == "finish",
+            action in ("finish", "attend"),
             now,
             target in ("declined", "canceled"),
             ctx.org,
@@ -633,7 +709,7 @@ def transition(ctx: Scope, row: dict, action: str, *, public=False):
 @router.post("/v1/admin/applications/{site_id}/{ref}/action")
 def handle(site_id: UUID, ref: UUID, data: Change, ctx: Admin = Depends(admin)):
     ctx.allow_site(site_id)
-    if data.action in ("approve", "start"):
+    if data.action in ("approve", "start", "attend"):
         active_site(ctx, site_id)
     row = needed(
         ctx.conn.execute(
@@ -664,6 +740,7 @@ def list_requests(
     kind: Kind | None = None,
     state: State | None = None,
     resource_id: UUID | None = None,
+    event_id: UUID | None = None,
     starts: int | None = Query(None, ge=0, le=253402268399),
     ends: int | None = Query(None, ge=0, le=253402268399),
     limit: int = Query(25, ge=1, le=100),
@@ -678,6 +755,7 @@ def list_requests(
         ("a.site_id=%s", site),
         ("a.kind=%s", kind),
         ("a.resource_id=%s", resource_id),
+        ("a.event_id=%s", event_id),
         ("a.ends>%s", starts),
         ("a.starts<%s", ends),
     ):
@@ -685,13 +763,13 @@ def list_requests(
             filters.append(clause)
             args.append(value)
     if state == "expired":
-        filters.append("a.state IN ('pending','approved') AND a.ends<=%s")
+        filters.append("a.event_id IS NULL AND a.state IN ('pending','approved') AND a.ends<=%s")
         args.append(now)
     elif state:
         filters.append("a.state=%s")
         args.append(state)
         if state in ("pending", "approved"):
-            filters.append("a.ends>%s")
+            filters.append("(a.event_id IS NOT NULL OR a.ends>%s)")
             args.append(now)
     rows = ctx.conn.execute(
         """SELECT a.*,w.name AS site_name,count(*) OVER() AS total FROM applications a
@@ -716,6 +794,46 @@ def list_requests(
             }
         )
     return page(results)
+
+
+@router.post("/v1/admin/events/{site}/{event_id}/results")
+def results(site: UUID, event_id: UUID, ctx: Admin = Depends(admin)):
+    ctx.allow_site(site)
+    ctx.workplace(site)
+    event = needed(
+        ctx.conn.execute(
+            "SELECT fields FROM events WHERE org_id=%s AND site_id=%s AND id=%s",
+            (ctx.org, site, event_id),
+        ).fetchone()
+    )
+    now = epoch()
+    counts = {}
+
+    def add(q):
+        key = (q["key"], q["label"], q["kind"])
+        if key not in counts:
+            counts[key] = {"key": q["key"], "label": q["label"], "choices": {}}
+        for option in q["options"] or ["확인"]:
+            counts[key]["choices"].setdefault(option, 0)
+        if "value" in q:
+            counts[key]["choices"][q["value"]] += 1
+
+    for question in event["fields"]:
+        if question["visible"] and question["kind"] in ("select", "check"):
+            add(question)
+    with ctx.conn.cursor(name="participant_responses") as rows:
+        rows.execute(
+            """SELECT id,site_id,kind,ends,contact_box FROM applications WHERE org_id=%s AND site_id=%s
+            AND event_id=%s AND state IN ('approved','completed') AND contact_box IS NOT NULL AND ends>%s""",
+            (ctx.org, site, event_id, now - KEEP),
+        )
+        for row in rows:
+            data = read_contact(ctx, row, now)
+            for answer in (data or {}).get("answers", []):
+                if answer["kind"] in ("select", "check"):
+                    add(answer)
+    ctx.audit("event.results", event_id, site)
+    return list(counts.values())
 
 
 @router.get("/v1/admin/application-counts")

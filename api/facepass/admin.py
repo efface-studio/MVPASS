@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from .auth import Admin, admin
 from .db import needed
+from .forms import check_answers, site_form, store_signup
 from .schema import (
     DeviceCommand,
     DeviceTarget,
@@ -194,6 +195,8 @@ def create_user(data: NewPerson, ctx: Admin = Depends(admin)):
         (ctx.org, data.name, data.employee_no, data.affiliation, data.enabled),
     ).fetchone()
     grant(ctx, row["id"], data.site_id, data.permission)
+    answers = check_answers(site_form(ctx, data.site_id, "signup"), data.form)
+    store_signup(ctx, data.site_id, row["id"], answers)
     ctx.audit("person.created", row["id"], data.site_id)
     return row
 
