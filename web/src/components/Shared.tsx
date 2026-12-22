@@ -3,6 +3,7 @@ import Image from "next/image";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Check, ChevronLeft, ChevronRight, Copy, LoaderCircle, X } from "lucide-react";
 import { errorText } from "@/lib/api";
+import { focusInvalidControl, invalidControl } from "@/lib/forms";
 
 export function Brand({operator=false}:{operator?:boolean}={}) {
   const {name,branding}=useOrganization();
@@ -45,7 +46,7 @@ export function Modal({ title, children, close, onSave, save = "저장", danger 
   }, []);
   useEffect(()=>{
     const dialog=ref.current;
-    if(error&&dialog?.querySelector(".policy-target")&&!dialog.querySelector('[data-empty="true"],:invalid')){
+    if(error&&dialog?.querySelector(".policy-target")&&!invalidControl(dialog)){
       dialog.querySelector<HTMLElement>(".fields > [role=alert]")?.scrollIntoView({block:"center"});
     }
   },[error]);
@@ -53,11 +54,8 @@ export function Modal({ title, children, close, onSave, save = "저장", danger 
     event.preventDefault();
     event.stopPropagation();
     if (!onSave || busy) return;
-    const invalid = event.currentTarget.querySelector<HTMLElement>('[data-empty="true"],:invalid');
+    const invalid = focusInvalidControl(event.currentTarget);
     if (invalid) {
-      let section=invalid.closest("details");
-      while(section){section.open=true;section=section.parentElement?.closest("details")??null;}
-      invalid.focus();
       setError(invalid.dataset.empty ? (invalid.getAttribute("aria-label") ?? "필수 항목")+" 항목을 선택하세요." : "필수 항목과 입력 형식을 확인하세요.");
       return;
     }

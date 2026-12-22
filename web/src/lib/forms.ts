@@ -1,6 +1,23 @@
 import { textField } from "./api";
 import type { CatalogPhotoKey } from "./applications";
 
+// A fieldset also matches :invalid when a child fails. Only a control can receive focus.
+export function invalidControl(root: HTMLElement) {
+  return root.querySelector<HTMLElement>('input:invalid, textarea:invalid, select:invalid, button[data-empty="true"]:enabled');
+}
+
+export function focusInvalidControl(form: HTMLFormElement) {
+  const control = invalidControl(form);
+  if (!control) return null;
+  let section = control.closest("details");
+  while (section) {
+    section.open = true;
+    section = section.parentElement?.closest("details") ?? null;
+  }
+  control.focus();
+  return control;
+}
+
 export const inputKinds = {text:"한 줄",long:"여러 줄",number:"숫자",date:"날짜",phone:"전화번호",email:"이메일",select:"선택 목록",check:"확인란"};
 export type InputKind=keyof typeof inputKinds;
 export interface Question {
