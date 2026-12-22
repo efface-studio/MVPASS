@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+here="$(cd "$(dirname "$0")" && pwd)"
+export MVPASS_UID="$(id -u)" MVPASS_GID="$(id -g)"
+export MVPASS_SECRETS_DIR="${MVPASS_SECRETS_DIR:-$HOME/Library/Application Support/MovePass/Production}"
+exec docker --context orbstack compose --file "$here/compose.yaml" "$@"

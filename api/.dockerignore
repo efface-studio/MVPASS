@@ -1,0 +1,7 @@
+**
+!requirements.txt
+!facepass/
+!facepass/*.py
+!migrations/
+!migrations/*.sql
+!container.py
