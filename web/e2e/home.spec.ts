@@ -22,7 +22,11 @@ test("홈페이지는 관리자 API를 호출하지 않고 출석 과정과 관�
   await expect(page.locator(".mp-lobby")).toHaveJSProperty("naturalWidth",1672);
   await page.locator("#check-in").evaluate(node => node.scrollIntoView({behavior:"instant"}));
   await expect(page.locator(".mp-stage")).toHaveAttribute("data-state","result");
-  await expect(page.locator(".mp-done")).toHaveCSS("opacity","1");
+  await expect(page.locator("#start .mp-verified")).toHaveCSS("opacity","1");
+  await expect(page.locator("#start .mp-verified strong")).toHaveText("인증 완료");
+  await expect(page.locator("#start .mp-verified b")).toHaveText("환영합니다, 홍길동님 (정기 회원)");
+  await expect(page.locator("#start .mp-verified time")).toHaveText("12월 22일 오후 1:10:41");
+  await expect(page.locator("#start .mp-camera,#start .mp-web-demo,#start .mp-code-reader")).toHaveCount(0);
   await page.getByRole("navigation").getByRole("link",{name:"관리자 기능"}).click();
   await expect(header).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(page.locator(".mp-tour-stage")).toHaveCSS("opacity", "1");
@@ -94,12 +98,15 @@ test("스크롤 방향에 맞춰 기기와 관리 화면을 바꾸고 iOS에서 
 
   await expect(page.locator(".mp-terminal-checkin > div")).toHaveText(["얼굴인식","QR 출석"]);
   await expect(page.locator(".mp-opening")).toContainText("웹에서 만든 QR로 출석하세요");
+  await scrollToPosition("start",.35);
+  await expect(page.locator(".mp-face-touch")).toHaveCSS("opacity","1");
+  await expect(page.locator(".mp-verified")).toHaveCSS("opacity","0");
   for (const [p, state, selector] of [
     [.24,"face",".mp-recognize"],[.35,"matched",".mp-matched"],[.51,"login",".mp-web-demo"],[.64,"member",".mp-member-home"],
-    [.83,"scan",".mp-web-scan"],[.97,"result",".mp-done"],[.80,"scan",".mp-web-scan"],[0,"start",".mp-opening"],
+    [.83,"scan",".mp-web-scan"],[.97,"result",".mp-done"],[.80,"scan",".mp-web-scan"],[0,"face",".mp-recognize"],
   ] as const) {
-    await scrollToPosition("start",p);
-    await expect(page.locator(".mp-stage")).toHaveAttribute("data-state",state);
+    await scrollToPosition("attendance",p);
+    await expect(page.locator(".mp-attendance-stage")).toHaveAttribute("data-state",state);
     await expect(page.locator(selector)).toHaveCSS("opacity","1");
   }
   const preview=page.locator("#request-preview");
@@ -232,8 +239,10 @@ test("추가 영상을 받지 않고 키오스크에서 확인한 출석을 관�
   });
   await page.goto("/home");
   await expect(page.locator("#film,video")).toHaveCount(0);
-  await page.locator("#check-in").evaluate(node => window.scrollTo({top:node.getBoundingClientRect().top*.35,behavior:"instant"}));
-  await expect(page.locator(".mp-screen")).toHaveAccessibleName("이서윤님, 정기 회원, 오후 1:10:41 출석 완료");
+  await page.locator("#attendance").evaluate(node => node.scrollIntoView({behavior:"instant"}));
+  await page.locator("#attendance").getByRole("button",{name:"출석 결과 보기"}).click();
+  await expect(page.locator(".mp-attendance-stage")).toHaveAttribute("data-state","matched");
+  await expect(page.locator(".mp-auth-preview .mp-request-kiosk")).toHaveAccessibleName("이서윤님, 정기 회원, 오후 1:10:41 출석 완료");
   await page.locator("#console").evaluate(node => node.scrollIntoView({behavior:"instant"}));
   await page.getByRole("tab",{name:"출석·이용 기록"}).click();
   await expect(page.getByRole("tabpanel")).toContainText("이서윤님(정기 회원)의 오후 1:10:41");
@@ -273,7 +282,7 @@ test("대관·방문·대여는 키오스크 신청서와 처리 내역, 관리�
 test("회원이 iPhone 웹에서 만든 QR을 키오스크가 읽는 과정을 직접 눌러 볼 수 있다",async ({page})=>{
   await page.setViewportSize({width:390,height:844});
   await page.goto("/home#member-login");
-  const stage=page.locator(".mp-stage");
+  const stage=page.locator(".mp-attendance-stage");
   await expect(stage).toHaveAttribute("data-state","login");
   await expect(stage.locator(".mp-island")).toBeVisible();
   await stage.getByRole("button",{name:"회원 로그인 시연"}).click();
@@ -286,4 +295,18 @@ test("회원이 iPhone 웹에서 만든 QR을 키오스크가 읽는 과정을 �
   await expect(stage).toHaveAttribute("data-state","result");
   await expect(stage.locator(".mp-kiosk-complete")).toHaveCSS("opacity","1");
   await expect(stage.locator(".mp-done")).toHaveCSS("opacity","1");
+});
+
+
+test("동작 줄이기에서 출석 방법과 QR을 스크롤 없이 선택한다",async ({page})=>{
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.goto("/home#attendance");
+  const scene=page.locator("#attendance");
+  await expect(scene.locator("[data-pin]")).toHaveCSS("position","static");
+  await scene.getByRole("button",{name:"QR 출석",exact:true}).click();
+  await scene.getByRole("button",{name:"회원 로그인 시연"}).click();
+  await scene.getByRole("button",{name:"QR 코드 생성"}).click();
+  await expect(scene.locator(".mp-web-scan")).toHaveCSS("opacity","1");
+  await scene.getByRole("button",{name:"출석 결과 보기"}).click();
+  await expect(scene.locator(".mp-done")).toHaveCSS("opacity","1");
 });

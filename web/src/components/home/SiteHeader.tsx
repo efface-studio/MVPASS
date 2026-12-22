@@ -7,8 +7,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 const menu = [
   ["#start", "서비스 소개"],
   ["#applications", "대관·방문·대여"],
+  ["#attendance", "출석 방법"],
   ["#tablets", "키오스크"],
-  ["#kiosk", "얼굴 등록"],
   ["#console", "관리자 기능"],
   ["/pricing", "가격 안내"],
   ["#faq", "자주 묻는 질문"],
