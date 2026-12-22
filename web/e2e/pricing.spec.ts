@@ -37,8 +37,10 @@ test("구매 비용과 유지보수비를 구분하고 화면 크기가 바뀌�
   await expect(page.locator("#pricing")).not.toContainText("부가세 포함 여부");
   await expect(matrix.locator(".mp-feature")).toHaveCount(32);
   await expect(matrix.getByRole("row").filter({hasText:"일시 구매"}).getByRole("cell")).toHaveText(["3,500,000원","7,000,000원","10,000,000원"]);
-  await expect(matrix.getByRole("row").filter({hasText:"유지보수 1년 약정"}).getByRole("cell")).toHaveText(["125,000원/월","250,000원/월","275,000원/월"]);
-  await expect(matrix.getByRole("row").filter({hasText:"유지보수 3년 약정"}).getByRole("cell")).toHaveText(["75,000원/월","200,000원/월","225,000원/월"]);
+  const care=matrix.locator(".mp-care");
+  await expect(care.getByRole("rowheader")).toContainText("서버비 별도");
+  await expect(care.getByRole("rowheader")).toContainText("1년·3년 약정");
+  await expect(care.getByRole("cell")).toHaveText(["100,000원/월","100,000원/월","100,000원/월"]);
   const option=page.getByRole("complementary",{name:"기관 홈페이지 제작 선택 상품"});
   await expect(option).toContainText("월 175,000원");
   await expect(option).toContainText("월 150,000원");
