@@ -1,3 +1,4 @@
+import { ChannelLabels } from "./FeatureChannels";
 import { useState } from "react";
 import { ArrowRight, Building2, ChevronRight, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { query, textField, useResource } from "@/lib/api";
@@ -116,7 +117,7 @@ export function OverviewPage({user,revision,features=false}:WorkspaceProps & {fe
         const options=matching.filter(o=>o.group===group);
         return options.length>0&&<section key={group}><h3>{group}</h3>{options.map(o=>{
           const n=data.features.find(item=>item.key===o.key);
-          return <a key={o.key} href={"#list?feature="+o.key} className="op-gridrow"><b>{o.name}</b>
+          return <a key={o.key} href={"#list?feature="+o.key} className="op-gridrow"><b>{o.name}<ChannelLabels feature={o.key}/></b>
             <span>{user.plans[o.minimum]}{o.minimum!=="institution"&&" 이상"}</span>
             <span>{n?.active??0} / {n?.total??0}곳</span><ChevronRight size={16} aria-hidden/></a>;
         })}</section>;
