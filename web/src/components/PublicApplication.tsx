@@ -2,7 +2,8 @@
 
 import { OrganizationBrand } from "./OrganizationBrand";
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import type { LoadSlots } from "@/lib/booking";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Check, ChevronRight, Copy, RefreshCw } from "lucide-react";
 import { ApplicationFields } from "./ApplicationFields";
 import { Brand, Loading, Modal } from "./Shared";
@@ -12,7 +13,7 @@ import {
   type Catalog, type Kind, type Receipt,
 } from "@/lib/applications";
 
-async function post<T>(path: "catalog"|"submit"|"cancel"|"receipt", data: unknown, signal?: AbortSignal): Promise<T> {
+async function post<T>(path: "slots"|"catalog"|"submit"|"cancel"|"receipt", data: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch("/v1/apply/"+path, {
     method:"POST", credentials:"omit", headers:{"Content-Type":"application/json"},
     body:JSON.stringify(data), signal, cache:"no-store", referrerPolicy:"no-referrer",
@@ -25,6 +26,7 @@ async function post<T>(path: "catalog"|"submit"|"cancel"|"receipt", data: unknow
 }
 
 function ReceiptView({siteKey,nonce,initial}: {siteKey:string;nonce:string;initial?:Receipt}) {
+  const [now,updateTime]=useState(()=>Date.now()/1000);
   const [entry, show] = useState(initial);
   const [confirm, ask] = useState(false);
   const [copied, copy] = useState(false);
@@ -37,8 +39,14 @@ function ReceiptView({siteKey,nonce,initial}: {siteKey:string;nonce:string;initi
     },err=>{ if (!abort.signal.aborted) fail(errorText(err)); });
     return ()=>abort.abort();
   },[nonce,siteKey,revision]);
+  useEffect(()=>{
+    if(!entry?.cancel_until||entry.cancel_until<=now)return;
+    const id=window.setTimeout(()=>updateTime(Date.now()/1000),Math.max(100,Math.min(3600000,entry.cancel_until*1000-Date.now())));
+    return ()=>window.clearTimeout(id);
+  },[entry?.cancel_until,now]);
   if (!entry) return <Loading error={error}/>;
   const type = applicationKinds[entry.kind];
+  const expired=entry.cancel_until!==undefined&&entry.cancel_until<=now;
   const cancelable = entry.state==="pending" || entry.state==="approved";
   return <section className="receipt" aria-labelledby="receipt-title">
     <header>
@@ -52,18 +60,19 @@ function ReceiptView({siteKey,nonce,initial}: {siteKey:string;nonce:string;initi
       {entry.resource_name && <div><dt>{type.object}</dt><dd>{entry.resource_name}</dd></div>}
       {entry.kind!=="visitor" && <div><dt>{type.units}</dt><dd>{entry.quantity}{type.unit}</dd></div>}
       <div><dt>이용 일시</dt><dd>{requestTimes(entry)}</dd></div>
+      {entry.cancel_until&&<div><dt>취소 마감</dt><dd>{localDate(entry.cancel_until).replace("T"," ")} 전까지</dd></div>}
       <div><dt>접수 일시</dt><dd>{localDate(entry.submitted_at).replace("T"," ")}</dd></div>
       {entry.started_at && <div><dt>{type.start}</dt><dd>{localDate(entry.started_at).replace("T"," ")}</dd></div>}
       {entry.finished_at && <div><dt>{type.finish}</dt><dd>{localDate(entry.finished_at).replace("T"," ")}</dd></div>}
     </dl>
     {error && <p role="alert" className="notice error">{error}</p>}
     {cancelable && <>
-      <p>이 주소로 신청 상태를 확인하거나 취소할 수 있습니다. 다른 사람과 공유하지 마세요.</p>
+      <p>이 주소로 신청 상태를 확인할 수 있습니다. 다른 사람과 공유하지 마세요.</p>
       <button type="button" className="btn primary" onClick={async()=>{
         try { await navigator.clipboard.writeText(location.href); copy(true); }
         catch { fail("브라우저 주소창에서 현재 주소를 복사해 주세요."); }
       }}>{copied?<><Check/>복사했습니다</>:<><Copy/>신청 확인 주소 복사</>}</button>
-      <button type="button" className="link negative" onClick={()=>ask(true)}>신청 취소</button>
+      {expired?<p>취소 마감이 지났습니다. 담당자에게 문의해 주세요.</p>:<button type="button" className="link negative" onClick={()=>ask(true)}>신청 취소</button>}
     </>}
     <a href={"/apply#"+siteKey}>다른 신청하기</a>
     {confirm && <Modal title="신청을 취소할까요?" close={()=>ask(false)} save="신청 취소" danger onSave={async()=>{
@@ -78,6 +87,7 @@ function ApplyForm({siteKey,info,done}: {siteKey:string;info:Catalog;done:(row:R
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
   const nonce = useRef("");
+  const loadSlots=useCallback<LoadSlots>((data,signal)=>post("slots",{...data,key:siteKey},signal),[siteKey]);
   const available = canApply(info,kind);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -104,7 +114,7 @@ function ApplyForm({siteKey,info,done}: {siteKey:string;info:Catalog;done:(row:R
     </div>
     {available ? <form key={kind} onSubmit={submit} noValidate>
       <fieldset disabled={busy}>
-        <ApplicationFields intake={info} kind={kind} organization={info.organization} />
+        <ApplicationFields loadSlots={loadSlots} intake={info} kind={kind} organization={info.organization} />
       </fieldset>
       {error && <p role="alert" className="notice error">{error}</p>}
       <button className="btn primary" disabled={busy} type="submit">{busy?"접수 중":kind==="visitor"?"참가 신청":applicationKinds[kind].title+" 신청"}<ChevronRight/></button>

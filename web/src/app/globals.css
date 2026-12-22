@@ -299,3 +299,6 @@ dialog footer { border-top: 1px solid var(--color-line); justify-content: flex-e
 }
 .organization-address input:focus-visible { border-color: var(--color-sea); }
 .organization-address input[aria-invalid=true] { border-color: var(--color-alert); }
+
+.booking-guidance {font-size:14px;line-height:1.85;overflow-wrap:anywhere;color:var(--color-muted);}
+.booking-guidance strong {color:var(--color-sea);}

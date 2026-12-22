@@ -6,6 +6,8 @@ import { applicationKinds, requestTimes, type Intake, type Kind } from "@/lib/ap
 import { ContactFields, FormNotice, QuestionFields } from "./QuestionFields";
 import { CatalogPhoto } from "./CatalogPhoto";
 import { Picker } from "./Picker";
+import type { LoadSlots } from "@/lib/booking";
+import { BookingSlots } from "./BookingSlots";
 import { CalendarField } from "./CalendarField";
 
 interface FieldsProps {
@@ -14,13 +16,15 @@ interface FieldsProps {
   applicant?: {name:string;phone?:string};
   organization: string;
   staff?: boolean;
+  loadSlots:LoadSlots;
 }
 
-export function ApplicationFields({kind,intake,organization,staff=false,applicant}: FieldsProps) {
+export function ApplicationFields({kind,intake,organization,staff=false,applicant,loadSlots}: FieldsProps) {
   const [now] = useState(() => Math.floor(Date.now()/1000));
   const [resource,choose]=useState("");
   const type = applicationKinds[kind];
   const choices = intake.resources.filter(asset=>asset.kind===kind);
+  const asset=choices.find(choice=>choice.id===resource);
   const event=intake.events.find(e=>e.id===resource);
   const form=kind==="visitor"?event:intake.forms[kind];
   const labels=form?[
@@ -43,14 +47,16 @@ export function ApplicationFields({kind,intake,organization,staff=false,applican
         {event.registered>=event.units&&<p className="notice error">정원이 마감되었습니다. 다른 행사를 선택하세요.</p>}
       </>}
     </> : <>
-      <CatalogPhoto photo={choices.find(choice=>choice.id===resource)?.photo}/>
+      <CatalogPhoto photo={asset?.photo}/>
       <label>{type.object}
         <Picker label={type.object} name="resource_id" value={resource} onChange={choose} required placeholder={type.object+" 선택"}
           options={choices.map(r => ({ value:r.id,label:r.name+" · "+ (kind==="room"?"정원 ":"보유 ")+r.units+type.unit }))}/>
       </label>
       <label>{type.units}<input type="text" inputMode="numeric" defaultValue="1" name="quantity" pattern="[1-9][0-9]{0,5}" maxLength={6} required/></label>
+    {asset?.booking?<BookingSlots key={resource} resource={resource} policy={asset.booking} load={loadSlots}/>:<>
     <label>시작 일시 (한국 시간)<CalendarField name="starts" label="시작 일시" defaultValue={localDate(now)} timed required/></label>
     <label>종료 일시 (한국 시간)<CalendarField name="ends" label="종료 일시" defaultValue={localDate(now+3600)} timed required/></label>
+    </>}
     </>}
     {form&&<div className="form-responses" key={event?.id??kind}>
     <FormNotice form={form}/>

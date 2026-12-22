@@ -16,6 +16,7 @@ export const catalogPhotos = { "seminar-room":"세미나실", "robot-workshop":"
 export type CatalogPhotoKey = keyof typeof catalogPhotos;
 export const intakeSource = {public:"온라인 신청",admin:"관리자 접수",kiosk:"키오스크 접수"};
 export interface Asset {
+  booking?:import("./booking").Booking;
   photo: CatalogPhotoKey | null;
   id: string;
   name: string;
@@ -56,6 +57,7 @@ export interface Catalog extends Intake {
   retention_days: number;
 }
 export interface Receipt {
+  cancel_until?:number;
   id: string;
   kind: Kind;
   resource_name: string | null;
@@ -117,6 +119,7 @@ export function newReceipt() {
 export function readSubmission(data: FormData, kind: Kind, nonce: string) {
   const event_id=kind==="visitor"?textField(data,"event_id"):null;
   if(kind==="visitor"&&!event_id)throw Error("참여할 행사를 선택하세요.");
+  if(data.has("booking-day")&&!data.has("ends"))throw Error("예약 가능한 시작·종료 시간을 선택해 주세요.");
   const starts = event_id?Number(data.get("starts")):koreanTime(textField(data,"starts"));
   const ends = event_id?Number(data.get("ends")):koreanTime(textField(data,"ends"));
   const quantity = kind === "visitor" ? 1 : Number(textField(data,"quantity"));

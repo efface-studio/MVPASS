@@ -45,6 +45,7 @@ const features = [
   { title: "장소 대관", rows: [
     ["대관 장소와 정원 설정", "standard"],
     ["온라인·현장 대관 신청", "standard"],
+    ["요일별 운영 시간·휴관·예약 및 취소 마감 설정", "standard"],
     ["시간 중복·인원 초과 확인", "standard"],
     ["대관 승인과 사용 시작·종료", "standard"],
   ]},

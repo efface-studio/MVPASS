@@ -13,6 +13,7 @@ from . import (
     applications,
     approvals,
     auth,
+    booking_rules,
     device,
     forms,
     local_attendance,
@@ -106,6 +107,7 @@ def create_app(settings: Settings | None = None, *, devices_only=False) -> FastA
         tenants,
         visits,
         applications,
+        booking_rules,
     ):
         app.include_router(module.router)
     return app
