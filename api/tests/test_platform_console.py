@@ -7,7 +7,7 @@ import psycopg
 import pytest
 
 from facepass.features import ALL
-from facepass.manage import create_operator
+from facepass.manage import create_admin, create_operator
 from tests.support import ADMIN, SYNC
 from tests.test_applications import (
     action,
@@ -387,3 +387,30 @@ def test_report_choices_and_customer_limits(trial):
     assert [r["name"] for r in get(report).json()["rows"]] == ["행사 참석자"]
     assert get(report + "&output=pdf").status_code == 403
     assert get(report + "&output=excel").status_code == 200
+
+
+def test_eight_character_passwords(trial):
+    user = "op-" + secrets.token_hex(8)
+    password = secrets.token_hex(4)
+    for short in (password[:7], password[:7] + " "):
+        with pytest.raises(ValueError):
+            create_operator(user, short)
+        with pytest.raises(ValueError):
+            create_admin(trial.slug, user, short)
+    create_operator(user, password)
+    r = trial.http.post(BASE + "/login", json={"login": user, "password": password})
+    assert r.status_code == 200
+    headers = {"x-csrf": r.json()["csrf"]}
+    create_admin(trial.slug, user, password)
+    trial.login(user, password)
+    org = new_customer("people")
+    org["password"] = secrets.token_hex(4)
+    create = BASE + "/organizations"
+    assert (
+        trial.http.post(
+            create, json={**org, "password": org["password"][:7]}, headers=headers
+        ).status_code
+        == 422
+    )
+    assert trial.http.post(create, json=org, headers=headers).status_code == 201
+    login(trial, org)

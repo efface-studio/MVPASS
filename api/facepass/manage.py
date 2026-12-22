@@ -16,6 +16,7 @@ from psycopg.rows import dict_row
 
 from .db import bind
 from .features import ALL
+from .schema import MIN_PASSWORD_LENGTH, valid_password
 from .security import Settings, log_seal
 
 MIGRATIONS = Path(__file__).resolve().parent.parent / "migrations"
@@ -74,12 +75,11 @@ def create_admin(
     site: UUID | None = None,
     name: str | None = None,
 ):
-    if (
-        not all(re.fullmatch(r"[a-zA-Z0-9._-]{1,64}", v) for v in (slug, login))
-        or not 14 <= len(password) <= 256
-    ):
+    if not all(
+        re.fullmatch(r"[a-zA-Z0-9._-]{1,64}", v) for v in (slug, login)
+    ) or not valid_password(login, password):
         raise ValueError(
-            "조직 코드와 계정은 영문·숫자·._- 64자 이내, 비밀번호는 14~256자여야 합니다"
+            f"조직 코드와 계정은 영문·숫자·._- 64자 이내, 비밀번호는 계정과 다른 {MIN_PASSWORD_LENGTH}~256자여야 합니다"
         )
     if (role == "owner") != (site is None):
         raise ValueError("사업장 관리자와 조회 담당자는 사업장 ID가 필요합니다")
@@ -108,12 +108,10 @@ def create_admin(
 
 
 def create_operator(login: str, password: str):
-    if (
-        not re.fullmatch(r"[a-zA-Z0-9._-]{1,64}", login)
-        or not 14 <= len(password.strip()) <= len(password) <= 256
-        or login == password
-    ):
-        raise ValueError("운영자 아이디와 14~256자의 비밀번호가 필요합니다.")
+    if not re.fullmatch(r"[a-zA-Z0-9._-]{1,64}", login) or not valid_password(login, password):
+        raise ValueError(
+            f"운영자 아이디와 아이디가 아닌 {MIN_PASSWORD_LENGTH}~256자의 비밀번호가 필요합니다."
+        )
     digest = PasswordHasher().hash(password)
     with psycopg.connect(os.environ["FP_ADMIN_URL"]) as db:
         operator = db.execute(
@@ -232,7 +230,7 @@ def main():
     elif args.command == "verify":
         verify_logs(args.organization)
     else:
-        password = getpass.getpass("새 비밀번호 (14자 이상) ")
+        password = getpass.getpass(f"새 비밀번호 ({MIN_PASSWORD_LENGTH}자 이상) ")
         if getpass.getpass("비밀번호 확인 ") != password:
             raise ValueError("두 비밀번호가 다릅니다")
         if args.command == "platform":

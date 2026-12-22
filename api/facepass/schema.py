@@ -20,6 +20,15 @@ class Data(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False, str_max_length=65536)
 
 
+MIN_PASSWORD_LENGTH = 8
+
+
+def valid_password(login: str, password: str) -> bool:
+    return (
+        MIN_PASSWORD_LENGTH <= len(password.strip()) <= len(password) <= 256 and password != login
+    )
+
+
 class Login(Data):
     organization: Code
     login: Code
