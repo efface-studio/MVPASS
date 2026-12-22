@@ -62,7 +62,11 @@ def public_form(t, key, kind="visitor", asset=None):
 def test_portal_consent_idempotency_and_receipt_principle(trial):
     t = trial
     before = t.admin("GET", "/people")["total"]
-    assert t.admin("GET", "/portals/" + t.site) == {"enabled": False, "key": None}
+    assert t.admin("GET", "/portals/" + t.site) == {
+        "enabled": False,
+        "key": None,
+        "kiosk_enabled": False,
+    }
     asset = resource(t)
     key = portal(t)
     assert t.admin("GET", "/portals/" + t.site)["key"] == key

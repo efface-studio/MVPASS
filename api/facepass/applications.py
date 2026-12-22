@@ -8,13 +8,15 @@ from uuid import UUID, uuid4
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.encoders import jsonable_encoder
 from psycopg import Connection
 from pydantic import Field, StringConstraints, model_validator
 
 from .admin import page
 from .auth import Admin, admin, check_origin
 from .db import Scope, bind, connection, needed
-from .schema import Data, Digest, Label, Stamp
+from .device import Terminal, terminal
+from .schema import Data, Digest, Label, SignedReply, Stamp
 from .security import Settings, canonical, epoch
 
 router = APIRouter(tags=["대관·방문·대여"])
@@ -123,7 +125,7 @@ def read_portal(site_id: UUID, ctx: Admin = Depends(admin)):
     ctx.allow_site(site_id)
     site = ctx.workplace(site_id)
     row = ctx.conn.execute(
-        "SELECT enabled,key_id FROM application_portals WHERE org_id=%s AND site_id=%s",
+        "SELECT enabled,kiosk_enabled,key_id FROM application_portals WHERE org_id=%s AND site_id=%s",
         (ctx.org, site_id),
     ).fetchone()
     active = bool(row and row["enabled"] and site["enabled"])
@@ -132,7 +134,11 @@ def read_portal(site_id: UUID, ctx: Admin = Depends(admin)):
         if active and ctx.role != "auditor"
         else None
     )
-    return {"enabled": active, "key": key}
+    return {
+        "enabled": active,
+        "key": key,
+        "kiosk_enabled": bool(row and row["kiosk_enabled"] and site["enabled"]),
+    }
 
 
 @router.put("/v1/admin/portals/{site_id}")
@@ -148,6 +154,79 @@ def change_portal(site_id: UUID, data: PortalChange, ctx: Admin = Depends(admin)
     )
     ctx.audit("portal.issued" if data.enabled else "portal.closed", site_id, site_id)
     return read_portal(site_id, ctx)
+
+
+@router.put("/v1/admin/portals/{site_id}/kiosk")
+def change_intake(site_id: UUID, data: PortalChange, ctx: Admin = Depends(admin)):
+    ctx.allow_site(site_id)
+    if not ctx.workplace(site_id, lock=True)["enabled"] and data.enabled:
+        raise HTTPException(409, "비활성 사업장에서는 신청을 받을 수 없습니다")
+    ctx.conn.execute(
+        """INSERT INTO application_portals(org_id,site_id,enabled,kiosk_enabled)
+           VALUES (%s,%s,false,%s)
+           ON CONFLICT(org_id,site_id) DO UPDATE SET kiosk_enabled=EXCLUDED.kiosk_enabled,
+             changed_at=now()""",
+        (ctx.org, site_id, data.enabled),
+    )
+    ctx.audit("portal.kiosk_opened" if data.enabled else "portal.kiosk_closed", site_id, site_id)
+    return read_portal(site_id, ctx)
+
+
+class Intake(Data):
+    kind: Kind
+    after: UUID | None = None
+    submission: Submission | None = None
+
+    @model_validator(mode="after")
+    def validate_action(self):
+        if self.submission and (self.after or self.kind != self.submission.kind):
+            raise ValueError("신청 종류를 확인해 주세요")
+        return self
+
+
+@router.post("/v1/device/apply", response_model=SignedReply)
+def kiosk_intake(data: Intake, t: Terminal = Depends(terminal)):
+    # A submission is a pending request only. No face approval, booking redemption,
+    # contact lookup, other site, or public portal secret is available here.
+    if t.row["purpose"] not in ("attendance", "reservation"):
+        raise HTTPException(403, "신청을 받을 수 없는 단말입니다")
+    w = t.workplace_row
+    info = t.conn.execute(
+        """SELECT o.name AS organization FROM application_portals p
+           JOIN organizations o ON o.id=p.org_id
+           WHERE p.org_id=%s AND p.site_id=%s AND p.kiosk_enabled FOR SHARE OF p""",
+        (t.org, t.site),
+    ).fetchone()
+    if not info or not w["enabled"] or w["deleted_at"]:
+        return t.reply("closed")
+    if data.submission:
+        try:
+            with t.conn.transaction():
+                row = submit(t, t.site, data.submission, "kiosk")
+        except HTTPException as exc:
+            if exc.status_code not in (404, 409, 422, 429):
+                raise
+            return t.reply("rejected", reason=exc.detail)
+        return t.reply("submitted", receipt=jsonable_encoder(row))
+    # Keyset paging keeps each signed response under the native 128 KiB cap,
+    # even with 80 multi-byte characters per name.
+    rows = []
+    if data.kind != "visitor":
+        rows = t.conn.execute(
+            """SELECT id,kind,name,units FROM resources WHERE org_id=%s AND site_id=%s
+            AND kind=%s AND enabled AND (%s::uuid IS NULL OR id>%s) ORDER BY id LIMIT 73""",
+            (t.org, t.site, data.kind, data.after, data.after),
+        ).fetchall()
+    return t.reply(
+        "catalog",
+        name=w["name"],
+        organization=info["organization"],
+        kind=data.kind,
+        consent=VERSION,
+        retention_days=KEEP // DAY,
+        resources=jsonable_encoder(rows[:72]),
+        more=len(rows) > 72,
+    )
 
 
 def resource_lock(ctx: Scope, site: UUID, resource: UUID):
@@ -333,7 +412,7 @@ def public_limit(ctx: Scope, site: UUID):
         raise HTTPException(429, "신청이 많습니다. 잠시 후 다시 시도해 주세요.")
 
 
-def submit(ctx: Scope, site: UUID, data: Submission, public: bool):
+def submit(ctx: Scope, site: UUID, data: Submission, source: Literal["public", "admin", "kiosk"]):
     digest = receipt_hash(ctx, site, data.nonce)
     request_hash = ctx.cfg.mac(
         "application-body", canonical(data.model_dump(mode="json", exclude={"key"}))
@@ -347,12 +426,16 @@ def submit(ctx: Scope, site: UUID, data: Submission, public: bool):
     ).fetchone()
     now = epoch()
     if previous:
-        if not hmac.compare_digest(previous["request_hash"], request_hash):
+        if (
+            previous["source"] != source
+            or (source == "kiosk" and previous["intake_device_id"] != ctx.actor)
+            or not hmac.compare_digest(previous["request_hash"], request_hash)
+        ):
             raise HTTPException(409, "다른 내용으로 접수된 신청입니다. 새 신청을 시작해 주세요.")
         return summary(previous, now)
     if data.ends <= now or data.starts < now - 300 or data.starts > now + 365 * DAY:
         raise HTTPException(422, "지금부터 1년 이내의 이용 일시를 선택해 주세요")
-    if public:
+    if source in ("public", "kiosk"):
         public_limit(ctx, site)
     resource_name = None
     if data.resource_id:
@@ -368,8 +451,8 @@ def submit(ctx: Scope, site: UUID, data: Submission, public: bool):
     )
     row = ctx.conn.execute(
         """INSERT INTO applications(org_id,site_id,id,kind,resource_id,resource_name,starts,ends,
-            quantity,state,source,receipt_hash,request_hash,contact_box,consent_version,submitted_at,updated_at)
-           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,'pending',%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
+            quantity,state,source,receipt_hash,request_hash,contact_box,consent_version,submitted_at,updated_at,intake_device_id)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,'pending',%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
         (
             ctx.org,
             site,
@@ -380,16 +463,25 @@ def submit(ctx: Scope, site: UUID, data: Submission, public: bool):
             data.starts,
             data.ends,
             data.quantity,
-            "public" if public else "admin",
+            source,
             digest,
             request_hash,
             box,
             data.consent,
             now,
             now,
+            ctx.actor if source == "kiosk" else None,
         ),
     ).fetchone()
-    ctx.audit("application.received" if public else "application.created", ref, site)
+    ctx.audit(
+        {
+            "public": "application.received",
+            "admin": "application.created",
+            "kiosk": "application.kiosk",
+        }[source],
+        ref,
+        site,
+    )
     return summary(row, now)
 
 
@@ -400,14 +492,14 @@ def external_request(
     conn: Connection = Depends(connection, scope="function"),
 ):
     ctx, _ = open_portal(request, conn, data)
-    return submit(ctx, ctx.site, data, True)
+    return submit(ctx, ctx.site, data, "public")
 
 
 @router.post("/v1/admin/applications", status_code=201)
 def staff_request(data: StaffApplication, ctx: Admin = Depends(admin)):
     ctx.allow_site(data.site_id)
     active_site(ctx, data.site_id)
-    return submit(ctx, data.site_id, data, False)
+    return submit(ctx, data.site_id, data, "admin")
 
 
 def receipt_row(ctx: Scope, data: Receipt, *, lock=False):
