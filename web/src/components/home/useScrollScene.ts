@@ -65,9 +65,11 @@ export function useScrollScene(
         mobileSteps = style.getPropertyValue("--mobile-step") ? steps : undefined;
         const top = parseFloat(getComputedStyle(stage).top);
         const lead = Math.max(0, top - parseFloat(style.scrollMarginTop));
-        const pace = Number(style.getPropertyValue("--pace"));
-        const bridge = lead / (pace - 1);
-        entrance = lead + bridge;
+        // The preceding scene's overlap is this scene's entrance, even when
+        // the entire transition fits in one viewport and the lead is zero.
+        const before = root.previousElementSibling;
+        entrance = before ? Math.max(0, -parseFloat(getComputedStyle(before).marginBottom)) : 0;
+        const bridge = Math.max(0, entrance - lead);
         departure = Math.max(0, -parseFloat(style.marginBottom));
         distance = Math.max(1, root.offsetHeight - stage.offsetHeight - departure - lead);
         return "top " + (top + bridge) + "px";

@@ -114,12 +114,45 @@ test("세로 전용 사진, 모바일 메뉴, 동작 줄이기와 가로 영역�
   }
 });
 
+for (const [os, platform, speed] of [
+  ["Windows", "Windows NT 10.0; Win64; x64", 3],
+  ["macOS", "Macintosh; Intel Mac OS X 10_15_7", 1],
+] as const) {
+  test.describe(os, () => {
+    test.use({ userAgent: `Mozilla/5.0 (${platform}) AppleWebKit/537.36 Chrome/145.0 Safari/537.36` });
+
+    test("기본 스크롤을 유지하고 기기에 맞는 거리로 장면과 바로가기를 연결한다", async ({page}) => {
+      await page.goto("/home");
+      await expect(page.locator(".mp-stage")).toHaveAttribute("data-state", "start");
+      const lengths = await page.locator("main > section:has(> [data-pin])").evaluateAll(sections =>
+        sections.map(section => {
+          const style = getComputedStyle(section);
+          const stage = section.querySelector<HTMLElement>("[data-pin]")!;
+          const lead = parseFloat(getComputedStyle(stage).top) - parseFloat(style.scrollMarginTop);
+          const distance = section.getBoundingClientRect().height - stage.offsetHeight + parseFloat(style.marginBottom) - lead;
+          return Math.round(distance / innerHeight * 100);
+        })
+      );
+      expect(lengths).toEqual([366,132,234,720,540,1476,490].map(n => Math.round(n / speed)));
+      const end = await page.locator("#check-in").evaluate(el => el.getBoundingClientRect().top / innerHeight);
+      expect(end).toBeCloseTo(3.66 / speed, 2);
+      await page.locator("#overview").evaluate(el => el.scrollIntoView({behavior:"instant"}));
+      await expect(page.locator(".mp-intro-stage")).toHaveCSS("opacity", "1");
+      await page.evaluate(() => { location.hash = "qr-check-in"; });
+      await expect(page.locator(".mp-attendance-stage")).toHaveAttribute("data-state","scan");
+      await expect(page.locator(".mp-web-scan")).toBeInViewport();
+      await page.setViewportSize({width:720, height:860});
+      const narrow = await page.locator("#check-in").evaluate(el => (el.getBoundingClientRect().top + scrollY) / innerHeight);
+      expect(narrow).toBeCloseTo(4.2 / speed, 2);
+    });
+  });
+}
+
 test("스크롤 방향에 맞춰 기기와 관리 화면을 바꾸고 iOS에서 출석 결과를 표시한다", async ({page}) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.name));
   await page.goto("/home");
   await expect(page.locator(".mp-stage")).toHaveAttribute("data-state", "start");
-  expect(await page.locator("#check-in").evaluate(node => Math.round(node.getBoundingClientRect().top))).toBe(Math.round(860 * 3.66));
   await expect(page.locator("h1")).toHaveText("두 손 가볍게. Just show up.");
 
   async function scrollToPosition(id: string, percent: number) {
@@ -137,15 +170,6 @@ test("스크롤 방향에 맞춰 기기와 관리 화면을 바꾸고 iOS에서 
 
   await expect(page.locator(".mp-terminal-checkin > div")).toHaveText(["얼굴인식","QR 출석"]);
   await expect(page.locator(".mp-opening")).toHaveText("두 손 가볍게. Just show up.");
-  const lengths=await page.locator("main > section:has(> [data-pin])").evaluateAll(sections=>sections.map(section=>{
-    const style=getComputedStyle(section);
-    const stage=section.querySelector<HTMLElement>("[data-pin]")!;
-    const lead=parseFloat(getComputedStyle(stage).top)-parseFloat(style.scrollMarginTop);
-    const distance=section.getBoundingClientRect().height-stage.offsetHeight+parseFloat(style.marginBottom)-lead;
-    return Math.round(distance/innerHeight*100);
-  }));
-  // Each animation spans twice its previous scroll distance, including the two check-in methods.
-  expect(lengths).toEqual([366,132,234,720,540,1476,490]);
   await scrollToPosition("start",.35);
   await expect(page.locator(".mp-face-touch")).toHaveCSS("opacity","1");
   await expect(page.locator(".mp-verified")).toHaveCSS("opacity","0");
@@ -588,7 +612,8 @@ test("짧은 화면에서도 권장 사양과 설치 안내까지 스크롤할 �
   }
 });
 
-test("모바일 각 단계가 같은 거리를 쓰고 앞뒤 스크롤과 바로가기가 같은 화면에 도착한다",async ({page})=>{
+test("모바일 각 단계가 같은 거리를 쓰고 앞뒤 스크롤과 바로가기가 같은 화면에 도착한다",async ({browser})=>{
+  const page = await browser.newPage({hasTouch:true});
   await page.setViewportSize({width:390,height:844});
   await page.goto("/home");
   await expect(page.locator(".mp-stage")).toHaveAttribute("data-state","start");
@@ -629,6 +654,7 @@ test("모바일 각 단계가 같은 거리를 쓰고 앞뒤 스크롤과 바로
     await page.locator("#"+anchor).evaluate(node=>node.scrollIntoView({behavior:"instant"}));
     await expect(page.locator(".mp-attendance-stage")).toHaveAttribute("data-state",phase);
   }
+  await page.close();
 });
 
 test("첫 화면에는 글꼴만 미리 준비하고 관리자 미리보기와 원본은 필요할 때 불러온다",async ({page})=>{
