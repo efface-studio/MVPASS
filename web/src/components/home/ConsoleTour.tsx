@@ -15,8 +15,8 @@ const screens = [
   {
     label: "출석·이용 기록",
     src: "/product/admin-visits.webp",
-    alt: "시간, 사용자, 사업장과 확인 방법을 담은 출석·이용 기록 목록",
-    copy: "이름과 날짜로 기록을 찾고, 필요한 내역만 엑셀로 내려받으세요.",
+    alt: "성수점 출석·이용 기록 첫 줄에 이서윤, 정기 회원, 13:10:41, 단말 얼굴인식이 표시됩니다.",
+    copy: "이서윤님(정기 회원)의 오후 1:10:41 출석이 첫 줄에 기록됐어요.",
   },
   {
     label: "예약 관리",
@@ -80,6 +80,7 @@ export function ConsoleTour() {
                 {screens.map(({label,src,alt}, i) =>
                   <span key={label} aria-hidden={selected !== i} className="mp-slide">
                     <Image src={src} alt={alt} width={1995} height={1275} unoptimized />
+                    {i===1 && <span className="mp-latest-visit" aria-hidden/>}
                   </span>)}
               </span>
               <span className="mp-window-bar" aria-hidden="true">

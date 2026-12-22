@@ -678,81 +678,6 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
 .mp-in-person p + p { margin-top: 13px; }
 .mp-in-person a { display: inline-block; color: #194dce; font-size: 16px; font-weight: 590; border-bottom: 1px solid #bdcff9; padding-block: 3px; margin-top: 31px; }
 .mp-in-person a:hover { border-bottom-color: currentColor; }
-.mp-film {
-  --movie-h: max(364px,100svh);
-  height: calc(var(--movie-h) + var(--approach) + 258svh * var(--pace) + var(--overlap));
-  margin-bottom: calc(-1 * var(--overlap));
-  scroll-margin-top: calc(-1 * var(--approach));
-}
-.mp-film-stage { height: var(--movie-h); position: sticky; top: 0; overflow: clip; }
-.mp-sequence { position: relative; height: 100%; isolation: isolate; opacity: clamp(0,1 - var(--leave,0) * 2.25,1); }
-.mp-film h2 {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: .23em;
-  font-size: clamp(42px,4vw,78px);
-  letter-spacing: -.05em;
-}
-.mp-film h2 span { color: inherit; margin: 0; }
-.mp-film h2 span:first-child { transform: translateX(calc(-51vw * var(--open,0))); }
-.mp-film h2 span:last-child { transform: translateX(calc(51vw * var(--open,0))); }
-.mp-film-mask {
-  position: absolute;
-  inset: 0;
-  clip-path: inset(calc(20% * (1 - var(--open,0))) calc(50% * (1 - var(--open,0))) round calc(12px * (1 - var(--open,0))));
-  background: #101216;
-}
-.mp-film-mask :is(picture, img, video) {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: calc(50% + 19% * var(--end,0)) 50%;
-}
-.mp-film-stage[data-open] .mp-film-mask { clip-path: none; }
-.mp-film-mask picture, .mp-film-mask video { opacity: 0; }
-[data-shot="lens"] .mp-shot-lens,
-[data-shot="body"] .mp-shot-body,
-[data-shot="scan"] .mp-shot-scan,
-[data-shot="complete"] .mp-shot-complete,
-.mp-film-mask video[data-ready] { opacity: 1; }
-.mp-film-mask:has([data-ready]) picture { visibility: hidden; }
-.mp-film-copy {
-  position: relative;
-  display: flex;
-  align-items: center;
-  height: 100%;
-  opacity: var(--end,0);
-  transform: translateY(calc((1 - var(--end,0)) * 56px));
-}
-.mp-film-copy p { color: var(--ink); font-size: clamp(36px,4vw,68px); font-weight: 735; line-height: 1.23; letter-spacing: -.052em; }
-.mp-header { transition: transform .38s ease; }
-.mp-site:has(.mp-film-stage[data-state="film"]) .mp-header:not(:has(:focus-visible,.expanded)) { transform: translateY(-105%); }
-@media (max-aspect-ratio:1/1) {
-  .mp-film h2 { font-size: clamp(33px,8.6vw,62px); }
-  .mp-film-copy { align-items: start; justify-content: center; padding-top: max(var(--nav-h),12.5svh); }
-  .mp-film-copy p { font-size: clamp(23px,min(6.8vw,4.55svh),46px); }
-  .mp-film-copy br { display: none; }
-  .mp-film-mask :is(picture, img, video) { object-position: 50% calc(50% + 14% * var(--end,0)); }
-
-}
-@media (prefers-reduced-motion: reduce) {
-  .mp-film { height: auto; }
-  .mp-film-stage { height: auto; position: static; }
-  .mp-sequence { display: grid; }
-  .mp-film h2 { position: static; padding: 42px 0; }
-  .mp-film-mask { position: relative; clip-path: none; aspect-ratio: 28 / 15; }
-  .mp-film-mask .mp-shot-complete { opacity: 1; }
-  .mp-film-copy { position: absolute; inset: auto 0 0; height: auto; aspect-ratio: 28/15; opacity: 1; transform: none; }
-}
-@media (max-aspect-ratio:1/1) and (prefers-reduced-motion: reduce) {
-  .mp-film-mask { aspect-ratio: 1; }
-  .mp-film-copy { aspect-ratio: 1; padding-top: 2svh; }
-}
 .mp-tour {
   --tour-h: max(520px, 100svh - var(--nav-h));
   height: calc(var(--tour-h) + var(--approach) + 214svh * var(--pace) + var(--overlap));
@@ -841,6 +766,17 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
 }
 .mp-slide { display: block; flex: 0 0 100%; position: relative; }
 .mp-window img { width: 100%; height: auto; display: block; }
+.mp-view { clip-path: inset(0 calc(8% * (1 - var(--inside,1))) round 1.5%); }
+/* Boundaries of the first attendance entry in the 1995 × 1275 console capture. */
+.mp-latest-visit {
+  position: absolute;
+  inset: 35.4% 3.9% 56.4% 9.9%;
+  border-inline-start: max(2px,.24vw) solid #1854ed;
+  background: #1854ed10;
+  opacity: 0;
+  transition: opacity .24s;
+}
+.mp-slide[aria-hidden="false"] .mp-latest-visit { opacity: 1; transition-delay: .53s; }
 .mp-window-bar { position: absolute; inset: 0 0 auto; height: 7.82%; overflow: hidden; }
 .mp-expand {
   position: absolute;

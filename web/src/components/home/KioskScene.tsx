@@ -176,7 +176,7 @@ export function KioskScene({ children }: { children: ReactNode }) {
             <Image className="mp-lobby" src="/product/reception.webp" alt="" width={1672} height={941}
               unoptimized loading="eager" fetchPriority="high" />
           </picture>
-          <div className="mp-screen" role="img" aria-label="왼쪽 얼굴인식, 오른쪽 QR 출석과 하단의 장소 대관, 외부 방문, 물품 대여를 선택하는 키오스크 예시">
+          <div className="mp-screen" role="img" aria-label={state==="matched" ? "이서윤님, 정기 회원, 오후 1:10:41 출석 완료" : "왼쪽 얼굴인식, 오른쪽 QR 출석과 하단의 장소 대관, 외부 방문, 물품 대여를 선택하는 키오스크 예시"}>
             <WelcomeScreen/>
             <CheckInScreens/>
           </div>

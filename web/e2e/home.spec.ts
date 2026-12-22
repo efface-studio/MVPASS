@@ -224,28 +224,23 @@ test("큰 화면에서 역스크롤과 중간 새로고침으로 두 소개 화�
   await expect(page.locator(".mp-header")).toHaveCSS("background-color","rgba(0, 0, 0, 0)");
 });
 
-test("제품 영상은 지연 로드하고 동작 줄이기에서는 정지 화면을 표시한다", async ({page}) => {
-  const media = new Set<string>();
+test("추가 영상을 받지 않고 키오스크에서 확인한 출석을 관리자 첫 줄에 표시한다", async ({page}) => {
+  const media: string[] = [];
   page.on("request", req => {
     const path = new URL(req.url()).pathname;
-    if (path.endsWith(".mp4")) media.add(path);
+    if (path.endsWith(".mp4") || path.includes("/film-")) media.push(path);
   });
   await page.goto("/home");
-  await expect(page.locator(".mp-film-stage")).toHaveAttribute("data-state","title");
-  const player = page.locator("#film video");
-  expect(media.size).toBe(0);
-  await page.locator("#film").evaluate(node => node.scrollIntoView({behavior:"instant"}));
-  if (await player.evaluate(video => video instanceof HTMLVideoElement && video.canPlayType("video/mp4") !== "")) {
-    await expect(player).toHaveAttribute("data-ready","");
-    expect([...media]).toEqual(["/product/showcase.mp4"]);
-  }
+  await expect(page.locator("#film,video")).toHaveCount(0);
+  await page.locator("#check-in").evaluate(node => window.scrollTo({top:node.getBoundingClientRect().top*.35,behavior:"instant"}));
+  await expect(page.locator(".mp-screen")).toHaveAccessibleName("이서윤님, 정기 회원, 오후 1:10:41 출석 완료");
   await page.locator("#console").evaluate(node => node.scrollIntoView({behavior:"instant"}));
-  await expect(page.locator(".mp-film-stage")).toHaveAttribute("data-shot","complete");
-  await page.locator("#film").evaluate(node => node.scrollIntoView({behavior:"instant"}));
-  await expect(page.locator(".mp-film-stage")).toHaveAttribute("data-shot","lens");
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(player).not.toHaveAttribute("src",/.+/);
-  await expect(page.locator(".mp-shot-complete")).toHaveCSS("opacity","1");
+  await page.getByRole("tab",{name:"출석·이용 기록"}).click();
+  await expect(page.getByRole("tabpanel")).toContainText("이서윤님(정기 회원)의 오후 1:10:41");
+  await expect(page.locator(".mp-latest-visit")).toHaveCSS("opacity","1");
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await expect(page.locator(".mp-latest-visit")).toHaveCSS("opacity","1");
+  expect(media).toHaveLength(0);
 });
 
 test("대관·방문·대여는 키오스크 신청서와 처리 내역, 관리자 화면을 확대할 수 있다",async ({page})=>{

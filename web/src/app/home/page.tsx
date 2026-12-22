@@ -5,7 +5,6 @@ import { EnrollmentScene } from "@/components/home/EnrollmentScene";
 import { ConsoleTour } from "@/components/home/ConsoleTour";
 import { KioskScene } from "@/components/home/KioskScene";
 import { SiteFooter, slogan } from "@/components/home/SiteFooter";
-import { ProductFilm } from "@/components/home/ProductFilm";
 import { PhoneScene } from "@/components/home/PhoneScene";
 import { TabletScene } from "@/components/home/TabletScene";
 import { SiteHeader } from "@/components/home/SiteHeader";
@@ -38,7 +37,6 @@ export default async function Home() {
       <ApplicationScene/>
       <TabletScene/>
       <EnrollmentScene/>
-      <ProductFilm/>
       <ConsoleTour/>
       <PhoneScene/>
       <div className="mp-reading-edge" aria-hidden="true"/>
