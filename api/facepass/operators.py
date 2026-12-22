@@ -44,7 +44,7 @@ def issue(device_id: UUID, data: KeyRequest, ctx: Admin = Depends(admin)):
             """SELECT d.site_id FROM devices d JOIN workplaces w
         ON (w.org_id,w.id)=(d.org_id,d.site_id) JOIN device_credentials c
         ON (c.org_id,c.device_id)=(d.org_id,d.id)
-        WHERE d.org_id=%s AND d.id=%s AND d.state='paired' AND d.purpose!='access'
+        WHERE d.org_id=%s AND d.id=%s AND d.state='paired' AND NOT d.local_sync AND d.purpose!='access'
         AND c.public_key IS NOT NULL AND w.enabled AND w.deleted_at IS NULL FOR UPDATE OF d""",
             (ctx.org, device_id),
         ).fetchone()

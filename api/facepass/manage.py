@@ -89,6 +89,27 @@ def create_admin(
         return org
 
 
+def local_attendance(slug: str, device: UUID) -> None:
+    """Explicitly commission an unpaired iOS device as a report-only source."""
+    with psycopg.connect(os.environ["FP_ADMIN_URL"]) as conn:
+        org = conn.execute("SELECT fp.resolve_org(%s)", (slug,)).fetchone()[0]
+        if not org:
+            raise ValueError("조직을 확인하세요")
+        bind(conn, org)
+        target = conn.execute(
+            """UPDATE fp.devices SET local_sync=true WHERE org_id=%s AND id=%s
+            AND platform IN ('ios','ipados') AND state='new' AND purpose='attendance' RETURNING site_id""",
+            (org, device),
+        ).fetchone()
+        if not target:
+            raise ValueError("연결 전 iOS 출석 단말에만 설정할 수 있습니다")
+        conn.execute(
+            """INSERT INTO fp.audit_logs(org_id,site_id,actor_id,action,target_id)
+            VALUES(%s,%s,%s,'device.local_sync',%s)""",
+            (org, target[0], device, device),
+        )
+
+
 def verify_logs(slug: str) -> None:
     from .visits import visit_seal
 
@@ -124,11 +145,16 @@ def main():
     admin.add_argument("--new-org-name")
     admin.add_argument("--role", choices=["owner", "manager", "auditor"], default="owner")
     admin.add_argument("--site", type=UUID)
+    local = commands.add_parser("local-device")
+    local.add_argument("organization")
+    local.add_argument("id", type=UUID)
     check = commands.add_parser("verify")
     check.add_argument("organization")
     args = parser.parse_args()
     if args.command == "migrate":
         migrate()
+    elif args.command == "local-device":
+        local_attendance(args.organization, args.id)
     elif args.command == "verify":
         verify_logs(args.organization)
     else:

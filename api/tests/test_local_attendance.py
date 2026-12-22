@@ -1,0 +1,171 @@
+from uuid import UUID, uuid4
+
+import pytest
+
+from facepass.manage import local_attendance, verify_logs
+from facepass.security import b64, epoch
+from tests.support import SYNC, Terminal
+
+PING = {"health": "ok", "app_version": "0.4.0"}
+
+
+def paired(t, site=None):
+    cfg = t.admin(
+        "POST",
+        "/devices",
+        {
+            "name": "연동 단말",
+            "site_id": site or t.site,
+            "platform": "ios",
+            "purpose": "attendance",
+        },
+        201,
+    )
+    local_attendance(t.slug, UUID(cfg["device_id"]))
+    d = Terminal(t.http, t.cfg, t.org, cfg["device_id"], "ios")
+    result = d.post("pair", {"code": cfg["code"], "public_key": b64(d.point), "platform": "ios"})
+    assert result["local_sync"] and result["purpose"] == "attendance"
+    return d
+
+
+def member():
+    now = epoch()
+    return dict(
+        id=str(uuid4()),
+        name="연동 검증",
+        affiliation="가상 조직",
+        registered=now - 86400 * 4,
+        agreed=now,
+        expires=now + 86400,
+        consent_version=1,
+        entries=[{"at": now - 86400, "method": "operator"}, {"at": now, "method": "face"}],
+    )
+
+
+def test_signed_local_attendance_is_separate(trial, monkeypatch):
+    t = trial
+    d = paired(t)
+    d.post("sync", SYNC, status=403)
+    t.device.post("local-sync", PING, status=403)
+    with pytest.raises(ValueError):
+        local_attendance(t.slug, UUID(t.device.id))
+    assert d.post("local-sync", PING)["action"] == "connected"
+    user = member()
+    body = {**PING, "member": user}
+    path, headers, raw = d.request("local-sync", body)
+    first = t.http.post(path, headers=headers, content=raw)
+    assert d.unpack(first, "local-sync", headers["x-nonce"])["results"] == ["attended", "attended"]
+    assert t.http.post(path, headers=headers, content=raw).status_code == 409
+    assert d.post("local-sync", body)["results"] == ["already_attended", "already_attended"]
+    people = t.admin("GET", "/people?q=연동 검증")
+    row = people["items"][0]
+    assert people["total"] == 1 and row["affiliation"] == user["affiliation"]
+    perm = row["permissions"][0]
+    assert perm["service_only"] and perm["local_enrolled"] and not perm["enrolled"]
+    assert t.admin("GET", "/dashboard")["attendance"] == 1
+    assert t.admin("GET", "/logs")["total"] == 0
+    logs = t.admin("GET", "/visits")
+    assert logs["total"] == 2 and [x["method"] for x in logs["items"]] == [
+        "local_face",
+        "local_operator",
+    ]
+    monkeypatch.setattr("facepass.manage.Settings.load", lambda: t.cfg)
+    verify_logs(t.slug)
+    assert d.post("local-sync", {**PING, "member": member()})["action"] == "conflict"
+    assert d.post("local-sync", {**PING, "check": [user["id"]]})["members"][0]["active"]
+    t.admin("DELETE", "/people/" + row["id"], status=204)
+    assert d.post("local-sync", body)["action"] == "disabled"
+    assert not d.post("local-sync", {**PING, "check": [user["id"]]})["members"][0]["active"]
+    assert t.admin("GET", "/people?q=연동 검증")["total"] == 0
+
+
+def test_no_photos_late_consent_or_wrong_members(trial):
+    t = trial
+    d = paired(t)
+    who = member()
+    for variant in [
+        dict(expires=epoch() + 7 * 365 * 86400),
+        dict(agreed=epoch() + 180),
+        dict(entries=[{"at": epoch() + 240, "method": "face"}]),
+        dict(entries=[{"at": epoch(), "method": "access"}]),
+        dict(photo="raw"),
+        dict(vectors=[]),
+    ]:
+        d.post("local-sync", {**PING, "member": {**who, **variant}}, status=422)
+    assert d.post("local-sync", {**PING, "member": who})["action"] == "stored"
+    other = paired(t, t.admin("POST", "/sites", {"name": "다른 사업장"}, 201)["id"])
+    assert not other.post("local-sync", {**PING, "check": [who["id"]]})["members"]
+    other.post("local-sync", {**PING, "retire": who["id"]})
+    assert d.post("local-sync", {**PING, "check": [who["id"]]})["members"][0]["active"]
+    assert d.post("local-sync", {**PING, "retire": who["id"]})["action"] == "retired"
+    assert d.post("local-sync", {**PING, "member": who})["action"] == "disabled"
+    assert t.admin("GET", "/people?q=연동 검증")["total"] == 0
+    t.admin("POST", "/devices/" + d.id + "/command", {"command": "block"})
+    assert d.post("local-sync", PING)["action"] == "blocked"
+    assert d.post("local-sync", {**PING, "member": member()})["action"] == "blocked"
+
+
+def test_remote_state_attendance_and_erasure(trial):
+    t = trial
+    d = paired(t)
+    source = member()
+    first = {**PING, "member": {**source, "entries": []}}
+    assert d.post("local-sync", first)["action"] == "stored"
+    person = t.admin("GET", "/people?q=연동 검증")["items"][0]
+    key = "/people/" + person["id"]
+    data = {
+        "name": "다른 이름",
+        "affiliation": "개발",
+        "employee_no": person["employee_no"],
+        "enabled": True,
+    }
+    query = {**PING, "check": [source["id"]]}
+    assert d.post("local-sync", query)["offline_seconds"] == 0
+    t.admin("PUT", "/sites/" + t.site, {"name": "서버 사업장", "offline_seconds": 900})
+    t.admin("PUT", key, data)
+    receipt = d.post("local-sync", query)
+    assert receipt["offline_seconds"] == 900
+    profile = receipt["members"][0]
+    assert (profile["name"], profile["affiliation"]) == ("다른 이름", "개발")
+    assert profile["until"] == source["expires"] and not profile["retired"]
+    t.admin("PUT", key, {**data, "enabled": False})
+    assert d.post("local-sync", query)["members"] == [
+        {"id": source["id"], "active": False, "retired": False}
+    ]
+    assert d.post("local-sync", {**PING, "member": source})["action"] == "disabled"
+    t.admin("PUT", key, data)
+    visit = t.admin(
+        "POST", "/visits", {"site_id": t.site, "user_id": person["id"], "confirmed": True}, 201
+    )
+    assert d.post("local-sync", query)["members"][0]["attended"] == visit["moment"]
+    assert d.post("local-sync", {**PING, "member": source})["results"] == [
+        "attended",
+        "already_attended",
+    ]
+    assert t.admin("GET", "/visits?device_id=" + d.id)["total"] == 1
+    assert t.admin("GET", "/visits?device_id=" + t.device.id)["total"] == 0
+    assert t.admin("GET", "/visits")["total"] == 2
+    assert t.http.get("/v1/admin/visits.xlsx?device_id=" + d.id).status_code == 200
+    t.admin("DELETE", key + "/sites/" + t.site + "/face", status=204)
+    assert d.post("local-sync", query)["members"] == [
+        {"id": source["id"], "active": False, "retired": True}
+    ]
+    assert not t.admin("GET", "/people?q=다른 이름")["items"][0]["permissions"][0]["local_enrolled"]
+    assert d.post("local-sync", first)["action"] == "disabled"
+
+
+def test_retirement_keeps_independent_membership(trial):
+    t = trial
+    d = paired(t)
+    source = member()
+    d.post("local-sync", {**PING, "member": source})
+    person = t.admin("GET", "/people?q=연동 검증")["items"][0]
+    another = t.admin("POST", "/sites", {"name": "유지할 곳"}, 201)["id"]
+    t.admin("PUT", "/people/" + person["id"] + "/sites/" + another, t.permission, 204)
+    assert d.post("local-sync", {**PING, "retire": source["id"]})["action"] == "retired"
+    assert t.admin("GET", "/people?q=연동 검증&site_id=" + t.site)["total"] == 0
+    assert t.admin("GET", "/people?q=연동 검증&site_id=" + another)["total"] == 1
+    assert t.admin("POST", "/devices/" + d.id + "/command", {"command": "wipe"})["state"] == "wipe"
+    assert d.post("local-sync", PING)["action"] == "wipe"
+    assert d.post("wipe", {})["action"] == "wiped"
+    d.post("local-sync", PING, status=401)

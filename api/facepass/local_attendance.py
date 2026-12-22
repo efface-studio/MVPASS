@@ -1,0 +1,248 @@
+"""Signed reports from explicitly commissioned, standalone attendance terminals.
+
+These are records of local check-ins, never an identity assertion for another
+service. This interface cannot create a biometric template, a booking or an
+authorization lease. There is no endpoint for submitting a camera frame.
+"""
+
+from datetime import datetime
+from typing import Literal
+from uuid import UUID, uuid4, uuid5
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import Field, model_validator
+
+from .db import bind
+from .device import Terminal, terminal
+from .schema import Code, Data, Label, SignedReply, Stamp
+from .security import epoch
+from .visits import KST, record_visit
+
+router = APIRouter(prefix="/v1/device", tags=["단말 출석 동기화"])
+
+
+class CheckIn(Data):
+    at: Stamp
+    method: Literal["face", "operator"]
+
+
+class Member(Data):
+    id: UUID
+    name: Label
+    affiliation: Label
+    registered: Stamp
+    agreed: Stamp
+    expires: Stamp
+    consent_version: Literal[1]
+    entries: list[CheckIn] = Field(default_factory=list, max_length=64)
+
+    @model_validator(mode="after")
+    def valid_period(self):
+        now = epoch()
+        if (
+            not 0 < self.registered <= self.agreed <= now + 30
+            or not max(now, self.agreed) < self.expires
+        ):
+            raise ValueError("동의 시점과 기한을 확인하세요")
+        start = datetime.fromtimestamp(self.registered, KST)
+        try:
+            limit = start.replace(year=start.year + 5)
+        except ValueError:
+            limit = start.replace(year=start.year + 5, day=28)
+        if self.expires > int(limit.timestamp()):
+            raise ValueError("저장 기간 초과")
+        for e in self.entries:
+            if e.at < self.registered or e.at >= self.expires or e.at > now + 30:
+                raise ValueError("출석 시간이 유효하지 않습니다")
+        return self
+
+
+class LocalSync(Data):
+    app_version: Code
+    health: Literal["ok", "camera", "memory", "thermal"]
+    member: Member | None = None
+    retire: UUID | None = None
+    # Bounded reads allow a device to check for changes made by an administrator.
+    check: list[UUID] = Field(default_factory=list, max_length=128)
+
+
+def resolve(t: Terminal, ref: UUID):
+    return t.conn.execute(
+        """SELECT l.user_id,l.retired,l.expires_at,l.agreed_at,
+        u.name,u.affiliation,u.enabled AS active,p.enabled,p.starts,p.ends,p.service_only
+        FROM local_members l LEFT JOIN users u ON (u.org_id,u.id)=(l.org_id,l.user_id)
+        LEFT JOIN access_permissions p ON (p.org_id,p.site_id,p.user_id)=(l.org_id,l.site_id,l.user_id)
+        WHERE l.org_id=%s AND l.site_id=%s AND l.device_id=%s AND l.local_id=%s FOR UPDATE OF l""",
+        (t.org, t.site, t.actor, ref),
+    ).fetchone()
+
+
+def add(t: Terminal, member: Member):
+    # Only a new site membership may be inserted. Never attach by name, overwrite
+    # an administrator edit, re-enable a user or extend a previous consent.
+    if t.conn.execute(
+        """SELECT 1 FROM users u JOIN access_permissions a
+         ON (a.org_id,a.user_id)=(u.org_id,u.id) WHERE u.org_id=%s AND a.site_id=%s
+         AND lower(u.name)=lower(%s) AND lower(u.affiliation)=lower(%s) LIMIT 1""",
+        (t.org, t.site, member.name, member.affiliation),
+    ).fetchone():
+        return None
+    user = uuid4()
+    t.conn.execute("SELECT set_config('fp.registration',%s,true)", (str(user),))
+    t.conn.execute(
+        """INSERT INTO users(org_id,id,name,affiliation,employee_no)
+      VALUES(%s,%s,%s,%s,%s)""",
+        (t.org, user, member.name, member.affiliation, "FP-" + user.hex[:16].upper()),
+    )
+    t.conn.execute("SELECT set_config('fp.registration','',true)")
+    t.conn.execute(
+        """INSERT INTO access_permissions(org_id,site_id,user_id,enabled,starts,ends,service_only)
+       VALUES(%s,%s,%s,true,%s,%s,true)""",
+        (t.org, t.site, user, member.registered, member.expires),
+    )
+    t.conn.execute(
+        """INSERT INTO local_members(org_id,site_id,device_id,local_id,user_id,agreed_at,expires_at)
+       VALUES(%s,%s,%s,%s,%s,%s,%s)""",
+        (t.org, t.site, t.actor, member.id, user, member.agreed, member.expires),
+    )
+    t.audit("local.registered", user)
+    return resolve(t, member.id)
+
+
+def retire(t: Terminal, ref: UUID):
+    row = resolve(t, ref)
+    if not row or row["retired"]:
+        return
+    params = (t.org, t.site, row["user_id"])
+    t.conn.execute(
+        """UPDATE local_members SET retired=true WHERE org_id=%s AND site_id=%s AND user_id=%s""",
+        params,
+    )
+    # Detach only the membership created by this device. Leave unrelated sites
+    # and separately authorized access records under administrator control.
+    if row["service_only"]:
+        detached = t.conn.execute(
+            """DELETE FROM access_permissions WHERE org_id=%s AND site_id=%s
+            AND user_id=%s AND service_only AND basis IS NULL RETURNING user_id""",
+            params,
+        ).fetchone()
+        if detached:
+            # Check all memberships, including those invisible at the terminal site.
+            # The target is the server-generated ID resolved under the site policy.
+            bind(t.conn, t.org)
+            t.conn.execute(
+                """DELETE FROM users u WHERE u.org_id=%s AND u.id=%s
+                AND NOT EXISTS (SELECT 1 FROM access_permissions a
+                WHERE (a.org_id,a.user_id)=(u.org_id,u.id))""",
+                (t.org, detached["user_id"]),
+            )
+            bind(t.conn, t.org, t.site)
+    t.audit("local.retired", row["user_id"])
+
+
+def usable(row, now):
+    return bool(
+        row
+        and not row["retired"]
+        and row["enabled"]
+        and row["active"]
+        and row["starts"] <= now < min(row["ends"], row["expires_at"])
+    )
+
+
+@router.post("/local-sync", response_model=SignedReply)
+def local_sync(data: LocalSync, t: Terminal = Depends(terminal)):
+    if not t.row["local_sync"] or t.row["purpose"] != "attendance":
+        raise HTTPException(403, "이 단말은 로컬 출석 동기화 대상이 아닙니다")
+    if sum([data.member is not None, data.retire is not None, bool(data.check)]) > 1:
+        raise HTTPException(422, "동기화 종류를 확인하세요")
+    now = epoch()
+    t.conn.execute(
+        """UPDATE devices SET last_seen=now(),app_version=%s,model_version='SFace INT8',
+       health=%s WHERE org_id=%s AND id=%s""",
+        (data.app_version, data.health, t.org, t.actor),
+    )
+    t.conn.execute(
+        """DELETE FROM request_nonces WHERE org_id=%s AND device_id=%s
+        AND received_at<now()-interval '5 minutes'""",
+        (t.org, t.actor),
+    )
+    if t.row["state"] == "wipe":
+        return t.reply("wipe")
+    if (
+        t.row["state"] != "paired"
+        or not t.workplace_row["enabled"]
+        or t.workplace_row["deleted_at"]
+    ):
+        return t.reply("blocked")
+    if data.retire:
+        retire(t, data.retire)
+        return t.reply("retired", id=str(data.retire))
+    m = data.member
+    if m:
+        row = resolve(t, m.id)
+        if not row:
+            row = add(t, m)
+            if not row:
+                return t.reply("conflict", id=str(m.id))
+        if not usable(row, now) or m.expires != row["expires_at"] or m.agreed != row["agreed_at"]:
+            return t.reply("disabled", id=str(m.id))
+        results = []
+        for entry in m.entries:
+            if not row["starts"] <= entry.at < row["ends"]:
+                results.append("out_of_period")
+                continue
+            event = uuid5(t.actor, f"{m.id}/{entry.at}")
+            results.append(
+                record_visit(
+                    t,
+                    t.site,
+                    row["user_id"],
+                    "attendance",
+                    entry.at,
+                    event=event,
+                    offline=True,
+                    source="local_face" if entry.method == "face" else "local_operator",
+                )
+            )
+        if "attended" in results:
+            t.audit("local.attended", row["user_id"])
+        return t.reply("stored", id=str(m.id), results=results)
+    if data.check:
+        links = t.conn.execute(
+            """SELECT l.local_id,u.name,u.affiliation,l.expires_at,u.enabled AS active,
+          p.enabled,p.starts,p.ends,l.retired,v.moment AS attended
+          FROM local_members l LEFT JOIN users u ON (u.org_id,u.id)=(l.org_id,l.user_id)
+          LEFT JOIN access_permissions p ON (p.org_id,p.site_id,p.user_id)=(l.org_id,l.site_id,l.user_id)
+          LEFT JOIN visits v ON (v.org_id,v.site_id,v.user_id)=(l.org_id,l.site_id,l.user_id)
+           AND v.day=%s AND v.purpose='attendance'
+          WHERE l.org_id=%s AND l.site_id=%s AND l.device_id=%s AND l.local_id=ANY(%s)""",
+            (datetime.fromtimestamp(now, KST).date(), t.org, t.site, t.actor, data.check),
+        ).fetchall()
+        return t.reply(
+            "members",
+            offline_seconds=t.workplace_row["offline_seconds"],
+            members=[
+                {
+                    "id": str(r["local_id"]),
+                    "active": usable(r, now),
+                    "retired": r["retired"] or now >= r["expires_at"],
+                    **(
+                        {
+                            "name": r["name"],
+                            "affiliation": r["affiliation"],
+                            "until": min(r["ends"], r["expires_at"]),
+                            "attended": r["attended"],
+                        }
+                        if usable(r, now)
+                        else {}
+                    ),
+                }
+                for r in links
+            ],
+        )
+    return t.reply(
+        "connected",
+        site=t.workplace_row["name"],
+        offline_seconds=t.workplace_row["offline_seconds"],
+    )

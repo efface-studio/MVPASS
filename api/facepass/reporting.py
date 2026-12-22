@@ -88,7 +88,7 @@ def dashboard(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
     totals = ctx.conn.execute(
         """SELECT count(*) FILTER (WHERE purpose='attendance') AS attendance,
            count(*) FILTER (WHERE purpose='reservation') AS redeemed,
-           count(*) FILTER (WHERE method='operator') AS manual FROM visits
+           count(*) FILTER (WHERE method IN ('operator','local_operator')) AS manual FROM visits
            WHERE org_id=%(org)s AND day=%(day)s AND (%(site)s::uuid IS NULL OR site_id=%(site)s)""",
         dict(org=ctx.org, site=site, day=local.date()),
     ).fetchone()

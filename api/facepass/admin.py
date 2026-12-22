@@ -115,6 +115,9 @@ def people(
         """SELECT u.id,u.name,u.employee_no,u.affiliation,u.enabled,count(*) OVER() AS total,
         COALESCE((SELECT json_agg(json_build_object('site_id',p.site_id,'site_name',w.name,
                      'enabled',p.enabled,'service_only',p.service_only,'starts',p.starts,'ends',p.ends,'basis',p.basis,
+                     'local_enrolled',EXISTS (SELECT 1 FROM local_members l
+                       WHERE (l.org_id,l.site_id,l.user_id)=(p.org_id,p.site_id,p.user_id)
+                       AND NOT l.retired AND l.expires_at>extract(epoch FROM now())),
                      'enrolled',f.version IS NOT NULL AND f.version IS NOT DISTINCT FROM w.model_version)
                      ORDER BY w.name)
                   FROM access_permissions p JOIN workplaces w ON (w.org_id,w.id)=(p.org_id,p.site_id)
@@ -201,6 +204,9 @@ def delete_user(person_id: UUID, ctx: Admin = Depends(admin)):
     ctx.owner()
     find_user(ctx, person_id)
     invalidate_memberships(ctx, person_id)
+    ctx.conn.execute(
+        "UPDATE local_members SET retired=true WHERE org_id=%s AND user_id=%s", (ctx.org, person_id)
+    )
     ctx.conn.execute("DELETE FROM users WHERE org_id=%s AND id=%s", (ctx.org, person_id))
     ctx.audit("person.deleted", person_id)
 
@@ -223,7 +229,15 @@ def detach(person_id: UUID, site_id: UUID, ctx: Admin = Depends(admin)):
         ).fetchone()
     )
     ctx.bump(site_id)
+    end_local_registration(ctx, site_id, person_id)
     ctx.audit("permission.removed", person_id, site_id)
+
+
+def end_local_registration(ctx: Admin, site: UUID, user: UUID):
+    ctx.conn.execute(
+        "UPDATE local_members SET retired=true WHERE org_id=%s AND site_id=%s AND user_id=%s",
+        (ctx.org, site, user),
+    )
 
 
 @router.delete("/people/{person_id}/sites/{site_id}/face", status_code=204)
@@ -245,6 +259,7 @@ def erase_face(person_id: UUID, site_id: UUID, ctx: Admin = Depends(admin)):
         "DELETE FROM face_templates WHERE org_id=%s AND site_id=%s AND user_id=%s", key
     )
     ctx.bump(site_id)
+    end_local_registration(ctx, site_id, person_id)
     ctx.audit("face.erased", person_id, site_id)
 
 
@@ -257,7 +272,7 @@ def issue_ticket(person_id: UUID, site_id: UUID, data: Ticket, ctx: Admin = Depe
         ctx.conn.execute(
             """SELECT d.id FROM devices d JOIN model_versions m ON m.org_id=d.org_id AND m.version=%s AND NOT m.disabled AND m.approved_until>%s JOIN device_credentials c ON
             (c.org_id,c.device_id)=(d.org_id,d.id)
-            WHERE d.org_id=%s AND d.site_id=%s AND d.id=%s AND d.state='paired'
+            WHERE d.org_id=%s AND d.site_id=%s AND d.id=%s AND d.state='paired' AND NOT d.local_sync
             AND c.trusted_until>%s AND c.approved_model=%s AND c.approved_app=d.app_version""",
             (
                 site["model_version"],
@@ -294,7 +309,7 @@ def issue_ticket(person_id: UUID, site_id: UUID, data: Ticket, ctx: Admin = Depe
 def devices(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
     site = ctx.allow_site(site_id)
     return ctx.conn.execute(
-        """SELECT d.id,d.name,d.platform,d.purpose,d.site_id,w.name AS site_name,d.app_version,d.model_version,
+        """SELECT d.id,d.name,d.platform,d.purpose,d.local_sync,d.site_id,w.name AS site_name,d.app_version,d.model_version,
             d.state,d.health,d.memory_mb,d.last_seen,coalesce(d.last_seen>now()-interval '135 seconds',false) AS online,
             k.expires_at AS operator_expires,k.failures>=5 AS operator_locked,
             c.trusted_until,encode(sha256(c.public_key),'hex') AS public_key_hash,c.approved_model

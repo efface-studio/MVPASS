@@ -96,6 +96,7 @@ class Terminal(Scope):
         d, w = self.row, self.workplace_row
         return bool(
             self.cfg.verifier
+            and not d["local_sync"]
             and d["state"] == "paired"
             and d["health"] == "ok"
             and w["enabled"]
@@ -144,7 +145,11 @@ def terminal(
     site = device["site_id"]
     bind(conn, p.org, site)
     # Always acquire the site lock before the device. Never use a roster mid-update.
-    lock = " FOR UPDATE OF w" if p.operation in {"enroll", "register"} else " FOR SHARE OF w"
+    lock = (
+        " FOR UPDATE OF w"
+        if p.operation in {"enroll", "register", "local-sync"}
+        else " FOR SHARE OF w"
+    )
     w = conn.execute(
         """SELECT w.*,m.profile,m.disabled,m.approved_until FROM workplaces w
         LEFT JOIN model_versions m ON (m.org_id,m.version)=(w.org_id,w.model_version)
@@ -166,7 +171,9 @@ def terminal(
         if not row["public_key"]:
             raise HTTPException(401, unauthorized)
         t.authenticate(row["public_key"])
-        if row["state"] != "paired" and p.operation not in {"sync", "wipe"}:
+        if row["local_sync"] and p.operation not in {"local-sync", "wipe"}:
+            raise HTTPException(403, "로컬 출석 단말은 기록 동기화만 가능합니다")
+        if row["state"] != "paired" and p.operation not in {"sync", "wipe", "local-sync"}:
             raise HTTPException(403, "비활성 단말입니다")
     return t
 
@@ -197,7 +204,7 @@ def pair(data: Pair, t: Terminal = Depends(terminal)):
         (t.org, t.actor),
     )
     t.audit("device.paired", t.actor)
-    return t.reply("paired")
+    return t.reply("paired", local_sync=t.row["local_sync"])
 
 
 @router.post("/wipe", response_model=SignedReply)

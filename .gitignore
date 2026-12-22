@@ -40,3 +40,9 @@ local.properties
 DerivedData/
 xcuserdata/
 *.xcuserstate
+
+# Device enrollment packages and site-local material
+FacePass-setup.json
+*.der
+*.p8
+*.xcconfig.local

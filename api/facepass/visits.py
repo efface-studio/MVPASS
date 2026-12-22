@@ -80,6 +80,7 @@ def record_visit(
     event: UUID | None = None,
     offline: bool = False,
     reservation: UUID | None = None,
+    source: Literal["local_face", "local_operator"] | None = None,
 ) -> str:
     if purpose == "reservation":
         if offline:
@@ -105,7 +106,7 @@ def record_visit(
         day=datetime.fromtimestamp(moment, KST).date(),
         moment=moment,
         purpose=purpose,
-        method="face" if event else "operator",
+        method=source or ("face" if event else "operator"),
         mode="offline" if offline else "online",
     )
     row["seal"] = visit_seal(ctx.cfg, row)
@@ -231,6 +232,7 @@ def confirm(data: Manual, ctx: Admin = Depends(admin)):
 def list_visits(
     site_id: UUID | None = None,
     user_id: UUID | None = None,
+    device_id: UUID | None = None,
     day: date | None = None,
     purpose: Purpose | None = None,
     q: str = Query("", max_length=80),
@@ -248,6 +250,7 @@ def list_visits(
         LEFT JOIN devices d ON (d.org_id,d.id)=(v.org_id,v.device_id)
         WHERE v.org_id=%(org)s AND (%(site)s::uuid IS NULL OR v.site_id=%(site)s)
         AND (%(user)s::uuid IS NULL OR v.user_id=%(user)s)
+        AND (%(device)s::uuid IS NULL OR v.device_id=%(device)s)
         AND (%(day)s::date IS NULL OR v.day=%(day)s)
         AND (%(purpose)s::text IS NULL OR v.purpose=%(purpose)s)
         AND (%(q)s='' OR strpos(lower(u.name),lower(%(q)s))>0 OR strpos(lower(u.employee_no),lower(%(q)s))>0
@@ -257,6 +260,7 @@ def list_visits(
             org=ctx.org,
             site=site,
             user=user_id,
+            device=device_id,
             q=q,
             day=day,
             purpose=purpose,
@@ -276,6 +280,7 @@ def list_visits(
 def export_visits(
     site_id: UUID | None = None,
     user_id: UUID | None = None,
+    device_id: UUID | None = None,
     day: date | None = None,
     purpose: Purpose | None = None,
     q: str = Query("", max_length=80),
@@ -283,7 +288,7 @@ def export_visits(
 ):
     if ctx.role == "auditor":
         raise HTTPException(403, "조회 전용 계정은 다운로드할 수 없습니다")
-    result = list_visits(site_id, user_id, day, purpose, q, 10001, 0, ctx)
+    result = list_visits(site_id, user_id, device_id, day, purpose, q, 10001, 0, ctx)
     data = spreadsheet(
         "출석·이용 기록",
         "facepass-visits.xlsx",
@@ -308,9 +313,18 @@ def export_visits(
                 r["site_name"],
                 "출석" if r["purpose"] == "attendance" else "예약 이용",
                 r["service"] or "—",
-                "담당자 확인" if r["method"] == "operator" else "얼굴인식",
+                {
+                    "operator": "담당자 확인",
+                    "face": "얼굴인식",
+                    "local_face": "단말 얼굴인식",
+                    "local_operator": "단말 직접 확인",
+                }[r["method"]],
                 r["device_name"] or "—",
-                "온라인" if r["mode"] == "online" else "오프라인",
+                "단말 동기화"
+                if r["method"].startswith("local_")
+                else "온라인"
+                if r["mode"] == "online"
+                else "오프라인",
             ]
             for r in result["items"]
         ],

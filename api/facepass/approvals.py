@@ -97,7 +97,8 @@ def trust(device_id: UUID, data: Signed, ctx: Admin = Depends(admin)):
         ).fetchone()
     )
     if (
-        device["state"] != "paired"
+        device["local_sync"]
+        or device["state"] != "paired"
         or device["public_key"] is None
         or integrity.issued_at <= device["integrity_floor"]
         or integrity.device_id != device_id
