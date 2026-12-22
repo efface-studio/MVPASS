@@ -1,17 +1,14 @@
 import { connection } from "next/server";
-import Image from "next/image";
-import { Globe, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { EnrollmentScene } from "@/components/home/EnrollmentScene";
 import { ConsoleTour } from "@/components/home/ConsoleTour";
 import { KioskScene } from "@/components/home/KioskScene";
-import { Pricing } from "@/components/home/Pricing";
+import { SiteFooter, slogan } from "@/components/home/SiteFooter";
 import { ProductFilm } from "@/components/home/ProductFilm";
 import { PhoneScene } from "@/components/home/PhoneScene";
 import { TabletScene } from "@/components/home/TabletScene";
 import { SiteHeader } from "@/components/home/SiteHeader";
 import "../home.css";
-
-const slogan = <span className="mp-slogan">두 손 가볍게. <span lang="en">Just show up.</span></span>;
 
 const questions = [
   ["얼굴 등록과 얼굴인식 인증은 어떤 등급에서 쓸 수 있나요?",
@@ -43,7 +40,6 @@ export default async function Home() {
       <ConsoleTour/>
       <PhoneScene/>
       <div className="mp-reading-edge" aria-hidden="true"/>
-      <Pricing/>
       <section id="faq" className="mp-faq mp-frame" aria-labelledby="faq-title">
         <h2 id="faq-title">자주 묻는 질문</h2>
         <div>{questions.map(([title, text]) =>
@@ -53,39 +49,6 @@ export default async function Home() {
           </details>)}</div>
       </section>
     </main>
-    <footer className="mp-footer">
-      <div className="mp-frame">
-        <a className="mp-footer-brand" href="#start" aria-label="MovePass 맨 위로">
-          <Image src="/mvpass.svg" width={128} height={20} alt="MVPASS" unoptimized/>
-        </a>
-        {slogan}
-        <div className="mp-operator">MovePass는 이페이스(efface)가 운영하는 서비스입니다.</div>
-        <address>
-          <dl>
-            <div><dt>상호</dt><dd>이페이스 (efface)</dd></div>
-            <div><dt>대표자</dt><dd>서지완</dd></div>
-            <div><dt>주소</dt><dd>서울특별시 구로구 디지털로32가길 96</dd></div>
-            <div><dt>사업자등록번호</dt><dd>245-08-03396</dd></div>
-            <div><dt>문의</dt><dd><a href="mailto:contact@efface.dev">contact@efface.dev</a></dd></div>
-          </dl>
-        </address>
-        <small>Copyright © 이페이스 (efface). All rights reserved.</small>
-        <div className="mp-footer-bottom">
-          <div className="mp-footer-links">
-            <a href="#start">서비스 소개</a>
-            <a href="#privacy">얼굴 정보 처리 안내</a>
-            <a href="#tablets">키오스크 권장 사양</a>
-            <a href="#console">관리자 기능</a>
-            <a href="#pricing">구매 안내</a>
-            <a href="#faq">자주 묻는 질문</a>
-            <a href="/admin">관리자 로그인</a>
-          </div>
-          <div className="mp-footer-contact">
-            <a href="mailto:contact@efface.dev?subject=MovePass%20제휴%20문의">제휴 문의</a>
-            <span><Globe size={15} strokeWidth={1.65} aria-hidden="true"/>한국어</span>
-          </div>
-        </div>
-      </div>
-    </footer>
+    <SiteFooter/>
   </div>;
 }

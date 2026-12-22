@@ -2,25 +2,29 @@
 
 import Image from "next/image";
 import { ArrowUpRight, Menu, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 const menu = [
   ["#start", "서비스 소개"],
   ["#tablets", "키오스크"],
   ["#kiosk", "얼굴 등록"],
   ["#console", "관리자 기능"],
-  ["#pricing", "구매 안내"],
+  ["/pricing", "가격 안내"],
   ["#faq", "자주 묻는 질문"],
 ] as const;
 const contact = "mailto:contact@efface.dev?subject=MovePass%20도입%20문의";
+const subscribe = () => () => {};
 
-export function SiteHeader() {
+export function SiteHeader({ pricing = false }: { pricing?: boolean }) {
+  const home = pricing ? "/home" : "";
+  const interactive = useSyncExternalStore(subscribe, () => true, () => false);
   const [expanded, setExpanded] = useState(false);
-  const [active, setActive] = useState("#start");
+  const [active, setActive] = useState(pricing ? "/pricing" : "#start");
   const toggle = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLElement>(null);
 
   useEffect(() => {
+    if (pricing) return;
     let observer: IntersectionObserver;
     function watch() {
       observer?.disconnect();
@@ -36,6 +40,7 @@ export function SiteHeader() {
         if (section) setActive(section[0]);
       }, {rootMargin: "-" + marker + "px 0px -" + (innerHeight-marker-2) + "px 0px"});
       for (const [href] of menu) {
+        if (!href.startsWith("#")) continue;
         const section = document.querySelector(href);
         if (section) observer.observe(section);
       }
@@ -46,7 +51,7 @@ export function SiteHeader() {
       observer.disconnect();
       window.removeEventListener("resize", watch);
     };
-  }, []);
+  }, [pricing]);
 
   useEffect(() => {
     if (!expanded) return;
@@ -72,16 +77,17 @@ export function SiteHeader() {
 
   return <header className="mp-header" ref={bar}>
     <div className="mp-mast">
-      <a className="mp-wordmark" href="#start" aria-label="MovePass 처음으로" onClick={() => setExpanded(false)}>
+      <a className="mp-wordmark" href={home + "#start"} aria-label="MovePass 처음으로" onClick={() => setExpanded(false)}>
         <Image src="/mvpass.svg" alt="MVPASS" width={142} height={23} unoptimized/>
       </a>
-      <button className="mp-menu" ref={toggle} type="button" onClick={() => setExpanded(!expanded)}
+      <button className="mp-menu" ref={toggle} type="button" disabled={!interactive} onClick={() => setExpanded(!expanded)}
         aria-label={expanded ? "메뉴 닫기" : "메뉴 열기"} aria-expanded={expanded} aria-controls="site-menu">
         {expanded ? <X /> : <Menu />}
       </button>
       <nav id="site-menu" aria-label="서비스 소개 메뉴" className={expanded ? "expanded" : ""}>
         {menu.map(([href, label]) =>
-          <a key={href} href={href} aria-current={active === href ? "location" : undefined}
+          <a key={href} href={href.startsWith("#") ? home + href : href}
+             aria-current={active === href ? (pricing ? "page" : "location") : undefined}
              onClick={() => setExpanded(false)}>{label}</a>)}
         <a className="mp-mobile-contact" href={contact} onClick={()=>setExpanded(false)}>도입 문의<ArrowUpRight size={18} aria-hidden/></a>
       </nav>

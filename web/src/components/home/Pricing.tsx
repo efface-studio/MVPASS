@@ -91,7 +91,7 @@ function WebsiteOption() {
   const inquiry = "mailto:contact@efface.dev?subject="+encodeURIComponent("MovePass 기관 홈페이지 제작 문의");
   return <aside className="mp-website" aria-label="기관 홈페이지 제작 선택 상품">
     <div className="mp-option">
-      <header><h3>기관 홈페이지</h3><span>선택 상품</span></header>
+      <header><h2>기관 홈페이지</h2><span>선택 상품</span></header>
       <div>
         <strong>기본 구축비 무료</strong>
         <p>기관의 홈페이지에서 받은 대관, 방문, 대여 신청을 MovePass 관리자가 바로 확인해요.</p>
@@ -103,7 +103,7 @@ function WebsiteOption() {
       </div>
     </div>
     <section className="mp-option-detail" aria-labelledby="website-option-title">
-      <h4 id="website-option-title">홈페이지도 함께 만들면<br/>무엇이 달라질까요?</h4>
+      <h3 id="website-option-title">홈페이지도 함께 만들면<br/>무엇이 달라질까요?</h3>
       <table aria-label="홈페이지 제작 방식에 따른 비용 예시">
         <colgroup><col/><col/><col/></colgroup>
         <thead><tr><th scope="col">비교 항목</th><th scope="col">별도 제작</th><th scope="col">MovePass 연동</th></tr></thead>
@@ -115,7 +115,7 @@ function WebsiteOption() {
         </tbody>
       </table>
       <p>별도 제작 비용은 비교를 위한 예시로 업체와 개발 범위에 따라 달라져요.</p>
-      <h5>제작 범위</h5>
+      <h4>제작 범위</h4>
       <ul>
         {["기관 소개","사업 안내","프로그램 안내·신청","장소 대관 신청","방문 신청","물품 대여 신청","공지사항","이용자 관리","메인 화면 관리","배너 관리","게시판 관리","콘텐츠 관리"].map(item=><li key={item}>{item}</li>)}
       </ul>
@@ -127,7 +127,7 @@ function WebsiteOption() {
 
 export function Pricing() {
   return <section className="mp-pricing mp-frame" id="pricing" aria-labelledby="pricing-title">
-    <h2 id="pricing-title">서비스 구매와 유지보수</h2>
+    <h1 id="pricing-title">서비스 구매와 유지보수</h1>
     <p>서비스 구매비는 한 번에 내거나 1년 또는 3년에 걸쳐 나눠 낼 수 있어요.<br/>서버 관리와 정기 점검에 드는 월 유지보수비는 별도예요.</p>
     <div className="mp-comparison">
       <div className="mp-plan-key">
@@ -170,7 +170,7 @@ export function Pricing() {
       <WebsiteOption/>
     </div>
     <div className="mp-documents">
-      <h3>사용하시던 제출 양식이 있나요?</h3>
+      <h2>사용하시던 제출 양식이 있나요?</h2>
       <div>
         <p>베이직은 PDF, 스탠다드와 기관·단체·센터는 Excel과 PDF 두 가지 형식으로 맞춤 제작해 드려요.</p>
         <p>개인정보를 지운 빈 양식을 보내 주세요. 출석부나 방문대장 등의 항목과 결재란 위치를 함께 확인한 뒤, 사용하시던 서식에 맞춰 출력 기능을 제작해 드려요.</p>
