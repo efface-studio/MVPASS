@@ -143,6 +143,7 @@ class Receipt(Portal):
 
 
 class Change(Data):
+    version: int | None = Field(default=None, ge=1, strict=True)
     action: Literal["approve", "decline", "cancel", "start", "finish", "attend"]
 
 
@@ -1030,6 +1031,11 @@ def handle(site_id: UUID, ref: UUID, data: Change, ctx: Admin = Depends(admin)):
             (ctx.org, site_id, ref),
         ).fetchone()
     )
+    ctx.contract.require(row["kind"])
+    if data.version is not None and data.version != row["version"]:
+        raise HTTPException(
+            409, "이 신청을 다른 사람이 변경했습니다. 현재 내역을 다시 확인해 주세요."
+        )
     return transition(ctx, row, data.action)
 
 
@@ -1054,6 +1060,7 @@ def reveal_contact(site_id: UUID, ref: UUID, ctx: Admin = Depends(admin)):
 @router.get("/v1/admin/applications")
 def list_requests(
     site_id: UUID | None = None,
+    ref: UUID | None = None,
     kind: Kind | None = None,
     state: State | None = None,
     resource_id: UUID | None = None,
@@ -1076,6 +1083,7 @@ def list_requests(
     for clause, value in (
         ("a.site_id=%s", site),
         ("a.kind=%s", kind),
+        ("a.id=%s", ref),
         ("%s IN(a.resource_id,a.linked_id)", resource_id),
         ("a.event_id=%s", event_id),
         ("a.ends>%s", starts),
@@ -1119,6 +1127,7 @@ def list_requests(
         results.append(
             {
                 **summary(row, now),
+                "version": row["version"],
                 **({"position": row["position"]} if row["position"] and row["ends"] > now else {}),
                 "site_id": row["site_id"],
                 "site_name": row["site_name"],

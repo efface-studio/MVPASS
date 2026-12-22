@@ -10,6 +10,7 @@ from psycopg_pool import PoolTimeout
 
 from . import (
     admin,
+    application_work,
     applications,
     approvals,
     auth,
@@ -138,6 +139,7 @@ def create_app(settings: Settings | None = None, *, devices_only=False) -> FastA
         tenants,
         terminal_members,
         visits,
+        application_work,
         applications,
         booking_rules,
     ):
