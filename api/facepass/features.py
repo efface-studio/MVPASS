@@ -63,15 +63,20 @@ ALL = tuple(f.key for f in FEATURES)
 RANK = {key: i for i, key in enumerate(PLANS)}
 
 
-def selected(plan: Plan, keys: list[str]) -> list[str]:
+def extras(plan: Plan, keys: list[str]) -> list[str]:
+    return [o.key for o in FEATURES if o.key in keys and RANK[o.minimum] > RANK[plan]]
+
+
+def selected(plan: Plan, keys: list[str], confirmed: list[str]) -> list[str]:
     flags = set(keys)
     if not flags or len(flags) != len(keys) or flags.difference(ALL):
         raise ValueError("기능 목록을 확인해 주세요.")
+    additions = set(confirmed)
+    if len(additions) != len(confirmed) or additions != set(extras(plan, keys)):
+        raise ValueError("등급 외 기능을 확인해 주세요.")
     for option in FEATURES:
         if option.key not in flags:
             continue
-        if RANK[option.minimum] > RANK[plan]:
-            raise ValueError("등급에서 제공하지 않는 기능입니다.")
         if not flags.issuperset(option.requires) or (
             option.any_of and flags.isdisjoint(option.any_of)
         ):

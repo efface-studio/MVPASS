@@ -414,3 +414,31 @@ def test_eight_character_passwords(trial):
     )
     assert trial.http.post(create, json=org, headers=headers).status_code == 201
     login(trial, org)
+
+
+def test_confirmed_extras_keep_the_original_plan(trial):
+    t = trial
+    headers = staff(t)
+    path = BASE + "/organizations"
+    data = new_customer("kiosk", "people", "face", "offline", "room")
+    for wrong in (
+        [],
+        ["face"],
+        ["people", "room", "face", "offline"],
+        ["face", "room", "offline", "room"],
+    ):
+        r = t.http.post(path, json={**data, "confirmed_extras": wrong}, headers=headers)
+        assert r.status_code == 422
+    data["confirmed_extras"] = ["room", "offline", "face"]
+    r = t.http.post(path, json=data, headers=headers)
+    assert r.status_code == 201
+    row = r.json()
+    assert row["plan"] == "basic"
+    assert set(login(t, data)["features"]) == set(data["features"])
+    path += "/" + row["id"]
+    history = t.http.get(path, headers=headers).json()["history"]
+    assert set(history[0]["snapshot"]["extras"]) == set(data["confirmed_extras"])
+    disabled = change(row, features=["people", "room"], confirmed_extras=["room"])
+    assert t.http.put(path, json=disabled, headers=headers).status_code == 200
+    assert t.admin("GET", "/me")["features"] == ["people", "room"]
+    t.admin("GET", "/devices", status=403)

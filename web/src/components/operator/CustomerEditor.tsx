@@ -6,7 +6,7 @@ import { customerAddress } from "@/lib/tenantAddress";
 import { OrganizationAddress } from "../OrganizationAddress";
 import { CustomerLinks } from "./CustomerLinks";
 import { Modal } from "../Shared";
-import { labels, preset, rankAllows, tiers, toggleOption, updated, type Customer, type Details, type Operator } from "./options";
+import { extras, labels, preset, rankAllows, tiers, toggleOption, updated, type Customer, type Details, type Operator, type Option } from "./options";
 
 const actions={ created:"기관 생성", updated:"설정 변경",paused:"일시 중지",resumed:"이용 재개" };
 const codePattern="[a-zA-Z0-9._\\-]{1,64}";
@@ -49,6 +49,21 @@ export function CustomerEditor({user,details,saved,reload}:Props){
   const [busy,pending]=useState(false);
   const [error,fail]=useState("");
   const [change,confirm]=useState(false);
+  const [extra,askExtra]=useState<Option>();
+  const [prerequisite,selectPrerequisite]=useState<Feature>();
+  const additions=extras(options,plan,features);
+  const needsChoice=extra&&extra.any_of.length>0&&!extra.any_of.some(key=>features.includes(key));
+  const first=options.find(o=>o.key===prerequisite);
+  const proposed=extra?toggleOption(options,first?toggleOption(options,features,first):features,extra):[];
+  const added=proposed.filter(key=>!features.includes(key));
+  const closeExtra=()=>{askExtra(undefined); selectPrerequisite(undefined);};
+  function toggle(o:Option) {
+    if(!features.includes(o.key)&&(!rankAllows(plan,o)||(o.any_of.length&&!o.any_of.some(k=>features.includes(k))))) {
+      askExtra(o);
+      return;
+    }
+    apply(toggleOption(options,features,o));
+  }
   const [note,announce]=useState("");
   const groups=[...new Set(options.map(o=>o.group))];
   const active=org?.enabled??true;
@@ -63,7 +78,7 @@ export function CustomerEditor({user,details,saved,reload}:Props){
     pending(true);
     fail("");
     try {
-      const base={name:name.trim(),features,plan};
+      const base={name:name.trim(),features,plan,confirmed_extras:additions};
       const record = org ? await request<Customer>("/organizations/"+org.id,"PUT",{...base,enabled:active,revision:org.revision},user.csrf,undefined,"platform")
         : await request<Customer>("/organizations","POST",{...base,slug:address?.slug,site:textField(values,"site")||name.trim(),owner:textField(values,"owner"),password:values.get("password")},user.csrf,undefined,"platform");
       saved(record);
@@ -96,7 +111,7 @@ export function CustomerEditor({user,details,saved,reload}:Props){
         </section>
         {!org&&<OwnerFields/>}
         <section className="op-block"><h2>이용 등급</h2>
-          <p>등급을 선택하면 해당 등급의 기본 기능이 모두 체크됩니다. 필요한 기능만 남겨 두세요.</p>
+          <p>등급을 바꾸면 해당 등급의 기본 기능이 선택됩니다. 다른 등급의 기능도 개별적으로 추가할 수 있습니다.</p>
           <div className="op-tiers" role="group" aria-label="이용 등급">
             {tiers.map(t=><button type="button" key={t} aria-pressed={t===plan} onClick={()=>{
               if(plan!==t){choose(t);set(preset(options,t));announce("");}
@@ -115,11 +130,11 @@ export function CustomerEditor({user,details,saved,reload}:Props){
             {options.filter(o=>o.group===group).map(o=>{
               const unavailable=!rankAllows(plan,o);
               const missing=o.any_of.length>0&&!o.any_of.some(k=>features.includes(k));
-              const why=unavailable?user.plans[o.minimum]+"부터 제공":missing?"먼저 선택할 기능 · "+labels(options,o.any_of)+" 중 하나":"";
+              const why=unavailable?(features.includes(o.key)?"추가 기능":user.plans[o.minimum]+" 기본 · 추가 가능"):missing?"연결할 기능 선택 필요":"";
               return <label key={o.key} className="check" title={why||undefined}>
                 <input type="checkbox" aria-label={o.name} checked={features.includes(o.key)}
-                  disabled={unavailable||missing} onChange={()=>apply(toggleOption(options,features,o))}/>
-                <span>{o.name}{why&&<small>{why}</small>}</span>
+                  onChange={()=>toggle(o)}/>
+                <span>{o.name}{why&&<small className={additions.includes(o.key)?"op-added":undefined}>{why}</small>}</span>
               </label>;
             })}
           </fieldset>)}
@@ -146,7 +161,9 @@ export function CustomerEditor({user,details,saved,reload}:Props){
         <strong>{name||"기업·기관명"}</strong>
         <span>{address?slug+".mvpass.kr":"기관 주소"}</span>
         <dl><div><dt>이용 등급</dt><dd>{user.plans[plan]}</dd></div>
-          <div><dt>사용 기능</dt><dd>{features.length}개</dd></div></dl>
+          <div><dt>사용 기능</dt><dd>{features.length}개</dd></div>
+          {additions.length>0&&<div className="op-added"><dt>등급 외 추가</dt><dd>{additions.length}개</dd></div>}</dl>
+        {additions.length>0&&<p className="op-added">{labels(options,additions)}</p>}
         {features.length>0&&<details><summary>선택한 기능 확인</summary><p>{labels(options,features)}</p></details>}
         {error&&<div role="alert" className="notice error">{error}
           {org&&<button type="button" className="link" onClick={reload}>최신 설정 불러오기</button>}
@@ -155,9 +172,24 @@ export function CustomerEditor({user,details,saved,reload}:Props){
         <a className="btn" href="#list">취소</a>
       </aside>
     </form>
+    {extra&&<Modal title={rankAllows(plan,extra)?"연결할 기능을 선택하세요":"등급 외 기능을 추가할까요?"}
+      save="기능 추가" close={closeExtra} onSave={async()=>{
+        if(needsChoice&&!first)throw Error("연결할 기능을 선택하세요.");
+        apply(proposed);closeExtra();
+      }}>
+      <p><strong>{extra.name}</strong> {rankAllows(plan,extra)?"사용에 필요한 기능을 함께 추가합니다.":"기능은 "+user.plans[extra.minimum]+" 등급부터 기본으로 제공됩니다."}</p>
+      <p>현재 등급({user.plans[plan]})을 그대로 유지합니다.</p>
+      {needsChoice&&<label>함께 사용할 기능<select required value={prerequisite??""} onChange={e=>selectPrerequisite(options.find(o=>o.key===e.target.value)?.key)}>
+        <option value="">선택해 주세요</option>
+        {options.filter(o=>extra.any_of.includes(o.key)).map(o=><option key={o.key} value={o.key}>{o.name}{rankAllows(plan,o)?"":" (등급 외)"}</option>)}
+      </select></label>}
+      <div className="op-extra-list">{options.filter(o=>added.includes(o.key)).map(o=><div key={o.key}>
+        <span>{o.name}</span><small>{!rankAllows(plan,o)?"등급 외 추가":"연결 기능"}</small></div>)}</div>
+      <p className="muted">{org?"변경 사항을 저장하면":"기관을 생성하면"} 적용됩니다.</p>
+    </Modal>}
     {org&&change&&<Modal title={active?"기관 이용을 일시 중지할까요?":"기관 이용을 재개할까요?"} close={()=>confirm(false)}
       danger={active} save={active?"일시 중지":"이용 재개"} onSave={async()=>{
-        saved(await request<Customer>("/organizations/"+org.id,"PUT",{name:org.name,features:org.features,plan:org.plan,revision:org.revision,enabled:!active},user.csrf,undefined,"platform"));
+        saved(await request<Customer>("/organizations/"+org.id,"PUT",{name:org.name,features:org.features,plan:org.plan,confirmed_extras:extras(options,org.plan,org.features),revision:org.revision,enabled:!active},user.csrf,undefined,"platform"));
       }}>
       <p>{org.name} ({org.slug})</p>
       <p>{active?"기존 데이터를 보관하고 이 기관의 접속을 중지합니다.":"저장된 기능 설정으로 서비스를 재개합니다. 다시 로그인해야 이용할 수 있습니다."}</p>

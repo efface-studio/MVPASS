@@ -15,7 +15,7 @@ from pydantic import Field, field_validator, model_validator
 
 from .auth import dummy, passwords, session_hash
 from .db import bind, needed
-from .features import ALL, FEATURES, PLANS, Plan, lock_org, selected
+from .features import ALL, FEATURES, PLANS, Plan, extras, lock_org, selected
 from .schema import MIN_PASSWORD_LENGTH, Code, Data, Label, valid_password
 from .tenants import address
 
@@ -34,10 +34,11 @@ class Selection(Data):
     name: Label
     plan: Plan
     features: list[Code] = Field(min_length=1, max_length=len(ALL))
+    confirmed_extras: list[Code] = Field(default_factory=list, max_length=len(ALL))
 
     @model_validator(mode="after")
     def validate_features(self):
-        self.features = selected(self.plan, self.features)
+        self.features = selected(self.plan, self.features, self.confirmed_extras)
         return self
 
 
@@ -101,6 +102,8 @@ class Operator:
             if row
             else None
         )
+        if state:
+            state["extras"] = extras(state["plan"], state["features"])
         self.conn.execute(
             """INSERT INTO control.changes(operator_id,action,org_id,snapshot)
             VALUES(%s,%s,%s,%s)""",

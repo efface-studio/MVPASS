@@ -35,6 +35,10 @@ export interface Details {
 export const tiers: Plan[] = ["basic","standard","institution"];
 export const rankAllows = (plan:Plan,option:Option) => tiers.indexOf(plan)>=tiers.indexOf(option.minimum);
 
+export function extras(options:Option[],plan:Plan,keys:Feature[]) {
+  return options.filter(o=>keys.includes(o.key)&&!rankAllows(plan,o)).map(o=>o.key);
+}
+
 export function preset(options:Option[], plan:Plan) {
   return options.filter(option=>rankAllows(plan,option)).map(o=>o.key);
 }
