@@ -286,11 +286,16 @@ def local_sync(data: LocalSync, t: Terminal = Depends(terminal)):
     if t.row["state"] == "wipe":
         return t.reply("wipe")
     if (
-        t.row["state"] != "paired"
+        not t.contract.has("face")
+        or t.row["state"] != "paired"
         or not t.workplace_row["enabled"]
         or t.workplace_row["deleted_at"]
     ):
         return t.reply("blocked")
+    if (data.confirm and data.confirm.method == "operator") or (
+        data.propose and data.propose.method == "operator"
+    ):
+        t.contract.require("manual")
     if data.confirm:
         return confirm_online(t, data.confirm, now)
     if data.retire:
@@ -298,6 +303,10 @@ def local_sync(data: LocalSync, t: Terminal = Depends(terminal)):
         return t.reply("retired", id=str(data.retire))
     m = data.member
     if m:
+        if m.entries:
+            t.contract.require("offline")
+        if any(entry.method == "operator" for entry in m.entries):
+            t.contract.require("manual")
         row = resolve(t, m.id)
         if not row:
             row = redeem(t, m, now) if m.link_code is not None else add(t, m)

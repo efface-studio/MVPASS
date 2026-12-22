@@ -42,14 +42,14 @@ services:
     <<: *api
     command: [migrate]
     security_opt: ["no-new-privileges:true"]
-    secrets: [db_owner, db_app]
+    secrets: [db_owner, db_app, db_control]
     depends_on:
       db: {condition: service_healthy}
 
   api:
     <<: [*api, *runtime]
     build: ../../api
-    secrets: [db_app, master, signer]
+    secrets: [db_app, db_control, master, signer]
     networks: [storage, application]
     depends_on:
       migrate: {condition: service_completed_successfully}
@@ -129,6 +129,8 @@ volumes:
 secrets:
   db_owner:
     file: ${MVPASS_SECRETS_DIR:?}/db_owner
+  db_control:
+    file: ${MVPASS_SECRETS_DIR:?}/db_control
   db_app:
     file: ${MVPASS_SECRETS_DIR:?}/db_app
   master:

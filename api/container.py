@@ -19,7 +19,9 @@ def main() -> None:
         raise SystemExit("실행할 명령이 필요합니다")
     password = quote(secret("db_app"), safe="")
     os.environ["FP_DATABASE_URL"] = f"postgresql://facepass_app:{password}@db:5432/mvpass"
-    if command[0] in {"migrate", "admin"}:
+    control = quote(secret("db_control"), safe="")
+    os.environ["FP_CONTROL_URL"] = f"postgresql://facepass_control:{control}@db:5432/mvpass"
+    if command[0] in {"migrate", "admin", "platform"}:
         owner = quote(secret("db_owner"), safe="")
         os.environ["FP_ADMIN_URL"] = f"postgresql://postgres:{owner}@db:5432/mvpass"
     else:

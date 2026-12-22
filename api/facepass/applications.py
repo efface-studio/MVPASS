@@ -16,6 +16,7 @@ from .admin import page
 from .auth import Admin, admin, check_origin
 from .db import Scope, bind, connection, needed
 from .device import Terminal, terminal
+from .features import KINDS, contract_for
 from .forms import (
     Photo,
     active_site,
@@ -135,6 +136,7 @@ def open_portal(request: Request, conn: Connection, link: Portal) -> tuple[Scope
     org, site, _ = link.key.split(".")
     org, site = UUID(org), UUID(site)
     bind(conn, org, site)
+    policy = contract_for(conn, org)
     row = conn.execute(
         """SELECT w.name, w.location, o.name AS organization, p.key_id
         FROM workplaces w JOIN application_portals p ON (w.org_id,w.id)=(p.org_id,p.site_id)
@@ -143,20 +145,25 @@ def open_portal(request: Request, conn: Connection, link: Portal) -> tuple[Scope
         FOR SHARE OF w,p""",
         (org, site),
     ).fetchone()
-    if not row or not hmac.compare_digest(link.key, site_key(cfg, org, site, row["key_id"])):
+    if (
+        not policy.has("online")
+        or not row
+        or not hmac.compare_digest(link.key, site_key(cfg, org, site, row["key_id"]))
+    ):
         raise HTTPException(404, "이 신청 링크는 사용할 수 없습니다. 사업장에 문의해 주세요.")
-    return Scope(conn, cfg, org, row.pop("key_id"), site), row
+    return Scope(conn, cfg, org, row.pop("key_id"), site, contract=policy), row
 
 
 @router.get("/v1/admin/portals/{site_id}")
 def read_portal(site_id: UUID, ctx: Admin = Depends(admin)):
+    ctx.contract.require_any("online", "onsite")
     ctx.allow_site(site_id)
     site = ctx.workplace(site_id)
     row = ctx.conn.execute(
         "SELECT enabled,kiosk_enabled,key_id FROM application_portals WHERE org_id=%s AND site_id=%s",
         (ctx.org, site_id),
     ).fetchone()
-    active = bool(row and row["enabled"] and site["enabled"])
+    active = bool(ctx.contract.has("online") and row and row["enabled"] and site["enabled"])
     key = (
         site_key(ctx.cfg, ctx.org, site_id, row["key_id"])
         if active and ctx.role != "auditor"
@@ -165,12 +172,15 @@ def read_portal(site_id: UUID, ctx: Admin = Depends(admin)):
     return {
         "enabled": active,
         "key": key,
-        "kiosk_enabled": bool(row and row["kiosk_enabled"] and site["enabled"]),
+        "kiosk_enabled": bool(
+            ctx.contract.has("onsite") and row and row["kiosk_enabled"] and site["enabled"]
+        ),
     }
 
 
 @router.put("/v1/admin/portals/{site_id}")
 def change_portal(site_id: UUID, data: PortalChange, ctx: Admin = Depends(admin)):
+    ctx.contract.require("online")
     ctx.allow_site(site_id)
     if not ctx.workplace(site_id, lock=True)["enabled"] and data.enabled:
         raise HTTPException(409, "비활성 사업장에서는 신청을 받을 수 없습니다")
@@ -186,6 +196,7 @@ def change_portal(site_id: UUID, data: PortalChange, ctx: Admin = Depends(admin)
 
 @router.put("/v1/admin/portals/{site_id}/kiosk")
 def change_intake(site_id: UUID, data: PortalChange, ctx: Admin = Depends(admin)):
+    ctx.contract.require("onsite")
     ctx.allow_site(site_id)
     if not ctx.workplace(site_id, lock=True)["enabled"] and data.enabled:
         raise HTTPException(409, "비활성 사업장에서는 신청을 받을 수 없습니다")
@@ -216,6 +227,7 @@ class Intake(Data):
 def kiosk_intake(data: Intake, t: Terminal = Depends(terminal)):
     # Intake does not grant access. No face approval, booking redemption,
     # contact lookup, other site, or public portal secret is available here.
+    t.contract.require("onsite", data.kind)
     if t.row["purpose"] not in ("attendance", "reservation"):
         raise HTTPException(403, "신청을 받을 수 없는 단말입니다")
     w = t.workplace_row
@@ -278,6 +290,7 @@ def resource_lock(ctx: Scope, site: UUID, resource: UUID):
 def resources(
     site_id: UUID | None = None, include_archived: bool = False, ctx: Admin = Depends(admin)
 ):
+    ctx.contract.require_any("item", "room")
     site = ctx.allow_site(site_id)
     return ctx.conn.execute(
         """SELECT r.id,r.name,r.kind,r.units,r.enabled,r.archived,r.photo,r.site_id,w.name AS site_name,
@@ -286,13 +299,14 @@ def resources(
                  AND a.state='in_use'),0) AS in_use
              FROM resources r JOIN workplaces w ON (w.org_id,w.id)=(r.org_id,r.site_id)
              WHERE r.org_id=%s AND (%s::uuid IS NULL OR r.site_id=%s) AND w.deleted_at IS NULL
-             AND (%s OR NOT r.archived) ORDER BY w.name,r.kind,r.name,r.id""",
-        (ctx.org, site, site, include_archived),
+             AND r.kind=ANY(%s) AND (%s OR NOT r.archived) ORDER BY w.name,r.kind,r.name,r.id""",
+        (ctx.org, site, site, ctx.contract.kinds, include_archived),
     ).fetchall()
 
 
 @router.post("/v1/admin/resources", status_code=201)
 def create_resource(data: Resource, ctx: Admin = Depends(admin)):
+    ctx.contract.require(data.kind)
     ctx.allow_site(data.site_id)
     active_site(ctx, data.site_id)
     row = ctx.conn.execute(
@@ -315,9 +329,11 @@ def ensure_idle(ctx: Scope, site: UUID, resource: UUID):
 
 @router.put("/v1/admin/resources/{resource_id}/status")
 def change_resource(resource_id: UUID, data: ResourceChange, ctx: Admin = Depends(admin)):
+    ctx.contract.require_any("item", "room")
     ctx.allow_site(data.site_id)
     active_site(ctx, data.site_id)
     old = resource_lock(ctx, data.site_id, resource_id)
+    ctx.contract.require(old["kind"])
     action = data.action
     if old["archived"] != (action == "restore"):
         raise HTTPException(409, "목록을 새로고침하고 다시 시도해 주세요")
@@ -335,9 +351,11 @@ def change_resource(resource_id: UUID, data: ResourceChange, ctx: Admin = Depend
 
 @router.put("/v1/admin/resources/{resource_id}")
 def update_resource(resource_id: UUID, data: Resource, ctx: Admin = Depends(admin)):
+    ctx.contract.require(data.kind)
     ctx.allow_site(data.site_id)
     active_site(ctx, data.site_id)
     old = resource_lock(ctx, data.site_id, resource_id)
+    ctx.contract.require(old["kind"])
     if old["archived"]:
         raise HTTPException(409, "보관 중인 장소·물품은 복구한 뒤 수정해 주세요")
     if old["kind"] != data.kind:
@@ -369,9 +387,10 @@ def available(ctx: Scope):
         (ctx.org, ctx.site),
     ).fetchall()
     return {
-        "resources": rows,
-        "events": events(ctx, ctx.site),
-        "forms": {k: site_form(ctx, ctx.site, k) for k in ("room", "item")},
+        "kinds": ctx.contract.kinds,
+        "resources": [r for r in rows if ctx.contract.has(r["kind"])],
+        "events": events(ctx, ctx.site) if ctx.contract.has("visitor") else [],
+        "forms": {k: site_form(ctx, ctx.site, k) for k in ("room", "item") if ctx.contract.has(k)},
         "consent": VERSION,
         "retention_days": KEEP // DAY,
     }
@@ -485,6 +504,7 @@ def public_limit(ctx: Scope, site: UUID):
 
 
 def submit(ctx: Scope, site: UUID, data: Submission, source: Literal["public", "admin", "kiosk"]):
+    ctx.contract.require(data.kind)
     digest = receipt_hash(ctx, site, data.nonce)
     body = data.model_dump(mode="json", exclude={"key"})
     # A replay of a request from before the form migration must keep its hash.
@@ -528,10 +548,14 @@ def submit(ctx: Scope, site: UUID, data: Submission, source: Literal["public", "
         if enrollment_count(ctx, site, data.event_id) >= event["units"]:
             raise HTTPException(409, "행사 정원이 마감되었습니다.")
         event_name, event_location = event["name"], event["location"]
+        if not ctx.contract.has("forms"):
+            event["fields"] = []
         answers = check_answers(published(event), data.form)
     elif data.resource_id:
         form = site_form(ctx, site, data.kind)
-        if form["revision"] and (data.contact.affiliation or data.contact.purpose):
+        if (form["revision"] or not ctx.contract.has("forms")) and (
+            data.contact.affiliation or data.contact.purpose
+        ):
             raise HTTPException(422, "현재 양식에 있는 항목만 입력해 주세요.")
         answers = check_answers(form, data.form)
         resource = resource_lock(ctx, site, data.resource_id)
@@ -617,11 +641,13 @@ def receipt_row(ctx: Scope, data: Receipt, *, lock=False):
        AND receipt_hash=%s AND source='public'"""
     if lock:
         sql += " FOR UPDATE"
-    return needed(
+    row = needed(
         ctx.conn.execute(
             sql, (ctx.org, ctx.site, receipt_hash(ctx, ctx.site, data.nonce))
         ).fetchone()
     )
+    ctx.contract.require(row["kind"])
+    return row
 
 
 @router.post("/v1/apply/receipt")
@@ -654,6 +680,7 @@ TRANSITIONS = {
 
 
 def transition(ctx: Scope, row: dict, action: str, *, public=False):
+    ctx.contract.require(row["kind"])
     site = row["site_id"]
     expected, target = TRANSITIONS[action]
     resource = None
@@ -708,6 +735,7 @@ def transition(ctx: Scope, row: dict, action: str, *, public=False):
 
 @router.post("/v1/admin/applications/{site_id}/{ref}/action")
 def handle(site_id: UUID, ref: UUID, data: Change, ctx: Admin = Depends(admin)):
+    ctx.contract.require_any(*KINDS)
     ctx.allow_site(site_id)
     if data.action in ("approve", "start", "attend"):
         active_site(ctx, site_id)
@@ -722,6 +750,7 @@ def handle(site_id: UUID, ref: UUID, data: Change, ctx: Admin = Depends(admin)):
 
 @router.post("/v1/admin/applications/{site_id}/{ref}/contact")
 def reveal_contact(site_id: UUID, ref: UUID, ctx: Admin = Depends(admin)):
+    ctx.contract.require_any(*KINDS)
     ctx.allow_site(site_id)
     row = needed(
         ctx.conn.execute(
@@ -729,7 +758,10 @@ def reveal_contact(site_id: UUID, ref: UUID, ctx: Admin = Depends(admin)):
             (ctx.org, site_id, ref),
         ).fetchone()
     )
+    ctx.contract.require(row["kind"])
     contact = needed(read_contact(ctx, row, epoch()))
+    if not ctx.contract.has("forms"):
+        contact.pop("answers", None)
     ctx.audit("application.contact", ref, site_id)
     return contact
 
@@ -747,10 +779,15 @@ def list_requests(
     offset: int = Query(0, ge=0, le=1000000),
     ctx: Admin = Depends(admin),
 ):
+    ctx.contract.require_any(*KINDS)
+    if kind:
+        ctx.contract.require(kind)
+    if event_id:
+        ctx.contract.require("visitor")
     site = ctx.allow_site(site_id)
     now = epoch()
-    filters = ["a.org_id=%s", "w.deleted_at IS NULL"]
-    args = [ctx.org]
+    filters = ["a.org_id=%s", "w.deleted_at IS NULL", "a.kind=ANY(%s)"]
+    args = [ctx.org, ctx.contract.kinds]
     for clause, value in (
         ("a.site_id=%s", site),
         ("a.kind=%s", kind),
@@ -798,6 +835,7 @@ def list_requests(
 
 @router.post("/v1/admin/events/{site}/{event_id}/results")
 def results(site: UUID, event_id: UUID, ctx: Admin = Depends(admin)):
+    ctx.contract.require("visitor", "forms")
     ctx.allow_site(site)
     ctx.workplace(site)
     event = needed(
@@ -838,6 +876,7 @@ def results(site: UUID, event_id: UUID, ctx: Admin = Depends(admin)):
 
 @router.get("/v1/admin/application-counts")
 def application_counts(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
+    ctx.contract.require_any(*KINDS)
     site = ctx.allow_site(site_id)
     return ctx.conn.execute(
         """SELECT kind,
@@ -846,8 +885,8 @@ def application_counts(site_id: UUID | None = None, ctx: Admin = Depends(admin))
              count(*) FILTER (WHERE state='in_use') AS active,
              count(*) FILTER (WHERE state='in_use' AND ends<=%s) AS overdue
           FROM applications WHERE org_id=%s AND (%s::uuid IS NULL OR site_id=%s)
-          AND state IN ('pending','approved','in_use') GROUP BY kind""",
-        (epoch(), epoch(), epoch(), ctx.org, site, site),
+          AND kind=ANY(%s) AND state IN ('pending','approved','in_use') GROUP BY kind""",
+        (epoch(), epoch(), epoch(), ctx.org, site, site, ctx.contract.kinds),
     ).fetchall()
 
 

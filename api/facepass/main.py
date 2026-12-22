@@ -1,3 +1,4 @@
+import os
 from contextlib import asynccontextmanager
 
 from cryptography.exceptions import InvalidTag
@@ -16,6 +17,7 @@ from . import (
     forms,
     local_attendance,
     operators,
+    platform_console,
     reporting,
     visits,
 )
@@ -23,14 +25,19 @@ from .db import build_pool
 from .security import Settings
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, devices_only=False) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI):
         application.state.settings = settings or Settings.load()
         application.state.pool = build_pool(application.state.settings)
+        application.state.control = None
         try:
+            if not devices_only and (url := os.getenv("FP_CONTROL_URL")):
+                application.state.control = build_pool(application.state.settings, url)
             yield
         finally:
+            if application.state.control:
+                application.state.control.close()
             application.state.pool.close()
 
     app = FastAPI(
@@ -90,6 +97,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         forms,
         local_attendance,
         operators,
+        platform_console,
         visits,
         applications,
     ):

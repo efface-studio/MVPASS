@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from psycopg import Connection
 
 from .db import Scope, bind, connection
+from .features import contract_for
 from .schema import Login
 
 router = APIRouter(prefix="/v1/admin", tags=["관리자 세션"])
@@ -36,6 +37,7 @@ class Admin(Scope):
 
     def public(self):
         return {
+            **self.contract.public(),
             "login": self.login,
             "organization": self.organization,
             "org_id": self.org,
@@ -62,11 +64,12 @@ def admin(request: Request, conn: Connection = Depends(connection, scope="functi
     except ValueError as e:
         raise error from e
     bind(conn, org)
+    policy = contract_for(conn, org)
     row = conn.execute(
         """SELECT a.id,a.role,a.login,a.site_id,o.name
         FROM sessions s JOIN admins a ON a.org_id=s.org_id AND a.id=s.admin_id
         JOIN organizations o ON o.id=s.org_id
-        WHERE s.org_id=%s AND s.digest=%s AND s.expires_at>now() AND a.enabled
+        WHERE s.org_id=%s AND s.digest=%s AND s.expires_at>now() AND a.enabled AND o.enabled AND s.login_epoch=o.login_epoch
         AND (a.site_id IS NULL OR EXISTS (SELECT 1 FROM workplaces w
             WHERE w.org_id=a.org_id AND w.id=a.site_id AND w.deleted_at IS NULL))""",
         (org, session_hash(raw)),
@@ -84,6 +87,7 @@ def admin(request: Request, conn: Connection = Depends(connection, scope="functi
         row["login"],
         row["name"],
         raw,
+        contract=policy,
     )
     if request.method not in {"HEAD", "GET"}:
         check_origin(request)
@@ -106,6 +110,7 @@ def login(data: Login, request: Request, response: Response):
         org = conn.execute("SELECT fp.resolve_org(%s) AS id", (data.organization,)).fetchone()["id"]
         if org:
             bind(conn, org)
+            policy = contract_for(conn, org)
             conn.execute("DELETE FROM login_limits WHERE org_id=%s AND reset_at<=now()", (org,))
             bucket = cfg.mac("login", f"{org}/{data.login}".encode())
             attempts = conn.execute(
@@ -120,8 +125,8 @@ def login(data: Login, request: Request, response: Response):
             if attempts > 8:
                 raise HTTPException(429, "로그인 시도가 많습니다. 잠시 후 다시 시도해 주세요")
             user = conn.execute(
-                """SELECT a.*,o.name FROM admins a JOIN organizations o ON a.org_id=o.id
-                              WHERE a.org_id=%s AND a.login=%s AND a.enabled
+                """SELECT a.*,o.name,o.login_epoch FROM admins a JOIN organizations o ON a.org_id=o.id
+                              WHERE a.org_id=%s AND a.login=%s AND a.enabled AND o.enabled
         AND (a.site_id IS NULL OR EXISTS (SELECT 1 FROM workplaces w
             WHERE w.org_id=a.org_id AND w.id=a.site_id AND w.deleted_at IS NULL))""",
                 (org, data.login),
@@ -135,9 +140,9 @@ def login(data: Login, request: Request, response: Response):
             raw = f"{org}.{secrets.token_urlsafe(32)}"
             conn.execute("DELETE FROM sessions WHERE org_id=%s AND expires_at<=now()", (org,))
             conn.execute(
-                """INSERT INTO sessions(org_id,digest,admin_id,expires_at)
-                            VALUES (%s,%s,%s,now()+interval '8 hours')""",
-                (org, session_hash(raw), user["id"]),
+                """INSERT INTO sessions(org_id,digest,admin_id,expires_at,login_epoch)
+                            VALUES (%s,%s,%s,now()+interval '8 hours',%s)""",
+                (org, session_hash(raw), user["id"], user["login_epoch"]),
             )
             ctx = Admin(
                 conn,
@@ -149,6 +154,7 @@ def login(data: Login, request: Request, response: Response):
                 user["login"],
                 user["name"],
                 raw,
+                contract=policy,
             )
             ctx.audit("login", user["id"])
             response.set_cookie(

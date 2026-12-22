@@ -92,6 +92,23 @@ def dashboard(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
            WHERE org_id=%(org)s AND day=%(day)s AND (%(site)s::uuid IS NULL OR site_id=%(site)s)""",
         dict(org=ctx.org, site=site, day=local.date()),
     ).fetchone()
+    if not ctx.contract.has("people"):
+        counts["people"] = 0
+    if not ctx.contract.has("kiosk"):
+        counts.update(online=0, offline=0, errors=0, devices=0)
+    if not ctx.contract.has("face"):
+        hours = []
+    if "attendance" not in ctx.contract.purposes:
+        totals["attendance"] = 0
+        for hour in visit_hours:
+            hour["attendance"] = 0
+    if not ctx.contract.has("reservation"):
+        upcoming["scheduled"] = totals["redeemed"] = 0
+        for hour in visit_hours:
+            hour["redeemed"] = 0
+    if not ctx.contract.has("manual"):
+        totals["manual"] = 0
+    visit_hours = [h for h in visit_hours if h["attendance"] or h["redeemed"]]
     return {
         **totals,
         **upcoming,
@@ -166,11 +183,13 @@ def logs(
     offset: int = Query(0, ge=0, le=1000000),
     ctx: Admin = Depends(admin),
 ):
+    ctx.contract.require("face")
     return page(search.rows(ctx, limit, offset))
 
 
 @router.get("/logs.xlsx", response_class=Response)
 def export(search: Search = Depends(), ctx: Admin = Depends(admin)):
+    ctx.contract.require("xlsx", "face")
     if ctx.role == "auditor":
         raise HTTPException(403, "조회 전용 계정은 다운로드할 수 없습니다")
     rows = search.rows(ctx, 10001)
@@ -222,6 +241,7 @@ def spreadsheet(title: str, filename: str, columns: list[str], rows: list[list[s
 
 @router.get("/audit")
 def audits(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
+    ctx.contract.require("audit")
     site = ctx.allow_site(site_id)
     return ctx.conn.execute(
         """SELECT id,actor_id,action,target_id,site_id,created_at FROM audit_logs

@@ -8,7 +8,7 @@ from starlette.responses import Response
 
 from .main import create_app
 
-_device = create_app()
+_device = create_app(devices_only=True)
 
 
 async def app(scope, receive, send):
