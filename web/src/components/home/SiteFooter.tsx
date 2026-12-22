@@ -28,6 +28,7 @@ export function SiteFooter({ home = "" }: { home?: string }) {
           <a href={home + "#console"}>관리자 기능</a>
           <a href={home + "#attendance"}>출석 방법</a>
           <a href={home + "#privacy"}>얼굴 정보 처리 안내</a>
+          <a href="/guide">도입 가이드</a>
           <a href="/pricing">가격 안내</a>
           <a href={home + "#faq"}>자주 묻는 질문</a>
           <a href="/admin">관리자 로그인</a>

@@ -16,6 +16,7 @@ export function proxy(request: NextRequest) {
   ].join("; ");
   const headers = new Headers(request.headers);
   headers.set("Content-Security-Policy", policy);
+  headers.set("x-nonce", nonce);
   // Existing dedicated console installations retain their root URL and hash links.
   const { pathname } = request.nextUrl;
   const adminRoot = pathname === "/" && process.env.FP_ADMIN_ROOT === "1";
@@ -27,4 +28,4 @@ export function proxy(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: ["/", "/home", "/pricing", "/admin", "/apply"] };
+export const config = { matcher: ["/", "/home", "/guide", "/pricing", "/admin", "/apply"] };

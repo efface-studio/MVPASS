@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import type { PublicPage } from "@/lib/publicSite";
 import { preload } from "react-dom";
 import { ArrowUpRight, ChevronDown, Menu, X } from "lucide-react";
 import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -20,12 +21,12 @@ const menu = [overview, ...features, ...links];
 const contact = "mailto:contact@efface.dev?subject=MovePass%20도입%20문의";
 const subscribe = () => () => {};
 
-export function SiteHeader({ pricing = false }: { pricing?: boolean }) {
+export function SiteHeader({ page = "home" }: { page?: PublicPage }) {
   preload("/fonts/MovePassHome.woff2", {as: "font", type: "font/woff2", crossOrigin: "anonymous"});
-  const home = pricing ? "/home" : "";
+  const home = page === "home" ? "" : "/home";
   const interactive = useSyncExternalStore(subscribe, () => true, () => false);
   const [expanded, setExpanded] = useState(false);
-  const [active, setActive] = useState(pricing ? "/pricing" : "#overview");
+  const [active, setActive] = useState(page === "home" ? "#overview" : "/" + page);
   const [showFeatures, setShowFeatures] = useState(false);
   const featureGroup = useRef<HTMLDivElement>(null);
   const featureToggle = useRef<HTMLButtonElement>(null);
@@ -33,7 +34,7 @@ export function SiteHeader({ pricing = false }: { pricing?: boolean }) {
   const bar = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    if (pricing) return;
+    if (page !== "home") return;
     let observer: IntersectionObserver;
     function watch() {
       observer?.disconnect();
@@ -66,13 +67,13 @@ export function SiteHeader({ pricing = false }: { pricing?: boolean }) {
       observer.disconnect();
       window.removeEventListener("resize", schedule);
     };
-  }, [pricing]);
+  }, [page]);
 
   useEffect(() => {
     // On a reload during native smooth scrolling, WebKit can retain the
     // fragment but restore the top. Leave any nonzero reading position alone.
     const hash = location.hash;
-    if (pricing || !hash || !menu.some(([href]) => href === hash)) return;
+    if (page !== "home" || !hash || !menu.some(([href]) => href === hash)) return;
     const navigation = performance.getEntriesByType("navigation")[0];
     if (!(navigation instanceof PerformanceNavigationTiming) || navigation.type !== "reload") return;
     let frame = 0;
@@ -88,7 +89,7 @@ export function SiteHeader({ pricing = false }: { pricing?: boolean }) {
       cancelAnimationFrame(frame);
       window.removeEventListener("pageshow", restore);
     };
-  }, [pricing]);
+  }, [page]);
 
   const close = useCallback(() => { setExpanded(false); setShowFeatures(false); }, []);
 
@@ -134,7 +135,7 @@ export function SiteHeader({ pricing = false }: { pricing?: boolean }) {
   }
   const link = ([href, label]: typeof menu[number]) =>
     <a key={href} href={href.startsWith("#") ? home + href : href}
-       aria-current={active === href ? (pricing ? "page" : "location") : undefined}
+       aria-current={active === href ? (page === "home" ? "location" : "page") : undefined}
        onClick={close}>{label}</a>;
 
   return <header className="mp-header" ref={bar}>
@@ -160,6 +161,9 @@ export function SiteHeader({ pricing = false }: { pricing?: boolean }) {
         <a className="mp-mobile-contact" href={contact} onClick={close}>도입 문의<ArrowUpRight size={18} aria-hidden/></a>
       </nav>
       <div className="mp-actions">
+        <a className="mp-static-link" href={page === "guide" ? "/pricing" : "/guide"}>
+          {page === "guide" ? "가격 안내" : "도입 가이드"}
+        </a>
         <a className="mp-login" href="/admin">관리자 로그인</a>
         <a className="mp-contact" href={contact}>도입 문의<ArrowUpRight size={17} strokeWidth={2} aria-hidden/></a>
       </div>

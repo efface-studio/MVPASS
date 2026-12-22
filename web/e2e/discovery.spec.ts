@@ -1,0 +1,92 @@
+import { expect, test } from "@playwright/test";
+
+test.use({javaScriptEnabled:false});
+
+test("공개 페이지 원문에 대표 주소와 일치하는 서비스 정보가 한 번씩 들어간다", async ({page}) => {
+  const titles = new Set<string>();
+  for (const path of ["/", "/home", "/guide", "/pricing"]) {
+    const response = await page.goto(path);
+    expect(response?.status()).toBe(200);
+    const canonical = "https://mvpass.kr" + (path === "/home" ? "/" : path);
+    await expect(page.locator("head link[rel='canonical']")).toHaveJSProperty("href",canonical);
+    const social = await page.locator("head meta[property='og:url']").getAttribute("content");
+    expect(new URL(social!).href).toBe(canonical);
+    await expect(page.locator("head meta[name=robots]")).toHaveAttribute("content",/^index, follow/);
+    const json = page.locator("script[type='application/ld+json']");
+    await expect(json).toHaveCount(1);
+    const nonce = await json.evaluate(element => (element as HTMLScriptElement).nonce);
+    expect(nonce).toBeTruthy();
+    expect(response?.headers()["content-security-policy"]).toContain("'nonce-" + nonce + "'");
+    const graph = JSON.parse(await json.innerText())["@graph"];
+    expect(graph).toEqual(expect.arrayContaining([
+      expect.objectContaining({"@type":"WebSite",name:"MVPASS",url:"https://mvpass.kr/"}),
+      expect.objectContaining({"@type":"Service",name:"MVPASS"}),
+      expect.objectContaining({"@type":"Organization",name:"이페이스"}),
+    ]));
+    const info = graph.find((item:Record<string,string>)=>item["@type"]==="WebPage");
+    expect(info.url).toBe(canonical);
+    expect(info.name).toBe(await page.title());
+    expect(info.description).toBe(await page.locator("head meta[name=description]").getAttribute("content"));
+    titles.add(info.name);
+    if (path === "/" || path === "/home") {
+      const faq = page.locator("#faq details");
+      const entries = info.hasPart.mainEntity;
+      expect(entries).toHaveLength(8);
+      await expect(faq).toHaveCount(entries.length);
+      for (const [i, entry] of entries.entries()) {
+        const answer = faq.nth(i).locator("p");
+        await expect(faq.nth(i).locator("summary")).toHaveText(entry.name);
+        await expect(answer).toContainText(entry.acceptedAnswer.text);
+        expect(entry.url).toBe(canonical+"#"+await answer.getAttribute("id"));
+      }
+      await expect(page.locator(".mp-plans")).toHaveCount(0);
+    }
+    if (path === "/pricing") {
+      const rows = info.mainEntity.itemListElement;
+      expect(rows).toHaveLength(3);
+      for (const [i, item] of rows.entries()) {
+        await expect(page.locator(".mp-plans thead th").nth(i+1)).toContainText(item.name);
+        const price = await page.locator(".mp-costs tr:first-child td").nth(i).textContent();
+        expect(item.description).toContain(price);
+      }
+    }
+  }
+  expect(titles.size).toBe(3);
+});
+
+test("사이트맵과 공개 텍스트에는 대표 문서만 안내하고 개인 화면을 제외한다", async ({request}) => {
+  const robots = await request.get("/robots.txt");
+  expect(robots.headers()["content-type"]).toContain("text/plain");
+  expect(await robots.text()).toContain("Sitemap: https://mvpass.kr/sitemap.xml");
+  expect(await robots.text()).toContain("Disallow: /v1/");
+  const sitemap = await request.get("/sitemap.xml");
+  expect(sitemap.headers()["content-type"]).toContain("xml");
+  const links = Array.from((await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g), m=>m[1]);
+  expect(links).toEqual(["https://mvpass.kr/","https://mvpass.kr/guide","https://mvpass.kr/pricing"]);
+  const text = await (await request.get("/llms.txt")).text();
+  for(const url of links) expect(text).toContain(url);
+  expect(text).not.toMatch(/\/(admin|apply|member|v1)/);
+  for (const path of ["/apple-icon.png","/favicon.ico","/icon.svg"]) {
+    const icon = await request.get(path);
+    expect(icon.status()).toBe(200);
+    expect(icon.headers()["content-type"]).toContain("image/");
+  }
+});
+
+test("스크립트 없이도 모바일에서 가이드와 출석 안내, 제출 서식, 가격으로 이동한다", async ({page}) => {
+  await page.setViewportSize({width:320,height:667});
+  await page.goto("/");
+  await expect(page.locator("#overview h2")).toBeVisible();
+  await expect(page.locator(".mp-attendance-stage")).toHaveCSS("position","static");
+  await page.locator(".mp-actions").getByRole("link",{name:"도입 가이드"}).click();
+  await expect(page.getByRole("heading",{level:1})).toHaveText("무브패스 도입 가이드");
+  for (const width of [320,390,768,1440]) {
+    await page.setViewportSize({width,height:850});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+  }
+  await page.getByRole("navigation",{name:"도입 가이드 목차"}).getByText("실적 보고와 제출 서식").click();
+  await expect(page.locator("#reports h2")).toBeInViewport();
+  await expect(page.locator("#reports")).toContainText("스탠다드");
+  await page.getByRole("link",{name:"등급별 기능과 비용 비교"}).click();
+  await expect(page).toHaveURL(/\/pricing$/);
+});

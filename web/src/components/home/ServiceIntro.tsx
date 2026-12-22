@@ -15,7 +15,7 @@ export function ServiceIntro() {
       <div className="mp-frame mp-intro-grid">
         <div className="mp-intro-copy">
           <h2 id="overview-title">출석부터 실적 보고까지.</h2>
-          <p>출석 기록과 행사 참가자 정보, 대관·대여 내역을 기간별로 자동 집계해요.</p>
+          <p>무브패스는 출석 기록과 행사 참가자 정보, 대관·대여 내역을 자동 집계해요.</p>
           <p>기관에서 쓰는 서식에 맞춰 제출용 Excel과 PDF 문서를 자동으로 만들어요.</p>
         </div>
         <ReportPreview/>
