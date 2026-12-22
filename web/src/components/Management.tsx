@@ -199,16 +199,16 @@ function PersonDialog({ action, person, ctx, close }: { action: PersonAction; pe
   </Modal>;
 }
 
-export function People({ ctx }: { ctx: Context }) {
-  const [q,setSearch] = useState("");
+export function People({ ctx, initial = "", add }: { ctx: Context; initial?:string; add?:boolean }) {
+  const [q,setSearch] = useState(initial);
   const [page,setPage] = useState(0);
-  const [dialog,open] = useState<{action:PersonAction;person?:Person}>();
+  const [dialog,open] = useState<{action:PersonAction;person?:Person} | undefined>(add && ctx.session.role === "owner" ? {action:"add"} : undefined);
   const size = 20;
   const data = useResource<Page<Person>>("/people"+query({q,site_id:ctx.site,limit:size,offset:page*size}),ctx.revision,10000);
   const owner = ctx.session.role === "owner", writer = ctx.session.role !== "auditor";
   return <section className="surface"><div className="toolbar">
     <form className="actions" onSubmit={e => { e.preventDefault(); setSearch(textField(new FormData(e.currentTarget),"q")); setPage(0); }}>
-      <label className="search"><Search size={16}/><input type="search" name="q" placeholder="이름, 소속, 사용자 번호" aria-label="사용자 검색" maxLength={80}/></label><button className="btn">검색</button>
+      <label className="search"><Search size={16}/><input type="search" name="q" placeholder="이름, 소속, 사용자 번호" aria-label="사용자 검색" defaultValue={initial} maxLength={80}/></label><button className="btn">검색</button>
     </form>
     {owner && <button className="btn primary" onClick={() => ctx.sites.length ? open({action:"add"}) : ctx.go("sites")}><Plus/>{ctx.sites.length ? "사용자 등록" : "사업장 먼저 등록"}</button>}
   </div>
@@ -247,8 +247,8 @@ type Command = "issue" | "revoke" | "block" | "resume" | "wipe" | "reissue" | "i
 const purposes: Record<Device["purpose"], string> = { attendance:"출석 체크",reservation:"예약 확인",access:"출입 통제" };
 const commands: Record<Command,string> = {issue:"관리자 키 발급",revoke:"관리자 키 회수",block:"사용 중지",resume:"사용 재개",wipe:"원격 데이터 폐기",reissue:"연결 정보 재발급",integrity:"무결성 승인"};
 
-export function Devices({ ctx, focus }: { ctx: Context; focus?:string }) {
-  const [target,set] = useState<"add" | Device | undefined>(()=>ctx.devices.find(d=>d.id===focus));
+export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?:boolean }) {
+  const [target,set] = useState<"add" | Device | undefined>(()=>add && ctx.session.role !== "auditor" ? "add" : ctx.devices.find(d=>d.id===focus));
   const dialog = target && target !== "add" ? ctx.devices.find(d=>d.id===target.id) ?? target : target;
   const [cmd,command] = useState<Command>();
   const [connection,show] = useState("");

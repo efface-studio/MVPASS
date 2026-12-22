@@ -16,7 +16,7 @@ test.beforeEach(async ({page})=>{
 });
 
 test("서명된 단말 출석과 기기별 이력, 엑셀 및 명단 수정",async ({page})=>{
-  await expect(page.getByText("단말 얼굴인식",{exact:true})).toBeVisible();
+  await expect(page.getByRole("cell",{name:"단말 얼굴인식",exact:true})).toBeVisible();
   await expect(page.getByText("연동 검증",{exact:true})).toBeVisible();
   await page.getByRole("link",{name:/^키오스크/}).click();
   const row = page.getByRole("row").filter({hasText:"연동 단말"});
@@ -43,6 +43,7 @@ test("서명된 단말 출석과 기기별 이력, 엑셀 및 명단 수정",asy
   await expect(page.getByText("변경된 팀",{exact:true})).toBeVisible();
   await page.getByRole("row").filter({hasText:"변경된 팀"}).getByRole("button",{name:"이력",exact:true}).click();
   await expect(page.getByText("변경된 팀",{exact:true})).toHaveCount(2);
+  await button(page,"내 계정").click();
   await button(page,"로그아웃").click();
   await expect(page.getByRole("heading",{name:"관리자 로그인"})).toBeVisible();
 });
@@ -128,4 +129,35 @@ test("관리자가 등록한 예약의 1회 이용 및 중복 이용 차단",asy
   await confirm.getByRole("button",{name:"이용 완료"}).click();
   await expect(row).toContainText("이용 완료");
   await expect(row.getByRole("button")).toHaveCount(0);
+});
+
+test("상단 검색, 새 등록 창 재열기와 기기 알림, 메뉴 전환", async ({page}) => {
+  await page.keyboard.press("/");
+  const search = page.getByLabel("통합 사용자 검색");
+  await expect(search).toBeFocused();
+  await search.fill("TEST-LINK");
+  await search.press("Enter");
+  await expect(page.getByLabel("사용자 검색", {exact:true})).toHaveValue("TEST-LINK");
+  await expect(page.getByRole("table").getByText("연결 대상")).toBeVisible();
+  await expect(page.getByRole("table").getByText("연동 검증")).toHaveCount(0);
+  for (const [option, name] of [["사용자 등록","사용자 등록"],["사용자 등록","사용자 등록"],
+    ["키오스크 등록","단말 등록"],["예약 등록","예약 등록"]] as const) {
+    await button(page,"빠른 등록").click();
+    await page.getByRole("dialog",{name:"빠른 등록"}).getByRole("button",{name:option,exact:true}).click();
+    await expect(page.getByRole("dialog",{name,exact:true})).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
+  await button(page,"단말 알림").click();
+  await expect(page.getByRole("dialog",{name:"단말 알림"})).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(button(page,"단말 알림")).toBeFocused();
+  await button(page,"전체 메뉴").click();
+  await page.getByRole("dialog",{name:"전체 관리 메뉴"}).getByRole("link",{name:"사업장"}).click();
+  await expect(page.getByRole("heading",{name:"사업장",exact:true})).toBeVisible();
+  await page.setViewportSize({width:360,height:740});
+  await button(page,"통합 검색 열기").click();
+  await search.fill("연동 검증");
+  await search.press("Enter");
+  await expect(page.getByRole("table").getByText("연동 검증")).toBeVisible();
+  await expect(page.getByRole("table").getByText("연결 대상")).toHaveCount(0);
 });

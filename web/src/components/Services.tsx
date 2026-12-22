@@ -79,7 +79,7 @@ export function VisitRows({ rows, compact = false }: { rows: Visit[]; compact?: 
         <td className="nums"><time dateTime={new Date(row.moment*1000).toISOString()}>{stamp(row.moment,!compact)}</time></td>
         <td><Contact entry={row}/></td><td>{row.purpose === "attendance" ? <Pill tone="good">출석</Pill> :
           <><Pill tone="info">예약 이용</Pill>{row.service && <small>{row.service}</small>}</>}</td>
-        <td>{row.site_name}</td><td>{confirmationMethod[row.method]}</td>
+        <td>{row.site_name}{compact && <small className="method">{confirmationMethod[row.method]}</small>}</td><td>{confirmationMethod[row.method]}</td>
         {!compact && <><td>{row.device_name ?? "—"}</td><td>{row.mode === "online" ? "온라인" : row.method.startsWith("local_") ? "단말 동기화" : "오프라인"}</td></>}
       </tr>)}</tbody>
     </table>
@@ -105,7 +105,7 @@ export function Visits({ ctx, filter }: { ctx: Context; filter: Filter }) {
   async function download() {
     setExporting(true);
     setError("");
-    try { await exportSheet("/visits.xlsx"+query(criteria),"FacePass-출석이용기록.xlsx"); }
+    try { await exportSheet("/visits.xlsx"+query(criteria),"MovePass-출석이용기록.xlsx"); }
     catch (err) { setError(errorText(err)); }
     finally { setExporting(false); }
   }

@@ -126,7 +126,7 @@ export interface Visit extends ServiceEntry {
 }
 
 export type Tab = "dashboard" | "visits" | "bookings" | "sites" | "people" | "devices" | "logs" | "audit";
-export interface Filter { add?: boolean; day?:string; purpose?:VisitPurpose; user_id?: string; device_id?: string; label?: string; result?: Outcome }
+export interface Filter { query?:string; add?: boolean; day?:string; purpose?:VisitPurpose; user_id?: string; device_id?: string; label?: string; result?: Outcome }
 export interface Context {
   session: Session;
   sites: Site[];
