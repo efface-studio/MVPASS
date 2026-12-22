@@ -229,9 +229,9 @@ class MainActivity: ComponentActivity() {
     private fun render(screen: Screen) {
         if (isDestroyed || !visible) return
         applyBrand(screen.brand)
+        if (screen.closesOperator(paired)) panel?.close()
         paired = screen.paired
         purpose = screen.purpose
-        if (screen.state == "blocked" || !screen.paired) panel?.close()
         findViewById<TextView>(R.id.network).text = if (screen.online) "네트워크 연결됨" else "오프라인"
         findViewById<TextView>(R.id.state).text = when (screen.state) {
             "ready" -> "단말 정상"; "blocked" -> "단말 정지"
@@ -296,11 +296,12 @@ class MainActivity: ComponentActivity() {
             "expired" -> "권한 정보를 갱신해야 합니다"
             "sync_error" -> "동기화할 수 없습니다"
             "pair_error" -> "단말을 연결할 수 없습니다"
+            "hardware_key" -> "기기 보안 키를 사용할 수 없습니다"
             else -> "얼굴을 확인하지 못했습니다"
         }
         val color = when (screen.message) {
             "allow", "enrolled", "registered", "redeemed", "attended", "already_attended" -> "#077455"
-            "forbidden","unknown","spoof","ambiguous","sync_error","expired","blocked" -> "#AA291E"
+            "forbidden","unknown","spoof","ambiguous","sync_error","expired","blocked","hardware_key","pair_error" -> "#AA291E"
             else -> "#101D35"
         }
         findViewById<TextView>(R.id.message).apply { text = message; setTextColor(color.toColorInt()) }
@@ -308,6 +309,9 @@ class MainActivity: ComponentActivity() {
         findViewById<TextView>(R.id.hint).text = when (screen.message) {
             "allow","attended","redeemed" -> LocalTime.now(ZoneId.of("Asia/Seoul")).format(DateTimeFormatter.ofPattern("HH:mm:ss"))
             "queued" -> "서버 연결 후 출석 결과가 확정됩니다"
+            "unpaired" -> "단말 연결을 누르고 관리자 웹에서 발급한 연결 정보를 붙여 넣으세요"
+            "pair_error" -> "인터넷 연결과 일회용 연결 정보의 유효 시간을 확인해 주세요"
+            "hardware_key" -> "하드웨어 지원 Android Keystore를 갖춘 기기에서 연결해 주세요"
             "registered" -> "얼굴 등록은 승인된 단말에서 진행해 주세요"
             "absent","center","scanning","front","left","right" -> getString(R.string.privacy)
             "unknown","ambiguous","spoof","inconsistent" -> "다시 시도하거나 담당자에게 문의해 주세요"
@@ -315,13 +319,20 @@ class MainActivity: ComponentActivity() {
         }
     }
 
+    override fun onPause() {
+        // An immediate return or split-screen switch can skip onStop entirely.
+        panel?.close()
+        panel = null
+        clearGreeting()
+        home.leavePrivateStep()
+        super.onPause()
+    }
+
     override fun onStop() {
         visible = false
         wantsCamera = false
         home.close()
         clearGreeting()
-        panel?.close()
-        panel=null
         camera?.unbindAll()
         worker.execute { station.cameraReady=false; station.resetCapture(); pixels=IntArray(0) }
         super.onStop()

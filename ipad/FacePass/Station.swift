@@ -38,6 +38,7 @@ final class Station {
     private var ticketExpiry: Int64 = 0
     private var nextFrame: Int64 = 0
     private var status = "unpaired"
+    private var setupMessage = "unpaired"
     private var services = AttendanceOptions()
     var choseFace = false
 
@@ -145,7 +146,12 @@ final class Station {
                 // Local Network permission can interrupt the first attempt.
                 if client != nil { try FileManager.default.removeItem(at: file) }
             }
-        } catch { show("pair_error") }
+        } catch { pairingFailure(error) }
+    }
+
+    private func pairingFailure(_ error: Error) {
+        setupMessage = (error as? Retry)?.reason == "hardware_key" ? "hardware_key" : "pair_error"
+        show(setupMessage)
     }
 
     func connect(_ raw: String) {
@@ -167,9 +173,10 @@ final class Station {
             guard res["action"] as? String == "paired" else { throw Retry("pair_error") }
             try store.write("config",bytes: encode(config))
             client = api
+            setupMessage = "unpaired"
             purpose = res["purpose"] as? String ?? "attendance"
             sync()
-        } catch { show("pair_error") }
+        } catch { pairingFailure(error) }
     }
 
     func resetCapture() {
@@ -239,7 +246,7 @@ final class Station {
     func sync() {
         do {
             if client == nil {
-                guard let bytes = try store.read("config") else { show("unpaired"); return }
+                guard let bytes = try store.read("config") else { show(setupMessage); return }
                 client = try DeviceAPI(object(bytes),store: store)
             }
             guard let api = client, online else { show("offline"); return }

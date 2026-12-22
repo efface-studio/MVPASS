@@ -20,6 +20,19 @@ class AttendanceTest {
         assertFalse(AttendanceOptions.isCode("https://mvpass.kr"))
     }
 
+    @Test fun unpairedRefreshKeepsSetupButIdentityChangesCloseIt() {
+        val waiting = Screen("unpaired","unpaired",true,false,Purpose.ATTENDANCE,emptyList(),null)
+        assertFalse(waiting.closesOperator(false))
+        assertFalse(waiting.copy(message="hardware_key",online=false).closesOperator(false))
+        assertFalse(waiting.copy(message="pair_error").closesOperator(false))
+        assertTrue(waiting.closesOperator(true))
+        assertTrue(waiting.copy(message="wiped").closesOperator(false))
+        val connected = waiting.copy(message="pending",state="pending",paired=true)
+        assertTrue(connected.closesOperator(false))
+        assertFalse(connected.closesOperator(true))
+        assertTrue(connected.copy(state="blocked").closesOperator(true))
+    }
+
     @Test fun resultsAndTimeout() {
         assertEquals(60,CheckIn.LOGIN.seconds)
         assertEquals(5,CheckIn.DONE.seconds)
