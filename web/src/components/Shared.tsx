@@ -4,7 +4,7 @@ import { Check, ChevronLeft, ChevronRight, Copy, LoaderCircle, X } from "lucide-
 import { errorText } from "@/lib/api";
 
 export function Brand() {
-  return <span className="brand"><Image src="/mvpass.svg" width={125} height={20} alt="MovePass" unoptimized /></span>;
+  return <span className="brand"><Image src="/mvpass.svg" width={125} height={20} alt="MovePass" loading="eager" unoptimized /></span>;
 }
 
 export function Loading({ error }: { error?: string }) {

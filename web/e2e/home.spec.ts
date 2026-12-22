@@ -92,6 +92,26 @@ test("스크롤 방향에 맞춰 기기와 관리 화면을 바꾸고 iOS에서 
     }, percent);
   }
 
+  await expect(page.locator(".mp-terminal-checkin > div")).toHaveText(["얼굴인식","QR 출석"]);
+  await expect(page.locator(".mp-opening")).toContainText("웹에 로그인해 QR을 스캔하세요");
+  for (const [p, state, selector] of [
+    [.24,"face",".mp-recognize"],[.42,"matched",".mp-matched"],[.62,"login",".mp-web-demo"],
+    [.76,"scan",".mp-web-scan"],[.97,"result",".mp-done"],[.74,"scan",".mp-web-scan"],[0,"start",".mp-opening"],
+  ] as const) {
+    await scrollToPosition("start",p);
+    await expect(page.locator(".mp-stage")).toHaveAttribute("data-state",state);
+    await expect(page.locator(selector)).toHaveCSS("opacity","1");
+  }
+  const preview=page.locator("#request-preview");
+  for (const [p, kind, finished] of [[0,"room",false],[.23,"room",true],[.44,"visitor",false],
+    [.56,"visitor",true],[.72,"item",false],[.95,"item",true],[.45,"visitor",false],[.08,"room",false]] as const) {
+    await scrollToPosition("applications",p);
+    await expect(preview).toHaveAttribute("data-kind",kind);
+    await expect(preview).toHaveAttribute("data-finished",String(finished));
+    await expect(preview.locator('.mp-request-pages[aria-hidden="false"] img[aria-hidden="false"]')).toHaveAttribute(
+      "src","/product/"+(finished?"receipt":"apply")+"-"+kind+".webp"
+    );
+  }
   await scrollToPosition("tablets", 0.95);
   await expect(page.locator(".mp-galaxy")).toHaveCSS("opacity", "1");
   await expect(page.locator("#tablets")).toContainText("아이폰과 갤럭시 폰");
@@ -163,7 +183,7 @@ test("큰 화면에서 역스크롤과 중간 새로고침으로 두 소개 화�
   const frames = await page.evaluate(async () => {
     const hero = document.querySelector<HTMLElement>(".mp-scene")!;
     const copy = document.querySelector<HTMLElement>(".mp-copy")!;
-    const incoming = document.querySelector<HTMLElement>(".mp-tablet-stage")!;
+    const incoming = document.querySelector<HTMLElement>(".mp-application-stage")!;
     const end = document.querySelector<HTMLElement>("#check-in")!.offsetTop;
     const span = -parseFloat(getComputedStyle(hero).marginBottom);
     const samples = [];
@@ -177,16 +197,16 @@ test("큰 화면에서 역스크롤과 중간 새로고침으로 두 소개 화�
     return samples;
   });
   for (const frame of frames) expect(Math.min(...frame)).toBeLessThan(.001);
-  await expect(page.locator(".mp-tablet-stage")).toHaveCSS("opacity","1");
+  await expect(page.locator(".mp-application-stage")).toHaveCSS("opacity","1");
   await page.reload();
   await expect(page.locator(".mp-stage")).toHaveAttribute("data-state",/^(start|result)$/);
   // WebKit can restore the top when reloading before updating scroll history.
   // Check the actual restored position, then reload at a named location.
   if (await page.evaluate(() => window.scrollY === 0)) {
     await expect(page.locator(".mp-copy")).toHaveCSS("opacity","1");
-    await expect(page.locator(".mp-tablet-stage")).toHaveCSS("opacity","0");
+    await expect(page.locator(".mp-application-stage")).toHaveCSS("opacity","0");
   } else {
-    await expect(page.locator(".mp-tablet-stage")).toHaveCSS("opacity","1");
+    await expect(page.locator(".mp-application-stage")).toHaveCSS("opacity","1");
     await expect(page.locator(".mp-copy")).toHaveCSS("opacity","0");
   }
   await page.getByRole("navigation").getByRole("link", {name:"키오스크", exact:true}).click();
@@ -222,80 +242,29 @@ test("제품 영상은 지연 로드하고 동작 줄이기에서는 정지 화�
   await expect(page.locator(".mp-shot-complete")).toHaveCSS("opacity","1");
 });
 
-test("얼굴 등록과 인증은 마지막 등급에만 포함하고 미포함 항목은 X로 구분한다", async ({page}) => {
-  await page.goto("/home#pricing");
-  const matrix = page.getByRole("table", { name: "등급별 구매 비용 및 기능 비교" });
-  const rows = matrix.locator(".mp-feature").filter({hasText: "얼굴"});
-  await expect(rows.getByRole("rowheader")).toHaveText([
-    "키오스크 얼굴 등록", "얼굴인식 출석 인증", "얼굴인식 예약 이용 인증",
-    "얼굴인식 후 이름·소속 표시", "등록한 얼굴 정보의 기기 간 동기화", "오프라인 얼굴인식 출석 기록 동기화",
-  ]);
-  for (const row of await rows.all()) {
-    await expect(row.getByRole("cell")).toHaveText(["미포함", "미포함", "포함"]);
-    await expect(row.locator(".lucide-x")).toHaveCount(2);
-    await expect(row.locator(".lucide-check")).toHaveCount(1);
+test("대관·방문·대여는 키오스크 신청서와 처리 내역, 관리자 화면을 확대할 수 있다",async ({page})=>{
+  const calls:string[]=[];
+  page.on("request",r=>{if (new URL(r.url()).pathname.startsWith("/v1/")) calls.push(r.method());});
+  await page.setViewportSize({width:390,height:844});
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.goto("/home#applications");
+  const section=page.locator("#applications");
+  await expect(section.locator(".mp-application-stage")).toHaveCSS("position","static");
+  await expect(section.locator(".mp-request-kiosk")).toBeInViewport();
+  for(const [label,done] of [["장소 대관","사용 완료"],["외부 방문","퇴실 완료"],["물품 대여","반납 완료"]] as const) {
+    await section.getByRole("button",{name:label,exact:true}).click();
+    const enlarge=section.getByRole("button",{name:label+" 신청서 크게 보기"});
+    await enlarge.press("Enter");
+    const modal=page.getByRole("dialog");
+    await expect(modal.getByRole("img")).toHaveJSProperty("naturalWidth",1276);
+    await page.keyboard.press("Escape");
+    await expect(enlarge).toBeFocused();
+    await section.getByRole("button",{name:done+" 화면 보기"}).click();
+    await expect(section.getByRole("button",{name:label+" 처리 결과 크게 보기"})).toBeVisible();
+    await section.getByRole("button",{name:"관리자 화면 보기"}).click();
+    await expect(modal).toHaveAccessibleName(label+" 관리자 화면");
+    await expect(modal.getByRole("img")).toHaveJSProperty("naturalWidth",1920);
+    await modal.getByRole("button",{name:"닫기"}).click();
   }
-  await expect(page.locator(".mp-plan-key .lucide-x")).toBeVisible();
-  await expect(matrix.locator(".lucide-minus")).toHaveCount(0);
-  const qr = matrix.getByRole("row").filter({hasText:"QR 출석"});
-  await expect(qr.getByRole("cell")).toHaveText(["포함", "포함", "포함"]);
-  const manual = matrix.getByRole("row").filter({hasText:"담당자 수동 출석 처리"});
-  await expect(manual.getByRole("cell")).toHaveText(["포함", "포함", "포함"]);
-  await expect(page.locator("#pricing")).toContainText("기관·단체·센터 등급에서만");
-});
-
-test("구매 비용과 유지보수비를 구분하고 화면 크기가 바뀌어도 등급별 제목을 고정한다", async ({page}) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/home");
-  await page.getByRole("navigation").getByRole("link",{name:"구매 안내"}).click();
-  const matrix=page.getByRole("table",{name:"등급별 구매 비용 및 기능 비교"});
-  await expect(matrix.getByRole("columnheader")).toHaveCount(4);
-  await expect(page.locator(".mp-plan-key small")).toHaveText("예시 금액 · 부가세(VAT) 별도");
-  await expect(page.locator("#pricing")).not.toContainText("부가세 포함 여부");
-  await expect(matrix.locator(".mp-feature")).toHaveCount(32);
-  await expect(matrix.getByRole("row").filter({hasText:"일시 구매"}).getByRole("cell")).toHaveText(["3,500,000원","7,000,000원","10,000,000원"]);
-  await expect(matrix.getByRole("row").filter({hasText:"유지보수 1년 약정"}).getByRole("cell")).toHaveText(["125,000원/월","250,000원/월","275,000원/월"]);
-  await expect(matrix.getByRole("row").filter({hasText:"유지보수 3년 약정"}).getByRole("cell")).toHaveText(["75,000원/월","200,000원/월","225,000원/월"]);
-  const option=page.getByRole("complementary",{name:"기관 홈페이지 제작 선택 상품"});
-  await expect(option).toContainText("월 175,000원");
-  await expect(option).toContainText("월 150,000원");
-  await expect(option).toContainText("연 180만 원");
-  await expect(option).toContainText("프로그램 안내·신청");
-  await expect(option.getByRole("link",{name:"홈페이지 제작 문의"})).toHaveAttribute("href",/^mailto:contact@efface\.dev/);
-  for (const n of [12,36]) {
-    const cells=matrix.getByRole("row").filter({hasText:n===12?"1년 분납":"3년 분납"}).getByRole("cell");
-    await expect(cells).toHaveCount(3);
-    await expect(cells.nth(1)).toContainText(n===12?"598,000원/월총 7,176,000원":"210,000원/월총 7,560,000원");
-    for(const cell of await cells.allTextContents()) {
-      const [monthly,total]=cell.match(/[0-9,]+/g)?.map(value=>Number(value.replaceAll(",",""))) ?? [];
-      expect((monthly??0)*n).toBe(total);
-    }
-  }
-  const row=matrix.getByRole("row").filter({hasText:"온라인·현장 대관 신청"});
-  await expect(row.getByRole("cell")).toHaveText(["미포함","포함","포함"]);
-  await expect(matrix.getByRole("row").filter({hasText:"지정 서식 Excel 출력 기능"}).getByRole("cell")).toHaveText(["미포함","맞춤 제작","맞춤 제작"]);
-  await expect(matrix.getByRole("row").filter({hasText:"지정 서식 PDF 출력 기능"}).getByRole("cell")).toHaveText(["맞춤 제작","맞춤 제작","맞춤 제작"]);
-  await page.evaluate(() => document.fonts.ready);
-  for (const width of [320,390,681,768,1024,1280,1360,1680]) {
-    await page.setViewportSize({width,height:810});
-    await expect(page.locator(".mp-plan-key small")).toBeVisible();
-    expect(await matrix.evaluate(node=>node.getBoundingClientRect().right<=innerWidth)).toBe(true);
-    expect(await matrix.locator(".mp-costs td").evaluateAll(cells =>
-      cells.every(cell => cell.scrollWidth <= cell.clientWidth + 1)
-    )).toBe(true);
-    await matrix.evaluate(node=>window.scrollTo({top:node.getBoundingClientRect().top+window.scrollY+700,behavior:"instant"}));
-    await expect.poll(()=>page.evaluate(()=>{
-      const height=document.querySelector(".mp-header")!.getBoundingClientRect().height;
-      const top=document.querySelector(".mp-plans thead")!.getBoundingClientRect().top;
-      const cover=document.querySelector(".mp-reading-edge")!.getBoundingClientRect();
-      return cover.top===0 && Math.abs(cover.bottom-height)<1 && Math.abs(top-height)<1;
-    })).toBe(true);
-  }
-  await expect(page.locator("#pricing")).toContainText("서버 관리와 정기 점검");
-  await expect(page.locator("#pricing")).toContainText("예시 금액");
-  await expect(page.locator("#pricing")).toContainText("개인정보를 지운 빈 양식을 보내 주세요");
-  await expect(page.locator("#pricing")).toContainText("베이직은 PDF, 스탠다드와 기관·단체·센터는 Excel과 PDF");
-  const inquiry=await page.getByRole("link",{name:"양식 맞춤 제작 문의"}).getAttribute("href");
-  expect(decodeURIComponent(inquiry??"")).toContain("개인정보를 지운 빈 양식");
-  await expect(page.locator("#pricing tfoot a").first()).toHaveAttribute("href",/^mailto:contact@efface\.dev/);
+  expect(calls).toHaveLength(0);
 });

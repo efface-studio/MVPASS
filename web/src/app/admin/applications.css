@@ -1,0 +1,59 @@
+.application-nav, .application-summary, .application-summary > div { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.application-nav { justify-content: space-between; margin: -10px 0 22px; border-bottom: 1px solid var(--color-line); }
+.application-nav .apply-kinds { border: 0; }
+.application-nav .btn { margin-bottom: 8px; }
+.application-summary { gap: 10px 32px; padding-block: 6px; border-block: 1px solid var(--color-line); }
+.application-summary h2 { font-size: 16px; }
+.application-summary > div { gap: 5px; font-size: 14px; }
+.request-list td small { display: block; color: var(--color-muted); margin-top: 3px; }
+.request-list td .actions { gap: 3px; }
+.request-list td .request-more { color: #4f596e; }
+.request-list .pick-trigger { max-width: 225px; }
+.request-list .toolbar .btn { min-height: 42px; }
+.request-list .toolbar .actions { flex-wrap: wrap; }
+.request-list td { max-width: 270px; white-space: normal; overflow-wrap: anywhere; }
+.request-list td:first-child, .request-list td .actions { white-space: nowrap; flex-wrap: nowrap; }
+.request-list td:nth-child(2), .request-list td:nth-child(3), .request-list td:nth-child(4) { min-width: 105px; }
+.request-list td:nth-child(5) { min-width: 112px; }
+.request-link-actions, .request-private { padding-top: 15px; border-top: 1px solid var(--color-line); }
+@media (max-width: 880px) {
+  .application-nav { gap: 8px; border: 0; }
+  .application-nav .apply-kinds { width: 100%; border-bottom: 1px solid var(--color-line); }
+  .application-nav .btn { margin: 0 0 0 auto; }
+  .application-summary { display: grid; gap: 2px; }
+  .application-summary > div { justify-content: flex-start; }
+  .application-summary h2 { padding-top: 12px; }
+}
+@media (max-width: 650px) {
+  .application-nav { margin: 0 0 16px; }
+  .application-nav .apply-kinds { gap: 0; justify-content: space-between; }
+  .application-nav .apply-kinds button { white-space: nowrap; padding-inline: 0; font-size: clamp(12px,3.56vw,15px); }
+  .request-list .toolbar { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .request-list .toolbar form.actions.wrap { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 9px; }
+  .request-list .toolbar form.actions.wrap .btn { grid-column: auto; }
+  .request-list .toolbar .pick-trigger { max-width: 100%; width: 100%; min-width: 0; }
+  .request-list .toolbar [name="day"] + .calendar-trigger { min-width: 0; }
+  .request-list .toolbar .link { grid-column: 1/-1; }
+  .request-list .toolbar form:not(:has([name="resource_id"])) .btn { grid-column: 1/-1; }
+  .request-list .toolbar .actions:has([name="resource_id"]) .calendar-trigger { min-width: 0; }
+  .request-list .toolbar .btn { width: 100%; }
+  .request-list .toolbar > div.actions { display: grid; grid-template-columns: 1fr 1fr; }
+}
+.intake-toggle,.intake-toggle > div,.asset-name { display:flex; align-items:center; gap:10px; }
+.intake-toggle { padding-block:12px 20px; border-bottom:1px solid var(--color-line); justify-content:space-between; flex-wrap:wrap; }
+.asset-thumb { width:58px; height:44px; border-radius:6px; object-fit:cover; }
+.asset-name { white-space:normal; min-width:130px; }
+.inventory-filters { display:grid; grid-template-columns:minmax(170px,320px) 155px 155px; gap:10px; margin-bottom:20px; }
+.photo-choice { display:grid; gap:8px; font-size:14px; }
+.photo-choice small { color:var(--color-muted); }
+.photo-choice > div { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
+.photo-choice button { font-size:13px; border:1px solid var(--color-line); border-radius:8px; overflow:hidden; padding:4px 4px 6px; }
+.photo-choice button:hover,.photo-choice button[aria-pressed=true] { color:var(--color-sea); border-color:currentColor; }
+.photo-choice button[aria-pressed=true] { box-shadow:inset 0 0 0 1px currentColor; }
+.photo-choice img { display:block; width:100%; border-radius:5px; margin-bottom:4px; }
+@media (max-width:650px) {
+  .inventory-filters { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .inventory-filters input { grid-column:1/-1; }
+  .inventory-filters .pick-trigger { width:100%; min-width:0; }
+  .photo-choice button { font-size:12px; }
+}

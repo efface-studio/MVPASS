@@ -1,0 +1,23 @@
+.application-page { width: min(600px,100% - 44px); margin: auto; padding: clamp(32px,6vh,66px) 0 94px; }
+.application-page > a { display: inline-flex; }
+.application-page .brand img { width: 112px; }
+.application-page .portal-site { margin: clamp(32px,5vh,64px) 0 34px; }
+.application-page .portal-site h1 { font-size: clamp(26px,5vw,34px); }
+.application-page .portal-site p, .receipt > p { color: #535f73; margin-top: 7px; line-height: 1.65; font-size: 15px; }
+.application-page > h2 { font-size: 21px; margin: 0 0 4px; }
+.application-page fieldset { display: grid; gap: 21px 18px; grid-template-columns: repeat(2,minmax(0,1fr)); margin: 28px 0 22px; }
+.application-page fieldset label { min-width: 0; }
+.application-page fieldset .pick-trigger, .application-page fieldset .calendar-trigger, .application-page fieldset input:not([type="checkbox"]) { min-height: 47px; font-size: 16px; }
+.application-page > form > .btn, .receipt > .btn { padding: 15px 22px; min-height: 54px; font-size: 16px; border-radius: 11px; width: 100%; margin: 8px auto; }
+.application-page .receipt > header { display: flex; align-items: center; justify-content: space-between; }
+.application-page .receipt h2 { font-size: 21px; }
+.application-page .receipt > dl { margin: 26px 0; padding: 26px 0; border-block: 1px solid var(--color-line); }
+.application-page .receipt > p { margin-bottom: 16px; }
+.application-page .receipt > a, .application-page .receipt > .link { display: flex; justify-content: center; align-items:center; width: 100%; min-height: 46px; font-size: 15px; font-weight: 580; }
+.application-page .receipt > a:hover { text-decoration: underline; }
+@media (max-width:575px) {
+  .application-page fieldset { grid-template-columns: minmax(0,1fr); gap: 18px; }
+  .application-page .apply-kinds { gap: 0; justify-content: space-between; }
+  .application-page .apply-kinds button { font-size: 15px; }
+  .application-page .portal-site { margin-bottom: 25px; }
+}

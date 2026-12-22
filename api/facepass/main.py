@@ -7,7 +7,17 @@ from fastapi.responses import JSONResponse
 from psycopg import Error, IntegrityError
 from psycopg_pool import PoolTimeout
 
-from . import admin, approvals, auth, device, local_attendance, operators, reporting, visits
+from . import (
+    admin,
+    applications,
+    approvals,
+    auth,
+    device,
+    local_attendance,
+    operators,
+    reporting,
+    visits,
+)
 from .db import build_pool
 from .security import Settings
 
@@ -70,7 +80,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             conn.execute("SELECT 1 FROM fp.workplaces LIMIT 1")
         return {"status": "ok"}
 
-    for module in (auth, admin, approvals, reporting, device, local_attendance, operators, visits):
+    for module in (
+        auth,
+        admin,
+        approvals,
+        reporting,
+        device,
+        local_attendance,
+        operators,
+        visits,
+        applications,
+    ):
         app.include_router(module.router)
     return app
 

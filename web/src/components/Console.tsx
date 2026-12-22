@@ -2,7 +2,7 @@
 
 import { SitePicker, WorkspaceBar } from "./WorkspaceBar";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowRight, Building2, CalendarDays, ClipboardList, House, History, UserRoundCheck, Grip,
+import { ArrowRight, Building2, CalendarDays, ClipboardList, Inbox, House, History, UserRoundCheck, Grip,
   Tablet, Users, X } from "lucide-react";
 import { z } from "zod";
 import { errorText, query, request, textField, useResource } from "@/lib/api";
@@ -10,12 +10,14 @@ import type { Context, Device, Filter, Session, Site, Tab } from "@/lib/types";
 import { Brand, Loading } from "./Shared";
 import { Dashboard, HistoryPage, AuditPage } from "./Reports";
 import { Devices, People, Sites } from "./Management";
+import { Applications } from "./Applications";
 import { Bookings, Visits } from "./Services";
 
 const nav = [
   ["dashboard", "운영 현황", House, "홈"],
   ["visits", "출석·이용 기록", UserRoundCheck, "출석"],
   ["bookings", "예약 관리", CalendarDays, "예약"],
+  ["applications", "신청 관리", Inbox, "신청"],
   ["people", "사용자", Users, "사용자"],
   ["sites", "사업장", Building2, "사업장"],
   ["devices", "키오스크", Tablet, "키오스크"],
@@ -48,7 +50,7 @@ function Login({ demo, done }: { demo: boolean; done: (user: Session) => void })
     <section className="sign-panel"><form noValidate onSubmit={login}>
       <a className="sign-brand" href="/home" aria-label="MovePass 서비스 소개"><Brand /></a>
       <h1>관리자 로그인</h1>
-      <p className="muted">{demo ? "테스트 계정에는 가상 정보만 입력하세요." : "출석과 예약을 관리할 계정으로 로그인하세요."}</p>
+      <p className="muted">{demo ? "테스트 계정에는 가상 정보만 입력하세요." : "출석과 예약, 신청을 관리할 계정으로 로그인하세요."}</p>
       <label>조직 코드<input name="organization" autoComplete="organization" placeholder="조직 코드" defaultValue="facepass" required maxLength={64}/></label>
       <label>계정<input name="login" autoComplete="username" placeholder="계정" defaultValue={demo ? "admin" : ""} required maxLength={64}/></label>
       <label>비밀번호<input name="password" type="password" autoComplete="current-password" required maxLength={256} /></label>
@@ -160,6 +162,7 @@ function Workspace({ session, demo, signOut }: { session: Session; demo: boolean
           {tab === "dashboard" && <Dashboard ctx={ctx} />}
           {tab === "visits" && <Visits ctx={ctx} filter={filter} />}
           {tab === "bookings" && <Bookings ctx={ctx} filter={filter} />}
+          {tab === "applications" && <Applications ctx={ctx} filter={filter} />}
           {tab === "sites" && <Sites ctx={ctx} />}
           {tab === "people" && <People ctx={ctx} initial={filter.query} add={filter.add} />}
           {tab === "devices" && <Devices ctx={ctx} focus={filter.device_id} add={filter.add} />}

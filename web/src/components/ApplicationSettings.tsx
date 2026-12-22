@@ -1,0 +1,197 @@
+"use client";
+
+import { useState } from "react";
+import { Check, Copy, ExternalLink, Plus } from "lucide-react";
+import { query, request, segment, textField, useResource } from "@/lib/api";
+import { applicationKinds, type AssetKind, type ManagedAsset, type Portal } from "@/lib/applications";
+import type { Context, Site } from "@/lib/types";
+import { CatalogPhoto, PhotoChoice } from "./CatalogPhoto";
+import { Picker } from "./Picker";
+import { Empty, Loading, Modal, Pill } from "./Shared";
+
+export interface ManagementProps {
+  ctx: Context;
+  close: () => void;
+}
+
+export function enabledSites(ctx: Context) {
+  return ctx.sites.filter(site => site.enabled && (!ctx.site || site.id===ctx.site));
+}
+
+export function SiteChoice({sites,value,choose}: {sites:Site[]; value:string; choose:(id:string)=>void}) {
+  return <label>사업장
+    <Picker label="신청 사업장" name="site_id" value={value} required onChange={choose}
+      options={sites.map(site=>({value:site.id,label:site.name}))}/>
+  </label>;
+}
+
+function PublicLink({value}: {value:string}) {
+  const [copied,copy] = useState(false);
+  const [fallback,show] = useState(false);
+  const href = window.location.origin+"/apply#"+value;
+  return <>
+    <p>이 링크에서는 사업장과 신청 가능한 장소·물품만 볼 수 있습니다. 신청자마다 본인 확인용 주소를 따로 발급합니다.</p>
+    <div className="actions wrap">
+      <button type="button" className="btn primary" onClick={async()=>{
+        try { await navigator.clipboard.writeText(href); copy(true); show(false); }
+        catch { show(true); }
+      }}>{copied ? <><Check/>복사했습니다</> : <><Copy/>신청 링크 복사</>}</button>
+      <a className="btn" href={href} target="_blank" rel="noopener noreferrer">신청 화면 열기<ExternalLink/></a>
+    </div>
+    {fallback && <label>주소를 선택해 복사하세요<textarea aria-label="신청 주소" rows={4} readOnly onFocus={e=>e.currentTarget.select()} value={href}/></label>}
+  </>;
+}
+
+export function PortalManager({ctx,close}:ManagementProps) {
+  const sites=enabledSites(ctx);
+  const [site,choose] = useState(sites[0]?.id??"");
+  const [confirm,ask] = useState<"issue"|"close"|"kiosk">();
+  const path = "/portals/"+segment(site);
+  const link = useResource<Portal>(site ? path : null,ctx.revision);
+  const [saved,set] = useState<Portal>();
+  const portal = saved ?? link.data;
+  const active = portal?.enabled;
+  if (confirm==="kiosk" && portal) {
+    const enabled=!portal.kiosk_enabled;
+    const title="키오스크 접수 "+(enabled?"시작":"중지");
+    return <Modal title={title} close={()=>ask(undefined)} save={enabled?"시작":"중지"} danger={!enabled} onSave={async()=>{
+      set(await request<Portal>(path+"/kiosk","PUT",{enabled},ctx.session.csrf));
+      ask(undefined);ctx.refresh("키오스크 접수 설정을 저장했습니다.");
+    }}>
+      <strong>{sites.find(s=>s.id===site)?.name}</strong>
+      <p>{enabled?"이 사업장에 연결된 단말에서 현장 신청을 받습니다.":"현장 신청 접수를 중지합니다. 이미 접수된 신청은 그대로 남습니다."} 웹 신청 링크는 변경되지 않습니다.</p>
+    </Modal>;
+  }
+  if (confirm) {
+    const issue = confirm==="issue";
+    const name = sites.find(s=>s.id===site)?.name;
+    const action = issue ? (active?"재발급":"발급") : "중지";
+    return <Modal key={action} title={"신청 링크 "+action} close={()=>ask(undefined)} save={action} danger={!!active}
+      onSave={async()=>{
+        set(await request<Portal>(path,"PUT",{enabled:issue},ctx.session.csrf));
+        ask(undefined);
+        ctx.refresh("신청 링크를 "+action+"했습니다.");
+      }}>
+      <strong>{name}</strong>
+      <p>{active ? "기존 신청 링크와 신청자가 저장한 확인 주소가 모두 만료됩니다. 이미 접수된 신청은 관리자가 계속 처리할 수 있습니다." :
+        "링크를 받은 사람이 로그인 없이 장소 대관, 외부 방문, 물품 대여를 신청할 수 있습니다. 접수 후 관리자가 승인해야 이용할 수 있습니다."}</p>
+    </Modal>;
+  }
+  return <Modal title="접수 설정" close={close}>
+    <SiteChoice sites={sites} value={site} choose={id=>{choose(id);set(undefined);}}/>
+    {portal && <div className="intake-toggle">
+      <div><strong>키오스크</strong><Pill tone={portal.kiosk_enabled?"good":""}>{portal.kiosk_enabled?"접수 중":"중지"}</Pill></div>
+      <button className="btn" type="button" onClick={()=>ask("kiosk")}>키오스크 접수 {portal.kiosk_enabled?"중지":"시작"}</button>
+    </div>}
+    <strong>웹 신청 링크</strong>
+    {!portal ? <Loading error={link.error}/> : portal.key ? <>
+      <PublicLink key={portal.key} value={portal.key}/>
+      <div className="actions wrap request-link-actions">
+        <button type="button" className="link" onClick={()=>ask("issue")}>링크 재발급</button>
+        <button type="button" className="link negative" onClick={()=>ask("close")}>신청 중지</button>
+      </div>
+    </> : <>
+      <p>외부 신청을 받으려면 사업장 전용 링크를 발급하세요. 장소와 물품은 ‘장소·물품 관리’에 등록해야 신청할 수 있습니다.</p>
+      <button type="button" className="btn primary" onClick={()=>ask("issue")}>신청 링크 발급</button>
+    </>}
+  </Modal>;
+}
+
+function ResourceEditor({ctx,close,kind,asset}: ManagementProps & {kind:AssetKind; asset?:ManagedAsset}) {
+  const sites = enabledSites(ctx);
+  const [site,choose] = useState(asset?.site_id ?? sites[0]?.id ?? "");
+  const noun = kind==="room" ? "장소" : "물품";
+  const label = noun + (asset?" 수정":" 등록");
+  return <Modal title={label} close={close} save={asset?"수정":"등록"} onSave={async data=>{
+    const name = textField(data,"name"), units = Number(textField(data,"units"));
+    if (!name) throw Error(noun+" 이름을 입력해 주세요.");
+    if (!Number.isSafeInteger(units) || units<1 || units>100000) throw Error("1부터 100,000 사이의 숫자를 입력해 주세요.");
+    await request("/resources"+(asset?"/"+segment(asset.id):""),asset?"PUT":"POST",
+      {site_id:site,kind,name,units,enabled:data.has("enabled"),photo:textField(data,"photo")||null},ctx.session.csrf);
+    close();ctx.refresh(label+"이 완료되었습니다.");
+  }}>
+    {asset ? <p>{asset.site_name}</p> : <SiteChoice sites={sites} value={site} choose={choose}/>}
+    <label>{noun} 이름<input name="name" required maxLength={80} defaultValue={asset?.name} placeholder={kind==="room"?"회의실 A":"무선 마이크"}/></label>
+    <label>{kind==="room"?"최대 인원 (명)":"보유 수량 (개)"}
+      <input name="units" type="text" inputMode="numeric" required pattern="[1-9][0-9]{0,5}" defaultValue={asset?.units??1} maxLength={6}/>
+    </label>
+    <PhotoChoice value={asset?.photo}/>
+    <label className="check"><input type="checkbox" name="enabled" defaultChecked={asset?.enabled??true}/>신청 받기</label>
+    {asset && <p>진행 중인 신청이 있으면 정원이나 보유 수량을 줄일 수 없습니다. 접수를 중지해도 기존 신청은 처리할 수 있습니다.</p>}
+  </Modal>;
+}
+
+const resourceChanges = {
+  pause: ["접수 중지","새로운 신청만 중지합니다. 이미 접수된 신청은 계속 처리할 수 있습니다."],
+  resume: ["접수 재개","이 항목이 신청서에 다시 표시됩니다."],
+  archive: ["보관","목록과 신청서에서 숨깁니다. 기존 이용 내역은 유지되며 보관함에서 복구할 수 있습니다."],
+  restore: ["복구","관리 목록으로 옮깁니다. 정보를 확인한 뒤 접수를 재개하세요."],
+};
+type InventoryChange = { asset:ManagedAsset; action:keyof typeof resourceChanges };
+
+export function ResourceList({ctx}: {ctx:Context}) {
+  const rows=useResource<ManagedAsset[]>("/resources"+query({site_id:ctx.site,include_archived:"true"}),ctx.revision,15000);
+  const [editor,edit]=useState<{kind:AssetKind; asset?:ManagedAsset}>();
+  const [change,confirm]=useState<InventoryChange>();
+  const [search,find]=useState("");
+  const [kind,select]=useState("");
+  const [state,browse]=useState("current");
+  const sites=enabledSites(ctx);
+  const canEdit=ctx.session.role!=="auditor" && sites.length>0;
+  const term=search.trim().toLocaleLowerCase();
+  const filtered=(rows.data??[]).filter(row=>
+    row.archived===(state==="archived") && (!kind || row.kind===kind) &&
+    (state!=="open" || row.enabled) && (state!=="paused" || !row.enabled) &&
+    (row.name+" "+row.site_name).toLocaleLowerCase().includes(term)
+  );
+  const label=change?resourceChanges[change.action]:undefined;
+  return <section className="surface request-list">
+    <div className="toolbar">
+      <h2>장소·물품 <span>{filtered.length}</span></h2>
+      {canEdit && <div className="actions">
+        <button className="btn" onClick={()=>edit({kind:"room"})}><Plus/>장소 등록</button>
+        <button className="btn" onClick={()=>edit({kind:"item"})}><Plus/>물품 등록</button>
+      </div>}
+    </div>
+    <div className="inventory-filters">
+      <input type="search" aria-label="장소·물품 검색" placeholder="이름 또는 사업장 검색" value={search} onChange={e=>find(e.target.value)}/>
+      <Picker label="장소·물품 종류" value={kind} onChange={select} options={[
+        {value:"",label:"전체 종류"},{value:"room",label:"장소"},{value:"item",label:"물품"}]}/>
+      <Picker label="접수 상태" value={state} onChange={browse} options={[
+        {value:"current",label:"전체 상태"},{value:"open",label:"접수 중"},{value:"paused",label:"접수 중지"},{value:"archived",label:"보관함"}]}/>
+    </div>
+    {!rows.data ? <Loading error={rows.error}/> : !filtered.length ?
+      <Empty>{state==="archived"?"해당하는 보관 항목이 없습니다.":rows.data.length?"조건에 맞는 장소나 물품이 없습니다.":"대관 장소나 대여할 물품을 등록하면 여기에서 관리할 수 있습니다."}</Empty> :
+      <div className="table-scroll" role="region" tabIndex={0} aria-label="장소·물품 표"><table>
+        <thead><tr><th>이름</th><th>사업장</th><th>구분</th><th>정원·수량</th><th>현재 이용</th><th>상태</th>{canEdit && <th>관리</th>}</tr></thead>
+        <tbody>{filtered.map(asset=>{
+          const type=applicationKinds[asset.kind];
+          const editable=sites.some(s=>s.id===asset.site_id);
+          const toggle=asset.enabled?"pause":"resume";
+          return <tr key={asset.id}>
+            <td><div className="asset-name"><CatalogPhoto photo={asset.photo} small/><strong>{asset.name}</strong></div></td>
+            <td>{asset.site_name}</td><td>{type.object}</td>
+            <td>{asset.units.toLocaleString()}{type.unit}</td><td>{asset.in_use}{type.unit}</td>
+            <td><Pill tone={asset.enabled?"good":""}>{asset.archived?"보관":asset.enabled?"접수 중":"중지"}</Pill></td>
+            {canEdit && <td><div className="actions">
+              {!editable ? "비활성 사업장" : asset.archived
+              ? <button className="link" onClick={()=>confirm({asset,action:"restore"})}>복구</button> : <>
+                <button className="link" onClick={()=>edit({kind:asset.kind,asset})}>수정</button>
+                <button className="link" onClick={()=>confirm({asset,action:toggle})}>{resourceChanges[toggle][0]}</button>
+                <button className="link request-more" onClick={()=>confirm({asset,action:"archive"})}>보관</button>
+              </>}
+            </div></td>}
+          </tr>;
+        })}</tbody>
+      </table></div>}
+    {editor && <ResourceEditor ctx={ctx} {...editor} close={()=>edit(undefined)}/>}
+    {change && label && <Modal title={"장소·물품 "+label[0]} save={label[0]} close={()=>confirm(undefined)} danger={change.action==="archive"}
+      onSave={async()=>{
+        await request("/resources/"+segment(change.asset.id)+"/status","PUT",{site_id:change.asset.site_id,action:change.action},ctx.session.csrf);
+        if(change.action==="restore" || state==="open" || state==="paused") browse("current");
+        confirm(undefined);ctx.refresh(label[0]+" 처리했습니다.");
+      }}>
+      <strong>{change.asset.site_name} · {change.asset.name}</strong><p>{label[1]}</p>
+    </Modal>}
+  </section>;
+}

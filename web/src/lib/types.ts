@@ -1,3 +1,5 @@
+import type { Kind, RequestState } from "./applications";
+
 export interface Session {
   login: string;
   role: "owner" | "manager" | "auditor";
@@ -125,8 +127,8 @@ export interface Visit extends ServiceEntry {
   reservation_id: string | null;
 }
 
-export type Tab = "dashboard" | "visits" | "bookings" | "sites" | "people" | "devices" | "logs" | "audit";
-export interface Filter { query?:string; add?: boolean; day?:string; purpose?:VisitPurpose; user_id?: string; device_id?: string; label?: string; result?: Outcome }
+export type Tab = "dashboard" | "visits" | "bookings" | "applications" | "sites" | "people" | "devices" | "logs" | "audit";
+export interface Filter { kind?:Kind; requestState?: RequestState; query?:string; add?: boolean; day?:string; purpose?:VisitPurpose; user_id?: string; device_id?: string; label?: string; result?: Outcome }
 export interface Context {
   session: Session;
   sites: Site[];
