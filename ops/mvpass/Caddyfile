@@ -20,11 +20,15 @@
 	}
 	@tenantPages {
 		method GET HEAD
-		path / /admin /apply
+		path / /admin /apply /install
 	}
 	@tenantData {
 		method GET POST PUT PATCH DELETE
 		path /v1/admin/* /v1/apply/* /v1/member/* /v1/tenant/info /v1/tenant/home
+	}
+	@tenantInstall {
+		method GET HEAD POST
+		path /v1/install/*
 	}
 	@tenantAssets {
 		method GET HEAD
@@ -115,6 +119,9 @@
 				reverse_proxy web:3000 {
 					header_up X-Forwarded-Proto https
 				}
+			}
+			reverse_proxy @tenantInstall api:8000 {
+				header_up X-Forwarded-Proto https
 			}
 			reverse_proxy @tenantData api:8000 {
 				header_up X-Forwarded-Proto https

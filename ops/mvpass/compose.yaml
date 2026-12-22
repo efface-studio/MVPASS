@@ -53,6 +53,11 @@ services:
     <<: [*api, *runtime]
     build: ../../api
     secrets: [db_app, db_control, master, signer]
+    volumes:
+      - type: bind
+        source: ${MVPASS_SECRETS_DIR:?}/apps
+        target: /srv/mvpass/apps
+        read_only: true
     networks: [storage, application]
     depends_on:
       migrate: {condition: service_completed_successfully}

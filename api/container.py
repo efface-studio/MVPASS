@@ -29,6 +29,8 @@ def main() -> None:
     else:
         os.environ["FP_SIGNER"] = secret("signer")
         os.environ["FP_MASTER_KEY"] = secret("master")
+    if command == ["serve"]:
+        os.environ["FP_INSTALL_DIR"] = "/srv/mvpass/apps"
     if devices or command == ["serve"]:
         import uvicorn
 
