@@ -90,6 +90,10 @@ class Contract:
     enabled: bool
     revision: int
     features: frozenset[str]
+    admin_hours: int
+    member_hours: int
+    qr_seconds: int
+    advance_days: int
 
     def has(self, *keys: str) -> bool:
         return self.enabled and self.features.issuperset(keys)
@@ -136,8 +140,10 @@ def lock_org(conn: Connection, org: UUID, *, exclusive: bool = False):
 def contract_for(conn: Connection, org: UUID) -> Contract:
     lock_org(conn, org)
     row = conn.execute(
-        "SELECT plan,enabled,revision,features FROM organizations WHERE id=%s", (org,)
+        """SELECT plan,enabled,revision,features,admin_hours,member_hours,qr_seconds,advance_days
+           FROM organizations WHERE id=%s""",
+        (org,),
     ).fetchone()
     if not row:
         raise HTTPException(401, "기관을 확인할 수 없습니다.")
-    return Contract(row["plan"], row["enabled"], row["revision"], frozenset(row["features"]))
+    return Contract(**{**row, "features": frozenset(row["features"])})

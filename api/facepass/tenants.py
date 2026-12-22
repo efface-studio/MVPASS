@@ -71,7 +71,7 @@ def registered(request: Request, conn: Connection):
         return None
     bind(conn, org)
     policy = contract_for(conn, org)
-    if not policy.enabled:
+    if not policy.enabled or resolve(conn, slug) != org:
         return None
     return org, policy
 

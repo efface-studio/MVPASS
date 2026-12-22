@@ -1,0 +1,249 @@
+"""Service-wide operational settings. No tenant content or impersonation."""
+
+from typing import Literal
+from uuid import UUID
+
+from argon2.exceptions import VerificationError
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from pydantic import Field, field_validator
+
+from .auth import passwords
+from .db import bind, needed
+from .platform_console import COLUMNS, COOKIE, Operator, lock_customer, operator
+from .schema import MIN_PASSWORD_LENGTH, Code, Data, valid_password
+from .tenants import address
+
+router = APIRouter(prefix="/v1/platform", tags=["서비스 운영"])
+
+
+class Revision(Data):
+    revision: int = Field(gt=0, le=2**53 - 1, strict=True)
+
+
+class SettingsChange(Revision):
+    admin_hours: int = Field(ge=1, le=24, strict=True)
+    member_hours: int = Field(ge=1, le=720, strict=True)
+    qr_seconds: int = Field(ge=30, le=120, strict=True)
+    advance_days: int = Field(ge=1, le=365, strict=True)
+
+
+class Rename(Revision):
+    slug: str = Field(min_length=1, max_length=63)
+    previous: Code
+
+    @field_validator("slug")
+    @classmethod
+    def normalize(cls, value: str):
+        return address(value)
+
+
+class AdminChange(Revision):
+    action: Literal["disable", "enable", "logout"]
+
+
+class PasswordChange(Data):
+    current: str = Field(min_length=1, max_length=256, repr=False)
+    password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=256, repr=False)
+
+
+@router.get("/overview")
+def overview(ctx: Operator = Depends(operator)):
+    summary = ctx.conn.execute(
+        """SELECT count(*) AS total,count(*) FILTER (WHERE enabled) AS active,
+        count(*) FILTER(WHERE created_at>=now()-interval '30 days') AS recent FROM fp.organizations"""
+    ).fetchone()
+    plans = ctx.conn.execute(
+        """SELECT plan,count(*) AS total, count(*) FILTER (WHERE enabled) AS active
+            FROM fp.organizations GROUP BY plan"""
+    ).fetchall()
+    counts = ctx.conn.execute(
+        """SELECT key,count(*) AS total, count(*) FILTER(WHERE enabled) AS active
+           FROM fp.organizations CROSS JOIN LATERAL unnest(features) AS f(key) GROUP BY key"""
+    ).fetchall()
+    latest = ctx.conn.execute(
+        "SELECT " + COLUMNS + " FROM fp.organizations ORDER BY updated_at DESC,id LIMIT 6"
+    ).fetchall()
+    return {**summary, "plans": plans, "features": counts, "latest": latest}
+
+
+@router.get("/changes")
+def changes(
+    org_id: UUID | None = None,
+    category: Literal["customer", "account", "session"] | None = None,
+    offset: int = Query(0, ge=0, le=10000000),
+    ctx: Operator = Depends(operator),
+):
+    clauses = {
+        "customer": " AND c.org_id IS NOT NULL AND c.action NOT LIKE 'admin.%'",
+        "account": " AND (c.action LIKE 'admin.%' OR c.action LIKE 'operator.%')",
+        "session": " AND c.action IN ('login','logout')",
+        None: "",
+    }
+    condition = " WHERE (%(org)s::uuid IS NULL OR c.org_id=%(org)s)" + clauses[category].replace(
+        "%", "%%"
+    )
+    params = {"org": org_id, "offset": offset}
+    total = ctx.conn.execute(
+        "SELECT count(*) AS n FROM control.changes c" + condition, params
+    ).fetchone()["n"]
+    rows = ctx.conn.execute(
+        """SELECT c.id,c.created_at,c.org_id,c.action,o.login,c.snapshot,g.name,g.slug
+        FROM control.changes c JOIN control.operators o ON c.operator_id=o.id
+        LEFT JOIN fp.organizations g ON c.org_id=g.id"""
+        + condition
+        + " ORDER BY c.id DESC LIMIT 25 OFFSET %(offset)s",
+        params,
+    ).fetchall()
+    return {"items": rows, "total": total}
+
+
+@router.get("/organizations/{org_id}/administrators")
+def administrators(org_id: UUID, ctx: Operator = Depends(operator)):
+    bind(ctx.conn, org_id)
+    needed(ctx.conn.execute("SELECT id FROM fp.organizations WHERE id=%s", (org_id,)).fetchone())
+    admins = ctx.conn.execute(
+        """SELECT a.id,a.login,a.role,a.enabled,a.site_id,w.name AS site_name,
+        (SELECT count(*) FROM fp.sessions s WHERE a.org_id=s.org_id AND a.id=s.admin_id
+            AND s.expires_at>now() AND s.login_epoch=g.login_epoch) AS sessions
+        FROM fp.admins a JOIN fp.organizations g ON g.id=a.org_id
+        LEFT JOIN fp.workplaces w ON w.org_id=a.org_id AND w.id=a.site_id
+        WHERE a.org_id=%s AND w.deleted_at IS NULL ORDER BY (a.role='owner') DESC,a.login""",
+        (org_id,),
+    ).fetchall()
+    sites = ctx.conn.execute(
+        """SELECT id,name,location,enabled FROM fp.workplaces WHERE org_id=%s AND deleted_at IS NULL ORDER BY name""",
+        (org_id,),
+    ).fetchall()
+    return {"admins": admins, "sites": sites}
+
+
+def amended(ctx: Operator, org_id: UUID, action: str, subject: str | None = None):
+    row = ctx.conn.execute(
+        "UPDATE fp.organizations SET revision=revision+1,updated_at=now() WHERE id=%s RETURNING "
+        + COLUMNS,
+        (org_id,),
+    ).fetchone()
+    ctx.audit(action, row, subject=subject)
+    return row
+
+
+@router.put("/organizations/{org_id}/administrators/{admin_id}")
+def change_admin(
+    org_id: UUID, admin_id: UUID, data: AdminChange, ctx: Operator = Depends(operator)
+):
+    lock_customer(ctx, org_id, data.revision)
+    bind(ctx.conn, org_id)
+    admin = needed(
+        ctx.conn.execute(
+            "SELECT login,role,enabled FROM fp.admins WHERE org_id=%s AND id=%s FOR UPDATE",
+            (org_id, admin_id),
+        ).fetchone()
+    )
+    if data.action != "logout":
+        enabled = data.action == "enable"
+        if admin["enabled"] == enabled:
+            raise HTTPException(409, "관리자 상태를 다시 확인해 주세요.")
+        if (
+            not enabled
+            and admin["role"] == "owner"
+            and not ctx.conn.execute(
+                """SELECT 1 FROM fp.admins WHERE org_id=%s AND id<>%s AND enabled AND role='owner'""",
+                (org_id, admin_id),
+            ).fetchone()
+        ):
+            raise HTTPException(409, "기관에는 활성 상태인 조직 관리자가 한 명 이상 필요합니다.")
+        ctx.conn.execute(
+            "UPDATE fp.admins SET enabled=%s WHERE org_id=%s AND id=%s", (enabled, org_id, admin_id)
+        )
+    ctx.conn.execute("DELETE FROM fp.sessions WHERE org_id=%s AND admin_id=%s", (org_id, admin_id))
+    return amended(ctx, org_id, "admin." + data.action, admin["login"])
+
+
+@router.put("/organizations/{org_id}/settings")
+def configure(org_id: UUID, data: SettingsChange, ctx: Operator = Depends(operator)):
+    org = lock_customer(ctx, org_id, data.revision)
+    args = data.model_dump(exclude={"revision"})
+    if all(org[key] == val for key, val in args.items()):
+        return org
+    row = ctx.conn.execute(
+        """UPDATE fp.organizations SET admin_hours=%(admin_hours)s, member_hours=%(member_hours)s,
+           qr_seconds=%(qr_seconds)s, advance_days=%(advance_days)s, revision=revision+1,
+           updated_at=now() WHERE id=%(org)s RETURNING """
+        + COLUMNS,
+        {**args, "org": org_id},
+    ).fetchone()
+    ctx.audit("settings", row)
+    return row
+
+
+@router.put("/organizations/{org_id}/address")
+def rename(org_id: UUID, data: Rename, ctx: Operator = Depends(operator)):
+    org = lock_customer(ctx, org_id, data.revision)
+    if data.previous != org["slug"] or data.slug == org["slug"]:
+        raise HTTPException(409, "기존 주소와 새 주소를 확인해 주세요.")
+    if ctx.conn.execute(
+        "SELECT 1 FROM control.addresses WHERE slug=%s AND org_id<>%s", (data.slug, org_id)
+    ).fetchone():
+        raise HTTPException(409, "다른 기관에서 사용 중이거나 이미 사용한 주소입니다.")
+    row = ctx.conn.execute(
+        """UPDATE fp.organizations SET slug=%s,login_epoch=login_epoch+1,revision=revision+1,
+            updated_at=now() WHERE id=%s RETURNING """
+        + COLUMNS,
+        (data.slug, org_id),
+    ).fetchone()
+    ctx.audit("address", row, subject=org["slug"])
+    return row
+
+
+@router.post("/organizations/{org_id}/logout")
+def logout_all(org_id: UUID, data: Revision, ctx: Operator = Depends(operator)):
+    lock_customer(ctx, org_id, data.revision)
+    ctx.conn.execute("UPDATE fp.organizations SET login_epoch=login_epoch+1 WHERE id=%s", (org_id,))
+    return amended(ctx, org_id, "revoked")
+
+
+@router.put("/account/password", status_code=204)
+def password_change(
+    data: PasswordChange, request: Request, response: Response, ctx: Operator = Depends(operator)
+):
+    if data.password == data.current or not valid_password(ctx.login, data.password):
+        raise HTTPException(422, "아이디와 기존 비밀번호를 제외한 8자 이상을 입력해 주세요.")
+    row = needed(
+        ctx.conn.execute(
+            "SELECT password_hash FROM control.operators WHERE id=%s AND enabled FOR UPDATE",
+            (ctx.id,),
+        ).fetchone()
+    )
+    cfg = request.app.state.settings
+    bucket = cfg.mac("platform-login", ctx.id.bytes)
+    attempts = ctx.conn.execute(
+        """INSERT INTO control.attempts(bucket,attempts,reset_at)
+           VALUES(%s,1,now()+interval '10 minutes')
+           ON CONFLICT(bucket) DO UPDATE SET
+           attempts=CASE WHEN control.attempts.reset_at<=now() THEN 1 ELSE control.attempts.attempts+1 END,
+           reset_at=CASE WHEN control.attempts.reset_at<=now() THEN now()+interval '10 minutes' ELSE control.attempts.reset_at END
+           RETURNING attempts""",
+        (bucket,),
+    ).fetchone()["attempts"]
+    if attempts > 8:
+        raise HTTPException(429, "잠시 후 다시 시도해 주세요.")
+    try:
+        passwords.verify(row["password_hash"], data.current)
+    except VerificationError:
+        # Persist the current-password failure counter.
+        ctx.conn.commit()
+        raise HTTPException(403, "현재 비밀번호를 확인해 주세요.") from None
+    ctx.conn.execute("DELETE FROM control.attempts WHERE bucket=%s", (bucket,))
+    ctx.conn.execute(
+        "UPDATE control.operators SET password_hash=%s WHERE id=%s",
+        (passwords.hash(data.password), ctx.id),
+    )
+    ctx.conn.execute("DELETE FROM control.sessions WHERE operator_id=%s", (ctx.id,))
+    ctx.audit("operator.password")
+    response.delete_cookie(
+        COOKIE,
+        path="/v1/platform",
+        httponly=True,
+        secure=bool(cfg.platform_origin) or cfg.origin.startswith("https://"),
+        samesite="strict",
+    )

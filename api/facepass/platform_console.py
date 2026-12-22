@@ -22,7 +22,7 @@ from .tenants import address
 router = APIRouter(prefix="/v1/platform", tags=["MVPASS 운영"])
 COOKIE = "mvpass_platform"
 LIFETIME = 7200
-COLUMNS = "id,slug,name,plan,features,enabled,revision,created_at,updated_at"
+COLUMNS = "id,slug,name,plan,features,enabled,revision,created_at,updated_at,admin_hours,member_hours,qr_seconds,advance_days"
 
 
 class Login(Data):
@@ -95,7 +95,7 @@ class Operator:
     def public(self):
         return {"login": self.login, "csrf": self.csrf, "plans": PLANS, "options": FEATURES}
 
-    def audit(self, action: str, row: dict | None = None):
+    def audit(self, action: str, row: dict | None = None, *, subject: str | None = None):
         # Only store the contract. Credentials and customer data never enter this log.
         state = (
             {k: row[k] for k in ("name", "plan", "features", "enabled", "revision")}
@@ -104,6 +104,10 @@ class Operator:
         )
         if state:
             state["extras"] = extras(state["plan"], state["features"])
+            for key in ("slug", "admin_hours", "member_hours", "qr_seconds", "advance_days"):
+                state[key] = row[key]
+            if subject:
+                state["subject"] = subject
         self.conn.execute(
             """INSERT INTO control.changes(operator_id,action,org_id,snapshot)
             VALUES(%s,%s,%s,%s)""",
@@ -136,7 +140,7 @@ def login(data: Login, request: Request, response: Response):
     cfg = request.app.state.settings
     with pool(request).connection() as conn:
         row = conn.execute(
-            "SELECT id,login,password_hash FROM control.operators WHERE login=%s AND enabled",
+            "SELECT id,login,password_hash FROM control.operators WHERE login=%s AND enabled FOR SHARE",
             (data.login,),
         ).fetchone()
         bucket = cfg.mac("platform-login", row["id"].bytes if row else b"unknown")
@@ -205,12 +209,28 @@ def logout(request: Request, response: Response, ctx: Operator = Depends(operato
 def customers(
     q: str = Query("", max_length=80),
     enabled: bool | None = None,
+    plan: Plan | None = None,
+    feature: Code | None = None,
     offset: int = Query(0, ge=0, le=10000000),
     ctx: Operator = Depends(operator),
 ):
-    args = {"q": q.strip(), "enabled": enabled, "offset": offset}
-    where = """WHERE (%(enabled)s::boolean IS NULL OR enabled=%(enabled)s)
-        AND (strpos(lower(name),lower(%(q)s))>0 OR strpos(lower(slug),lower(%(q)s))>0)"""
+    term = q.strip().lower()
+    try:
+        slug = address(term)
+    except ValueError:
+        slug = term
+    args = {
+        "q": term,
+        "code": slug,
+        "enabled": enabled,
+        "offset": offset,
+        "plan": plan,
+        "feature": feature,
+    }
+    criteria = """WHERE (%(plan)s::text IS NULL OR plan=%(plan)s)
+        AND (%(feature)s::text IS NULL OR %(feature)s=ANY(features))
+        AND (strpos(lower(name),%(q)s)>0 OR strpos(lower(slug),%(code)s)>0)"""
+    where = criteria + " AND (%(enabled)s::boolean IS NULL OR enabled=%(enabled)s)"
     rows = ctx.conn.execute(
         "SELECT "
         + COLUMNS
@@ -223,15 +243,19 @@ def customers(
         "SELECT count(*) AS total FROM fp.organizations " + where, args
     ).fetchone()
     counts = ctx.conn.execute(
-        "SELECT count(*) AS all_count,count(*) FILTER(WHERE enabled) AS active FROM fp.organizations"
+        "SELECT count(*) AS all_count,count(*) FILTER(WHERE enabled) AS active FROM fp.organizations "
+        + criteria,
+        args,
     ).fetchone()
     return {"items": rows, **totals, **counts}
 
 
 @router.post("/organizations", status_code=201)
 def create(data: NewCustomer, ctx: Operator = Depends(operator)):
-    if ctx.conn.execute("SELECT 1 FROM fp.organizations WHERE slug=%s", (data.slug,)).fetchone():
-        raise HTTPException(409, "이미 사용 중인 기관 주소입니다. 다른 주소를 입력하세요.")
+    if ctx.conn.execute("SELECT 1 FROM control.addresses WHERE slug=%s", (data.slug,)).fetchone():
+        raise HTTPException(
+            409, "이미 사용 중이거나 이전에 사용된 주소입니다. 다른 주소를 입력하세요."
+        )
     row = ctx.conn.execute(
         """SELECT control.provision(%s,%s,%s,%s,%s,%s,%s) AS id""",
         (
@@ -266,18 +290,23 @@ def customer(org_id: UUID, ctx: Operator = Depends(operator)):
     return {"organization": org, "history": history}
 
 
-@router.put("/organizations/{org_id}")
-def update(org_id: UUID, data: ChangeCustomer, ctx: Operator = Depends(operator)):
+def lock_customer(ctx: Operator, org_id: UUID, revision: int):
     lock_org(ctx.conn, org_id, exclusive=True)
     old = needed(
         ctx.conn.execute(
             "SELECT " + COLUMNS + " FROM fp.organizations WHERE id=%s FOR UPDATE", (org_id,)
         ).fetchone()
     )
-    if old["revision"] != data.revision:
+    if old["revision"] != revision:
         raise HTTPException(
             409, "다른 운영자가 설정을 변경했습니다. 최신 설정을 다시 불러와 주세요."
         )
+    return old
+
+
+@router.put("/organizations/{org_id}")
+def update(org_id: UUID, data: ChangeCustomer, ctx: Operator = Depends(operator)):
+    old = lock_customer(ctx, org_id, data.revision)
     if "multi" not in data.features and "multi" in old["features"]:
         bind(ctx.conn, org_id)
         n = ctx.conn.execute(

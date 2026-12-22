@@ -113,6 +113,8 @@ def login(data: Login, request: Request, response: Response):
         if org:
             bind(conn, org)
             policy = contract_for(conn, org)
+            if code and resolve(conn, code) != org:
+                raise HTTPException(401, "기관 주소와 로그인 정보를 확인해 주세요.")
             conn.execute("DELETE FROM login_limits WHERE org_id=%s AND reset_at<=now()", (org,))
             bucket = cfg.mac("login", f"{org}/{data.login}".encode())
             attempts = conn.execute(
@@ -143,8 +145,8 @@ def login(data: Login, request: Request, response: Response):
             conn.execute("DELETE FROM sessions WHERE org_id=%s AND expires_at<=now()", (org,))
             conn.execute(
                 """INSERT INTO sessions(org_id,digest,admin_id,expires_at,login_epoch)
-                            VALUES (%s,%s,%s,now()+interval '8 hours',%s)""",
-                (org, session_hash(raw), user["id"], user["login_epoch"]),
+                            VALUES (%s,%s,%s,now()+%s*interval '1 hour',%s)""",
+                (org, session_hash(raw), user["id"], policy.admin_hours, user["login_epoch"]),
             )
             ctx = Admin(
                 conn,
@@ -166,7 +168,7 @@ def login(data: Login, request: Request, response: Response):
                 secure=cfg.origin.startswith("https://"),
                 samesite="strict",
                 path="/v1/admin",
-                max_age=28800,
+                max_age=policy.admin_hours * 3600,
             )
             return ctx.public()
     raise HTTPException(401, "조직 코드와 로그인 정보를 확인해 주세요")
