@@ -68,6 +68,28 @@ export function SiteHeader({ pricing = false }: { pricing?: boolean }) {
     };
   }, [pricing]);
 
+  useEffect(() => {
+    // On a reload during native smooth scrolling, WebKit can retain the
+    // fragment but restore the top. Leave any nonzero reading position alone.
+    const hash = location.hash;
+    if (pricing || !hash || !menu.some(([href]) => href === hash)) return;
+    const navigation = performance.getEntriesByType("navigation")[0];
+    if (!(navigation instanceof PerformanceNavigationTiming) || navigation.type !== "reload") return;
+    let frame = 0;
+    const restore = () => {
+      frame = requestAnimationFrame(() => {
+        if (scrollY === 0 && location.hash === hash)
+          document.getElementById(hash.slice(1))?.scrollIntoView({behavior:"instant"});
+      });
+    };
+    if (document.readyState === "complete") restore();
+    else window.addEventListener("pageshow", restore, {once:true});
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, [pricing]);
+
   const close = useCallback(() => { setExpanded(false); setShowFeatures(false); }, []);
 
   useEffect(() => {
