@@ -426,7 +426,9 @@ test("상단의 기능 메뉴는 키보드로 열고 닫을 수 있고 모바일
   const nav=page.getByRole("navigation");
   const features=nav.getByRole("button",{name:"주요 기능"});
   await expect(nav.getByRole("link")).toHaveText(["서비스 소개","가격 안내","자주 묻는 질문"]);
+  await expect(features).toBeEnabled();
   await features.press("Enter");
+  await expect(features).toHaveAttribute("aria-expanded","true");
   await expect(nav.locator("#feature-links a")).toHaveText(["키오스크","대관·행사·대여","관리자 기능","출석 방법"]);
   await features.press("ArrowDown");
   await expect(nav.getByRole("link",{name:"키오스크"})).toBeFocused();
