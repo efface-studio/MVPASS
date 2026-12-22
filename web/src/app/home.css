@@ -31,6 +31,10 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
   letter-spacing: -.024em;
   font-synthesis: none;
 }
+/* Shorten pinned scenes for Windows mice and trackpads without intercepting native scrolling. */
+@media (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .mp-site[data-os="windows"] { --pace: 1; }
+}
 .mp-frame { width: min(calc(100% - 2 * var(--page-pad)),var(--frame)); margin-inline: auto; }
 .mp-site :is(h1,h2) { margin: 0; font-weight: 735; line-height: 1.24; letter-spacing: -.052em; }
 .mp-site h2 { font-size: clamp(36px,3.8vw,60px); }
@@ -1297,7 +1301,7 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
    Allocate the same scroll distance to every readable step, in either direction. */
 @media (prefers-reduced-motion: no-preference) and (max-width: 800px),
        (prefers-reduced-motion: no-preference) and (max-height: 610px) and (pointer: coarse) {
-  .mp-site { --mobile-step: 210lvh; }
+  .mp-site { --mobile-step: calc(70lvh * var(--pace)); }
   .mp-scene { --travel: calc(2 * var(--mobile-step)); }
   .mp-intro, .mp-tablets { --travel: var(--mobile-step); }
   .mp-applications, .mp-attendance { --travel: calc(6 * var(--mobile-step)); }

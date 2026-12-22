@@ -1,4 +1,5 @@
-import { connection } from "next/server";
+import { headers } from "next/headers";
+import { connection, userAgent } from "next/server";
 import { Plus } from "lucide-react";
 import { AttendanceScene } from "@/components/home/AttendanceScene";
 import { ApplicationScene } from "@/components/home/ApplicationScene";
@@ -36,7 +37,8 @@ const questions = [
 
 export default async function Home() {
   await connection();
-  return <div className="mp-site">
+  const { os } = userAgent({ headers: await headers() });
+  return <div className="mp-site" data-os={os.name === "Windows" ? "windows" : undefined}>
     <a className="skip" href="#start">본문으로 이동</a>
     <PublicData page="home" questions={questions}/>
     <SiteHeader />
