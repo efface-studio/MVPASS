@@ -42,12 +42,20 @@ export function Modal({ title, children, close, onSave, save = "저장", danger 
     dialog?.showModal();
     return () => dialog?.close();
   }, []);
+  useEffect(()=>{
+    const dialog=ref.current;
+    if(error&&dialog?.querySelector(".policy-target")&&!dialog.querySelector('[data-empty="true"],:invalid')){
+      dialog.querySelector<HTMLElement>(".fields > [role=alert]")?.scrollIntoView({block:"center"});
+    }
+  },[error]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     event.stopPropagation();
     if (!onSave || busy) return;
     const invalid = event.currentTarget.querySelector<HTMLElement>('[data-empty="true"],:invalid');
     if (invalid) {
+      let section=invalid.closest("details");
+      while(section){section.open=true;section=section.parentElement?.closest("details")??null;}
       invalid.focus();
       setError(invalid.dataset.empty ? (invalid.getAttribute("aria-label") ?? "필수 항목")+" 항목을 선택하세요." : "필수 항목과 입력 형식을 확인하세요.");
       return;

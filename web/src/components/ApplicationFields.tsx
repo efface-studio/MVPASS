@@ -7,6 +7,8 @@ import { ContactFields, FormNotice, QuestionFields } from "./QuestionFields";
 import { CatalogPhoto } from "./CatalogPhoto";
 import { Picker } from "./Picker";
 import type { LoadSlots } from "@/lib/booking";
+import { ResourceNotice, FeeNotice, unavailable } from "./ResourceNotice";
+import type { Asset } from "@/lib/applications";
 import { RentalFields } from "./RentalFields";
 import { BookingSlots } from "./BookingSlots";
 import { CalendarField } from "./CalendarField";
@@ -21,6 +23,19 @@ interface FieldsProps {
   loadSlots:LoadSlots;
 }
 
+function RoomFields({asset,load}:{asset:Asset;load:LoadSlots}){
+  const r=asset.conditions;
+  const [quantity,set]=useState(r?.minimum??1);
+  const [minutes,choose]=useState(0);
+  return <>
+    <label>이용 인원<input name="quantity" type="number" inputMode="numeric" min={r?.minimum??1} max={r?.maximum||asset.units-(r?.reserve??0)}
+      step={r?.step??1} required defaultValue={r?.minimum??1} onChange={e=>{set(Number(e.target.value));choose(0);}}/>
+      <small>최소 {r?.minimum??1}명 · 최대 {r?.maximum||asset.units-(r?.reserve??0)}명{(r?.step??1)>1&&" · "+r?.step+"명 단위"}</small></label>
+    <BookingSlots key={quantity} resource={asset.id} policy={asset.booking} load={load} quantity={quantity} onMinutes={choose} cancelable={r?.allow_cancel!==false}/>
+    <FeeNotice asset={asset} quantity={quantity} minutes={minutes}/>
+  </>;
+}
+
 export function ApplicationFields({kind,intake,organization,staff=false,applicant,loadSlots,member=false}: FieldsProps) {
   const [now] = useState(() => Math.floor(Date.now()/1000));
   const [resource,choose]=useState("");
@@ -28,7 +43,8 @@ export function ApplicationFields({kind,intake,organization,staff=false,applican
   const choices = intake.resources.filter(asset=>asset.kind===kind);
   const asset=choices.find(choice=>choice.id===resource);
   const event=intake.events.find(e=>e.id===resource);
-  const blocked=asset?.rental_closed||asset?.rental?.available===0||(asset?.rental?.members_only&&!member);
+  const channel=staff?"admin":member?"member":"public";
+  const blocked=asset?unavailable(asset,member,channel):"";
   const form=blocked?undefined:kind==="visitor"?event:intake.forms[kind];
   const labels=form?[
     ...(form.name_rule==="hidden"?[]:["이름"]),
@@ -54,15 +70,16 @@ export function ApplicationFields({kind,intake,organization,staff=false,applican
       <label>{type.object}
         <Picker label={type.object} name="resource_id" value={resource} onChange={choose} required placeholder={type.object+" 선택"}
           options={choices.map(r => ({ value:r.id, disabled:r.rental_closed,label:r.name+" · "+
-            (r.rental_closed?"접수 중지":r.rental?("현재 "+r.rental.available+"개"+(r.rental.members_only?" · 회원 전용":"")):(kind==="room"?"정원 ":"보유 ")+r.units+type.unit) }))}/>
+            (r.rental_closed?"접수 중지":r.rental?((r.rental.mode==="scheduled"?"예약 대여 · 최대 ":"현재 ")+r.rental.available+"개"+(r.rental.members_only?" · 회원 전용":"")):(kind==="room"?"정원 ":"보유 ")+r.units+type.unit) }))}/>
       </label>
-      {asset?.rental?<RentalFields key={asset.id} offer={asset.rental} items={choices} member={member}/>:<>
+      {blocked?<><p className="notice" role="status">{blocked}</p><input type="hidden" name="unavailable" value={blocked}/></>:
+        asset?.rental?<RentalFields key={asset.id} asset={asset} items={choices} member={member} channel={channel} load={loadSlots}/>:
+        asset?.booking?<RoomFields key={resource} asset={asset} load={loadSlots}/>:<>
       <label>{type.units}<input type="text" inputMode="numeric" defaultValue="1" name="quantity" pattern="[1-9][0-9]{0,5}" maxLength={6} required/></label>
-    {asset?.booking?<BookingSlots key={resource} resource={resource} policy={asset.booking} load={loadSlots}/>:<>
     <label>시작 일시 (한국 시간)<CalendarField name="starts" label="시작 일시" defaultValue={localDate(now)} timed required/></label>
     <label>종료 일시 (한국 시간)<CalendarField name="ends" label="종료 일시" defaultValue={localDate(now+3600)} timed required/></label>
     </>}
-    </>}
+    {!blocked&&asset&&<ResourceNotice key={"terms-"+asset.id} asset={asset}/>}
     </>}
     {form&&<div className="form-responses" key={event?.id??kind}>
     <FormNotice form={form}/>

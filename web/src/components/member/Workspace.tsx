@@ -5,6 +5,7 @@ import { LogOut, RefreshCw, ChevronDown } from "lucide-react";
 import { localDate, request, useResource } from "@/lib/api";
 import { applicationKinds, applicationStatus, type Intake, type Receipt } from "@/lib/applications";
 import type { LoadSlots } from "@/lib/booking";
+import { ReceiptActions } from "../ReceiptActions";
 import { ApplyForm, ReceiptFacts } from "../ApplicationForm";
 import { Loading, Modal, Pager, Pill } from "../Shared";
 import type { Member } from "./Account";
@@ -29,7 +30,11 @@ function History({member,revision,refresh}:{member:Member;revision:number;refres
           <ChevronDown size={16} aria-hidden/>
         </summary>
         <ReceiptFacts entry={entry}/>
-        {(entry.state==="pending"||entry.state==="approved")&&<button type="button" className="btn" onClick={()=>cancel(entry)}>신청 취소</button>}
+        <ReceiptActions entry={entry} key={entry.version}
+          load={(data,signal)=>request("/applications/"+entry.id+"/slots","POST",data,member.csrf,signal,"member")}
+          send={body=>request("/applications/"+entry.id+"/adjust","POST",body,member.csrf,undefined,"member")}
+          done={refresh}/>
+        {(entry.state==="pending"||entry.state==="approved")&&entry.cancel_allowed!==false&&<button type="button" className="btn" onClick={()=>cancel(entry)}>신청 취소</button>}
       </details>)}
     {data&&data.total>20&&<Pager total={data.total} page={page} size={20} set={move}/>}
     {selected&&<Modal title="신청을 취소할까요?" close={()=>cancel(undefined)} danger save="신청 취소" onSave={async()=>{

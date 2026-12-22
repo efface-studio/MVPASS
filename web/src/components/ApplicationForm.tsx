@@ -3,6 +3,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { ChevronRight } from "lucide-react";
 import type { LoadSlots } from "@/lib/booking";
+import { ReceiptPolicy } from "./ReceiptActions";
 import { errorText, localDate } from "@/lib/api";
 import {
   applicationKinds, available as canApply, firstKind, newReceipt, readSubmission, requestTimes,
@@ -19,7 +20,7 @@ export function ReceiptFacts({entry}:{entry:Receipt}){
       {entry.resource_name && <div><dt>{type.object}</dt><dd>{entry.resource_name}</dd></div>}
       {entry.kind!=="visitor" && <div><dt>{type.units}</dt><dd>{entry.quantity}{type.unit}</dd></div>}
       {entry.rental?<RentalDetails row={entry}/>:<div><dt>이용 일시</dt><dd>{requestTimes(entry)}</dd></div>}
-      {entry.cancel_until&&<div><dt>취소 마감</dt><dd>{localDate(entry.cancel_until).replace("T"," ")} 전까지</dd></div>}
+      <ReceiptPolicy row={entry}/>
       <div><dt>접수 일시</dt><dd>{localDate(entry.submitted_at).replace("T"," ")}</dd></div>
       {entry.started_at && <div><dt>{type.start}</dt><dd>{localDate(entry.started_at).replace("T"," ")}</dd></div>}
       {entry.finished_at && <div><dt>{type.finish}</dt><dd>{localDate(entry.finished_at).replace("T"," ")}</dd></div>}

@@ -2,6 +2,10 @@ export interface Hours { start:number; end:number }
 export interface Block extends Hours { day:string; reason:string }
 export interface Booking {
   interval:number;
+  minimum?:number;
+  release_at?:number;
+  first_day?:string|null;
+  last_day?:string|null;
   maximum:number;
   advance_days:number;
   same_day:boolean;
@@ -10,18 +14,26 @@ export interface Booking {
   cancel_notice:number;
   automatic:boolean;
 }
-export interface Rules extends Booking {
+export interface Calendar extends Booking {
+  breaks?:(Hours & {weekday:number})[];
+  special?:{day:string;hours:Hours|null;skip_breaks?:boolean}[];
+  closures?:{first:string;last:string;reason?:string}[];
   weekly:(Hours|null)[];
   blocks:Block[];
 }
+export interface Rules extends Calendar { conditions?:import("./conditions").Conditions }
 export interface RuleResult { settings:Rules|null; inherited:Rules|null; revision:number; limit:number }
 export interface Slots {
   day:string;
   slots:[number,number][];
   reason:string;
   interval?:number;
+  minimum?:number;
 }
-export type LoadSlots = (data:{resource_id:string;day?:string},signal:AbortSignal)=>Promise<Slots>;
+export interface SlotQuery {
+  resource_id:string;day?:string;kind?:"room"|"item";quantity?:number;linked_id?:string|null;
+}
+export type LoadSlots = (data:SlotQuery,signal:AbortSignal)=>Promise<Slots>;
 
 export function clock(minutes:number) {
   return [Math.floor(minutes/60),minutes%60].map(n=>String(n).padStart(2,"0")).join(":");

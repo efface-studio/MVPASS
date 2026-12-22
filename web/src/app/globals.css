@@ -302,3 +302,8 @@ dialog footer { border-top: 1px solid var(--color-line); justify-content: flex-e
 
 .booking-guidance {font-size:14px;line-height:1.85;overflow-wrap:anywhere;color:var(--color-muted);}
 .booking-guidance strong {color:var(--color-sea);}
+
+.policy-terms {white-space:pre-wrap;overflow-wrap:anywhere;font-weight:500;}
+.booking-fee {display:grid;gap:6px;line-height:1.6;padding:14px 0;border-block:1px solid var(--color-line);font-size:14px;overflow-wrap:anywhere;}
+.booking-fee strong {color:var(--color-sea);font-size:16px;}
+.booking-fee small {color:var(--color-muted);}
