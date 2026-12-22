@@ -4,3 +4,4 @@ export const plans = [
   { name: "기관·단체·센터", summary: "얼굴 등록과 출석·예약 인증", purchase: 10000000, split12: 855000, split36: 300000 },
 ] as const;
 export const monthlyCare = 100000;
+export const websiteFees = { 12: 175000, 36: 150000 } as const;

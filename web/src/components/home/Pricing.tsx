@@ -1,6 +1,7 @@
 import { Customization } from "./Customization";
 import { ArrowUpRight, Check, X } from "lucide-react";
-import { monthlyCare, plans } from "./plans";
+import { CostEstimate } from "./CostEstimate";
+import { monthlyCare, plans, websiteFees } from "./plans";
 
 const costs = [
   ["purchase","일시 구매",0],
@@ -52,6 +53,7 @@ const features = [
     ["요일별 운영 시간·휴관·예약 및 취소 마감 설정", "standard"],
     ["시간 중복·인원 초과 확인", "standard"],
     ["대관 승인과 사용 시작·종료", "standard"],
+    ["예약 규칙 점검과 다음 가능 시간 찾기", "standard"],
   ]},
   { title: "물품 대여", rows: [
     ["대여 물품·보유 수량 관리", "standard"],
@@ -59,6 +61,7 @@ const features = [
     ["기간별 대여 가능 수량 확인", "standard"],
     ["대여 승인과 반납 처리", "standard"],
     ["미반납·반납 지연 확인", "standard"],
+    ["수령 대기·미수령 만료와 반납 임박 확인", "standard"],
   ]},
   { title: "운영과 보안", rows: [
     ["사업장·사용자 관리", "basic"],
@@ -97,10 +100,10 @@ function WebsiteOption() {
         <strong>기본 구축비 무료</strong>
         <p>기관의 홈페이지에서 받은 대관, 행사, 대여 신청을 MovePass 관리자가 바로 확인해요.</p>
         <dl>
-          <div><dt>1년 약정</dt><dd>월 175,000원</dd></div>
-          <div><dt>3년 약정</dt><dd>월 150,000원</dd></div>
+          <div><dt>1년 약정</dt><dd>월 {won.format(websiteFees[12])}원</dd></div>
+          <div><dt>3년 약정</dt><dd>월 {won.format(websiteFees[36])}원</dd></div>
         </dl>
-        <p>홈페이지를 함께 만들 때만 위 비용이 서버 유지보수비에 추가돼요.</p>
+        <p>홈페이지를 함께 만들 때만 위 비용이 월 유지보수비에 추가돼요.</p>
       </div>
     </div>
     <section className="mp-option-detail" aria-labelledby="website-option-title">
@@ -110,7 +113,7 @@ function WebsiteOption() {
         <thead><tr><th scope="col">비교 항목</th><th scope="col">별도 제작</th><th scope="col">MovePass 연동</th></tr></thead>
         <tbody>
           <tr><th scope="row">구축비</th><td>1,000만~<br/>2,000만 원</td><td>기본 무료</td></tr>
-          <tr><th scope="row">유지관리</th><td>연 150만~<br/>400만 원</td><td>연 180만 원<small>3년 약정 기준</small></td></tr>
+          <tr><th scope="row">유지관리</th><td>연 150만~<br/>400만 원</td><td>연 {won.format(websiteFees[36]*12/10000)}만 원<small>3년 약정 기준</small></td></tr>
           <tr><th scope="row">추가 개발</th><td>회당 400만~<br/>800만 원</td><td>기본 기능 개선 포함</td></tr>
           <tr><th scope="row">신청 관리</th><td>별도 관리자</td><td>MovePass 통합 관리</td></tr>
         </tbody>
@@ -130,6 +133,7 @@ export function Pricing() {
   return <section className="mp-pricing mp-frame" id="pricing" aria-labelledby="pricing-title">
     <h1 id="pricing-title">서비스 구매와 유지보수</h1>
     <p>서비스 구매비는 한 번에 내거나 1년 또는 3년에 걸쳐 나눠 낼 수 있어요.<br/>유지보수비는 모든 등급에서 월 10만 원이고, 서버비는 별도예요.</p>
+    <CostEstimate/>
     <div className="mp-comparison">
       <div className="mp-plan-key">
         <p>얼굴 등록과 얼굴인식 인증은 기관·단체·센터 등급에서만 제공해요.</p>

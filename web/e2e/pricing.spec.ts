@@ -35,7 +35,11 @@ test("구매 비용과 유지보수비를 구분하고 화면 크기가 바뀌�
   await expect(matrix.getByRole("columnheader")).toHaveCount(4);
   await expect(page.locator(".mp-plan-key small")).toHaveText("예시 금액 · 부가세(VAT) 별도");
   await expect(page.locator("#pricing")).not.toContainText("부가세 포함 여부");
-  await expect(matrix.locator(".mp-feature")).toHaveCount(32);
+  await expect(matrix.locator(".mp-feature")).toHaveCount(40);
+  await expect(matrix.getByRole("row").filter({hasText:"키오스크 회원 로그인·출석"}).getByRole("cell")).toHaveText(["포함","포함","포함"]);
+  for (const feature of ["회원·비회원 입퇴장","대기 순번 자동 배정","빈 장소 현장 즉시 이용","예약 규칙 점검","미수령 만료"]) {
+    await expect(matrix.getByRole("row").filter({hasText:feature}).getByRole("cell")).toHaveText(["미포함","포함","포함"]);
+  }
   await expect(matrix.getByRole("row").filter({hasText:"일시 구매"}).getByRole("cell")).toHaveText(["3,500,000원","7,000,000원","10,000,000원"]);
   const care=matrix.locator(".mp-care");
   await expect(care.getByRole("rowheader")).toContainText("서버비 별도");
@@ -99,4 +103,55 @@ test("가격 안내는 모바일에서도 별도 주소로 열리고 홈의 지�
   await expect(page).toHaveURL(/\/home#faq$/);
   await expect(page.locator("#faq")).toBeInViewport();
   await expect(page.getByRole("table",{name:"등급별 구매 비용 및 기능 비교"})).toHaveCount(0);
+});
+
+test("필요 기능과 유지보수 기간을 바꾸면 추천 등급과 일시 구매·분납 금액이 함께 바뀐다",async ({page})=>{
+  await page.goto("/pricing");
+  const estimate=page.locator("#estimate");
+  const result=estimate.getByRole("region",{name:"예상 비용 결과"});
+  await estimate.locator("summary").focus();
+  await page.keyboard.press("Enter");
+  const totals=result.locator(".mp-estimate-total dd");
+  await expect(result.getByRole("heading")).toHaveText("베이직");
+  await expect(totals).toHaveText(["4,700,000원","4,788,000원"]);
+  await estimate.getByLabel("장소 대관").check();
+  await expect(result.getByRole("heading")).toHaveText("스탠다드");
+  await expect(totals).toHaveText(["8,200,000원","8,376,000원"]);
+  await estimate.getByLabel("기관 홈페이지 추가").check();
+  await expect(totals).toHaveText(["10,300,000원","10,476,000원"]);
+  await estimate.getByRole("radio",{name:"3년"}).check();
+  await expect(totals).toHaveText(["16,000,000원","16,560,000원"]);
+  await expect(result).toContainText("매월 460,000원씩 36개월");
+  await estimate.getByLabel("얼굴 등록·인증").check();
+  await expect(result.getByRole("heading")).toHaveText("기관·단체·센터");
+  await expect(totals).toHaveText(["19,000,000원","19,800,000원"]);
+  await expect(result).toContainText("부가세(VAT)와 서버비는 별도");
+  const mail=await result.getByRole("link",{name:"선택한 조건으로 문의"}).getAttribute("href");
+  const body=new URL(mail!).searchParams.get("body");
+  expect(body).toContain("기관·단체·센터");
+  expect(body).toContain("장소 대관, 얼굴 등록·인증");
+  expect(body).toContain("19,800,000원");
+  for(const input of await estimate.getByRole("checkbox").all())await input.check();
+  for(const width of [320,375,390,680,768,1101,1280,1640]){
+    await page.setViewportSize({width,height:820});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+    expect(await estimate.locator("dd,dt,label").evaluateAll(nodes=>nodes.every(node=>node.scrollWidth<=node.clientWidth+1))).toBeTruthy();
+  }
+  await estimate.getByLabel("얼굴 등록·인증").uncheck();
+  await expect(result.getByRole("heading")).toHaveText("스탠다드");
+  for(const input of await estimate.getByRole("checkbox").all())await input.uncheck();
+  await expect(totals).toHaveText(["7,100,000원","7,380,000원"]);
+});
+
+test("가이드에서 규칙 점검과 단체 입장, 반납 지연을 안내한다",async ({page})=>{
+  await page.setViewportSize({width:360,height:780});
+  await page.goto("/guide");
+  await expect(page.locator("#check-in")).toContainText("회원 로그인");
+  await page.getByRole("link",{name:"대관·대여 규칙 점검"}).click();
+  await expect(page.locator("#booking h2")).toBeInViewport();
+  await expect(page.locator("#booking")).toContainText("저장 전 점검");
+  await expect(page.locator("#booking")).toContainText("다음 가능 시간 찾기");
+  await page.getByRole("link",{name:"입장과 반납 처리"}).click();
+  await expect(page.locator("#desk h2")).toBeInViewport();
+  await expect(page.locator("#desk")).toContainText("반납 지연");
 });

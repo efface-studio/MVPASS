@@ -6,6 +6,7 @@ import { publicMetadata } from "@/lib/publicSite";
 import { PublicData } from "@/components/home/PublicData";
 import "../home.css";
 import "./pricing.css";
+import "./estimate.css";
 
 export const metadata = publicMetadata("pricing");
 
