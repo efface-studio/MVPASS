@@ -13,7 +13,7 @@ export function ContactFields({form,participant,staff,applicant}:ContactProps) {
   const {name_rule:name="required",phone_rule:phone="required"}=form;
   return <>
     {name!=="hidden"&&<label>{participant?"참가자 이름":"신청자 이름"}{name==="optional"?" (선택)":""}
-      <input defaultValue={applicant?.name} autoComplete={staff?"off":"name"} name="name" maxLength={80} required={name==="required"}/>
+      <input readOnly={!!applicant} defaultValue={applicant?.name} autoComplete={staff?"off":"name"} name="name" maxLength={80} required={name==="required"}/>
     </label>}
     {phone!=="hidden"&&<label>연락처{phone==="optional"?" (선택)":""}
       <input defaultValue={applicant?.phone} type="tel" autoComplete={staff?"off":"tel-national"}

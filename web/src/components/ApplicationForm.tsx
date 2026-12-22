@@ -1,0 +1,76 @@
+"use client";
+
+import { useRef, useState, type FormEvent } from "react";
+import { ChevronRight } from "lucide-react";
+import type { LoadSlots } from "@/lib/booking";
+import { errorText, localDate } from "@/lib/api";
+import {
+  applicationKinds, available as canApply, firstKind, newReceipt, readSubmission, requestTimes,
+  type Intake, type Kind, type Receipt,
+} from "@/lib/applications";
+import { RentalDetails } from "./RentalFields";
+import { ApplicationFields } from "./ApplicationFields";
+
+export function ReceiptFacts({entry}:{entry:Receipt}){
+  const type=applicationKinds[entry.kind];
+  return (
+    <dl className="application-details">
+      {entry.event_name && <div><dt>행사</dt><dd>{entry.event_name} · {entry.event_location}</dd></div>}
+      {entry.resource_name && <div><dt>{type.object}</dt><dd>{entry.resource_name}</dd></div>}
+      {entry.kind!=="visitor" && <div><dt>{type.units}</dt><dd>{entry.quantity}{type.unit}</dd></div>}
+      {entry.rental?<RentalDetails row={entry}/>:<div><dt>이용 일시</dt><dd>{requestTimes(entry)}</dd></div>}
+      {entry.cancel_until&&<div><dt>취소 마감</dt><dd>{localDate(entry.cancel_until).replace("T"," ")} 전까지</dd></div>}
+      <div><dt>접수 일시</dt><dd>{localDate(entry.submitted_at).replace("T"," ")}</dd></div>
+      {entry.started_at && <div><dt>{type.start}</dt><dd>{localDate(entry.started_at).replace("T"," ")}</dd></div>}
+      {entry.finished_at && <div><dt>{type.finish}</dt><dd>{localDate(entry.finished_at).replace("T"," ")}</dd></div>}
+    </dl>
+  );
+}
+
+type Props={
+  info:Intake;
+  organization:string;
+  member?:{name:string};
+  loadSlots:LoadSlots;
+  send:(body:ReturnType<typeof readSubmission>)=>Promise<Receipt>;
+  done:(row:Receipt,code:string)=>void;
+};
+
+export function ApplyForm({info,organization,member,loadSlots,send,done}:Props) {
+  const [kind, select] = useState<Kind>(()=>firstKind(info));
+  const [busy, setBusy] = useState(false);
+  const [error, fail] = useState("");
+  const nonce = useRef("");
+  const available = canApply(info,kind);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !available) return;
+    const form = event.currentTarget;
+    const invalid = form.querySelector<HTMLElement>('[data-empty="true"],:invalid');
+    if (invalid) {
+      invalid.focus(); fail("필수 항목과 입력 형식을 확인해 주세요."); return;
+    }
+    setBusy(true); fail("");
+    try {
+      nonce.current ||= newReceipt();
+      const body = readSubmission(new FormData(form),kind,nonce.current);
+      const row = await send(body);
+      done(row,nonce.current);
+    } catch (err) { fail(errorText(err)); }
+    finally { setBusy(false); }
+  }
+  return <>
+    <h2>이용 신청</h2>
+    <div className="apply-kinds" role="group" aria-label="신청 종류">
+      {info.kinds.map(k=><button key={k} type="button" disabled={busy} aria-pressed={kind===k}
+        onClick={()=>{ select(k);fail(""); }}>{applicationKinds[k].title}</button>)}
+    </div>
+    {available ? <form key={kind} onSubmit={submit} noValidate>
+      <fieldset disabled={busy}>
+        <ApplicationFields loadSlots={loadSlots} intake={info} kind={kind} organization={organization} member={!!member} applicant={member} />
+      </fieldset>
+      {error && <p role="alert" className="notice error">{error}</p>}
+      <button className="btn primary" disabled={busy} type="submit">{busy?"접수 중":kind==="visitor"?"참가 신청":applicationKinds[kind].title+" 신청"}<ChevronRight/></button>
+    </form> : <p className="empty">현재 이 지점에서 신청할 수 있는 {kind==="room"?"장소가":kind==="visitor"?"행사가":"물품이"} 없습니다.</p>}
+  </>;
+}

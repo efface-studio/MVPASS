@@ -123,3 +123,8 @@ dialog:has(.policy-target) { width: min(660px,calc(100% - 28px)); }
   .application-nav .actions>.btn {margin:0;font-size:13px;}
 }
 .policy-links {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:4px 16px;overflow-wrap:anywhere;}
+.member-tools, .member-requests li { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.member-tools .btn { margin-inline-start:auto; }
+.member-requests li { padding:12px 0; border-bottom:1px solid var(--color-line); }
+.member-requests strong { flex:1 1 110px; overflow-wrap:anywhere; }
+.member-requests small { display:block; color:var(--color-muted); margin-top:5px; }

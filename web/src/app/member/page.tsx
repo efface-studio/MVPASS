@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { MemberHome } from "@/components/member/MemberHome";
 import "../admin/font.css";
 import "../requests.css";
+import "../apply/apply.css";
 import "./member.css";
 
 export const metadata = {

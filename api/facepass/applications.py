@@ -187,7 +187,12 @@ def tenant_home(request: Request, conn: Connection = Depends(connection, scope="
         for row in rows:
             key = site_key(request.app.state.settings, org, row["id"], row["key_id"])
             sites.append({"name": row["name"], "location": row["location"], "key": key})
-    return {**entry, "sites": sites, **branding.public_brand(conn, org)}
+    return {
+        **entry,
+        "sites": sites,
+        **({"member": True} if policy.has("member") else {}),
+        **branding.public_brand(conn, org),
+    }
 
 
 @router.get("/v1/admin/portals/{site_id}")
@@ -609,7 +614,7 @@ def submit(
     ctx: Scope,
     site: UUID,
     data: Submission,
-    source: Literal["public", "admin", "kiosk"],
+    source: Literal["public", "admin", "kiosk", "member"],
     *,
     member: UUID | None = None,
 ):
@@ -652,7 +657,7 @@ def submit(
         raise HTTPException(
             422, f"이 기관에서는 {ctx.contract.advance_days}일 전부터 신청할 수 있습니다."
         )
-    if source in ("public", "kiosk"):
+    if source in ("public", "kiosk", "member"):
         public_limit(ctx, site)
     resource_name = None
     rental = pickup_until = linked_id = started_at = None
@@ -731,8 +736,8 @@ def submit(
     row = ctx.conn.execute(
         """INSERT INTO applications(org_id,site_id,id,kind,resource_id,resource_name,starts,ends,
             quantity,state,source,receipt_hash,request_hash,contact_box,consent_version,submitted_at,updated_at,intake_device_id,
-            event_id,event_name,event_location,cancel_until,rental,linked_id,pickup_until,started_at)
-           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
+            event_id,event_name,event_location,cancel_until,rental,linked_id,pickup_until,started_at,member_user)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
         (
             ctx.org,
             site,
@@ -760,6 +765,7 @@ def submit(
             linked_id,
             pickup_until,
             started_at,
+            member,
         ),
     ).fetchone()
     ctx.audit(
@@ -767,6 +773,7 @@ def submit(
             "public": "application.received",
             "admin": "application.created",
             "kiosk": "application.kiosk",
+            "member": "application.member",
         }[source],
         ref,
         site,

@@ -17,6 +17,9 @@ from . import (
     device,
     forms,
     local_attendance,
+    member_codes,
+    members,
+    membership,
     operations,
     operators,
     performance,
@@ -89,7 +92,7 @@ def create_app(settings: Settings | None = None, *, devices_only=False) -> FastA
 
     if devices_only:
         # The listener also restricts method and path before routing.
-        for module in (device, local_attendance, operators, applications):
+        for module in (device, local_attendance, operators, applications, member_codes):
             app.include_router(module.router)
         return app
 
@@ -108,6 +111,9 @@ def create_app(settings: Settings | None = None, *, devices_only=False) -> FastA
         device,
         forms,
         local_attendance,
+        member_codes,
+        members,
+        membership,
         operations,
         operators,
         performance,

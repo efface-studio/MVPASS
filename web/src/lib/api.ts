@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { z } from "zod";
 
 const api = "/v1/admin";
-type Area = "admin" | "platform";
+type Area = "admin" | "platform" | "member";
 const sessionEvent = (area: Area) => area === "admin" ? "fp:logout" : "mvpass:"+area+":logout";
 const errorBody = z.object({ detail: z.string() });
 
@@ -12,6 +12,10 @@ export function errorText(error: unknown) {
 
 export async function request<T>(path: string, method = "GET", data?: unknown, csrf?: string, signal?: AbortSignal, area: Area = "admin"): Promise<T> {
   const headers = new Headers();
+  if(area==="member"){
+    const slug=new URLSearchParams(location.search).get("org");
+    if(slug && /^[a-z0-9-]{1,63}$/.test(slug)) headers.set("X-Organization",slug);
+  }
   if (csrf) headers.set("X-CSRF", csrf);
   if (data !== undefined) headers.set("Content-Type", "application/json");
   const response = await fetch("/v1/" + area + path, {
