@@ -53,6 +53,8 @@ struct Match {
 }
 
 struct Point: Codable { let x, y: Double }
+enum HeadTurn: String { case left, right }
+
 struct Face {
     let center: Point
     let width, yaw: Double

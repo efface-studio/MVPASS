@@ -50,8 +50,18 @@ struct Feed: UIViewRepresentable {
         if let layer = view.layer as? AVCaptureVideoPreviewLayer {
             layer.session = session
             layer.videoGravity = .resizeAspectFill
+            mirrorPreview(layer)
         }
         return view
     }
-    func updateUIView(_ view: FeedView,context: Context) {}
+    func updateUIView(_ view: FeedView,context: Context) {
+        if let layer = view.layer as? AVCaptureVideoPreviewLayer { mirrorPreview(layer) }
+    }
+
+    // Never mirror the separate video/depth connections used by the recognition engine.
+    private func mirrorPreview(_ layer: AVCaptureVideoPreviewLayer) {
+        guard let link = layer.connection, link.isVideoMirroringSupported else { return }
+        if link.automaticallyAdjustsVideoMirroring { link.automaticallyAdjustsVideoMirroring = false }
+        if !link.isVideoMirrored { link.isVideoMirrored = true }
+    }
 }

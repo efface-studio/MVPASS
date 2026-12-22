@@ -97,11 +97,63 @@ struct CaptureMeters: View {
     }
 }
 
+// Only the arrow moves. The text stays anchored to the requested side of the preview.
+struct TurnBadge: View {
+    let direction: HeadTurn
+    let holding: Bool
+    let phase: Double
+
+    var body: some View {
+        let left = direction == .left
+        let travel = min(1, phase / 0.65)
+        let shift = (travel * travel * (3 - 2 * travel) - 0.5) * 12
+        let opacity = min(1, max(0, min(phase / 0.13, (0.92 - phase) / 0.25)))
+        VStack(spacing: 4) {
+            Image(systemName: holding ? "checkmark" : left ? "arrow.left" : "arrow.right")
+                .font(.system(size: 27,weight: .bold))
+                .offset(x: holding ? 0 : left ? -shift : shift)
+                .opacity(holding ? 1 : opacity)
+                .frame(height: 30)
+            Text(holding ? "유지" : left ? "왼쪽" : "오른쪽")
+                .font(.system(size: 15, weight: .semibold)).lineLimit(1)
+        }
+        .foregroundStyle(.white)
+        .frame(width: 66,height: 70)
+        .background(holding ? Palette.green : Palette.blue, in: RoundedRectangle(cornerRadius: 18))
+        .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.56),lineWidth: 1) }
+    }
+}
+
+struct TurnCue: View {
+    let direction: HeadTurn
+    let holding: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.scenePhase) private var scene
+    @State private var start = Date()
+
+    var body: some View {
+        Group {
+            if reduced || holding || scene != .active {
+                TurnBadge(direction: direction,holding: holding,phase: 0.325)
+            } else {
+                TimelineView(.animation(minimumInterval: 1.0 / 24)) { frame in
+                    let elapsed = max(0,frame.date.timeIntervalSince(start))
+                    let phase = (elapsed / 1.24 + 0.17).truncatingRemainder(dividingBy: 1)
+                    TurnBadge(direction: direction,holding: false,phase: phase)
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 struct CameraWindow: View {
     let session: AVCaptureSession
     let active: Bool
     let highlight: Bool
     var message: String? = nil
+    var direction: HeadTurn? = nil
     var body: some View {
         GeometryReader { geometry in
             let width = min(geometry.size.width*0.73,geometry.size.height*0.64)
@@ -118,6 +170,14 @@ struct CameraWindow: View {
                         ctx.stroke(Path(ellipseIn: area), with: .color(highlight ? .mint : .white.opacity(0.92)),
                                    style: .init(lineWidth: highlight ? 3 : 1.7))
                     }.accessibilityHidden(true)
+                    if let direction {
+                        let inset = min(geometry.size.width * 0.134, 56)
+                        let scale = min(1,geometry.size.width / 338,geometry.size.height / 225)
+                        TurnCue(direction: direction,holding: highlight).id(direction)
+                            .scaleEffect(scale)
+                            .position(x: direction == .left ? inset : geometry.size.width - inset,
+                                      y: min(geometry.size.height * 0.836,geometry.size.height - 47 * scale))
+                    }
                 } else {
                     VStack(spacing: 17) {
                         Image(systemName: "viewfinder").font(.system(size: 55, weight: .light))

@@ -183,7 +183,7 @@ struct LabView: View {
                 Text("\(min(3,state.progress+1)) / 3").font(.headline.monospacedDigit()).foregroundStyle(Palette.muted)
             }
         }
-        CameraWindow(session: camera.session,active: true,highlight: state.holding)
+        CameraWindow(session: camera.session,active: true,highlight: state.holding,direction: state.direction)
         if state.step == .compare {
             ProgressView(value: Double(state.percent),total: 100).tint(Palette.blue)
                 .accessibilityLabel("출석 확인 진행률")
@@ -192,19 +192,15 @@ struct LabView: View {
             Text(state.instruction).font(.title3.bold()).tracking(-0.45).multilineTextAlignment(.center)
                 .foregroundStyle(state.holding ? Palette.green : Palette.ink)
                 .onChange(of: state.instruction) { text in UIAccessibility.post(notification: .announcement,argument: text) }
-            if state.progress > 0 && !state.frontalOnly && !state.holding {
-                ProgressView(value: Double(state.movement),total: 100).frame(maxWidth: 160).tint(Palette.blue)
-                    .accessibilityLabel("얼굴 방향")
-            } else {
-                Text(state.frontalOnly ? "정면을 세 번 확인합니다" : "눈, 코, 입이 모두 보이게 해 주세요")
-                    .font(.subheadline).foregroundStyle(Palette.muted)
-            }
+            Text(state.direction != nil && !state.holding ? "화살표 쪽으로 코가 향하게 해 주세요" :
+                 state.frontalOnly ? "남은 촬영은 정면을 확인합니다" : "눈, 코, 입이 모두 보이게 해 주세요")
+                .font(.subheadline).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
         }.frame(minHeight: 62)
         HStack {
             Button("취소") { camera.finish() }.frame(minWidth: 48,minHeight: 44).foregroundStyle(Palette.muted)
             Spacer()
             if state.step == .register && !state.frontalOnly {
-                Button("정면으로 다시 시작") { camera.frontOnly() }.font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                Button(state.progress == 0 ? "정면만 촬영하기" : "남은 단계는 정면으로") { camera.frontOnly() }.font(.subheadline.weight(.semibold)).frame(minHeight: 44)
             }
         }
     }

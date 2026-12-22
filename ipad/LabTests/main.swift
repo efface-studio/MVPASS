@@ -6,99 +6,136 @@ var flow = TrialFlow()
 let bytes = Array(repeating: [UInt8](arrayLiteral: 0,0,255,255,255,255,0,255), count: 7200).flatMap { $0 }
 var ms: Int64 = 0
 var count = 0
-var identity = 0
 var faceCount = 1
 
-func present(_ yaw: Double, noseDelta: Double = 0, frames: Int = 8) throws {
-    var marks = settings.points.map { Point(x: $0.x+4, y: $0.y+4) }
+let paddedImage = Array(repeating: [UInt8](arrayLiteral: 0,0,255,255,255,255,0,255), count: 10368).flatMap { $0 }
+
+func present(_ yaw: Double, noseDelta: Double = 0, roll: Double = 0, frames: Int = 8,
+             missingDepth: Bool = false, identity: Int = 0) throws {
+    var marks = settings.points.map { Point(x: $0.x+16, y: $0.y+16) }
     marks[2] = Point(x: marks[2].x + noseDelta, y: marks[2].y)
-    let face = Face(center: Point(x: 60, y: 60), width: 80, yaw: yaw, marks: marks)
-    try bytes.withUnsafeBufferPointer { ptr in
-        let frame = RgbFrame(width: 120, height: 120, stride: 480, pixels: ptr)
-        for _ in 0..<frames {
-            ms += 100
-            try flow.frame(Array(repeating: face, count: faceCount), rgb: frame, now: ms) { input in
-                precondition(input.count == 112 * 112 * 3)
-                var v = [Float](repeating: 0, count: 128)
-                v[identity] = 1
-                count += 1
-                return try Vector(v)
+    if roll != 0 {
+        marks = marks.map { mark in
+            let x = mark.x - 72, y = mark.y - 72
+            return Point(x: 72 + x*cos(roll) - y*sin(roll), y: 72 + x*sin(roll) + y*cos(roll))
+        }
+    }
+    let face = Face(center: Point(x: 72, y: 72), width: 80, yaw: yaw, marks: marks)
+    let depths: [Float] = (0..<(144*144)).map { i in
+        let distance = hypot(Double(i%144)-marks[2].x,Double(i/144)-marks[2].y)
+        return Float(0.42 - 0.035*exp(-distance*distance/120.0))
+    }
+    try depths.withUnsafeBufferPointer { data in
+        let surface = DepthSurface(width: 144,height: 144,stride: 144,pixels: data)
+        try paddedImage.withUnsafeBufferPointer { ptr in
+            let frame = RgbFrame(width: 144, height: 144, stride: 576, pixels: ptr)
+            for _ in 0..<frames {
+                ms += 100
+                try flow.frame(Array(repeating: face,count: faceCount),rgb: frame,
+                               surface: missingDepth ? nil : surface,now: ms) { input in
+                    precondition(input.count == 112 * 112 * 3)
+                    var v = [Float](repeating: 0, count: 128)
+                    v[identity] = 1
+                    count += 1
+                    return try Vector(v)
+                }
             }
         }
     }
 }
 
-precondition(flow.status.percentages == [0,0,0])
+precondition(flow.status.steps == ["정면","왼쪽","오른쪽"] && flow.status.direction == nil)
+precondition(TrialStatus(step:.compare, progress:1).direction == nil)
 try present(0, frames: 3)
 precondition((1...99).contains(flow.status.percentages[0]))
 try present(0, frames: 5)
-precondition(flow.status.percentages == [100,0,0])
+precondition(flow.status.percentages == [100,0,0] && flow.status.direction == .left)
 faceCount = 2
 try present(10)
-precondition(flow.status.percentages == [0,0,0] && count == 1)
+precondition(flow.status.percentages == [0,0,0] && count == 1 && flow.samples.isEmpty)
 faceCount = 1
 try present(0)
-try present(-20, frames: 4)
-precondition(flow.status.percentages[0] == 100 && (1...99).contains(flow.status.percentages[1]))
-try present(0,frames: 1)
+try present(-20,noseDelta: -3)
+precondition(flow.status.direction == .left && !flow.status.holding && count == 2)
+try present(20)
 precondition(flow.status.percentages == [100,0,0])
-try present(-20)
-try present(-20)
+try present(14,noseDelta: 3,frames: 4)
+precondition(flow.status.holding && (1...99).contains(flow.status.percentages[1]))
+try present(0,frames: 1)
+precondition(!flow.status.holding && flow.status.percentages == [100,0,0])
+try present(14,noseDelta: 3)
+precondition(flow.status.direction == .right && flow.status.instruction.contains("오른쪽"))
+try present(14,noseDelta: 3)
 precondition(flow.status.percentages == [100,100,0])
-try present(20)
-precondition(flow.status.step == .registered && flow.status.people == 1)
-precondition(flow.status.percentages == [100,100,100])
+try present(0)
+try present(-14,noseDelta: -3)
+precondition(flow.status.step == .registered && flow.samples.count == 3 && count == 4)
+precondition(flow.status.percentages == [100,100,100] && flow.status.direction == nil)
 ms += 1800
 try present(0)
-try present(0)
-precondition(flow.status.progress == 1)
-try present(20)
-try present(0)
-guard case .result(let first) = flow.status.step else { fatalError("missing result") }
-precondition(first.index == 1 && first.score == 1 && first.second == nil)
-identity = 1
-flow.start(register: true)
-try present(0)
-try present(18)
-try present(-18)
-ms += 1800
-try present(0)
-try present(-18)
-try present(0)
-guard case .result(let second) = flow.status.step else { fatalError("missing second result") }
-precondition(second.index == 2 && second.score == 1 && second.second == 0)
-flow = TrialFlow()
-precondition(flow.status.people == 0 && flow.status.step == .register)
-print("FacePass Lab 자동 등록·다중 얼굴 중단·재인식·두 후보 비교·초기화 통과")
+precondition(flow.status.step == .registered && count == 4)
+print("정면 → 본인 왼쪽 → 본인 오른쪽 순서·반대 방향 거부·진행률·다중 얼굴 중단 통과")
 
-// A number of front-camera frames report a finite, unchanged yaw. Geometry must
-// still advance the flow in either order, without accepting a repeated pose.
-for direction in [-1.0, 1.0] {
+// The mirrored preview is separate from the unmirrored image used here.
+for yaw in [0.0,Double.nan] {
     flow = TrialFlow()
-    try present(0)
-    try present(0, noseDelta: 0.3)
-    precondition(flow.status.progress == 1)
-    try present(0, noseDelta: direction * 3)
-    try present(0, noseDelta: direction * 4)
-    precondition(flow.status.progress == 2)
-    try present(0, noseDelta: direction * -3)
+    try present(yaw,noseDelta: 1.0)
+    try present(yaw,noseDelta: 1.3,roll: 0.16)
+    precondition(flow.status.direction == .left && !flow.status.holding)
+    try present(yaw,noseDelta: -2.0,roll: -0.16)
+    precondition(flow.status.instruction.contains("왼쪽") && flow.status.percentages == [100,0,0])
+    try present(yaw,noseDelta: 4.0,roll: 0.16)
+    precondition(flow.status.direction == .right)
+    try present(yaw,noseDelta: 4.0,roll: -0.16)
+    precondition(!flow.status.holding && flow.status.direction == .right)
+    try present(yaw,noseDelta: -2.0,roll: -0.16)
     precondition(flow.status.step == .registered)
-    ms += 1800
-    try present(0)
-    try present(0, noseDelta: direction * -3)
-    try present(0)
-    guard case .result = flow.status.step else { fatalError("geometry-only recognition") }
 }
 flow = TrialFlow()
 try present(0)
+try present(-12,noseDelta: 1.3)
+precondition(flow.status.direction == .right)
+faceCount = 0
+try present(0,frames: 2)
+precondition(flow.status.direction == nil && flow.status.progress == 2)
+try present(0,frames: 28)
+precondition(flow.status.progress == 2 && flow.samples.count == 2)
+faceCount = 1
+try present(0)
+precondition(flow.status.direction == .right)
 flow.useFrontOnly()
-for _ in 0..<4 { try present(0) }
-precondition(flow.status.step == .registered)
-ms += 1800
-for _ in 0..<4 { try present(0) }
-guard case .result = flow.status.step else { fatalError("front-only recognition") }
-precondition(flow.status.frontalOnly)
-print("고정 yaw에서 양방향 등록·재인식과 정면 전용 경로 통과")
+precondition(flow.status.percentages == [100,100,0] && flow.status.steps == ["정면 1","왼쪽","정면 2"])
+try present(0)
+precondition(flow.status.step == .registered && flow.status.frontalOnly)
+flow = TrialFlow()
+flow.useFrontOnly()
+for _ in 0..<4 {
+    try present(0)
+    precondition(flow.status.direction == nil)
+}
+precondition(flow.status.step == .registered && flow.status.frontalOnly)
+print("고정·누락 yaw, 기울기, 눈·코 기준 보정, 얼굴 이탈, 정면 전용 경로 통과")
+
+flow = TrialFlow()
+try present(0)
+try present(12,noseDelta: 3,frames: 28,missingDepth: true)
+precondition(flow.status.percentages == [100,0,0] && flow.samples.count == 1)
+try present(12,noseDelta: 3,frames: 4)
+let frozen = flow.status.percent
+precondition(frozen > 0 && frozen < 99)
+try present(12,noseDelta: 3,frames: 2,missingDepth: true)
+precondition(!flow.status.holding && flow.status.percent == frozen)
+try present(12,noseDelta: 3,frames: 1)
+precondition(flow.status.holding && flow.status.percent == frozen)
+try present(12,noseDelta: 3,frames: 3)
+precondition(flow.status.percentages == [100,100,0])
+ms += 2600
+try present(-12,noseDelta: -3,identity: 1)
+precondition(flow.samples.count == 2 && flow.status.percentages == [100,100,0])
+ms += 1000
+try present(-12,noseDelta: -3)
+precondition(flow.status.step == .registered && flow.samples.count == 3)
+print("깊이 누락 2.8초·짧은 일시 정지·정면 보존·사용자 변경 거부·같은 사람 이어찍기 통과")
 
 import CryptoKit
 
@@ -247,6 +284,29 @@ try surfaceTest(plane,expected: false)
 try surfaceTest(tilt,expected: false)
 try surfaceTest(Array(repeating:.nan,count:14400),expected:false)
 try surfaceTest(curved,expected: true)
+// In a side pose the far cheek may be visible only up to the eye contour.
+for direction in [-1.0,1.0] {
+    var turned = marks
+    turned[2] = Point(x: marks[2].x + direction * 6,y: marks[2].y)
+    let face = Face(center: tracked.center,width: tracked.width,yaw: 15*direction,marks: turned)
+    for shape in ["missing","planar","tilted","profile"] {
+        let depth: [Float] = (0..<(120*120)).map { i in
+            let x = Double(i%120) - turned[2].x
+            let y = Double(i/120) - turned[2].y
+            if x*direction >= 14 || shape == "missing" { return .nan }
+            let plane = 2.5 + (shape == "planar" ? 0 : x*0.006*direction + y*0.002)
+            let bump = shape == "profile" ? 0.25*exp(-(x*x+y*y)/75) : 0
+            return Float(1.0 / (plane+bump))
+        }
+        depth.withUnsafeBufferPointer { data in
+            let surface = DepthSurface(width: 120,height: 120,stride: 120,pixels: data)
+            precondition(!surface.supports(face,videoWidth: 120,videoHeight: 120))
+            let admitted = surface.supports(face,videoWidth: 120,videoHeight: 120,sideView: true)
+            precondition(admitted == (shape == "profile"))
+        }
+    }
+}
+print("좌우 각각 볼 가장자리 누락 시 곡면 확인, 기울어진 평면·일반 평면·깊이 없음 거부 통과")
 try directory.add(retained,vectors:samples,now:start)
 try directory.confirm(retained.id,now:start,face:true)
 try directory.restore(at:start)

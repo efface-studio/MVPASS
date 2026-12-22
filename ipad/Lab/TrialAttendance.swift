@@ -6,7 +6,7 @@ struct DepthSurface {
     let width, height, stride: Int
     let pixels: UnsafeBufferPointer<Float>
 
-    func supports(_ face: Face, videoWidth: Int, videoHeight: Int) -> Bool {
+    func supports(_ face: Face, videoWidth: Int, videoHeight: Int, sideView: Bool = false) -> Bool {
         guard width > 0, height > 0, stride >= width, pixels.count >= stride * height,
               videoWidth > 0, videoHeight > 0, width * videoHeight == height * videoWidth,
               face.marks.count == 5 else { return false }
@@ -31,12 +31,22 @@ struct DepthSurface {
             return (median,values.map { abs($0-median) }.sorted()[mid])
         }
 
+        // On a turned face the nose moves toward one contour. Keep the far cheek
+        // inside the eye line instead of sampling beyond it. Interpolate inverse
+        // depth at the tip with the actual unequal distances to cancel plane tilt.
+        let eyeSpanSquared = dx*dx + dy*dy
+        guard eyeSpanSquared > 1,eyeSpanSquared.isFinite else { return false }
+        let offset = ((nose.x-a.x)*dx + (nose.y-a.y)*dy) / eyeSpanSquared - 0.5
+        guard offset.isFinite else { return false }
+        let shift = sideView ? max(-0.18,min(0.18,offset)) : 0
+        let l = 0.48 + min(0,shift), r = 0.48 - max(0,shift)
+        let mix = l / (l + r)
         var curved = 0
         for v in [-0.10, 0.0, 0.10] {
-            guard let left = patch(-0.48,v), let tip = patch(0,v), let right = patch(0.48,v)
+            guard let left = patch(-l,v), let tip = patch(0,v), let right = patch(r,v)
             else { continue }
-            let relief = tip.value - (left.value+right.value)/2
-            let noise = tip.noise + (left.noise+right.noise)/2
+            let relief = tip.value - (left.value*(1-mix) + right.value*mix)
+            let noise = tip.noise + left.noise*(1-mix) + right.noise*mix
             // Require curvature beyond local patch noise and depth quantization.
             // This is a development screen for planar presentations, not certified PAD.
             let precision = Double(Float16.ulpOfOne)*tip.value

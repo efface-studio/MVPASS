@@ -49,7 +49,14 @@ struct StationView: View {
         ["attendance":"출석 체크","reservation":"예약 확인","access":"출입 인증"][screen.purpose] ?? "출석 체크"
     }
 
+    private var turn: HeadTurn? {
+        screen.percentages.count == 3 ? HeadTurn(rawValue: reason) : nil
+    }
+
+    private var holding: Bool { screen.percentages.contains { $0 > 0 && $0 < 100 } }
+
     private var hint: String {
+        if turn != nil && !holding { return "화살표 쪽으로 코가 향하게 해 주세요" }
         switch reason {
         case "unpaired","pair_error": return "관리자 메뉴에서 사업장을 연결하세요."
         case "pending": return "단말과 인증 모델의 검증이 필요합니다."
@@ -90,14 +97,14 @@ struct StationView: View {
             } else {
                 CameraWindow(session: kiosk.session,active: kiosk.cameraIssue == nil && screen.paired &&
                                 !configuring && !["blocked","wiped"].contains(reason),
-                             highlight: reason == "scanning" || screen.percentages.contains { $0 > 0 && $0 < 100 },
-                             message: screen.paired ? "카메라 대기 중" : "사업장 연결 대기")
+                             highlight: reason == "scanning" || holding,
+                             message: screen.paired ? "카메라 대기 중" : "사업장 연결 대기",direction: turn)
             }
             if !screen.percentages.isEmpty {
                 CaptureMeters(titles: ["정면","왼쪽","오른쪽"],values: screen.percentages)
             }
             VStack(spacing: 9) {
-                Text(instructions[reason] ?? "얼굴을 확인할 수 없습니다").font(.title2.bold())
+                Text(holding && turn != nil ? "그대로 잠시 멈춰 주세요" : instructions[reason] ?? "얼굴을 확인할 수 없습니다").font(.title2.bold())
                     .tracking(-0.6).foregroundStyle(success ? Palette.green : Palette.ink)
                 Text(hint).font(.subheadline).foregroundStyle(Palette.muted)
             }.multilineTextAlignment(.center).frame(minHeight: 76)

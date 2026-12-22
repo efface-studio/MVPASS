@@ -193,7 +193,6 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                 guard member != nil || !gallery.isEmpty else { throw Retry("roster") }
                 self.deadline = self.roster.people.map(\.expires).min()
                 self.flow = TrialFlow()
-                self.flow.start(register: true)
                 self.scan = member == nil ? AttendanceScan(gallery: gallery) : nil
                 self.depthWait = nil
             } catch {
@@ -212,7 +211,9 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             } catch { self.fail("전면 카메라를 연결하지 못했습니다.") }
         }
         DispatchQueue.main.asyncAfter(deadline: .now()+90) { [weak self] in
-            if let self, self.sequence == id { self.finish("촬영 시간이 지났습니다. 다시 시도해 주세요.") }
+            if let self, self.sequence == id, self.status.step != .registered {
+                self.finish("촬영 시간이 지났습니다. 다시 시도해 주세요.")
+            }
         }
     }
 
@@ -364,11 +365,8 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                 try withDepthSurface(map.depthData) { surface in
                     if scan != nil {
                         decision = try scan?.frame(faces,rgb: rgb,surface: surface,now: now,extract: engine.extract)
-                    } else if faces.count == 1, let face = faces.first, face.marks.count == 5,
-                              surface?.supports(face,videoWidth: rgb.width,videoHeight: rgb.height) != true {
-                        flow.interrupted("얼굴 전체가 보이게 해 주세요", now: now)
                     } else {
-                        try flow.frame(faces, rgb: rgb, now: now, extract: engine.extract)
+                        try flow.frame(faces, rgb: rgb, surface: surface, now: now, extract: engine.extract)
                     }
                 }
             }
@@ -378,9 +376,10 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             }
             switch flow.status.step {
             case .registered:
-                guard let member = registering, let vectors = flow.gallery.last else { throw Retry("roster") }
+                guard let member = registering, flow.samples.count == 3 else { throw Retry("roster") }
+                let vectors = flow.samples
                 guard LocalMatch.consistent(vectors) else {
-                    fail("촬영한 세 방향의 얼굴이 일치하지 않습니다. 다시 등록해 주세요.")
+                    fail("세 번 촬영한 얼굴이 일치하지 않습니다. 다시 등록해 주세요.")
                     return
                 }
                 let existing = try roster.list()
@@ -401,7 +400,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             fail("특징값을 계산하지 못했습니다. 다시 시작해 주세요.")
         } catch {
             scan?.reset("다시 정면을 바라봐 주세요")
-            flow.interrupted("카메라를 정면으로 봐 주세요", now: now, reset: true)
+            flow.interrupted("눈과 코, 입이 보이게 해 주세요", now: now)
             publish()
         }
     }
