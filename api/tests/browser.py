@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from facepass.main import create_app
 from facepass.manage import create_operator, migrate
 from tests.support import Trial, settings
+from tests.test_install import package
 from tests.test_local_attendance import PING, member, paired, service_member
 
 
@@ -27,7 +28,9 @@ def check():
     origin = "http://127.0.0.1:3412"
     with tempfile.TemporaryDirectory() as temp:
         cfg, authority = settings(Path(temp))
-        cfg = replace(cfg, origin=origin, verifier=None)
+        cfg = replace(cfg, origin=origin, verifier=None, releases=Path(temp) / "fixtures")
+        package(cfg)
+        package(cfg, "windows", b"synthetic Windows fixture")
         migrate()
         if os.getenv("FP_CONTROL_URL"):
             login = "browser-" + secrets.token_hex(12)

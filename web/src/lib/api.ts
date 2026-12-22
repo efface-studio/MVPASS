@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { z } from "zod";
 
 const api = "/v1/admin";
-type Area = "admin" | "platform" | "member";
+type Area = "admin" | "platform" | "member" | "install";
 const sessionEvent = (area: Area) => area === "admin" ? "fp:logout" : "mvpass:"+area+":logout";
 const errorBody = z.object({ detail: z.string() });
 

@@ -1,0 +1,27 @@
+.app-downloads { display: grid; grid-template-columns: minmax(0,1fr); gap: 18px; }
+.app-targets { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.app-targets button { border: 1px solid var(--color-line); border-radius: 9px; padding: 15px 2px;
+  font-size: 14px; font-weight: 620; display: grid; justify-items: center; gap: 7px; }
+.app-targets button:hover { background: #f7f9fc; }
+.app-targets button[aria-pressed=true] { color: var(--color-sea); border-color: currentColor;
+  background: color-mix(in srgb,var(--color-sea) 5%,white); }
+.app-release { display: grid; gap: 5px; }
+.app-release summary { color: var(--color-sea); font-size: 14px; padding-block: 5px; }
+.app-release details span,.app-release code { font-size: 13px; }
+.app-release code { display: block; user-select: all; }
+.app-invitations { border-top: 1px solid var(--color-line); padding-top: 16px; font-size: 14px; }
+.app-invitations h3 { font-size: 15px; font-weight: 660; }
+.app-invitations h3 span { color: var(--color-sea); margin-left: 5px; }
+.app-invitations li { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding-block: 12px; justify-content: space-between; }
+.app-invitations li + li { border-top: 1px solid var(--color-line); }
+.app-invitations small { color: var(--color-muted); display: block; }
+.app-invitations li .link { color: var(--color-alert); }
+.app-issued { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; text-align: center; }
+.app-issued .code-image { width: min(228px,100%); height: auto; margin: 0 auto; }
+.app-issued .actions { justify-content: center; flex-wrap: wrap; }
+.app-issued [role=status]:empty { display:none; }
+@media(max-width:420px) {
+  .app-targets { gap: 5px; }
+  .app-targets button { font-size: 12px; }
+  .app-issued .actions .btn { flex: 1 1 116px; padding-inline: 8px; }
+}

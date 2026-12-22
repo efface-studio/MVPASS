@@ -1,0 +1,24 @@
+.install-page { margin: 0 auto; width: min(500px, 100% - 44px); padding: clamp(28px,7vh,68px) 0 52px; }
+.install-page header { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.install-page header strong { color: var(--color-muted); font-size: 14px; text-align: right; }
+.install-page header .brand { flex-shrink: 0; }
+.install-page section { margin-top: 44px; }
+.install-page h1 { margin: 6px 0 10px; }
+.install-page p, .install-page li { color: var(--color-muted); line-height: 1.65; }
+.install-label { color: var(--color-sea); font-weight: 660; }
+.install-file { margin: 28px 0 18px; padding: 18px 0; border-block: 1px solid var(--color-line); }
+.install-file > div { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; }
+.install-file p { margin-top: 6px; font-size: 13px; }
+.install-file span { font-size: 14px; }
+.install-page .notice { color: #763c00; }
+.install-page .install-cta { display: flex; width: 100%; min-height: 50px; gap: 8px; font-size: 16px; margin: 16px auto 8px; }
+.install-page .link { display: flex; }
+.install-page details { font-size: 14px; }
+.install-page summary { padding: 8px 0; }
+.install-page details span { color: var(--color-muted); }
+.install-page code { display: block; user-select: all; font-size: 13px; margin: 3px 0 12px; overflow-wrap: anywhere; }
+.install-page section + section { margin-top: 32px; }
+.install-page ol { list-style-type: decimal; padding-left: 1.5em; margin-top: 14px; }
+.install-page li { padding-left: .3em; margin-block: 11px; }
+.install-page .install-unavailable svg { color: var(--color-muted); margin-bottom: 18px; }
+.install-unavailable button { margin-top: 20px; }
