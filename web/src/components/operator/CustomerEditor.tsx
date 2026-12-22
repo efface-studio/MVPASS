@@ -4,6 +4,7 @@ import { errorText, request, textField } from "@/lib/api";
 import type { Feature, Plan } from "@/lib/features";
 import { customerAddress } from "@/lib/tenantAddress";
 import { OrganizationAddress } from "../OrganizationAddress";
+import { FeatureChannels } from "./FeatureChannels";
 import { CustomerLinks } from "./CustomerLinks";
 import { Modal } from "../Shared";
 import { extras, labels, preset, rankAllows, tiers, toggleOption, type Customer, type Details, type Operator, type Option } from "./options";
@@ -64,7 +65,6 @@ export function CustomerEditor({user,details,saved,reload}:Props){
     apply(toggleOption(options,features,o));
   }
   const [note,announce]=useState("");
-  const groups=[...new Set(options.map(o=>o.group))];
   const active=org?.enabled??true;
   const [name,rename]=useState(org?.name??"");
   const [slug,identify]=useState(org?.slug??"");
@@ -125,19 +125,7 @@ export function CustomerEditor({user,details,saved,reload}:Props){
             <button type="button" className="link" onClick={()=>{set([]);announce("");}}>전체 해제</button></div>
           </div>
           <p>연결이 필요한 기능은 함께 선택되거나 해제됩니다.</p>
-          {groups.map(group=><fieldset key={group} className="op-options">
-            <legend>{group}</legend>
-            {options.filter(o=>o.group===group).map(o=>{
-              const unavailable=!rankAllows(plan,o);
-              const missing=o.any_of.length>0&&!o.any_of.some(k=>features.includes(k));
-              const why=unavailable?(features.includes(o.key)?"추가 기능":user.plans[o.minimum]+" 기본 · 추가 가능"):missing?"연결할 기능 선택 필요":"";
-              return <label key={o.key} className="check" title={why||undefined}>
-                <input type="checkbox" aria-label={o.name} checked={features.includes(o.key)}
-                  onChange={()=>toggle(o)}/>
-                <span>{o.name}{why&&<small className={additions.includes(o.key)?"op-added":undefined}>{why}</small>}</span>
-              </label>;
-            })}
-          </fieldset>)}
+          <FeatureChannels user={user} plan={plan} selected={features} toggle={toggle}/>
           <p role="status" className="op-feedback">{features.length?note:"사용할 기능을 하나 이상 선택하세요."}</p>
         </section>
         {org&&<section className="op-block">
