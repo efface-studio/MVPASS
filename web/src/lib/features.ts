@@ -2,7 +2,7 @@ import type { Kind } from "./applications";
 import type { Session, Tab } from "./types";
 
 export type Plan = "basic" | "standard" | "institution";
-export type Feature = Kind | "people" | "member" | "kiosk" | "multi" | "manual" | "qr" | "reservation" |
+export type Feature = Kind | "people" | "member" | "kiosk" | "multi" | "manual" | "kiosk_login" | "qr" | "reservation" |
   "face" | "offline" | "room_rules" | "item_rules" | "online" | "onsite" | "forms" | "xlsx" | "report_pdf" | "report_excel" | "audit";
 
 export interface Entitlements {
@@ -19,7 +19,7 @@ export function allowed(session: Session, tab: Tab) {
   switch (tab) {
     case "dashboard":
     case "sites": return true;
-    case "visits": return can(session,"manual","face","qr","reservation");
+    case "visits": return can(session,"manual","face","kiosk_login","qr","reservation");
     case "bookings": return can(session,"reservation");
     case "applications": return can(session,"room","visitor","item");
     case "forms": return session.role!=="auditor"&&can(session,"forms");

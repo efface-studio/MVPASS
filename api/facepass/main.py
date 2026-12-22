@@ -27,6 +27,7 @@ from . import (
     rentals,
     reporting,
     tenants,
+    terminal_members,
     visits,
 )
 from .db import build_pool
@@ -92,7 +93,14 @@ def create_app(settings: Settings | None = None, *, devices_only=False) -> FastA
 
     if devices_only:
         # The listener also restricts method and path before routing.
-        for module in (device, local_attendance, operators, applications, member_codes):
+        for module in (
+            device,
+            local_attendance,
+            operators,
+            applications,
+            terminal_members,
+            member_codes,
+        ):
             app.include_router(module.router)
         return app
 
@@ -119,6 +127,7 @@ def create_app(settings: Settings | None = None, *, devices_only=False) -> FastA
         performance,
         platform_console,
         tenants,
+        terminal_members,
         visits,
         applications,
         booking_rules,

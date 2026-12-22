@@ -121,7 +121,7 @@ export interface Visit extends ServiceEntry {
   day: string;
   moment: number;
   purpose: VisitPurpose;
-  method: "face" | "operator" | "local_face" | "local_operator" | "qr";
+  method: "face" | "operator" | "local_face" | "local_operator" | "qr" | "kiosk_login";
   mode: "online" | "offline";
   employee_no: string | null;
   device_name: string | null;

@@ -26,6 +26,7 @@ type FeatureGroup = { title: string; rows: readonly (readonly [string, keyof typ
 const features = [
   { title: "출석과 예약", rows: [
     ["QR 출석", "basic"],
+    ["키오스크 회원 로그인·출석", "basic"],
     ["담당자 수동 출석 처리", "basic"],
     ["서비스 예약 등록·취소", "standard"],
     ["담당자 예약 확인과 중복 이용 방지", "standard"],

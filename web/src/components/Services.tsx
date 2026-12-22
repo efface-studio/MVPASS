@@ -68,7 +68,7 @@ function ServiceForm({ ctx, close, booking, userId }: {
 }
 
 const confirmationMethod: Record<Visit["method"], string> = {
-  qr: "회원 QR", face: "얼굴인식", operator: "담당자 확인", local_face: "단말 얼굴인식", local_operator: "단말 직접 확인",
+  kiosk_login:"키오스크 로그인", qr: "회원 QR", face: "얼굴인식", operator: "담당자 확인", local_face: "단말 얼굴인식", local_operator: "단말 직접 확인",
 };
 
 export function VisitRows({ rows, compact = false }: { rows: Visit[]; compact?: boolean }) {
@@ -117,7 +117,7 @@ export function Visits({ ctx, filter }: { ctx: Context; filter: Filter }) {
         <label className="search"><Search size={16}/><input type="search" name="q" placeholder="이름, 소속, 서비스 검색" aria-label="출석 검색" maxLength={80}/></label>
         <CalendarField name="day" label="기록 날짜" defaultValue={filter.day}/>
         <Picker name="purpose" label="기록 구분" defaultValue={filter.purpose ?? ""}
-          options={[{value:"",label:"모든 기록"},...(can(ctx.session,"manual","qr","face")?[{value:"attendance",label:"출석"}]:[]),...(can(ctx.session,"reservation")?[{value:"reservation",label:"예약 이용"}]:[])]}/><button className="btn">조회</button>
+          options={[{value:"",label:"모든 기록"},...(can(ctx.session,"manual","qr","face","kiosk_login")?[{value:"attendance",label:"출석"}]:[]),...(can(ctx.session,"reservation")?[{value:"reservation",label:"예약 이용"}]:[])]}/><button className="btn">조회</button>
       </form>
       {writer && <div className="actions wrap">
         {can(ctx.session,"xlsx") && <button className="btn" onClick={download} disabled={exporting}><Download/>엑셀</button>}

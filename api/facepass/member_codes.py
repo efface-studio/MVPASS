@@ -12,12 +12,15 @@ from .device import Terminal, terminal
 from .members import LIVE, Member, member
 from .schema import Data, SignedReply
 from .security import epoch
+from .terminal_members import Intent, forget
+from .terminal_members import issue as grant_service
 from .visits import record_visit
 
 router = APIRouter(tags=["회원 QR"])
 
 
 class Scan(Data):
+    intent: Intent = "attendance"
     code: str = Field(pattern=r"^MVP1\.[A-Za-z0-9_-]{43}$", repr=False)
 
 
@@ -115,9 +118,14 @@ def mark(t: Terminal, row: dict, now: int, result: str):
 @router.post("/v1/device/member-qr", response_model=SignedReply)
 def scan(data: Scan, t: Terminal = Depends(terminal)):
     now = epoch()
+    forget(t)
     row = consume(t, data.code, now)
     if not row:
         return t.reply("invalid")
+    if data.intent == "service":
+        reply = grant_service(t, row, "qr", now)
+        mark(t, row, now, "verified")
+        return reply
     result = record_visit(t, t.site, row["user_id"], "attendance", now, event=uuid4(), source="qr")
     mark(t, row, now, result)
     return t.reply(result, name=row["name"], affiliation=row["affiliation"], moment=now)

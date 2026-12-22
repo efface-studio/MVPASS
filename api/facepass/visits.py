@@ -80,7 +80,7 @@ def record_visit(
     event: UUID | None = None,
     offline: bool = False,
     reservation: UUID | None = None,
-    source: Literal["local_face", "local_operator", "qr"] | None = None,
+    source: Literal["local_face", "local_operator", "qr", "kiosk_login"] | None = None,
 ) -> str:
     if purpose == "reservation":
         if offline:
@@ -328,6 +328,7 @@ def export_visits(
                     "local_face": "단말 얼굴인식",
                     "local_operator": "단말 직접 확인",
                     "qr": "회원 QR",
+                    "kiosk_login": "키오스크 로그인",
                 }[r["method"]],
                 r["device_name"] or "—",
                 "단말 동기화"
