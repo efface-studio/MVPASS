@@ -21,7 +21,7 @@ export function TabletScene() {
         <div className="mp-devices" role="img" aria-label="MovePass 출석 화면이 표시된 아이패드와 아이폰, 갤럭시 탭과 갤럭시 폰">
           <div className="mp-tab-back"><span /></div>
           <div className="mp-tablet">
-            <Image src="/product/ipad-ready.webp" alt="" width={1004} height={1437} unoptimized />
+            <Image src="/product/ipad-ready.webp" alt="" width={1004} height={1437} sizes="(max-width: 1100px) 36vw, 385px" />
           </div>
           <div className="mp-galaxy"><i/><i/><i/></div>
           <div className="mp-phone"><IPhoneScreen/></div>

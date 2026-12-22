@@ -17,7 +17,10 @@ function phase(p: number) {
 }
 
 function presentKiosk(stage: HTMLElement, p: number) {
-  const set = (key: string, value: number) => stage.style.setProperty("--"+key, value.toFixed(4));
+  const set = (key: string, value: number) => {
+    const prop = "--" + key, next = value.toFixed(4);
+    if (stage.style.getPropertyValue(prop) !== next) stage.style.setProperty(prop, next);
+  };
   const qr = ramp(p, .407, .47);
   set("scan", ramp(p, .027, .252));
   set("face-done", ramp(p, .252, .308));
@@ -44,7 +47,7 @@ function CheckInScreens() {
       <TerminalBar/>
       <div className="mp-terminal-heading">얼굴인식</div>
       <div className="mp-camera">
-        <Image src="/product/check-in.webp" alt="" width={1536} height={1024} unoptimized/>
+        <Image src="/product/check-in.webp" alt="" width={1536} height={1024} sizes="(max-width: 800px) 100vw, 790px"/>
         <div className="mp-face-window"><i/></div>
       </div>
       <strong>카메라를 바라봐 주세요.</strong>

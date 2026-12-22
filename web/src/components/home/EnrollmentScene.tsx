@@ -99,7 +99,7 @@ export function EnrollmentScene() {
     <div className="mp-register" data-pin>
       <div className="mp-frame mp-kiosk grid items-center">
         <div className="mp-portrait">
-          <Image src="/product/check-in.webp" alt="키오스크 카메라를 바라보는 이용자" width={1536} height={1024} unoptimized/>
+          <Image src="/product/check-in.webp" alt="키오스크 카메라를 바라보는 이용자" width={1536} height={1024} sizes="(max-width: 800px) 100vw, 790px"/>
           <div className="mp-guide" aria-hidden="true">
             <div className="mp-face">
               <ArrowLeft/><canvas width="600" height="600"/><ArrowRight/>
