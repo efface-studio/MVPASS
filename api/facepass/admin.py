@@ -62,6 +62,10 @@ def update_site(site_id: UUID, data: Site, ctx: Admin = Depends(admin)):
     values = site_values(data, ctx)
     if not data.enabled:
         ctx.conn.execute(
+            "UPDATE application_portals SET enabled=false,key_id=gen_random_uuid() WHERE org_id=%s AND site_id=%s",
+            (ctx.org, site_id),
+        )
+        ctx.conn.execute(
             "DELETE FROM operator_keys WHERE org_id=%s AND site_id=%s", (ctx.org, site_id)
         )
     if old["model_version"] != data.model_version:
@@ -92,6 +96,16 @@ def remove_site(site_id: UUID, ctx: Admin = Depends(admin)):
         (ctx.org, site_id),
     ).fetchone():
         raise HTTPException(409, "단말의 데이터 폐기 확인 후 삭제할 수 있습니다")
+    if ctx.conn.execute(
+        """SELECT 1 FROM applications WHERE org_id=%s AND site_id=%s AND
+           (state='in_use' OR (state IN ('pending','approved') AND ends>%s)) LIMIT 1""",
+        (ctx.org, site_id, epoch()),
+    ).fetchone():
+        raise HTTPException(409, "남아 있는 대관·방문·대여 신청을 먼저 처리해 주세요")
+    ctx.conn.execute(
+        "UPDATE applications SET contact_box=NULL WHERE org_id=%s AND site_id=%s",
+        (ctx.org, site_id),
+    )
     ctx.conn.execute(
         "DELETE FROM access_permissions WHERE org_id=%s AND site_id=%s", (ctx.org, site_id)
     )

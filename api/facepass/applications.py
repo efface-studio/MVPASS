@@ -1,0 +1,619 @@
+"""Site-scoped space requests, visitor appointments and equipment loans."""
+
+import hmac
+import json
+import os
+from typing import Annotated, Literal
+from uuid import UUID, uuid4
+
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from psycopg import Connection
+from pydantic import Field, StringConstraints, model_validator
+
+from .admin import page
+from .auth import Admin, admin, check_origin
+from .db import Scope, bind, connection, needed
+from .schema import Data, Digest, Label, Stamp
+from .security import Settings, canonical, epoch
+
+router = APIRouter(tags=["대관·방문·대여"])
+Kind = Literal["room", "visitor", "item"]
+State = Literal["pending", "approved", "declined", "canceled", "in_use", "completed", "expired"]
+Units = Annotated[int, Field(ge=1, le=100000, strict=True)]
+SiteKey = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}\.[0-9a-f]{32}\.[0-9a-f]{64}$")]
+DAY = 86400
+KEEP = 30 * DAY
+VERSION = "site-requests-v1"
+
+
+class PortalChange(Data):
+    enabled: bool = Field(strict=True)
+
+
+class Resource(Data):
+    site_id: UUID
+    kind: Literal["room", "item"]
+    name: Label
+    units: Units
+    enabled: bool = Field(default=True, strict=True)
+
+
+class Contact(Data):
+    name: Label
+    phone: str = Field(pattern=r"^0[0-9]{8,10}$")
+    affiliation: Label | Literal[""] = ""
+    host: Label | Literal[""] = ""
+    purpose: Label | Literal[""] = ""
+
+
+class Submission(Data):
+    nonce: Digest
+    kind: Kind
+    resource_id: UUID | None = None
+    starts: Stamp
+    ends: Stamp
+    quantity: Units = 1
+    contact: Contact
+    consent: Literal["site-requests-v1"]
+
+    @model_validator(mode="after")
+    def valid(self):
+        if self.ends <= self.starts or self.ends - self.starts > 30 * DAY:
+            raise ValueError("신청 기간은 최대 30일입니다")
+        if self.kind == "visitor":
+            if (
+                self.resource_id
+                or self.quantity != 1
+                or not self.contact.host
+                or not self.contact.purpose
+            ):
+                raise ValueError("방문 대상과 목적을 확인해 주세요")
+        elif self.resource_id is None or self.contact.host:
+            raise ValueError("대상 자원을 확인해 주세요")
+        return self
+
+
+class StaffApplication(Submission):
+    site_id: UUID
+
+
+class Portal(Data):
+    key: SiteKey
+
+
+class VisitorApplication(Portal, Submission):
+    pass
+
+
+class Receipt(Portal):
+    nonce: Digest
+
+
+class Change(Data):
+    action: Literal["approve", "decline", "cancel", "start", "finish"]
+
+
+def site_key(cfg: Settings, org: UUID, site: UUID, key_id: UUID) -> str:
+    proof = cfg.mac("application-portal", org.bytes + site.bytes + key_id.bytes).hex()
+    return f"{org.hex}.{site.hex}.{proof}"
+
+
+def open_portal(request: Request, conn: Connection, link: Portal) -> tuple[Scope, dict]:
+    check_origin(request)
+    cfg = request.app.state.settings
+    org, site, _ = link.key.split(".")
+    org, site = UUID(org), UUID(site)
+    bind(conn, org, site)
+    row = conn.execute(
+        """SELECT w.name, w.location, o.name AS organization, p.key_id
+        FROM workplaces w JOIN application_portals p ON (w.org_id,w.id)=(p.org_id,p.site_id)
+        JOIN organizations o ON o.id=w.org_id
+        WHERE w.org_id=%s AND w.id=%s AND w.enabled AND w.deleted_at IS NULL AND p.enabled
+        FOR SHARE OF w,p""",
+        (org, site),
+    ).fetchone()
+    if not row or not hmac.compare_digest(link.key, site_key(cfg, org, site, row["key_id"])):
+        raise HTTPException(404, "이 신청 링크는 사용할 수 없습니다. 사업장에 문의해 주세요.")
+    return Scope(conn, cfg, org, row.pop("key_id"), site), row
+
+
+@router.get("/v1/admin/portals/{site_id}")
+def read_portal(site_id: UUID, ctx: Admin = Depends(admin)):
+    ctx.allow_site(site_id)
+    site = ctx.workplace(site_id)
+    row = ctx.conn.execute(
+        "SELECT enabled,key_id FROM application_portals WHERE org_id=%s AND site_id=%s",
+        (ctx.org, site_id),
+    ).fetchone()
+    active = bool(row and row["enabled"] and site["enabled"])
+    key = (
+        site_key(ctx.cfg, ctx.org, site_id, row["key_id"])
+        if active and ctx.role != "auditor"
+        else None
+    )
+    return {"enabled": active, "key": key}
+
+
+@router.put("/v1/admin/portals/{site_id}")
+def change_portal(site_id: UUID, data: PortalChange, ctx: Admin = Depends(admin)):
+    ctx.allow_site(site_id)
+    if not ctx.workplace(site_id, lock=True)["enabled"] and data.enabled:
+        raise HTTPException(409, "비활성 사업장에서는 신청을 받을 수 없습니다")
+    ctx.conn.execute(
+        """INSERT INTO application_portals(org_id,site_id,enabled) VALUES (%s,%s,%s)
+           ON CONFLICT(org_id,site_id) DO UPDATE SET enabled=EXCLUDED.enabled,
+           key_id=EXCLUDED.key_id,changed_at=now()""",
+        (ctx.org, site_id, data.enabled),
+    )
+    ctx.audit("portal.issued" if data.enabled else "portal.closed", site_id, site_id)
+    return read_portal(site_id, ctx)
+
+
+def resource_lock(ctx: Scope, site: UUID, resource: UUID):
+    return needed(
+        ctx.conn.execute(
+            """SELECT id,name,units,enabled,kind FROM resources
+           WHERE org_id=%s AND site_id=%s AND id=%s FOR UPDATE""",
+            (ctx.org, site, resource),
+        ).fetchone()
+    )
+
+
+def active_site(ctx: Scope, site: UUID):
+    row = needed(
+        ctx.conn.execute(
+            """SELECT enabled FROM workplaces WHERE org_id=%s AND id=%s AND deleted_at IS NULL FOR SHARE""",
+            (ctx.org, site),
+        ).fetchone()
+    )
+    if not row["enabled"]:
+        raise HTTPException(409, "비활성 사업장입니다")
+
+
+@router.get("/v1/admin/resources")
+def resources(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
+    site = ctx.allow_site(site_id)
+    return ctx.conn.execute(
+        """SELECT r.id,r.name,r.kind,r.units,r.enabled,r.site_id,w.name AS site_name,
+             coalesce((SELECT sum(a.quantity) FROM applications a
+                 WHERE (a.org_id,a.site_id,a.resource_id)=(r.org_id,r.site_id,r.id)
+                 AND a.state='in_use'),0) AS in_use
+             FROM resources r JOIN workplaces w ON (w.org_id,w.id)=(r.org_id,r.site_id)
+             WHERE r.org_id=%s AND (%s::uuid IS NULL OR r.site_id=%s) AND w.deleted_at IS NULL
+             ORDER BY w.name,r.kind,r.name,r.id""",
+        (ctx.org, site, site),
+    ).fetchall()
+
+
+@router.post("/v1/admin/resources", status_code=201)
+def create_resource(data: Resource, ctx: Admin = Depends(admin)):
+    ctx.allow_site(data.site_id)
+    active_site(ctx, data.site_id)
+    row = ctx.conn.execute(
+        """INSERT INTO resources(org_id,site_id,kind,name,units,enabled)
+           VALUES (%s,%s,%s,%s,%s,%s) RETURNING id""",
+        (ctx.org, data.site_id, data.kind, data.name, data.units, data.enabled),
+    ).fetchone()
+    ctx.audit("resource.created", row["id"], data.site_id)
+    return row
+
+
+@router.put("/v1/admin/resources/{resource_id}")
+def update_resource(resource_id: UUID, data: Resource, ctx: Admin = Depends(admin)):
+    ctx.allow_site(data.site_id)
+    active_site(ctx, data.site_id)
+    old = resource_lock(ctx, data.site_id, resource_id)
+    if old["kind"] != data.kind:
+        raise HTTPException(409, "등록된 자원의 종류는 변경할 수 없습니다")
+    if (old["units"] > data.units or not data.enabled) and ctx.conn.execute(
+        """SELECT 1 FROM applications WHERE org_id=%s AND site_id=%s AND resource_id=%s
+             AND (state='in_use' OR (state IN ('pending','approved') AND ends>%s)) LIMIT 1""",
+        (ctx.org, data.site_id, resource_id, epoch()),
+    ).fetchone():
+        raise HTTPException(409, "진행 중인 신청을 먼저 처리해 주세요")
+    ctx.conn.execute(
+        """UPDATE resources SET name=%s,units=%s,enabled=%s WHERE org_id=%s AND site_id=%s AND id=%s""",
+        (data.name, data.units, data.enabled, ctx.org, data.site_id, resource_id),
+    )
+    ctx.audit("resource.updated", resource_id, data.site_id)
+    return {"id": resource_id}
+
+
+@router.post("/v1/apply/catalog")
+def catalog(
+    link: Portal, request: Request, conn: Connection = Depends(connection, scope="function")
+):
+    ctx, info = open_portal(request, conn, link)
+    rows = conn.execute(
+        """SELECT id,kind,name,units FROM resources
+           WHERE org_id=%s AND site_id=%s AND enabled ORDER BY kind,name,id""",
+        (ctx.org, ctx.site),
+    ).fetchall()
+    return {**info, "resources": rows, "consent": VERSION, "retention_days": KEEP // DAY}
+
+
+def check_capacity(
+    ctx: Scope,
+    site: UUID,
+    resource: dict,
+    kind: Kind,
+    count: int,
+    start: int,
+    end: int,
+    now: int,
+    exclude: UUID | None = None,
+):
+    if not resource["enabled"] or resource["kind"] != kind:
+        raise HTTPException(409, "신청 가능한 대상을 다시 선택해 주세요")
+    if count > resource["units"]:
+        raise HTTPException(409, "수용 인원 또는 보유 수량을 초과합니다")
+    # Called only after locking the resource row. An adjacent booking is allowed:
+    # combine starts and returns at the same instant before computing the peak.
+    peak = ctx.conn.execute(
+        """WITH periods AS (
+            SELECT greatest(starts,%s) AS first,
+               CASE WHEN state='in_use' AND ends<=%s THEN %s ELSE least(ends,%s) END AS last,
+               CASE WHEN kind='room' THEN 1 ELSE quantity END AS amount
+            FROM applications
+            WHERE org_id=%s AND site_id=%s AND resource_id=%s
+              AND state IN ('approved','in_use') AND id IS DISTINCT FROM %s::uuid
+              AND starts<%s AND (ends>%s OR (state='in_use' AND ends<=%s))
+        ), changes AS (
+            SELECT first AS tick,amount AS delta FROM periods
+            UNION ALL SELECT last,-amount FROM periods
+        ), totals AS (
+            SELECT sum(sum(delta)) OVER (ORDER BY tick) AS busy FROM changes GROUP BY tick
+        ) SELECT coalesce(max(busy),0) AS peak FROM totals""",
+        (start, now, end, end, ctx.org, site, resource["id"], exclude, end, start, now),
+    ).fetchone()["peak"]
+    if kind == "room" and peak > 0:
+        raise HTTPException(409, "이미 대관이 확정된 시간입니다. 다른 시간을 선택해 주세요.")
+    if kind == "item" and count + peak > resource["units"]:
+        remaining = max(0, resource["units"] - int(peak))
+        raise HTTPException(409, f"해당 기간에는 최대 {remaining}개까지 대여할 수 있습니다.")
+
+
+def contact_cipher(cfg: Settings, org: UUID, site: UUID) -> AESGCM:
+    return AESGCM(cfg.derive(f"application-contact/v1/{org}/{site}"))
+
+
+def contact_aad(org: UUID, site: UUID, ref: UUID, kind: str) -> bytes:
+    return canonical([VERSION, str(org), str(site), str(ref), kind])
+
+
+def read_contact(ctx: Admin, row: dict, now: int):
+    box = row["contact_box"]
+    if not box or row["ends"] + KEEP <= now or ctx.role == "auditor":
+        return None
+    site = row["site_id"]
+    aad = contact_aad(ctx.org, site, row["id"], row["kind"])
+    return json.loads(contact_cipher(ctx.cfg, ctx.org, site).decrypt(box[:12], box[12:], aad))
+
+
+def status(row: dict, now: int) -> State:
+    if row["state"] in ("pending", "approved") and row["ends"] <= now:
+        return "expired"
+    return row["state"]
+
+
+def summary(row: dict, now: int) -> dict:
+    fields = (
+        "id",
+        "kind",
+        "resource_name",
+        "quantity",
+        "starts",
+        "ends",
+        "started_at",
+        "finished_at",
+        "submitted_at",
+        "updated_at",
+    )
+    return {**{key: row[key] for key in fields}, "state": status(row, now)}
+
+
+def receipt_hash(ctx: Scope, site: UUID, nonce: str):
+    return ctx.cfg.mac("application-receipt", ctx.org.bytes + site.bytes + bytes.fromhex(nonce))
+
+
+def public_limit(ctx: Scope, site: UUID):
+    # Scope the quota to each published link. Do not rely on client IP headers.
+    bucket = ctx.cfg.mac("application-rate", site.bytes + ctx.actor.bytes)
+    count = ctx.conn.execute(
+        """INSERT INTO login_limits(org_id,bucket,attempts,reset_at)
+            VALUES (%s,%s,1,now()+interval '1 minute')
+            ON CONFLICT(org_id,bucket) DO UPDATE SET
+              attempts=CASE WHEN login_limits.reset_at<=now() THEN 1 ELSE login_limits.attempts+1 END,
+              reset_at=CASE WHEN login_limits.reset_at<=now() THEN EXCLUDED.reset_at ELSE login_limits.reset_at END
+            RETURNING attempts""",
+        (ctx.org, bucket),
+    ).fetchone()["attempts"]
+    if count > 60:
+        raise HTTPException(429, "신청이 많습니다. 잠시 후 다시 시도해 주세요.")
+
+
+def submit(ctx: Scope, site: UUID, data: Submission, public: bool):
+    digest = receipt_hash(ctx, site, data.nonce)
+    request_hash = ctx.cfg.mac(
+        "application-body", canonical(data.model_dump(mode="json", exclude={"key"}))
+    )
+    ctx.conn.execute(
+        "SELECT pg_advisory_xact_lock(%s)", (int.from_bytes(digest[:8], "big", signed=True),)
+    )
+    previous = ctx.conn.execute(
+        "SELECT * FROM applications WHERE org_id=%s AND site_id=%s AND receipt_hash=%s",
+        (ctx.org, site, digest),
+    ).fetchone()
+    now = epoch()
+    if previous:
+        if not hmac.compare_digest(previous["request_hash"], request_hash):
+            raise HTTPException(409, "다른 내용으로 접수된 신청입니다. 새 신청을 시작해 주세요.")
+        return summary(previous, now)
+    if data.ends <= now or data.starts < now - 300 or data.starts > now + 365 * DAY:
+        raise HTTPException(422, "지금부터 1년 이내의 이용 일시를 선택해 주세요")
+    if public:
+        public_limit(ctx, site)
+    resource_name = None
+    if data.resource_id:
+        resource = resource_lock(ctx, site, data.resource_id)
+        check_capacity(ctx, site, resource, data.kind, data.quantity, data.starts, data.ends, now)
+        resource_name = resource["name"]
+
+    ref = uuid4()
+    nonce = os.urandom(12)
+    aad = contact_aad(ctx.org, site, ref, data.kind)
+    box = nonce + contact_cipher(ctx.cfg, ctx.org, site).encrypt(
+        nonce, canonical(data.contact.model_dump()), aad
+    )
+    row = ctx.conn.execute(
+        """INSERT INTO applications(org_id,site_id,id,kind,resource_id,resource_name,starts,ends,
+            quantity,state,source,receipt_hash,request_hash,contact_box,consent_version,submitted_at,updated_at)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,'pending',%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
+        (
+            ctx.org,
+            site,
+            ref,
+            data.kind,
+            data.resource_id,
+            resource_name,
+            data.starts,
+            data.ends,
+            data.quantity,
+            "public" if public else "admin",
+            digest,
+            request_hash,
+            box,
+            data.consent,
+            now,
+            now,
+        ),
+    ).fetchone()
+    ctx.audit("application.received" if public else "application.created", ref, site)
+    return summary(row, now)
+
+
+@router.post("/v1/apply/submit", status_code=201)
+def external_request(
+    data: VisitorApplication,
+    request: Request,
+    conn: Connection = Depends(connection, scope="function"),
+):
+    ctx, _ = open_portal(request, conn, data)
+    return submit(ctx, ctx.site, data, True)
+
+
+@router.post("/v1/admin/applications", status_code=201)
+def staff_request(data: StaffApplication, ctx: Admin = Depends(admin)):
+    ctx.allow_site(data.site_id)
+    active_site(ctx, data.site_id)
+    return submit(ctx, data.site_id, data, False)
+
+
+def receipt_row(ctx: Scope, data: Receipt, *, lock=False):
+    sql = """SELECT * FROM applications WHERE org_id=%s AND site_id=%s
+       AND receipt_hash=%s AND source='public'"""
+    if lock:
+        sql += " FOR UPDATE"
+    return needed(
+        ctx.conn.execute(
+            sql, (ctx.org, ctx.site, receipt_hash(ctx, ctx.site, data.nonce))
+        ).fetchone()
+    )
+
+
+@router.post("/v1/apply/receipt")
+def receipt(
+    data: Receipt, request: Request, conn: Connection = Depends(connection, scope="function")
+):
+    ctx, _ = open_portal(request, conn, data)
+    return summary(receipt_row(ctx, data), epoch())
+
+
+@router.post("/v1/apply/cancel")
+def withdraw(
+    data: Receipt, request: Request, conn: Connection = Depends(connection, scope="function")
+):
+    ctx, _ = open_portal(request, conn, data)
+    row = receipt_row(ctx, data, lock=True)
+    if status(row, epoch()) == "canceled":
+        return summary(row, epoch())
+    return transition(ctx, row, "cancel", public=True)
+
+
+TRANSITIONS = {
+    "approve": ({"pending"}, "approved"),
+    "decline": ({"pending"}, "declined"),
+    "cancel": ({"pending", "approved"}, "canceled"),
+    "start": ({"approved"}, "in_use"),
+    "finish": ({"in_use"}, "completed"),
+}
+
+
+def transition(ctx: Scope, row: dict, action: str, *, public=False):
+    site = row["site_id"]
+    expected, target = TRANSITIONS[action]
+    resource = None
+    if action in ("approve", "start") and row["resource_id"]:
+        resource = resource_lock(ctx, site, row["resource_id"])
+    now = epoch()
+    if status(row, now) not in expected:
+        raise HTTPException(409, "이미 처리되었거나 이용 기한이 만료된 신청입니다")
+    if action == "start" and row["starts"] > now:
+        raise HTTPException(409, "이용 시작 시각이 되지 않았습니다")
+    if resource:
+        check_capacity(
+            ctx,
+            site,
+            resource,
+            row["kind"],
+            row["quantity"],
+            max(row["starts"], now),
+            row["ends"],
+            now,
+            row["id"],
+        )
+    updated = ctx.conn.execute(
+        """UPDATE applications SET state=%s,updated_at=%s,
+           started_at=CASE WHEN %s THEN %s ELSE started_at END,
+           finished_at=CASE WHEN %s THEN %s ELSE finished_at END,
+           contact_box=CASE WHEN %s THEN NULL ELSE contact_box END
+           WHERE org_id=%s AND site_id=%s AND id=%s RETURNING *""",
+        (
+            target,
+            now,
+            action == "start",
+            now,
+            action == "finish",
+            now,
+            target in ("declined", "canceled"),
+            ctx.org,
+            site,
+            row["id"],
+        ),
+    ).fetchone()
+    ctx.audit("application.withdrawn" if public else "application." + target, row["id"], site)
+    return summary(updated, now)
+
+
+@router.post("/v1/admin/applications/{site_id}/{ref}/action")
+def handle(site_id: UUID, ref: UUID, data: Change, ctx: Admin = Depends(admin)):
+    ctx.allow_site(site_id)
+    if data.action in ("approve", "start"):
+        active_site(ctx, site_id)
+    row = needed(
+        ctx.conn.execute(
+            "SELECT * FROM applications WHERE org_id=%s AND site_id=%s AND id=%s FOR UPDATE",
+            (ctx.org, site_id, ref),
+        ).fetchone()
+    )
+    return transition(ctx, row, data.action)
+
+
+@router.post("/v1/admin/applications/{site_id}/{ref}/contact")
+def reveal_contact(site_id: UUID, ref: UUID, ctx: Admin = Depends(admin)):
+    ctx.allow_site(site_id)
+    row = needed(
+        ctx.conn.execute(
+            "SELECT * FROM applications WHERE org_id=%s AND site_id=%s AND id=%s",
+            (ctx.org, site_id, ref),
+        ).fetchone()
+    )
+    contact = needed(read_contact(ctx, row, epoch()))
+    ctx.audit("application.contact", ref, site_id)
+    return contact
+
+
+@router.get("/v1/admin/applications")
+def list_requests(
+    site_id: UUID | None = None,
+    kind: Kind | None = None,
+    state: State | None = None,
+    resource_id: UUID | None = None,
+    starts: int | None = Query(None, ge=0, le=253402268399),
+    ends: int | None = Query(None, ge=0, le=253402268399),
+    limit: int = Query(25, ge=1, le=100),
+    offset: int = Query(0, ge=0, le=1000000),
+    ctx: Admin = Depends(admin),
+):
+    site = ctx.allow_site(site_id)
+    now = epoch()
+    filters = ["a.org_id=%s", "w.deleted_at IS NULL"]
+    args = [ctx.org]
+    for clause, value in (
+        ("a.site_id=%s", site),
+        ("a.kind=%s", kind),
+        ("a.resource_id=%s", resource_id),
+        ("a.ends>%s", starts),
+        ("a.starts<%s", ends),
+    ):
+        if value is not None:
+            filters.append(clause)
+            args.append(value)
+    if state == "expired":
+        filters.append("a.state IN ('pending','approved') AND a.ends<=%s")
+        args.append(now)
+    elif state:
+        filters.append("a.state=%s")
+        args.append(state)
+        if state in ("pending", "approved"):
+            filters.append("a.ends>%s")
+            args.append(now)
+    rows = ctx.conn.execute(
+        """SELECT a.*,w.name AS site_name,count(*) OVER() AS total FROM applications a
+         JOIN workplaces w ON (a.org_id,a.site_id)=(w.org_id,w.id) WHERE """
+        + " AND ".join(filters)
+        + " ORDER BY a.submitted_at DESC,a.id LIMIT %s OFFSET %s",
+        (*args, limit, offset),
+    ).fetchall()
+    results = []
+    for row in rows:
+        contact = read_contact(ctx, row, now)
+        results.append(
+            {
+                **summary(row, now),
+                "site_id": row["site_id"],
+                "site_name": row["site_name"],
+                "resource_id": row["resource_id"],
+                "source": row["source"],
+                "name": contact["name"] if contact else None,
+                "affiliation": contact["affiliation"] if contact else None,
+                "total": row["total"],
+            }
+        )
+    return page(results)
+
+
+@router.get("/v1/admin/application-counts")
+def application_counts(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
+    site = ctx.allow_site(site_id)
+    return ctx.conn.execute(
+        """SELECT kind,
+             count(*) FILTER (WHERE state='pending' AND ends>%s) AS pending,
+             count(*) FILTER (WHERE state='approved' AND ends>%s) AS approved,
+             count(*) FILTER (WHERE state='in_use') AS active,
+             count(*) FILTER (WHERE state='in_use' AND ends<=%s) AS overdue
+          FROM applications WHERE org_id=%s AND (%s::uuid IS NULL OR site_id=%s)
+          AND state IN ('pending','approved','in_use') GROUP BY kind""",
+        (epoch(), epoch(), epoch(), ctx.org, site, site),
+    ).fetchall()
+
+
+def clear_expired(conn: Connection, org: UUID, *, apply: bool, limit: int):
+    rows = conn.execute(
+        """SELECT id,site_id FROM fp.applications WHERE org_id=%s AND ends<=%s
+           AND contact_box IS NOT NULL ORDER BY ends,id LIMIT %s FOR UPDATE SKIP LOCKED""",
+        (org, epoch() - KEEP, limit),
+    ).fetchall()
+    if apply:
+        for row in rows:
+            conn.execute(
+                "UPDATE fp.applications SET contact_box=NULL WHERE org_id=%s AND site_id=%s AND id=%s",
+                (org, row["site_id"], row["id"]),
+            )
+            conn.execute(
+                """INSERT INTO fp.audit_logs(org_id,site_id,actor_id,action,target_id)
+                   VALUES (%s,%s,%s,'application.expired',%s)""",
+                (org, row["site_id"], org, row["id"]),
+            )
+    return len(rows)

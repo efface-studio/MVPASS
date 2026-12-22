@@ -152,6 +152,12 @@ def main():
     expiry.add_argument("organization")
     expiry.add_argument("--limit", type=int, default=100)
     expiry.add_argument("--apply", action="store_true", help="실제 만료 처리 (기본은 조회만)")
+    requests = commands.add_parser(
+        "expire-applications", help="이용 종료 후 30일 지난 신청자 정보 정리"
+    )
+    requests.add_argument("organization")
+    requests.add_argument("--limit", type=int, default=500)
+    requests.add_argument("--apply", action="store_true")
     check = commands.add_parser("verify")
     check.add_argument("organization")
     args = parser.parse_args()
@@ -159,6 +165,20 @@ def main():
         migrate()
     elif args.command == "local-device":
         local_attendance(args.organization, args.id)
+    elif args.command == "expire-applications":
+        from .applications import clear_expired
+
+        if not 1 <= args.limit <= 10000:
+            parser.error("--limit은 1에서 10000까지 입력해 주세요")
+        with psycopg.connect(os.environ["FP_DATABASE_URL"], row_factory=dict_row) as db:
+            org = db.execute("SELECT fp.resolve_org(%s) AS id", (args.organization,)).fetchone()[
+                "id"
+            ]
+            if not org:
+                parser.error("조직을 찾을 수 없습니다")
+            bind(db, org)
+            count = clear_expired(db, org, apply=args.apply, limit=args.limit)
+        print("신청자 정보 파기" if args.apply else "파기 대상 미리보기 (변경 없음)", count, "건")
     elif args.command == "expire-local":
         from .retention import expire_local
 
