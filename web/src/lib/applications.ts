@@ -1,15 +1,16 @@
+import { readAnswers, type Answer, type EventItem, type FormDefinition } from "./forms";
 import { koreanTime, localDate, textField } from "./api";
 
 export const applicationKinds = {
   room: { title: "장소 대관", object: "대관 장소", units: "이용 인원", unit: "명", start: "사용 시작", active: "사용 중", finish: "사용 종료", done: "사용 완료" },
-  visitor: { title: "외부 방문", object: "방문", units: "인원", unit: "명", start: "입실 처리", active: "방문 중", finish: "퇴실 처리", done: "퇴실 완료" },
+  visitor: { title: "행사 신청", object: "행사", units: "인원", unit: "명", start: "참석 확인", active: "참석 중", finish: "참석 완료", done: "참석 완료" },
   item: { title: "물품 대여", object: "대여 물품", units: "대여 수량", unit: "개", start: "대여 처리", active: "대여 중", finish: "반납 처리", done: "반납 완료" },
 } as const;
 export const kindOrder = ["room","visitor","item"] as const;
 export type Kind = keyof typeof applicationKinds;
 export type AssetKind = Exclude<Kind,"visitor">;
 export type RequestState = "pending"|"approved"|"declined"|"canceled"|"in_use"|"completed"|"expired";
-export type RequestAction = "approve"|"decline"|"cancel"|"start"|"finish";
+export type RequestAction = "approve"|"decline"|"cancel"|"start"|"finish"|"attend";
 export const catalogPhotos = { "seminar-room":"세미나실", "robot-workshop":"로봇 체험", "wireless-mic":"무선 마이크" };
 export type CatalogPhotoKey = keyof typeof catalogPhotos;
 export const intakeSource = {public:"온라인 신청",admin:"관리자 접수",kiosk:"키오스크 접수"};
@@ -28,22 +29,37 @@ export interface ManagedAsset extends Asset {
   archived: boolean;
 }
 export interface Portal {
+  listed: boolean;
   kiosk_enabled: boolean;
   enabled: boolean;
   key: string | null;
 }
-export interface Catalog {
+export interface Intake {
+  kinds: Kind[];
+  events: EventItem[];
+  forms: Partial<Record<AssetKind,FormDefinition>>;
+  resources: Asset[];
+}
+export function available(intake:Intake,kind:Kind) {
+  return intake.kinds.includes(kind) && (kind==="visitor" ? intake.events.length>0 : intake.resources.some(x=>x.kind===kind));
+}
+export function firstKind(intake:Intake) {
+  return intake.kinds.find(kind=>available(intake,kind))??intake.kinds[0]??"visitor";
+}
+export interface Catalog extends Intake {
   name: string;
   location: string;
   organization: string;
   consent: string;
   retention_days: number;
-  resources: Asset[];
 }
 export interface Receipt {
   id: string;
   kind: Kind;
   resource_name: string | null;
+  event_id:string|null;
+  event_name:string|null;
+  event_location:string|null;
   starts: number;
   ends: number;
   quantity: number;
@@ -69,6 +85,7 @@ export interface ApplicationCounts {
   overdue: number;
 }
 export interface Applicant {
+  answers?:Answer[];
   name: string;
   affiliation: string;
   phone: string;
@@ -80,12 +97,12 @@ export const consentVersion = "site-requests-v1";
 export function requestStatus(kind: Kind, state: RequestState) {
   const type = applicationKinds[kind];
   return {
-    pending: "승인 대기", approved: "승인", declined: "반려", canceled: "취소",
+    pending: "승인 대기", approved: kind==="visitor"?"신청 완료":"승인", declined: "반려", canceled: "취소",
     in_use: type.active, completed: type.done, expired: "기한 만료",
   }[state];
 }
 
-export function requestTimes({starts,ends}: Receipt) {
+export function requestTimes({starts,ends}: Pick<Receipt,"starts"|"ends">) {
   const a = localDate(starts);
   const b = localDate(ends);
   return a.replace("T"," ") + " – " + (a.slice(0,10) === b.slice(0,10) ? b.slice(11) : b.replace("T"," "));
@@ -96,19 +113,20 @@ export function newReceipt() {
 }
 
 export function readSubmission(data: FormData, kind: Kind, nonce: string) {
-  const starts = koreanTime(textField(data,"starts"));
-  const ends = koreanTime(textField(data,"ends"));
+  const event_id=kind==="visitor"?textField(data,"event_id"):null;
+  if(kind==="visitor"&&!event_id)throw Error("참여할 행사를 선택하세요.");
+  const starts = event_id?Number(data.get("starts")):koreanTime(textField(data,"starts"));
+  const ends = event_id?Number(data.get("ends")):koreanTime(textField(data,"ends"));
   const quantity = kind === "visitor" ? 1 : Number(textField(data,"quantity"));
   const resource_id = kind === "visitor" ? null : textField(data,"resource_id");
-  const contact: Applicant = {
+  const contact = {
     name: textField(data,"name"), phone: textField(data,"phone").replace(/[- ]/g,""),
-    affiliation: textField(data,"affiliation"), host: textField(data,"host"), purpose: textField(data,"purpose"),
   };
   if (kind !== "visitor" && !resource_id) throw Error(applicationKinds[kind].object + " 항목을 선택해 주세요.");
   if (!Number.isSafeInteger(quantity) || quantity < 1) throw Error(applicationKinds[kind].units + " 항목을 확인해 주세요.");
   if (!(ends > starts) || ends - starts > 30 * 86400) throw Error("종료 시각은 시작 이후 30일 이내로 선택해 주세요.");
-  if (!contact.name || (kind === "visitor" && (!contact.host || !contact.purpose))) throw Error("신청자와 방문 정보를 확인해 주세요.");
+  if (!contact.name) throw Error("신청자 이름을 확인해 주세요.");
   if (!/^0\d{8,10}$/.test(contact.phone)) throw Error("국내 연락처를 지역번호 또는 010부터 입력해 주세요.");
   if (!data.has("agree")) throw Error("개인정보 수집·이용 동의를 확인해 주세요.");
-  return { kind, nonce, resource_id, starts, ends, quantity, contact, consent: consentVersion };
+  return { kind, nonce, resource_id, event_id, starts, ends, quantity, contact, form:readAnswers(data), consent: consentVersion };
 }

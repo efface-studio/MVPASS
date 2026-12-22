@@ -95,6 +95,8 @@ def published(row: dict) -> dict:
 
 
 def site_form(ctx: Scope, site: UUID, kind: FormKind, *, internal=False) -> dict:
+    if not ctx.contract.has("forms"):
+        return {"revision": 0, "fields": []}
     row = ctx.conn.execute(
         "SELECT fields,revision FROM site_forms WHERE org_id=%s AND site_id=%s AND kind=%s FOR SHARE",
         (ctx.org, site, kind),
@@ -160,6 +162,7 @@ def store_signup(ctx: Scope, site: UUID, user: UUID, answers: list[dict]):
 
 @router.post("/people/{user}/sites/{site}/answers")
 def signup_answers(user: UUID, site: UUID, ctx: Admin = Depends(admin)):
+    ctx.contract.require("people", "forms")
     ctx.allow_site(site)
     ctx.workplace(site)
     row = ctx.conn.execute(
@@ -179,6 +182,7 @@ def signup_answers(user: UUID, site: UUID, ctx: Admin = Depends(admin)):
 
 @router.get("/forms/{site}/{kind}")
 def read_form(site: UUID, kind: FormKind, ctx: Admin = Depends(admin)):
+    ctx.contract.require("forms", "people" if kind == "signup" else kind)
     ctx.allow_site(site)
     ctx.workplace(site)
     return site_form(ctx, site, kind, internal=True)
@@ -186,6 +190,7 @@ def read_form(site: UUID, kind: FormKind, ctx: Admin = Depends(admin)):
 
 @router.put("/forms/{site}/{kind}")
 def update_form(site: UUID, kind: FormKind, data: FormDefinition, ctx: Admin = Depends(admin)):
+    ctx.contract.require("forms", "people" if kind == "signup" else kind)
     ctx.allow_site(site)
     if not ctx.workplace(site, lock=True)["enabled"]:
         raise HTTPException(409, "비활성 사업장입니다")
@@ -205,6 +210,7 @@ def update_form(site: UUID, kind: FormKind, data: FormDefinition, ctx: Admin = D
 def events(
     ctx: Scope, site: UUID, *, internal=False, after: UUID | None = None, limit: int | None = None
 ):
+    ctx.contract.require("visitor")
     rows = ctx.conn.execute(
         """SELECT e.id,e.site_id,e.name,e.location,e.starts,e.ends,e.units,e.enabled,e.photo,e.fields,e.revision,
             r.registered,r.attended
@@ -218,6 +224,9 @@ def events(
            ORDER BY CASE WHEN %s THEN e.starts END DESC,e.id LIMIT %s""",
         (ctx.org, site, internal, epoch(), epoch() + 365 * 86400, after, after, internal, limit),
     ).fetchall()
+    if not ctx.contract.has("forms"):
+        for row in rows:
+            row["fields"] = []
     if internal:
         return rows
     for row in rows:
@@ -243,6 +252,9 @@ def check_schedule(data: Event):
 
 @router.post("/events", status_code=201)
 def create_event(data: Event, ctx: Admin = Depends(admin)):
+    ctx.contract.require("visitor")
+    if data.fields:
+        ctx.contract.require("forms")
     ctx.allow_site(data.site_id)
     active_site(ctx, data.site_id)
     check_schedule(data)
@@ -287,6 +299,9 @@ def enrollment_count(ctx: Scope, site: UUID, ref: UUID) -> int:
 
 @router.put("/events/{ref}")
 def update_event(ref: UUID, data: Event, ctx: Admin = Depends(admin)):
+    ctx.contract.require("visitor")
+    if data.fields:
+        ctx.contract.require("forms")
     site = data.site_id
     ctx.allow_site(site)
     active_site(ctx, site)
@@ -312,7 +327,7 @@ def update_event(ref: UUID, data: Event, ctx: Admin = Depends(admin)):
             data.units,
             data.enabled,
             data.photo,
-            Jsonb(data.model_dump()["fields"]),
+            Jsonb(data.model_dump()["fields"] if ctx.contract.has("forms") else current["fields"]),
             ctx.org,
             site,
             ref,

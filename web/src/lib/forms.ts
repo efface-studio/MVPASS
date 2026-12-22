@@ -1,0 +1,60 @@
+import { textField } from "./api";
+import type { CatalogPhotoKey } from "./applications";
+
+export const inputKinds = {text:"한 줄",long:"여러 줄",number:"숫자",date:"날짜",select:"선택 목록",check:"확인란"};
+export type InputKind=keyof typeof inputKinds;
+export interface Question {
+  key: string;
+  label: string;
+  kind: InputKind;
+  options: string[];
+  required: boolean;
+  visible: boolean;
+}
+export type Answer = Question & {value:string};
+export interface FormDefinition {
+  revision: number;
+  fields: Question[];
+}
+export interface EventItem extends FormDefinition {
+  id:string;
+  name:string;
+  location:string;
+  starts:number;
+  ends:number;
+  units:number;
+  registered:number;
+  photo:CatalogPhotoKey|null;
+}
+export interface ManagedEvent extends EventItem {
+  site_id:string;
+  enabled:boolean;
+  attended:number;
+}
+export type FormKind = "signup"|"room"|"item";
+export const formLabels = {signup:"회원가입",room:"장소 대관",item:"물품 대여"};
+
+export function readAnswers(data:FormData) {
+  const revision=Number(data.get("form_revision"));
+  const answers:Record<string,string>={};
+  for(const [key] of data) {
+    if(!key.startsWith("f_"))continue;
+    const value=textField(data,key);
+    if(value)answers[key]=value;
+  }
+  return {revision,answers};
+}
+
+export function cleanQuestions(fields:Question[]) {
+  const labels=new Set<string>();
+  return fields.map(field=>{
+    const label=field.label.trim();
+    const options=field.kind==="select"?field.options.map(o=>o.trim()).filter(Boolean):[];
+    if (!label || labels.has(label.toLowerCase())) throw Error("항목 이름은 비워 두거나 중복해서 사용할 수 없습니다.");
+    labels.add(label.toLowerCase());
+    if(field.kind==="select" && (options.length<2 || options.length>16 || options.some(s=>s.length>32) || new Set(options).size!==options.length)) {
+      throw Error(label+" 항목에 서로 다른 선택지를 2~16개 입력하세요. 한 항목은 32자까지 가능합니다.");
+    }
+    return {...field,label,options};
+  });
+}

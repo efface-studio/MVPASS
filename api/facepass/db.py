@@ -1,5 +1,5 @@
 from collections.abc import Generator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from uuid import UUID
 
 from fastapi import HTTPException, Request
@@ -7,14 +7,16 @@ from psycopg import Connection
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
+from .features import Contract
 from .security import Settings
 
 
-def build_pool(settings: Settings) -> ConnectionPool:
+def build_pool(settings: Settings, control_url: str | None = None) -> ConnectionPool:
+    required = "facepass_control" if control_url else "facepass_app"
     pool = ConnectionPool(
-        settings.database,
+        control_url or settings.database,
         min_size=1,
-        max_size=10,
+        max_size=4 if control_url else 10,
         open=False,
         timeout=5,
         kwargs={
@@ -27,8 +29,8 @@ def build_pool(settings: Settings) -> ConnectionPool:
         role = conn.execute(
             "SELECT current_user AS name, rolsuper, rolbypassrls FROM pg_roles WHERE rolname=current_user"
         ).fetchone()
-        if not role or role["name"] != "facepass_app" or role["rolsuper"] or role["rolbypassrls"]:
-            raise RuntimeError("제한된 facepass_app 계정이 필요합니다")
+        if not role or role["name"] != required or role["rolsuper"] or role["rolbypassrls"]:
+            raise RuntimeError(f"제한된 {required} 계정이 필요합니다")
     return pool
 
 
@@ -57,6 +59,7 @@ class Scope:
     org: UUID
     actor: UUID
     site: UUID | None
+    contract: Contract = field(kw_only=True)
 
     def audit(self, action: str, target: UUID | None = None, site: UUID | None = None) -> None:
         self.conn.execute(

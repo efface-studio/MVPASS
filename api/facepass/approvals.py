@@ -46,6 +46,7 @@ def attest(ctx: Admin, envelope: Signed, kind: type[Release] | type[Integrity]):
 
 @router.get("/models")
 def list_models(ctx: Admin = Depends(admin)):
+    ctx.contract.require("face")
     return ctx.conn.execute(
         """SELECT version,approved_until,disabled FROM model_versions
         WHERE org_id=%s ORDER BY approved_until DESC""",
@@ -55,6 +56,7 @@ def list_models(ctx: Admin = Depends(admin)):
 
 @router.post("/models", status_code=201)
 def register(data: Signed, ctx: Admin = Depends(admin)):
+    ctx.contract.require("face")
     release, proof = attest(ctx, data, Release)
     p = release.profile
     for digest in (p.pad_hash, p.embedding_hash):
@@ -70,6 +72,7 @@ def register(data: Signed, ctx: Admin = Depends(admin)):
 
 @router.delete("/models/{version}", status_code=204)
 def retire(version: str, ctx: Admin = Depends(admin)):
+    ctx.contract.require("face")
     ctx.owner()
     needed(
         ctx.conn.execute(
@@ -86,6 +89,7 @@ def retire(version: str, ctx: Admin = Depends(admin)):
 
 @router.post("/devices/{device_id}/integrity")
 def trust(device_id: UUID, data: Signed, ctx: Admin = Depends(admin)):
+    ctx.contract.require("face")
     integrity, proof = attest(ctx, data, Integrity)
     device = needed(
         ctx.conn.execute(

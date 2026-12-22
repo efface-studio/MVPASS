@@ -13,7 +13,36 @@
 }
 
 :8080 {
-	@wrongHost not host mvpass.kr www.mvpass.kr
+	@wrongHost not host mvpass.kr *.mvpass.kr
+	@tenant {
+		host *.mvpass.kr
+		not host admin.mvpass.kr www.mvpass.kr
+	}
+	@tenantPages {
+		method GET HEAD
+		path / /admin /apply
+	}
+	@tenantData {
+		method GET POST PUT PATCH DELETE
+		path /v1/admin/* /v1/apply/* /v1/member/* /v1/tenant/info /v1/tenant/home
+	}
+	@tenantAssets {
+		method GET HEAD
+		path /favicon.ico /apple-icon.png /icon.svg /mvpass.svg /_next/static/* /fonts/* /catalog/*
+	}
+	@platform host admin.mvpass.kr
+	@platformRoot {
+		method GET HEAD
+		path /
+	}
+	@platformFiles {
+		method GET HEAD
+		path /favicon.ico /apple-icon.png /icon.svg /mvpass.svg /_next/static/* /fonts/*
+	}
+	@platformApi {
+		method GET POST PUT
+		path /v1/platform/*
+	}
 	@secondaryApp {
 		host www.mvpass.kr
 		path /admin /apply /member /v1/*
@@ -26,7 +55,7 @@
 	}
 	@api {
 		method GET POST PUT PATCH DELETE
-		path /v1/admin/* /v1/apply/*
+		path /v1/apply/*
 	}
 
 	route {
@@ -44,6 +73,43 @@
 		header @private X-Robots-Tag "noindex, nofollow, nosnippet"
 		request_body {
 			max_size 128KiB
+		}
+		route @platform {
+			header X-Robots-Tag "noindex, nofollow, nosnippet"
+			header Cache-Control "no-store"
+			reverse_proxy @platformRoot web:3000 {
+				rewrite /operator
+				header_up X-Forwarded-Proto https
+			}
+			reverse_proxy @platformApi api:8000 {
+				header_up X-Forwarded-Proto https
+			}
+			reverse_proxy @platformFiles web:3000 {
+				header_up X-Forwarded-Proto https
+			}
+			respond /robots.txt "User-agent: *\nDisallow: /" 200
+			respond 404
+		}
+		route @tenant {
+			header X-Robots-Tag "noindex, nofollow, nosnippet"
+			route @tenantPages {
+				header Cache-Control "no-store"
+				forward_auth api:8000 {
+					uri /v1/tenant/check
+				}
+				rewrite / /member
+				reverse_proxy web:3000 {
+					header_up X-Forwarded-Proto https
+				}
+			}
+			reverse_proxy @tenantData api:8000 {
+				header_up X-Forwarded-Proto https
+			}
+			reverse_proxy @tenantAssets web:3000 {
+				header_up X-Forwarded-Proto https
+			}
+			respond /robots.txt "User-agent: *\nDisallow: /" 200
+			respond 404
 		}
 		reverse_proxy @api api:8000 {
 			header_up X-Forwarded-Proto https

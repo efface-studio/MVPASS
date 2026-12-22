@@ -6,3 +6,4 @@ argon2-cffi==25.1.0
 cryptography==51.0.1
 pydantic==2.14.4
 XlsxWriter==3.3.7
+reportlab==5.1.3

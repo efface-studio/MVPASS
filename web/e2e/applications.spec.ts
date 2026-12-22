@@ -40,18 +40,13 @@ async function portal(page:Page) {
 }
 
 async function fill(root:Page|Locator, name:string, visitor:boolean) {
-  await root.getByLabel(visitor?"방문자 이름":"신청자 이름").fill(name);
+  await root.getByLabel(visitor?"참가자 이름":"신청자 이름").fill(name);
   await root.getByLabel("연락처").fill("010-0000-0000");
-  await root.getByLabel("소속 (선택)").fill("웹 테스트");
-  if(visitor) {
-    await root.getByLabel("방문 대상").fill("관리팀");
-    await root.getByLabel("방문 목적").fill("회의");
-  }
+  if(!visitor)await root.getByLabel("소속 (선택)").fill("웹 테스트");
 }
 
 for (const [type,nav,start,finish,done,resource,kind] of [
   ["장소 대관","장소 대관","사용 시작","사용 종료","사용 완료","가상 세미나실","장소"],
-  ["외부 방문","외부 방문객","입실 처리","퇴실 처리","퇴실 완료","",""],
   ["물품 대여","물품 대여","대여 처리","반납 처리","반납 완료","가상 스피커","물품"],
 ] as const) {
   test(type+" 신청, 연락처 확인, 승인, 이용 처리와 완료 상태 재조회",async ({page,browser})=>{
@@ -91,7 +86,7 @@ for (const [type,nav,start,finish,done,resource,kind] of [
     await button(row,"상세").click();
     await button(page,"연락처·상세 정보 확인").click();
     await expect(page.getByRole("dialog")).toContainText("01000000000");
-    if (!resource) await expect(page.getByRole("dialog")).toContainText("관리팀");
+    await expect(page.getByRole("dialog")).toContainText("웹 테스트");
     await page.keyboard.press("Escape");
     for(const [op,confirm] of [["승인","신청 승인"],[start,start],[finish,finish]] as const) {
       await button(row,op).click();
@@ -108,12 +103,15 @@ for (const [type,nav,start,finish,done,resource,kind] of [
   });
 }
 
-test("관리자 방문 접수, 대시보드 알림과 반려 시 신청자 정보 삭제",async ({page})=>{
+test("관리자 대관 접수, 대시보드 알림과 반려 시 신청자 정보 삭제",async ({page})=>{
   await page.setViewportSize({width:375,height:810});
-  await button(page,"외부 방문객").click();
-  await button(page,"외부 방문 등록").click();
-  const form=dialog(page,"외부 방문 신청 등록");
-  await fill(form,"오프라인 접수",true);
+  await asset(page,"장소","자료실");
+  await button(page,"장소 대관").click();
+  await button(page,"장소 대관 등록").click();
+  const form=dialog(page,"장소 대관 신청 등록");
+  await button(form,"대관 장소").click();
+  await page.getByRole("option",{name:/자료실/}).click();
+  await fill(form,"오프라인 접수",false);
   await form.getByRole("checkbox").check();
   await button(form,"신청 접수").click();
   await expect(page.getByRole("table")).toContainText("오프라인 접수");
@@ -130,17 +128,78 @@ test("관리자 방문 접수, 대시보드 알림과 반려 시 신청자 정�
   await expect(page.getByRole("table")).not.toContainText("오프라인 접수");
 });
 
-test("외부 신청 취소와 만료된 신청 주소 차단",async ({page,browser})=>{
+async function createEvent(page:Page,name:string,custom=false){
+  await button(page,"행사 관리").click();
+  await button(page,"행사 등록").click();
+  const form=dialog(page,"행사 등록");
+  await form.getByLabel("행사 이름").fill(name);
+  await form.getByLabel("행사 장소").fill("창작실");
+  await button(form,"로봇 체험").click();
+  if(custom){
+    await button(form,"거주지").click();
+    await button(form,"연령").click();
+    await button(form,"성별").click();
+    await form.getByLabel("필수").nth(1).check();
+  }
+  await button(form,"행사 등록").click();
+  await expect(page.getByRole("row").filter({hasText:name})).toBeVisible();
+}
+
+test("행사 참여 정보와 집계, 관리자 참석 확인 및 온라인 결과",async ({page,browser})=>{
+  await createEvent(page,"과학 체험",true);
+  const url=await portal(page);
+  const user=await browser.newPage({viewport:{width:375,height:812}});
+  await user.goto(url);
+  await button(user,"행사 신청").click();
+  await button(user,"참여 행사").click();
+  await user.getByRole("option",{name:/과학 체험/}).click();
+  await expect(user.getByRole("img",{name:/로봇 체험/})).toBeVisible();
+  await fill(user,"참가자 예시",true);
+  await user.getByLabel("거주지 (선택)").fill("가상동");
+  await user.getByRole("checkbox").check();
+  await button(user,"참가 신청").click();
+  await expect(user.getByRole("main").getByRole("alert")).toBeVisible();
+  await button(user,"연령").click();
+  await user.getByRole("option",{name:"중등"}).click();
+  await button(user,"성별 (선택)").click();
+  await user.getByRole("option",{name:"여"}).click();
+  await button(user,"참가 신청").click();
+  await expect(user.getByRole("heading",{name:"행사 신청 · 신청 완료"})).toBeVisible();
+  await button(page,"행사 관리").click();
+  const row=page.getByRole("row").filter({hasText:"과학 체험"});
+  await button(row,"응답 집계").click();
+  await button(page,"항목별 인원 확인").click();
+  await expect(page.getByRole("dialog").getByText("중등",{exact:true}).locator("..")).toContainText("1명");
+  await page.keyboard.press("Escape");
+  await button(row,"참가자").click();
+  const applicant=page.getByRole("row").filter({hasText:"참가자 예시"});
+  await expect(applicant).not.toContainText("가상동");
+  await button(applicant,"상세").click();
+  await button(page,"연락처·상세 정보 확인").click();
+  await expect(page.getByRole("dialog")).toContainText("가상동");
+  await page.keyboard.press("Escape");
+  await button(applicant,"참석 확인").click();
+  await button(dialog(page,"참석 확인"),"참석 확인").click();
+  await expect(applicant).toContainText("참석 완료");
+  await user.reload();
+  await expect(user.getByRole("heading",{name:"행사 신청 · 참석 완료"})).toBeVisible();
+  await user.close();
+});
+
+test("행사 신청 취소와 만료된 신청 주소 차단",async ({page,browser})=>{
+  await createEvent(page,"신청 취소 시험");
   const url=await portal(page);
   const user=await browser.newPage();
   await user.goto(url);
-  await button(user,"외부 방문").click();
+  await button(user,"행사 신청").click();
+  await button(user,"참여 행사").click();
+  await user.getByRole("option",{name:/신청 취소 시험/}).click();
   await fill(user,"직접 취소",true);
   await user.getByRole("checkbox").check();
-  await button(user,"외부 방문 신청").click();
+  await button(user,"참가 신청").click();
   await button(user,"신청 취소").click();
   await button(dialog(user,"신청을 취소할까요?"),"신청 취소").click();
-  await expect(user.getByRole("heading",{name:"외부 방문 · 취소"})).toBeVisible();
+  await expect(user.getByRole("heading",{name:"행사 신청 · 취소"})).toBeVisible();
   await button(page,"접수 설정").click();
   await button(page,"신청 중지").click();
   await button(dialog(page,"신청 링크 중지"),"중지").click();
@@ -197,4 +256,38 @@ test("장소·물품 사진과 접수 설정, 검색, 중지, 보관 및 복구"
   await expect(button(row,"접수 중지")).toBeVisible();
   await page.setViewportSize({width:375,height:820});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
+test("가입 양식의 항목 변경, 접수와 응답 조회",async ({page})=>{
+  await page.getByRole("link",{name:"사용자",exact:true}).click();
+  await button(page,"회원가입 항목 설정").click();
+  const settings=dialog(page,"회원가입 항목 설정");
+  await button(settings,"항목 추가").click();
+  await settings.getByLabel("항목 이름").first().fill("비상 연락 메모");
+  await button(settings,"성별").click();
+  await button(settings,"거주지").click();
+  await button(settings,"2번 항목 위로").click();
+  await settings.getByLabel("표시").nth(1).uncheck();
+  await settings.getByLabel("필수").last().check();
+  await button(settings,"저장").click();
+  await expect(settings).toHaveCount(0);
+  await button(page,"사용자 등록").click();
+  const add=dialog(page,"사용자 등록");
+  await expect(add.getByLabel("비상 연락 메모",{exact:true})).toHaveCount(0);
+  await add.getByLabel("이름",{exact:true}).fill("양식 검증");
+  await add.getByLabel("소속",{exact:true}).fill("모임");
+  await add.getByLabel("거주지",{exact:true}).fill("예시구");
+  await button(add,"성별 (선택)").click();
+  await add.getByRole("option",{name:"남",exact:true}).click();
+  await button(add,"종료 일시").click();
+  await button(page,"다음 달").click();
+  await page.getByRole("dialog",{name:"종료 일시"}).getByRole("button",{name:/-15 /}).first().click();
+  await button(page,"적용").click();
+  await button(add,"저장").click();
+  await expect(add).toHaveCount(0);
+  await button(page,"양식 검증 관리").click();
+  await page.getByRole("option",{name:"가입 응답",exact:true}).click();
+  await button(page,"가입 응답 확인").click();
+  await expect(dialog(page,"가입 응답")).toContainText("예시구");
+  await expect(dialog(page,"가입 응답")).not.toContainText("비상 연락 메모");
 });

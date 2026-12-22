@@ -1,0 +1,301 @@
+"""MVPASS staff only. No customer credentials grant access to these routes."""
+
+import hmac
+import secrets
+from collections.abc import Generator
+from dataclasses import dataclass
+from urllib.parse import urlsplit
+from uuid import UUID
+
+from argon2.exceptions import VerificationError
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from psycopg import Connection
+from psycopg.types.json import Jsonb
+from pydantic import Field, field_validator, model_validator
+
+from .auth import dummy, passwords, session_hash
+from .db import bind, needed
+from .features import ALL, FEATURES, PLANS, Plan, lock_org, selected
+from .schema import Code, Data, Label
+from .tenants import address
+
+router = APIRouter(prefix="/v1/platform", tags=["MVPASS 운영"])
+COOKIE = "mvpass_platform"
+LIFETIME = 7200
+COLUMNS = "id,slug,name,plan,features,enabled,revision,created_at,updated_at"
+
+
+class Login(Data):
+    login: Code
+    password: str = Field(min_length=1, max_length=256, repr=False)
+
+
+class Selection(Data):
+    name: Label
+    plan: Plan
+    features: list[Code] = Field(min_length=1, max_length=len(ALL))
+
+    @model_validator(mode="after")
+    def validate_features(self):
+        self.features = selected(self.plan, self.features)
+        return self
+
+
+class NewCustomer(Selection):
+    slug: str = Field(min_length=1, max_length=63)
+    owner: Code
+    password: str = Field(min_length=14, max_length=256, repr=False)
+    site: Label
+
+    @field_validator("slug")
+    @classmethod
+    def validate_slug(cls, value: str):
+        return address(value)
+
+    @model_validator(mode="after")
+    def validate_password(self):
+        if len(self.password.strip()) < 14 or self.password == self.owner:
+            raise ValueError("비밀번호를 확인해 주세요.")
+        return self
+
+
+class ChangeCustomer(Selection):
+    revision: int = Field(strict=True, gt=0, le=2**53 - 1)
+    enabled: bool = Field(strict=True)
+
+
+def check_origin(request: Request):
+    cfg = request.app.state.settings
+    if request.headers.get("origin") != (cfg.platform_origin or cfg.origin):
+        raise HTTPException(403, "운영자 요청 출처를 확인할 수 없습니다.")
+
+
+def pool(request: Request):
+    origin = request.app.state.settings.platform_origin
+    if origin and request.headers.get("host", "").lower() != urlsplit(origin).netloc.lower():
+        raise HTTPException(404, "운영자 서비스 주소를 확인하세요.")
+    if request.app.state.control is None:
+        raise HTTPException(503, "MVPASS 운영자 서비스가 구성되지 않았습니다.")
+    return request.app.state.control
+
+
+def connection(request: Request) -> Generator[Connection]:
+    with pool(request).connection() as conn:
+        yield conn
+
+
+@dataclass
+class Operator:
+    conn: Connection
+    id: UUID
+    login: str
+    csrf: str
+
+    def public(self):
+        return {"login": self.login, "csrf": self.csrf, "plans": PLANS, "options": FEATURES}
+
+    def audit(self, action: str, row: dict | None = None):
+        # Only store the contract. Credentials and customer data never enter this log.
+        state = (
+            {k: row[k] for k in ("name", "plan", "features", "enabled", "revision")}
+            if row
+            else None
+        )
+        self.conn.execute(
+            """INSERT INTO control.changes(operator_id,action,org_id,snapshot)
+            VALUES(%s,%s,%s,%s)""",
+            (self.id, action, row["id"] if row else None, Jsonb(state) if state else None),
+        )
+
+
+def operator(
+    request: Request, conn: Connection = Depends(connection, scope="function")
+) -> Operator:
+    raw = request.cookies.get(COOKIE, "")
+    row = conn.execute(
+        """SELECT o.id,o.login FROM control.sessions s JOIN control.operators o ON o.id=s.operator_id
+        WHERE s.digest=%s AND s.expires_at>now() AND o.enabled""",
+        (session_hash(raw),),
+    ).fetchone()
+    if not row:
+        raise HTTPException(401, "운영자 계정으로 로그인해 주세요.")
+    csrf = request.app.state.settings.mac("platform-csrf", raw.encode()).hex()
+    if request.method != "GET":
+        check_origin(request)
+        if not hmac.compare_digest(csrf.encode(), request.headers.get("x-csrf", "").encode()):
+            raise HTTPException(403, "운영자 세션을 확인해 주세요.")
+    return Operator(conn, row["id"], row["login"], csrf)
+
+
+@router.post("/login")
+def login(data: Login, request: Request, response: Response):
+    check_origin(request)
+    cfg = request.app.state.settings
+    with pool(request).connection() as conn:
+        row = conn.execute(
+            "SELECT id,login,password_hash FROM control.operators WHERE login=%s AND enabled",
+            (data.login,),
+        ).fetchone()
+        bucket = cfg.mac("platform-login", row["id"].bytes if row else b"unknown")
+        conn.execute("DELETE FROM control.attempts WHERE reset_at<=now()")
+        attempts = conn.execute(
+            """INSERT INTO control.attempts(bucket,attempts,reset_at)
+            VALUES(%s,1,now()+interval '10 minutes') ON CONFLICT(bucket) DO UPDATE SET
+            attempts=control.attempts.attempts+1 RETURNING attempts""",
+            (bucket,),
+        ).fetchone()
+        if attempts["attempts"] > 8:
+            raise HTTPException(429, "로그인 시도가 많습니다. 잠시 후 다시 시도해 주세요.")
+        try:
+            ok = passwords.verify(row["password_hash"] if row else dummy, data.password)
+        except VerificationError:
+            ok = False
+        if ok and row:
+            raw = secrets.token_urlsafe(40)
+            conn.execute("DELETE FROM control.attempts WHERE bucket=%s", (bucket,))
+            conn.execute("DELETE FROM control.sessions WHERE expires_at<=now()")
+            conn.execute(
+                """INSERT INTO control.sessions(digest,operator_id,expires_at)
+                 VALUES(%s,%s,now()+%s*interval '1 second')""",
+                (session_hash(raw), row["id"], LIFETIME),
+            )
+            ctx = Operator(
+                conn, row["id"], row["login"], cfg.mac("platform-csrf", raw.encode()).hex()
+            )
+            ctx.audit("login")
+            response.set_cookie(
+                COOKIE,
+                raw,
+                max_age=LIFETIME,
+                path="/v1/platform",
+                httponly=True,
+                secure=bool(cfg.platform_origin) or cfg.origin.startswith("https://"),
+                samesite="strict",
+            )
+            return ctx.public()
+    # Commit the failed attempt counter first.
+    raise HTTPException(401, "운영자 아이디와 비밀번호를 확인해 주세요.")
+
+
+@router.get("/me")
+def me(ctx: Operator = Depends(operator)):
+    return ctx.public()
+
+
+@router.post("/logout", status_code=204)
+def logout(request: Request, response: Response, ctx: Operator = Depends(operator)):
+    ctx.conn.execute(
+        "DELETE FROM control.sessions WHERE digest=%s", (session_hash(request.cookies[COOKIE]),)
+    )
+    ctx.audit("logout")
+    response.delete_cookie(
+        COOKIE,
+        path="/v1/platform",
+        httponly=True,
+        samesite="strict",
+        secure=bool(request.app.state.settings.platform_origin)
+        or request.app.state.settings.origin.startswith("https://"),
+    )
+
+
+@router.get("/organizations")
+def customers(
+    q: str = Query("", max_length=80),
+    enabled: bool | None = None,
+    offset: int = Query(0, ge=0, le=10000000),
+    ctx: Operator = Depends(operator),
+):
+    args = {"q": q.strip(), "enabled": enabled, "offset": offset}
+    where = """WHERE (%(enabled)s::boolean IS NULL OR enabled=%(enabled)s)
+        AND (strpos(lower(name),lower(%(q)s))>0 OR strpos(lower(slug),lower(%(q)s))>0)"""
+    rows = ctx.conn.execute(
+        "SELECT "
+        + COLUMNS
+        + " FROM fp.organizations "
+        + where
+        + " ORDER BY updated_at DESC,id LIMIT 25 OFFSET %(offset)s",
+        args,
+    ).fetchall()
+    totals = ctx.conn.execute(
+        "SELECT count(*) AS total FROM fp.organizations " + where, args
+    ).fetchone()
+    counts = ctx.conn.execute(
+        "SELECT count(*) AS all_count,count(*) FILTER(WHERE enabled) AS active FROM fp.organizations"
+    ).fetchone()
+    return {"items": rows, **totals, **counts}
+
+
+@router.post("/organizations", status_code=201)
+def create(data: NewCustomer, ctx: Operator = Depends(operator)):
+    if ctx.conn.execute("SELECT 1 FROM fp.organizations WHERE slug=%s", (data.slug,)).fetchone():
+        raise HTTPException(409, "이미 사용 중인 기관 주소입니다. 다른 주소를 입력하세요.")
+    row = ctx.conn.execute(
+        """SELECT control.provision(%s,%s,%s,%s,%s,%s,%s) AS id""",
+        (
+            data.slug,
+            data.name,
+            data.plan,
+            data.features,
+            data.site,
+            data.owner,
+            passwords.hash(data.password),
+        ),
+    ).fetchone()
+    org = ctx.conn.execute(
+        "SELECT " + COLUMNS + " FROM fp.organizations WHERE id=%s", (row["id"],)
+    ).fetchone()
+    ctx.audit("created", org)
+    return org
+
+
+@router.get("/organizations/{org_id}")
+def customer(org_id: UUID, ctx: Operator = Depends(operator)):
+    org = needed(
+        ctx.conn.execute(
+            "SELECT " + COLUMNS + " FROM fp.organizations WHERE id=%s", (org_id,)
+        ).fetchone()
+    )
+    history = ctx.conn.execute(
+        """SELECT o.login,c.action,c.snapshot,c.created_at FROM control.changes c
+        JOIN control.operators o ON c.operator_id=o.id WHERE c.org_id=%s ORDER BY c.id DESC LIMIT 50""",
+        (org_id,),
+    ).fetchall()
+    return {"organization": org, "history": history}
+
+
+@router.put("/organizations/{org_id}")
+def update(org_id: UUID, data: ChangeCustomer, ctx: Operator = Depends(operator)):
+    lock_org(ctx.conn, org_id, exclusive=True)
+    old = needed(
+        ctx.conn.execute(
+            "SELECT " + COLUMNS + " FROM fp.organizations WHERE id=%s FOR UPDATE", (org_id,)
+        ).fetchone()
+    )
+    if old["revision"] != data.revision:
+        raise HTTPException(
+            409, "다른 운영자가 설정을 변경했습니다. 최신 설정을 다시 불러와 주세요."
+        )
+    if "multi" not in data.features and "multi" in old["features"]:
+        bind(ctx.conn, org_id)
+        n = ctx.conn.execute(
+            "SELECT count(*) AS n FROM fp.workplaces WHERE org_id=%s AND deleted_at IS NULL",
+            (org_id,),
+        ).fetchone()
+        if n["n"] > 1:
+            raise HTTPException(
+                409, "사업장이 두 곳 이상입니다. 여러 사업장 관리 기능을 유지해 주세요."
+            )
+    if all(old[k] == getattr(data, k) for k in ("name", "enabled", "features", "plan")):
+        return old
+    suspend = old["enabled"] and not data.enabled
+    row = ctx.conn.execute(
+        """UPDATE fp.organizations SET name=%s,plan=%s,features=%s,enabled=%s,
+        login_epoch=login_epoch+%s,revision=revision+1,updated_at=now() WHERE id=%s RETURNING """
+        + COLUMNS,
+        (data.name, data.plan, data.features, data.enabled, int(suspend), org_id),
+    ).fetchone()
+    action = (
+        "paused" if suspend else "resumed" if not old["enabled"] and data.enabled else "updated"
+    )
+    ctx.audit(action, row)
+    return row

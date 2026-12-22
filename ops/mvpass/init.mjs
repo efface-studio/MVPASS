@@ -30,3 +30,10 @@ if (present.length === files.length) {
   files.forEach((name,i)=>writeFileSync(join(directory,name),contents[i],{flag:"wx",mode:0o600}));
   console.log("운영 설정을 생성했습니다. DB와 별도로 안전하게 백업하세요.");
 }
+
+// Existing deployments retain their original database and signing secrets.
+const control = join(directory, "db_control");
+if (!existsSync(control)) {
+  writeFileSync(control, randomBytes(36).toString("hex"), {flag:"wx", mode:0o600});
+  console.log("운영자 전용 DB 접속 정보를 추가했습니다. 설정 백업에 포함하세요.");
+}

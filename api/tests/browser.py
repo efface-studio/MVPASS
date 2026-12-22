@@ -1,7 +1,9 @@
 """Run a browser suite with a random test organization on loopback only."""
 
 import os
+import secrets
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -12,7 +14,7 @@ import uvicorn
 from fastapi.testclient import TestClient
 
 from facepass.main import create_app
-from facepass.manage import migrate
+from facepass.manage import create_operator, migrate
 from tests.support import Trial, settings
 from tests.test_local_attendance import PING, member, paired, service_member
 
@@ -27,6 +29,11 @@ def check():
         cfg, authority = settings(Path(temp))
         cfg = replace(cfg, origin=origin, verifier=None)
         migrate()
+        if os.getenv("FP_CONTROL_URL"):
+            login = "browser-" + secrets.token_hex(12)
+            password = secrets.token_urlsafe(30)
+            create_operator(login, password)
+            env.update(FP_TEST_CONTROL_LOGIN=login, FP_TEST_CONTROL_PASSWORD=password)
         with TestClient(create_app(cfg), base_url=origin) as client:
             t = Trial(client, cfg, authority)
             d = paired(t)
@@ -59,7 +66,9 @@ def check():
                 time.sleep(0.02)
             if not server.started:
                 raise RuntimeError("테스트 전용 API를 열 수 없습니다")
-            subprocess.run(["npm", "test"], cwd=web, env=env, check=True, timeout=200)
+            subprocess.run(
+                ["npm", "test", "--", *sys.argv[1:]], cwd=web, env=env, check=True, timeout=340
+            )
         finally:
             server.should_exit = True
             thread.join(timeout=8)

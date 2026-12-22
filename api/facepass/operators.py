@@ -41,6 +41,7 @@ def operator_digest(scope, device, code):
 
 @router.post("/v1/admin/devices/{device_id}/operator-key", status_code=201)
 def issue(device_id: UUID, data: KeyRequest, ctx: Admin = Depends(admin)):
+    ctx.contract.require("people", "kiosk")
     row = needed(
         ctx.conn.execute(
             """SELECT d.site_id FROM devices d JOIN workplaces w
@@ -71,6 +72,7 @@ def issue(device_id: UUID, data: KeyRequest, ctx: Admin = Depends(admin)):
 
 @router.delete("/v1/admin/devices/{device_id}/operator-key", status_code=204)
 def revoke(device_id: UUID, ctx: Admin = Depends(admin)):
+    ctx.contract.require("people", "kiosk")
     d = needed(
         ctx.conn.execute(
             "SELECT site_id FROM devices WHERE org_id=%s AND id=%s FOR UPDATE", (ctx.org, device_id)
@@ -100,6 +102,7 @@ def credential(t: Terminal):
 
 @router.post("/v1/device/operator", response_model=SignedReply)
 def unlock(data: Unlock, t: Terminal = Depends(terminal)):
+    t.contract.require("people", "kiosk")
     row = credential(t)
     expected = operator_digest(t, t.actor, data.key)
     if not row or not hmac.compare_digest(row["key_hash"], expected):
@@ -133,6 +136,7 @@ def unlock(data: Unlock, t: Terminal = Depends(terminal)):
 
 @router.post("/v1/device/register", response_model=SignedReply)
 def register(data: Registration, t: Terminal = Depends(terminal)):
+    t.contract.require("people", "kiosk")
     row = credential(t)
     now = epoch()
     if (

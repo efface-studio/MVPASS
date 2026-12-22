@@ -125,6 +125,7 @@ def record_visit(
 
 @router.post("/reservations", status_code=201)
 def reserve(data: Reservation, ctx: Admin = Depends(admin)):
+    ctx.contract.require("reservation")
     site = data.site_id
     ctx.allow_site(site)
     if (
@@ -150,6 +151,7 @@ def reserve(data: Reservation, ctx: Admin = Depends(admin)):
 
 @router.delete("/reservations/{reservation_id}", status_code=204)
 def cancel(reservation_id: UUID, ctx: Admin = Depends(admin)):
+    ctx.contract.require("reservation")
     booking = needed(
         ctx.conn.execute(
             """SELECT site_id FROM reservations
@@ -178,6 +180,7 @@ def list_bookings(
     offset: int = Query(0, ge=0, le=1000000),
     ctx: Admin = Depends(admin),
 ):
+    ctx.contract.require("reservation")
     site = ctx.allow_site(site_id)
     return page(
         ctx.conn.execute(
@@ -201,6 +204,7 @@ def list_bookings(
 
 @router.post("/visits", status_code=201)
 def confirm(data: Manual, ctx: Admin = Depends(admin)):
+    ctx.contract.require("reservation" if data.reservation_id else "manual")
     site = data.site_id
     ctx.allow_site(site)
     active = ctx.workplace(site, lock=True)["enabled"]
@@ -240,6 +244,10 @@ def list_visits(
     offset: int = Query(0, ge=0, le=1000000),
     ctx: Admin = Depends(admin),
 ):
+    if not ctx.contract.purposes or purpose and purpose not in ctx.contract.purposes:
+        raise HTTPException(403, "이 기관에서 사용할 수 없는 이용 기록입니다.")
+    if not purpose and len(ctx.contract.purposes) == 1:
+        purpose = ctx.contract.purposes[0]
     site = ctx.allow_site(site_id)
     rows = ctx.conn.execute(
         """SELECT v.*,b.service,u.name AS user_name,u.affiliation,u.employee_no,
@@ -286,6 +294,7 @@ def export_visits(
     q: str = Query("", max_length=80),
     ctx: Admin = Depends(admin),
 ):
+    ctx.contract.require("xlsx")
     if ctx.role == "auditor":
         raise HTTPException(403, "조회 전용 계정은 다운로드할 수 없습니다")
     result = list_visits(site_id, user_id, device_id, day, purpose, q, 10001, 0, ctx)

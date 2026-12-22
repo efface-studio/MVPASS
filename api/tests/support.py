@@ -31,7 +31,10 @@ def key():
 
 
 def settings(temp: Path):
-    for name in ("FP_DATABASE_URL", "FP_ADMIN_URL"):
+    names = ["FP_DATABASE_URL", "FP_ADMIN_URL"]
+    if os.getenv("FP_CONTROL_URL"):
+        names.append("FP_CONTROL_URL")
+    for name in names:
         info = conninfo_to_dict(os.environ[name])
         if not info["dbname"].endswith("_test") or info["host"] not in {
             "localhost",

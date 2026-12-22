@@ -10,6 +10,7 @@ from psycopg import Connection
 from .approvals import artifact
 from .db import Scope, bind
 from .db import connection as pooled
+from .features import contract_for
 from .schema import Artifact, Attempt, Data, Enroll, History, Pair, Profile, SignedReply, Sync
 from .security import (
     b64,
@@ -95,7 +96,8 @@ class Terminal(Scope):
     def ready(self):
         d, w = self.row, self.workplace_row
         return bool(
-            self.cfg.verifier
+            self.contract.has("face")
+            and self.cfg.verifier
             and not d["local_sync"]
             and d["state"] == "paired"
             and d["health"] == "ok"
@@ -144,6 +146,7 @@ def terminal(
         raise HTTPException(401, unauthorized)
     site = device["site_id"]
     bind(conn, p.org, site)
+    policy = contract_for(conn, p.org)
     # Always acquire the site lock before the device. Never use a roster mid-update.
     lock = (
         " FOR UPDATE OF w"
@@ -166,7 +169,19 @@ def terminal(
     ).fetchone()
     if not row or not w or row["state"] == "wiped":
         raise HTTPException(401, unauthorized)
-    t = Terminal(conn, request.app.state.settings, p.org, p.device, site, p, row, w)
+    t = Terminal(
+        conn, request.app.state.settings, p.org, p.device, site, p, row, w, contract=policy
+    )
+    if p.operation not in {"sync", "wipe", "local-sync"}:
+        policy.require("kiosk")
+        if row["purpose"] == "reservation":
+            policy.require("reservation")
+        if row["purpose"] == "access":
+            policy.require("face")
+        if p.operation in {"enroll", "model", "history", "decide"}:
+            policy.require("face")
+    if not policy.has("offline"):
+        w["offline_seconds"] = 0
     if p.operation != "pair":
         if not row["public_key"]:
             raise HTTPException(401, unauthorized)
@@ -273,11 +288,18 @@ def sync(data: Sync, t: Terminal = Depends(terminal)):
     w = t.workplace_row
     now = epoch()
     revision = w["revision"]
-    extra = {}
+    extra = {"features": t.contract.public()["features"]}
     until = offline = now
     if t.row["state"] == "wipe":
         action = "wipe"
-    elif t.row["state"] == "blocked" or not w["enabled"] or w["deleted_at"]:
+    elif (
+        not t.contract.has("kiosk")
+        or (t.row["purpose"] == "reservation" and not t.contract.has("reservation"))
+        or (t.row["purpose"] == "access" and not t.contract.has("face"))
+        or t.row["state"] == "blocked"
+        or not w["enabled"]
+        or w["deleted_at"]
+    ):
         action = "blocked"
     elif not t.ready():
         action = "pending"
@@ -288,7 +310,7 @@ def sync(data: Sync, t: Terminal = Depends(terminal)):
             rows = t.participants()
             if len(rows) > p.max_people:
                 raise HTTPException(409, "검증된 명단 규모를 초과했습니다")
-            extra = {"site_id": str(t.site), "model": p.model_dump(), "people": roster(t, rows)}
+            extra.update(site_id=str(t.site), model=p.model_dump(), people=roster(t, rows))
             t.audit("templates.synced", t.actor)
         cap = min(w["approved_until"], t.row["trusted_until"])
         offline = now if t.row["purpose"] == "reservation" else min(now + w["offline_seconds"], cap)

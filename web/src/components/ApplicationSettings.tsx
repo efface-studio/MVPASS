@@ -1,5 +1,6 @@
 "use client";
 
+import { can } from "@/lib/features";
 import { useState } from "react";
 import { Check, Copy, ExternalLink, Plus } from "lucide-react";
 import { query, request, segment, textField, useResource } from "@/lib/api";
@@ -45,12 +46,23 @@ function PublicLink({value}: {value:string}) {
 export function PortalManager({ctx,close}:ManagementProps) {
   const sites=enabledSites(ctx);
   const [site,choose] = useState(sites[0]?.id??"");
-  const [confirm,ask] = useState<"issue"|"close"|"kiosk">();
+  const [confirm,ask] = useState<"issue"|"close"|"kiosk"|"listing">();
   const path = "/portals/"+segment(site);
   const link = useResource<Portal>(site ? path : null,ctx.revision);
   const [saved,set] = useState<Portal>();
   const portal = saved ?? link.data;
   const active = portal?.enabled;
+  if (confirm==="listing" && portal) {
+    const enabled=!portal.listed;
+    const action=enabled?"공개":"숨기기";
+    return <Modal title={"기관 홈에서 신청 링크 "+action} close={()=>ask(undefined)} save={action} onSave={async()=>{
+      set(await request<Portal>(path+"/listing","PUT",{enabled},ctx.session.csrf));
+      ask(undefined);ctx.refresh("기관 홈 공개 설정을 저장했습니다.");
+    }}>
+      <strong>{sites.find(s=>s.id===site)?.name}</strong>
+      <p>{enabled?"기관 홈을 방문한 누구나 이 사업장의 신청 화면을 열 수 있습니다.":"기관 홈에서 링크를 숨깁니다. 이미 공유한 링크로는 계속 신청할 수 있습니다."}</p>
+    </Modal>;
+  }
   if (confirm==="kiosk" && portal) {
     const enabled=!portal.kiosk_enabled;
     const title="키오스크 접수 "+(enabled?"시작":"중지");
@@ -73,27 +85,32 @@ export function PortalManager({ctx,close}:ManagementProps) {
         ctx.refresh("신청 링크를 "+action+"했습니다.");
       }}>
       <strong>{name}</strong>
-      <p>{active ? "기존 신청 링크와 신청자가 저장한 확인 주소가 모두 만료됩니다. 이미 접수된 신청은 관리자가 계속 처리할 수 있습니다." :
-        "링크를 받은 사람이 로그인 없이 장소 대관, 외부 방문, 물품 대여를 신청할 수 있습니다. 접수 후 관리자가 승인해야 이용할 수 있습니다."}</p>
+      <p>{active ? "기존 신청 링크와 신청자가 저장한 확인 주소가 모두 만료됩니다. 기관 홈 공개도 해제됩니다. 기존 신청은 관리자가 계속 처리할 수 있습니다." :
+        "링크를 받은 사람이 로그인 없이 이 사업장의 공개 항목에 신청할 수 있습니다. 행사 신청은 접수와 동시에 확정됩니다."}</p>
     </Modal>;
   }
   return <Modal title="접수 설정" close={close}>
     <SiteChoice sites={sites} value={site} choose={id=>{choose(id);set(undefined);}}/>
-    {portal && <div className="intake-toggle">
+    {portal && can(ctx.session,"onsite") && <div className="intake-toggle">
       <div><strong>키오스크</strong><Pill tone={portal.kiosk_enabled?"good":""}>{portal.kiosk_enabled?"접수 중":"중지"}</Pill></div>
       <button className="btn" type="button" onClick={()=>ask("kiosk")}>키오스크 접수 {portal.kiosk_enabled?"중지":"시작"}</button>
     </div>}
-    <strong>웹 신청 링크</strong>
+    {can(ctx.session,"online")&&<><strong>웹 신청 링크</strong>
     {!portal ? <Loading error={link.error}/> : portal.key ? <>
       <PublicLink key={portal.key} value={portal.key}/>
+      <div className="intake-toggle">
+        <div><strong>기관 홈</strong><Pill tone={portal.listed?"good":""}>{portal.listed?"공개 중":"비공개"}</Pill></div>
+        <button type="button" className="btn" onClick={()=>ask("listing")}>신청 링크 {portal.listed?"숨기기":"공개"}</button>
+      </div>
       <div className="actions wrap request-link-actions">
         <button type="button" className="link" onClick={()=>ask("issue")}>링크 재발급</button>
         <button type="button" className="link negative" onClick={()=>ask("close")}>신청 중지</button>
       </div>
     </> : <>
-      <p>외부 신청을 받으려면 사업장 전용 링크를 발급하세요. 장소와 물품은 ‘장소·물품 관리’에 등록해야 신청할 수 있습니다.</p>
+      <p>온라인 신청을 받으려면 이 사업장 전용 링크를 발급하세요.</p>
       <button type="button" className="btn primary" onClick={()=>ask("issue")}>신청 링크 발급</button>
-    </>}
+    </>}</>}
+    {!can(ctx.session,"online")&&!portal&&<Loading error={link.error}/>}
   </Modal>;
 }
 
@@ -149,14 +166,14 @@ export function ResourceList({ctx}: {ctx:Context}) {
     <div className="toolbar">
       <h2>장소·물품 <span>{filtered.length}</span></h2>
       {canEdit && <div className="actions">
-        <button className="btn" onClick={()=>edit({kind:"room"})}><Plus/>장소 등록</button>
-        <button className="btn" onClick={()=>edit({kind:"item"})}><Plus/>물품 등록</button>
+        {can(ctx.session,"room")&&<button className="btn" onClick={()=>edit({kind:"room"})}><Plus/>장소 등록</button>}
+        {can(ctx.session,"item")&&<button className="btn" onClick={()=>edit({kind:"item"})}><Plus/>물품 등록</button>}
       </div>}
     </div>
     <div className="inventory-filters">
       <input type="search" aria-label="장소·물품 검색" placeholder="이름 또는 사업장 검색" value={search} onChange={e=>find(e.target.value)}/>
       <Picker label="장소·물품 종류" value={kind} onChange={select} options={[
-        {value:"",label:"전체 종류"},{value:"room",label:"장소"},{value:"item",label:"물품"}]}/>
+        {value:"",label:"전체 종류"},...(can(ctx.session,"room")?[{value:"room",label:"장소"}]:[]),...(can(ctx.session,"item")?[{value:"item",label:"물품"}]:[])]}/>
       <Picker label="접수 상태" value={state} onChange={browse} options={[
         {value:"current",label:"전체 상태"},{value:"open",label:"접수 중"},{value:"paused",label:"접수 중지"},{value:"archived",label:"보관함"}]}/>
     </div>

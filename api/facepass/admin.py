@@ -23,6 +23,10 @@ router = APIRouter(prefix="/v1/admin", tags=["사업장·사용자·단말"])
 
 def site_values(data: Site, ctx: Admin):
     if data.model_version:
+        ctx.contract.require("face")
+    if data.offline_seconds:
+        ctx.contract.require("offline")
+    if data.model_version:
         needed(
             ctx.conn.execute(
                 """SELECT 1 FROM model_versions WHERE org_id=%s AND version=%s
@@ -35,18 +39,35 @@ def site_values(data: Site, ctx: Admin):
 
 @router.get("/sites")
 def sites(ctx: Admin = Depends(admin)):
-    return ctx.conn.execute(
+    rows = ctx.conn.execute(
         """SELECT w.id,w.name,w.location,w.enabled,w.offline_seconds,w.model_version,w.revision,
         (SELECT count(*) FROM access_permissions a WHERE a.org_id=w.org_id AND a.site_id=w.id) AS people_count,
         (SELECT count(*) FROM devices d WHERE d.org_id=w.org_id AND d.site_id=w.id AND d.state!='wiped') AS device_count
         FROM workplaces w WHERE w.org_id=%s AND w.deleted_at IS NULL ORDER BY w.name""",
         (ctx.org,),
     ).fetchall()
+    for row in rows:
+        if not ctx.contract.has("people"):
+            row["people_count"] = 0
+        if not ctx.contract.has("kiosk"):
+            row["device_count"] = 0
+        if not ctx.contract.has("face"):
+            row["model_version"] = None
+        if not ctx.contract.has("offline"):
+            row["offline_seconds"] = 0
+    return rows
 
 
 @router.post("/sites", status_code=201)
 def create_site(data: Site, ctx: Admin = Depends(admin)):
     ctx.owner()
+    if not ctx.contract.has("multi"):
+        # Serialize simultaneous attempts to open the first site in a single-site account.
+        ctx.conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,311))", (str(ctx.org),))
+        if ctx.conn.execute(
+            "SELECT 1 FROM workplaces WHERE org_id=%s AND deleted_at IS NULL LIMIT 1", (ctx.org,)
+        ).fetchone():
+            raise HTTPException(403, "이 기관에서는 사업장을 한 곳만 사용할 수 있습니다.")
     row = ctx.conn.execute(
         """INSERT INTO workplaces(name,location,enabled,offline_seconds,model_version,org_id)
         VALUES (%s,%s,%s,%s,%s,%s) RETURNING id""",
@@ -60,7 +81,13 @@ def create_site(data: Site, ctx: Admin = Depends(admin)):
 def update_site(site_id: UUID, data: Site, ctx: Admin = Depends(admin)):
     ctx.owner()
     old = ctx.workplace(site_id, lock=True)
-    values = site_values(data, ctx)
+    name, location, enabled, duration, model = site_values(data, ctx)
+    # A temporary contract change must not erase a configured model or its lease.
+    if not ctx.contract.has("face"):
+        model = old["model_version"]
+    if not ctx.contract.has("offline"):
+        duration = old["offline_seconds"]
+    values = (name, location, enabled, duration, model)
     if not data.enabled:
         ctx.conn.execute(
             """UPDATE application_portals SET enabled=false,kiosk_enabled=false,key_id=gen_random_uuid()
@@ -70,7 +97,7 @@ def update_site(site_id: UUID, data: Site, ctx: Admin = Depends(admin)):
         ctx.conn.execute(
             "DELETE FROM operator_keys WHERE org_id=%s AND site_id=%s", (ctx.org, site_id)
         )
-    if old["model_version"] != data.model_version:
+    if old["model_version"] != model:
         ctx.conn.execute(
             "DELETE FROM enrollment_tickets WHERE org_id=%s AND site_id=%s", (ctx.org, site_id)
         )
@@ -135,6 +162,7 @@ def people(
     offset: int = Query(0, ge=0, le=1000000),
     ctx: Admin = Depends(admin),
 ):
+    ctx.contract.require("people")
     site = ctx.allow_site(site_id)
     rows = ctx.conn.execute(
         """SELECT u.id,u.name,u.employee_no,u.affiliation,u.enabled,count(*) OVER() AS total,
@@ -154,6 +182,10 @@ def people(
         ORDER BY u.name,u.id LIMIT %s OFFSET %s""",
         (ctx.org, site, site, q, q, q, limit, offset),
     ).fetchall()
+    if not ctx.contract.has("face"):
+        for row in rows:
+            for permission in row["permissions"]:
+                permission.update(enrolled=False, local_enrolled=False, basis=None)
     return page(rows)
 
 
@@ -165,10 +197,12 @@ def page(rows: list[dict]):
 
 
 def grant(ctx: Admin, person: UUID, site: UUID, p: Permission):
+    ctx.contract.require("people")
     ctx.allow_site(site)
     ctx.workplace(site, lock=True)
     find_user(ctx, person)
     if p.service_only is False:
+        ctx.contract.require("face")
         ctx.owner()
     ctx.conn.execute(
         """INSERT INTO access_permissions(org_id,site_id,user_id,enabled,starts,ends,service_only)
@@ -188,6 +222,7 @@ def grant(ctx: Admin, person: UUID, site: UUID, p: Permission):
 
 @router.post("/people", status_code=201)
 def create_user(data: NewPerson, ctx: Admin = Depends(admin)):
+    ctx.contract.require("people")
     ctx.owner()
     row = ctx.conn.execute(
         """INSERT INTO users(org_id,name,employee_no,affiliation,enabled) VALUES (%s,%s,%s,%s,%s)
@@ -211,6 +246,7 @@ def invalidate_memberships(ctx: Admin, person: UUID):
 
 @router.put("/people/{person_id}")
 def update_user(person_id: UUID, data: Person, ctx: Admin = Depends(admin)):
+    ctx.contract.require("people")
     ctx.owner()
     prior = find_user(ctx, person_id)
     if prior["enabled"] != data.enabled:
@@ -228,6 +264,7 @@ def update_user(person_id: UUID, data: Person, ctx: Admin = Depends(admin)):
 
 @router.delete("/people/{person_id}", status_code=204)
 def delete_user(person_id: UUID, ctx: Admin = Depends(admin)):
+    ctx.contract.require("people")
     ctx.owner()
     find_user(ctx, person_id)
     invalidate_memberships(ctx, person_id)
@@ -247,6 +284,7 @@ def update_permission(
 
 @router.delete("/people/{person_id}/sites/{site_id}", status_code=204)
 def detach(person_id: UUID, site_id: UUID, ctx: Admin = Depends(admin)):
+    ctx.contract.require("people")
     ctx.owner()
     ctx.workplace(site_id, lock=True)
     needed(
@@ -269,6 +307,7 @@ def end_local_registration(ctx: Admin, site: UUID, user: UUID):
 
 @router.delete("/people/{person_id}/sites/{site_id}/face", status_code=204)
 def erase_face(person_id: UUID, site_id: UUID, ctx: Admin = Depends(admin)):
+    ctx.contract.require("face")
     ctx.allow_site(site_id)
     ctx.workplace(site_id, lock=True)
     key = (ctx.org, site_id, person_id)
@@ -292,6 +331,7 @@ def erase_face(person_id: UUID, site_id: UUID, ctx: Admin = Depends(admin)):
 
 @router.post("/people/{person_id}/sites/{site_id}/ticket")
 def issue_ticket(person_id: UUID, site_id: UUID, data: Ticket, ctx: Admin = Depends(admin)):
+    ctx.contract.require("face")
     ctx.allow_site(site_id)
     site = ctx.workplace(site_id, lock=True)
     person = find_user(ctx, person_id)
@@ -328,6 +368,7 @@ def issue_ticket(person_id: UUID, site_id: UUID, data: Ticket, ctx: Admin = Depe
 def issue_local_ticket(
     person_id: UUID, site_id: UUID, data: DeviceTarget, ctx: Admin = Depends(admin)
 ):
+    ctx.contract.require("face")
     """Authorize linking an existing service account to this attendance terminal only."""
     ctx.allow_site(site_id)
     site = ctx.workplace(site_id, lock=True)
@@ -369,6 +410,7 @@ def store_ticket(ctx: Admin, site_id: UUID, person_id: UUID, device_id: UUID, *,
 
 @router.get("/devices")
 def devices(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
+    ctx.contract.require("kiosk")
     site = ctx.allow_site(site_id)
     return ctx.conn.execute(
         """SELECT d.id,d.name,d.platform,d.purpose,d.local_sync,d.site_id,w.name AS site_name,d.app_version,d.model_version,
@@ -404,6 +446,11 @@ def pairing(ctx: Admin, site: UUID, device: UUID):
 
 @router.post("/devices", status_code=201)
 def new_device(data: NewDevice, ctx: Admin = Depends(admin)):
+    ctx.contract.require("kiosk")
+    if data.purpose == "reservation":
+        ctx.contract.require("reservation")
+    if data.purpose == "access":
+        ctx.contract.require("face")
     ctx.allow_site(data.site_id)
     ctx.workplace(data.site_id, lock=True)
     device = ctx.conn.execute(
@@ -417,6 +464,7 @@ def new_device(data: NewDevice, ctx: Admin = Depends(admin)):
 
 @router.post("/devices/{device_id}/command")
 def command(device_id: UUID, data: DeviceCommand, ctx: Admin = Depends(admin)):
+    ctx.contract.require("kiosk")
     row = needed(
         ctx.conn.execute(
             "SELECT * FROM devices WHERE org_id=%s AND id=%s FOR UPDATE", (ctx.org, device_id)

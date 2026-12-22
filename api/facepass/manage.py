@@ -15,6 +15,7 @@ from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
 
 from .db import bind
+from .features import ALL
 from .security import Settings, log_seal
 
 MIGRATIONS = Path(__file__).resolve().parent.parent / "migrations"
@@ -31,6 +32,20 @@ def migrate() -> None:
                 sql.SQL(
                     "CREATE ROLE facepass_app LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS PASSWORD {}"
                 ).format(sql.Literal(dsn["password"]))
+            )
+        role = db.execute(
+            "SELECT rolcanlogin FROM pg_roles WHERE rolname='facepass_control'"
+        ).fetchone()
+        if not role:
+            db.execute("CREATE ROLE facepass_control NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS")
+        if os.getenv("FP_CONTROL_URL") and (not role or not role[0]):
+            control = conninfo_to_dict(os.environ["FP_CONTROL_URL"])
+            if control.get("user") != "facepass_control" or len(control.get("password", "")) < 24:
+                raise RuntimeError("운영자 전용 DB 계정 설정을 확인하세요.")
+            db.execute(
+                sql.SQL("ALTER ROLE facepass_control LOGIN PASSWORD {}").format(
+                    sql.Literal(control["password"])
+                )
             )
         db.execute("""CREATE TABLE IF NOT EXISTS public.facepass_migrations (
                       name text PRIMARY KEY, checksum text NOT NULL, applied_at timestamptz DEFAULT now())""")
@@ -71,7 +86,10 @@ def create_admin(
     digest = PasswordHasher().hash(password)
     with psycopg.connect(os.environ["FP_ADMIN_URL"]) as db:
         if name:
-            db.execute("INSERT INTO fp.organizations(slug,name) VALUES(%s,%s)", (slug, name))
+            db.execute(
+                "INSERT INTO fp.organizations(slug,name,features) VALUES(%s,%s,%s)",
+                (slug, name, list(ALL)),
+            )
         row = db.execute("SELECT fp.resolve_org(%s)", (slug,)).fetchone()
         if not row or row[0] is None:
             raise ValueError("조직을 먼저 생성하세요")
@@ -87,6 +105,26 @@ def create_admin(
             (org, site, admin, admin),
         )
         return org
+
+
+def create_operator(login: str, password: str):
+    if (
+        not re.fullmatch(r"[a-zA-Z0-9._-]{1,64}", login)
+        or not 14 <= len(password.strip()) <= len(password) <= 256
+        or login == password
+    ):
+        raise ValueError("운영자 아이디와 14~256자의 비밀번호가 필요합니다.")
+    digest = PasswordHasher().hash(password)
+    with psycopg.connect(os.environ["FP_ADMIN_URL"]) as db:
+        operator = db.execute(
+            "INSERT INTO control.operators(login,password_hash) VALUES (%s,%s) RETURNING id",
+            (login, digest),
+        ).fetchone()[0]
+        db.execute(
+            "INSERT INTO control.changes(operator_id,action) VALUES(%s,'operator.created')",
+            (operator,),
+        )
+        return operator
 
 
 def local_attendance(slug: str, device: UUID) -> None:
@@ -139,6 +177,8 @@ def main():
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("migrate")
+    platform = commands.add_parser("platform", help="MVPASS 서비스 운영자 등록")
+    platform.add_argument("login")
     admin = commands.add_parser("admin")
     admin.add_argument("organization")
     admin.add_argument("login")
@@ -195,6 +235,10 @@ def main():
         password = getpass.getpass("새 비밀번호 (14자 이상) ")
         if getpass.getpass("비밀번호 확인 ") != password:
             raise ValueError("두 비밀번호가 다릅니다")
+        if args.command == "platform":
+            create_operator(args.login, password)
+            print("MVPASS 운영자를 등록했습니다.")
+            return
         create_admin(
             args.organization, args.login, password, args.role, args.site, args.new_org_name
         )

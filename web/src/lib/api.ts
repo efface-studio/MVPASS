@@ -2,22 +2,25 @@ import { useEffect, useState } from "react";
 import { z } from "zod";
 
 const api = "/v1/admin";
+type Area = "admin" | "platform";
+const sessionEvent = (area: Area) => area === "admin" ? "fp:logout" : "mvpass:"+area+":logout";
 const errorBody = z.object({ detail: z.string() });
 
 export function errorText(error: unknown) {
   return error instanceof Error && !(error instanceof TypeError) ? error.message : "서버 연결을 확인하고 다시 시도해 주세요.";
 }
 
-export async function request<T>(path: string, method = "GET", data?: unknown, csrf?: string, signal?: AbortSignal): Promise<T> {
+export async function request<T>(path: string, method = "GET", data?: unknown, csrf?: string, signal?: AbortSignal, area: Area = "admin"): Promise<T> {
   const headers = new Headers();
   if (csrf) headers.set("X-CSRF", csrf);
   if (data !== undefined) headers.set("Content-Type", "application/json");
-  const response = await fetch(api + path, {
+  const response = await fetch("/v1/" + area + path, {
     method, headers, signal, cache: "no-store", credentials: "same-origin",
     body: data !== undefined ? JSON.stringify(data) : undefined,
   });
   if (!response.ok) {
-    if (response.status === 401 && path !== "/login") window.dispatchEvent(new Event("fp:logout"));
+    if (response.status === 401 && path !== "/login") window.dispatchEvent(new Event(sessionEvent(area)));
+    if (response.status === 403 && area === "admin" && path !== "/me") window.dispatchEvent(new Event("fp:permissions"));
     const problem = errorBody.safeParse(await response.json().catch(() => null));
     throw new Error(problem.success ? problem.data.detail : "요청을 처리하지 못했습니다. 다시 시도해 주세요.");
   }
@@ -33,7 +36,7 @@ export function query(params: Record<string, string | number | undefined>) {
   return q.size ? "?" + q : "";
 }
 
-export function useResource<T>(path: string | null, revision: number, period = 0): { data?: T; error?: string; updated?: number } {
+export function useResource<T>(path: string | null, revision: number, period = 0, area: Area = "admin"): { data?: T; error?: string; updated?: number } {
   const [state, set] = useState<{ path: string; data?: T; error?: string; updated?: number }>({ path: "" });
   useEffect(() => {
     if (path === null) return;
@@ -44,7 +47,7 @@ export function useResource<T>(path: string | null, revision: number, period = 0
       if (loading || abort.signal.aborted) return;
       loading = true;
       try {
-        const data = await request<T>(endpoint, "GET", undefined, undefined, abort.signal);
+        const data = await request<T>(endpoint, "GET", undefined, undefined, abort.signal, area);
         if (!abort.signal.aborted) set({ path: endpoint, data, updated: Date.now() });
       } catch (err) {
         if (!abort.signal.aborted) set({ path: endpoint, error: errorText(err) });
@@ -55,7 +58,7 @@ export function useResource<T>(path: string | null, revision: number, period = 0
     const timer = period ? window.setInterval(tick, period) : undefined;
     if (period) document.addEventListener("visibilitychange", tick);
     return () => { abort.abort(); clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
-  }, [path, revision, period]);
+  }, [path, revision, period, area]);
   return path === state.path ? state : {};
 }
 
