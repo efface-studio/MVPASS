@@ -341,12 +341,43 @@ test("회원이 iPhone 웹에서 만든 QR을 키오스크가 읽는 과정을 �
   await stage.getByRole("button",{name:"QR 코드 생성"}).click();
   await expect(stage).toHaveAttribute("data-state","scan");
   await expect(stage.locator(".mp-web-scan img")).toHaveAttribute("src","/product/checkin-example.svg");
-  await expect(stage.locator(".mp-code-reader div")).toHaveCSS("opacity","1");
+  await expect(stage.locator(".mp-web-scan")).toBeVisible();
+  await expect(stage.locator(".mp-code-reader div")).toBeVisible();
   await expect(stage).toHaveAttribute("data-state","result");
   await expect(stage.locator(".mp-kiosk-complete")).toHaveCSS("opacity","1");
-  await expect(stage.locator(".mp-done")).toHaveCSS("opacity","1");
+  await expect(stage.locator(".mp-done")).toBeVisible();
+  await expect(stage.locator(".mp-code-reader i")).toBeHidden();
+  await expect(stage.locator(".mp-code .mp-terminal-bar span")).toHaveText("출석 완료");
 });
 
+
+test("QR 발급과 판독 사이에서 멈추거나 되돌려도 기기마다 한 화면만 보인다", async ({page}) => {
+  await page.goto("/home#face-check-in");
+  const stage = page.locator(".mp-attendance-stage");
+  await expect(stage).toHaveAttribute("data-state", "face");
+  await stage.getByRole("button", {name:"QR 출석",exact:true}).click();
+  await expect(stage.locator(".mp-web-login")).toBeVisible();
+  await expect(stage.locator(".mp-matched")).toBeHidden();
+  for (const [time, screen, reading] of [
+    [.571, ".mp-member-home", false], [.76, ".mp-web-scan", false],
+    [.84, ".mp-web-scan", true], [.914, ".mp-done", false],
+    [.83, ".mp-web-scan", true], [.79, ".mp-web-scan", false],
+    [.566, ".mp-web-login", false],
+  ] as const) {
+    await page.evaluate(p => {
+      const face = document.querySelector("#face-check-in")!.getBoundingClientRect().top;
+      const home = document.querySelector("#member-home")!.getBoundingClientRect().top;
+      window.scrollBy({top:face + (home-face)*(p-.167)/(.64-.167),behavior:"instant"});
+    }, time);
+    await expect(stage.locator(screen)).toBeVisible();
+    await expect(stage.locator(".mp-member-screen > div:not(.mp-web-brand,.mp-web-address):visible")).toHaveCount(1);
+    await expect(stage.locator(".mp-code-reader i:visible")).toHaveCount(reading ? 1 : 0);
+    await expect(stage.locator(".mp-kiosk-complete:visible")).toHaveCount(screen === ".mp-done" ? 1 : 0);
+  }
+  await stage.getByRole("button", {name:"얼굴인식",exact:true}).click();
+  await expect(stage.locator(".mp-recognize")).toBeVisible();
+  await expect(stage.locator(".mp-web-demo")).toBeHidden();
+});
 
 test("동작 줄이기에서 출석 방법과 QR을 스크롤 없이 선택한다",async ({page})=>{
   await page.emulateMedia({reducedMotion:"reduce"});

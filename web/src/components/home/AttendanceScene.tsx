@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { Check, ChevronRight, DoorOpen, EyeOff, LockKeyhole, PackageOpen, QrCode, ScanLine, UsersRound } from "lucide-react";
+import { Check, ChevronRight, DoorOpen, EyeOff, LockKeyhole, PackageOpen, QrCode, Scan, Smartphone, UsersRound } from "lucide-react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { gsap } from "gsap";
 import { TerminalBar } from "./TerminalBar";
@@ -21,17 +21,14 @@ function presentKiosk(stage: HTMLElement, p: number) {
     const prop = "--" + key, next = value.toFixed(4);
     if (stage.style.getPropertyValue(prop) !== next) stage.style.setProperty(prop, next);
   };
-  const qr = ramp(p, .407, .47);
+  // Only physical movement follows the scroll position. Screens switch as
+  // complete frames so pausing or reversing never superimposes two documents.
   set("scan", ramp(p, .027, .252));
-  set("face-done", ramp(p, .252, .308));
-  set("qr", qr);
-  // Keep the handset opaque over the kiosk even if scrolling stops mid-entry.
-  set("mobile", ramp(p, .412, .49));
-  set("member", ramp(p, .545, .59));
-  set("tap", ramp(p, .68, .745));
-  set("reader", ramp(p, .737, .771));
-  set("read", ramp(p, .773, .89));
-  set("done", ramp(p, .875, .941));
+  set("tap", ramp(p, .68, .746));
+  set("present", ramp(p, .767, .81));
+  set("read", ramp(p, .813, .902));
+  const reading = p >= .81 && p < .91;
+  if (stage.hasAttribute("data-reading") !== reading) stage.toggleAttribute("data-reading", reading);
   const state = phase(p);
   if (stage.dataset.state !== state) stage.dataset.state = state;
 }
@@ -41,7 +38,7 @@ function SampleCode() {
   return <Image src="/product/checkin-example.svg" width={297} height={297} alt="" unoptimized/>;
 }
 
-function CheckInScreens() {
+function CheckInScreens({state}: {state:Phase}) {
   return <>
     <div className="mp-terminal mp-recognize">
       <TerminalBar/>
@@ -54,13 +51,13 @@ function CheckInScreens() {
     </div>
     <Image className="mp-matched" src="/product/checked-in.webp" width={864} height={1336} alt="" unoptimized/>
     <div className="mp-terminal mp-code">
-      <TerminalBar/>
+      <TerminalBar status={state === "result" ? "출석 완료" : "출석 대기"}/>
       <div className="mp-terminal-heading">QR 출석</div>
       <div className="mp-code-reader">
-        <ScanLine aria-hidden/>
+        <Scan aria-hidden/><Smartphone aria-hidden/>
         <div><SampleCode/><i/></div>
       </div>
-      <strong>회원 QR 코드를 보여 주세요.</strong>
+      <strong><span>회원 QR 코드를 보여 주세요.</span><span>QR 코드를 확인하고 있어요.</span></strong>
       <div className="mp-kiosk-complete">
         <Check strokeWidth={2.5}/>
         <strong>출석 완료</strong>
@@ -118,9 +115,11 @@ function WebCheckIn({state,login,generate}: {state:Phase;login:()=>void;generate
 export function AttendanceScene() {
   const [state, setState] = useState<Phase>("face");
   const active = useRef<Phase>("face");
-  const manual = useRef<gsap.core.Tween | null>(null);
+  const position = useRef(0);
+  const manual = useRef<gsap.core.Timeline | null>(null);
   const qr = state !== "face" && state !== "matched";
   function update(p: number) {
+    position.current = p;
     const next = phase(p);
     if (active.current !== next) {
       active.current = next;
@@ -140,12 +139,15 @@ export function AttendanceScene() {
   }
 
   useEffect(() => {
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const stop = () => manual.current?.kill();
+    motion.addEventListener("change", stop);
     window.addEventListener("wheel", stop, {passive:true});
     window.addEventListener("touchstart", stop, {passive:true});
     window.addEventListener("keydown", stop);
     return () => {
       stop();
+      motion.removeEventListener("change", stop);
       window.removeEventListener("wheel", stop);
       window.removeEventListener("touchstart", stop);
       window.removeEventListener("keydown", stop);
@@ -154,9 +156,11 @@ export function AttendanceScene() {
 
   function generate() {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return go(.83);
-    const cursor = {p:.737};
+    const cursor = {p:position.current};
     manual.current?.kill();
-    manual.current = gsap.to(cursor, {p:.965, duration:3.2, ease:"none",onUpdate:()=>seek(cursor.p)});
+    manual.current = gsap.timeline({onUpdate:()=>seek(cursor.p)})
+      .to(cursor, {p:.749, duration:.48, ease:"power1.out"})
+      .to(cursor, {p:.965, duration:3.2, ease:"none"});
   }
 
   return <section ref={scene} className="mp-attendance" id="attendance" aria-label="출석 방법">
@@ -185,11 +189,11 @@ export function AttendanceScene() {
             {state==="result" && <button type="button" onClick={()=>go(.51)}>다시 보기<ChevronRight size={17} aria-hidden/></button>}
           </div>
         </div>
-        <div className="mp-auth-preview">
+        <div className="mp-auth-preview" data-method={qr ? "qr" : "face"} data-screen={state}>
           <div className="mp-request-kiosk" role="img"
             aria-label={qr ? "키오스크가 회원 QR을 읽고 출석을 확인합니다." : "이서윤님, 정기 회원, 오후 1:10:41 출석 완료"}>
             <div className="mp-request-display">
-              <div className="mp-request-glass"><CheckInScreens/></div>
+              <div className="mp-request-glass"><CheckInScreens state={state}/></div>
             </div>
             <span className="mp-request-base" aria-hidden/>
           </div>
