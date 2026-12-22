@@ -87,6 +87,12 @@ def create_app(settings: Settings | None = None, *, devices_only=False) -> FastA
     async def unavailable(_: Request, exc: Exception):
         return JSONResponse({"detail": "저장소를 확인하느라 요청을 처리하지 못했습니다"}, 503)
 
+    if devices_only:
+        # The listener also restricts method and path before routing.
+        for module in (device, local_attendance, operators, applications):
+            app.include_router(module.router)
+        return app
+
     @app.get("/healthz", tags=["운영"])
     def health(request: Request):
         with request.app.state.pool.connection() as conn:

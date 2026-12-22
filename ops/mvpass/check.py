@@ -4,11 +4,13 @@ import argparse
 import http.client
 from contextlib import closing
 
-
 PLATFORM = "admin.mvpass.kr"
+DEVICES = "devices.mvpass.kr"
 
 
-def inspect(host: str, path: str, expected: int, *, local: bool, plain=False):
+def inspect(
+    host: str, path: str, expected: int, *, local: bool, plain=False, post=False
+):
     if local:
         conn = http.client.HTTPConnection("127.0.0.1", 3418, timeout=10)
     elif plain:
@@ -19,7 +21,11 @@ def inspect(host: str, path: str, expected: int, *, local: bool, plain=False):
         headers = {"Host": host}
         if local and plain:
             headers["X-Forwarded-Proto"] = "http"
-        conn.request("GET", path, headers=headers)
+        if post:
+            headers["Content-Type"] = "application/json"
+            conn.request("POST", path, body=b"{}", headers=headers)
+        else:
+            conn.request("GET", path, headers=headers)
         response = conn.getresponse()
         content = response.read()
         if response.status != expected:
@@ -48,7 +54,10 @@ def inspect(host: str, path: str, expected: int, *, local: bool, plain=False):
             if link.encode() not in content or b"application/ld+json" not in content:
                 raise RuntimeError(f"{host}{path} 대표 URL 또는 구조화 정보 오류")
         if (
-            (host == PLATFORM or path in ("/admin", "/apply", "/v1/admin/me"))
+            (
+                host in {PLATFORM, DEVICES}
+                or path in ("/admin", "/apply", "/v1/admin/me")
+            )
             and expected != 308
             and "noindex" not in response.getheader("X-Robots-Tag", "")
         ):
@@ -64,7 +73,7 @@ def inspect(host: str, path: str, expected: int, *, local: bool, plain=False):
             and b"<loc>https://mvpass.kr/guide</loc>" not in content
         ):
             raise RuntimeError("사이트맵에서 가이드를 찾을 수 없습니다.")
-        if expected == 401 and "no-store" not in response.getheader(
+        if expected in (401, 422) and "no-store" not in response.getheader(
             "Cache-Control", ""
         ):
             raise RuntimeError("인증 응답에 캐시 방지 설정이 필요합니다.")
@@ -115,6 +124,14 @@ def main():
         inspect(host, path, 404, local=options.local)
     for path in ("/", "/admin", "/v1/tenant/info", "/v1/platform/me"):
         inspect("not-registered-mvpass-qa.mvpass.kr", path, 404, local=options.local)
+    for path in ("/", "/admin", "/healthz", "/v1/device/sync"):
+        inspect(DEVICES, path, 404, local=options.local)
+    # No credential, no state changes. A missing signature must fail validation.
+    inspect(DEVICES, "/v1/device/sync", 422, local=options.local, post=True)
+    for path in ("/v1/admin/login", "/v1/platform/login", "/v1/apply/catalog"):
+        inspect(DEVICES, path, 404, local=options.local, post=True)
+    for other in (host, PLATFORM, "not-registered-mvpass-qa.mvpass.kr"):
+        inspect(other, "/v1/device/sync", 404, local=options.local, post=True)
     if options.local:
         inspect("unconfigured.invalid", "/", 404, local=True)
     if options.www:
