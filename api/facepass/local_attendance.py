@@ -243,6 +243,7 @@ def local_sync(data: LocalSync, t: Terminal = Depends(terminal)):
         )
     return t.reply(
         "connected",
+        revision=t.row["local_revision"],
         site=t.workplace_row["name"],
         offline_seconds=t.workplace_row["offline_seconds"],
     )

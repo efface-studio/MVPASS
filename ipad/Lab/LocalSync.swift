@@ -96,6 +96,15 @@ struct LocalCheckpoint: Codable, Equatable {
     var offlineSeconds = 0
     var validUntil: [UUID:Date] = [:]
     var removals: Set<UUID> = []
+    var directoryRevision: Int64?
+    var directoryCheck: Date?
+
+    func needsDirectory(_ revision: Int64, now: Date = Date()) -> Bool {
+        guard !blocked, revision == directoryRevision, let directoryCheck,
+              TrialMember.sameDay(now,directoryCheck) else { return true }
+        let elapsed = now.timeIntervalSince(directoryCheck)
+        return elapsed < 0 || elapsed >= 1800 || !inactive.isEmpty && elapsed >= 60
+    }
     var today: [UUID:Date] = [:]
 
     func status(_ reports: [LocalReport], connected: Bool, error: String? = nil) -> LinkState {

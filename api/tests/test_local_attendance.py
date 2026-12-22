@@ -124,7 +124,10 @@ def test_remote_state_attendance_and_erasure(trial):
     query = {**PING, "check": [source["id"]]}
     assert d.post("local-sync", query)["offline_seconds"] == 0
     t.admin("PUT", "/sites/" + t.site, {"name": "서버 사업장", "offline_seconds": 900})
+    rev = d.post("local-sync", PING)["revision"]
+    assert rev == d.post("local-sync", PING)["revision"]
     t.admin("PUT", key, data)
+    assert d.post("local-sync", PING)["revision"] > rev
     receipt = d.post("local-sync", query)
     assert receipt["offline_seconds"] == 900
     profile = receipt["members"][0]
@@ -136,9 +139,11 @@ def test_remote_state_attendance_and_erasure(trial):
     ]
     assert d.post("local-sync", {**PING, "member": source})["action"] == "disabled"
     t.admin("PUT", key, data)
+    rev = d.post("local-sync", PING)["revision"]
     visit = t.admin(
         "POST", "/visits", {"site_id": t.site, "user_id": person["id"], "confirmed": True}, 201
     )
+    assert d.post("local-sync", PING)["revision"] > rev
     assert d.post("local-sync", query)["members"][0]["attended"] == visit["moment"]
     assert d.post("local-sync", {**PING, "member": source})["results"] == [
         "attended",

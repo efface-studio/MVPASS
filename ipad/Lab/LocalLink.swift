@@ -106,6 +106,7 @@ final class LocalLink {
             let greeting = try request()
             guard greeting["action"] as? String == "connected",
                   let site = greeting["site"] as? String,
+                  let revision = greeting["revision"] as? Int64, revision > 0,
                   let policy = greeting["offline_seconds"] as? Int, (0...86400).contains(policy)
             else { throw Retry("receipt") }
             next.offlineSeconds = policy
@@ -119,7 +120,8 @@ final class LocalLink {
                 try save(next)
             }
             var profiles: [UUID:LocalProfile] = [:]
-            let known = relevant.map(\.id).filter { (next.offsets[$0] ?? -1) >= 0 || next.inactive.contains($0) }
+            let check = next.needsDirectory(revision)
+            let known = check ? relevant.map(\.id).filter { (next.offsets[$0] ?? -1) >= 0 || next.inactive.contains($0) } : []
             for start in stride(from: 0,to: known.count,by: 128) {
                 let ids = known[start..<min(known.count,start+128)]
                 let reply = try request(["check": ids.map { $0.uuidString.lowercased() }])
@@ -127,6 +129,10 @@ final class LocalLink {
                       let members = reply["members"] as? [JSON] else { throw Retry("receipt") }
                 profiles.merge(try next.reconcile(members,expected: Set(ids))) { _,new in new }
                 try save(next)
+            }
+            if check {
+                next.directoryCheck = Date()
+                next.directoryRevision = revision
             }
             next.blocked = false
             next.refreshed = Date()
@@ -143,7 +149,10 @@ final class LocalLink {
                     let proceed = try next.acknowledge(reply,id: id,count: batch.count)
                     try save(next)
                     if !proceed { break }
-                    if next.validUntil[id] == nil { next.validUntil[id] = Date(timeIntervalSince1970: Double(report.expires)) }
+                    if next.validUntil[id] == nil {
+                        next.validUntil[id] = Date(timeIntervalSince1970: Double(report.expires))
+                        next.directoryRevision = nil
+                    }
                 }
             }
             try save(next)

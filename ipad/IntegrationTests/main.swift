@@ -52,9 +52,13 @@ func run() throws {
     let resumed = sync([report])
     guard resumed.state.connected, resumed.profiles[member.id]?.name == member.name,
           link.authorize(member.id,device: device).attended != nil else { throw Retry("restart") }
+    let unchanged = sync([report])
+    guard unchanged.profiles.isEmpty,unchanged.state.connected,
+          unchanged.state.accepted == resumed.state.accepted else { throw Retry("repeat") }
     print("published")
     fflush(stdout)
     guard readLine() == "changed" else { throw Retry("interrupted") }
+    guard sync([report]).profiles[member.id]?.name == "수정 후" else { throw Retry("revision") }
     let changed = link.authorize(member.id,device:device)
     guard changed.profile?.name == "수정 후", changed.profile?.affiliation == "새 소속" else { throw Retry("rename") }
     print("updated")
