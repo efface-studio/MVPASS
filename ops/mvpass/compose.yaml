@@ -20,6 +20,7 @@ x-api: &api
     FP_ORIGIN: https://mvpass.kr
     FP_PLATFORM_ORIGIN: https://admin.mvpass.kr
     FP_TENANT_DOMAIN: mvpass.kr
+    FP_DEVICE_ORIGIN: https://devices.mvpass.kr
 
 services:
   db:
@@ -63,6 +64,29 @@ services:
       retries: 3
       start_period: 20s
 
+  devices:
+    <<: [*api, *runtime]
+    command: [devices]
+    secrets: [db_app, master, signer]
+    networks: [storage, terminals]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          from http.client import HTTPConnection;
+          c=HTTPConnection('127.0.0.1',8000,timeout=3);
+          c.request('POST','/v1/device/sync',b'{}',{'Host':'devices.mvpass.kr','X-Forwarded-Proto':'https','Content-Type':'application/json'});
+          exit(0 if c.getresponse().status == 422 else 1)
+      interval: 30s
+      start_interval: 2s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
   web:
     <<: *runtime
     image: mvpass-web:${MVPASS_VERSION:-local}
@@ -94,11 +118,12 @@ services:
     tmpfs:
       - /config:size=2m,mode=1777
       - /data:size=2m,mode=1777
-    networks: [edge, presentation, application]
+    networks: [edge, presentation, application, terminals]
     ports: ["127.0.0.1:3418:8080"]
     depends_on:
       web: {condition: service_healthy}
       api: {condition: service_healthy}
+      devices: {condition: service_healthy}
     healthcheck:
       test: ["CMD","wget","-q","--header=Host: mvpass.kr","-O","/dev/null","http://127.0.0.1:8080/mvpass.svg"]
       interval: 30s
@@ -124,6 +149,7 @@ networks:
   storage: {internal: true}
   application: {internal: true}
   presentation: {internal: true}
+  terminals: {internal: true}
   edge: {}
 
 volumes:

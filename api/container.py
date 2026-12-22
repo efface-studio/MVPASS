@@ -19,19 +19,21 @@ def main() -> None:
         raise SystemExit("실행할 명령이 필요합니다")
     password = quote(secret("db_app"), safe="")
     os.environ["FP_DATABASE_URL"] = f"postgresql://facepass_app:{password}@db:5432/mvpass"
-    control = quote(secret("db_control"), safe="")
-    os.environ["FP_CONTROL_URL"] = f"postgresql://facepass_control:{control}@db:5432/mvpass"
+    devices = command == ["devices"]
+    if not devices:
+        control = quote(secret("db_control"), safe="")
+        os.environ["FP_CONTROL_URL"] = f"postgresql://facepass_control:{control}@db:5432/mvpass"
     if command[0] in {"migrate", "admin", "platform"}:
         owner = quote(secret("db_owner"), safe="")
         os.environ["FP_ADMIN_URL"] = f"postgresql://postgres:{owner}@db:5432/mvpass"
     else:
         os.environ["FP_SIGNER"] = secret("signer")
         os.environ["FP_MASTER_KEY"] = secret("master")
-    if command == ["serve"]:
+    if devices or command == ["serve"]:
         import uvicorn
 
         uvicorn.run(
-            "facepass.main:app",
+            "facepass.device_server:gateway" if devices else "facepass.main:app",
             host="0.0.0.0",
             port=8000,
             proxy_headers=False,

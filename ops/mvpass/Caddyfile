@@ -16,7 +16,7 @@
 	@wrongHost not host mvpass.kr *.mvpass.kr
 	@tenant {
 		host *.mvpass.kr
-		not host admin.mvpass.kr www.mvpass.kr
+		not host admin.mvpass.kr www.mvpass.kr devices.mvpass.kr
 	}
 	@tenantPages {
 		method GET HEAD
@@ -29,6 +29,11 @@
 	@tenantAssets {
 		method GET HEAD
 		path /favicon.ico /apple-icon.png /icon.svg /mvpass.svg /_next/static/* /fonts/* /catalog/*
+	}
+	@devices host devices.mvpass.kr
+	@signedDevice {
+		method POST
+		path /v1/device/*
 	}
 	@platform host admin.mvpass.kr
 	@platformRoot {
@@ -73,6 +78,15 @@
 		header @private X-Robots-Tag "noindex, nofollow, nosnippet"
 		request_body {
 			max_size 128KiB
+		}
+		route @devices {
+			header X-Robots-Tag "noindex, nofollow, nosnippet"
+			header Cache-Control "no-store"
+			reverse_proxy @signedDevice devices:8000 {
+				header_up X-Forwarded-Proto https
+				header_up -Authorization
+			}
+			respond 404
 		}
 		route @platform {
 			header X-Robots-Tag "noindex, nofollow, nosnippet"
