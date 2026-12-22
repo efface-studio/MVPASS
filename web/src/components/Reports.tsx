@@ -1,6 +1,6 @@
 import { allowed, can } from "@/lib/features";
 import { Picker } from "./Picker";
-import { applicationKinds, type ApplicationCounts } from "@/lib/applications";
+import { ApplicationWork } from "./ApplicationWork";
 import { CalendarField } from "./CalendarField";
 import { useState, type FormEvent } from "react";
 import { ArrowRight, ChevronRight, Download, Search, Tablet, UserRoundCheck, WifiOff, X } from "lucide-react";
@@ -73,22 +73,6 @@ function Chart({ data }: { data: Summary }) {
   </div>;
 }
 
-function ApplicationSummary({ctx}: {ctx:Context}) {
-  const counts = useResource<ApplicationCounts[]>("/application-counts"+query({site_id:ctx.site}),ctx.revision,15000);
-  if (counts.error) return <Loading error={counts.error}/>;
-  const open = counts.data?.filter(c=>c.pending || c.overdue || !allowed(ctx.session,"visits"));
-  if (!open?.length) return null;
-  return <section className="application-summary" aria-label="확인이 필요한 신청">
-    <h2>신청 관리</h2>
-    {open.map(c=><div key={c.kind}>
-      <button className="link" onClick={()=>ctx.go("applications",{kind:c.kind})}>{applicationKinds[c.kind].title}<ChevronRight/></button>
-      {!!c.pending && <button className="link" onClick={()=>ctx.go("applications",{kind:c.kind, requestState:"pending"})}>승인 대기 {c.pending}건</button>}
-      {!!c.overdue && <button className="link negative" onClick={()=>ctx.go("applications",{kind:c.kind, requestState:"in_use"})}>
-        {c.kind==="item"?"반납 지연":"시간 초과"} {c.overdue}건</button>}
-    </div>)}
-  </section>;
-}
-
 export function Dashboard({ ctx }: { ctx: Context }) {
   const summary = useResource<Summary>("/dashboard"+query({site_id:ctx.site}),ctx.revision,5000);
   const attendance = can(ctx.session,"manual","qr","face","kiosk_login");
@@ -115,7 +99,7 @@ export function Dashboard({ ctx }: { ctx: Context }) {
       {can(ctx.session,"face") && <button onClick={()=>ctx.go("logs",{result:"denied",day:d.date})}><span>서버 인증 실패</span>
         <strong className={d.denied ? "negative" : ""}>{d.denied.toLocaleString()}<small>건</small></strong><em>미확인 {d.unconfirmed}건</em></button>}
     </section>}
-    {allowed(ctx.session,"applications") && <ApplicationSummary ctx={ctx}/>}
+    {allowed(ctx.session,"applications") && <ApplicationWork ctx={ctx}/>}
     <div className={usage?"overview":"stack"}>
       {usage && <div className="desk">
         <section className="surface recent">
