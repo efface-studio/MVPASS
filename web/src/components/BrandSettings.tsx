@@ -1,18 +1,25 @@
 import { useState, type FormEvent } from "react";
 import { Check, ImagePlus, RotateCcw, Trash2 } from "lucide-react";
-import { errorText, request } from "@/lib/api";
+import { errorText, request, useResource } from "@/lib/api";
 import { colorPattern, prepareLogo, type Branding } from "@/lib/branding";
-import type { Context } from "@/lib/types";
-import { Brand } from "./Shared";
-import { OrganizationBrand, useOrganization } from "./OrganizationBrand";
+import type { Customer, WorkspaceProps } from "./operator/options";
+import { Brand, Loading } from "./Shared";
+import { OrganizationBrand } from "./OrganizationBrand";
 
 const swatches=[
   ["#1747D5","파랑"],["#7444CE","보라"],["#B83470","자주"],["#C34620","주황"],
   ["#087553","초록"],["#04798B","청록"],["#293449","남색"],
 ] as const;
 
-export function BrandSettings({ctx}:{ctx:Context}) {
-  const {branding,apply,name}=useOrganization();
+type Props=WorkspaceProps & {org:Customer; onSaved:(text:string)=>void};
+export function OperatorBrandSettings(props:Props) {
+  const path="/organizations/"+props.org.id+"/branding";
+  const {data,error}=useResource<Branding>(path,props.revision,0,"platform");
+  return data?<BrandSettings {...props} key={data.revision} path={path} branding={data}/>:<Loading error={error}/>;
+}
+
+function BrandSettings({user,org,branding,path,onSaved}:Props & {branding:Branding;path:string}) {
+  const name=org.name;
   const [saved,snapshot]=useState(branding);
   const [logo,select]=useState(saved.logo);
   const [accent,choose]=useState(saved.accent);
@@ -26,14 +33,15 @@ export function BrandSettings({ctx}:{ctx:Context}) {
   }
   async function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if(!valid||busy||!dirty||!apply)return;
+    if(!valid||busy||!dirty)return;
     pending(true);fail("");
     try {
-      const update=await request<Branding>("/branding","PUT",{
+      const update=await request<Branding>(path,"PUT",{
+        org_revision:org.revision,
         revision:saved.revision,accent,...(logo===saved.logo?{}:{logo}),
-      },ctx.session.csrf);
-      snapshot(update);reset(update);apply(update);
-      ctx.refresh("기관 로고와 강조색을 저장했습니다.");
+      },user.csrf,undefined,"platform");
+      snapshot(update);reset(update);
+      onSaved(name+" 로고와 강조색을 저장했습니다.");
     }catch(err){fail(errorText(err));}
     finally{pending(false);}
   }

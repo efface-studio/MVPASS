@@ -44,7 +44,7 @@ export interface Change {
 export const actions:Record<string,string> = {
   created:"기관 생성",updated:"설정 변경",resumed:"이용 재개",paused:"일시 중지",
   login:"운영자 로그인",logout:"운영자 로그아웃","operator.created":"운영자 등록","operator.password":"비밀번호 변경",
-  settings:"이용 정책 변경",revoked:"기관 전체 로그아웃",address:"기관 주소 변경",
+  branding:"로고·강조색 변경",settings:"이용 정책 변경",revoked:"기관 전체 로그아웃",address:"기관 주소 변경",
   "admin.enable":"관리자 이용 재개","admin.disable":"관리자 이용 중지","admin.logout":"관리자 로그아웃",
 };
 export type WorkspaceProps = {user:Operator; revision:number};

@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { Platform } from "@/components/operator/Platform";
 import "../admin/font.css";
+import "./branding.css";
 import "./operator.css";
 
 export const metadata = {

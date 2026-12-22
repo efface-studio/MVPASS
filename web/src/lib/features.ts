@@ -22,7 +22,6 @@ export function allowed(session: Session, tab: Tab) {
     case "visits": return can(session,"manual","face","qr","reservation");
     case "bookings": return can(session,"reservation");
     case "applications": return can(session,"room","visitor","item");
-    case "branding": return session.role==="owner";
     case "forms": return session.role!=="auditor"&&can(session,"forms");
     case "people": return can(session,"people");
     case "devices": return can(session,"kiosk");

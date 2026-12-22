@@ -6,6 +6,7 @@ import { errorText, request, textField, useResource } from "@/lib/api";
 import { origin } from "@/lib/publicSite";
 import { Brand, Loading, Pill } from "../Shared";
 import { DirectorySearch, ToolPopup } from "../ConsoleTools";
+import { OperatorBrandSettings } from "../BrandSettings";
 import { CustomerLinks } from "./CustomerLinks";
 import { CustomerEditor } from "./CustomerEditor";
 import { OrganizationList, OverviewPage } from "./Directory";
@@ -54,13 +55,13 @@ export function Platform() {
 }
 
 const icons={dashboard:Home,list:Building2,features:Layers3,access:Settings2,staff:ShieldCheck,changes:ClipboardList,account:UserCircle2};
-const sections=[["list","기본 정보·기능"],["access","주소·이용 정책"],["staff","관리자·사업장"],["changes","변경 이력"]] as const;
+const sections=[["list","기본 정보·기능"],["branding","로고·강조색"],["access","주소·이용 정책"],["staff","관리자·사업장"],["changes","변경 이력"]] as const;
 function route(hash:string){
   const [path="",search]=hash.slice(1).split("?");
   const [key="",view]=path.split("/");
   const org=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(key)?key:"";
   const sub=sections.find(([id])=>id===view)?.[0]??"list";
-  const tab:Tab=org?sub:key==="new"?"list":tabs.find(([id])=>id===key)?.[0]??"dashboard";
+  const tab:Tab=org?(sub==="branding"?"list":sub):key==="new"?"list":tabs.find(([id])=>id===key)?.[0]??"dashboard";
   return {tab,org,creating:key==="new",sub,filters:new URLSearchParams(search)};
 }
 
@@ -168,6 +169,7 @@ function Workspace({user,exit}:{user:Operator;exit:()=>void}) {
             )}</nav>
             <div key={record.id+"-"+record.revision+sub}>
               {sub==="list"&&<CustomerEditor user={user} details={detail.data} saved={saved} reload={()=>reload("")}/>}
+              {sub==="branding"&&<OperatorBrandSettings org={record} {...props} onSaved={reload}/>}
               {sub==="access"&&<AccessSettings org={record} {...props} onSaved={reload}/>}
               {sub==="staff"&&<Administrators org={record} {...props} onSaved={reload}/>}
               {sub==="changes"&&<History org={record} {...props}/>}

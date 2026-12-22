@@ -7,6 +7,7 @@ from argon2.exceptions import VerificationError
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import Field, field_validator
 
+from . import branding
 from .auth import passwords
 from .db import bind, needed
 from .platform_console import COLUMNS, COOKIE, Operator, lock_customer, operator
@@ -25,6 +26,30 @@ class SettingsChange(Revision):
     member_hours: int = Field(ge=1, le=720, strict=True)
     qr_seconds: int = Field(ge=30, le=120, strict=True)
     advance_days: int = Field(ge=1, le=365, strict=True)
+
+
+class OperatorBrand(branding.BrandChange):
+    org_revision: int = Field(gt=0, le=2**53 - 1, strict=True)
+
+
+@router.get("/organizations/{org_id}/branding")
+def read_brand(org_id: UUID, ctx: Operator = Depends(operator)):
+    bind(ctx.conn, org_id)
+    needed(ctx.conn.execute("SELECT id FROM fp.organizations WHERE id=%s", (org_id,)).fetchone())
+    return branding.current(ctx.conn, org_id)
+
+
+@router.put("/organizations/{org_id}/branding")
+def edit_brand(org_id: UUID, data: OperatorBrand, ctx: Operator = Depends(operator)):
+    lock_customer(ctx, org_id, data.org_revision)
+    bind(ctx.conn, org_id)
+    result = branding.update(ctx.conn, org_id, data)
+    color = result["accent"] or "기본색"
+    logo = "로고 변경" if data.logo else "로고 삭제"
+    amended(
+        ctx, org_id, "branding", f"{logo} · {color}" if "logo" in data.model_fields_set else color
+    )
+    return result
 
 
 class Rename(Revision):

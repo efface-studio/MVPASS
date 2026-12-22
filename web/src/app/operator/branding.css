@@ -26,3 +26,9 @@
 .brand-example .btn.primary { pointer-events: none; background: var(--brand-fill); border-color: var(--brand-fill); color: var(--brand-on); }
 @media (max-width: 480px) { .color-options button { width: clamp(25px,calc(11vw - 10px),35px); height: auto; aspect-ratio: 1; } }
 @media (max-width: 840px) { .brand-layout { grid-template-columns: minmax(0,1fr); gap: 24px; } }
+
+.brand-sample .organization-brand:not([data-accent]) {--color-sea:#1747d5;--brand-fill:#1747d5;--brand-on:#fff;}
+.brand-sample .organization-brand { display:contents; }
+.op-shell .brand-example .brand.tenant-mark { max-width:100%; }
+.op-shell .brand-example .brand.tenant-mark img { width:auto; max-height:46px; max-width:100%; object-fit:contain; object-position:left center; }
+@media(max-width:800px){.op-sections a:last-child:nth-child(odd){grid-column:1/-1;}}
