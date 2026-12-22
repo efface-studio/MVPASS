@@ -16,6 +16,7 @@
 .mp-handbook section { scroll-margin-top: calc(var(--nav-h) + 42px); }
 .mp-handbook section + section { margin-top: clamp(42px,5vw,76px); padding-top: clamp(42px,5vw,76px); border-top: 1px solid #e5eaf1; }
 .mp-handbook h2 { font-size: clamp(24px,2.55vw,36px); line-height: 1.36; text-wrap: balance; }
+.mp-handbook h3 { margin-top: 1.7em; font-size: clamp(20px,1.7vw,26px); font-weight: 685; }
 .mp-handbook article :is(p,ol,dl) { margin-top: 1.22em; color: #424f60; font-size: clamp(16px,1.33vw,19px); line-height: 1.78; font-weight: 465; }
 .mp-handbook ol { list-style-type: decimal; padding-left: 1.4em; }
 .mp-handbook li { padding-inline-start: .3em; }

@@ -175,6 +175,7 @@ test("스크롤 방향에 맞춰 기기와 관리 화면을 바꾸고 iOS에서 
   await expect(page.locator("#tablets")).toContainText("아이폰과 갤럭시 폰");
   await expect(page.locator(".mp-specs")).toContainText("iPadOS 16");
   await expect(page.locator(".mp-specs")).toContainText("Android 10");
+  await expect(page.locator(".mp-specs")).toContainText("Windows 10 버전 2004 이상 · x64");
   await scrollToPosition("kiosk", .56);
   const guide = page.locator(".mp-register");
   await expect(guide).toHaveAttribute("data-state","left");
@@ -555,6 +556,36 @@ test("상단의 기능 메뉴는 키보드로 열고 닫을 수 있고 모바일
   await expect(page).toHaveURL(/\/home#attendance$/);
   await expect(page.locator(".mp-attendance-stage")).toHaveCSS("opacity","1");
   await expect(nav).toBeHidden();
+});
+
+test("짧은 화면에서도 권장 사양과 설치 안내까지 스크롤할 수 있다", async ({page}) => {
+  // Compile the destination before interacting so dev HMR cannot reload the outgoing page.
+  expect((await page.request.get("/guide")).ok()).toBeTruthy();
+  for (const size of [{width:915,height:412}, {width:320,height:568}]) {
+    await page.setViewportSize(size);
+    await page.goto("/home");
+    await expect(page.locator(".mp-stage")).toHaveAttribute("data-state","start");
+    const section = page.locator("#tablets");
+    await section.evaluate(el => {
+      const stage = el.querySelector<HTMLElement>("[data-pin]")!;
+      const style = getComputedStyle(el), top = parseFloat(getComputedStyle(stage).top);
+      const end = el.getBoundingClientRect().bottom + scrollY - top - stage.offsetHeight + parseFloat(style.marginBottom);
+      window.scrollTo({top:end-80,behavior:"instant"});
+    });
+    const guide = section.getByRole("link",{name:"기기별 설치 조건과 출석 방법"});
+    await expect(guide).toBeInViewport({ratio:.99});
+    await expect(section.locator(".mp-specs dl")).toBeInViewport({ratio:.99});
+    await expect(guide).toHaveAttribute("href","/guide#check-in");
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(size.width);
+    await guide.click();
+    await expect(page).toHaveURL(/\/guide#check-in$/);
+    await expect(page.locator("#check-in h2")).toBeInViewport();
+    const platforms = page.locator("#check-in dl");
+    await expect(platforms).toContainText("사전에 등록");
+    await expect(platforms).toContainText("하드웨어 기반 키 저장소");
+    await expect(platforms).toContainText("MVPASS.exe");
+    await expect(page.locator("#check-in")).toContainText("USB QR 스캐너");
+  }
 });
 
 test("모바일 각 단계가 같은 거리를 쓰고 앞뒤 스크롤과 바로가기가 같은 화면에 도착한다",async ({page})=>{

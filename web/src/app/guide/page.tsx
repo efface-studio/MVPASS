@@ -1,5 +1,6 @@
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { connection } from "next/server";
+import { kioskSystems } from "@/lib/install";
 import { PublicData } from "@/components/home/PublicData";
 import { SiteFooter } from "@/components/home/SiteFooter";
 import { SiteHeader } from "@/components/home/SiteHeader";
@@ -40,14 +41,22 @@ export default async function Guide() {
         <article aria-label="기관 운영 예시">
           <section id="check-in">
             <h2>출석에 어떤 기기가 필요한가요?</h2>
-            <p>회원은 휴대폰에서 QR 코드를 만들고, 입구에 둔 태블릿이나 스마트폰으로 코드를 읽습니다. 호환되는 기기가 있다면 전용 키오스크를 따로 구매할 필요가 없습니다.</p>
+            <p>가지고 있는 스마트폰이나 태블릿, Windows PC에 키오스크 앱을 설치할 수 있습니다. 기관 관리자 페이지에서 <strong>키오스크 → 앱 다운로드</strong>를 열고 설치할 기기에 맞는 링크나 QR 코드를 발급하세요.</p>
+            <dl>
+              <div><dt>Apple</dt><dd>{kioskSystems.ios}. Secure Enclave를 지원하는 아이폰이나 아이패드를 사전에 등록해야 합니다. 해당 기관용 앱이 준비되면 등록한 기기의 Safari에서 설치 링크를 엽니다.</dd></div>
+              <div><dt>Android</dt><dd>{kioskSystems.android}. 하드웨어 기반 키 저장소를 지원하는 기기에서 APK를 설치합니다.</dd></div>
+              <div><dt>Windows</dt><dd>{kioskSystems.windows}. ZIP 파일의 압축을 풀고 MVPASS.exe를 실행합니다. 회원 로그인, QR 출석과 현장 접수를 지원합니다. 얼굴인식은 지원하지 않습니다.</dd></div>
+            </dl>
+            <p>설치가 끝나면 <strong>단말 등록</strong>에서 발급한 연결 정보를 앱에 입력해 사업장에 연결하세요.</p>
+            <h3>회원은 어떻게 출석하나요?</h3>
+            <p>설치용 QR 코드는 앱을 받을 때만 씁니다. 출석하려면 회원 웹에서 개인 QR 코드를 발급하세요.</p>
             <ol>
               <li>회원이 휴대폰에서 회원 웹에 로그인합니다.</li>
               <li>오른쪽 아래 <strong>QR 코드 생성</strong>을 누릅니다.</li>
-              <li>인터넷에 연결된 키오스크 카메라에 코드를 보여 주고 출석 완료 화면을 확인합니다.</li>
+              <li>회원 QR 코드를 키오스크 카메라에 보여 주고 출석 완료 화면을 확인합니다.</li>
             </ol>
-            <p>휴대폰이 없거나 QR 코드를 보여 주기 어렵다면 키오스크에서 <strong>회원 로그인</strong>을 선택하세요. 회원 웹과 같은 아이디와 비밀번호로 출석할 수 있습니다. 로그인 출석에는 인터넷 연결이 필요합니다.</p>
-            <p>얼굴인식을 이용할 때는 처음 한 번 얼굴을 등록합니다. 이후에는 키오스크에서 얼굴인식을 선택하고 카메라를 바라보면 됩니다.</p>
+            <p>Windows에서는 키보드 방식 USB QR 스캐너로도 회원 코드를 읽을 수 있습니다. 휴대폰이 없거나 카메라를 쓰기 어려우면 키오스크에서 <strong>회원 아이디로 로그인</strong>을 누르고 회원 웹의 아이디와 비밀번호를 입력하세요. 회원 로그인과 QR 출석에는 인터넷 연결이 필요합니다.</p>
+            <p>얼굴인식을 쓰려면 도입 전에 모바일 기기의 전면 카메라와 인식 모델이 호환되는지 확인하세요. 얼굴인식을 지원하는 단말에서 처음 한 번 얼굴을 등록하면 다음부터는 카메라를 바라보고 출석할 수 있습니다.</p>
             <a href="/home#tablets">기기별 권장 사양 보기<ArrowRight aria-hidden/></a>
             <a href="/home#member-login">QR 출석 시연 보기<ArrowRight aria-hidden/></a>
           </section>
