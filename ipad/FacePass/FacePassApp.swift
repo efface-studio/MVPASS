@@ -119,7 +119,7 @@ struct StationView: View {
             Text(screen.percentages.isEmpty ? service : "얼굴 등록").font(.title.bold()).tracking(-0.9)
             Spacer()
             TimelineView(.periodic(from: .now,by: 1)) { context in
-                Text(context.date,format: .dateTime.hour().minute()).font(.headline.monospacedDigit())
+                Text(KioskTime.clock(context.date)).font(.headline.monospacedDigit())
             }
         }
         if success {
@@ -130,7 +130,7 @@ struct StationView: View {
                         .multilineTextAlignment(.center).lineLimit(4).minimumScaleFactor(0.72)
                         .privacySensitive().padding(.horizontal,20)
                 }
-                Text(recordedAt,format: .dateTime.hour().minute().second()).font(.title.monospacedDigit())
+                Text(KioskTime.clock(recordedAt, seconds: true)).font(.title.monospacedDigit())
             }.foregroundStyle(Palette.green).frame(maxWidth: .infinity,maxHeight: .infinity)
                 .background(Palette.green.opacity(0.075),in: RoundedRectangle(cornerRadius: 23))
         } else {
@@ -185,7 +185,7 @@ private struct OperatorPanel: View {
                     Section {
                         LabeledContent("사업장",value: grant.site)
                         LabeledContent("이용 종료") {
-                            Text(Date(timeIntervalSince1970: Double(grant.validUntil)),format: .dateTime.year().month().day().hour().minute())
+                            Text(KioskTime.validUntil(grant.validUntil))
                         }
                     }
                     RegistrationFields(name: $name,affiliation: $affiliation)

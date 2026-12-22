@@ -88,7 +88,7 @@ struct TerminalHome: View {
             Text(message).font(.title2.bold()).foregroundStyle(Palette.green)
             Text(name).privacySensitive().font(.title.bold()).multilineTextAlignment(.center)
                 .lineLimit(4).minimumScaleFactor(0.7)
-            Text(Date(timeIntervalSince1970:Double(time)),format:.dateTime.month().day().hour().minute().second())
+            Text(KioskTime.checkIn(time))
                 .font(.title3.monospacedDigit()).foregroundStyle(Palette.muted)
             Spacer()
             Button("다음 사람 출석") { kiosk.choose(.home) }.buttonStyle(MainAction())

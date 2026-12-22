@@ -2,6 +2,17 @@ import XCTest
 @testable import FacePassCore
 
 final class AttendanceTests: XCTestCase {
+    func testKoreanDayBoundary() {
+        // 2026-12-31 15:00 UTC is midnight of January 1 in Korea.
+        let midnight: Int64 = 1_798_729_200
+        XCTAssertEqual(KioskTime.checkIn(midnight - 1), "12월 31일 23:59:59")
+        XCTAssertEqual(KioskTime.checkIn(midnight), "1월 1일 00:00:00")
+        XCTAssertEqual(KioskTime.validUntil(midnight), "2027년 1월 1일 00:00")
+        let date = Date(timeIntervalSince1970: Double(midnight + 62))
+        XCTAssertEqual(KioskTime.clock(date), "00:01")
+        XCTAssertEqual(KioskTime.clock(date, seconds: true), "00:01:02")
+    }
+
     func testAccessOptionsAndInput() {
         XCTAssertFalse(AttendanceOptions().available)
         let options = AttendanceOptions(["login":true,"site":"센터","organization":"센터"])
