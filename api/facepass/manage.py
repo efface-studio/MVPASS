@@ -148,6 +148,10 @@ def main():
     local = commands.add_parser("local-device")
     local.add_argument("organization")
     local.add_argument("id", type=UUID)
+    expiry = commands.add_parser("expire-local", help="기한이 지난 단말 연동 및 출석 기록 확인")
+    expiry.add_argument("organization")
+    expiry.add_argument("--limit", type=int, default=100)
+    expiry.add_argument("--apply", action="store_true", help="실제 만료 처리 (기본은 조회만)")
     check = commands.add_parser("verify")
     check.add_argument("organization")
     args = parser.parse_args()
@@ -155,6 +159,16 @@ def main():
         migrate()
     elif args.command == "local-device":
         local_attendance(args.organization, args.id)
+    elif args.command == "expire-local":
+        from .retention import expire_local
+
+        totals = expire_local(args.organization, limit=args.limit, apply=args.apply)
+        print("만료 처리 완료" if args.apply else "삭제 대상 미리보기 (변경 없음)")
+        print(
+            "연결 {bindings}건, 출석 {visits}건, 권한 {permissions}건, 사용자 {profiles}명".format(
+                **totals
+            )
+        )
     elif args.command == "verify":
         verify_logs(args.organization)
     else:

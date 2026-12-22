@@ -172,7 +172,7 @@ export function HistoryPage({ ctx, filter }: { ctx: Context; filter: Filter }) {
 }
 
 const actions: Record<string,string> = {
-  "local.ticket":"기기 연결 코드 발급", "local.linked":"기존 사용자 연결", "local.ticket_rejected":"기기 연결 거부",
+  "local.expired":"보관 기한 만료 처리", "local.ticket":"기기 연결 코드 발급", "local.linked":"기존 사용자 연결", "local.ticket_rejected":"기기 연결 거부",
   "local.registered":"단말 사용자 연동", "local.retired":"단말 등록 해제", "local.attended":"단말 출석 동기화",
   "device.local_sync":"출석 동기화 설정",
   "operator.issued":"관리자 키 발급", "operator.revoked":"관리자 키 회수","operator.failed":"관리자 키 확인 실패",
