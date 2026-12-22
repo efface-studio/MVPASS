@@ -21,7 +21,7 @@ extension VNFaceObservation {
         if let nose = points(landmarks?.noseCrest).max(by: { $0.y < $1.y }) { marks.append(nose) }
         if let left = lips.first, let right = lips.last, left.x < right.x { marks += [left,right] }
         return Face(center: Point(x: rect.midX,y: Double(height)-rect.midY),width: rect.width,
-                    yaw: (yaw?.doubleValue ?? .nan) * 180 / Double.pi, marks: marks)
+                    yaw: (yaw?.doubleValue ?? .nan) * 180 / Double.pi, marks: marks, height: rect.height)
     }
 }
 

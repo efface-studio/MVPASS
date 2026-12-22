@@ -159,7 +159,7 @@ struct TrialFlow {
             return
         }
         if !face.yaw.isFinite {
-            face = Face(center: face.center, width: face.width, yaw: pose.offset*65, marks: face.marks)
+            face.yaw = pose.offset*65
         }
         if let previous = lastPosition, let last = lastFrame,
            now <= last || now - last > 550 ||
@@ -191,7 +191,7 @@ struct TrialFlow {
         }
         var aligned: [Float]
         do {
-            aligned = try rgb.align(face, quality)
+            aligned = try rgb.align(face, quality, border: .sfaceContext)
         } catch let issue as Retry {
             interrupted(issue.reason == "landmarks" ? visibility : quality.hint(issue.reason), now: now)
             return

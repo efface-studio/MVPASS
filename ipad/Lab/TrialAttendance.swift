@@ -188,7 +188,7 @@ struct AttendanceScan {
             reject("landmarks","두 눈과 코가 보이도록 해 주세요",preserve: true)
             return nil
         }
-        if !face.yaw.isFinite { face = Face(center: face.center,width: face.width,yaw: 0,marks: face.marks) }
+        if !face.yaw.isFinite { face.yaw = 0 }
         let depth = surface?.evidence(face,videoWidth: rgb.width,videoHeight: rgb.height) ?? .sparse
         guard depth == .relief else {
             switch depth {
@@ -200,7 +200,7 @@ struct AttendanceScan {
         }
         if let lastProbe, now-lastProbe < 180 { return nil }
         var aligned: [Float]
-        do { aligned = try rgb.align(face,quality) }
+        do { aligned = try rgb.align(face,quality,border: .sfaceContext) }
         catch let issue as Retry {
             reject(issue.reason,quality.hint(issue.reason),preserve: ["blur","light","landmarks"].contains(issue.reason))
             return nil

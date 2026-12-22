@@ -143,6 +143,35 @@ func mustFail(_ body: () throws -> Void) {
     do { try body(); fatalError("expected rejection") } catch {}
 }
 
+// All five landmarks and the entire face are visible. Only peripheral
+// background pixels would fall outside the frame after canonical alignment.
+let near = Face(center: Point(x:60,y:60),width:84,yaw:0,
+    marks:settings.points.map { Point(x:$0.x*1.15-4,y:$0.y*1.15-8) },height:96)
+try bytes.withUnsafeBufferPointer { pixels in
+    let frame = RgbFrame(width:120,height:120,stride:480,pixels:pixels)
+    mustFail { _ = try frame.align(near,settings) }
+    let aligned = try frame.align(near,settings,border:.sfaceContext)
+    precondition(aligned.count == 112*112*3 && aligned.prefix(3).allSatisfy { $0 == -1 })
+    precondition(aligned.allSatisfy { (-1...1).contains($0) && $0.isFinite })
+    let cut = Face(center:Point(x:40,y:60),width:84,yaw:0,marks:near.marks,height:96)
+    mustFail { _ = try frame.align(cut,settings,border:.sfaceContext) }
+    var unknown = near
+    unknown.height = nil
+    mustFail { _ = try frame.align(unknown,settings,border:.sfaceContext) }
+}
+for value: UInt8 in [0,128,255] {
+    try [UInt8](repeating:value,count:120*120*4).withUnsafeBufferPointer { pixels in
+        let frame = RgbFrame(width:120,height:120,stride:480,pixels:pixels)
+        do {
+            _ = try frame.align(near,settings,border:.sfaceContext)
+            fatalError("synthetic edge passed quality")
+        } catch let reason as Retry {
+            precondition(reason.reason == (value == 128 ? "blur" : "light"))
+        }
+    }
+}
+print("배경 경계만 벗어나는 근거리 정렬과 잘린 얼굴·단색·저조도·과노출 거부 통과")
+
 final class Files: TrialFiles {
     var map: [String:Data] = [:]
     var failCommit = false

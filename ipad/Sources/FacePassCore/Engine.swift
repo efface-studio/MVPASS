@@ -57,8 +57,10 @@ enum HeadTurn: String { case left, right }
 
 struct Face {
     let center: Point
-    let width, yaw: Double
+    let width: Double
+    var yaw: Double
     let marks: [Point]
+    var height: Double? = nil
 
     // The two eyes are sorted by raw image x. This projection is independent
     // of face scale and roll. The preview mirror never enters the calculation.
@@ -156,7 +158,24 @@ struct RgbFrame {
         return (1-dy)*top + dy*bottom
     }
 
-    func align(_ face: Face, _ p: some AlignmentRules) throws -> [Float] {
+    // OpenCV's SFace affine crop uses a zero RGB border. Only fractional
+    // edge samples need the weighted contribution of an in-frame pixel.
+    private func bordered(_ x: Double, _ y: Double, _ channel: Int) -> Double {
+        guard x > -1, y > -1, x < Double(width), y < Double(height) else { return 0 }
+        let ix = Int(floor(x)), iy = Int(floor(y))
+        let dx = x-Double(ix), dy = y-Double(iy)
+        func value(_ i: Int, _ j: Int) -> Double {
+            guard i >= 0, j >= 0, i < width, j < height else { return 0 }
+            return Double(pixels[j*stride+i*4+channel])
+        }
+        let top = (1-dx)*value(ix,iy) + dx*value(ix+1,iy)
+        let bottom = (1-dx)*value(ix,iy+1) + dx*value(ix+1,iy+1)
+        return (1-dy)*top + dy*bottom
+    }
+
+    enum Border { case reject, sfaceContext }
+
+    func align(_ face: Face, _ p: some AlignmentRules, border: Border = .reject) throws -> [Float] {
         guard p.points.count == 5 else { throw Retry("profile") }
         guard width > 1, height > 1, stride >= width*4, pixels.count >= stride*height else { throw Retry("camera") }
         let size = face.width / Double(width)
@@ -186,33 +205,78 @@ struct RgbFrame {
             let dv = b*point.x+a*point.y+ty-mark.y
             guard hypot(du,dv)/face.width <= p.maxResidual else { throw Retry("landmarks") }
         }
+        // A similarity transform is affine: checking all four corners is
+        // sufficient to prove the whole rectangle can be sampled bilinearly.
+        let last = Double(side-1)
+        func visible(_ x0: Double,_ x1: Double,_ y0: Double,_ y1: Double) -> Bool {
+            for y in [y0,y1] {
+                for x in [x0,x1] {
+                    let u = a*x-b*y+tx, v = b*x+a*y+ty
+                    guard u >= 0, v >= 0, u < Double(width-1), v < Double(height-1) else { return false }
+                }
+            }
+            return true
+        }
+        let full = visible(0,last,0,last)
+        if border == .sfaceContext, let h = face.height {
+            guard h.isFinite, h > 0,
+                  face.center.x-face.width/2 >= 0, face.center.x+face.width/2 <= Double(width),
+                  face.center.y-h/2 >= 0, face.center.y+h/2 <= Double(height),
+                  face.marks.allSatisfy({ $0.x >= 0 && $0.x < Double(width-1) &&
+                      $0.y >= 0 && $0.y < Double(height-1) }) else { throw Retry("center") }
+        }
+        if !full {
+            // Keep the signed cross-platform profile strict. The local SFace
+            // path can fill peripheral context only if the observed face box,
+            // all actual landmarks and the central crop have full coverage.
+            guard border == .sfaceContext, face.height != nil else { throw Retry("center") }
+            let inset = floor((p.points[1].x-p.points[0].x)/2)
+            let bottom = max(last-inset,max(p.points[3].y,p.points[4].y)+inset)
+            guard inset > 0, inset < last/2, bottom <= last,
+                  visible(inset,last-inset,inset,bottom) else {
+                let coreWidth = abs(a)*(last-2*inset) + abs(b)*(bottom-inset)
+                throw Retry(coreWidth >= Double(width-1) ? "farther" : "center")
+            }
+        }
         var output = [Float](repeating: 0, count: pixelCount)
-        var gray = [Double](repeating: 0, count: side*side)
+        var gray = [Double](repeating: -1, count: side*side)
+        var total = 0.0, observed = 0
         for y in 0..<side {
             for x in 0..<side {
                 let u = a*Double(x)-b*Double(y)+tx, v = b*Double(x)+a*Double(y)+ty
-                guard u >= 0, v >= 0, u < Double(width-1), v < Double(height-1) else { throw Retry("center") }
                 let index = y*side+x
+                if !full && (u < 0 || v < 0 || u >= Double(width-1) || v >= Double(height-1)) {
+                    for channel in 0..<3 {
+                        output[index*3+channel] = Float(bordered(u,v,2-channel)/127.5-1)
+                    }
+                    continue
+                }
                 let r = sample(u,v,2), g = sample(u,v,1), blue = sample(u,v,0)
                 output[index*3] = Float(r/127.5-1)
                 output[index*3+1] = Float(g/127.5-1)
                 output[index*3+2] = Float(blue/127.5-1)
                 gray[index] = 0.299*r + 0.587*g + 0.114*blue
+                total += gray[index]
+                observed += 1
             }
         }
-        let mean = gray.reduce(0,+)/Double(gray.count)
+        guard observed > 0 else { throw Retry("center") }
+        let mean = total/Double(observed)
         guard (p.minLuma...p.maxLuma).contains(mean) else { throw Retry("light") }
-        var sum = 0.0, squared = 0.0
+        var sum = 0.0, squared = 0.0, n = 0.0
         for y in 1..<(side-1) {
             for x in 1..<(side-1) {
                 let i = y*side+x
+                // Black context must never make an unfocused frame look sharp.
+                if !full && (gray[i] < 0 || gray[i-1] < 0 || gray[i+1] < 0 ||
+                             gray[i-side] < 0 || gray[i+side] < 0) { continue }
+                n += 1
                 let lap = gray[i-1]+gray[i+1]+gray[i-side]+gray[i+side]-4*gray[i]
                 sum += lap
                 squared += lap*lap
             }
         }
-        let n = Double((side-2)*(side-2))
-        guard squared/n-sum*sum/(n*n) >= p.minSharpness else { throw Retry("blur") }
+        guard n > 0, squared/n-sum*sum/(n*n) >= p.minSharpness else { throw Retry("blur") }
         return output
     }
 }
