@@ -16,6 +16,7 @@ struct ManagerView: View {
     @State private var adding = false
     @State private var consent = false
     @State private var personal = false
+    @State private var sharing = false
     @State private var renewing = false
     @State private var rotating = false
     @State private var selected: TrialMember?
@@ -59,6 +60,13 @@ struct ManagerView: View {
                     camera.hideDirectory()
                 }
             }
+            .onChange(of: camera.server.device) { _ in sharing = false }
+            .onChange(of: camera.directory) { people in
+                if let id = selected?.id {
+                    selected = people.first { $0.id == id }
+                    if selected == nil { clearFields() }
+                }
+            }
             .onDisappear { dismissKey(); clearFields(); manager.close(); camera.hideDirectory() }
             .confirmationDialog("새 키를 발급하면 기존 키를 쓸 수 없습니다.",isPresented: $rotating,titleVisibility: .visible) {
                 Button("기기 소유자 확인 후 재발급",role: .destructive) { issue() }
@@ -69,7 +77,7 @@ struct ManagerView: View {
                 Button("영구 삭제",role: .destructive) {
                     if let person = selected { change(person, remove: true) }
                 }
-            } message: { Text("이 기기에 저장된 사용자 정보와 얼굴 특징값, 출석 기록을 모두 삭제합니다.") }
+            } message: { Text(selected?.serverConsent == nil ? "이 기기의 사용자 정보와 얼굴 특징값, 출석 기록을 삭제합니다." : "이 기기의 등록 정보와 출석 기록을 지우고 서버의 사용자 등록 해제를 요청합니다. 서버의 기존 출석 기록은 보관 정책을 따릅니다.") }
         }
         .tint(Palette.blue)
     }
@@ -117,14 +125,70 @@ struct ManagerView: View {
         }
     }
 
+    private var serverName: String {
+        camera.server.site.isEmpty ? "사업장 Mac" : camera.server.site + " · Mac"
+    }
+
+    @ViewBuilder private func consentToSync(existing: Bool) -> some View {
+        if let device = camera.server.device, !camera.server.blocked {
+            Section {
+                Toggle(existing ? "기존 출석 내역까지 연동 동의" : "관리자 서버 연동 동의",isOn: $sharing)
+                if existing, let person = selected {
+                    Button("동의하고 연동하기") {
+                        guard sharing, phase == .active, manager.consume() else { return }
+                        camera.share(person,with: device,agreed: true)
+                        dismiss()
+                    }.disabled(!sharing)
+                }
+            } header: { Text(serverName) }
+            footer: {
+                Text("출석 관리용으로 이름, 소속, 출석 시각과 방식, 동의 일시와 만료일을 이 사업장 서버에도 보관합니다. 기존 보관 만료일을 넘기지 않으며, 얼굴 특징값과 사진은 보내지 않습니다. 동의하지 않아도 이 기기에서 출석할 수 있습니다. 철회는 관리자에게 요청하세요.")
+            }
+        }
+    }
+
+    @ViewBuilder private var connectionDetails: some View {
+        Section("관리자 연동") {
+            LabeledContent(serverName,value: camera.server.title)
+            if let updated = camera.server.refreshed {
+                LabeledContent("마지막 동기화") { Text(updated,format: .dateTime.month().day().hour().minute().second()) }
+            }
+            Button("지금 동기화",action: camera.refreshLink)
+        }
+        if let timing = camera.lastScan, let end = timing.finished {
+            Section("최근 얼굴 확인") {
+                LabeledContent("버튼부터 판정까지",value: "\(end-timing.started) ms")
+                if let first = timing.firstFrame {
+                    LabeledContent("첫 카메라 화면까지",value: "\(first-timing.started) ms")
+                }
+                if let first = timing.firstFace {
+                    LabeledContent("얼굴 감지 후 판정까지",value: "\(end-first) ms")
+                }
+                if let issue = timing.frequent { LabeledContent("가장 자주 기다린 단계",value: issue) }
+            }
+        }
+    }
+
+    private func status(_ person: TrialMember) -> String {
+        if camera.server.conflicts.contains(person.id) { return "동명이인 확인 필요" }
+        if camera.server.inactive.contains(person.id) { return "사용 중지" }
+        if camera.server.rejected.contains(person.id) { return "출석 기간 확인 필요" }
+        if camera.server.accepted.contains(person.id) { return "연동됨" }
+        return person.serverConsent == nil ? "기기 내 저장" : "연동 대기"
+    }
+
     @ViewBuilder private var registration: some View {
         RegistrationFields(name: $name,affiliation: $affiliation)
         terms
+        consentToSync(existing: false)
         if let fieldError { Text(fieldError).foregroundStyle(Palette.warning) }
         Button("동의하고 얼굴 등록 시작") {
             do {
                 let acceptance = try RegistrationConsent(personal: personal,biometric: consent)
-                let person = try TrialMember(name: name,affiliation: affiliation,consent: acceptance)
+                var person = try TrialMember(name: name,affiliation: affiliation,consent: acceptance)
+                if sharing, let device = camera.server.device {
+                    try person.share(with: device,agreed: sharing,at: Date())
+                }
                 guard !camera.directory.contains(where: {
                     $0.name.caseInsensitiveCompare(person.name) == .orderedSame &&
                     $0.affiliation.caseInsensitiveCompare(person.affiliation) == .orderedSame
@@ -133,7 +197,7 @@ struct ManagerView: View {
                 pending = person
                 dismiss()
             } catch { fieldError = "이름은 40자, 소속은 60자 이내로 입력하세요." }
-        }.disabled(!name.validRegistrationField || !affiliation.validRegistrationField || !consent || !personal)
+        }.disabled(!name.validRegistrationField || !affiliation.validRegistrationField || !consent || !personal || camera.server.blocked)
     }
 
     @ViewBuilder private var directory: some View {
@@ -146,8 +210,7 @@ struct ManagerView: View {
                     HStack {
                         VStack(alignment: .leading,spacing: 5) {
                             Text(person.name).font(.headline).foregroundStyle(Palette.ink)
-                            Text(person.affiliation).font(.subheadline).foregroundStyle(Palette.muted)
-
+                            Text(person.affiliation + " · " + status(person)).font(.subheadline).foregroundStyle(Palette.muted)
                         }
                         Spacer()
                         if person.attendance(on: .now) != nil {
@@ -159,18 +222,23 @@ struct ManagerView: View {
             }
         } header: { Text("등록 명단 \(camera.directory.count)명") }
         footer: { Text("등록된 사용자는 출석하기에서 얼굴로 바로 출석할 수 있습니다. 수동 출석은 본인을 직접 확인한 경우에만 기록하세요.") }
+        connectionDetails
     }
 
     @ViewBuilder private func detail(_ person: TrialMember) -> some View {
         Section {
             LabeledContent("이름",value: person.name)
             LabeledContent("소속",value: person.affiliation)
+            LabeledContent("관리자 연동",value: status(person))
             LabeledContent("보관 기간",value: person.consent == nil ? "기존 동의 · 7일" : "동의일부터 5년")
             if let terms = person.consent {
                 LabeledContent("동의일") { Text(terms.agreedAt,format: .dateTime.year().month().day()) }
             }
             LabeledContent("만료일") { Text(person.expires,format: .dateTime.year().month().day().hour().minute()) }
         }.privacySensitive()
+        if person.serverConsent == nil, person.consent != nil {
+            consentToSync(existing: true)
+        }
         if person.consent == nil {
             if renewing {
                 terms
@@ -189,6 +257,7 @@ struct ManagerView: View {
                 LabeledContent("오늘 출석 완료") { Text(time,format: .dateTime.hour().minute()) }
             } else {
                 Button("담당자가 직접 출석 기록") { change(person,remove: false) }
+                    .disabled(!camera.server.allows(person))
             }
         } footer: { Text("출석 기록은 한국 시간 기준 하루 한 번 이 기기에 저장됩니다.") }
         if !person.confirmations.isEmpty {
@@ -220,6 +289,6 @@ struct ManagerView: View {
     private func dismissKey() { token = UUID(); revealed = ""; raw = "" }
     private func clearFields() {
         name = ""; affiliation = ""; selected = nil; consent = false; personal = false; renewing = false
-        deleting = false; fieldError = nil
+        deleting = false; fieldError = nil; sharing = false
     }
 }

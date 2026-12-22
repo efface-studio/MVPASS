@@ -1,10 +1,5 @@
-import CryptoKit
 import Foundation
 import LiteRT
-
-extension Data {
-    var sha256: String { SHA256.hash(data: self).map { String(format: "%02x", $0) }.joined() }
-}
 
 private final class TensorModel {
     let runtime: CompiledModel

@@ -313,3 +313,111 @@ try directory.restore(at:start)
 precondition(directory.people.first?.faceConfirmations == [start])
 mustFail { try directory.confirm(retained.id,now:start,face:true) }
 print("합성 깊이 평면·기울기·누락 차단, 연속 세 프레임 일치, 후보 충돌 거부, 자동 출석·중복 차단 통과")
+
+// Independent observations separated by a temporary loss of IR or image quality.
+try curved.withUnsafeBufferPointer { good in
+    try plane.withUnsafeBufferPointer { flat in
+        try bytes.withUnsafeBufferPointer { colors in
+            let surface = DepthSurface(width: 120,height: 120,stride: 120,pixels: good)
+            let card = DepthSurface(width: 120,height: 120,stride: 120,pixels: flat)
+            let rgb = RgbFrame(width: 120,height: 120,stride: 480,pixels: colors)
+            var scan = AttendanceScan(gallery: [samples])
+            var calls = 0
+            func step(_ time: Int64, _ d: DepthSurface?, _ f: [Face] = [tracked]) throws -> LocalMatch? {
+                try scan.frame(f,rgb: rgb,surface: d,now: time) { _ in calls += 1; return template }
+            }
+            _ = try step(100,surface)
+            _ = try step(190,nil)
+            precondition(scan.status.percent == 33 && scan.issue == "depth")
+            _ = try step(240,surface)
+            precondition(calls == 1)
+            _ = try step(330,surface)
+            _ = try step(460,surface)
+            precondition(calls == 2 && scan.status.percent == 66)
+            let match = try step(520,surface)
+            precondition(match?.index == 0 && calls == 3)
+            _ = try step(700,surface)
+            _ = try step(800,card)
+            precondition(scan.status.percent == 0 && scan.issue == "plane")
+            _ = try step(900,surface)
+            _ = try step(1460,nil)
+            precondition(scan.status.percent == 0)
+            _ = try step(1600,surface)
+            _ = try step(1810,surface,[])
+            precondition(scan.status.percent == 0 && scan.issue == "absent")
+            _ = try step(1900,surface)
+            let close = Face(center: tracked.center,width: 108,yaw: 0,marks: marks)
+            _ = try step(2100,nil,[close])
+            precondition(scan.status.percent == 0)
+            _ = try step(2200,nil,[close])
+            precondition(scan.issue == "farther")
+            precondition(surface.evidence(tracked,videoWidth: 120,videoHeight: 150) == .format)
+        }
+    }
+}
+let missingBand = curved.enumerated().map { i,v in
+    abs(i/120 - Int(marks[2].y.rounded())) <= 2 ? Float.nan : Float(Float16(v))
+}
+try surfaceTest(missingBand,expected: true)
+let isolatedSpike = plane.enumerated().map { i,v in
+    hypot(Double(i%120)-marks[2].x, Double(i/120)-marks[2].y) < 3 ? 0.34 : v
+}
+try surfaceTest(isolatedSpike,expected: false)
+print("센서 일시 누락·시간 간격·근접 안내·평면 재시작·단일 돌기 차단·깊이 한 줄 손실 통과")
+
+// Old records can only opt in under their own original retention term.
+let syncDay = start.addingTimeInterval(120)
+let deviceID = UUID()
+precondition(LocalReport(directory.people[0],now: syncDay) == nil)
+mustFail { try directory.share(retained.id,with: deviceID,agreed: false,now: syncDay) }
+mustFail { try directory.share(retained.id,with: deviceID,agreed: true,now: retained.expires) }
+try directory.share(retained.id,with: deviceID,agreed: true,now: syncDay)
+mustFail { try directory.share(retained.id,with: UUID(),agreed: true,now: syncDay) }
+try directory.restore(at:syncDay)
+let linkedPerson = directory.people[0]
+let report = LocalReport(linkedPerson,now: syncDay)!
+precondition(report.device == deviceID && report.entries.count == 1 && report.entries[0].method == "face")
+precondition(report.expires == Int64(retained.expires.timeIntervalSince1970))
+precondition(LocalReport(linkedPerson,now: retained.expires) == nil)
+let batch = report.batch(from: 0)
+precondition(Set(batch.payload.keys) == ["id","name","affiliation","registered","agreed","expires","consent_version","entries"])
+precondition(batch.count == 1)
+let idText = report.id.uuidString.lowercased()
+var checkpoint = LocalCheckpoint(device: deviceID)
+checkpoint.offsets[report.id] = -1
+let inFlight = try JSONEncoder().encode(checkpoint)
+checkpoint = try JSONDecoder().decode(LocalCheckpoint.self,from: inFlight)
+precondition(checkpoint.status([report],connected:false).pending == 2)
+mustFail { _ = try checkpoint.acknowledge(["id":idText,"action":"stored","results":[]],id:report.id,count:1) }
+mustFail { _ = try checkpoint.acknowledge(["id":"wrong","action":"stored","results":["attended"]],id:report.id,count:1) }
+let handled = try checkpoint.acknowledge(["id":idText,"action":"stored","results":["already_attended"]],id:report.id,count:1)
+precondition(handled && checkpoint.status([report],connected:true).pending == 0)
+checkpoint.refreshed = syncDay
+checkpoint.validUntil[report.id] = retained.expires
+precondition(!checkpoint.status([report],connected:false).allows(linkedPerson,now: syncDay))
+checkpoint.offlineSeconds = 86400
+precondition(checkpoint.status([report],connected:false).allows(linkedPerson,now: syncDay.addingTimeInterval(3600)))
+precondition(!checkpoint.status([report],connected:false).allows(linkedPerson,now: syncDay.addingTimeInterval(86400)))
+precondition(!checkpoint.status([report],connected:false).allows(linkedPerson,now: syncDay.addingTimeInterval(-31)))
+_ = try checkpoint.reconcile([],expected:[report.id])
+precondition(!checkpoint.status([report],connected:true).allows(linkedPerson,now:syncDay))
+let profile: [String:Any] = ["id":idText,"name":"수정한 이름","affiliation":"새 소속","active":true,"until":report.expires,"attended":report.registered]
+mustFail { _ = try checkpoint.reconcile([profile,profile],expected:[report.id]) }
+let changes = try checkpoint.reconcile([profile],expected:[report.id])
+let foreign = try directory.apply(changes,from: UUID())
+precondition(!foreign && directory.people[0].name == retained.name)
+let synced = try directory.apply(changes,from: deviceID)
+precondition(synced && directory.people[0].welcome == "환영합니다, 수정한 이름님 (새 소속)")
+try directory.add(other,vectors:stranger,now:syncDay)
+for day in 1...70 {
+    try directory.confirm(retained.id,now:syncDay.addingTimeInterval(Double(day)*86400))
+}
+let later = syncDay.addingTimeInterval(71*86400)
+let large = LocalReport(directory.people[0],now: later)!
+precondition(large.batch(from: 1).count == 64 && large.batch(from: 65).count == 6)
+try directory.removeLinked(to: deviceID)
+try directory.restore(at:later)
+precondition(directory.people == [other] && disk.map[file] == nil)
+checkpoint.retired(report.id)
+precondition(checkpoint.offsets.isEmpty)
+print("기기 전용 이전 명단 보호·연동 동의·서명 응답 결과 검사·분할 재전송·서버 수정·오프라인 만료·연동 사용자만 삭제 통과")

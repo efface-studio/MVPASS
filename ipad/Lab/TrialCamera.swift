@@ -9,13 +9,27 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     @Published private(set) var status = TrialStatus()
     @Published private(set) var count = 0
     @Published private(set) var notice: String?
-    @Published private(set) var attendance: (greeting: String,time: Date)?
+    @Published private(set) var attendance: (greeting: String,time: Date,repeatVisit: Bool)?
+    @Published private(set) var server = LinkState()
+    @Published private(set) var lastScan: ScanTiming?
     @Published private(set) var directory: [TrialMember] = []
     @Published private(set) var loaded = false
     private var directoryID = UUID()
     private let worker = DispatchQueue(label: "studio.efface.facepass.lab.camera", qos: .userInitiated)
     private var sequence = 0
+    private let platform = UIDevice.current.userInterfaceIdiom == .pad ? "ipados" : "ios"
+    private let network = DispatchQueue(label: "studio.efface.facepass.local.sync",qos: .utility)
+    private let link = LocalLink()
     // Below this line all mutable state belongs to the camera worker.
+    private var connection = LinkState()
+    private var syncing = false
+    private var syncAgain = false
+    private var hasRoster = false
+    private var sessionID = UUID()
+    private var refreshTimer: DispatchWorkItem?
+    private var timing = ScanTiming()
+    private var lastTimestamp = CMTime.invalid
+    private var lastMapTimestamp = CMTime.invalid
     private var flow = TrialFlow()
     private var engine: Embedder?
     private var current: Int?
@@ -30,6 +44,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     private let depth = AVCaptureDepthDataOutput()
     private var synchronizer: AVCaptureDataOutputSynchronizer?
     private var scan: AttendanceScan?
+    private var scanIDs: [UUID] = []
     private var depthWait: Int64?
     private var expiryTimer: DispatchWorkItem?
     private var deadline: Date?
@@ -41,15 +56,140 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             do {
                 _ = try self.files.provision()
                 try self.roster.restore()
+                let previous = try LocalLink.previous(self.files)
+                self.connection = previous?.status(self.roster.people.compactMap { LocalReport($0) },connected: false)
+                    ?? LinkState()
+                self.hasRoster = true
+                let known = self.connection
+                DispatchQueue.main.async {
+                    self.server = known
+                    self.loaded = true
+                }
                 self.updated()
-                DispatchQueue.main.async { self.loaded = true }
+                if self.engine == nil { self.engine = try? Embedder() }
             } catch {
                 DispatchQueue.main.async { self.error = "기기 보안 저장소에 접근할 수 없습니다." }
             }
         }
     }
 
+    // Called on the camera queue only. No networking or cryptographic handshake
+    // occupies a frame callback, and refreshes are coalesced during an outage.
+    private func synchronize() {
+        guard hasRoster else { return }
+        refreshTimer?.cancel()
+        if syncing { syncAgain = true; return }
+        syncing = true
+        let generation = sessionID
+        let people = roster.people
+        let reports = people.compactMap { LocalReport($0) }
+        let live = Set(people.map(\.id))
+        let health = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue ? "thermal" : "ok"
+        let kind = platform
+        network.async { [weak self] in
+            guard let self else { return }
+            let result = self.link.sync(reports,liveIDs: live,platform: kind,health: health)
+            self.worker.async { [weak self] in
+                guard let self else { return }
+                self.syncing = false
+                guard self.hasRoster else { return }
+                guard self.sessionID == generation else { self.synchronize(); return }
+                self.updateLink(result)
+                if self.syncAgain {
+                    self.syncAgain = false
+                    self.synchronize()
+                } else {
+                    let task = DispatchWorkItem { [weak self] in self?.synchronize() }
+                    self.refreshTimer = task
+                    let interval: Double = result.state.connected ? 30 : 8
+                    self.worker.asyncAfter(deadline: .now()+interval,execute: task)
+                }
+            }
+        }
+    }
+
+    private func updateLink(_ result: LocalLink.Result) {
+        var updatedState = result.state
+        if let device = updatedState.device {
+            do {
+                if result.wipeDevice == device {
+                    // Only this site's explicitly linked rows are under remote
+                    // administration. Independent device-only users stay intact.
+                    try roster.removeLinked(to: device)
+                    scan = nil
+                    registering = nil
+                    flow = TrialFlow()
+                    running = false
+                    network.async {
+                        do {
+                            try self.link.confirmWipe(device)
+                            self.worker.async { self.synchronize() }
+                        } catch { /* the signed command will be retried */ }
+                    }
+                } else {
+                    if !updatedState.retired.isEmpty {
+                        let previous = roster.people.count
+                        try roster.removeLinked(to: device,ids: updatedState.retired)
+                        if previous != roster.people.count {
+                            scan = nil
+                            scanIDs = []
+                            running = false
+                            if current != nil { fail("등록 정보가 바뀌었습니다. 다시 시도해 주세요.") }
+                            syncAgain = true
+                        }
+                    }
+                    if !result.profiles.isEmpty {
+                        _ = try roster.apply(result.profiles,from: device)
+                    }
+                }
+            } catch {
+                updatedState.blocked = true
+                updatedState.error = "기기 보관 상태 확인 필요"
+            }
+        }
+        connection = updatedState
+        if updatedState.blocked { running = false }
+        let snapshot = updatedState
+        let amount = roster.people.count
+        DispatchQueue.main.async {
+            guard self.loaded else { return }
+            if self.server != snapshot { self.server = snapshot }
+            if self.count != amount { self.count = amount }
+            if !self.directory.isEmpty { self.showDirectory() }
+            if snapshot.blocked, self.active || self.attendance != nil {
+                self.finish("관리자 서버에서 사용을 중지한 단말입니다.")
+            }
+        }
+    }
+
+    func refreshLink() { worker.async { self.synchronize() } }
+
+    func share(_ member: TrialMember, with device: UUID, agreed: Bool) {
+        hideDirectory()
+        finish()
+        let id = sequence
+        worker.async {
+            do {
+                guard self.connection.device == device, !self.connection.blocked else { throw Retry("device") }
+                try self.roster.share(member.id,with: device,agreed: agreed)
+                self.updated()
+                DispatchQueue.main.async {
+                    if self.sequence == id { self.notice = "관리자 서버에 명단과 출석 기록을 동기화합니다." }
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    if self.sequence == id { self.error = "연동 동의를 저장할 수 없습니다." }
+                }
+            }
+        }
+    }
+
+    func releaseIdleModel() {
+        worker.async { if !self.running { self.engine = nil } }
+    }
+
     private func updated() {
+        synchronize()
         let list = roster.people
         let amount = list.count
         DispatchQueue.main.async { self.count = amount }
@@ -98,7 +238,12 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         finish()
         loaded = false
         count = 0
+        server = LinkState()
         worker.async {
+            self.hasRoster = false
+            self.sessionID = UUID()
+            self.refreshTimer?.cancel()
+            self.engine = nil
             self.expiryTimer?.cancel()
             self.expiryGeneration = UUID()
             self.roster.clear()
@@ -130,14 +275,12 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         let id = sequence
         worker.async {
             do {
-                let recorded = Date()
-                if remove { try self.roster.remove(member.id) }
-                else { try self.roster.confirm(member.id, now: recorded) }
+                guard remove else { self.record(member,id: id,face: false); return }
+                try self.roster.remove(member.id)
                 self.updated()
                 DispatchQueue.main.async {
                     guard self.sequence == id else { return }
-                    if remove { self.notice = "사용자와 얼굴 정보를 삭제했습니다."; return }
-                    self.presentAttendance(member.welcome, at: recorded)
+                    self.notice = "사용자와 얼굴 정보를 삭제했습니다."
                 }
             } catch {
                 let duplicate = (error as? Retry)?.reason == "already"
@@ -149,11 +292,11 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         }
     }
 
-    private func presentAttendance(_ greeting: String, at date: Date) {
+    private func presentAttendance(_ greeting: String, at date: Date, repeatVisit: Bool = false) {
         finish()
         let id = sequence
-        attendance = (greeting, date)
-        UIAccessibility.post(notification: .announcement,argument: "출석이 완료되었습니다.")
+        attendance = (greeting,date,repeatVisit)
+        UIAccessibility.post(notification: .announcement,argument: repeatVisit ? "오늘 이미 출석했습니다." : "출석이 완료되었습니다.")
         DispatchQueue.main.asyncAfter(deadline: .now()+5) {
             if self.sequence == id { self.attendance = nil }
         }
@@ -161,6 +304,9 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
 
     func begin(member: TrialMember? = nil) {
         guard loaded, !active, member != nil || count > 0 else { return }
+        guard !server.blocked else { error = "단말 사용이 중지되었습니다."; return }
+        let tap = uptime()
+        worker.async { self.timing = ScanTiming(started: tap) }
         sequence += 1
         let id = sequence
         active = true
@@ -187,12 +333,14 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             self.current = id
             self.registering = member
             do {
+                guard self.hasRoster, !self.connection.blocked else { throw Retry("disabled") }
                 try self.roster.expire()
                 if let member { try self.roster.check(member) }
                 let gallery = member == nil ? try self.roster.list() : []
                 guard member != nil || !gallery.isEmpty else { throw Retry("roster") }
                 self.deadline = self.roster.people.map(\.expires).min()
                 self.flow = TrialFlow()
+                self.scanIDs = member == nil ? self.roster.people.map(\.id) : []
                 self.scan = member == nil ? AttendanceScan(gallery: gallery) : nil
                 self.depthWait = nil
             } catch {
@@ -201,7 +349,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                 return
             }
             do {
-                self.engine = try Embedder()
+                if self.engine == nil { self.engine = try Embedder() }
                 try self.configure()
                 self.resume()
             } catch let issue as Retry where issue.reason == "model" {
@@ -240,7 +388,10 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         do {
             guard let imageLink = video.connection(with: .video), let depthLink = depth.connection(with: .depthData)
             else { throw Retry("depth") }
+            let imageSize = CMVideoFormatDescriptionGetDimensions(camera.activeFormat.formatDescription)
             let formats = camera.activeFormat.supportedDepthDataFormats.filter {
+                let mapSize = CMVideoFormatDescriptionGetDimensions($0.formatDescription)
+                guard mapSize.width*imageSize.height == mapSize.height*imageSize.width else { return false }
                 let type = CMFormatDescriptionGetMediaSubType($0.formatDescription)
                 return type == kCVPixelFormatType_DepthFloat16 || type == kCVPixelFormatType_DepthFloat32
             }
@@ -284,8 +435,14 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     private func fail(_ message: String) {
         guard let id = current else { return }
         running = false
+        let isAttendance = registering == nil
+        timing.finished = uptime()
+        let stats = timing
         DispatchQueue.main.async {
-            if self.sequence == id { self.finish(message) }
+            if self.sequence == id {
+                if isAttendance { self.lastScan = stats }
+                self.finish(message)
+            }
         }
     }
 
@@ -305,6 +462,8 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         guard session.isRunning else { fail("카메라를 시작하지 못했습니다."); return }
         running = true
         last = 0
+        lastTimestamp = .invalid
+        lastMapTimestamp = .invalid
         publish()
     }
 
@@ -331,16 +490,16 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             self.registering = nil
             self.deadline = nil
             self.scan = nil
+            self.scanIDs = []
             self.depthWait = nil
             self.flow = TrialFlow()
-            self.engine = nil
             if self.session.isRunning { self.session.stopRunning() }
         }
     }
 
     func dataOutputSynchronizer(_ synchronizer: AVCaptureDataOutputSynchronizer,
                                 didOutput collection: AVCaptureSynchronizedDataCollection) {
-        let now = Int64(ProcessInfo.processInfo.systemUptime * 1000)
+        let now = uptime()
         guard running, let engine, now-last >= 90, (scan != nil || flow.wantsFrame(now)) else { return }
         guard let rgb = collection.synchronizedData(for: video) as? AVCaptureSynchronizedSampleBufferData,
               !rgb.sampleBufferWasDropped, let image = CMSampleBufferGetImageBuffer(rgb.sampleBuffer),
@@ -351,6 +510,13 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             } else if depthWait == nil { depthWait = now }
             return
         }
+        let stamp = CMSampleBufferGetPresentationTimeStamp(rgb.sampleBuffer)
+        guard stamp.isNumeric, map.timestamp.isNumeric,
+              !lastTimestamp.isValid || stamp > lastTimestamp,
+              !lastMapTimestamp.isValid || map.timestamp > lastMapTimestamp else { return }
+        lastTimestamp = stamp
+        lastMapTimestamp = map.timestamp
+        let captured = CMTimeConvertScale(stamp,timescale: 1000,method: .roundTowardZero).value
         depthWait = nil
         if let deadline, deadline <= Date() { fail("명단을 갱신합니다. 다시 시도해 주세요."); return }
         last = now
@@ -364,7 +530,9 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             try withVisionFrame(image) { faces, rgb in
                 try withDepthSurface(map.depthData) { surface in
                     if scan != nil {
-                        decision = try scan?.frame(faces,rgb: rgb,surface: surface,now: now,extract: engine.extract)
+                        timing.observe(face: faces.count == 1,at: now)
+                        decision = try scan?.frame(faces,rgb: rgb,surface: surface,now: captured,extract: engine.extract)
+                        if let issue = scan?.issue { timing.record(issue) }
                     } else {
                         try flow.frame(faces, rgb: rgb, surface: surface, now: now, extract: engine.extract)
                     }
@@ -399,7 +567,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         } catch let issue as Retry where issue.reason == "model" || issue.reason == "vector" {
             fail("특징값을 계산하지 못했습니다. 다시 시작해 주세요.")
         } catch {
-            scan?.reset("다시 정면을 바라봐 주세요")
+            scan?.reset("카메라를 바라봐 주세요")
             flow.interrupted("눈과 코, 입이 보이게 해 주세요", now: now)
             publish()
         }
@@ -407,7 +575,8 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
 
     private func resolve(_ decision: LocalMatch) {
         guard let id = current else { return }
-        guard decision.reason == .match, let index = decision.index, roster.people.indices.contains(index) else {
+        guard decision.reason == .match, let index = decision.index, scanIDs.indices.contains(index),
+              let member = roster.people.first(where: { $0.id == scanIDs[index] }) else {
             switch decision.reason {
             case .ambiguous: fail("비슷한 얼굴을 구분하지 못했습니다. 정면에서 다시 시도해 주세요.")
             case .changed: fail("같은 분만 화면에 서서 다시 시도해 주세요.")
@@ -415,35 +584,95 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             }
             return
         }
-        let member = roster.people[index]
         running = false
         scan = nil
-        if session.isRunning { session.stopRunning() }
-        // Check the current UI session after queued cancellation/background notifications.
+        scanIDs = []
+        record(member,id: id,face: true)
+    }
+
+    private func record(_ member: TrialMember, id: Int, face: Bool) {
+        guard let grant = member.serverConsent else {
+            complete(member.id,id: id,face: face,answer: nil)
+            return
+        }
+        let personID = member.id
+        if face {
+            DispatchQueue.main.async {
+                guard self.sequence == id else { return }
+                self.status.instruction = "출석 상태를 확인하고 있습니다"
+                self.status.percent = 100
+            }
+        }
+        network.async {
+            let answer = self.link.authorize(personID,device: grant.device)
+            self.complete(personID,id: id,face: face,answer: answer)
+        }
+    }
+
+    private func complete(_ personID: UUID, id: Int, face: Bool, answer: LocalLink.Authorization?) {
+        // A cancellation, a new user or a background transition during an
+        // authorization request must not write a late attendance record.
         DispatchQueue.main.async {
-            guard self.sequence == id, self.active, UIApplication.shared.applicationState == .active else { return }
+            guard self.sequence == id, !face || self.active, UIApplication.shared.applicationState == .active else { return }
             self.worker.async {
-                guard self.current == id else { return }
+                guard self.hasRoster, !face || self.current == id else { return }
+                func failure(_ text: String) {
+                    if face { self.fail(text) }
+                    else { DispatchQueue.main.async { if self.sequence == id { self.error = text } } }
+                    self.synchronize()
+                }
                 let now = Date()
                 do {
-                    try self.roster.confirm(member.id,now: now,face: true)
-                    DispatchQueue.main.async {
-                        if self.sequence == id { self.presentAttendance(member.welcome,at: now) }
+                    guard var latest = self.roster.people.first(where: { $0.id == personID }),
+                          !self.connection.blocked, latest.expires > now else {
+                        failure("등록 상태를 확인해 주세요.")
+                        return
                     }
-                } catch {
-                    self.fail((error as? Retry)?.reason == "already"
-                              ? "오늘 이미 출석했습니다." : "출석을 저장할 수 없습니다. 다시 시도해 주세요.")
-                }
+                    var previous = latest.attendance(on: now)
+                    if let grant = latest.serverConsent {
+                        guard let answer, self.connection.device == grant.device else {
+                            failure("관리자 서버 연동이 필요합니다.")
+                            return
+                        }
+                        if answer.unavailable {
+                            var offline = self.connection
+                            offline.connected = false
+                            guard offline.allows(latest,now: now) else {
+                                failure("오프라인 출석을 사용할 수 없습니다. 서버 연결을 확인해 주세요.")
+                                return
+                            }
+                        } else {
+                            guard let profile = answer.profile, let until = answer.until, now < until else {
+                                failure("이용 기간 또는 서버 연동 상태를 확인해 주세요.")
+                                return
+                            }
+                            _ = try self.roster.apply([personID:profile],from: grant.device)
+                            try latest.refresh(name: profile.name,affiliation: profile.affiliation)
+                            if let web = answer.attended, TrialMember.sameDay(web,now) { previous = web }
+                        }
+                    }
+                    if previous == nil { try self.roster.confirm(personID,now: now,face: face) }
+                    self.timing.finished = uptime()
+                    let stats = self.timing
+                    let greeting = latest.welcome
+                    let original = previous
+                    DispatchQueue.main.async {
+                        if self.sequence == id {
+                            if face { self.lastScan = stats }
+                            self.presentAttendance(greeting,at: original ?? now,repeatVisit: original != nil)
+                        }
+                    }
+                    self.synchronize()
+                } catch { failure("출석을 저장할 수 없습니다. 다시 시도해 주세요.") }
             }
         }
     }
 
     private func stopAfterResult() {
         running = false
-        session.stopRunning()
         publish()
+        session.stopRunning()
         flow = TrialFlow()
-        engine = nil
     }
 
     deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }

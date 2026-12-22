@@ -22,6 +22,7 @@ struct LabView: View {
 
     private var deviceStatus: String {
         if !camera.loaded { return "준비 중" }
+        if camera.server.blocked { return "단말 중지" }
         if camera.attendance != nil { return "출석 완료" }
         if camera.active { return state.step == .registered ? "등록 완료" : "촬영 중" }
         return camera.count == 0 ? "등록 대기" : "출석 대기"
@@ -32,7 +33,7 @@ struct LabView: View {
             KioskHeader(status: deviceStatus, available: camera.loaded, admin: openManager)
                 .disabled(scanning || !camera.loaded || camera.attendance != nil)
             if let attendance = camera.attendance {
-                attendanceComplete(attendance.greeting, time: attendance.time)
+                attendanceComplete(attendance.greeting,time: attendance.time,repeatVisit: attendance.repeatVisit)
             } else if !camera.active { welcome }
             else if !camera.ready { Spacer(); ProgressView("카메라를 준비하고 있습니다"); Spacer() }
             else if state.step == .registered { saved }
@@ -47,6 +48,9 @@ struct LabView: View {
         .onChange(of: phase) { value in
             if value == .background { protect() }
             else if value == .active && !captured { load() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+            camera.releaseIdleModel()
         }
         .onChange(of: camera.active) { if !$0 { clearChallenge() } }
         .onReceive(NotificationCenter.default.publisher(for: UIScreen.capturedDidChangeNotification)) { _ in
@@ -138,6 +142,11 @@ struct LabView: View {
                      ? "아래 사용자 등록을 마친 뒤 출석할 수 있습니다."
                      : "출석하기를 누르고 카메라를 바라보세요.")
                     .font(.body).lineSpacing(4).foregroundStyle(Palette.muted).fixedSize(horizontal: false,vertical: true)
+                if camera.server.device != nil || camera.server.error != nil {
+                    Label(camera.server.title,systemImage: camera.server.connected ? "checkmark.circle" : "wifi.slash")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(camera.server.connected && !camera.server.blocked ? Palette.muted : Palette.warning)
+                }
                 if let error = camera.error { Text(error).font(.subheadline).foregroundStyle(Palette.warning) }
                 if let notice = camera.notice {
                     Label(notice,systemImage: "checkmark.circle.fill").font(.subheadline).foregroundStyle(Palette.green)
@@ -149,7 +158,7 @@ struct LabView: View {
         }
         Button(action: beginAttendance) {
             Label("출석하기",systemImage: "person.crop.circle.badge.checkmark")
-        }.buttonStyle(MainAction()).disabled(!camera.loaded)
+        }.buttonStyle(MainAction()).disabled(!camera.loaded || camera.server.blocked)
         HStack(spacing: 0) {
             Button(action: openRegistration) {
                 Label("사용자 등록",systemImage: "person.badge.plus").frame(maxWidth: .infinity,minHeight: 46)
@@ -161,11 +170,11 @@ struct LabView: View {
         }.font(.subheadline.weight(.medium)).foregroundStyle(Palette.muted).disabled(!camera.loaded)
     }
 
-    @ViewBuilder private func attendanceComplete(_ greeting: String, time: Date) -> some View {
+    @ViewBuilder private func attendanceComplete(_ greeting: String, time: Date, repeatVisit: Bool) -> some View {
         Spacer()
         Image(systemName: "checkmark.circle.fill").font(.system(size: 84)).foregroundStyle(Palette.green)
             .accessibilityHidden(true)
-        Text("출석 완료").font(.headline).foregroundStyle(Palette.green)
+        Text(repeatVisit ? "오늘 이미 출석했습니다" : "출석 완료").font(.headline).foregroundStyle(Palette.green)
         Text(greeting).font(.title.bold()).tracking(-0.7).multilineTextAlignment(.center)
             .minimumScaleFactor(0.72).lineLimit(4).privacySensitive()
         Text(time,format: .dateTime.month().day().hour().minute().second())

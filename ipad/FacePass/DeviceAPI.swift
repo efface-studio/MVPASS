@@ -2,6 +2,10 @@ import CryptoKit
 import Foundation
 import Security
 
+extension Data {
+    var sha256: String { SHA256.hash(data: self).map { String(format: "%02x", $0) }.joined() }
+}
+
 func epoch() -> Int64 { Int64(Date().timeIntervalSince1970) }
 func uuid() -> String { UUID().uuidString.lowercased() }
 func uptime() -> Int64 { Int64(ProcessInfo.processInfo.systemUptime * 1000) }
@@ -55,6 +59,7 @@ private final class Transport: NSObject, URLSessionTaskDelegate, @unchecked Send
 private final class Reply: @unchecked Sendable {
     let done = DispatchSemaphore(value: 0)
     var data: Data?
+    var networkUnavailable = false
 }
 
 // Called only on the station's serial worker. No cookie jar, redirect or response cache.
@@ -106,13 +111,18 @@ final class DeviceAPI {
         let reply = Reply()
         let limit = ["model","sync"].contains(operation) ? 48*1024*1024 : 128*1024
         let task = session.dataTask(with: request) { data, response, error in
+            if let issue = error as? URLError {
+                reply.networkUnavailable = [.notConnectedToInternet,.timedOut,.networkConnectionLost,
+                                            .cannotFindHost,.cannotConnectToHost].contains(issue.code)
+            }
             if error == nil, let http = response as? HTTPURLResponse, http.statusCode == 200,
                let bytes = data, bytes.count <= limit { reply.data = bytes }
             reply.done.signal()
         }
         task.resume()
-        guard reply.done.wait(timeout: .now()+request.timeoutInterval+1) == .success, let data = reply.data
-        else { task.cancel(); throw Retry("sync_error") }
+        guard reply.done.wait(timeout: .now()+request.timeoutInterval+1) == .success
+        else { task.cancel(); throw Retry("offline") }
+        guard let data = reply.data else { throw Retry(reply.networkUnavailable ? "offline" : "sync_error") }
         let envelope = try object(data)
         guard let base64 = envelope["payload"] as? String, let payload = Data(base64Encoded: base64),
               let signature = envelope["signature"] as? String, let der = Data(base64Encoded: signature),

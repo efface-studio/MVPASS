@@ -1,55 +1,94 @@
 import Foundation
 
-/// Borrowed from a synchronized, upright, unmirrored TrueDepth buffer.
-/// Inverse depth is affine on a planar surface, including one held at a tilt.
+
+/// One in-memory diagnostic for the operator. No name, image, vector, score or wall time.
+struct ScanTiming {
+    var started: Int64 = 0
+    var firstFrame: Int64?
+    var firstFace: Int64?
+    var finished: Int64?
+    var issues: [String:Int] = [:]
+
+    mutating func observe(face: Bool, at now: Int64) {
+        if firstFrame == nil { firstFrame = now }
+        if firstFace == nil && face { firstFace = now }
+    }
+
+    mutating func record(_ reason: String) { issues[reason,default: 0] += 1 }
+
+    var frequent: String? {
+        guard let code = issues.max(by: { $0.value < $1.value })?.key else { return nil }
+        return ["absent":"얼굴 찾기","multiple":"여러 얼굴","depth":"깊이 누락","plane":"입체감 확인",
+                "format":"센서 형식","motion":"움직임","center":"중앙 정렬","blur":"초점","light":"조명",
+                "closer":"거리가 멂","farther":"거리가 가까움","landmarks":"눈·코·입 찾기"][code]
+    }
+}
+
+enum DepthEvidence: Equatable { case relief, sparse, flat, format }
+
+/// Upright TrueDepth image synchronized with the video frame. Work in inverse depth
+/// so that a tilted plane remains affine in image coordinates.
 struct DepthSurface {
     let width, height, stride: Int
     let pixels: UnsafeBufferPointer<Float>
 
     func supports(_ face: Face, videoWidth: Int, videoHeight: Int, sideView: Bool = false) -> Bool {
+        evidence(face,videoWidth: videoWidth,videoHeight: videoHeight,sideView: sideView) == .relief
+    }
+
+    func evidence(_ face: Face, videoWidth: Int, videoHeight: Int, sideView: Bool = false) -> DepthEvidence {
         guard width > 0, height > 0, stride >= width, pixels.count >= stride * height,
               videoWidth > 0, videoHeight > 0, width * videoHeight == height * videoWidth,
-              face.marks.count == 5 else { return false }
+              let offset = face.noseOffset else { return .format }
         let a = face.marks[0], b = face.marks[1], nose = face.marks[2]
-        let dx = b.x-a.x, dy = b.y-a.y
-        guard dx > 0, dy.isFinite, dx.isFinite else { return false }
-
+        let scale = Double(width)/Double(videoWidth)
+        let dx = (b.x-a.x)*scale, dy = (b.y-a.y)*scale
+        let span = hypot(dx,dy)
+        guard span.isFinite,span > 1 else { return .sparse }
+        // Follow the size of the face, not the depth camera resolution. At least
+        // half of every patch must be actual finite samples from this same frame.
+        let radius = Int(min(8,max(2,(span*0.065).rounded())))
+        let diameter = 2*radius + 1
+        let area = diameter*diameter
+        var values: [Double] = []
+        values.reserveCapacity(area)
         func patch(_ u: Double, _ v: Double) -> (value: Double, noise: Double)? {
-            let x = (nose.x+u*dx-v*dy)*Double(width)/Double(videoWidth)
-            let y = (nose.y+u*dy+v*dx)*Double(height)/Double(videoHeight)
-            guard x >= 2, y >= 2, x < Double(width-2), y < Double(height-2) else { return nil }
-            var values: [Double] = []
-            for j in (Int(y)-2)...(Int(y)+2) {
-                for i in (Int(x)-2)...(Int(x)+2) {
+            let x = (nose.x*scale+u*dx-v*dy).rounded()
+            let y = (nose.y*scale+u*dy+v*dx).rounded()
+            guard x >= Double(radius), y >= Double(radius),
+                  x < Double(width-radius), y < Double(height-radius) else { return nil }
+            values.removeAll(keepingCapacity: true)
+            for j in (Int(y)-radius)...(Int(y)+radius) {
+                for i in (Int(x)-radius)...(Int(x)+radius) {
                     let z = Double(pixels[j*stride+i])
-                    if z.isFinite, z > 0 { values.append(1/z) }
+                    if z.isFinite && z > 0 { values.append(1/z) }
                 }
             }
-            guard values.count > 12 else { return nil }
+            guard values.count > area/2 else { return nil }
             let mid = values.count/2
-            let median = values.sorted()[mid]
-            return (median,values.map { abs($0-median) }.sorted()[mid])
+            values.sort()
+            let median = values[mid]
+            for index in values.indices { values[index] = abs(values[index]-median) }
+            values.sort()
+            return (median,values[mid])
         }
-
-        // On a turned face the nose moves toward one contour. Keep the far cheek
-        // inside the eye line instead of sampling beyond it. Interpolate inverse
-        // depth at the tip with the actual unequal distances to cancel plane tilt.
-        guard let offset = face.noseOffset else { return false }
+        // On a turned face, avoid sampling beyond the contour on the far side.
         let shift = sideView ? max(-0.18,min(0.18,offset)) : 0
         let l = 0.48 + min(0,shift), r = 0.48 - max(0,shift)
         let mix = l / (l + r)
-        var curved = 0
-        for v in [-0.10, 0.0, 0.10] {
-            guard let left = patch(-l,v), let tip = patch(0,v), let right = patch(r,v)
-            else { continue }
+        var curved = 0, observed = 0
+        // Cover the bridge and tip even if one narrow band has no IR return.
+        // A single spike cannot supply the three required supporting rows.
+        for v in [-0.24,-0.12,0.0,0.12,0.24] {
+            guard let left = patch(-l,v), let tip = patch(0,v), let right = patch(r,v) else { continue }
+            observed += 1
             let relief = tip.value - (left.value*(1-mix) + right.value*mix)
             let noise = tip.noise + left.noise*(1-mix) + right.noise*mix
-            // Require curvature beyond local patch noise and depth quantization.
-            // This is a development screen for planar presentations, not certified PAD.
             let precision = Double(Float16.ulpOfOne)*tip.value
             if relief > max(3*noise,8*precision) { curved += 1 }
         }
-        return curved >= 2
+        guard observed >= 3 else { return .sparse }
+        return curved >= 3 ? .relief : .flat
     }
 }
 
@@ -91,64 +130,92 @@ struct LocalMatch {
     }
 }
 
-/// Accept three independent frames in a continuous, depth-supported observation.
-/// A missed or ambiguous face discards the current observation.
+/// A decision always needs three complete, independently timed, depth-supported
+/// probes. A short sensor dropout adds no evidence. A second face, motion outside
+/// the track, a planar sample or a time discontinuity invalidates the track.
 struct AttendanceScan {
     let gallery: [[Vector]]
-    private(set) var status = TrialStatus(step: .compare)
+    private(set) var status = TrialStatus(step: .compare,instruction: "카메라를 바라봐 주세요")
+    private(set) var issue: String?
     private var first: Face?
-    private var firstTime: Int64?
+    private var lastProbe: Int64?
     private var previous: Int64?
     private var probes: [Vector] = []
+    private let quality = TrialAlignment()
 
     init(gallery: [[Vector]]) { self.gallery = gallery }
 
     mutating func reset(_ text: String) {
         first = nil
-        firstTime = nil
+        lastProbe = nil
         previous = nil
-        probes.removeAll()
+        probes.removeAll(keepingCapacity: true)
         status = TrialStatus(step: .compare,instruction: text)
+    }
+
+    private mutating func reject(_ reason: String, _ text: String, preserve: Bool = false) {
+        issue = reason
+        if preserve {
+            status.holding = false
+            status.instruction = text
+        } else { reset(text) }
     }
 
     mutating func frame(_ faces: [Face], rgb: RgbFrame, surface: DepthSurface?,
                         now: Int64, extract: ([Float]) throws -> Vector) throws -> LocalMatch? {
+        issue = nil
         guard faces.count == 1, var face = faces.first else {
-            reset(faces.isEmpty ? "얼굴을 화면에 맞춰 주세요" : "한 분만 화면에 서 주세요")
+            if faces.isEmpty { reject("absent","얼굴을 화면에 맞춰 주세요") }
+            else { reject("multiple","한 분만 화면에 서 주세요") }
             return nil
         }
-        guard face.marks.count == 5 else { reset("눈과 코, 입이 보이게 해 주세요"); return nil }
-        if !face.yaw.isFinite { face = Face(center: face.center,width: face.width,yaw: 0,marks: face.marks) }
-        guard let surface, surface.supports(face,videoWidth: rgb.width,videoHeight: rgb.height) else {
-            reset("정면에서 얼굴 전체가 보이게 해 주세요")
+        if let previous, now <= previous {
+            reject("clock","잠시 멈춰 주세요")
             return nil
         }
-        if let previous, let first, now <= previous || now-previous > 550 ||
-            hypot(first.center.x-face.center.x,first.center.y-face.center.y) > first.width*0.28 ||
-            abs(first.width-face.width) > first.width*0.28 {
-            reset("다시 정면을 바라봐 주세요")
-            return nil
-        }
+        if let lastProbe, now-lastProbe > 550 { reset("카메라를 바라봐 주세요") }
         previous = now
-        if let firstTime, now-firstTime < Int64(probes.count)*180 { return nil }
+        if let first, hypot(first.center.x-face.center.x,first.center.y-face.center.y) > first.width*0.28 ||
+            abs(first.width-face.width) > first.width*0.28 {
+            reject("motion","잠시 움직이지 말아 주세요")
+            return nil
+        }
+        if let problem = quality.position(face, width: rgb.width, height: rgb.height) {
+            reject(problem,quality.hint(problem))
+            return nil
+        }
+        guard face.noseOffset != nil else {
+            reject("landmarks","두 눈과 코가 보이도록 해 주세요",preserve: true)
+            return nil
+        }
+        if !face.yaw.isFinite { face = Face(center: face.center,width: face.width,yaw: 0,marks: face.marks) }
+        let depth = surface?.evidence(face,videoWidth: rgb.width,videoHeight: rgb.height) ?? .sparse
+        guard depth == .relief else {
+            switch depth {
+            case .sparse: reject("depth","전면 카메라를 가리지 말아 주세요",preserve: true)
+            case .flat: reject("plane","카메라를 눈높이에 맞춰 주세요")
+            default: reject("format","깊이 카메라 연결을 확인해 주세요")
+            }
+            return nil
+        }
+        if let lastProbe, now-lastProbe < 180 { return nil }
         var aligned: [Float]
-        do { aligned = try rgb.align(face,TrialAlignment()) }
+        do { aligned = try rgb.align(face,quality) }
         catch let issue as Retry {
-            let hint = ["center":"얼굴을 중앙에 맞춰 주세요","light":"밝은 곳에서 시도해 주세요",
-                        "closer":"조금 더 가까이 와 주세요","farther":"조금 뒤로 물러나 주세요",
-                        "blur":"잠시 움직이지 말아 주세요"]
-            reset(hint[issue.reason] ?? "정면을 바라봐 주세요")
+            reject(issue.reason,quality.hint(issue.reason),preserve: ["blur","light","landmarks"].contains(issue.reason))
             return nil
         }
         defer { _ = aligned.withUnsafeMutableBytes { $0.initializeMemory(as: UInt8.self,repeating: 0) } }
-        if first == nil { first = face; firstTime = now }
-        probes.append(try extract(aligned))
+        let sample = try extract(aligned)
+        if first == nil { first = face }
+        lastProbe = now
+        probes.append(sample)
         status.holding = true
         status.percent = probes.count * 100 / 3
         status.instruction = "얼굴을 확인하고 있습니다"
         guard probes.count == 3 else { return nil }
         let match = LocalMatch.identify(probes,gallery: gallery)
-        reset("정면을 바라봐 주세요")
+        reset("카메라를 바라봐 주세요")
         return match
     }
 }

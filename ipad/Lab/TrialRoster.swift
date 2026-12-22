@@ -18,10 +18,19 @@ struct RegistrationConsent: Equatable, Codable {
     }
 }
 
+/// Server consent is separate from the initial, device-only biometric consent.
+/// It is bound to a single provisioned device and cannot extend the original term.
+struct ServerConsent: Codable, Equatable {
+    let device: UUID
+    let agreed: Date
+    let version: Int
+}
+
 struct TrialMember: Codable, Equatable, Identifiable {
     let id: UUID
-    let name: String
-    let affiliation: String
+    private(set) var name: String
+    private(set) var affiliation: String
+    private(set) var serverConsent: ServerConsent?
     let saved: Bool
     private(set) var expires: Date
     private(set) var consent: RegistrationConsent?
@@ -50,12 +59,30 @@ struct TrialMember: Codable, Equatable, Identifiable {
         expires = consent.validUntil
     }
 
+    mutating func share(with device: UUID, agreed: Bool, at now: Date) throws {
+        guard let consent, serverConsent == nil, agreed, consent.agreedAt <= now,
+              now < expires else { throw Retry("consent") }
+        serverConsent = ServerConsent(device: device,agreed: now,version: 1)
+    }
+
+    mutating func refresh(name: String, affiliation: String) throws {
+        guard serverConsent != nil, !name.isEmpty, !affiliation.isEmpty,
+              [name,affiliation].allSatisfy({ $0.unicodeScalars.count <= 80 &&
+                  $0.rangeOfCharacter(from: .controlCharacters) == nil }) else { throw Retry("profile") }
+        self.name = name
+        self.affiliation = affiliation
+    }
+
     var welcome: String { "환영합니다, \(name)님 (\(affiliation))" }
 
-    func attendance(on day: Date) -> Date? {
+    static func sameDay(_ first: Date,_ day: Date) -> Bool {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Seoul")!
-        return confirmations.first { calendar.isDate($0, inSameDayAs: day) }
+        return calendar.isDate(first,inSameDayAs: day)
+    }
+
+    func attendance(on day: Date) -> Date? {
+        confirmations.last { Self.sameDay($0,day) }
     }
 
     mutating func confirm(at now: Date, face: Bool) throws {
@@ -155,6 +182,14 @@ final class TrialRoster {
         catch { try? files.remove(record.file); throw error }
     }
 
+    func removeLinked(to device: UUID, ids: Set<UUID>? = nil) throws {
+        let linked = records.filter { $0.member.serverConsent?.device == device && ids?.contains($0.member.id) != false }
+        guard !linked.isEmpty else { return }
+        let erased = Set(linked.map(\.member.id))
+        try commit(records.filter { !erased.contains($0.member.id) })
+        for record in linked { try files.remove(record.file) }
+    }
+
     func remove(_ id: UUID) throws {
         guard let record = records.first(where: { $0.member.id == id }) else { throw Retry("member") }
         try commit(records.filter { $0.member.id != id })
@@ -167,6 +202,27 @@ final class TrialRoster {
               now < next[index].member.expires, consent.agreedAt <= now else { throw Retry("expired") }
         try next[index].member.renew(consent)
         try commit(next)
+    }
+
+    func share(_ id: UUID, with device: UUID, agreed: Bool, now: Date = Date()) throws {
+        var next = records
+        guard let index = next.firstIndex(where: { $0.member.id == id }) else { throw Retry("member") }
+        try next[index].member.share(with: device,agreed: agreed,at: now)
+        try commit(next)
+    }
+
+    func apply(_ changes: [UUID: LocalProfile], from device: UUID) throws -> Bool {
+        var next = records
+        var changed = false
+        for i in next.indices {
+            let member = next[i].member
+            guard member.serverConsent?.device == device, let profile = changes[member.id],
+                  member.name != profile.name || member.affiliation != profile.affiliation else { continue }
+            try next[i].member.refresh(name: profile.name,affiliation: profile.affiliation)
+            changed = true
+        }
+        if changed { try commit(next) }
+        return changed
     }
 
     func confirm(_ id: UUID, now: Date = Date(), face: Bool = false) throws {

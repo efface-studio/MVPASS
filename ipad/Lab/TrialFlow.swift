@@ -4,6 +4,26 @@ import Foundation
 struct TrialAlignment: AlignmentRules {
     let minFace = 0.22, maxFace = 0.88, maxOffset = 0.24
     let minLuma = 32.0, maxLuma = 235.0, minSharpness = 10.0, maxResidual = 0.15
+    func position(_ face: Face,width: Int,height: Int) -> String? {
+        let size = face.width / Double(width)
+        if !size.isFinite || size < minFace { return "closer" }
+        if size > maxFace { return "farther" }
+        guard abs(face.center.x/Double(width)-0.5) <= maxOffset,
+              abs(face.center.y/Double(height)-0.5) <= maxOffset else { return "center" }
+        return nil
+    }
+
+    func hint(_ reason: String) -> String {
+        switch reason {
+        case "closer": return "조금 더 가까이 와 주세요"
+        case "farther": return "조금 뒤로 물러나 주세요"
+        case "center": return "조금 물러나 얼굴을 중앙에 맞춰 주세요"
+        case "light": return "얼굴에 빛이 고르게 닿도록 해 주세요"
+        case "blur": return "잠시 움직이지 말아 주세요"
+        default: return "두 눈과 코가 보이도록 해 주세요"
+        }
+    }
+
     // OpenCV's 112x112 SFace alignment target.
     let points = [
         Point(x: 38.2946, y: 51.6963), Point(x: 73.5318, y: 51.5014),
@@ -128,6 +148,10 @@ struct TrialFlow {
                         now: now, reset: faces.count > 1)
             return
         }
+        if let position = quality.position(face,width: rgb.width,height: rgb.height) {
+            interrupted(quality.hint(position),now: now)
+            return
+        }
         let turn = status.target
         let visibility = turn == nil ? "눈과 코, 입이 보이게 해 주세요" : "두 눈이 보이도록 조금 덜 돌려 주세요"
         guard face.marks.count == 5, let pose = try? Pose(face) else {
@@ -157,19 +181,19 @@ struct TrialFlow {
             status.instruction = status.prompt
             return
         }
-        guard let surface, surface.supports(face,videoWidth: rgb.width,videoHeight: rgb.height,
-                                            sideView: turn != nil) else {
-            interrupted(turn == nil ? "얼굴 전체가 보이게 해 주세요" : "고개를 조금 덜 돌려 주세요", now: now)
+        let depth = surface?.evidence(face,videoWidth: rgb.width,videoHeight: rgb.height,
+                                      sideView: turn != nil) ?? .sparse
+        guard depth == .relief else {
+            if depth == .flat || depth == .format { clearHold() }
+            let hint = depth == .sparse ? "전면 카메라를 가리지 말아 주세요" : "카메라를 눈높이에 맞춰 주세요"
+            interrupted(turn == nil ? hint : "두 눈이 보이도록 조금 덜 돌려 주세요", now: now)
             return
         }
         var aligned: [Float]
         do {
             aligned = try rgb.align(face, quality)
         } catch let issue as Retry {
-            let hints = ["center":"얼굴을 중앙에 맞춰 주세요", "light":"밝은 곳에서 시도해 주세요",
-                         "closer":"조금 더 가까이 와 주세요", "farther":"조금 뒤로 물러나 주세요",
-                         "blur":"움직이지 말고 잠시 기다려 주세요"]
-            interrupted(hints[issue.reason] ?? visibility, now: now)
+            interrupted(issue.reason == "landmarks" ? visibility : quality.hint(issue.reason), now: now)
             return
         }
         defer { _ = aligned.withUnsafeMutableBytes { $0.initializeMemory(as: UInt8.self, repeating: 0) } }
