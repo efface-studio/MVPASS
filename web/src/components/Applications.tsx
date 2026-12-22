@@ -64,7 +64,7 @@ function StaffForm({ctx,kind,close,manage}:ManagementProps & {kind:Kind;manage:(
     close();ctx.refresh(kind==="visitor"?"행사 참가자를 등록했습니다.":"신청을 접수했습니다. 목록에서 처리 상태를 확인하세요.");
   }}>
     <SiteChoice sites={sites} value={site} choose={s=>{choose(s);select(undefined);}}/>
-    {ready&&kind!=="visitor"&&can(ctx.session,"member")&&<StaffMember key={site} ctx={ctx} site={site} select={select}/>}
+    {ready&&kind!=="visitor"&&can(ctx.session,"member")&&<StaffMember key={"person-"+site} ctx={ctx} site={site} select={select}/>}
     {ready && catalog.data ? <ApplicationFields loadSlots={loadSlots} key={site+(person?.id??"")} member={!!person} applicant={person} kind={kind} intake={catalog.data} staff organization={ctx.session.organization}/> :
       !catalog.data ? <Loading error={catalog.error}/> : kind==="visitor"?<>
         <p>신청을 받는 행사가 없습니다. 행사를 등록하고 접수를 시작하세요.</p>
