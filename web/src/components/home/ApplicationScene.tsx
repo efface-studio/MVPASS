@@ -5,6 +5,8 @@ import { ArrowRight, Expand, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { ramp, useScrollScene } from "./useScrollScene";
 
+const kioskPreview = "(max-width: 600px) 79vw, (max-width: 800px) 450px, (max-width: 1100px) 38vw, 480px";
+
 const services = [
   {
     key: "room", name: "장소 대관",
@@ -98,8 +100,8 @@ export function ApplicationScene() {
             aria-haspopup="dialog" onClick={() => expand("kiosk")}>
             <span className="mp-request-glass">
               {services.map(({key,form,receipt},i) => <span key={key} className="mp-request-pages" aria-hidden={index !== i}>
-                <Image src={"/product/apply-"+key+".webp"} alt={form} aria-hidden={completed} width={1276} height={1860} unoptimized/>
-                <Image src={"/product/receipt-"+key+".webp"} alt={receipt} aria-hidden={!completed} width={1276} height={1860} unoptimized/>
+                <Image src={"/product/apply-"+key+".webp"} alt={form} aria-hidden={completed} width={1276} height={1860} sizes={kioskPreview}/>
+                <Image src={"/product/receipt-"+key+".webp"} alt={receipt} aria-hidden={!completed} width={1276} height={1860} sizes={kioskPreview}/>
               </span>)}
             </span>
           </button>

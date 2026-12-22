@@ -10,7 +10,8 @@ function present(stage: HTMLElement, p: number) {
   stage.style.setProperty("--zoom", (1 + .21 * ramp(p, .02, .6)).toFixed(4));
   stage.style.setProperty("--touch", ramp(p, .18, .51).toFixed(4));
   stage.style.setProperty("--verified", ramp(p, .49, .6).toFixed(4));
-  stage.dataset.state = p < .55 ? "start" : "result";
+  const state = p < .55 ? "start" : "result";
+  if (stage.dataset.state !== state) stage.dataset.state = state;
 }
 
 function WelcomeScreen() {

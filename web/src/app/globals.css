@@ -8,7 +8,7 @@
   --color-sea: #1747d5;
   --color-alert: #b53828;
   --color-line: #e1e5ec;
-  --font-sans: "Pretendard Variable", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-sans: "MovePass UI", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
 }
 
 :root { color-scheme: light; }

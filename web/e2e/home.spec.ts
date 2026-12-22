@@ -46,6 +46,7 @@ test("홈페이지는 관리자 API를 호출하지 않고 출석 과정과 관�
   await page.getByText("얼굴 사진이 관리자에게 보이나요?").click();
   await expect(page.getByText(/사진이나 카메라 영상은/)).toBeVisible();
   expect(devices).toEqual([]);
+  expect(await page.evaluate(()=>document.documentElement.scrollHeight / innerHeight)).toBeLessThan(36);
   expect(errors).toEqual([]);
   await page.getByRole("banner").getByRole("link",{name:"관리자 로그인"}).click();
   await expect(page).toHaveURL(/\/admin$/);
@@ -82,7 +83,7 @@ test("스크롤 방향에 맞춰 기기와 관리 화면을 바꾸고 iOS에서 
   page.on("pageerror", error => errors.push(error.name));
   await page.goto("/home");
   await expect(page.locator(".mp-stage")).toHaveAttribute("data-state", "start");
-  expect(await page.locator("#check-in").evaluate(node => Math.round(node.getBoundingClientRect().top))).toBe(Math.round(860 * 3.66));
+  expect(await page.locator("#check-in").evaluate(node => Math.round(node.getBoundingClientRect().top))).toBe(Math.round(860 * 1.83));
   await expect(page.locator("h1")).toHaveText("두 손 가볍게. Just show up.");
 
   async function scrollToPosition(id: string, percent: number) {
@@ -124,9 +125,12 @@ test("스크롤 방향에 맞춰 기기와 관리 화면을 바꾸고 iOS에서 
     await scrollToPosition("applications",p);
     await expect(preview).toHaveAttribute("data-kind",kind);
     await expect(preview).toHaveAttribute("data-finished",String(finished));
-    await expect(preview.locator('.mp-request-pages[aria-hidden="false"] img[aria-hidden="false"]')).toHaveAttribute(
-      "src","/product/"+(finished?"receipt":"apply")+"-"+kind+".webp"
-    );
+    const current=preview.locator('.mp-request-pages[aria-hidden="false"] img[aria-hidden="false"]');
+    await expect.poll(()=>current.evaluate(node=>{
+      const src=new URL((node as HTMLImageElement).src);
+      return src.searchParams.get("url") ?? src.pathname;
+    })).toEqual("/product/"+(finished?"receipt":"apply")+"-"+kind+".webp");
+    await expect(current).toHaveAttribute("sizes",/vw/);
   }
   await scrollToPosition("tablets", 0.95);
   await expect(page.locator(".mp-galaxy")).toHaveCSS("opacity", "1");

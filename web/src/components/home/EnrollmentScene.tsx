@@ -65,12 +65,18 @@ function enroll(stage: HTMLElement, p: number) {
   const show = ramp(p, .07, .26);
   stage.style.setProperty("--reveal", ramp(p, -.59, .03).toFixed(4));
   stage.style.setProperty("--guide", show.toFixed(4));
-  stage.dataset.state = p < .18 ? "photo" : p < .4 ? "front" : p < .62 ? "left" : p < .87 ? "right" : "done";
+  const state = p < .18 ? "photo" : p < .4 ? "front" : p < .62 ? "left" : p < .87 ? "right" : "done";
+  if (stage.dataset.state !== state) stage.dataset.state = state;
   const canvas = stage.querySelector("canvas");
   if (!canvas) return;
   const left = ramp(p,.39,.51) - ramp(p,.6,.68);
   const right = ramp(p,.68,.76) - ramp(p,.87,.97);
-  if (show) drawGuide(canvas, .47 * (right-left), ramp(p,.88,.97));
+  const yaw = .47 * (right-left), smile = ramp(p,.88,.97);
+  const pose = yaw.toFixed(3) + "/" + smile.toFixed(3);
+  if (show && canvas.dataset.pose !== pose) {
+    drawGuide(canvas, yaw, smile);
+    canvas.dataset.pose = pose;
+  }
   const meters = stage.querySelectorAll<HTMLElement>(".mp-meter");
   steps.forEach(({start,end}, i) => {
     const meter = meters[i];
