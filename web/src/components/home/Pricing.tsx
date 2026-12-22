@@ -1,39 +1,185 @@
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Check, X } from "lucide-react";
 
 const plans = [
-  { name: "베이직", audience: "한 지점에서 출석을 관리할 때", setup: 100000, monthly: 30000 },
-  { name: "스탠다드", audience: "여러 기기로 출석과 예약을 관리할 때", setup: 300000, monthly: 90000 },
-  { name: "엔터프라이즈", audience: "여러 지점의 운영을 통합할 때", setup: null, monthly: null },
+  { name: "베이직", summary: "QR 출석과 방문 관리", purchase: 3500000, split12: 299000, split36: 105000, care12: 125000, care36: 75000 },
+  { name: "스탠다드", summary: "예약·대관·대여 통합 관리", purchase: 7000000, split12: 598000, split36: 210000, care12: 250000, care36: 200000 },
+  { name: "기관·단체·센터", summary: "얼굴 등록과 출석·예약 인증", purchase: 10000000, split12: 855000, split36: 300000, care12: 275000, care36: 225000 },
 ] as const;
+const costs = [
+  ["purchase","일시 구매",0],
+  ["split12","1년 분납",12],
+  ["split36","3년 분납",36],
+  ["care12","1년 약정",0],
+  ["care36","3년 약정",0],
+] as const;
+
+const documentInquiry = "mailto:contact@efface.dev?subject="+encodeURIComponent("MovePass 제출 양식 맞춤 제작 문의")+
+  "&body="+encodeURIComponent("기관·단체·센터명\n필요한 자료 (예: 월별 출석부, 대관 현황, 방문대장, 대여대장)\n출력 형식 (Excel 또는 PDF)\n\n개인정보를 지운 빈 양식을 첨부해 주세요.");
+
+const coverage = {
+  basic: [true, true, true],
+  standard: [false, true, true],
+  institution: [false, false, true],
+  excel: [false, "맞춤 제작", "맞춤 제작"],
+  pdf: ["맞춤 제작", "맞춤 제작", "맞춤 제작"],
+  separate: ["별도 협의", "별도 협의", "별도 협의"],
+} as const;
+
+type Benefit = (typeof coverage)[keyof typeof coverage][number];
+type FeatureGroup = { title: string; rows: readonly (readonly [string, keyof typeof coverage])[] };
+
+const features = [
+  { title: "출석과 예약", rows: [
+    ["QR 출석", "basic"],
+    ["담당자 수동 출석 처리", "basic"],
+    ["서비스 예약 등록·취소", "standard"],
+    ["담당자 예약 확인과 중복 이용 방지", "standard"],
+    ["키오스크 얼굴 등록", "institution"],
+    ["얼굴인식 출석 인증", "institution"],
+    ["얼굴인식 예약 이용 인증", "institution"],
+    ["얼굴인식 후 이름·소속 표시", "institution"],
+    ["등록한 얼굴 정보의 기기 간 동기화", "institution"],
+    ["오프라인 얼굴인식 출석 기록 동기화", "institution"],
+  ]},
+  { title: "외부 방문객", rows: [
+    ["방문 신청 링크 발급", "basic"],
+    ["키오스크 방문 신청", "basic"],
+    ["방문 목적·담당자 확인", "basic"],
+    ["방문 승인과 입퇴실 관리", "basic"],
+  ]},
+  { title: "장소 대관", rows: [
+    ["대관 장소와 정원 설정", "standard"],
+    ["온라인·현장 대관 신청", "standard"],
+    ["시간 중복·인원 초과 확인", "standard"],
+    ["대관 승인과 사용 시작·종료", "standard"],
+  ]},
+  { title: "물품 대여", rows: [
+    ["대여 물품·보유 수량 관리", "standard"],
+    ["기간별 대여 가능 수량 확인", "standard"],
+    ["대여 승인과 반납 처리", "standard"],
+    ["미반납·반납 지연 확인", "standard"],
+  ]},
+  { title: "운영과 보안", rows: [
+    ["사업장·사용자 관리", "basic"],
+    ["키오스크 연결 상태 확인", "basic"],
+    ["관리자 권한 구분과 감사 기록", "basic"],
+    ["여러 지점 통합 관리", "standard"],
+  ]},
+  { title: "기록과 제출 자료", rows: [
+    ["출석 기록 Excel 다운로드", "basic"],
+    ["예약 이용 내역 Excel 다운로드", "standard"],
+    ["지정 서식 Excel 출력 기능", "excel"],
+    ["지정 서식 PDF 출력 기능", "pdf"],
+  ]},
+  { title: "유지보수와 설치", rows: [
+    ["서버 관리와 정기 점검", "basic"],
+    ["키오스크 장비 구매·출장 설치", "separate"],
+  ]},
+] as const satisfies readonly FeatureGroup[];
+
+function Coverage({ value }: { value: Benefit }) {
+  if (typeof value === "string") return <span className="mp-tailored">{value}</span>;
+  return <span className={value ? "mp-has" : "mp-omits"}>
+    {value ? <Check aria-hidden/> : <X aria-hidden/>}
+    <span className="sr-only">{value ? "포함" : "미포함"}</span>
+  </span>;
+}
 
 const won = new Intl.NumberFormat("ko-KR");
 
-function amount(value: number | null, preview: boolean) {
-  return value !== null && preview ? <>{won.format(value)}<span>원</span></> : "별도 협의";
+function WebsiteOption() {
+  const inquiry = "mailto:contact@efface.dev?subject="+encodeURIComponent("MovePass 기관 홈페이지 제작 문의");
+  return <aside className="mp-website" aria-label="기관 홈페이지 제작 선택 상품">
+    <div className="mp-option">
+      <header><h3>기관 홈페이지</h3><span>선택 상품</span></header>
+      <div>
+        <strong>기본 구축비 무료</strong>
+        <p>기관의 홈페이지에서 받은 대관, 방문, 대여 신청을 MovePass 관리자가 바로 확인해요.</p>
+        <dl>
+          <div><dt>1년 약정</dt><dd>월 175,000원</dd></div>
+          <div><dt>3년 약정</dt><dd>월 150,000원</dd></div>
+        </dl>
+        <p>홈페이지를 함께 만들 때만 위 비용이 서버 유지보수비에 추가돼요.</p>
+      </div>
+    </div>
+    <section className="mp-option-detail" aria-labelledby="website-option-title">
+      <h4 id="website-option-title">홈페이지도 함께 만들면<br/>무엇이 달라질까요?</h4>
+      <table aria-label="홈페이지 제작 방식에 따른 비용 예시">
+        <colgroup><col/><col/><col/></colgroup>
+        <thead><tr><th scope="col">비교 항목</th><th scope="col">별도 제작</th><th scope="col">MovePass 연동</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">구축비</th><td>1,000만~<br/>2,000만 원</td><td>기본 무료</td></tr>
+          <tr><th scope="row">유지관리</th><td>연 150만~<br/>400만 원</td><td>연 180만 원<small>3년 약정 기준</small></td></tr>
+          <tr><th scope="row">추가 개발</th><td>회당 400만~<br/>800만 원</td><td>기본 기능 개선 포함</td></tr>
+          <tr><th scope="row">신청 관리</th><td>별도 관리자</td><td>MovePass 통합 관리</td></tr>
+        </tbody>
+      </table>
+      <p>별도 제작 비용은 비교를 위한 예시로 업체와 개발 범위에 따라 달라져요.</p>
+      <h5>제작 범위</h5>
+      <ul>
+        {["기관 소개","사업 안내","프로그램 안내·신청","장소 대관 신청","방문 신청","물품 대여 신청","공지사항","이용자 관리","메인 화면 관리","배너 관리","게시판 관리","콘텐츠 관리"].map(item=><li key={item}>{item}</li>)}
+      </ul>
+      <p>정기 업데이트와 기본 기능 개선은 유지보수비에 포함돼요. 기관 전용 기능 개발은 범위를 확인한 후 별도로 견적을 드려요.</p>
+      <a href={inquiry}>홈페이지 제작 문의 <ArrowUpRight size={16} aria-hidden/></a>
+    </section>
+  </aside>;
 }
 
 export function Pricing() {
-  // Preview amounts never become an unapproved public price list.
-  const preview = process.env.NODE_ENV === "development";
   return <section className="mp-pricing mp-frame" id="pricing" aria-labelledby="pricing-title">
-    <h2 id="pricing-title">요금 안내</h2>
-    <p>초기 설정비는 한 번, 유지보수비는 매월 납부해요.</p>
-    <div className="mp-plans">
-      {plans.map(({name, audience, setup, monthly}) => <article key={name}>
-        <h3>{name}</h3>
-        <p>{audience}</p>
-        <dl>
-          <div><dt>월 유지보수비</dt><dd>{amount(monthly, preview)}</dd></div>
-          <div><dt>초기 설정비</dt><dd>{amount(setup, preview)}</dd></div>
-        </dl>
-        <a href={"mailto:contact@efface.dev?subject=" + encodeURIComponent("MovePass " + name + " 도입 문의")}>
-          {name} 문의 <ArrowUpRight size={17} aria-hidden/>
-        </a>
-      </article>)}
+    <h2 id="pricing-title">서비스 구매와 유지보수</h2>
+    <p>서비스 구매비는 한 번에 내거나 1년 또는 3년에 걸쳐 나눠 낼 수 있어요.<br/>서버 관리와 정기 점검에 드는 월 유지보수비는 별도예요.</p>
+    <div className="mp-comparison">
+      <div className="mp-plan-key">
+        <p>얼굴 등록과 얼굴인식 인증은 기관·단체·센터 등급에서만 제공해요.</p>
+        <small>예시 금액 · 부가세(VAT) 별도</small>
+        <span><Check aria-hidden/>포함</span><span className="mp-omits"><X aria-hidden/>미포함</span>
+      </div>
+      <table className="mp-plans" aria-label="등급별 구매 비용 및 기능 비교">
+        <colgroup><col/><col/><col/><col/></colgroup>
+        <thead><tr>
+          <th scope="col">등급별 비교</th>
+          {plans.map(({name, summary})=><th scope="col" key={name}>
+            {name==="기관·단체·센터" ? <>기관·단체·<wbr/>센터</> : name}
+            <small>{summary}</small>
+          </th>)}
+        </tr></thead>
+        <tbody className="mp-costs">
+          {costs.map(([key,title,months])=><tr key={key} className={key==="care12"?"mp-care":undefined}>
+            <th scope="row">
+              {key.startsWith("care") && <span>유지보수 </span>}{title}
+            </th>
+            {plans.map(plan=><td key={plan.name}>
+              {won.format(plan[key])}<span>{key==="purchase"?"원":"원/월"}</span>
+              {months>0 && <small>총 {won.format(plan[key]*months)}원</small>}
+            </td>)}
+          </tr>)}
+        </tbody>
+        {features.map(group=><tbody key={group.title} aria-label={group.title}>
+          <tr><th scope="rowgroup" colSpan={4}>{group.title}</th></tr>
+          {group.rows.map(([label, level]) => <tr key={label} className={"mp-feature mp-level-" + level}>
+            <th scope="row">{label}</th>
+            {coverage[level].map((value, i) => <td key={plans[i]?.name}><Coverage value={value}/></td>)}
+          </tr>)}
+        </tbody>)}
+        <tfoot><tr><th scope="row">도입 문의</th>{plans.map(({name})=><td key={name}>
+          <a href={"mailto:contact@efface.dev?subject=" + encodeURIComponent("MovePass " + name + " 도입 문의")}
+            aria-label={name+" 도입 문의"}><span>{name} </span>문의<ArrowUpRight size={16} aria-hidden/></a>
+        </td>)}</tr></tfoot>
+      </table>
+      <WebsiteOption/>
+    </div>
+    <div className="mp-documents">
+      <h3>사용하시던 제출 양식이 있나요?</h3>
+      <div>
+        <p>베이직은 PDF, 스탠다드와 기관·단체·센터는 Excel과 PDF 두 가지 형식으로 맞춤 제작해 드려요.</p>
+        <p>개인정보를 지운 빈 양식을 보내 주세요. 출석부나 방문대장 등의 항목과 결재란 위치를 함께 확인한 뒤, 사용하시던 서식에 맞춰 출력 기능을 제작해 드려요.</p>
+        <a href={documentInquiry}>양식 맞춤 제작 문의 <ArrowUpRight size={17} aria-hidden/></a>
+      </div>
     </div>
     <div className="mp-terms">
-      {preview && <p>시안용 예시 금액입니다. 실제 요금과 부가세 포함 여부는 견적에서 확인해 주세요.</p>}
-      <p>장비 구매나 출장 설치가 필요하면 도입 문의 시 함께 알려 주세요.</p>
+      <p>서비스 구매비, 서버 유지보수비와 홈페이지 선택 상품은 모두 부가세(VAT) 별도입니다.</p>
+      <p>분납 총액은 월 납부액에 12개월 또는 36개월을 곱한 예시 금액이며 유지보수비는 포함되지 않습니다. 최종 제공 범위와 장비 구매·출장 설치 비용은 견적에서 확인해 주세요.</p>
     </div>
   </section>;
 }
