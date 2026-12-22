@@ -8,6 +8,11 @@ struct Screen: Equatable {
     var percentages: [Int] = []
     var greeting: String?
     var brand = KioskBrand()
+    var services = AttendanceOptions()
+    var hasMenu: Bool {
+        paired && purpose == "attendance" && ["ready","pending"].contains(state) &&
+        services.available && percentages.isEmpty && message != "registered"
+    }
 }
 
 struct RegistrationGrant: Equatable {
@@ -32,6 +37,15 @@ final class Station {
     private var ticketExpiry: Int64 = 0
     private var nextFrame: Int64 = 0
     private var status = "unpaired"
+    private var services = AttendanceOptions()
+    var choseFace = false
+
+    func terminalPost(_ operation: String, _ fields: JSON) throws -> JSON {
+        guard ["member-login","member-qr","member-end","apply"].contains(operation),
+              online, purpose == "attendance", ["ready","pending"].contains(status),
+              let client else { throw Retry("offline") }
+        return try client.post(operation,fields)
+    }
     private var purpose = "attendance"
     private var grant: String?
     private var grantDeadline: Int64 = 0
@@ -53,6 +67,7 @@ final class Station {
 
     private func show(_ message: String, greeting: String? = nil) {
         var screen = Screen(message: message,state: status,online: online,paired: client != nil,purpose: purpose)
+        screen.services = services
         screen.brand = client?.branding ?? KioskBrand()
         screen.greeting = greeting
         if let enrollment {
@@ -237,6 +252,8 @@ final class Station {
             guard let action = res["action"] as? String, let service = res["purpose"] as? String,
                   ["attendance","reservation","access"].contains(service) else { throw Retry("format") }
             purpose = service
+            services = AttendanceOptions(res["services"] as? JSON ?? [:])
+            if !services.available { choseFace = false }
             switch action {
             case "wipe":
                 invalidate("unpaired")
@@ -289,6 +306,7 @@ final class Station {
             show("ticket")
             return false
         }
+        if enrollment == nil && services.available && purpose == "attendance" && !choseFace { return false }
         guard lease != nil else { return false }
         guard (try? now()) != nil else { capture?.clear(); show("expired"); return false }
         return true
@@ -348,6 +366,9 @@ final class Station {
             guard let person = match.person, stamp >= person.start, stamp < person.end else { throw Retry("expired") }
             if purpose == "attendance" { result = online ? "attended" : "queued" }
             if purpose == "reservation" { result = online ? "redeemed" : "online_required" }
+        }
+        if purpose == "attendance" && ["attended","already_attended","queued"].contains(result) {
+            choseFace = false
         }
         nextFrame = uptime() + (greeting == nil ? 2600 : 5000)
         show(result,greeting: greeting)

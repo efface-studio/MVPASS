@@ -17,6 +17,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.toColorInt
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions
+import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetectorOptions
 import com.google.mlkit.vision.face.FaceLandmark
@@ -42,6 +45,10 @@ class MainActivity: ComponentActivity() {
     private val detector = FaceDetection.getClient(FaceDetectorOptions.Builder()
         .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
         .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST).build())
+    private val scanner = BarcodeScanning.getClient(BarcodeScannerOptions.Builder()
+        .setBarcodeFormats(Barcode.FORMAT_QR_CODE).build())
+    private lateinit var home: TerminalHome
+    private var wantsCamera = false
     private lateinit var station: Station
     private lateinit var preview: PreviewView
     private var paired = false
@@ -76,7 +83,9 @@ class MainActivity: ComponentActivity() {
     private var cameraError = false
     @Volatile private var visible = false
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        if (it) startCamera() else cameraFailure()
+        if (visible && wantsCamera) {
+            if (it) startCamera() else cameraFailure()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -87,6 +96,7 @@ class MainActivity: ComponentActivity() {
         preview = findViewById(R.id.preview)
         preview.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         station = Station(applicationContext) { screen -> runOnUiThread { render(screen) } }
+        home = TerminalHome(this,worker,station,::toggleCamera)
         findViewById<Button>(R.id.setup).setOnClickListener { setup() }
         worker.scheduleWithFixedDelay({ if (visible) station.sync() },45,45,TimeUnit.SECONDS)
     }
@@ -94,16 +104,26 @@ class MainActivity: ComponentActivity() {
     override fun onStart() {
         super.onStart()
         visible = true
+        worker.execute { station.refreshView() }
+    }
+
+    private fun toggleCamera(active: Boolean) {
+        if (wantsCamera == active) return
+        wantsCamera = active
+        if (!active) {
+            camera?.unbindAll()
+            cameraError = false
+            return
+        }
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             startCamera()
         } else permission.launch(Manifest.permission.CAMERA)
-        worker.execute { station.sync() }
     }
 
     private fun startCamera() {
         val task = ProcessCameraProvider.getInstance(this)
         task.addListener({
-            if (!visible) return@addListener
+            if (!visible || !wantsCamera) return@addListener
             try {
                 val provider = task.get()
                 camera = provider
@@ -114,6 +134,7 @@ class MainActivity: ComponentActivity() {
                 analysis.setAnalyzer(worker,::analyze)
                 val bound = provider.bindToLifecycle(this,CameraSelector.DEFAULT_FRONT_CAMERA,feed,analysis)
                 bound.cameraInfo.cameraState.observe(this) { state ->
+                    if (!wantsCamera || !visible) return@observe
                     if (state.error != null) cameraFailure()
                     else if (state.type == CameraState.Type.OPEN) {
                         val recovering = cameraError
@@ -130,9 +151,11 @@ class MainActivity: ComponentActivity() {
     }
 
     private fun cameraFailure() {
+        if (!wantsCamera || !visible) return
         clearGreeting()
         cameraError = true
         worker.execute { station.cameraReady = false; station.resetCapture() }
+        if (home.cameraUnavailable()) return
         findViewById<TextView>(R.id.message).text = "카메라를 확인해 주세요"
         findViewById<TextView>(R.id.hint).text = "연결 상태와 카메라 권한을 확인한 뒤 다시 시도해 주세요"
         findViewById<Button>(R.id.setup).text = "다시 시도"
@@ -143,7 +166,17 @@ class MainActivity: ComponentActivity() {
         var upright: Bitmap? = null
         try {
             val time = SystemClock.elapsedRealtime()
-            if (!visible || time-lastFrame < 70 || !station.needsFrame()) return
+            if (!visible) return
+            val visit = home.scan
+            if (visit != null) {
+                if (time-lastFrame < 165) return
+                lastFrame = time
+                val qr = InputImage.fromMediaImage(proxy.image ?: return,proxy.imageInfo.rotationDegrees)
+                val code = Tasks.await(scanner.process(qr)).singleOrNull()?.rawValue ?: return
+                if (AttendanceOptions.isCode(code) && visible) runOnUiThread { home.scanned(visit,code) }
+                return
+            }
+            if (time-lastFrame < 70 || !station.needsFrame()) return
             lastFrame = time
             val rotation = proxy.imageInfo.rotationDegrees
             // Run ML Kit directly on YUV. Do not allocate, rotate or copy a full
@@ -176,7 +209,7 @@ class MainActivity: ComponentActivity() {
     }
 
     private fun setup() {
-        if (cameraError) {
+        if (cameraError && paired) {
             if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera()
             else permission.launch(Manifest.permission.CAMERA)
             return
@@ -201,9 +234,18 @@ class MainActivity: ComponentActivity() {
         if (screen.state == "blocked" || !screen.paired) panel?.close()
         findViewById<TextView>(R.id.network).text = if (screen.online) "네트워크 연결됨" else "오프라인"
         findViewById<TextView>(R.id.state).text = when (screen.state) {
-            "ready" -> "단말 정상"; "blocked" -> "단말 정지"; "pending" -> "검증 대기"
+            "ready" -> "단말 정상"; "blocked" -> "단말 정지"
+            "pending" -> if (screen.hasMenu) "이용 가능" else "검증 대기"
             "sync_error" -> "동기화 오류"; else -> "단말 미등록"
         }
+        if (screen.message in setOf("registered","enrolled")) {
+            worker.schedule({ if (visible) station.sync() },3,TimeUnit.SECONDS)
+        }
+        if (home.update(screen,emphasis)) {
+            clearGreeting()
+            return
+        }
+        if (!screen.hasMenu) toggleCamera(screen.paired && screen.state in setOf("ready","pending"))
         if (cameraError) return
         findViewById<Button>(R.id.setup).text = when {
             !paired -> "단말 연결"
@@ -275,6 +317,8 @@ class MainActivity: ComponentActivity() {
 
     override fun onStop() {
         visible = false
+        wantsCamera = false
+        home.close()
         clearGreeting()
         panel?.close()
         panel=null
@@ -284,7 +328,7 @@ class MainActivity: ComponentActivity() {
     }
 
     override fun onDestroy() {
-        worker.execute { detector.close(); station.close() }
+        worker.execute { scanner.close(); detector.close(); station.close() }
         worker.shutdown()
         super.onDestroy()
     }

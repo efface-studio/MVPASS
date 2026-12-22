@@ -1,0 +1,55 @@
+package studio.efface.facepass
+
+import org.json.JSONObject
+
+data class AttendanceOptions(
+    val organization: String = "", val site: String = "",
+    val qr: Boolean = false, val login: Boolean = false, val kinds: List<String> = emptyList(),
+    val face: Boolean = false
+) {
+    val available get() = login || qr
+    val heading get() = listOf(organization,site).filter { it.isNotBlank() }.distinct().joinToString(" · ")
+
+    companion object {
+        fun read(data: JSONObject?): AttendanceOptions {
+            if (data == null) return AttendanceOptions()
+            val kinds = data.optJSONArray("kinds")
+            val allowed = if (kinds == null) emptyList() else (0 until kinds.length())
+                .map { kinds.optString(it) }.filter { it in setOf("room","visitor","item") }
+            return AttendanceOptions(data.optString("organization"),data.optString("site"),
+                data.optBoolean("qr"),data.optBoolean("login"),allowed,data.optBoolean("face"))
+        }
+        private val code = Regex("MVP1\\.[A-Za-z0-9_-]{43}")
+        private val account = Regex("[A-Za-z0-9._-]{1,64}")
+        fun isCode(value: String) = value.matches(code)
+        fun validLogin(value: String) = value.matches(account)
+    }
+}
+
+enum class CheckIn(val seconds: Long) {
+    HOME(0), LOGIN(60), FACE(60), QR(60), SENDING(20), DONE(5), ERROR(12)
+}
+
+data class CheckInResult(val message: String, val name: String? = null, val moment: Long? = null) {
+    companion object {
+        fun read(result: JSONObject?, qr: Boolean): CheckInResult {
+            val error = CheckInResult("연결 상태를 확인하고 다시 시도해 주세요.")
+            if (result == null || result.optString("purpose") != "attendance") return error
+            return when (val action = result.optString("action")) {
+                "attended","already_attended" -> {
+                    val name = result.optString("name")
+                    val affiliation = result.optString("affiliation")
+                    val time = result.optLong("moment")
+                    if (time <= 0 || name.isBlank() || name.length > 80 || affiliation.length > 80 ||
+                        (name + affiliation).any { it.isISOControl() }) return error
+                    CheckInResult(if (action == "attended") "출석 완료" else "오늘 이미 출석했습니다",
+                        name + "님" + if (affiliation.isBlank()) "" else " ($affiliation)", time)
+                }
+                "invalid" -> CheckInResult(if (qr) "회원 웹에서 새 QR 코드를 발급해 주세요."
+                    else "아이디 또는 비밀번호를 확인해 주세요.")
+                "limited" -> CheckInResult("로그인 시도가 많습니다. 잠시 후 다시 시도해 주세요.")
+                else -> error
+            }
+        }
+    }
+}

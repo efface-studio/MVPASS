@@ -11,8 +11,12 @@ import java.util.Base64
 
 data class Screen(
     val message: String, val state: String, val online: Boolean, val paired: Boolean,
-    val purpose: Purpose, val progress: List<Int>, val greeting: String?, val brand: KioskBrand=KioskBrand()
-)
+    val purpose: Purpose, val progress: List<Int>, val greeting: String?, val brand: KioskBrand=KioskBrand(),
+    val options: AttendanceOptions=AttendanceOptions()
+) {
+    val hasMenu get() = purpose == Purpose.ATTENDANCE && paired && state in setOf("pending","ready") &&
+        options.available && progress.isEmpty() && message != "registered"
+}
 
 // All state, inference and disk/network writes run on a single serial worker.
 class Station(private val context: Context, private val render: (Screen) -> Unit) : AutoCloseable {
@@ -34,6 +38,18 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
     private var status = "unpaired"
     private var purpose = Purpose.ATTENDANCE
     private var editing = false
+    private var options = AttendanceOptions()
+    var choseFace = false
+    fun terminalPost(action: String, data: JSONObject): JSONObject {
+        check(online && purpose == Purpose.ATTENDANCE && status in setOf("pending","ready"))
+        require(action in setOf("member-login","member-qr","member-end","apply"))
+        return checkNotNull(client).post(action,data)
+    }
+
+    fun refreshView() {
+        lastScreen = null
+        sync()
+    }
     private var grant: String? = null
     private var grantDeadline = 0L
     private var completedUntil = 0L
@@ -44,7 +60,7 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
     private fun show(reason: String,greeting: String? = null) {
         val progress = enrollment?.let { enrollmentProgress(it.count,capture?.progress ?: 0) }
             ?: if (reason == "enrolled" && uptime() < completedUntil) listOf(100,100,100) else emptyList()
-        val screen = Screen(reason,status,online,client != null,purpose,progress,greeting,client?.branding ?: KioskBrand())
+        val screen = Screen(reason,status,online,client != null,purpose,progress,greeting,client?.branding ?: KioskBrand(),options)
         if (lastScreen != screen) {
             render(screen)
             lastScreen = screen.copy(greeting = null)
@@ -222,6 +238,8 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
             val began = uptime()
             val res = api.post("sync",req)
             purpose = Purpose.from(res.getString("purpose"))
+            options = AttendanceOptions.read(res.optJSONObject("services"))
+            if (!options.available) choseFace = false
             when (val action = res.getString("action")) {
                 "wipe" -> {
                     invalidate("unpaired",true)
@@ -263,6 +281,7 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
 
     fun needsFrame(): Boolean {
         if (!cameraReady || editing || uptime() < nextFrame) return false
+        if (enrollment == null && purpose == Purpose.ATTENDANCE && options.available && !choseFace) return false
         if (power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE) {
             capture?.clear()
             show("thermal")
@@ -325,6 +344,7 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
             check(match.person != null && now >= match.person.start && now < match.person.end)
         }
         nextFrame = uptime() + if (result.greeting == null) 2600 else 5000
+        if (result.message in setOf("attended","already_attended","queued")) choseFace = false
         show(result.message,result.greeting)
     }
 
