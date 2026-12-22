@@ -143,7 +143,7 @@ final class LocalLink {
                     next.offsets[id] = -1
                     try save(next)
                 }
-                while let offset = next.offsets[id], offset < report.entries.count {
+                while let offset = next.offsets[id], offset < report.entryCount {
                     let batch = report.batch(from: max(0,offset))
                     let reply = try request(["member":batch.payload])
                     let proceed = try next.acknowledge(reply,id: id,count: batch.count)
@@ -186,7 +186,7 @@ final class LocalLink {
         else { throw Retry("link") }
         next.directoryRevision = nil
         try save(next)
-        var member = report.batch(from: report.entries.count).payload
+        var member = report.batch(from: report.entryCount).payload
         member["link_code"] = code
         let reply = try request(["member":member])
         let linked = try next.acknowledge(reply,id:id,count:0)

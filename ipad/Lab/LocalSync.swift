@@ -12,8 +12,9 @@ struct LocalReport {
     let name: String, affiliation: String
     let registered: Int64, agreed: Int64, expires: Int64
     let version: Int
-    struct Entry { let at: Int64, method: String }
-    let entries: [Entry]
+    private let dates: [Date]
+    private let byFace: [Date]
+    var entryCount: Int { dates.count }
 
     init?(_ member: TrialMember, now: Date = Date()) {
         guard let scope = member.serverConsent, scope.version == 1, let initial = member.consent,
@@ -27,16 +28,22 @@ struct LocalReport {
         agreed = Int64(scope.agreed.timeIntervalSince1970)
         expires = Int64(member.expires.timeIntervalSince1970)
         version = scope.version
-        let faces = Set(member.faceConfirmations ?? [])
-        // A legacy seven-day enrollment may have been renewed. Older records stay local.
-        entries = member.confirmations.compactMap { time in
-            guard time >= initial.agreedAt, time < initial.validUntil else { return nil }
-            return Entry(at: Int64(time.timeIntervalSince1970),method: faces.contains(time) ? "face" : "operator")
+        // Share immutable arrays with the roster until a page is actually sent.
+        // A renewed seven-day enrollment can contain older, local-only records.
+        func eligible(_ times: [Date]) -> [Date] {
+            func allowed(_ time: Date) -> Bool { time >= initial.agreedAt && time < initial.validUntil }
+            return times.allSatisfy(allowed) ? times : times.filter(allowed)
         }
+        dates = eligible(member.confirmations)
+        byFace = eligible(member.faceConfirmations ?? [])
     }
 
     func batch(from offset: Int) -> (payload: [String:Any],count: Int) {
-        let page = entries.dropFirst(offset).prefix(64).map { ["at": $0.at, "method": $0.method] as [String:Any] }
+        let window = dates.dropFirst(offset).prefix(64)
+        let faces = window.isEmpty ? [] : Set(byFace)
+        let page = window.map { time in
+            ["at": Int64(time.timeIntervalSince1970), "method": faces.contains(time) ? "face" : "operator"] as [String:Any]
+        }
         return (["id": id.uuidString.lowercased(),"name": name,"affiliation": affiliation,
                  "registered": registered,"agreed": agreed,"expires": expires,
                  "consent_version": version,"entries": page],page.count)
@@ -110,7 +117,7 @@ struct LocalCheckpoint: Codable, Equatable {
     func status(_ reports: [LocalReport], connected: Bool, error: String? = nil) -> LinkState {
         let amount = reports.filter { $0.device == device }.reduce(0) { total, report in
             let cursor = offsets[report.id] ?? -1
-            return total + max(0,report.entries.count - cursor)
+            return total + max(0,report.entryCount - cursor)
         }
         return LinkState(device: device, site: site, connected: connected, blocked: blocked, pending: amount,
                          error: error, accepted: Set(offsets.compactMap { $1 >= 0 ? $0 : nil }),

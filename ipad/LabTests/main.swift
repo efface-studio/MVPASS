@@ -175,9 +175,11 @@ print("배경 경계만 벗어나는 근거리 정렬과 잘린 얼굴·단색·
 final class Files: TrialFiles {
     var map: [String:Data] = [:]
     var failCommit = false
+    var failIndex = false
 
     func read(_ name: String) throws -> Data? { map[name] }
     func write(_ name: String, bytes: Data) throws {
+        if failIndex && name == "local-roster-v1" { throw Retry("storage") }
         if failCommit && name.hasPrefix("local-") { throw Retry("storage") }
         map[name] = bytes
     }
@@ -240,11 +242,60 @@ disk.map[file]![0] ^= 1
 mustFail { _ = try directory.list(at:start) }
 disk.map[file] = sealed
 _ = try directory.list(at:start)
+let initialIndex = disk.map["local-roster-v1"]!
+let visitFile = "local-visits-" + retained.id.uuidString.lowercased()
+let otherVisits = "local-visits-" + other.id.uuidString.lowercased()
+disk.failCommit = true
+mustFail { try directory.confirm(retained.id,now:start) }
+precondition(directory.people[0].confirmations.isEmpty)
+disk.failCommit = false
 try directory.confirm(retained.id,now: start)
+precondition(initialIndex == disk.map["local-roster-v1"])
+let committedVisits = disk.map[visitFile]!
+disk.map[visitFile] = nil
+mustFail { try directory.restore(at:start) }
+precondition(directory.people.isEmpty)
+disk.map[visitFile] = disk.map[otherVisits]
+mustFail { try directory.restore(at:start) }
+disk.map[visitFile] = committedVisits
+disk.map[visitFile]![0] ^= 1
+mustFail { try directory.restore(at:start) }
+disk.map[visitFile] = committedVisits
+try directory.restore(at:start)
 mustFail { try directory.confirm(retained.id,now: start) }
 try directory.confirm(retained.id,now: start.addingTimeInterval(1)) // KST midnight
 try directory.restore(at: start.addingTimeInterval(4))
 precondition(directory.people.count == 2 && directory.people[0].confirmations.count == 2)
+// A pre-upgrade roster stored the entire history inside the protected index.
+// Failure between writing the new member file and replacing the index must
+// leave the previous history intact, without advancing the in-memory record.
+let legacyFiles = Files()
+let legacyRoster = TrialRoster(legacyFiles)
+var legacyRows = try JSONSerialization.jsonObject(with: initialIndex) as! [[String:Any]]
+legacyRows = [legacyRows[0]]
+legacyRows[0].removeValue(forKey:"separateHistory")
+legacyRows[0]["member"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(directory.people[0]))
+let legacyBytes = try JSONSerialization.data(withJSONObject:legacyRows)
+legacyFiles.map["local-roster-v1"] = legacyBytes
+legacyFiles.map[file] = sealed
+try legacyRoster.restore(at:start)
+let nextVisit = start.addingTimeInterval(2*86400)
+legacyFiles.failIndex = true
+mustFail { try legacyRoster.confirm(retained.id,now:nextVisit,face:true) }
+precondition(legacyFiles.map[visitFile] == nil && legacyFiles.map["local-roster-v1"] == legacyBytes)
+precondition(legacyRoster.people[0].confirmations.count == 2)
+legacyFiles.failIndex = false
+try legacyRoster.restore(at:start)
+try legacyRoster.confirm(retained.id,now:nextVisit,face:true)
+try legacyRoster.restore(at:nextVisit)
+precondition(legacyRoster.people[0].faceConfirmations == [nextVisit])
+precondition(legacyRoster.people[0].confirmations.count == 3)
+let restoredGallery = try legacyRoster.list(at:nextVisit)
+precondition(restoredGallery.count == 1 && restoredGallery[0][0].similarity(template) == 1)
+try legacyRoster.remove(retained.id)
+precondition(legacyFiles.map.isEmpty)
+print("기존 명단의 출석 분리·저장 실패 복구·파일 누락과 교환·변조 거부·키와 이력 삭제 통과")
+
 // Older records have neither a five-year consent object nor permission to extend.
 let indexName = "local-roster-v1"
 var archive = try JSONSerialization.jsonObject(with: disk.map[indexName]!) as! [[String:Any]]
@@ -410,10 +461,11 @@ mustFail { try directory.share(retained.id,with: UUID(),agreed: true,now: syncDa
 try directory.restore(at:syncDay)
 let linkedPerson = directory.people[0]
 let report = LocalReport(linkedPerson,now: syncDay)!
-precondition(report.device == deviceID && report.entries.count == 1 && report.entries[0].method == "face")
+precondition(report.device == deviceID && report.entryCount == 1)
 precondition(report.expires == Int64(retained.expires.timeIntervalSince1970))
 precondition(LocalReport(linkedPerson,now: retained.expires) == nil)
 let batch = report.batch(from: 0)
+precondition((batch.payload["entries"] as? [[String:Any]])?.first?["method"] as? String == "face")
 precondition(Set(batch.payload.keys) == ["id","name","affiliation","registered","agreed","expires","consent_version","entries"])
 precondition(batch.count == 1)
 let idText = report.id.uuidString.lowercased()

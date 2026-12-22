@@ -56,7 +56,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         worker.async {
             do {
                 _ = try self.files.provision()
-                try self.roster.restore()
+                try self.files.withReadBatch { try self.roster.restore() }
                 let previous = try LocalLink.previous(self.files)
                 self.connection = previous?.status(self.roster.people.compactMap { LocalReport($0) },connected: false)
                     ?? LinkState()

@@ -81,6 +81,26 @@ struct TrialMember: Codable, Equatable, Identifiable {
         return calendar.isDate(first,inSameDayAs: day)
     }
 
+    fileprivate struct History: Codable {
+        var times: [Date]
+        var faces: [Date]?
+    }
+
+    fileprivate var history: History { History(times: confirmations,faces: faceConfirmations) }
+
+    fileprivate mutating func detachHistory() {
+        confirmations = []
+        faceConfirmations = nil
+    }
+
+    fileprivate mutating func restoreHistory(_ history: History) throws {
+        guard confirmations.isEmpty, faceConfirmations == nil,
+              history.times.allSatisfy({ $0.timeIntervalSince1970.isFinite && $0 < expires }),
+              Set(history.faces ?? []).isSubset(of: Set(history.times)) else { throw Retry("history") }
+        confirmations = history.times
+        faceConfirmations = history.faces
+    }
+
     func attendance(on day: Date) -> Date? {
         confirmations.last { Self.sameDay($0,day) }
     }
@@ -105,6 +125,38 @@ final class TrialRoster {
     private struct Record: Codable {
         var member: TrialMember
         let secret: Data
+        // Absent in the original encrypted index. Entries move only after a
+        // successful write, so an interrupted first save can read the old index.
+        var separateHistory: Bool? = nil
+        var historyFile: String { "local-visits-" + member.id.uuidString.lowercased() }
+        var indexRow: Record {
+            guard separateHistory == true else { return self }
+            var row = self
+            row.member.detachHistory()
+            return row
+        }
+
+        func writeHistory(_ files: TrialFiles) throws {
+            let bytes = try JSONEncoder().encode(member.history)
+            let box = try AES.GCM.seal(bytes,using:SymmetricKey(data:secret),
+                                       authenticating:Data(historyFile.utf8))
+            guard let data = box.combined else { throw Retry("history") }
+            try files.write(historyFile,bytes:data)
+        }
+
+        mutating func loadHistory(_ files: TrialFiles) throws {
+            guard separateHistory == true else { return }
+            guard let data = try files.read(historyFile) else { throw Retry("history") }
+            let bytes = try AES.GCM.open(.init(combined:data),using:SymmetricKey(data:secret),
+                                         authenticating:Data(historyFile.utf8))
+            try member.restoreHistory(JSONDecoder().decode(TrialMember.History.self,from:bytes))
+        }
+
+        func erase(_ files: TrialFiles) throws {
+            try files.remove(file)
+            if separateHistory == true { try files.remove(historyFile) }
+        }
+
         var file: String { "template-" + member.id.uuidString.lowercased() }
 
         func seal(_ vectors: [Vector]) throws -> Data {
@@ -140,9 +192,12 @@ final class TrialRoster {
     func restore(at now: Date = Date()) throws {
         clear()
         if let bytes = try files.read(index) {
-            let items = try JSONDecoder().decode([Record].self, from: bytes)
+            var items = try JSONDecoder().decode([Record].self, from: bytes)
             guard items.allSatisfy({ $0.member.saved && $0.secret.count == 32 }),
                   Set(items.map(\.member.id)).count == items.count else { throw Retry("index") }
+            for i in items.indices where items[i].member.expires > now {
+                try items[i].loadHistory(files)
+            }
             records = items
             firstExpiry = items.map(\.member.expires).min()
         }
@@ -156,7 +211,7 @@ final class TrialRoster {
     }
 
     private func commit(_ next: [Record]) throws {
-        let saved = next.filter(\.member.saved)
+        let saved = next.filter(\.member.saved).map(\.indexRow)
         if saved.isEmpty { try files.remove(index) }
         else { try files.write(index, bytes: JSONEncoder().encode(saved)) }
         if !next.elementsEqual(records,by: { $0.member.id == $1.member.id && $0.secret == $1.secret }) {
@@ -172,7 +227,7 @@ final class TrialRoster {
         guard !expired.isEmpty else { return }
         try commit(records.filter { $0.member.expires > now })
         for record in expired {
-            if record.member.saved { try files.remove(record.file) }
+            if record.member.saved { try record.erase(files) }
         }
     }
 
@@ -187,12 +242,14 @@ final class TrialRoster {
     func add(_ member: TrialMember, vectors: [Vector], now: Date = Date()) throws {
         try check(member)
         guard vectors.count == 3, now < member.expires else { throw Retry("vectors") }
-        let record = Record(member: member, secret: SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) })
+        let record = Record(member: member, secret: SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) },separateHistory:true)
         guard member.saved, let consent = member.consent, consent.validUntil == member.expires,
               consent.agreedAt <= now else { throw Retry("consent") }
         try files.write(record.file, bytes: record.seal(vectors))
-        do { try commit(records + [record]) }
-        catch { try? files.remove(record.file); throw error }
+        do {
+            try record.writeHistory(files)
+            try commit(records + [record])
+        } catch { try? record.erase(files); throw error }
     }
 
     func removeLinked(to device: UUID, ids: Set<UUID>? = nil) throws {
@@ -200,13 +257,13 @@ final class TrialRoster {
         guard !linked.isEmpty else { return }
         let erased = Set(linked.map(\.member.id))
         try commit(records.filter { !erased.contains($0.member.id) })
-        for record in linked { try files.remove(record.file) }
+        for record in linked { try record.erase(files) }
     }
 
     func remove(_ id: UUID) throws {
         guard let record = records.first(where: { $0.member.id == id }) else { throw Retry("member") }
         try commit(records.filter { $0.member.id != id })
-        if record.member.saved { try files.remove(record.file) }
+        if record.member.saved { try record.erase(files) }
     }
 
     func renew(_ id: UUID, consent: RegistrationConsent, now: Date = Date()) throws {
@@ -239,10 +296,21 @@ final class TrialRoster {
     }
 
     func confirm(_ id: UUID, now: Date = Date(), face: Bool = false) throws {
-        var next = records
-        guard let index = next.firstIndex(where: { $0.member.id == id }) else { throw Retry("member") }
-        try next[index].member.confirm(at: now,face: face)
-        try commit(next)
+        guard let index = records.firstIndex(where: { $0.member.id == id }) else { throw Retry("member") }
+        var changed = records[index]
+        try changed.member.confirm(at: now,face: face)
+        // DeviceStore atomically replaces a single, authenticated history. Keep
+        // the in-memory view unchanged if storage is full or the key is locked.
+        try changed.writeHistory(files)
+        if changed.separateHistory == true {
+            records[index] = changed
+        } else {
+            var next = records
+            changed.separateHistory = true
+            next[index] = changed
+            do { try commit(next) }
+            catch { try? files.remove(changed.historyFile); throw error }
+        }
     }
 
     func list(at now: Date = Date(),batch: (() throws -> [[Vector]]) throws -> [[Vector]] = { try $0() }) throws -> [[Vector]] {
