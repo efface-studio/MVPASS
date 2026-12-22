@@ -7,6 +7,7 @@ import type { ManagedAsset } from "@/lib/applications";
 import { enabledSites, SiteChoice, type ManagementProps } from "./ApplicationSettings";
 import { validateConditions } from "@/lib/conditions";
 import { CalendarEditor, validateCalendar } from "./CalendarEditor";
+import { PolicyPreview } from "./PolicyPreview";
 import { ConditionsEditor } from "./ConditionsEditor";
 import { Picker } from "./Picker";
 import { Modal, Loading } from "./Shared";
@@ -23,7 +24,9 @@ export function BookingSettings({ctx,close}:ManagementProps) {
   const draft=edit??data?.settings??data?.inherited??exampleRules(data?.limit??0);
   const conditions=draft.conditions??{};
   const custom=active??!!data?.settings;
-  return <Modal title="예약 시간·제한 설정" close={close} onSave={data?async values=>{
+  return <Modal title="예약 시간·제한 설정" close={close}
+    extra={custom&&data&&<PolicyPreview ctx={ctx} site={site} kind="room" assets={assets.data??[]} chosen={room} settings={draft} limit={data.limit}/>}
+    onSave={data?async values=>{
     const rules=values.has("custom")?draft:null;
     if(rules){validateCalendar(rules,data.limit);validateConditions(conditions,"room");}
     await request(url,"PUT",{revision:data.revision,settings:rules},ctx.session.csrf);

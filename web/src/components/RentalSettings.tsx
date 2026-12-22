@@ -9,6 +9,7 @@ import { defaultLoan, type Policy, type RentalRules } from "@/lib/rentals";
 import { enabledSites, SiteChoice, type ManagementProps } from "./ApplicationSettings";
 import { validateConditions } from "@/lib/conditions";
 import { CalendarEditor, validateCalendar } from "./CalendarEditor";
+import { PolicyPreview } from "./PolicyPreview";
 import { ConditionsEditor } from "./ConditionsEditor";
 import { Numeric, Toggle, include } from "./PolicyControls";
 import { Picker } from "./Picker";
@@ -36,7 +37,9 @@ export function RentalSettings({ctx,close}:ManagementProps) {
   const target=(id:string)=>{select(id);enable(undefined);modify(null);};
   const limit=data?.limit??0;
   const editorReady=data&&assets.data&&(!item||asset);
-  return <Modal title="물품별 대여·수령 설정" close={close} onSave={editorReady&&path?async()=>{
+  return <Modal title="물품별 대여·수령 설정" close={close}
+    extra={enabled&&editorReady&&<PolicyPreview ctx={ctx} site={site} kind="item" assets={items} chosen={item} settings={rule} limit={limit}/>}
+    onSave={editorReady&&path?async()=>{
     if(rule.linked_ids.length>30)throw Error("연계 물품은 30종까지 선택하세요.");
     if(!membership&&data.settings?.members_only&&enabled)throw Error("회원 전용 조건은 회원 기능을 다시 연결한 후 변경하세요.");
     const settings=enabled?{...rule,pickup:rule.pickup.trim(),return_place:rule.return_place.trim()}:null;
