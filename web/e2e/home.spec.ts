@@ -479,3 +479,46 @@ test("상단의 기능 메뉴는 키보드로 열고 닫을 수 있고 모바일
   await expect(page.locator(".mp-attendance-stage")).toHaveCSS("opacity","1");
   await expect(nav).toBeHidden();
 });
+
+test("모바일 각 단계가 같은 거리를 쓰고 앞뒤 스크롤과 바로가기가 같은 화면에 도착한다",async ({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/home");
+  await expect(page.locator(".mp-stage")).toHaveAttribute("data-state","start");
+  const scenes = [
+    ["start",["start","result"]], ["overview",[""]], ["tablets",[""]],
+    ["applications",["room-false","room-true","visitor-false","visitor-true","item-false","item-true"]],
+    ["console",["운영 현황","출석·이용 기록","예약 관리"]],
+    ["attendance",["face","matched","login","member","scan","result"]],
+    ["kiosk",["photo","front","left","right","done"]],
+  ] as const;
+  const travel = await page.locator("main > section:has(> [data-pin])").evaluateAll(nodes => nodes.map(node=>{
+    const stage = node.querySelector<HTMLElement>("[data-pin]")!;
+    const style=getComputedStyle(node), top=parseFloat(getComputedStyle(stage).top);
+    const lead=Math.max(0, top-parseFloat(style.scrollMarginTop));
+    return {id:node.id,start:node.getBoundingClientRect().top + scrollY - top + lead,
+      distance:node.getBoundingClientRect().height-stage.offsetHeight+parseFloat(style.marginBottom)-lead};
+  }));
+  for(const [id,steps] of scenes){
+    const {start,distance}=travel.find(item=>item.id===id)!;
+    const step=distance/steps.length;
+    expect(Math.abs(step-844*2.1)).toBeLessThan(1);
+    if (steps.length===1) continue;
+    const stage=page.locator("#"+id+" > [data-pin]");
+    for(const i of [...steps.keys(),0]){
+      await page.evaluate(top=>window.scrollTo({top,behavior:"instant"}), start + step * (i+.5));
+      if(id==="applications"){
+        const [kind,done]=steps[i]!.split("-");
+        await expect(page.locator("#request-preview")).toHaveAttribute("data-kind",kind!);
+        await expect(page.locator("#request-preview")).toHaveAttribute("data-finished",done!);
+      }else if(id==="console"){
+        await expect(stage.getByRole("tab",{selected:true})).toHaveText(steps[i]!);
+      }else{
+        await expect(stage).toHaveAttribute("data-state",steps[i]!);
+      }
+    }
+  }
+  for (const [anchor,phase] of [["member-login","login"],["member-home","member"],["qr-check-in","scan"],["face-check-in","face"]] as const) {
+    await page.locator("#"+anchor).evaluate(node=>node.scrollIntoView({behavior:"instant"}));
+    await expect(page.locator(".mp-attendance-stage")).toHaveAttribute("data-state",phase);
+  }
+});

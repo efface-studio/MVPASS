@@ -9,6 +9,33 @@ export function ramp(t: number, from: number, to: number) {
   return x * x * (3 - 2 * x);
 }
 
+/** Map equal scroll distances to existing key frames. The inverse keeps
+ * buttons, animated seeks and deep links at the same frame on touch screens. */
+export function sceneSteps(...cuts: number[]) {
+  const times = [0, ...cuts, 1];
+  const count = times.length - 1;
+  function index(time: number) {
+    let i = 0;
+    while (i + 1 < count && time >= (times[i + 1] ?? 1)) i++;
+    return i;
+  }
+  return {
+    index,
+    time(position: number) {
+      if (position <= 0 || position >= 1) return position;
+      const step = position * count;
+      const i = Math.floor(step);
+      const from = times[i] ?? 0, to = times[i + 1] ?? 1;
+      return from + (step - i) * (to - from);
+    },
+    position(time: number) {
+      const i = index(time);
+      const from = times[i] ?? 0, to = times[i + 1] ?? 1;
+      return (i + (time - from) / (to - from)) / count;
+    },
+  };
+}
+
 /**
  * Each pair of adjacent scenes shares one transition. CSS keeps both stages
  * pinned while the outgoing scene fades. Progress is -1…0 for entry and 0…1 for
@@ -17,6 +44,7 @@ export function ramp(t: number, from: number, to: number) {
 export function useScrollScene(
   paint: (stage: HTMLElement, progress: number) => void,
   onPosition?: (p: number) => void,
+  steps?: ReturnType<typeof sceneSteps>,
 ) {
   const scene = useRef<HTMLElement>(null);
   const controller = useRef<((p: number) => void) | null>(null);
@@ -31,8 +59,10 @@ export function useScrollScene(
     const media = gsap.matchMedia(root);
     media.add("(prefers-reduced-motion: no-preference)", () => {
       let distance = 1, entrance = 0, departure = 0;
+      let mobileSteps: typeof steps;
       const start = () => {
         const style = getComputedStyle(root);
+        mobileSteps = style.getPropertyValue("--mobile-step") ? steps : undefined;
         const top = parseFloat(getComputedStyle(stage).top);
         const lead = Math.max(0, top - parseFloat(style.scrollMarginTop));
         const pace = Number(style.getPropertyValue("--pace"));
@@ -56,7 +86,8 @@ export function useScrollScene(
         stage.style.opacity = entering.toFixed(4);
         stage.style.setProperty("--leave", Math.min(leaving,.6).toFixed(4));
         stage.style.pointerEvents = entering < .1 || leaving > .4 ? "none" : "";
-        const p = px < 0 ? incoming - 1 : Math.min(1, px / distance);
+        const position = px < 0 ? incoming - 1 : Math.min(1, px / distance);
+        const p = mobileSteps ? mobileSteps.time(position) : position;
         if (p === previous) return;
         previous = p;
         render(stage, p);
@@ -67,7 +98,8 @@ export function useScrollScene(
         onUpdate: update, onRefresh: update,
       });
       const seek = (p: number) => {
-        window.scrollTo({ top: track.start + entrance + p * distance, behavior: "instant" });
+        const position = mobileSteps ? mobileSteps.position(p) : p;
+        window.scrollTo({ top: track.start + entrance + position * distance, behavior: "instant" });
         ScrollTrigger.update();
       };
       controller.current = seek;
@@ -84,7 +116,7 @@ export function useScrollScene(
       };
     });
     return () => media.revert();
-  }, []);
+  }, [steps]);
 
   return { scene, seek: (p: number) => controller.current?.(p) };
 }

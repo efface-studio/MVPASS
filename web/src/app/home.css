@@ -271,11 +271,7 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
   height: calc(var(--apply-h) + var(--approach) + var(--travel) + var(--overlap));
   margin-bottom: calc(-1 * var(--overlap));
 }
-.mp-auth-anchor { position: absolute; top: calc(var(--approach) - var(--nav-h) + var(--travel) * var(--at)); }
-#face-check-in { --at: .167; }
-#member-login { --at: .51; }
-#member-home { --at: .64; }
-#qr-check-in { --at: .834; }
+.mp-auth-anchor { --at: var(--time); position: absolute; top: calc(var(--approach) - var(--nav-h) + var(--travel) * var(--at)); }
 .mp-auth-preview {
   position: relative;
   justify-self: center;
@@ -379,7 +375,8 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
 .mp-opening .mp-slogan [lang="en"] { display: block; margin: .08em 0 0; font-size: .95em; font-weight: 710; letter-spacing: -.047em; }
 .mp-applications {
   --apply-h: max(475px,100svh - var(--nav-h));
-  height: calc(var(--apply-h) + var(--approach) + 240svh * var(--pace) + var(--overlap));
+  --travel: calc(240svh * var(--pace));
+  height: calc(var(--apply-h) + var(--approach) + var(--travel) + var(--overlap));
   margin-bottom: calc(-1 * var(--overlap));
 }
 .mp-application-stage, .mp-attendance-stage {
@@ -526,7 +523,8 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
 
 .mp-tablets {
   --device-h: max(620px, 100svh - var(--nav-h));
-  height: calc(var(--device-h) + var(--approach) + 78svh * var(--pace) + var(--overlap));
+  --travel: calc(78svh * var(--pace));
+  height: calc(var(--device-h) + var(--approach) + var(--travel) + var(--overlap));
   text-align: center;
 }
 .mp-tablet-stage {
@@ -660,7 +658,8 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
 }
 .mp-enrollment {
   --registration-h: max(540px,100svh - var(--nav-h));
-  height: calc(var(--registration-h) + var(--approach) + 490svh * var(--pace) / 3);
+  --travel: calc(490svh * var(--pace) / 3);
+  height: calc(var(--registration-h) + var(--approach) + var(--travel));
 }
 .mp-register {
   position: sticky;
@@ -736,7 +735,8 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
 .mp-in-person a:hover { border-bottom-color: currentColor; }
 .mp-tour {
   --tour-h: max(520px, 100svh - var(--nav-h));
-  height: calc(var(--tour-h) + var(--approach) + 180svh * var(--pace) + var(--overlap));
+  --travel: calc(180svh * var(--pace));
+  height: calc(var(--tour-h) + var(--approach) + var(--travel) + var(--overlap));
   text-align: center;
 }
 .mp-tour-stage {
@@ -1085,7 +1085,8 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
 
 .mp-intro {
   --intro-h: max(555px,100svh - var(--nav-h));
-  height: calc(var(--intro-h) + var(--approach) + 44svh * var(--pace) + var(--overlap));
+  --travel: calc(44svh * var(--pace));
+  height: calc(var(--intro-h) + var(--approach) + var(--travel) + var(--overlap));
 }
 .mp-intro-stage { position:sticky; top:var(--nav-h); height:var(--intro-h); display:grid; align-items:center; overflow:clip; }
 .mp-intro-grid { display:flex; flex-direction:column; gap:clamp(9px,1.6svh,20px); align-items:center; text-align:center; }
@@ -1231,4 +1232,17 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
 @media (prefers-reduced-motion:reduce), (scripting:none) {
   .mp-intro { height:auto; }
   .mp-intro-stage { position:static; height:auto; padding-block:70px; }
+}
+
+/* The browser's retracting toolbar must not alter the distance of a gesture.
+   Allocate the same scroll distance to every readable step, in either direction. */
+@media (prefers-reduced-motion: no-preference) and (max-width: 800px),
+       (prefers-reduced-motion: no-preference) and (max-height: 610px) and (pointer: coarse) {
+  .mp-site { --mobile-step: 210lvh; }
+  .mp-scene { --travel: calc(2 * var(--mobile-step)); }
+  .mp-intro, .mp-tablets { --travel: var(--mobile-step); }
+  .mp-applications, .mp-attendance { --travel: calc(6 * var(--mobile-step)); }
+  .mp-tour { --travel: calc(3 * var(--mobile-step)); }
+  .mp-enrollment { --travel: calc(5 * var(--mobile-step)); }
+  .mp-auth-anchor { --at: var(--mobile-time); }
 }

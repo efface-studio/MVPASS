@@ -4,13 +4,15 @@ import Image from "next/image";
 import { Check, DoorOpen, PackageOpen, QrCode, ScanFace, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { TerminalBar } from "./TerminalBar";
-import { ramp, useScrollScene } from "./useScrollScene";
+import { ramp, sceneSteps, useScrollScene } from "./useScrollScene";
+
+const timing = sceneSteps(.55);
 
 function present(stage: HTMLElement, p: number) {
   stage.style.setProperty("--zoom", (1 + .21 * ramp(p, .02, .6)).toFixed(4));
   stage.style.setProperty("--touch", ramp(p, .18, .51).toFixed(4));
   stage.style.setProperty("--verified", ramp(p, .49, .6).toFixed(4));
-  const state = p < .55 ? "start" : "result";
+  const state = timing.index(p) ? "result" : "start";
   if (stage.dataset.state !== state) stage.dataset.state = state;
 }
 
@@ -32,7 +34,7 @@ function WelcomeScreen() {
 }
 
 export function KioskScene({ children }: { children: ReactNode }) {
-  const { scene } = useScrollScene(present);
+  const { scene } = useScrollScene(present, undefined, timing);
   return <section ref={scene} className="mp-scene" id="start" aria-label="MovePass 출석과 신청 키오스크">
     <div className="mp-stage" data-pin>
       <div className="mp-photo">
