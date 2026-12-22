@@ -525,3 +525,25 @@ test("모바일 각 단계가 같은 거리를 쓰고 앞뒤 스크롤과 바로
     await expect(page.locator(".mp-attendance-stage")).toHaveAttribute("data-state",phase);
   }
 });
+
+test("첫 화면에는 글꼴만 미리 준비하고 관리자 미리보기와 원본은 필요할 때 불러온다",async ({page})=>{
+  const captures:string[]=[];
+  page.on("request",request=>{
+    const url=new URL(request.url());
+    if((url.searchParams.get("url") ?? url.pathname).startsWith("/product/admin-")) captures.push(url.pathname);
+  });
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/home");
+  await expect(page.locator(".mp-stage")).toHaveAttribute("data-state","start");
+  await expect(page.locator('link[rel=preload][as=font][href="/fonts/MovePassHome.woff2"]')).toHaveCount(1);
+  expect(captures).toHaveLength(0);
+  await page.locator("#console").evaluate(node=>node.scrollIntoView({behavior:"instant"}));
+  const slides=page.locator(".mp-slide img");
+  await expect(slides.first()).toHaveAttribute("loading","eager");
+  await slides.evaluateAll(images=>Promise.all(images.map(node=>(node as HTMLImageElement).decode())));
+  expect(captures).toContain("/_next/image");
+  expect(captures.some(path=>path.startsWith("/product/"))).toBe(false);
+  await page.getByRole("button",{name:"운영 현황 화면 크게 보기"}).click();
+  await expect(page.getByRole("dialog").getByRole("img")).toHaveJSProperty("naturalWidth",1995);
+  expect(captures).toContain("/product/admin-overview.webp");
+});

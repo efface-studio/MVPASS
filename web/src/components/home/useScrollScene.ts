@@ -75,17 +75,22 @@ export function useScrollScene(
       const total = () => entrance + distance + departure;
       // Independent timed scrubs drift apart on fast scrolls, refresh and
       // anchor jumps. Both pins must paint from the same actual scroll offset.
-      let previous = NaN;
+      let previous = NaN, lastEnter = NaN, lastLeave = NaN;
       const update = (self: ScrollTrigger) => {
         const px = self.progress * total() - entrance;
         const incoming = entrance ? Math.min(1, 1 + px / entrance) : 1;
         const entering = ramp(incoming, .43, .84);
-        const leaving = departure ? ramp(px, distance, distance + .85 * departure) : 0;
+        const leaving = departure ? Math.min(.6, ramp(px, distance, distance + .85 * departure)) : 0;
         // Opacity is local to the stage. An inherited custom property here
         // invalidates the whole dashboard or workbook on every frame.
-        stage.style.opacity = entering.toFixed(4);
-        stage.style.setProperty("--leave", Math.min(leaving,.6).toFixed(4));
-        stage.style.pointerEvents = entering < .1 || leaving > .4 ? "none" : "";
+        if (lastEnter !== entering || lastLeave !== leaving) {
+          if (lastEnter !== entering) stage.style.opacity = entering.toFixed(4);
+          if (lastLeave !== leaving) stage.style.setProperty("--leave", leaving.toFixed(4));
+          const events = entering < .1 || leaving > .4 ? "none" : "";
+          if (stage.style.pointerEvents !== events) stage.style.pointerEvents = events;
+          lastEnter = entering;
+          lastLeave = leaving;
+        }
         const position = px < 0 ? incoming - 1 : Math.min(1, px / distance);
         const p = mobileSteps ? mobileSteps.time(position) : position;
         if (p === previous) return;

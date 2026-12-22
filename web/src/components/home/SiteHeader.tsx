@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { preload } from "react-dom";
 import { ArrowUpRight, ChevronDown, Menu, X } from "lucide-react";
 import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
@@ -20,6 +21,7 @@ const contact = "mailto:contact@efface.dev?subject=MovePass%20도입%20문의";
 const subscribe = () => () => {};
 
 export function SiteHeader({ pricing = false }: { pricing?: boolean }) {
+  preload("/fonts/MovePassHome.woff2", {as: "font", type: "font/woff2", crossOrigin: "anonymous"});
   const home = pricing ? "/home" : "";
   const interactive = useSyncExternalStore(subscribe, () => true, () => false);
   const [expanded, setExpanded] = useState(false);
@@ -52,11 +54,17 @@ export function SiteHeader({ pricing = false }: { pricing?: boolean }) {
         if (section) observer.observe(section);
       }
     }
+    // Coalesce toolbar resize events on mobile before rebuilding the observer.
+    let pending = 0;
+    const schedule = () => {
+      if (!pending) pending = requestAnimationFrame(() => { pending = 0; watch(); });
+    };
     watch();
-    window.addEventListener("resize", watch);
+    window.addEventListener("resize", schedule);
     return () => {
+      cancelAnimationFrame(pending);
       observer.disconnect();
-      window.removeEventListener("resize", watch);
+      window.removeEventListener("resize", schedule);
     };
   }, [pricing]);
 

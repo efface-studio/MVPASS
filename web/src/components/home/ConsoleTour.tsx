@@ -2,9 +2,11 @@
 
 import Image from "next/image";
 import { Expand, X } from "lucide-react";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ramp, sceneSteps, useScrollScene } from "./useScrollScene";
 
+// The zoom dialog below still opens the original, full-width capture.
+const previewSize = "(max-width: 448px) 165vw, (max-width: 800px) 740px, (max-width: 1360px) 86vw, 1140px";
 const screens = [
   {
     label: "운영 현황",
@@ -47,6 +49,21 @@ export function ConsoleTour() {
   }
   // Snap the preview, tab, and caption to one index without moving the page.
   const { scene, seek } = useScrollScene(moveConsole, p => change(timing.index(p)), timing);
+  // Prepare all three tabs while the preceding scene is fading. Native lazy
+  // loading alone can miss the two offscreen slides on narrow viewports.
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const root = scene.current;
+    if (!root) return;
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      setNear(true);
+      observer.disconnect();
+    });
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [scene]);
+
   function goTo(index: number) {
     change(index);
     seek([0.21, 0.535, 0.87][index] ?? 0);
@@ -79,12 +96,12 @@ export function ConsoleTour() {
               <span className="mp-slides">
                 {screens.map(({label,src,alt}, i) =>
                   <span key={label} aria-hidden={selected !== i} className="mp-slide">
-                    <Image src={src} alt={alt} width={1995} height={1275} unoptimized />
+                    <Image src={src} alt={alt} width={1995} height={1275} sizes={previewSize} loading={near ? "eager" : "lazy"} />
                     {i===1 && <span className="mp-latest-visit" aria-hidden/>}
                   </span>)}
               </span>
               <span className="mp-window-bar" aria-hidden="true">
-                <Image src={screens[0].src} alt="" width={1995} height={1275} unoptimized />
+                <Image src={screens[0].src} alt="" width={1995} height={1275} sizes={previewSize} loading={near ? "eager" : "lazy"} />
               </span>
             </span>
             <span className="mp-expand"><Expand size={18} aria-hidden="true"/></span>
