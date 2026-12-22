@@ -1,5 +1,34 @@
 import Foundation
 
+// Use the same business day as the institution, regardless of the kiosk's language or time zone.
+enum KioskTime {
+    private static func formatter(_ pattern: String) -> DateFormatter {
+        let value = DateFormatter()
+        value.locale = Locale(identifier: "ko_KR")
+        value.calendar = Calendar(identifier: .gregorian)
+        value.timeZone = TimeZone(identifier: "Asia/Seoul") ?? TimeZone(secondsFromGMT: 9 * 3600)
+        value.dateFormat = pattern
+        return value
+    }
+
+    private static let minute = formatter("HH:mm")
+    private static let second = formatter("HH:mm:ss")
+    private static let attendance = formatter("M월 d일 HH:mm:ss")
+    private static let expiry = formatter("yyyy년 M월 d일 HH:mm")
+
+    static func clock(_ date: Date, seconds: Bool = false) -> String {
+        (seconds ? second : minute).string(from: date)
+    }
+
+    static func checkIn(_ timestamp: Int64) -> String {
+        attendance.string(from: Date(timeIntervalSince1970: Double(timestamp)))
+    }
+
+    static func validUntil(_ timestamp: Int64) -> String {
+        expiry.string(from: Date(timeIntervalSince1970: Double(timestamp)))
+    }
+}
+
 struct AttendanceOptions: Equatable {
     let organization, site: String
     let qr, login, face: Bool
