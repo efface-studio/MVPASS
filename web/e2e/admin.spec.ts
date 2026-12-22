@@ -6,7 +6,7 @@ test.beforeEach(async ({page})=>{
   const organization = process.env.FP_TEST_ORGANIZATION;
   const password = process.env.FP_TEST_PASSWORD;
   if(!organization?.startsWith("qa-") || !password) throw new Error("api에서 python -m tests.browser로 실행하세요.");
-  await page.goto("/");
+  await page.goto("/admin");
   await page.getByLabel("조직 코드").fill(organization);
   await page.getByLabel("계정",{exact:true}).fill("owner");
   await page.getByLabel("비밀번호").fill(password);

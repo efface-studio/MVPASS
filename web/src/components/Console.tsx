@@ -46,7 +46,7 @@ function Login({ demo, done }: { demo: boolean; done: (user: Session) => void })
   return <main className="signin">
 
     <section className="sign-panel"><form noValidate onSubmit={login}>
-      <div className="sign-brand"><Brand /></div>
+      <a className="sign-brand" href="/home" aria-label="MovePass 서비스 소개"><Brand /></a>
       <h1>관리자 로그인</h1>
       <p className="muted">{demo ? "테스트 계정에는 가상 정보만 입력하세요." : "출석과 예약을 관리할 계정으로 로그인하세요."}</p>
       <label>조직 코드<input name="organization" autoComplete="organization" placeholder="조직 코드" defaultValue="facepass" required maxLength={64}/></label>
