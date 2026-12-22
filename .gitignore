@@ -26,6 +26,7 @@ __pycache__/
 *.egg-info/
 node_modules/
 .next/
+web/next-env.d.ts
 *.tsbuildinfo
 playwright-report/
 test-results/

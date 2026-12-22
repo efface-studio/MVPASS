@@ -8,7 +8,7 @@ export default defineConfig({
   reporter: "line",
   webServer: {
     command: "npm run dev -- -H 127.0.0.1 -p 3412",
-    url: "http://127.0.0.1:3412/",
+    url: "http://127.0.0.1:3412/home",
     reuseExistingServer: false,
     timeout: 100_000,
     env: { FP_API_ORIGIN: "http://127.0.0.1:8312", FP_DEMO: "0", NEXT_TELEMETRY_DISABLED:"1" },

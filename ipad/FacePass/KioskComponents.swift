@@ -11,30 +11,13 @@ enum Palette {
     static let warning = Color(red: 0.65, green: 0.24, blue: 0.08)
 }
 
-struct FacePassMark: View {
+struct MovePassMark: View {
     var body: some View {
-        HStack(spacing: 8) {
-            Canvas { ctx, size in
-                let s = size.width/32
-                var path = Path()
-                for x in [0.0,1.0] {
-                    for y in [0.0,1.0] {
-                        func point(_ a: Double,_ b: Double) -> CGPoint {
-                            CGPoint(x: (x == 0 ? a : 32-a)*s, y: (y == 0 ? b : 32-b)*s)
-                        }
-                        path.move(to: point(2,10))
-                        path.addLine(to: point(2,7))
-                        path.addQuadCurve(to: point(7,2), control: point(2,2))
-                        path.addLine(to: point(10,2))
-                    }
-                }
-                path.move(to: CGPoint(x: 10*s,y: 16*s))
-                path.addLine(to: CGPoint(x: 14*s,y: 20*s))
-                path.addLine(to: CGPoint(x: 22*s,y: 11*s))
-                ctx.stroke(path, with: .color(Palette.blue), style: .init(lineWidth: 3.3*s,lineCap: .round,lineJoin: .round))
-            }.frame(width: 28,height: 28)
-            Text("FacePass").font(.system(size: 22,weight: .bold)).tracking(-0.8)
-        }.accessibilityElement(children: .combine)
+        Image("MovePassLogo")
+            .resizable()
+            .scaledToFit()
+            .frame(width: 122, height: 20)
+            .accessibilityLabel("MovePass")
     }
 }
 
@@ -53,7 +36,7 @@ struct KioskHeader: View {
     let admin: () -> Void
     var body: some View {
         HStack(spacing: 9) {
-            FacePassMark()
+            MovePassMark()
             Spacer()
             Circle().fill(available ? Palette.green : Palette.warning).frame(width: 7,height: 7)
                 .accessibilityHidden(true)

@@ -23,7 +23,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             application.state.pool.close()
 
     app = FastAPI(
-        title="FacePass",
+        title="MovePass",
         version="1.0.0",
         lifespan=lifespan,
         docs_url=None,

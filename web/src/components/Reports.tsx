@@ -152,7 +152,7 @@ export function HistoryPage({ ctx, filter }: { ctx: Context; filter: Filter }) {
   }
   async function download() {
     try {
-      await exportSheet("/logs.xlsx"+query(filters),"FacePass-인증기록.xlsx");
+      await exportSheet("/logs.xlsx"+query(filters),"MovePass-인증기록.xlsx");
     } catch (err) { setError(errorText(err)); }
   }
   return <section className="surface">

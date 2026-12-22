@@ -377,7 +377,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     private func permission(_ granted: Bool, id: Int, member: TrialMember?) {
         guard active, sequence == id else { return }
         guard granted else {
-            finish("설정에서 FacePass Lab의 카메라 접근을 허용해 주세요.")
+            finish("설정에서 MovePass의 카메라 접근을 허용해 주세요.")
             refreshLink()
             return
         }

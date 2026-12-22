@@ -91,7 +91,7 @@ final class LocalOperator: ObservableObject {
         let request = generation
         busy = true
         context.evaluatePolicy(.deviceOwnerAuthentication,
-                               localizedReason: "이 기기의 FacePass 관리자 키를 새로 발급합니다.") { valid, _ in
+                               localizedReason: "이 기기의 MovePass 관리자 키를 새로 발급합니다.") { valid, _ in
             DispatchQueue.main.async {
                 guard self.generation == request, self.auth != nil else { return }
                 self.auth = nil

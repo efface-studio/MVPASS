@@ -16,9 +16,15 @@ export function proxy(request: NextRequest) {
   ].join("; ");
   const headers = new Headers(request.headers);
   headers.set("Content-Security-Policy", policy);
-  const response = NextResponse.next({ request: { headers } });
+  // Existing dedicated console installations retain their root URL and hash links.
+  const { pathname } = request.nextUrl;
+  const adminRoot = pathname === "/" && process.env.FP_ADMIN_ROOT === "1";
+  const options = { request: { headers } };
+  const response = adminRoot
+    ? NextResponse.rewrite(new URL("/admin", request.url), options)
+    : NextResponse.next(options);
   response.headers.set("Content-Security-Policy", policy);
   return response;
 }
 
-export const config = { matcher: ["/"] };
+export const config = { matcher: ["/", "/home", "/admin"] };
