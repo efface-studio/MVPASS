@@ -17,6 +17,7 @@ const usage:Record<Feature,{on:Screen[];text:string}>={
   kiosk:{on:["kiosk","admin"],text:"기기를 연결하고 사용 상태를 관리합니다."},
   multi:{on:["admin"],text:"한 기관에서 여러 사업장을 등록하고 전환합니다."},
   manual:{on:["admin"],text:"담당자가 회원을 찾아 직접 출석을 기록합니다."},
+  kiosk_login:{on:["kiosk","admin"],text:"키오스크에서 회원 아이디와 비밀번호로 출석하거나 신청합니다."},
   qr:{on:["kiosk","web","admin"],text:"회원이 웹에서 만든 QR을 기기가 읽고 출석부에 기록합니다."},
   reservation:{on:["kiosk","admin"],text:"서비스 일정을 등록하고 예약자의 이용을 확인합니다."},
   face:{on:["kiosk","admin"],text:"단말에서 얼굴을 등록하고 인증 결과를 관리합니다."},

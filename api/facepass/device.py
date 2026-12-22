@@ -73,6 +73,8 @@ class Terminal(Scope):
             ).fetchone()
             if version:
                 data["brand_revision"] = version["revision"]
+            if self.request.operation == "sync" or action == "connected":
+                data["services"] = self.services()
         return self.cfg.sign(
             {
                 "org_id": str(self.org),
@@ -85,6 +87,30 @@ class Terminal(Scope):
                 **data,
             }
         )
+
+    def services(self):
+        attendance = self.row["purpose"] == "attendance"
+        info = self.conn.execute(
+            """SELECT o.name,p.kiosk_enabled FROM organizations o LEFT JOIN application_portals p
+               ON p.org_id=o.id AND p.site_id=%s WHERE o.id=%s""",
+            (self.site, self.org),
+        ).fetchone()
+        onsite = (
+            self.contract.has("onsite")
+            and info["kiosk_enabled"]
+            and self.row["purpose"] != "access"
+        )
+        return {
+            "organization": info["name"],
+            "site": self.workplace_row["name"],
+            # Expose the button only. Camera health is still mandatory for a lease or a decision.
+            "face": attendance
+            and self.row["health"] in ("ok", "camera")
+            and self.model_authorized(),
+            "qr": attendance and self.contract.has("qr"),
+            "login": attendance and self.contract.has("kiosk_login"),
+            "kinds": self.contract.kinds if onsite else [],
+        }
 
     def authenticate(self, point: bytes):
         try:
@@ -101,13 +127,15 @@ class Terminal(Scope):
             raise HTTPException(409, "이미 처리한 요청입니다")
 
     def ready(self):
+        return self.row["health"] == "ok" and self.model_authorized()
+
+    def model_authorized(self):
         d, w = self.row, self.workplace_row
         return bool(
             self.contract.has("face")
             and self.cfg.verifier
             and not d["local_sync"]
             and d["state"] == "paired"
-            and d["health"] == "ok"
             and w["enabled"]
             and not w["deleted_at"]
             and w["profile"]
@@ -199,7 +227,8 @@ def terminal(
             "apply",
             "branding",
             "member-qr",
-            "menu",
+            "member-login",
+            "member-end",
         }:
             raise HTTPException(403, "출석 전용 단말에서 사용할 수 없는 기능입니다")
         if row["state"] != "paired" and p.operation not in {"sync", "wipe", "local-sync"}:

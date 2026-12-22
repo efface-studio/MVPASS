@@ -8,4 +8,5 @@
     <string name="preview">전면 카메라 미리보기</string>
     <string name="attendance">출석 체크</string>
     <string name="institution_logo">기관 로고</string>
+    <string name="go_home">처음으로</string>
 </resources>

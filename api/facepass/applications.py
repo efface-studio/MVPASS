@@ -32,6 +32,7 @@ from .forms import (
 from .schema import Data, Digest, FormAnswers, Label, SignedReply, Stamp
 from .security import Settings, canonical, epoch
 from .tenants import check_origin, registered, resolve, tenant
+from .terminal_members import forget, identity
 
 router = APIRouter(tags=["대관·행사·대여"])
 Kind = Literal["room", "visitor", "item"]
@@ -272,6 +273,7 @@ def change_intake(site_id: UUID, data: PortalChange, ctx: Admin = Depends(admin)
 
 class Intake(Data):
     kind: Kind
+    grant: Digest | None = Field(default=None, repr=False)
     after: UUID | None = None
     submission: Submission | None = None
     schedule: booking_rules.Schedule | None = None
@@ -301,12 +303,27 @@ def kiosk_intake(data: Intake, t: Terminal = Depends(terminal)):
     ).fetchone()
     if not info or not w["enabled"] or w["deleted_at"]:
         return t.reply("closed")
+    account = identity(t, data.grant) if data.grant else None
     if data.schedule:
         return t.reply("schedule", **booking_rules.schedule(t, t.site, data.schedule))
     if data.submission:
         try:
             with t.conn.transaction():
-                row = submit(t, t.site, data.submission, "kiosk")
+                if (
+                    account
+                    and data.submission.contact.name
+                    and data.submission.contact.name != account["name"]
+                ):
+                    raise HTTPException(422, "회원 본인 이름으로 신청해 주세요.")
+                row = submit(
+                    t,
+                    t.site,
+                    data.submission,
+                    "kiosk",
+                    member=account["user_id"] if account else None,
+                )
+                if account:
+                    forget(t, data.grant)
         except HTTPException as exc:
             if exc.status_code not in (404, 409, 422, 429):
                 raise

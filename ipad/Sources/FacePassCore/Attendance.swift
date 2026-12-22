@@ -1,0 +1,60 @@
+import Foundation
+
+struct AttendanceOptions: Equatable {
+    let organization, site: String
+    let qr, login, face: Bool
+    let kinds: [String]
+    var available: Bool { qr || login }
+    var heading: String { organization == site || site.isEmpty ? organization : [organization,site].joined(separator: " · ") }
+
+    init(_ data: [String:Any] = [:]) {
+        organization = data["organization"] as? String ?? ""
+        site = data["site"] as? String ?? ""
+        face = data["face"] as? Bool == true
+        qr = data["qr"] as? Bool == true
+        login = data["login"] as? Bool == true
+        kinds = (data["kinds"] as? [String] ?? []).filter { ["room","visitor","item"].contains($0) }
+    }
+
+    static func isCode(_ value: String) -> Bool {
+        value.utf8.count == 48 && value.range(of: #"^MVP1\.[A-Za-z0-9_-]{43}$"#,options: .regularExpression) != nil
+    }
+
+    static func validLogin(_ name: String) -> Bool {
+        name.range(of: #"^[A-Za-z0-9._-]{1,64}\z"#,options: .regularExpression) != nil
+    }
+}
+
+enum AttendanceStep: Equatable {
+    case home, face, qr, login, sending
+    case done(String, String, Int64)
+    case error(String)
+
+    var interval: Double {
+        switch self {
+        case .home: return 0
+        case .done: return 5
+        case .error: return 12
+        case .sending: return 20
+        default: return 60
+        }
+    }
+
+    static func answer(_ data: [String:Any]?, qr: Bool) -> AttendanceStep {
+        guard let data, let action = data["action"] as? String else {
+            return .error("연결 상태를 확인하고 다시 시도해 주세요.")
+        }
+        switch action {
+        case "attended","already_attended":
+            guard let name = data["name"] as? String, !name.isEmpty, name.count <= 80,
+                  let moment = data["moment"] as? Int64 else { return .error("담당자에게 출석 기록을 확인해 주세요.") }
+            let group = data["affiliation"] as? String ?? ""
+            return .done(action == "attended" ? "출석 완료" : "오늘 이미 출석했습니다",
+                         "\(name)님" + (group.isEmpty ? "" : " (\(group))"),moment)
+        case "invalid":
+            return .error(qr ? "회원 웹에서 새 QR 코드를 발급해 주세요." : "아이디 또는 비밀번호를 확인해 주세요.")
+        case "limited": return .error("로그인 시도가 많습니다. 잠시 후 다시 시도해 주세요.")
+        default: return .error("담당자에게 이용 가능 여부를 확인해 주세요.")
+        }
+    }
+}

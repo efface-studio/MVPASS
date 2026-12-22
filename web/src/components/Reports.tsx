@@ -91,7 +91,7 @@ function ApplicationSummary({ctx}: {ctx:Context}) {
 
 export function Dashboard({ ctx }: { ctx: Context }) {
   const summary = useResource<Summary>("/dashboard"+query({site_id:ctx.site}),ctx.revision,5000);
-  const attendance = can(ctx.session,"manual","qr","face");
+  const attendance = can(ctx.session,"manual","qr","face","kiosk_login");
   const usage = allowed(ctx.session,"visits");
   const reservations = can(ctx.session,"reservation");
   const kiosk = can(ctx.session,"kiosk");

@@ -41,6 +41,7 @@ struct StationView: View {
         if ["pair_error","wiped","unpaired","registered","blocked"].contains(screen.message) {
             return screen.message
         }
+        if screen.hasMenu && kiosk.step != .face { return "menu" }
         return kiosk.cameraIssue ?? screen.message
     }
 
@@ -77,42 +78,13 @@ struct StationView: View {
                 kiosk.beginEditing()
                 configuring = true
             }
-            HStack(alignment: .firstTextBaseline) {
-                Text(screen.percentages.isEmpty ? service : "얼굴 등록").font(.title.bold()).tracking(-0.9)
-                Spacer()
-                TimelineView(.periodic(from: .now,by: 1)) { context in
-                    Text(context.date,format: .dateTime.hour().minute()).font(.headline.monospacedDigit())
-                }
-            }
-            if success {
-                VStack(spacing: 18) {
-                    Image(systemName: "checkmark.circle.fill").font(.system(size: 70))
-                    if let greeting = screen.greeting, reason == "attended", phase == .active, !recorded {
-                        Text(greeting).font(.title.bold()).tracking(-0.7).foregroundStyle(Palette.ink)
-                            .multilineTextAlignment(.center).lineLimit(4).minimumScaleFactor(0.72)
-                            .privacySensitive().padding(.horizontal,20)
-                    }
-                    Text(recordedAt,format: .dateTime.hour().minute().second()).font(.title.monospacedDigit())
-                }.foregroundStyle(Palette.green).frame(maxWidth: .infinity,maxHeight: .infinity)
-                    .background(Palette.green.opacity(0.075),in: RoundedRectangle(cornerRadius: 23))
+            if screen.hasMenu && kiosk.step != .face {
+                TerminalHome(kiosk: kiosk)
             } else {
-                CameraWindow(session: kiosk.session,active: kiosk.cameraIssue == nil && screen.paired &&
-                                !configuring && !["blocked","wiped"].contains(reason),
-                             highlight: reason == "scanning" || holding,
-                             message: screen.paired ? "카메라 대기 중" : "사업장 연결 대기",direction: turn)
-            }
-            if !screen.percentages.isEmpty {
-                CaptureMeters(titles: ["정면","왼쪽","오른쪽"],values: screen.percentages)
-            }
-            VStack(spacing: 9) {
-                Text(holding && turn != nil ? "그대로 잠시 멈춰 주세요" : instructions[reason] ?? "얼굴을 확인할 수 없습니다").font(.title2.bold())
-                    .tracking(-0.6).foregroundStyle(success ? Palette.green : Palette.ink)
-                Text(hint).font(.subheadline).foregroundStyle(Palette.muted)
-            }.multilineTextAlignment(.center).frame(minHeight: 76)
-            if !screen.paired {
-                Button("단말 연결") { kiosk.beginEditing(); configuring = true }.buttonStyle(MainAction())
-            } else if kiosk.cameraIssue != nil {
-                Button(reason == "permission" ? "설정 열기" : "카메라 시작") { kiosk.cameraAccess() }.buttonStyle(MainAction())
+                faceView
+                if screen.hasMenu {
+                    Button("처음으로") { kiosk.choose(.home) }.frame(minHeight: 44)
+                }
             }
         }
         .padding(.horizontal,22).padding(.vertical,16).frame(maxWidth: 650)
@@ -136,6 +108,46 @@ struct StationView: View {
             recorded = UIScreen.main.isCaptured
             if recorded { configuring = false; kiosk.stop() }
             else if phase == .active { kiosk.start() }
+        }
+    }
+
+    @ViewBuilder private var faceView: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(screen.percentages.isEmpty ? service : "얼굴 등록").font(.title.bold()).tracking(-0.9)
+            Spacer()
+            TimelineView(.periodic(from: .now,by: 1)) { context in
+                Text(context.date,format: .dateTime.hour().minute()).font(.headline.monospacedDigit())
+            }
+        }
+        if success {
+            VStack(spacing: 18) {
+                Image(systemName: "checkmark.circle.fill").font(.system(size: 70))
+                if let greeting = screen.greeting, reason == "attended", phase == .active, !recorded {
+                    Text(greeting).font(.title.bold()).tracking(-0.7).foregroundStyle(Palette.ink)
+                        .multilineTextAlignment(.center).lineLimit(4).minimumScaleFactor(0.72)
+                        .privacySensitive().padding(.horizontal,20)
+                }
+                Text(recordedAt,format: .dateTime.hour().minute().second()).font(.title.monospacedDigit())
+            }.foregroundStyle(Palette.green).frame(maxWidth: .infinity,maxHeight: .infinity)
+                .background(Palette.green.opacity(0.075),in: RoundedRectangle(cornerRadius: 23))
+        } else {
+            CameraWindow(session: kiosk.session,active: kiosk.cameraIssue == nil && screen.paired &&
+                            !configuring && !["blocked","wiped"].contains(reason),
+                         highlight: reason == "scanning" || holding,
+                         message: screen.paired ? "카메라 대기 중" : "사업장 연결 대기",direction: turn)
+        }
+        if !screen.percentages.isEmpty {
+            CaptureMeters(titles: ["정면","왼쪽","오른쪽"],values: screen.percentages)
+        }
+        VStack(spacing: 9) {
+            Text(holding && turn != nil ? "그대로 잠시 멈춰 주세요" : instructions[reason] ?? "얼굴을 확인할 수 없습니다").font(.title2.bold())
+                .tracking(-0.6).foregroundStyle(success ? Palette.green : Palette.ink)
+            Text(hint).font(.subheadline).foregroundStyle(Palette.muted)
+        }.multilineTextAlignment(.center).frame(minHeight: 76)
+        if !screen.paired {
+            Button("단말 연결") { kiosk.beginEditing(); configuring = true }.buttonStyle(MainAction())
+        } else if kiosk.cameraIssue != nil {
+            Button(reason == "permission" ? "설정 열기" : "카메라 시작") { kiosk.cameraAccess() }.buttonStyle(MainAction())
         }
     }
 }

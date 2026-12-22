@@ -28,6 +28,9 @@ FEATURES = (
     Feature("kiosk", "키오스크 연결·관리", "회원과 기기"),
     Feature("multi", "여러 사업장 관리", "회원과 기기", "standard"),
     Feature("manual", "담당자 수동 출석", "출석과 예약", requires=("people",)),
+    Feature(
+        "kiosk_login", "키오스크 회원 로그인·출석", "출석과 예약", requires=("member", "kiosk")
+    ),
     Feature("qr", "QR 출석", "출석과 예약", requires=("member", "kiosk")),
     Feature("reservation", "서비스 예약·이용 확인", "출석과 예약", "standard", ("people",)),
     Feature("face", "얼굴 등록·인증", "출석과 예약", "institution", ("people", "kiosk")),
@@ -44,20 +47,20 @@ FEATURES = (
         "xlsx",
         "기록 Excel 다운로드",
         "기록과 보고서",
-        any_of=("manual", "qr", "reservation", "face"),
+        any_of=("manual", "kiosk_login", "qr", "reservation", "face"),
     ),
     Feature(
         "report_pdf",
         "실적 보고서 PDF",
         "기록과 보고서",
-        any_of=("manual", "qr", "reservation", "face", *KINDS),
+        any_of=("manual", "kiosk_login", "qr", "reservation", "face", *KINDS),
     ),
     Feature(
         "report_excel",
         "실적 보고서 Excel",
         "기록과 보고서",
         "standard",
-        any_of=("manual", "qr", "reservation", "face", *KINDS),
+        any_of=("manual", "kiosk_login", "qr", "reservation", "face", *KINDS),
     ),
     Feature("audit", "감사 기록 조회", "기록과 보고서"),
 )
@@ -122,7 +125,7 @@ class Contract:
     @property
     def purposes(self):
         purposes = []
-        if self.enabled and self.features.intersection(("manual", "qr", "face")):
+        if self.enabled and self.features.intersection(("manual", "kiosk_login", "qr", "face")):
             purposes.append("attendance")
         if self.has("reservation"):
             purposes.append("reservation")

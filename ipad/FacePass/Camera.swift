@@ -10,6 +10,11 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     @Published private(set) var operatorError: String?
     @Published private(set) var submitting = false
     @Published private(set) var registered = false
+    @Published private(set) var step = AttendanceStep.home
+    private var visitID = 0
+    private var idle: DispatchWorkItem?
+    private var scanID: Int?
+    private var suppressCamera = false
     private var operationID = 0
     let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "studio.efface.facepass.station",qos: .userInitiated)
@@ -20,15 +25,34 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     private var paused = true
     private var warnings: [NSObjectProtocol] = []
     private let platform = UIDevice.current.userInterfaceIdiom == .phone ? "ios" : "ipados"
-    private lazy var station = Station(platform: platform) { [weak self] result in
+    private lazy var station: Station = Station(platform: platform) { [weak self] result in
         DispatchQueue.main.async {
             guard let self else { return }
+            let previous = self.screen
             self.screen = result
+            if previous.hasMenu != result.hasMenu || previous.services != result.services ||
+                (previous.online && !result.online && self.step != .face) ||
+                (self.step == .face && !result.services.face && result.state != "ready") {
+                self.choose(.home)
+            }
+            if self.step == .face && ["attended","already_attended","queued"].contains(result.message) {
+                self.touch(seconds: 5)
+            }
+            if ["registered","enrolled"].contains(result.message) {
+                self.finishEnrollment()
+            }
             if result.greeting != nil {
                 DispatchQueue.main.asyncAfter(deadline: .now()+5) {
                     self.screen.greeting = nil
                 }
             }
+        }
+    }
+
+    private func finishEnrollment() {
+        queue.asyncAfter(deadline:.now()+3) { [weak self] in
+            guard let self, !self.paused else { return }
+            self.station.sync()
         }
     }
 
@@ -74,6 +98,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     }
 
     func stop() {
+        choose(.home)
         screen.greeting = nil
         UIApplication.shared.isIdleTimerDisabled = false
         endEditing()
@@ -96,7 +121,72 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         } else { start() }
     }
 
+    func touch(seconds: Double? = nil) {
+        idle?.cancel()
+        idle = nil
+        let interval = seconds ?? step.interval
+        guard interval > 0 else { return }
+        let id = visitID
+        let job = DispatchWorkItem { [weak self] in
+            guard let self, self.visitID == id else { return }
+            self.choose(.home)
+        }
+        idle = job
+        DispatchQueue.main.asyncAfter(deadline: .now()+interval,execute: job)
+    }
+
+    func choose(_ next: AttendanceStep) {
+        visitID += 1
+        let id = visitID
+        step = next
+        touch()
+        let menu = screen.hasMenu
+        let refresh = next == .face && screen.state == "pending"
+        queue.async {
+            self.scanID = next == .qr ? id : nil
+            self.station.choseFace = next == .face
+            if menu { self.station.resetCapture() }
+            self.suppressCamera = menu && next != .face && next != .qr
+            if self.suppressCamera {
+                if self.session.isRunning { self.session.stopRunning() }
+            } else if !self.session.isRunning { self.configure() }
+            if refresh && self.session.isRunning { self.station.sync() }
+        }
+    }
+
+    func login(_ name: String, _ password: String) {
+        guard step == .login, AttendanceOptions.validLogin(name), !password.isEmpty,
+              password.count <= 256 else { return }
+        submit("member-login",["login":name,"password":password])
+    }
+
+    private func submit(_ operation: String, _ fields: JSON) {
+        choose(.sending)
+        let id = visitID
+        queue.async {
+            let data = try? self.station.terminalPost(operation,fields)
+            DispatchQueue.main.async {
+                guard self.visitID == id else { return }
+                self.choose(.answer(data,qr: operation == "member-qr"))
+            }
+        }
+    }
+
+    private func readCode(_ image: CVPixelBuffer, _ id: Int) {
+        let detect = VNDetectBarcodesRequest()
+        detect.symbologies = [.qr]
+        try? VNImageRequestHandler(cvPixelBuffer:image,options:[:]).perform([detect])
+        guard let codes = detect.results, codes.count == 1,
+              let value = codes.first?.payloadStringValue, AttendanceOptions.isCode(value) else { return }
+        scanID = nil
+        DispatchQueue.main.async {
+            guard id == self.visitID, self.step == .qr else { return }
+            self.submit("member-qr",["code":value])
+        }
+    }
+
     func beginEditing() {
+        choose(.home)
         endEditing()
         queue.async { self.station.editing = true; self.station.resetCapture() }
     }
@@ -159,7 +249,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     }
 
     private func configure() {
-        guard !paused else { return }
+        guard !paused, !suppressCamera else { return }
         guard let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front)
         else { problem("camera"); return }
         switch AVCaptureDevice.authorizationStatus(for: .video) {
@@ -204,7 +294,14 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
 
     func captureOutput(_ output: AVCaptureOutput, didOutput buffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         let time = uptime()
-        guard !paused, time-lastFrame >= 70, station.needsFrame(),
+        guard !paused, !suppressCamera else { return }
+        if let id = scanID {
+            guard time-lastFrame >= 165, let image = CMSampleBufferGetImageBuffer(buffer) else { return }
+            lastFrame = time
+            readCode(image,id)
+            return
+        }
+        guard time-lastFrame >= 70, station.needsFrame(),
               let image = CMSampleBufferGetImageBuffer(buffer) else { return }
         lastFrame = time
         do {
