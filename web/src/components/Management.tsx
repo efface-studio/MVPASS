@@ -1,6 +1,6 @@
 import { Picker } from "./Picker";
 import { CalendarField } from "./CalendarField";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronRight, Plus, Search } from "lucide-react";
 import { z } from "zod";
 import { koreanTime, localDate, query, request, segment, stamp, textField, useResource } from "@/lib/api";
@@ -92,20 +92,54 @@ function permission(f: FormData) {
   return { starts, ends, enabled:f.has("access"), ...(f.has("physical") ? { service_only:false } : f.has("purpose_control") ? {service_only:true} : {}) };
 }
 
-type PersonAction = "add" | "edit" | "permission" | "detach" | "ticket" | "erase" | "remove";
+type PersonAction = "add" | "edit" | "permission" | "detach" | "ticket" | "connect" | "erase" | "remove";
+
+interface TicketInfo { code:string; device:string; valid:number; issued:number }
+async function issueTicket(path:string, device:Device, form:FormData, linking:boolean, csrf:string):Promise<TicketInfo> {
+  const issued = Date.now();
+  const data = await request<{ticket:string;valid_seconds:number}>(path+(linking ? "/local-ticket" : "/ticket"),"POST",{
+    device_id:device.id,...(linking ? {} : {basis:textField(form,"basis"),basis_ref:checked(form,"basis_ref")}),
+  },csrf);
+  return {code:data.ticket,device:device.name,valid:data.valid_seconds,issued};
+}
+
+function TicketReadout({ info, linking, close }:{ info:TicketInfo; linking:boolean; close:()=>void }) {
+  const [seconds,setSeconds] = useState(info.valid);
+  useEffect(() => {
+    function tick() {
+      const remaining = Math.max(0,info.valid - Math.floor((Date.now() - info.issued) / 1000));
+      setSeconds(remaining);
+      if (!remaining) window.clearInterval(timer);
+    }
+    const timer = window.setInterval(tick,1000);
+    tick();
+    return () => window.clearInterval(timer);
+  },[info]);
+  return <Modal title={linking ? "기기 연결 코드" : "얼굴 등록 코드"} close={close}>
+    <p><b>{info.device}</b>에서 한 번만 사용할 수 있습니다.</p>
+    {seconds > 0 ? <>
+      <div className="ticket-code">
+        <output aria-label="일회용 코드">{info.code.slice(0,5)} {info.code.slice(5)}</output>
+        <span role="timer">남은 시간 {Math.floor(seconds/60)}:{String(seconds%60).padStart(2,"0")}</span>
+      </div>
+      <p>{linking ? "출석 관리에서 같은 이름과 소속의 사용자를 선택하고 코드를 입력하세요." : "사용자 본인과 함께 단말에서 얼굴 등록을 진행하세요."}</p>
+    </> : <p className="notice" role="status">유효 시간이 지났습니다. 창을 닫고 다시 발급해 주세요.</p>}
+  </Modal>;
+}
 
 function PersonDialog({ action, person, ctx, close }: { action: PersonAction; person?: Person; ctx: Context; close: () => void }) {
   const [site, setSite] = useState(ctx.site || person?.permissions[0]?.site_id || ctx.sites[0]?.id || "");
-  const [ticket, setTicket] = useState("");
+  const [ticket, setTicket] = useState<TicketInfo>();
+  const linking = action === "connect";
   const member = person?.permissions.find(p => p.site_id === site);
-  const devices = ctx.devices.filter(d => d.site_id === site && d.state === "paired" && !d.local_sync);
+  const devices = ctx.devices.filter(d => d.site_id === site && d.state === "paired" && d.local_sync === linking);
   const base = "/people/" + segment(person?.id ?? "");
   const path = base + "/sites/" + segment(site);
   const csrf = ctx.session.csrf;
-  const actionNames = { add:"사용자 등록",edit:"사용자 정보 수정",permission:"사업장 이용 권한",detach:"소속 해제",ticket:"얼굴 등록 코드 발급",erase:"생체정보 삭제",remove:"사용자 삭제" };
+  const actionNames = { add:"사용자 등록",edit:"사용자 정보 수정",permission:"사업장 이용 권한",detach:"소속 해제",ticket:"얼굴 등록 코드 발급",connect:"기존 사용자와 기기 연결",erase:"생체정보 삭제",remove:"사용자 삭제" };
   const destructive = ["detach","erase","remove"].includes(action);
-  if (ticket) return <Modal key="ticket" title="얼굴 등록 코드" close={close}><p>5분 안에 지정한 키오스크에서 코드를 입력하고 사용자 본인과 함께 등록하세요.</p><Secret value={ticket} /></Modal>;
-  return <Modal title={actionNames[action]} close={close} danger={destructive} save={destructive ? actionNames[action] : action === "ticket" ? "코드 발급" : "저장"} onSave={async f => {
+  if (ticket) return <TicketReadout info={ticket} linking={linking} close={close}/>;
+  return <Modal title={actionNames[action]} close={close} danger={destructive} save={destructive ? actionNames[action] : action === "ticket" || linking ? "코드 발급" : "저장"} onSave={async f => {
     if (action === "add" || action === "edit") {
       const number = textField(f,"employee_no") || (!person && "FP-" + crypto.randomUUID().replaceAll("-","").slice(0,16).toUpperCase());
       if (!number || !code.safeParse(number).success) throw new Error("사용자 번호에는 영문과 숫자, 마침표, 밑줄, 하이픈을 사용할 수 있습니다.");
@@ -114,11 +148,13 @@ function PersonDialog({ action, person, ctx, close }: { action: PersonAction; pe
       else await request(base,"PUT",record,csrf);
     } else if (action === "permission") {
       await request(path,"PUT",permission(f),csrf);
-    } else if (action === "ticket") {
-      const data = await request<{ticket:string}>(path+"/ticket","POST",{
-        device_id:textField(f,"device"),basis:textField(f,"basis"),basis_ref:checked(f,"basis_ref"),
-      },csrf);
-      setTicket(data.ticket); return;
+    } else if (action === "ticket" || linking) {
+      const device = devices.find(d => d.id === textField(f,"device"));
+      if (!device) throw new Error("대상 단말을 선택하세요.");
+      if (linking && (!member?.enabled || !member.service_only || member.local_enrolled)) {
+        throw new Error("기기에 연결할 수 있는 출석 권한을 확인해 주세요.");
+      }
+      setTicket(await issueTicket(path,device,f,linking,csrf)); return;
     } else {
       await request(action === "remove" ? base : path + (action === "erase" ? "/face" : ""),"DELETE",undefined,csrf);
     }
@@ -137,6 +173,14 @@ function PersonDialog({ action, person, ctx, close }: { action: PersonAction; pe
       <input type="hidden" name="purpose_control" value="1"/>
       {((member && !member.service_only) || devices.some(d=>d.purpose === "access")) &&
         <label className="check" key={"physical-"+site}><input name="physical" type="checkbox" defaultChecked={member?.service_only === false}/>별도 출입 통제 단말에도 권한 부여</label>}
+    </>}
+    {linking && <>
+      <p>소속 <b>{person?.affiliation}</b> · 같은 이름과 소속으로 기기에 등록한 출석 기록을 이 사용자 번호에 연결합니다. 얼굴 정보는 기기에 남습니다.</p>
+      <label>출석 단말<Picker key={site} name="device" label="출석 단말" required placeholder="단말 선택"
+        options={devices.map(d=>({value:d.id,label:d.name+" · "+deviceStatus(d)}))}/></label>
+      {!devices.length && <p className="notice">이 사업장에 연결한 기기 내 인식 단말이 없습니다.</p>}
+      <label className="check"><input type="checkbox" required/>이름, 소속과 사용자 번호를 본인과 확인했습니다</label>
+      <small>이 사업장에서 이 사용자에게 이전에 발급한 등록·연결 코드는 만료됩니다.</small>
     </>}
     {action === "ticket" && <>
       {!member && <p className="notice">해당 사업장에 이용 권한을 먼저 등록하세요.</p>}
@@ -183,11 +227,13 @@ export function People({ ctx }: { ctx: Context }) {
             {writer && <button className="link" onClick={() => open({action:"permission",person})}>권한</button>}
             {writer && <Picker label={person.name+" 관리"} className="mini" value="" placeholder="관리" onChange={action => {
               if (action === "bookings" || action === "logs") { ctx.go(action,{user_id:person.id,label:person.name}); return; }
-              if (action === "edit" || action === "remove" || action === "detach" || action === "ticket" || action === "erase") open({action,person});
+              if (action === "edit" || action === "remove" || action === "detach" || action === "ticket" || action === "connect" || action === "erase") open({action,person});
             }} options={[
               {value:"bookings",label:"예약 내역"},{value:"logs",label:"인증 기록"},
               ...(owner?[{value:"edit",label:"정보 수정"}]:[]),
               ...(ctx.devices.some(d => !d.local_sync && d.state === "paired") ? [{value:"ticket",label:"얼굴 등록·재등록"}] : []),
+              ...(person.enabled && person.affiliation && memberships.some(p => p.enabled && p.service_only && !p.local_enrolled &&
+                ctx.devices.some(d => d.local_sync && d.site_id === p.site_id && d.state === "paired")) ? [{value:"connect",label:"기기 연결"}] : []),
               {value:"erase",label:"생체정보 삭제"},
               ...(owner?[{value:"detach",label:"소속 해제"},{value:"remove",label:"사용자 삭제"}]:[])]}/>}</div></td>
         </tr>;

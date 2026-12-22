@@ -244,6 +244,9 @@ dialog footer { border-top: 1px solid var(--color-line); justify-content: flex-e
 .details { display: grid; grid-template-columns: 116px 1fr; font-size: 14px; gap: 10px; }
 .details dt { color: var(--color-muted); }
 .menu { display: none; }
+.ticket-code { display: grid; gap: 6px; text-align: center; padding: 18px 12px; background: #f3f6fc; border-radius: 10px; font-variant-numeric: tabular-nums; }
+.ticket-code output { font-size: clamp(23px,6vw,30px); font-weight: 660; letter-spacing: .08em; word-spacing: .25em; user-select: all; }
+.ticket-code span { color: var(--color-sea); font-size: 13px; }
 dialog.drawer { margin: 0; border-radius: 0; padding: 24px 16px; height: 100dvh; max-height: none; width: min(320px,90vw); }
 dialog.drawer[open] { display: flex; flex-direction: column; }
 .drawer header { border: none; padding: 0 8px 30px; }

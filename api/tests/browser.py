@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from facepass.main import create_app
 from facepass.manage import migrate
 from tests.support import Trial, settings
-from tests.test_local_attendance import PING, member, paired
+from tests.test_local_attendance import PING, member, paired, service_member
 
 
 def check():
@@ -30,6 +30,7 @@ def check():
         with TestClient(create_app(cfg), base_url=origin) as client:
             t = Trial(client, cfg, authority)
             d = paired(t)
+            service_member(t, name="연결 대상", affiliation="웹 시험")
             receipt = d.post("local-sync", {**PING, "member": member()})
             assert receipt["results"] == ["attended", "attended"]
             env.update(FP_TEST_ORGANIZATION=t.slug, FP_TEST_PASSWORD=t.password)

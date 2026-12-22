@@ -45,6 +45,29 @@ test("서명된 단말 출석과 기기별 이력, 엑셀 및 명단 수정",asy
   await expect(page.getByRole("heading",{name:"관리자 로그인"})).toBeVisible();
 });
 
+test("관리자 명단에서 지정한 출석 단말용 일회용 코드 발급과 만료",async ({page})=>{
+  await page.getByRole("link",{name:"사용자",exact:true}).click();
+  await button(page,"연결 대상 관리").click();
+  await page.getByRole("option",{name:"기기 연결",exact:true}).click();
+  const form=page.getByRole("dialog",{name:"기존 사용자와 기기 연결"});
+  await expect(form).toContainText("TEST-LINK");
+  await form.getByRole("button",{name:"출석 단말"}).click();
+  await page.getByRole("option",{name:/연동 단말/}).click();
+  await button(page,"코드 발급").click();
+  await expect(form.getByRole("alert")).toBeVisible();
+  await form.getByRole("checkbox").check();
+  await page.clock.install();
+  await button(page,"코드 발급").click();
+  const modal=page.getByRole("dialog",{name:"기기 연결 코드"});
+  await expect(modal.getByLabel("일회용 코드")).toHaveText(/^\d{5} \d{5}$/);
+  await expect(modal.getByRole("timer")).toBeVisible();
+  await page.clock.fastForward(301000);
+  await expect(modal.getByLabel("일회용 코드")).toHaveCount(0);
+  await expect(modal).toContainText("유효 시간이 지났습니다");
+  await page.keyboard.press("Escape");
+  await expect(modal).toHaveCount(0);
+});
+
 test("커스텀 날짜·시각·구분과 키보드 조작",async ({page})=>{
   await page.getByRole("link",{name:"출석·이용 기록"}).click();
   await expect(page.locator('select,input[type="date"],input[type="datetime-local"],input[type="time"]')).toHaveCount(0);
