@@ -9,6 +9,8 @@
 .mp-handbook nav a:is(:focus-visible,:hover),
 .mp-handbook:has(#check-in:target) a[href="#check-in"],
 .mp-handbook:has(#forms:target) a[href="#forms"],
+.mp-handbook:has(#booking:target) a[href="#booking"],
+.mp-handbook:has(#desk:target) a[href="#desk"],
 .mp-handbook:has(#reports:target) a[href="#reports"],
 .mp-handbook:has(#plans:target) a[href="#plans"] { color: #164bd7; }
 .mp-handbook section { scroll-margin-top: calc(var(--nav-h) + 42px); }

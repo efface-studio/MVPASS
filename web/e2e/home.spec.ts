@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 
 test("홈페이지는 관리자 API를 호출하지 않고 출석 과정과 관리자 화면을 보여 준다", async ({page}) => {
+  // Compile the admin route first so a WebKit dev-server reload cannot interrupt the login link.
+  await page.request.get("/admin");
   const devices: string[] = [];
   const errors: string[] = [];
   page.on("request", r => { if (new URL(r.url()).pathname.startsWith("/v1/")) devices.push(r.method()); });
