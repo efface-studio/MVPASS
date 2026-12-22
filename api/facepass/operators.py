@@ -10,7 +10,8 @@ from pydantic import Field
 from .auth import Admin, admin
 from .db import needed
 from .device import Terminal, terminal
-from .schema import Data, Label, SignedReply, Stamp
+from .forms import check_answers, site_form, store_signup
+from .schema import Data, FormAnswers, Label, SignedReply, Stamp
 from .security import epoch
 
 router = APIRouter(tags=["현장 관리자와 사용자 등록"])
@@ -27,6 +28,7 @@ class Unlock(Data):
 
 
 class Registration(Data):
+    form: FormAnswers = Field(default_factory=FormAnswers)
     grant: str = Field(pattern=r"^[a-zA-Z0-9_-]{43}$")
     name: Label
     affiliation: Label
@@ -125,6 +127,7 @@ def unlock(data: Unlock, t: Terminal = Depends(terminal)):
         site_name=t.workplace_row["name"],
         valid_until=row["valid_until"],
         can_enroll=t.ready(),
+        form=site_form(t, t.site, "signup"),
     )
 
 
@@ -156,6 +159,10 @@ def register(data: Registration, t: Terminal = Depends(terminal)):
         (t.org, t.site, data.name, data.affiliation),
     ).fetchone():
         return t.reply("exists")
+    try:
+        answers = check_answers(site_form(t, t.site, "signup"), data.form)
+    except HTTPException as exc:
+        return t.reply("rejected", reason=exc.detail)
     user = uuid4()
     number = "FP-" + user.hex[:16].upper()
     t.conn.execute("SELECT set_config('fp.registration',%s,true)", (str(user),))
@@ -170,6 +177,7 @@ def register(data: Registration, t: Terminal = Depends(terminal)):
         VALUES (%s,%s,%s,true,%s,%s,true)""",
         (t.org, t.site, user, now, row["valid_until"]),
     )
+    store_signup(t, t.site, user, answers)
     t.audit("person.registered", user)
     t.conn.execute(
         """INSERT INTO audit_logs(org_id,site_id,actor_id,action,target_id)
