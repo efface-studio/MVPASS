@@ -27,12 +27,34 @@ def inspect(host: str, path: str, expected: int, *, local: bool, plain=False):
             "/",
             "/home",
             "/pricing",
+            "/guide",
             "/admin",
             "/apply",
         )
         policy = response.getheader("Content-Security-Policy", "")
         if page and (b"MovePass" not in content or "nonce-" not in policy):
             raise RuntimeError(f"{host}{path} 문서와 콘텐츠 보안 정책을 확인하세요.")
+        if expected == 200 and path in ("/", "/home", "/pricing", "/guide"):
+            canonical = "" if path in ("/", "/home") else path
+            link = f'<link rel="canonical" href="https://mvpass.kr{canonical}"'
+            if link.encode() not in content or b"application/ld+json" not in content:
+                raise RuntimeError(f"{host}{path} 대표 URL 또는 구조화 정보 오류")
+        if (
+            path in ("/admin", "/apply", "/v1/admin/me")
+            and expected != 308
+            and "noindex" not in response.getheader("X-Robots-Tag", "")
+        ):
+            raise RuntimeError("비공개 경로의 색인 제외를 확인하세요.")
+        if (
+            path == "/robots.txt"
+            and b"Sitemap: https://mvpass.kr/sitemap.xml" not in content
+        ):
+            raise RuntimeError("robots.txt에 사이트맵이 없습니다.")
+        if (
+            path == "/sitemap.xml"
+            and b"<loc>https://mvpass.kr/guide</loc>" not in content
+        ):
+            raise RuntimeError("사이트맵에서 가이드를 찾을 수 없습니다.")
         if expected == 401 and "no-store" not in response.getheader(
             "Cache-Control", ""
         ):
@@ -54,6 +76,12 @@ def main():
         "/pricing",
         "/admin",
         "/apply",
+        "/guide",
+        "/robots.txt",
+        "/sitemap.xml",
+        "/llms.txt",
+        "/favicon.ico",
+        "/apple-icon.png",
         "/mvpass.svg",
         "/product/reception.webp",
     ):
@@ -66,6 +94,7 @@ def main():
         inspect("unconfigured.invalid", "/", 404, local=True)
     if options.www:
         inspect("www.mvpass.kr", "/", 200, local=options.local)
+        inspect("www.mvpass.kr", "/home", 200, local=options.local)
         inspect("www.mvpass.kr", "/admin", 308, local=options.local)
 
 

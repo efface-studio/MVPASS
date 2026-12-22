@@ -41,13 +41,21 @@ def build_font(family: str, inputs: Iterable[Path]) -> None:
 
 
 home = web / "src/components/home"
-build_font("MovePass Home", [web / "src/app/home/page.tsx", *home.glob("*.tsx")])
+public_sources = [
+    web / "src/app/home/page.tsx",
+    web / "src/app/guide/page.tsx",
+    web / "src/lib/publicSite.ts",
+    *home.glob("*.ts*"),
+]
+build_font("MovePass Home", public_sources)
 build_font(
     "MovePass UI",
     (
         path
         for path in (web / "src").rglob("*.ts*")
-        if home not in path.parents
+        if path not in public_sources
+        and "llms.txt" not in path.parts
+        and home not in path.parents
         and "home" not in path.parts
         and "pricing" not in path.parts
     ),

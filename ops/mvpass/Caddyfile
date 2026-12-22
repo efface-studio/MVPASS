@@ -18,14 +18,11 @@
 		host www.mvpass.kr
 		path /admin /apply /member /v1/*
 	}
-	@secondaryPage {
-		host www.mvpass.kr
-		path / /home /pricing
-	}
+	@private path /admin /apply /v1/*
 	@plain header X-Forwarded-Proto http
 	@pages {
 		method GET HEAD
-		path / /home /pricing /admin /apply /icon.svg /mvpass.svg /_next/static/* /_next/image /fonts/* /product/* /catalog/*
+		path / /home /home/ /pricing /pricing/ /guide /guide/ /admin /apply /sitemap.xml /robots.txt /llms.txt /favicon.ico /apple-icon.png /icon.svg /mvpass.svg /_next/static/* /_next/image /fonts/* /product/* /catalog/*
 	}
 	@api {
 		method GET POST PUT PATCH DELETE
@@ -44,7 +41,7 @@
 		respond @wrongHost 404
 		redir @plain https://{host}{uri} 308
 		redir @secondaryApp https://mvpass.kr{uri} 308
-		header @secondaryPage +Link "<https://mvpass.kr{path}>; rel=canonical"
+		header @private X-Robots-Tag "noindex, nofollow, nosnippet"
 		request_body {
 			max_size 128KiB
 		}

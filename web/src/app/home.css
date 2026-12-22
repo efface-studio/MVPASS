@@ -670,7 +670,7 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
   .mp-specs small { max-width: 25em; margin: 12px auto 0; font-size: 12px; }
   .mp-devices { width: min(106%,(var(--device-h) - 441px) * 1.83); left: 50%; translate: -50%; margin-block: clamp(28px,5svh,53px); }
 }
-@media (prefers-reduced-motion: reduce) {
+@media (prefers-reduced-motion: reduce), (scripting: none) {
   .mp-tablets { height: auto; }
   .mp-tablet-stage { position: static; height: auto; padding-block: 82px; }
 }
@@ -950,7 +950,7 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
 .mp-faq summary svg { flex: none; color: #55606e; transition: transform 160ms; }
 .mp-faq details[open] svg { transform: rotate(45deg); }
 .mp-faq p { max-width: 38em; padding: 0 34px 28px 0; font-size: clamp(16px,1.16vw,18px); line-height: 1.78; }
-.mp-faq #privacy { scroll-margin-top: calc(var(--nav-h) + 110px); }
+.mp-faq p[id] { scroll-margin-top: calc(var(--nav-h) + 110px); }
 .mp-faq p a { color: var(--blue); text-decoration: underline; text-underline-offset: .18em; }
 .mp-footer {
   padding: 48px 0 36px;
@@ -1111,7 +1111,7 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
   .mp-plane { top: 54%; width: max(100%,1.92 * var(--wide-height)); }
   .mp-copy > div { padding-bottom: 1%; }
 }
-@media (prefers-reduced-motion: reduce) {
+@media (prefers-reduced-motion: reduce), (scripting: none) {
   html:has(.mp-site) { scroll-behavior: auto; }
   .mp-site { --bridge: 0px; }
   .mp-scene, .mp-tablets { height: auto; }
@@ -1292,4 +1292,19 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
   .mp-tour { --travel: calc(3 * var(--mobile-step)); }
   .mp-enrollment { --travel: calc(5 * var(--mobile-step)); }
   .mp-auth-anchor { --at: var(--mobile-time); }
+}
+
+.mp-actions .mp-static-link { display:none; }
+@media (scripting: none) {
+  .mp-header .mp-menu, .mp-features, .mp-request-actions, .mp-request-kinds,
+  .mp-tabs, .mp-report-controls, .mp-sheet-tabs, .mp-register button { display:none; }
+  .mp-static-link { display:flex; align-items:center; color:#1545ca; font-size:14px; font-weight:600; min-height:44px; }
+  .mp-site :is(.mp-window,.mp-request-display) { pointer-events:none; }
+  @media (max-width:1080px) {
+    .mp-actions .mp-static-link { display:flex; }
+    .mp-mast { grid-template-columns:1fr auto; }
+  }
+  @media (max-width:365px) {
+    .mp-actions .mp-login { display:none; }
+  }
 }
