@@ -272,6 +272,7 @@ def local_sync(data: LocalSync, t: Terminal = Depends(terminal)):
         ).fetchall()
         return t.reply(
             "members",
+            revision=t.row["local_revision"],
             offline_seconds=t.workplace_row["offline_seconds"],
             members=[
                 {

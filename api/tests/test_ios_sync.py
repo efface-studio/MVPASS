@@ -121,13 +121,31 @@ def test_swift_device_tls(trial, tmp_path, monkeypatch):
                     client.stdin.write("retired\n")
                     client.stdin.flush()
                     expect("ready")
-                    existing, _ = service_member(t)
+                    t.admin(
+                        "PUT", "/sites/" + t.site, {"name": "오프라인 검증", "offline_seconds": 600}
+                    )
+                    existing, permission = service_member(t)
                     ticket = t.admin(
                         "POST",
                         f"/people/{existing}/sites/{t.site}/local-ticket",
                         {"device_id": connection["device_id"]},
                     )
                     client.stdin.write(ticket["ticket"] + "\n")
+                    client.stdin.flush()
+                    expect("online")
+                    t.admin(
+                        "PUT",
+                        f"/people/{existing}/sites/{t.site}",
+                        {**permission, "enabled": False},
+                        204,
+                    )
+                    client.stdin.write("revoked\n")
+                    client.stdin.flush()
+                    expect("denied")
+                    server.should_exit = True
+                    thread.join(5)
+                    assert not thread.is_alive()
+                    client.stdin.write("offline\n")
                     client.stdin.flush()
                     expect("complete")
                     assert t.admin("GET", "/visits?user_id=" + existing)["total"] == 1

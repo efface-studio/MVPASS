@@ -84,6 +84,21 @@ func run() throws {
     guard applied.state.accepted.contains(known.id),applied.state.pending == 0,
           !applied.state.conflicts.contains(known.id),applied.state.allows(known),
           link.authorize(known.id,device:device).attended != nil else { throw Retry("new member") }
+    guard let before = try LocalLink.previous(files), before.status([],connected:false).allows(known)
+        else { throw Retry("policy") }
+    print("online")
+    fflush(stdout)
+    guard readLine() == "revoked" else { throw Retry("interrupted") }
+    let denied = link.authorize(known.id,device:device)
+    guard denied.profile == nil, denied.offline == nil else { throw Retry("accepted revocation") }
+    print("denied")
+    fflush(stdout)
+    guard readLine() == "offline" else { throw Retry("interrupted") }
+    // The UI snapshot deliberately remains old here. A fresh signed denial
+    // must win even if the next call cannot reach the server.
+    guard applied.state.allows(known),let offline = link.authorize(known.id,device:device).offline,
+          !offline.allows(known),offline.inactive.contains(known.id)
+        else { throw Retry("stale authorization") }
 }
 
 DispatchQueue.global().async {

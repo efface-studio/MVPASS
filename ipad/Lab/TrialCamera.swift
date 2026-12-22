@@ -675,9 +675,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                             failure("관리자 서버 연동이 필요합니다.")
                             return
                         }
-                        if answer.unavailable {
-                            var offline = self.connection
-                            offline.connected = false
+                        if let offline = answer.offline {
                             guard offline.allows(latest,now: now) else {
                                 failure("오프라인 출석을 사용할 수 없습니다. 서버 연결을 확인해 주세요.")
                                 return

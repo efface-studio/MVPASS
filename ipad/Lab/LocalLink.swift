@@ -29,8 +29,15 @@ final class LocalLink {
 
     private func save(_ value: LocalCheckpoint) throws {
         if let old = cursor, old == value { return }
-        try files.write(Self.cursorName,bytes: JSONEncoder().encode(value))
-        cursor = value
+        do {
+            try files.write(Self.cursorName,bytes: JSONEncoder().encode(value))
+            cursor = value
+        } catch {
+            // An older, cached allowance must not override a newer denial
+            // simply because its receipt could not be written to storage.
+            cursor?.blocked = true
+            throw Retry("storage")
+        }
     }
 
     private func setup() throws -> JSON? {
@@ -107,9 +114,16 @@ final class LocalLink {
             guard greeting["action"] as? String == "connected",
                   let site = greeting["site"] as? String,
                   let revision = greeting["revision"] as? Int64, revision > 0,
+                  let issued = greeting["issued_at"] as? Int64,
                   let policy = greeting["offline_seconds"] as? Int, (0...86400).contains(policy)
             else { throw Retry("receipt") }
-            next.offlineSeconds = policy
+            let check = next.needsDirectory(revision)
+            if check || policy != next.offlineSeconds {
+                // Invalidate the old policy before any further network calls.
+                // A truncated, multi-page refresh must not open an offline window.
+                next.offlineSeconds = 0
+                try save(next)
+            }
             next.site = site
             let relevant = reports.filter { $0.device == next.device }
             for id in Set(next.offsets.keys).subtracting(liveIDs) {
@@ -120,12 +134,13 @@ final class LocalLink {
                 try save(next)
             }
             var profiles: [UUID:LocalProfile] = [:]
-            let check = next.needsDirectory(revision)
             let known = check ? relevant.map(\.id).filter { (next.offsets[$0] ?? -1) >= 0 || next.inactive.contains($0) || next.conflicts.contains($0) } : []
             for start in stride(from: 0,to: known.count,by: 128) {
                 let ids = known[start..<min(known.count,start+128)]
                 let reply = try request(["check": ids.map { $0.uuidString.lowercased() }])
                 guard reply["action"] as? String == "members",
+                      reply["revision"] as? Int64 == revision,
+                      reply["offline_seconds"] as? Int == policy,
                       let members = reply["members"] as? [JSON] else { throw Retry("receipt") }
                 profiles.merge(try next.reconcile(members,expected: Set(ids))) { _,new in new }
                 try save(next)
@@ -135,7 +150,8 @@ final class LocalLink {
                 next.directoryRevision = revision
             }
             next.blocked = false
-            next.refreshed = Date()
+            next.offlineSeconds = policy
+            next.refreshed = Date(timeIntervalSince1970:Double(issued))
             try save(next)
             for report in relevant where !next.inactive.contains(report.id) && !next.conflicts.contains(report.id) {
                 let id = report.id
@@ -165,6 +181,7 @@ final class LocalLink {
             let message: String?
             switch reason {
             case "setup": message = "연결 설정 확인 필요"
+            case "storage": message = "기기 보관 상태 확인 필요"
             case "pairing": message = "로컬 네트워크 허용 및 연결 확인"
             case "signature","receipt": message = "서버 응답 확인 필요"
             default: message = nil
@@ -198,7 +215,7 @@ final class LocalLink {
         var profile: LocalProfile?
         var attended: Date?
         var until: Date?
-        var unavailable = false
+        var offline: LinkState?
     }
 
     // Send only a device-scoped identifier. Never extend an offline lease after
@@ -208,14 +225,18 @@ final class LocalLink {
         do {
             let reply = try request(["check":[id.uuidString.lowercased()]])
             guard reply["action"] as? String == "members", let rows = reply["members"] as? [JSON],
+                  let revision = reply["revision"] as? Int64,
                   let seconds = reply["offline_seconds"] as? Int, (0...86400).contains(seconds)
             else { throw Retry("receipt") }
             let profiles = try next.reconcile(rows,expected: [id])
-            next.offlineSeconds = seconds
+            if next.directoryRevision != revision || seconds != next.offlineSeconds {
+                next.offlineSeconds = 0
+                next.directoryRevision = nil
+            }
             try save(next)
             return Authorization(profile: profiles[id],attended: next.today[id],until: next.validUntil[id])
         } catch let issue as Retry where issue.reason == "offline" {
-            return Authorization(unavailable: true)
+            return Authorization(offline: next.status([],connected:false))
         } catch {
             if let issue = error as? Retry, ["blocked","wipe"].contains(issue.reason) {
                 next.blocked = true
