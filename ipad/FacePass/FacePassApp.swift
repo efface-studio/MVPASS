@@ -26,6 +26,7 @@ private let instructions = [
 struct StationView: View {
     @StateObject private var kiosk = Kiosk()
     @Environment(\.scenePhase) private var phase
+    @Environment(\.horizontalSizeClass) private var width
     @State private var configuring = false
     @State private var input = ""
     @State private var approvalTime = Date()
@@ -67,7 +68,8 @@ struct StationView: View {
                     Text(context.date,format: .dateTime.hour().minute()).monospacedDigit()
                 }
             }
-            .font(.title).padding(.horizontal,32).padding(.vertical,22)
+            .font(width == .compact ? .title2 : .title)
+            .padding(.horizontal,width == .compact ? 18 : 32).padding(.vertical,16)
             ZStack {
                 Color(red: 0.075,green: 0.18,blue: 0.24)
                 if kiosk.cameraIssue == nil {
@@ -92,19 +94,21 @@ struct StationView: View {
             }.clipped()
             VStack(spacing: 14) {
                 Text(instructions[reason] ?? "얼굴을 확인하지 못했습니다")
-                    .font(.largeTitle.bold()).foregroundStyle(tint).multilineTextAlignment(.center)
+                    .font(width == .compact ? .title2.bold() : .largeTitle.bold()).foregroundStyle(tint).multilineTextAlignment(.center)
                 if reason == "allow" {
                     Text(approvalTime,format: .dateTime.hour().minute().second()).monospacedDigit()
-                } else { Text(hint).font(.title3).foregroundStyle(.secondary) }
+                } else { Text(hint).font(width == .compact ? .callout : .title3).multilineTextAlignment(.center).foregroundStyle(.secondary) }
                 HStack {
-                    Label(kiosk.screen.online ? "네트워크 연결됨" : "오프라인",
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label(kiosk.screen.online ? "네트워크 연결됨" : "오프라인",
                           systemImage: kiosk.screen.online ? "wifi" : "wifi.slash")
-                    Text(state).foregroundStyle(.secondary)
+                        Text(state).foregroundStyle(.secondary)
+                    }.font(width == .compact ? .subheadline : .body)
                     Spacer()
                     Button(kiosk.screen.paired ? "얼굴 등록" : "단말 연결") { configuring = true }
                         .tint(mint).buttonStyle(.bordered).controlSize(.large)
                 }.padding(.top,12)
-            }.padding(30)
+            }.padding(width == .compact ? 15 : 30)
         }
         .background(background.ignoresSafeArea()).preferredColorScheme(.dark)
         .alert(kiosk.screen.paired ? "직원 얼굴 등록" : "단말 연결",isPresented: $configuring) {

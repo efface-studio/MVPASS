@@ -17,6 +17,7 @@
 		9D12469BF7B92162FCB8DB75 /* Station.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA84D8ECE53BB60EB1203692 /* Station.swift */; };
 		C20E79317DB67296407B6909 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8A0E616C3FF6D75C6BD651A0 /* Foundation.framework */; };
 		C8293CD658F8AA7B53AE27F5 /* Engine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C118595192BDB46B8372081 /* Engine.swift */; };
+		F3D5DC6C5B4E7FD20633E719 /* VisionFrame.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A73A12F7FF7D4D7A306C32A /* VisionFrame.swift */; };
 		F56DAA8094A50134FD0E73B0 /* Lease.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BC1A55BF89A7C3547044C8B /* Lease.swift */; };
 /* End PBXBuildFile section */
 
@@ -24,6 +25,7 @@
 		1993CAC20682CB00EC45C0A4 /* Camera.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Camera.swift; sourceTree = "<group>"; };
 		364D91B518A29B9DCC763697 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		5EB5DEDBF5FF14B89D2832FB /* DeviceStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeviceStore.swift; sourceTree = "<group>"; };
+		7A73A12F7FF7D4D7A306C32A /* VisionFrame.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VisionFrame.swift; sourceTree = "<group>"; };
 		8A0E616C3FF6D75C6BD651A0 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		8BC1A55BF89A7C3547044C8B /* Lease.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Lease.swift; sourceTree = "<group>"; };
 		8C118595192BDB46B8372081 /* Engine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Engine.swift; sourceTree = "<group>"; };
@@ -91,6 +93,7 @@
 				B6E7A7AF7416F89508C207FE /* LiteModels.swift */,
 				CA84D8ECE53BB60EB1203692 /* Station.swift */,
 				364D91B518A29B9DCC763697 /* Assets.xcassets */,
+				7A73A12F7FF7D4D7A306C32A /* VisionFrame.swift */,
 			);
 			name = FacePass;
 			path = FacePass;
@@ -185,6 +188,7 @@
 				9D12469BF7B92162FCB8DB75 /* Station.swift in Sources */,
 				C8293CD658F8AA7B53AE27F5 /* Engine.swift in Sources */,
 				F56DAA8094A50134FD0E73B0 /* Lease.swift in Sources */,
+				F3D5DC6C5B4E7FD20633E719 /* VisionFrame.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -195,11 +199,11 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = FacePass;
 				INFOPLIST_KEY_NSCameraUsageDescription = "출입 권한 확인과 직원 등록을 위해 단말에서만 얼굴을 인식합니다.";
@@ -207,6 +211,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIRequiresFullScreen = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 0.1.0;
@@ -215,7 +220,7 @@
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 2;
+				TARGETED_DEVICE_FAMILY = "1,2";
 				VALIDATE_PRODUCT = YES;
 			};
 			name = Release;
@@ -285,11 +290,11 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = FacePass;
 				INFOPLIST_KEY_NSCameraUsageDescription = "출입 권한 확인과 직원 등록을 위해 단말에서만 얼굴을 인식합니다.";
@@ -297,6 +302,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIRequiresFullScreen = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 0.1.0;
@@ -305,7 +311,7 @@
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 2;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
 		};

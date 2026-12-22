@@ -59,7 +59,18 @@ struct Face {
     let marks: [Point]
 }
 
-struct Profile: Codable {
+protocol AlignmentRules {
+    var minFace: Double { get }
+    var maxFace: Double { get }
+    var maxOffset: Double { get }
+    var minLuma: Double { get }
+    var maxLuma: Double { get }
+    var minSharpness: Double { get }
+    var maxResidual: Double { get }
+    var points: [Point] { get }
+}
+
+struct Profile: Codable, AlignmentRules {
     let version, embeddingHash, padHash: String
     let similarity, margin, padMin, consistency: Double
     let frames: Int
@@ -131,7 +142,8 @@ struct RgbFrame {
         return (1-dy)*top + dy*bottom
     }
 
-    func align(_ face: Face, _ p: Profile) throws -> [Float] {
+    func align(_ face: Face, _ p: some AlignmentRules) throws -> [Float] {
+        guard p.points.count == 5 else { throw Retry("profile") }
         guard width > 1, height > 1, stride >= width*4, pixels.count >= stride*height else { throw Retry("camera") }
         let size = face.width / Double(width)
         guard size.isFinite, size >= p.minFace else { throw Retry("closer") }

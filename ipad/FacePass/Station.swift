@@ -7,6 +7,7 @@ struct Screen: Equatable {
 }
 
 final class Station {
+    private let platform: String
     private let store = DeviceStore()
     private let render: (Screen) -> Void
     private var client: DeviceAPI?
@@ -29,7 +30,10 @@ final class Station {
         return value == .serious || value == .critical
     }
 
-    init(render: @escaping (Screen) -> Void) { self.render = render }
+    init(platform: String, render: @escaping (Screen) -> Void) {
+        self.platform = platform
+        self.render = render
+    }
 
     private func show(_ message: String) {
         let screen = Screen(message: message,state: status,online: online,paired: client != nil)
@@ -51,7 +55,7 @@ final class Station {
             var config = try object(Data(raw.utf8))
             let api = try DeviceAPI(config, store: store)
             guard let code = config.removeValue(forKey: "code") as? String else { throw Retry("pair_error") }
-            let res = try api.post("pair", ["code":code, "public_key":try store.provision(), "platform":"ipados"])
+            let res = try api.post("pair", ["code":code, "public_key":try store.provision(), "platform":platform])
             guard res["action"] as? String == "paired" else { throw Retry("pair_error") }
             try store.write("config",bytes: encode(config))
             client = api
