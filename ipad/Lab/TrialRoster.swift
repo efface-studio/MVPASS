@@ -8,6 +8,7 @@ struct TrialMember: Codable, Equatable, Identifiable {
     let saved: Bool
     let expires: Date
     private(set) var confirmations: [Date] = []
+    private(set) var faceConfirmations: [Date]?
 
     init(id: UUID = UUID(), name: String, affiliation: String, saved: Bool = false, now: Date = Date()) throws {
         func field(_ raw: String, max: Int) throws -> String {
@@ -32,9 +33,11 @@ struct TrialMember: Codable, Equatable, Identifiable {
         return confirmations.first { calendar.isDate($0, inSameDayAs: day) }
     }
 
-    mutating func confirm(at now: Date) throws {
-        guard now < expires, attendance(on: now) == nil else { throw Retry("already") }
+    mutating func confirm(at now: Date, face: Bool) throws {
+        guard now < expires else { throw Retry("expired") }
+        guard attendance(on: now) == nil else { throw Retry("already") }
         confirmations.append(now)
+        if face { faceConfirmations = (faceConfirmations ?? []) + [now] }
     }
 }
 
@@ -140,10 +143,10 @@ final class TrialRoster {
         if record.member.saved { try files.remove(record.file) }
     }
 
-    func confirm(_ id: UUID, now: Date = Date()) throws {
+    func confirm(_ id: UUID, now: Date = Date(), face: Bool = false) throws {
         var next = records
         guard let index = next.firstIndex(where: { $0.member.id == id }) else { throw Retry("member") }
-        try next[index].member.confirm(at: now)
+        try next[index].member.confirm(at: now,face: face)
         try commit(next)
     }
 

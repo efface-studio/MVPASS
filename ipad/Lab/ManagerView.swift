@@ -5,6 +5,8 @@ struct ManagerView: View {
     @ObservedObject var manager: LocalOperator
     @Binding var pending: TrialMember?
     let startRegistration: Bool
+    let verifyOwner: () -> Void
+    let identity: String
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @State private var raw = ""
@@ -96,6 +98,8 @@ struct ManagerView: View {
             Button(manager.configured ? "관리자 키 재발급" : "기기 소유자 확인 후 키 발급") {
                 if manager.configured { rotating = true } else { issue() }
             }.disabled(manager.busy)
+            Button(action: verifyOwner) { Label("기기 소유자 Face ID 확인",systemImage: "faceid") }
+            if !identity.isEmpty { Text(identity).font(.footnote) }
         } header: { Text(manager.locked ? "잠금 해제" : "기기 소유자") }
         footer: {
             Text("이 기기에서만 사용하는 키입니다. 관리자 웹에서 발급한 단말 키와는 별개입니다.")
@@ -113,7 +117,7 @@ struct ManagerView: View {
             }.disabled(!consent)
         } header: { Text("사용자 본인 확인") }
         footer: {
-            Text("출석 확인을 위해 이름, 소속, 얼굴 특징값과 담당자가 확인한 출석 시각을 사용합니다. 사진은 저장하지 않습니다. 임시 등록은 앱을 전환하거나 5분이 지나면 지워집니다. 7일 보관을 선택하면 기한 후 앱이 실행될 때 삭제합니다. 담당자에게 삭제나 수동 확인을 요청할 수 있습니다.")
+            Text("출석 확인을 위해 이름, 소속, 얼굴 특징값과 출석 시각을 사용합니다. 사진은 저장하지 않습니다. 임시 등록은 앱을 전환하거나 5분이 지나면 지워집니다. 7일 보관을 선택하면 기한 후 앱이 실행될 때 삭제합니다. 담당자에게 삭제나 수동 확인을 요청할 수 있습니다.")
         }
         if let fieldError { Text(fieldError).foregroundStyle(Palette.warning) }
         Button("동의하고 얼굴 등록 시작") {
@@ -143,9 +147,7 @@ struct ManagerView: View {
                         VStack(alignment: .leading,spacing: 5) {
                             Text(person.name).font(.headline).foregroundStyle(Palette.ink)
                             Text(person.affiliation).font(.subheadline).foregroundStyle(Palette.muted)
-                            if person.id == camera.candidateID {
-                                Text("비교 후보 · 본인 확인 필요").font(.caption).foregroundStyle(Palette.warning)
-                            }
+
                         }
                         Spacer()
                         if person.attendance(on: .now) != nil {
@@ -156,7 +158,7 @@ struct ManagerView: View {
                 }.privacySensitive()
             }
         } header: { Text("등록 명단 \(camera.directory.count)명") }
-        footer: { Text("미등록자도 비교 후보가 나옵니다. 명단에서 직접 본인을 확인한 뒤 출석을 기록하세요.") }
+        footer: { Text("등록된 사용자는 출석하기에서 얼굴로 바로 출석할 수 있습니다. 수동 출석은 본인을 직접 확인한 경우에만 기록하세요.") }
     }
 
     @ViewBuilder private func detail(_ person: TrialMember) -> some View {
@@ -170,13 +172,13 @@ struct ManagerView: View {
             if let time = person.attendance(on: .now) {
                 LabeledContent("오늘 출석 완료") { Text(time,format: .dateTime.hour().minute()) }
             } else {
-                Button("본인 확인 후 출석 완료") { change(person,remove: false) }
+                Button("담당자가 직접 출석 기록") { change(person,remove: false) }
             }
-        } footer: { Text("담당자가 직접 확인한 기록은 이 기기에만 남으며 한국 시간 기준 하루 한 번 저장됩니다.") }
+        } footer: { Text("출석 기록은 한국 시간 기준 하루 한 번 이 기기에 저장됩니다.") }
         if !person.confirmations.isEmpty {
             Section("출석 이력") {
                 ForEach(person.confirmations.reversed(),id: \.self) { time in
-                    LabeledContent("담당자 확인") { Text(time,format: .dateTime.month().day().hour().minute()) }
+                    LabeledContent(person.faceConfirmations?.contains(time) == true ? "얼굴인식" : "담당자 확인") { Text(time,format: .dateTime.month().day().hour().minute()) }
                 }
             }
         }

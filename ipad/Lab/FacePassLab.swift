@@ -17,7 +17,6 @@ struct LabView: View {
     @State private var identity = ""
     @State private var challenge: LAContext?
     @State private var pending: TrialMember?
-    @State private var consent = false
     private var state: TrialStatus { camera.status }
     private var scanning: Bool { camera.active && (!camera.ready || state.step == .register || state.step == .compare) }
 
@@ -29,7 +28,6 @@ struct LabView: View {
                 attendanceComplete(attendance.greeting, time: attendance.time)
             } else if !camera.active { welcome }
             else if !camera.ready { Spacer(); ProgressView("카메라를 준비하고 있습니다"); Spacer() }
-            else if case .result(let result) = state.step { outcome(result) }
             else if state.step == .registered { saved }
             else { scanner }
         }
@@ -49,6 +47,7 @@ struct LabView: View {
             if captured { protect() } else if phase == .active { load() }
         }
         .sheet(isPresented: $managing, onDismiss: {
+            clearChallenge()
             manager.close()
             camera.hideDirectory()
             if let person = pending, phase == .active, !captured {
@@ -57,7 +56,8 @@ struct LabView: View {
             }
             pending = nil
         }) {
-            ManagerView(camera: camera, manager: manager, pending: $pending, startRegistration: registering)
+            ManagerView(camera: camera, manager: manager, pending: $pending, startRegistration: registering,
+                        verifyOwner: verifyDevice, identity: identity)
                 .overlay { protection }
         }
         .alert("아직 등록된 사용자가 없습니다",isPresented: $missing) {
@@ -65,17 +65,6 @@ struct LabView: View {
             Button("사용자 등록") { openRegistration() }
         } message: {
             Text("먼저 이 기기에 얼굴을 등록해 주세요. 임시 등록은 앱을 전환하거나 5분이 지나면 지워집니다.")
-        }
-        .alert("얼굴로 출석할까요?",isPresented: $consent) {
-            Button("취소",role: .cancel) {}
-            Button("동의하고 출석 시작") {
-                guard phase == .active, !captured else { return }
-                clearChallenge()
-                camera.finish()
-                camera.begin()
-            }
-        } message: {
-            Text("이 기기에 등록된 얼굴과 비교한 뒤 촬영한 사진과 비교용 특징값은 보관하지 않습니다. 동의하지 않아도 담당자에게 출석을 요청할 수 있습니다.")
         }
     }
 
@@ -93,7 +82,11 @@ struct LabView: View {
     }
 
     private func beginAttendance() {
-        if camera.count == 0 { missing = true } else { consent = true }
+        guard phase == .active, !captured, camera.loaded else { return }
+        if camera.count == 0 { missing = true; return }
+        clearChallenge()
+        camera.finish()
+        camera.begin()
     }
 
     private func openManager() {
@@ -112,7 +105,6 @@ struct LabView: View {
     private func protect() {
         clearChallenge()
         pending = nil
-        consent = false
         missing = false
         managing = false
         manager.close()
@@ -145,7 +137,7 @@ struct LabView: View {
                     .font(.title2.bold()).tracking(-0.5)
                 Text(camera.count == 0
                      ? "아래 사용자 등록을 마친 뒤 출석할 수 있습니다."
-                     : "얼굴을 비교한 뒤 담당자가 본인을 확인하면\n이 기기에 출석이 기록됩니다.")
+                     : "출석하기를 누르고 정면을 바라보세요.\n얼굴과 깊이를 확인하면 바로 출석됩니다.")
                     .font(.body).lineSpacing(4).foregroundStyle(Palette.muted).fixedSize(horizontal: false,vertical: true)
                 if let error = camera.error { Text(error).font(.subheadline).foregroundStyle(Palette.warning) }
                 if let notice = camera.notice {
@@ -180,7 +172,7 @@ struct LabView: View {
         Text(time,format: .dateTime.month().day().hour().minute().second())
             .font(.title3.monospacedDigit()).foregroundStyle(Palette.muted)
         Spacer()
-        Button("다음 사람 출석") { camera.finish(); beginAttendance() }.buttonStyle(MainAction())
+        Button("다음 사람 출석", action: beginAttendance).buttonStyle(MainAction())
         Button("처음으로") { camera.finish() }.frame(minHeight: 44)
     }
 
@@ -188,10 +180,15 @@ struct LabView: View {
         HStack {
             Text(state.step == .compare ? "출석 확인" : "얼굴 등록").font(.title.bold()).tracking(-0.6)
             Spacer()
-            Text("\(min(3,state.progress+1)) / 3").font(.headline.monospacedDigit()).foregroundStyle(Palette.muted)
+            if state.step == .register {
+                Text("\(min(3,state.progress+1)) / 3").font(.headline.monospacedDigit()).foregroundStyle(Palette.muted)
+            }
         }
         CameraWindow(session: camera.session,active: true,highlight: state.holding)
-        CaptureMeters(titles: state.steps,values: state.percentages)
+        if state.step == .compare {
+            ProgressView(value: Double(state.percent),total: 100).tint(Palette.blue)
+                .accessibilityLabel("출석 확인 진행률")
+        } else { CaptureMeters(titles: state.steps,values: state.percentages) }
         VStack(spacing: 7) {
             Text(state.instruction).font(.title3.bold()).tracking(-0.45).multilineTextAlignment(.center)
                 .foregroundStyle(state.holding ? Palette.green : Palette.ink)
@@ -207,7 +204,7 @@ struct LabView: View {
         HStack {
             Button("취소") { camera.finish() }.frame(minWidth: 48,minHeight: 44).foregroundStyle(Palette.muted)
             Spacer()
-            if !state.frontalOnly {
+            if state.step == .register && !state.frontalOnly {
                 Button("정면으로 다시 시작") { camera.frontOnly() }.font(.subheadline.weight(.semibold)).frame(minHeight: 44)
             }
         }
@@ -217,44 +214,12 @@ struct LabView: View {
         Spacer()
         Image(systemName: "checkmark.circle.fill").font(.system(size: 80)).foregroundStyle(Palette.green)
         Text("얼굴 등록 완료").font(.title.bold())
-        Text("이 기기에 등록했습니다.").foregroundStyle(Palette.muted)
+        Text("이제 정면을 보면 출석할 수 있습니다.").foregroundStyle(Palette.muted)
         Spacer()
         CaptureMeters(titles: state.steps,values: state.percentages)
         Button("지금 출석하기",action: beginAttendance).buttonStyle(MainAction())
         Button("다른 사용자 등록",action: openRegistration).frame(minHeight: 44)
         Button("처음으로") { camera.finish() }.foregroundStyle(Palette.muted).frame(minHeight: 44)
-    }
-
-    @ViewBuilder private func outcome(_ result: TrialResult) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                Image(systemName: "person.text.rectangle").font(.system(size: 48, weight: .light)).foregroundStyle(Palette.blue)
-                Text("출석 확인 대기").font(.title.bold()).tracking(-0.65)
-                Text("담당자에게 이 화면을 보여 주세요. 이름과 소속을 확인하면 출석이 완료됩니다.")
-                    .font(.body).foregroundStyle(Palette.muted).lineSpacing(4)
-                Divider()
-                LabeledContent("비교 시간",value: "\(result.milliseconds) ms")
-                DisclosureGroup("비교 정보") {
-                    VStack(spacing: 12) {
-                        LabeledContent("코사인 유사도",value: String(format: "%.3f", result.score ?? 0))
-                        if let next = result.second { LabeledContent("다음 후보",value: String(format: "%.3f",next)) }
-                        Text("미등록자도 가장 가까운 후보가 나옵니다. 유사도는 정확도나 확률을 의미하지 않습니다. 위조 방지와 동일인 기준은 검증 중입니다.")
-                            .foregroundStyle(Palette.muted).frame(maxWidth: .infinity,alignment: .leading)
-                    }.font(.subheadline).padding(.top,12)
-                }
-                Divider()
-                Button { verifyDevice() } label: { Label("기기 소유자 Face ID 확인",systemImage: "faceid").frame(minHeight: 44) }
-                    .disabled(challenge != nil)
-                Text(identity.isEmpty ? "Apple 기기 소유자 확인은 출석과 별개입니다." : identity)
-                    .font(.subheadline).foregroundStyle(Palette.muted)
-            }.padding(.vertical,20).frame(maxWidth: .infinity,alignment: .leading)
-        }
-        Button("담당자 출석 확인", action: openManager).buttonStyle(MainAction())
-        HStack {
-            Button("처음으로") { camera.finish() }.foregroundStyle(Palette.muted)
-            Spacer()
-            Button("다시 인식하기") { consent = true }
-        }.frame(minHeight: 44)
     }
 
     private func verifyDevice() {

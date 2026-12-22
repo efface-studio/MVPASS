@@ -174,3 +174,60 @@ try directory.add(retained,vectors: samples,now: start)
 try directory.remove(retained.id)
 precondition(directory.people.isEmpty && disk.map.isEmpty)
 print("이름·소속, 두 사람, 중복 등록, 임시 해제, 암호문 변조 거부, 날짜 경계·중복 출석, 삭제 통과")
+
+let unknown = try Vector([0,1]+Array(repeating: 0,count: 126))
+let stranger = Array(repeating: unknown,count: 3)
+precondition(LocalMatch.identify(samples,gallery: [samples,stranger]).index == 0)
+precondition(LocalMatch.identify(stranger,gallery: [samples,stranger]).index == 1)
+precondition(LocalMatch.identify(samples,gallery: [stranger]).reason == .unknown)
+precondition(LocalMatch.identify(samples,gallery: []).index == nil)
+precondition(LocalMatch.identify(samples,gallery: [samples,samples]).reason == .ambiguous)
+precondition(LocalMatch.identify([template,unknown,template],gallery: [samples,stranger]).index == nil)
+precondition(LocalMatch.identify([template],gallery: [samples]).index == nil)
+precondition(!LocalMatch.consistent([template,template,unknown]))
+let marks = settings.points.map { Point(x: $0.x+4, y: $0.y+4) }
+let tracked = Face(center: Point(x: 60,y: 60),width: 80,yaw: 0,marks: marks)
+let plane = [Float](repeating: 0.4,count: 120*120)
+let tilt: [Float] = (0..<(120*120)).map { i in 1 / (2 + Float(i%120)/240) }
+let curved: [Float] = (0..<(120*120)).map { i in
+    let distance = hypot(Double(i%120)-marks[2].x,Double(i/120)-marks[2].y)
+    return Float(0.42 - 0.035*exp(-distance*distance/120.0))
+}
+
+func surfaceTest(_ z: [Float], expected: Bool) throws {
+    try z.withUnsafeBufferPointer { depth in
+        try bytes.withUnsafeBufferPointer { colors in
+            let surface = DepthSurface(width: 120,height: 120,stride: 120,pixels: depth)
+            let rgb = RgbFrame(width: 120,height: 120,stride: 480,pixels: colors)
+            precondition(surface.supports(tracked,videoWidth: 120,videoHeight: 120) == expected)
+            var scan = AttendanceScan(gallery: [stranger,samples])
+            var calls = 0
+            func step(_ time: Int64, _ faces: [Face] = [tracked], depth: DepthSurface? = nil) throws -> LocalMatch? {
+                try scan.frame(faces,rgb: rgb,surface: depth,now: time) { _ in calls += 1; return template }
+            }
+            let initial = try step(0)
+            precondition(initial == nil && calls == 0)
+            _ = try step(100,depth: surface)
+            _ = try step(200,[tracked,tracked],depth: surface)
+            precondition(scan.status.percent == 0)
+            _ = try step(300,depth: surface)
+            _ = try step(480,depth: surface)
+            _ = try step(100,depth: surface)
+            precondition(scan.status.percent == 0)
+            _ = try step(1100,depth: surface)
+            _ = try step(1280,depth: surface)
+            let final = try step(1460,depth: surface)
+            precondition(expected ? final?.index == 1 : (final == nil && calls == 0))
+        }
+    }
+}
+try surfaceTest(plane,expected: false)
+try surfaceTest(tilt,expected: false)
+try surfaceTest(Array(repeating:.nan,count:14400),expected:false)
+try surfaceTest(curved,expected: true)
+try directory.add(retained,vectors:samples,now:start)
+try directory.confirm(retained.id,now:start,face:true)
+try directory.restore(at:start)
+precondition(directory.people.first?.faceConfirmations == [start])
+mustFail { try directory.confirm(retained.id,now:start,face:true) }
+print("합성 깊이 평면·기울기·누락 차단, 연속 세 프레임 일치, 후보 충돌 거부, 자동 출석·중복 차단 통과")
