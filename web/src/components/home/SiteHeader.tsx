@@ -1,18 +1,21 @@
 "use client";
 
 import Image from "next/image";
-import { ArrowUpRight, Menu, X } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ArrowUpRight, ChevronDown, Menu, X } from "lucide-react";
+import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-const menu = [
-  ["#overview", "서비스 소개"],
+const features = [
   ["#tablets", "키오스크"],
   ["#applications", "대관·행사·대여"],
   ["#console", "관리자 기능"],
   ["#attendance", "출석 방법"],
+] as const;
+const overview = ["#overview", "서비스 소개"] as const;
+const links = [
   ["/pricing", "가격 안내"],
   ["#faq", "자주 묻는 질문"],
 ] as const;
+const menu = [overview, ...features, ...links];
 const contact = "mailto:contact@efface.dev?subject=MovePass%20도입%20문의";
 const subscribe = () => () => {};
 
@@ -21,6 +24,9 @@ export function SiteHeader({ pricing = false }: { pricing?: boolean }) {
   const interactive = useSyncExternalStore(subscribe, () => true, () => false);
   const [expanded, setExpanded] = useState(false);
   const [active, setActive] = useState(pricing ? "/pricing" : "#overview");
+  const [showFeatures, setShowFeatures] = useState(false);
+  const featureGroup = useRef<HTMLDivElement>(null);
+  const featureToggle = useRef<HTMLButtonElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLElement>(null);
 
@@ -54,14 +60,24 @@ export function SiteHeader({ pricing = false }: { pricing?: boolean }) {
     };
   }, [pricing]);
 
+  const close = useCallback(() => { setExpanded(false); setShowFeatures(false); }, []);
+
   useEffect(() => {
-    if (!expanded) return;
-    const close = () => setExpanded(false);
+    if (!expanded && !showFeatures) return;
     const outside = (event: Event) => {
-      if (event.target instanceof Node && !bar.current?.contains(event.target)) close();
+      if (!(event.target instanceof Node)) return;
+      if (!bar.current?.contains(event.target)) close();
+      else if (!featureGroup.current?.contains(event.target)) setShowFeatures(false);
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { close(); toggle.current?.focus(); }
+      if (event.key !== "Escape") return;
+      if (showFeatures) {
+        setShowFeatures(false);
+        featureToggle.current?.focus();
+      } else {
+        close();
+        toggle.current?.focus();
+      }
     };
     const desktop = matchMedia("(min-width: 1081px)");
     desktop.addEventListener("change", close);
@@ -74,11 +90,26 @@ export function SiteHeader({ pricing = false }: { pricing?: boolean }) {
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("focusin", outside);
     };
-  }, [expanded]);
+  }, [expanded, showFeatures, close]);
+
+  function moveFeature(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.key!=="ArrowDown" && event.key!=="ArrowUp") return;
+    event.preventDefault();
+    const items = Array.from(event.currentTarget.querySelectorAll("a"));
+    const index = items.findIndex(item=>item===event.target);
+    const direction = event.key==="ArrowDown" ? 1 : -1;
+    const next = ((index<0 && direction<0 ? 0 : index)+direction+items.length)%items.length;
+    setShowFeatures(true);
+    requestAnimationFrame(()=>items[next]?.focus());
+  }
+  const link = ([href, label]: typeof menu[number]) =>
+    <a key={href} href={href.startsWith("#") ? home + href : href}
+       aria-current={active === href ? (pricing ? "page" : "location") : undefined}
+       onClick={close}>{label}</a>;
 
   return <header className="mp-header" ref={bar}>
     <div className="mp-mast">
-      <a className="mp-wordmark" href={home + "#start"} aria-label="MovePass 처음으로" onClick={() => setExpanded(false)}>
+      <a className="mp-wordmark" href={home + "#start"} aria-label="MovePass 처음으로" onClick={close}>
         <Image src="/mvpass.svg" alt="MVPASS" width={142} height={23} loading="eager" unoptimized/>
       </a>
       <button className="mp-menu" ref={toggle} type="button" disabled={!interactive} onClick={() => setExpanded(!expanded)}
@@ -86,11 +117,17 @@ export function SiteHeader({ pricing = false }: { pricing?: boolean }) {
         {expanded ? <X /> : <Menu />}
       </button>
       <nav id="site-menu" aria-label="서비스 소개 메뉴" className={expanded ? "expanded" : ""}>
-        {menu.map(([href, label]) =>
-          <a key={href} href={href.startsWith("#") ? home + href : href}
-             aria-current={active === href ? (pricing ? "page" : "location") : undefined}
-             onClick={() => setExpanded(false)}>{label}</a>)}
-        <a className="mp-mobile-contact" href={contact} onClick={()=>setExpanded(false)}>도입 문의<ArrowUpRight size={18} aria-hidden/></a>
+        {link(overview)}
+        <div ref={featureGroup} className="mp-features" onKeyDown={moveFeature}>
+          <button ref={featureToggle} type="button" aria-expanded={showFeatures} aria-controls="feature-links"
+            data-current={features.some(([href])=>active===href)} disabled={!interactive}
+            onClick={()=>setShowFeatures(!showFeatures)}>
+            주요 기능<ChevronDown size={16} aria-hidden/>
+          </button>
+          <div id="feature-links" hidden={!showFeatures}>{features.map(link)}</div>
+        </div>
+        {links.map(link)}
+        <a className="mp-mobile-contact" href={contact} onClick={close}>도입 문의<ArrowUpRight size={18} aria-hidden/></a>
       </nav>
       <div className="mp-actions">
         <a className="mp-login" href="/admin">관리자 로그인</a>

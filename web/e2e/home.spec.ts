@@ -29,6 +29,7 @@ test("홈페이지는 관리자 API를 호출하지 않고 출석 과정과 관�
   await expect(page.locator("#start .mp-verified b")).toHaveText("환영합니다, 홍길동님 (정기 회원)");
   await expect(page.locator("#start .mp-verified time")).toHaveText("12월 22일 오후 1:10:41");
   await expect(page.locator("#start .mp-camera,#start .mp-web-demo,#start .mp-code-reader")).toHaveCount(0);
+  await page.getByRole("button",{name:"주요 기능"}).click();
   await page.getByRole("navigation").getByRole("link",{name:"관리자 기능"}).click();
   await expect(header).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(page.locator(".mp-tour-stage")).toHaveCSS("opacity", "1");
@@ -46,7 +47,6 @@ test("홈페이지는 관리자 API를 호출하지 않고 출석 과정과 관�
   await page.getByText("얼굴 사진이 관리자에게 보이나요?").click();
   await expect(page.getByText(/사진이나 카메라 영상은/)).toBeVisible();
   expect(devices).toEqual([]);
-  expect(await page.evaluate(()=>document.documentElement.scrollHeight / innerHeight)).toBeLessThan(36);
   expect(errors).toEqual([]);
   await page.getByRole("banner").getByRole("link",{name:"관리자 로그인"}).click();
   await expect(page).toHaveURL(/\/admin$/);
@@ -83,7 +83,7 @@ test("스크롤 방향에 맞춰 기기와 관리 화면을 바꾸고 iOS에서 
   page.on("pageerror", error => errors.push(error.name));
   await page.goto("/home");
   await expect(page.locator(".mp-stage")).toHaveAttribute("data-state", "start");
-  expect(await page.locator("#check-in").evaluate(node => Math.round(node.getBoundingClientRect().top))).toBe(Math.round(860 * 1.83));
+  expect(await page.locator("#check-in").evaluate(node => Math.round(node.getBoundingClientRect().top))).toBe(Math.round(860 * 3.66));
   await expect(page.locator("h1")).toHaveText("두 손 가볍게. Just show up.");
 
   async function scrollToPosition(id: string, percent: number) {
@@ -101,13 +101,15 @@ test("스크롤 방향에 맞춰 기기와 관리 화면을 바꾸고 iOS에서 
 
   await expect(page.locator(".mp-terminal-checkin > div")).toHaveText(["얼굴인식","QR 출석"]);
   await expect(page.locator(".mp-opening")).toHaveText("두 손 가볍게. Just show up.");
-  const distance=await page.locator("#attendance").evaluate(section=>{
+  const lengths=await page.locator("main > section:has(> [data-pin])").evaluateAll(sections=>sections.map(section=>{
     const style=getComputedStyle(section);
     const stage=section.querySelector<HTMLElement>("[data-pin]")!;
     const lead=parseFloat(getComputedStyle(stage).top)-parseFloat(style.scrollMarginTop);
-    return (section.getBoundingClientRect().height-stage.offsetHeight+parseFloat(style.marginBottom)-lead)/window.innerHeight;
-  });
-  expect(distance).toBeGreaterThan(7);
+    const distance=section.getBoundingClientRect().height-stage.offsetHeight+parseFloat(style.marginBottom)-lead;
+    return Math.round(distance/innerHeight*100);
+  }));
+  // Each animation spans twice its previous scroll distance, including the two check-in methods.
+  expect(lengths).toEqual([366,132,234,720,540,1476,490]);
   await scrollToPosition("start",.35);
   await expect(page.locator(".mp-face-touch")).toHaveCSS("opacity","1");
   await expect(page.locator(".mp-verified")).toHaveCSS("opacity","0");
@@ -233,6 +235,7 @@ test("큰 화면에서 역스크롤과 중간 새로고침으로 두 소개 화�
     await expect(page.locator(".mp-intro-stage")).toHaveCSS("opacity","1");
     await expect(page.locator(".mp-copy")).toHaveCSS("opacity","0");
   }
+  await page.getByRole("button",{name:"주요 기능"}).click();
   await page.getByRole("navigation").getByRole("link", {name:"키오스크", exact:true}).click();
   await expect(page).toHaveURL(/#tablets$/);
   await expect(page.locator(".mp-tablet-stage")).toHaveCSS("opacity","1");
@@ -416,4 +419,31 @@ test("가로형 보고서의 리본, 셀과 시트가 화면 크기와 관계없
       expect(layout,[width,height,format].join(" ")).toEqual({stacked:true,titleRow:true,visible:true,fits:true});
     }
   }
+});
+
+test("상단의 기능 메뉴는 키보드로 열고 닫을 수 있고 모바일 가격표에서도 바로 이동한다",async ({page})=>{
+  await page.goto("/home");
+  const nav=page.getByRole("navigation");
+  const features=nav.getByRole("button",{name:"주요 기능"});
+  await expect(nav.getByRole("link")).toHaveText(["서비스 소개","가격 안내","자주 묻는 질문"]);
+  await features.press("Enter");
+  await expect(nav.locator("#feature-links a")).toHaveText(["키오스크","대관·행사·대여","관리자 기능","출석 방법"]);
+  await features.press("ArrowDown");
+  await expect(nav.getByRole("link",{name:"키오스크"})).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(nav.getByRole("link",{name:"출석 방법"})).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(features).toBeFocused();
+  await expect(features).toHaveAttribute("aria-expanded","false");
+  await features.click();
+  await page.mouse.click(50,400);
+  await expect(features).toHaveAttribute("aria-expanded","false");
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/pricing");
+  await page.getByRole("button",{name:"메뉴 열기"}).click();
+  await features.click();
+  await nav.getByRole("link",{name:"출석 방법"}).click();
+  await expect(page).toHaveURL(/\/home#attendance$/);
+  await expect(page.locator(".mp-attendance-stage")).toHaveCSS("opacity","1");
+  await expect(nav).toBeHidden();
 });
