@@ -108,6 +108,8 @@ def main():
     inspect(host, "/v1/admin/me", 404, local=options.local)
     inspect(host, "/v1/platform/me", 404, local=options.local)
     inspect(host, "/operator", 404, local=options.local)
+    for other in (host, PLATFORM, DEVICES, "not-registered-mvpass-qa.mvpass.kr"):
+        inspect(other, "/install", 404, local=options.local)
     inspect(PLATFORM, "/", 200, local=options.local)
     inspect(PLATFORM, "/", 308, local=options.local, plain=True)
     inspect(PLATFORM, "/v1/platform/me", 401, local=options.local)

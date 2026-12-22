@@ -1,3 +1,4 @@
+import { AppDownloads } from "./AppDownloads";
 import { Memberships } from "./Memberships";
 import { FormEditor, SignupAnswers } from "./QuestionEditor";
 import { FormNotice, QuestionFields } from "./QuestionFields";
@@ -301,7 +302,10 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
   function present(data: unknown) { show(JSON.stringify(data)); ctx.refresh("연결 정보를 발급했습니다."); }
   return <section className="surface">
     <div className="toolbar"><span>키오스크 {ctx.devices.length}대</span>{writer &&
-      <button className="btn primary" onClick={() => ctx.sites.length ? set("add") : ctx.go("sites")}><Plus/>{ctx.sites.length ? "단말 등록" : "사업장 먼저 등록"}</button>}</div>
+      <div className="actions wrap">
+        <AppDownloads csrf={ctx.session.csrf}/>
+        <button className="btn primary" onClick={() => ctx.sites.length ? set("add") : ctx.go("sites")}><Plus/>{ctx.sites.length ? "단말 등록" : "사업장 먼저 등록"}</button>
+      </div>}</div>
     {ctx.devices.length === 0 ? <Empty>사업장에 설치한 키오스크를 등록하세요.</Empty> :
       <div className="table-scroll" role="region" tabIndex={0} aria-label="키오스크 표"><table><thead><tr><th>단말</th><th>용도</th><th>사업장</th>
         <th>상태</th><th>마지막 통신</th>{can(ctx.session,"face") && <th>모델</th>}<th>앱 버전</th><th>관리</th>

@@ -247,7 +247,8 @@ final class Station {
             if gallery == nil, let bytes = try store.read("roster") { cache = try object(bytes) }
             let previous = (cache?["revision"] as? Int64) ?? revision
             let health = !cameraReady ? "camera" : overheating ? "thermal" : memoryPressure ? "memory" : "ok"
-            var request: JSON = ["app_version":"0.1.0","revision":previous,"health":health,
+            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
+            var request: JSON = ["app_version":version,"revision":previous,"health":health,
                                  "memory_mb":os_proc_available_memory()/1048576]
             request["model_version"] = gallery?.profile.version
             let began = uptime()

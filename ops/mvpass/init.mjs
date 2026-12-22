@@ -13,6 +13,13 @@ if (!directoryInfo.isDirectory() || (directoryInfo.mode & 0o077) || directoryInf
   throw new Error("현재 사용자만 접근하는 전용 설정 폴더를 사용하세요.");
 }
 
+const apps = join(directory, "apps");
+mkdirSync(apps, {recursive:true, mode:0o700});
+const appInfo = lstatSync(apps);
+if (!appInfo.isDirectory() || (appInfo.mode & 0o077) || appInfo.uid !== process.getuid()) {
+  throw new Error("앱 전용 배포 폴더의 소유자와 접근 권한을 확인하세요.");
+}
+
 const files = ["db_owner","db_app","master","signer"];
 const present = files.filter(name=>existsSync(join(directory,name)));
 if (present.length === files.length) {

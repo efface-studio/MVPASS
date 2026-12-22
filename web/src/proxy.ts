@@ -28,4 +28,4 @@ export function proxy(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: ["/", "/home", "/guide", "/pricing", "/admin", "/operator", "/member", "/apply"] };
+export const config = { matcher: ["/", "/home", "/guide", "/pricing", "/admin", "/operator", "/member", "/apply", "/install"] };

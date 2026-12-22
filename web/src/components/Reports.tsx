@@ -197,6 +197,7 @@ const actions: Record<string,string> = {
   "local.expired":"보관 기한 만료 처리", "local.ticket":"기기 연결 코드 발급", "local.linked":"기존 사용자 연결", "local.ticket_rejected":"기기 연결 거부",
   "local.registered":"단말 사용자 연동", "local.retired":"단말 등록 해제", "local.attended":"단말 출석 동기화",
   "device.local_sync":"출석 동기화 설정",
+  "install.issued":"앱 설치 링크 발급", "install.shared":"앱 설치 링크 다시 보기", "install.revoked":"앱 설치 링크 회수",
   "operator.issued":"관리자 키 발급", "operator.revoked":"관리자 키 회수","operator.failed":"관리자 키 확인 실패",
   "operator.verified":"관리자 키 확인","person.registered":"단말 사용자 등록","operator.registered":"사용자 등록 승인",
   "operator.attended":"직접 출석 확인","operator.redeemed":"예약 이용 확인",
