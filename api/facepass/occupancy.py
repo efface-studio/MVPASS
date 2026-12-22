@@ -1,0 +1,156 @@
+"""One inventory ledger for the slot picker, new requests, approvals and extensions."""
+
+from collections import defaultdict
+from dataclasses import dataclass
+from uuid import UUID
+
+from fastapi import HTTPException
+
+from .db import Scope
+from .resource_policy import Conditions
+
+
+@dataclass(frozen=True)
+class Period:
+    begin: int
+    end: int
+    units: int
+
+
+def occupied(
+    ctx: Scope,
+    site: UUID,
+    assets: list[dict],
+    low: int,
+    high: int,
+    now: int,
+    exclude: UUID | None = None,
+) -> dict[UUID, list[Period]]:
+    by_id = {r["id"]: r for r in assets}
+    result = {key: [] for key in by_id}
+    if not by_id:
+        return result
+    # The configured setup/cleanup periods are at most 24 h. Fetch one extra
+    # day on either side. Unreturned overdue units block all later requests.
+    rows = ctx.conn.execute(
+        """SELECT resource_id,linked_id,quantity,starts,ends,state,finished_at,conditions
+            FROM applications WHERE org_id=%s AND site_id=%s
+            AND (resource_id=ANY(%s) OR linked_id=ANY(%s))
+            AND id IS DISTINCT FROM %s::uuid AND starts<%s
+            AND (
+               (state IN ('pending','approved') AND ends>%s
+                AND coalesce(deadline,pickup_until,ends)>%s
+                AND (state='approved' OR conditions->>'hold_pending'='true'))
+               OR (state='in_use' AND (ends>%s OR ends<=%s))
+               OR (state='completed' AND finished_at>%s AND conditions IS NOT NULL)
+            )""",
+        (
+            ctx.org,
+            site,
+            list(by_id),
+            list(by_id),
+            exclude,
+            high + 86400,
+            low - 86400,
+            now,
+            low - 86400,
+            now,
+            low - 86400,
+        ),
+    ).fetchall()
+    for row in rows:
+        policy = row["conditions"] or {}
+        for ref in (row["resource_id"], row["linked_id"]):
+            if ref not in by_id:
+                continue
+            linked = ref == row["linked_id"]
+            config = policy.get("linked", {}) if linked else policy
+            end = row["ends"]
+            if row["state"] == "in_use" and end <= now:
+                end = high
+            if row["state"] == "completed":
+                end = row["finished_at"]
+            end += config.get("after", 0) * 60
+            start = row["starts"] - config.get("before", 0) * 60
+            if start >= high or end <= low:
+                continue
+            units = row["quantity"] if not linked else policy.get("linked_count", 1)
+            if by_id[ref]["kind"] == "room" and not config.get("shared", False):
+                units = by_id[ref]["units"]
+            result[ref].append(Period(start, end, units))
+    return result
+
+
+def peak(periods: list[Period], start: int, end: int) -> int:
+    ticks: dict[int, int] = defaultdict(int)
+    for p in periods:
+        if p.end <= start or p.begin >= end:
+            continue
+        ticks[max(start, p.begin)] += p.units
+        ticks[min(end, p.end)] -= p.units
+    total = maximum = 0
+    for tick in sorted(ticks):
+        total += ticks[tick]
+        maximum = max(maximum, total)
+    return maximum
+
+
+def blocked(
+    periods: list[Period], asset: dict, count: int, controls: Conditions
+) -> list[tuple[int, int]]:
+    # Sweep once per schedule. Widen only intervals where the requested quantity
+    # would exceed capacity, so adjacent independent loans still share stock.
+    allowed = asset["units"] - controls.reserve - count
+    if asset["kind"] == "room" and not controls.shared:
+        allowed = 0
+    ticks: dict[int, int] = defaultdict(int)
+    for p in periods:
+        ticks[p.begin] += p.units
+        ticks[p.end] -= p.units
+    total = 0
+    first = None
+    result = []
+    for tick in sorted(ticks):
+        total += ticks[tick]
+        if total > allowed and first is None:
+            first = tick
+        if total <= allowed and first is not None:
+            result.append((first - controls.after * 60, tick + controls.before * 60))
+            first = None
+    return result
+
+
+def check_capacity(
+    ctx: Scope,
+    site: UUID,
+    resource: dict,
+    kind: str,
+    count: int,
+    start: int,
+    end: int,
+    now: int,
+    exclude: UUID | None = None,
+    *,
+    controls: Conditions | None = None,
+):
+    if (
+        resource["archived"]
+        or (not resource["enabled"] and exclude is None)
+        or resource["kind"] != kind
+    ):
+        raise HTTPException(409, "신청 가능한 대상을 다시 선택해 주세요")
+    if count > resource["units"]:
+        raise HTTPException(409, "수용 인원 또는 보유 수량을 초과합니다")
+    rules = controls or Conditions()
+    rules.check_quantity(count, resource["units"])
+    low, high = start - rules.before * 60, end + rules.after * 60
+    periods = occupied(ctx, site, [resource], low, high, now, exclude)[resource["id"]]
+    busy = peak(periods, low, high)
+    remaining = max(0, resource["units"] - rules.reserve - busy)
+    if kind == "room":
+        if busy and not rules.shared:
+            raise HTTPException(409, "이미 대관이 확정된 시간입니다. 다른 시간을 선택해 주세요.")
+        if count > remaining:
+            raise HTTPException(409, f"해당 시간에는 최대 {remaining}명까지 이용할 수 있습니다.")
+    elif count > remaining:
+        raise HTTPException(409, f"해당 기간에는 최대 {remaining}개까지 대여할 수 있습니다.")

@@ -128,3 +128,29 @@ dialog:has(.policy-target) { width: min(660px,calc(100% - 28px)); }
 .member-requests li { padding:12px 0; border-bottom:1px solid var(--color-line); }
 .member-requests strong { flex:1 1 110px; overflow-wrap:anywhere; }
 .member-requests small { display:block; color:var(--color-muted); margin-top:5px; }
+
+.policy-editor select,.policy-editor textarea {width:100%;min-width:0;max-width:100%;}
+.policy-section {border-top:1px solid var(--color-line);min-width:0;}
+.policy-section>summary {cursor:pointer;display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;font-weight:650;line-height:1.45;padding:13px 0 5px;}
+.policy-section>summary::before,.policy-section[open]>summary::before {content:none;}
+dialog:has(.policy-target) {scroll-padding-block:80px;}
+dialog:has(.policy-target)>form>header {position:sticky;top:0;z-index:2;background:white;}
+dialog:has(.policy-target)>form>footer {z-index:2;}
+.policy-section>summary::-webkit-details-marker {display:none;}
+.policy-section>summary:is(:hover,:focus-visible),.policy-section[open]>summary {color:var(--color-sea);}
+.policy-section[open]>summary svg {transform:rotate(180deg);}
+.policy-section>summary small {font-size:13px;max-width:260px;text-align:right;}
+.policy-section .policy-editor {padding:12px 0;}
+.policy-editor .policy-options {margin:0;min-width:0;border:0;padding:4px 0;overflow-wrap:anywhere;}
+.policy-options legend {font-weight:650;margin-bottom:6px;}
+.policy-break {display:grid;align-items:center;grid-template-columns:minmax(74px,100px) 1fr auto;gap:10px;}
+.policy-break select {padding-inline:8px;}
+.policy-editor .check {display:flex;align-items:center;overflow-wrap:anywhere;min-width:0;}
+.policy-editor .check input {flex:none;}
+@media(max-width:560px){
+  .policy-section>summary {gap:4px 10px;grid-template-columns:minmax(0,1fr) auto;}
+  .policy-section>summary small {grid-row:2;text-align:left;max-width:100%;}
+  .policy-section>summary svg {grid-column:2;grid-row:1/span 2;}
+  .policy-break {gap:6px;grid-template-columns:minmax(0,1fr) auto;}
+  .policy-break .policy-range {grid-column:1/-1;grid-row:2;}
+}

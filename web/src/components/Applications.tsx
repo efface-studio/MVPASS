@@ -2,9 +2,10 @@
 
 import type { LoadSlots } from "@/lib/booking";
 import { RentalSettings } from "./RentalSettings";
+import { ReceiptActions, ReceiptPolicy } from "./ReceiptActions";
 import { RentalDetails } from "./RentalFields";
 import { BookingSettings } from "./BookingSettings";
-import { useCallback, useRef, useState, type FormEvent } from "react";
+import { useEffect, useCallback, useRef, useState, type FormEvent } from "react";
 import { can } from "@/lib/features";
 import type { ManagedEvent } from "@/lib/forms";
 import { AnswerRows } from "./QuestionFields";
@@ -16,7 +17,7 @@ import {
   applicationKinds, applicationStatus, available, intakeSource, kindOrder, newReceipt, readSubmission, requestStatus, requestTimes,
   type Applicant, type Application, type Kind, type Intake, type ManagedAsset, type RequestAction, type RequestState,
 } from "@/lib/applications";
-import type { Context, Filter, Page } from "@/lib/types";
+import type { Context, Filter, Page, Person } from "@/lib/types";
 import { CalendarField } from "./CalendarField";
 import { ApplicationFields } from "./ApplicationFields";
 import { enabledSites, PortalManager, ResourceList, SiteChoice, type ManagementProps } from "./ApplicationSettings";
@@ -28,21 +29,43 @@ const states: RequestState[] = ["pending","approved","in_use","completed","decli
 const tone = {pending:"warn", approved:"info", in_use:"good", completed:"", expired:"", canceled:"", declined:"bad"};
 const endpoint = (row: Application) => "/applications/"+segment(row.site_id)+"/"+segment(row.id);
 
+function StaffMember({ctx,site,select}:{ctx:Context;site:string;select:(person?:Person)=>void}){
+  const [input,edit]=useState("");
+  const [term,search]=useState("");
+  const [value,choose]=useState("");
+  useEffect(()=>{
+    const timer=setTimeout(()=>search(input.trim()),220);
+    return ()=>clearTimeout(timer);
+  },[input]);
+  const result=useResource<Page<Person>>(term?"/people"+query({site_id:site,q:term,limit:50}):null,ctx.revision);
+  const eligible=result.data?.items.filter(p=>p.enabled&&p.permissions.some(x=>x.site_id===site&&x.enabled))??[];
+  return <div className="person-picker">
+    <label>확인한 회원 찾기 (선택)<input type="search" value={input} maxLength={80} placeholder="이름, 소속, 사용자 번호" autoComplete="off"
+      onChange={e=>{edit(e.target.value);select();choose("");}}/></label>
+    {term&&(!result.data?<Loading error={result.error}/>:<label>신청 회원<Picker label="신청 회원" value={value}
+       onChange={v=>{choose(v);select(eligible.find(p=>p.id===v));}}
+       options={[{value:"",label:"비회원 접수"},...eligible.map(p=>({value:p.id,label:[p.name,p.affiliation,p.employee_no].filter(Boolean).join(" · ")}))]}/></label>)}
+    <small>회원으로 접수하면 해당 회원의 이용 한도와 소속별 조건이 적용됩니다.</small>
+  </div>;
+}
+
 function StaffForm({ctx,kind,close,manage}:ManagementProps & {kind:Kind;manage:()=>void}) {
   const sites=enabledSites(ctx);
   const [site,choose]=useState(sites[0]?.id??"");
-  const loadSlots=useCallback<LoadSlots>((data,signal)=>request("/booking-slots/"+site,"POST",data,ctx.session.csrf,signal),[site,ctx.session.csrf]);
+  const [person,select]=useState<Person>();
+  const loadSlots=useCallback<LoadSlots>((data,signal)=>request("/booking-slots/"+site+query({member_id:person?.id??""}),"POST",data,ctx.session.csrf,signal),[site,ctx.session.csrf,person?.id]);
   const catalog=useResource<Intake>(site?"/intake/"+site:null,ctx.revision);
   const ready=catalog.data&&available(catalog.data,kind);
   const nonce=useRef("");
   const type=applicationKinds[kind];
   return <Modal title={kind==="visitor"?"행사 참가자 등록":type.title+" 신청 등록"} close={close} save="신청 접수" onSave={!ready ? undefined : async data=>{
     nonce.current ||= newReceipt();
-    await request("/applications","POST",{...readSubmission(data,kind,nonce.current),site_id:site},ctx.session.csrf);
-    close();ctx.refresh(kind==="visitor"?"행사 참가자를 등록했습니다.":"신청을 접수했습니다. 일정을 확인하고 승인해 주세요.");
+    await request("/applications","POST",{...readSubmission(data,kind,nonce.current),site_id:site,member_id:person?.id},ctx.session.csrf);
+    close();ctx.refresh(kind==="visitor"?"행사 참가자를 등록했습니다.":"신청을 접수했습니다. 목록에서 처리 상태를 확인하세요.");
   }}>
-    <SiteChoice sites={sites} value={site} choose={choose}/>
-    {ready && catalog.data ? <ApplicationFields loadSlots={loadSlots} key={site} kind={kind} intake={catalog.data} staff organization={ctx.session.organization}/> :
+    <SiteChoice sites={sites} value={site} choose={s=>{choose(s);select(undefined);}}/>
+    {ready&&kind!=="visitor"&&can(ctx.session,"member")&&<StaffMember key={"person-"+site} ctx={ctx} site={site} select={select}/>}
+    {ready && catalog.data ? <ApplicationFields loadSlots={loadSlots} key={site+(person?.id??"")} member={!!person} applicant={person} kind={kind} intake={catalog.data} staff organization={ctx.session.organization}/> :
       !catalog.data ? <Loading error={catalog.error}/> : kind==="visitor"?<>
         <p>신청을 받는 행사가 없습니다. 행사를 등록하고 접수를 시작하세요.</p>
         <button type="button" className="btn" onClick={manage}>행사 관리</button>
@@ -62,6 +85,7 @@ function ApplicationDetails({row}: {row:Application}) {
       {row.event_name && <div><dt>행사</dt><dd>{row.event_name} · {row.event_location}</dd></div>}
       {row.resource_name && <div><dt>{type.object}</dt><dd>{row.resource_name} · {row.quantity}{type.unit}</dd></div>}
       {row.rental?<RentalDetails row={row}/>:<div><dt>이용 일시</dt><dd>{requestTimes(row)}</dd></div>}
+      <ReceiptPolicy row={row}/>
       <div><dt>접수 일시</dt><dd>{localDate(row.submitted_at).replace("T"," ")} · {intakeSource[row.source]}</dd></div>
       {row.started_at && !row.event_id && <div><dt>{type.start}</dt><dd>{localDate(row.started_at).replace("T"," ")}</dd></div>}
       {row.finished_at && <div><dt>{type.finish}</dt><dd>{localDate(row.finished_at).replace("T"," ")}</dd></div>}
@@ -76,6 +100,10 @@ function RequestDetails({ctx,row,close}: ManagementProps & {row:Application}) {
   const type=applicationKinds[row.kind];
   return <Modal title={type.title+" · "+applicationStatus(row)} close={close}>
     <ApplicationDetails row={row}/>
+    {ctx.session.role!=="auditor"&&<ReceiptActions entry={row} staff
+      load={(data,signal)=>request(endpoint(row)+"/slots","POST",data,ctx.session.csrf,signal)}
+      send={body=>request(endpoint(row)+"/adjust","POST",body,ctx.session.csrf)}
+      done={()=>{close();ctx.refresh("변경된 이용 조건을 저장했습니다.");}}/>}
     {contact ? <dl className="application-details request-private">
       <div><dt>연락처</dt><dd>{contact.phone||"미수집"}</dd></div>
       <AnswerRows answers={contact.answers}/>
@@ -106,7 +134,7 @@ function ConfirmAction({ctx,row,action,close}:ManagementProps & Action) {
     <ApplicationDetails row={row}/>
     {danger && <p className="negative">이 작업은 되돌릴 수 없습니다. 신청자 정보가 즉시 삭제됩니다.</p>}
     {action==="approve" && row.kind!=="visitor" && <p>승인할 때 다른 신청과 시간이 겹치는지, 이용 가능한 수량이 충분한지 다시 확인합니다.</p>}
-    {action==="finish" && row.kind==="item" && <p>대여한 물품 {row.quantity}개{row.rental?.linked_name&&"와 "+row.rental.linked_name+" 1개"}를 모두 돌려받았는지 확인해 주세요.</p>}
+    {action==="finish" && row.kind==="item" && <p>대여한 물품 {row.quantity}개{row.rental?.linked_name&&"와 "+row.rental.linked_name+" "+(row.rental.linked_count??1)+"개"}를 모두 돌려받았는지 확인해 주세요.</p>}
   </Modal>;
 }
 
@@ -122,11 +150,11 @@ function RequestRows({ctx,rows,now}: {ctx:Context; rows:Application[]; now:numbe
       <tbody>{rows.map(row=>{
         const type=applicationKinds[row.kind];
         const time=requestTimes(row.pickup_until&&!row.started_at?{starts:row.starts,ends:row.pickup_until}:row).split(" – ");
-        const late=row.state==="in_use" && row.ends<=now;
+        const late=row.state==="in_use" && row.ends+(row.overdue_grace??0)*60<=now;
         return <tr key={row.id}>
           <td><strong>{time[0]}</strong><small>{time[1]}까지</small></td>
           <td>{row.name ? <><strong>{row.name}</strong><small>{row.affiliation}</small></> : ctx.session.role==="auditor"?"비공개":row.name===""?"이름 미수집":"정보 삭제"}</td>
-          <td>{row.event_name??row.resource_name??type.title}{row.kind!=="visitor" && <small>{row.quantity}{type.unit}{row.rental?.linked_name&&" + "+row.rental.linked_name+" 1개"}</small>}</td>
+          <td>{row.event_name??row.resource_name??type.title}{row.kind!=="visitor" && <small>{row.quantity}{type.unit}{row.rental?.linked_name&&" + "+row.rental.linked_name+" "+(row.rental.linked_count??1)+"개"}</small>}</td>
           <td>{row.site_name}<small>{intakeSource[row.source]}</small></td>
           <td><Pill tone={late?"bad":tone[row.state]}>{applicationStatus(row)}</Pill>
             {late && <small className="negative">{row.kind==="item"?"반납 지연":"시간 초과"}</small>}</td>
@@ -136,7 +164,7 @@ function RequestRows({ctx,rows,now}: {ctx:Context; rows:Application[]; now:numbe
               <button className="link negative" onClick={()=>act({row,action:"decline"})}>반려</button>
             </>}
             {canEdit && row.state==="approved" && <>
-              <button className="link" disabled={now<row.starts} title={now<row.starts?"이용 시작 시각부터 처리할 수 있습니다":undefined}
+              <button className="link" disabled={now<(row.start_from??row.starts)} title={now<(row.start_from??row.starts)?"이용 시작 시각부터 처리할 수 있습니다":undefined}
                 onClick={()=>act({row,action:row.event_id?"attend":"start"})}>{type.start}</button>
               {(!row.event_id||now<row.ends)&&<button className="link negative" onClick={()=>act({row,action:"cancel"})}>취소</button>}
             </>}

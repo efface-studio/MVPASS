@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { LoadSlots } from "@/lib/booking";
 import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, RefreshCw } from "lucide-react";
+import { ReceiptActions } from "./ReceiptActions";
 import { ApplyForm, ReceiptFacts } from "./ApplicationForm";
 import { Brand, Loading, Modal } from "./Shared";
 import { errorText } from "@/lib/api";
@@ -13,7 +14,7 @@ import {
   type Catalog, type Receipt,
 } from "@/lib/applications";
 
-async function post<T>(path: "slots"|"catalog"|"submit"|"cancel"|"receipt", data: unknown, signal?: AbortSignal): Promise<T> {
+async function post<T>(path: "slots"|"adjust"|"change-slots"|"catalog"|"submit"|"cancel"|"receipt", data: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch("/v1/apply/"+path, {
     method:"POST", credentials:"omit", headers:{"Content-Type":"application/json"},
     body:JSON.stringify(data), signal, cache:"no-store", referrerPolicy:"no-referrer",
@@ -56,14 +57,16 @@ function ReceiptView({siteKey,nonce,initial}: {siteKey:string;nonce:string;initi
     {entry.state==="pending" && <p>신청이 접수되었습니다. 담당자가 승인하면 이용할 수 있습니다.</p>}
     {entry.state==="approved" && <p>{entry.rental?"수령 기한 안에 물품을 받아 주세요. 기한이 지나면 신청이 자동으로 만료됩니다.":entry.event_id?"행사 신청이 완료되었습니다. 행사 시간에 맞춰 참여해 주세요.":"신청이 승인되었습니다. 이용 시간에 맞춰 방문해 주세요."}</p>}
     <ReceiptFacts entry={entry}/>
+    <ReceiptActions entry={entry} key={entry.version} load={(data,signal)=>post("change-slots",{...data,key:siteKey,nonce},signal)}
+      send={body=>post("adjust",{...body,key:siteKey,nonce})} done={next=>{show(next);fail("");reload(n=>n+1);}}/>
     {error && <p role="alert" className="notice error">{error}</p>}
-    {cancelable && <>
+    {(cancelable||entry.state==="in_use") && <>
       <p>이 주소로 신청 상태를 확인할 수 있습니다. 다른 사람과 공유하지 마세요.</p>
       <button type="button" className="btn primary" onClick={async()=>{
         try { await navigator.clipboard.writeText(location.href); copy(true); }
         catch { fail("브라우저 주소창에서 현재 주소를 복사해 주세요."); }
       }}>{copied?<><Check/>복사했습니다</>:<><Copy/>신청 확인 주소 복사</>}</button>
-      {expired?<p>취소 마감이 지났습니다. 담당자에게 문의해 주세요.</p>:<button type="button" className="link negative" onClick={()=>ask(true)}>신청 취소</button>}
+      {!cancelable||entry.cancel_allowed===false?null:expired?<p>취소 마감이 지났습니다. 담당자에게 문의해 주세요.</p>:<button type="button" className="link negative" onClick={()=>ask(true)}>신청 취소</button>}
     </>}
     <a href={"/apply#"+siteKey}>다른 신청하기</a>
     {confirm && <Modal title="신청을 취소할까요?" close={()=>ask(false)} save="신청 취소" danger onSave={async()=>{

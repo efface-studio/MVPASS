@@ -1,0 +1,97 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { koreanTime, localDate, textField } from "@/lib/api";
+import { applicationKinds, requestTimes, type Receipt } from "@/lib/applications";
+import type { LoadSlots } from "@/lib/booking";
+import { won } from "@/lib/conditions";
+import { BookingSlots } from "./BookingSlots";
+import { Modal } from "./Shared";
+
+type Action="change"|"extend"|"start"|"finish";
+type Adjustment={version:number;action:Action;quantity?:number;starts?:number;ends?:number};
+interface Props {
+  entry:Receipt;staff?:boolean;
+  load:LoadSlots;
+  send:(data:Adjustment)=>Promise<Receipt>;
+  done:(row:Receipt)=>void;
+}
+const stamp=(n:number)=>localDate(n).replace("T"," ");
+export function ReceiptPolicy({row}:{row:Receipt}){
+  if(row.event_id)return null;
+  const open=row.state==="approved"||row.state==="pending";
+  return <>
+    {row.quote&&<>
+      <div><dt>예상 이용료</dt><dd>{won(row.quote.amount)}{row.quote.base>row.quote.amount&&" · "+won(row.quote.base-row.quote.amount)+" 감면"}</dd></div>
+      {row.quote.deposit>0&&<div><dt>보증금</dt><dd>{won(row.quote.deposit)}</dd></div>}
+    </>}
+    {open&&row.cancel_allowed===false?<div><dt>직접 취소</dt><dd>담당자에게 문의하세요.</dd></div>:
+      row.cancel_until&&<div><dt>취소 마감</dt><dd>{stamp(row.cancel_until)} 전까지</dd></div>}
+    {open&&row.change_until&&<div><dt>변경 마감</dt><dd>{stamp(row.change_until)} 전까지 · 남은 {row.changes_left}회</dd></div>}
+    {open&&row.start_from&&row.start_from!==row.starts&&<div><dt>이용 시작 가능</dt><dd>{stamp(row.start_from)}부터</dd></div>}
+    {open&&row.deadline&&(!row.rental||row.state==="pending")&&<div><dt>{row.state==="pending"?"승인 기한":"입실 기한"}</dt><dd>{stamp(row.deadline)}까지</dd></div>}
+    {!!row.extensions_left&&<div><dt>연장 가능</dt><dd>회당 {row.extension_minutes}분 · 남은 {row.extensions_left}회
+      {!!row.extension_window&&" · 종료 "+row.extension_window+"분 전부터"}{!row.self_extend&&" · 담당자에게 요청"}</dd></div>}
+    {row.instructions&&<div><dt>이용 안내</dt><dd className="policy-terms">{row.instructions}</dd></div>}
+  </>;
+}
+
+function AdjustmentDialog({entry:r,action,title,load,send,done,close}:Props&{action:Action;title:string;close:()=>void}){
+  const [quantity,change]=useState(r.quantity);
+  const [time,setTime]=useState(!!r.change_time&&!r.change_quantity);
+  const type=applicationKinds[r.kind];
+  return <Modal title={title} save={title} close={close} onSave={async form=>{
+    if(!r.version)throw Error("신청을 다시 불러와 주세요.");
+    const body:Adjustment={version:r.version,action};
+    if(action==="change"){
+      if(time&&!form.has("ends"))throw Error("예약 가능한 시작·종료 시간을 선택하세요.");
+      body.starts=time?koreanTime(textField(form,"starts")):r.starts;
+      body.ends=time?koreanTime(textField(form,"ends")):r.ends;
+      body.quantity=quantity;
+    }
+    const result=await send(body);
+    close();done(result);
+  }}>
+    <strong>{r.resource_name} · {r.quantity}{type.unit}</strong>
+    <p>{requestTimes(r)}</p>
+    {action==="change"&&<>
+      {r.change_quantity&&<label>{type.units}<input min={1} max={100000} type="number" inputMode="numeric" required
+        defaultValue={quantity} onChange={e=>change(Number(e.target.value))}/></label>}
+      {r.change_time&&r.change_quantity&&<label className="check"><input type="checkbox" checked={time}
+        onChange={e=>setTime(e.target.checked)}/>이용 시간도 변경</label>}
+      {time&&r.resource_id&&r.kind!=="visitor"&&<BookingSlots key={quantity} resource={r.resource_id} kind={r.kind} quantity={quantity} load={load} linked={r.linked_id??undefined}/>}
+      <p>변경하면 현재 이용 조건에 따라 예상 요금과 가능 수량을 다시 확인합니다.{r.review_changes&&" 담당자가 승인해야 확정됩니다."}</p>
+    </>}
+    {action==="extend"&&<p>{r.extension_minutes}분 연장하면 종료 시각은 {stamp(r.ends+(r.extension_minutes??0)*60)}입니다. 시간에 따른 요금이 추가될 수 있습니다.</p>}
+    {action==="start"&&<p>{r.kind==="room"?"장소에 도착하셨나요?":"물품을 모두 받으셨나요?"} 확인하면 이용이 시작됩니다.</p>}
+    {action==="finish"&&<p>{r.kind==="room"?"정리를 마치고 퇴실하셨나요?":"물품을 반납 장소에 모두 돌려놓으셨나요?"} 처리 후에는 되돌릴 수 없습니다.</p>}
+  </Modal>;
+}
+
+export function ReceiptActions(props:Props){
+  const {entry:r,staff=false}=props;
+  const [action,open]=useState<Action>();
+  const [now,tick]=useState(()=>Date.now()/1000);
+  const start=r.start_from??r.starts;
+  const extend=r.ends-(r.extension_window??0)*60;
+  const before=Math.min(r.change_until??r.starts,r.cancel_until??r.starts);
+  const next=Math.min(...[start,before,extend,r.deadline??r.ends,r.ends].filter(t=>t>now));
+  useEffect(()=>{
+    if(!Number.isFinite(next)||!r.resource_id)return;
+    const timer=window.setTimeout(()=>tick(Date.now()/1000),Math.min(3600000,Math.max(100,next*1000-Date.now())));
+    return ()=>window.clearTimeout(timer);
+  },[next,now,r.resource_id]);
+  if(!r.resource_id||r.event_id||!r.version)return null;
+  const labels={change:"예약 변경",extend:"이용 연장",start:r.kind==="room"?"입실 확인":"수령 확인",finish:r.kind==="room"?"퇴실 확인":"반납 확인"};
+  const options:Action[]=[];
+  if((r.change_time||r.change_quantity)&&before>now)options.push("change");
+  if(r.extensions_left&&(staff||r.self_extend)&&now<r.ends&&(!r.extension_window||now>=extend))options.push("extend");
+  if(!staff&&r.self_start&&now>=start&&now<(r.deadline??r.ends))options.push("start");
+  if(!staff&&r.self_finish)options.push("finish");
+  if(!options.length&&!action)return null;
+  return <div className="actions wrap">
+    {options.map(key=><button type="button" className="btn" key={key} onClick={()=>open(key)}>{labels[key]}</button>)}
+    {action&&createPortal(<AdjustmentDialog {...props} action={action} title={labels[action]} close={()=>open(undefined)}/>,document.body)}
+  </div>;
+}

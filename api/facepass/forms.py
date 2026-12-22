@@ -14,6 +14,7 @@ from pydantic import Field, StringConstraints, model_validator
 
 from .auth import Admin, admin
 from .db import Scope, needed
+from .resource_policy import Criterion, validate_criteria
 from .schema import Data, FieldKey, FormAnswers, Label, Stamp
 from .security import canonical, epoch
 
@@ -229,6 +230,16 @@ def update_form(site: UUID, kind: FormKind, data: FormDefinition, ctx: Admin = D
     current = site_form(ctx, site, kind, internal=True)
     if current["revision"] != data.revision:
         raise HTTPException(409, "다른 관리자가 양식을 바꿨습니다. 다시 불러와 주세요.")
+    if kind in ("item", "room"):
+        sql = (
+            "SELECT settings FROM rental_rules WHERE org_id=%s AND site_id=%s AND settings IS NOT NULL"
+            if kind == "item"
+            else "SELECT settings FROM booking_rules WHERE org_id=%s AND site_id=%s AND settings IS NOT NULL"
+        )
+        fields = data.model_dump()["fields"]
+        for row in ctx.conn.execute(sql, (ctx.org, site)).fetchall():
+            gates = row["settings"].get("conditions", {}).get("criteria", [])
+            validate_criteria(fields, [Criterion.model_validate(g) for g in gates])
     settings = data.settings(current)
     if kind == "signup" and settings[:2] != ("required", "required"):
         raise HTTPException(422, "가입 시 이름은 필수이며 연락처는 추가 수집 항목에서 정하세요.")
