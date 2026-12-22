@@ -53,6 +53,15 @@ def inspect(
             link = f'<link rel="canonical" href="https://mvpass.kr{canonical}"'
             if link.encode() not in content or b"application/ld+json" not in content:
                 raise RuntimeError(f"{host}{path} 대표 URL 또는 구조화 정보 오류")
+            if (
+                "no-transform" not in response.getheader("Cache-Control", "")
+                or b'href="mailto:contact@efface.dev' not in content
+                or b"/cdn-cgi/l/email-protection" in content
+                or b"email-decode.min.js" in content
+            ):
+                raise RuntimeError(
+                    f"{host}{path} 문의 링크 또는 HTML 변환 방지 설정 오류"
+                )
         if (
             (
                 host in {PLATFORM, DEVICES}
