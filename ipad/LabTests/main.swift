@@ -140,40 +140,62 @@ print("6자리 키와 선행 0, 재시작 후 잠금, 형식 검사 통과")
 let disk = Files()
 let directory = TrialRoster(disk)
 let start = Date(timeIntervalSince1970: 14*3600 + 3599)
-let retained = try TrialMember(name: "  첫 번째 ",affiliation: "연구팀",saved: true,now: start)
+mustFail { _ = try RegistrationConsent(personal: true,biometric: false,at: start) }
+mustFail { _ = try RegistrationConsent(personal: false,biometric: true,at: start) }
+let accepted = try RegistrationConsent(personal: true,biometric: true,at: start)
+let retained = try TrialMember(name: "  첫 번째 ",affiliation: "연구팀",consent: accepted)
+let leap = ISO8601DateFormatter().date(from: "2024-02-29T00:00:00Z")!
+let leapTerm = try RegistrationConsent(personal: true,biometric: true,at: leap)
+precondition(ISO8601DateFormatter().string(from: leapTerm.validUntil) == "2029-02-28T00:00:00Z")
 precondition(retained.welcome == "환영합니다, 첫 번째님 (연구팀)")
-let temp = try TrialMember(name: "두 번째",affiliation: "연구팀",now: start)
+let other = try TrialMember(name: "두 번째",affiliation: "연구팀",consent: accepted)
 let template = try Vector([1]+Array(repeating: 0,count: 127))
 let samples = Array(repeating: template,count: 3)
-mustFail { _ = try TrialMember(name: "",affiliation: "팀") }
-mustFail { _ = try TrialMember(name: "가",affiliation: "  \t") }
+mustFail { _ = try TrialMember(name: "",affiliation: "팀",consent: accepted) }
+mustFail { _ = try TrialMember(name: "가",affiliation: "  \t",consent: accepted) }
 mustFail { try directory.add(retained,vectors: [template],now: start) }
 disk.failCommit = true
 mustFail { try directory.add(retained,vectors: samples,now: start) }
 precondition(directory.people.isEmpty && disk.map.isEmpty)
 disk.failCommit = false
 try directory.add(retained,vectors: samples,now: start)
-mustFail { try directory.check(TrialMember(name: "첫 번째",affiliation: "연구팀")) }
+mustFail { try directory.check(TrialMember(name: "첫 번째",affiliation: "연구팀",consent: accepted)) }
 let file = "template-" + retained.id.uuidString.lowercased()
 let sealed = disk.map[file]!
 precondition(!String(decoding: sealed,as: UTF8.self).contains(template.encoded))
 disk.map[file]![0] ^= 1
 mustFail { _ = try directory.list(at: start) }
 disk.map[file] = sealed
-try directory.add(temp,vectors: samples,now: start)
+try directory.add(other,vectors: samples,now: start)
 let gallery = try directory.list(at: start)
 precondition(gallery.count == 2 && gallery[0][0].similarity(template) == 1)
 try directory.confirm(retained.id,now: start)
 mustFail { try directory.confirm(retained.id,now: start) }
 try directory.confirm(retained.id,now: start.addingTimeInterval(1)) // KST midnight
 try directory.restore(at: start.addingTimeInterval(4))
-precondition(directory.people.count == 1 && directory.people[0].confirmations.count == 2)
+precondition(directory.people.count == 2 && directory.people[0].confirmations.count == 2)
+// Older records have neither a five-year consent object nor permission to extend.
+let indexName = "local-roster-v1"
+var archive = try JSONSerialization.jsonObject(with: disk.map[indexName]!) as! [[String:Any]]
+var old = archive[1]["member"] as! [String:Any]
+old.removeValue(forKey:"consent")
+let oldEnd = start.addingTimeInterval(7*86400)
+old["expires"] = oldEnd.timeIntervalSinceReferenceDate
+archive[1]["member"] = old
+disk.map[indexName] = try JSONSerialization.data(withJSONObject: archive)
+try directory.restore(at:start)
+precondition(directory.people[1].expires == oldEnd && directory.people[1].consent == nil)
+mustFail { try directory.renew(other.id,consent:accepted,now:oldEnd) }
+try directory.renew(other.id,consent:accepted,now:start)
+mustFail { try directory.renew(other.id,consent:accepted,now:start) }
+try directory.restore(at:oldEnd)
+precondition(directory.people[1].expires == accepted.validUntil)
 try directory.expire(at: retained.expires)
 precondition(directory.people.isEmpty && disk.map.isEmpty)
 try directory.add(retained,vectors: samples,now: start)
 try directory.remove(retained.id)
 precondition(directory.people.isEmpty && disk.map.isEmpty)
-print("이름·소속, 두 사람, 중복 등록, 임시 해제, 암호문 변조 거부, 날짜 경계·중복 출석, 삭제 통과")
+print("이름·소속, 두 사람, 중복 등록, 분리 동의·5년 만료·과거 동의 유지, 암호문 변조 거부, 날짜 경계·중복 출석, 삭제 통과")
 
 let unknown = try Vector([0,1]+Array(repeating: 0,count: 126))
 let stranger = Array(repeating: unknown,count: 3)

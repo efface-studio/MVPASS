@@ -23,6 +23,7 @@
 		A8CB66531F9AF26537750BD3 /* VisionFrame.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40594461D2D936AF3EE86907 /* VisionFrame.swift */; };
 		AB87CD3BD385C91D63AE6883 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EADB25FD5207D63911850CBC /* Foundation.framework */; };
 		AF8EC2BA568A693FE90B31C2 /* FacePassLab.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9BEB04F9AEA91049F4F435E /* FacePassLab.swift */; };
+		C6BB4C3AF3AB231597E11441 /* IdleFace.swift in Sources */ = {isa = PBXBuildFile; fileRef = F89E79E3F166FA040B7B5187 /* IdleFace.swift */; };
 		DB3653EB60FD1D6206918850 /* DeviceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE83BC50DDFEBC94B605A843 /* DeviceStore.swift */; };
 		EB6AB2AD2E81C022650D3C01 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 05531892E033DD9AB104695C /* Assets.xcassets */; };
 		EE07252EAD0D42EF078A1BA2 /* face_recognition_sface_2021dec_int8.onnx in Resources */ = {isa = PBXBuildFile; fileRef = FB3679B7814B66D9BE92FD84 /* face_recognition_sface_2021dec_int8.onnx */; };
@@ -49,6 +50,7 @@
 		E272DA92AEE3799BEB6A81B2 /* TrialFlow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TrialFlow.swift; sourceTree = "<group>"; };
 		E9BEB04F9AEA91049F4F435E /* FacePassLab.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FacePassLab.swift; sourceTree = "<group>"; };
 		EADB25FD5207D63911850CBC /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		F89E79E3F166FA040B7B5187 /* IdleFace.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IdleFace.swift; sourceTree = "<group>"; };
 		F966CC50A0D0E707F5E5C9FB /* LocalOperator.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LocalOperator.swift; sourceTree = "<group>"; };
 		FA0DD7B8E0DF4F531B59E497 /* SFace.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; path = SFace.cpp; sourceTree = "<group>"; };
 		FB3679B7814B66D9BE92FD84 /* face_recognition_sface_2021dec_int8.onnx */ = {isa = PBXFileReference; includeInIndex = 1; path = face_recognition_sface_2021dec_int8.onnx; sourceTree = "<group>"; };
@@ -139,6 +141,7 @@
 				F966CC50A0D0E707F5E5C9FB /* LocalOperator.swift */,
 				52E3D6DE1A8DA30DFF86C0C5 /* ManagerView.swift */,
 				3D9C8E904B2B8780A88862AF /* TrialAttendance.swift */,
+				F89E79E3F166FA040B7B5187 /* IdleFace.swift */,
 			);
 			name = Lab;
 			path = Lab;
@@ -227,6 +230,7 @@
 				F02A5CCC15585544E64AA43E /* ManagerView.swift in Sources */,
 				71137F83BB816EBBF1EEEB9B /* OperatorPad.swift in Sources */,
 				96A2AF0C1038684EC9B9EED0 /* TrialAttendance.swift in Sources */,
+				C6BB4C3AF3AB231597E11441 /* IdleFace.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -240,7 +244,7 @@
 				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				"FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]" = (
 					"$(inherited)",
@@ -261,7 +265,7 @@
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 0.3.0;
+				MARKETING_VERSION = 0.3.1;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-framework",
@@ -295,7 +299,7 @@
 				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				"FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]" = (
 					"$(inherited)",
@@ -316,7 +320,7 @@
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 0.3.0;
+				MARKETING_VERSION = 0.3.1;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-framework",

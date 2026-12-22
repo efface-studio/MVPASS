@@ -15,7 +15,8 @@ struct ManagerView: View {
     @State private var affiliation = ""
     @State private var adding = false
     @State private var consent = false
-    @State private var persist: Bool?
+    @State private var personal = false
+    @State private var renewing = false
     @State private var rotating = false
     @State private var selected: TrialMember?
     @State private var deleting = false
@@ -106,24 +107,24 @@ struct ManagerView: View {
         }
     }
 
+    private var terms: some View {
+        Section {
+            Toggle("개인정보 5년 보관 동의",isOn: $personal)
+            Toggle("얼굴 특징값 5년 보관 별도 동의",isOn: $consent)
+        } header: { Text("사용자 본인 동의") }
+        footer: {
+            Text("출석 확인을 위해 이름, 소속, 출석 시각과 얼굴 특징값을 동의일부터 최대 5년간 이 기기에 암호화해 보관합니다. 얼굴 사진과 깊이 영상은 저장하지 않습니다. 동의를 거부할 수 있으며, 거부 시 얼굴 출석 대신 담당자에게 출석을 요청하세요. 철회·목적 종료 시 담당자가 삭제하고, 만료 시 앱 실행 중 또는 다음 실행에서 삭제합니다.")
+        }
+    }
+
     @ViewBuilder private var registration: some View {
         RegistrationFields(name: $name,affiliation: $affiliation)
-        Section {
-            Toggle("본인이 얼굴 특징값 처리에 동의합니다",isOn: $consent)
-            Picker("보관 기간",selection: $persist) {
-                Text("선택하세요").tag(Bool?.none)
-                Text("이 기기에 7일간 암호화 보관").tag(Bool?.some(true))
-                Text("이번에만 · 최대 5분").tag(Bool?.some(false))
-            }.disabled(!consent)
-        } header: { Text("사용자 본인 확인") }
-        footer: {
-            Text("출석 확인을 위해 이름, 소속, 얼굴 특징값과 출석 시각을 사용합니다. 사진은 저장하지 않습니다. 임시 등록은 앱을 전환하거나 5분이 지나면 지워집니다. 7일 보관을 선택하면 기한 후 앱이 실행될 때 삭제합니다. 담당자에게 삭제나 수동 확인을 요청할 수 있습니다.")
-        }
+        terms
         if let fieldError { Text(fieldError).foregroundStyle(Palette.warning) }
         Button("동의하고 얼굴 등록 시작") {
             do {
-                guard let persist else { return }
-                let person = try TrialMember(name: name,affiliation: affiliation,saved: persist)
+                let acceptance = try RegistrationConsent(personal: personal,biometric: consent)
+                let person = try TrialMember(name: name,affiliation: affiliation,consent: acceptance)
                 guard !camera.directory.contains(where: {
                     $0.name.caseInsensitiveCompare(person.name) == .orderedSame &&
                     $0.affiliation.caseInsensitiveCompare(person.affiliation) == .orderedSame
@@ -132,8 +133,7 @@ struct ManagerView: View {
                 pending = person
                 dismiss()
             } catch { fieldError = "이름은 40자, 소속은 60자 이내로 입력하세요." }
-        }.disabled(!name.validRegistrationField || !affiliation.validRegistrationField || !consent || persist == nil)
-            .onChange(of: consent) { if !$0 { persist = nil } }
+        }.disabled(!name.validRegistrationField || !affiliation.validRegistrationField || !consent || !personal)
     }
 
     @ViewBuilder private var directory: some View {
@@ -165,9 +165,25 @@ struct ManagerView: View {
         Section {
             LabeledContent("이름",value: person.name)
             LabeledContent("소속",value: person.affiliation)
-            LabeledContent("보관",value: person.saved ? "이 기기 · 7일" : "임시 · 최대 5분")
-            LabeledContent("만료 시각") { Text(person.expires,format: .dateTime.month().day().hour().minute().second()) }
+            LabeledContent("보관 기간",value: person.consent == nil ? "기존 동의 · 7일" : "동의일부터 5년")
+            if let terms = person.consent {
+                LabeledContent("동의일") { Text(terms.agreedAt,format: .dateTime.year().month().day()) }
+            }
+            LabeledContent("만료일") { Text(person.expires,format: .dateTime.year().month().day().hour().minute()) }
         }.privacySensitive()
+        if person.consent == nil {
+            if renewing {
+                terms
+                Button("본인 동의로 5년 보관 적용") {
+                    guard let acceptance = try? RegistrationConsent(personal: personal,biometric: consent),
+                          phase == .active, manager.consume() else { return }
+                    camera.renew(person,with: acceptance)
+                    dismiss()
+                }.disabled(!personal || !consent)
+            } else {
+                Section { Button("5년 보관 동의 받기") { renewing = true } }
+            }
+        }
         Section {
             if let time = person.attendance(on: .now) {
                 LabeledContent("오늘 출석 완료") { Text(time,format: .dateTime.hour().minute()) }
@@ -203,7 +219,7 @@ struct ManagerView: View {
 
     private func dismissKey() { token = UUID(); revealed = ""; raw = "" }
     private func clearFields() {
-        name = ""; affiliation = ""; selected = nil; consent = false; persist = nil
+        name = ""; affiliation = ""; selected = nil; consent = false; personal = false; renewing = false
         deleting = false; fieldError = nil
     }
 }

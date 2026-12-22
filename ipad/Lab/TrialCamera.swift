@@ -105,6 +105,25 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         }
     }
 
+    func renew(_ member: TrialMember, with consent: RegistrationConsent) {
+        hideDirectory()
+        finish()
+        let id = sequence
+        worker.async {
+            do {
+                try self.roster.renew(member.id,consent: consent)
+                self.updated()
+                DispatchQueue.main.async {
+                    if self.sequence == id { self.notice = "새 동의일 기준으로 5년 보관을 적용했습니다." }
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    if self.sequence == id { self.error = "보관 기간을 변경할 수 없습니다." }
+                }
+            }
+        }
+    }
+
     func change(_ member: TrialMember, remove: Bool) {
         hideDirectory()
         finish()

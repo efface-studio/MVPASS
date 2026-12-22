@@ -1,16 +1,34 @@
 import Foundation
 import CryptoKit
 
+struct RegistrationConsent: Equatable, Codable {
+    let agreedAt: Date
+    let validUntil: Date
+    let version: Int
+
+    init(personal: Bool, biometric: Bool, at now: Date = Date()) throws {
+        guard personal, biometric else { throw Retry("consent") }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Seoul")!
+        guard let end = calendar.date(byAdding: .year, value: 5, to: now), end > now
+        else { throw Retry("expiry") }
+        agreedAt = now
+        validUntil = end
+        version = 1
+    }
+}
+
 struct TrialMember: Codable, Equatable, Identifiable {
     let id: UUID
     let name: String
     let affiliation: String
     let saved: Bool
-    let expires: Date
+    private(set) var expires: Date
+    private(set) var consent: RegistrationConsent?
     private(set) var confirmations: [Date] = []
     private(set) var faceConfirmations: [Date]?
 
-    init(id: UUID = UUID(), name: String, affiliation: String, saved: Bool = false, now: Date = Date()) throws {
+    init(id: UUID = UUID(), name: String, affiliation: String, consent: RegistrationConsent) throws {
         func field(_ raw: String, max: Int) throws -> String {
             let value = raw.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCanonicalMapping
             guard !value.isEmpty, value.count <= max, value.utf8.count <= 320,
@@ -21,8 +39,15 @@ struct TrialMember: Codable, Equatable, Identifiable {
         self.id = id
         self.name = try field(name, max: 40)
         self.affiliation = try field(affiliation, max: 60)
-        self.saved = saved
-        expires = now.addingTimeInterval(saved ? 7 * 86400 : 300)
+        saved = true
+        self.consent = consent
+        expires = consent.validUntil
+    }
+
+    mutating func renew(_ consent: RegistrationConsent) throws {
+        guard self.consent == nil, consent.agreedAt < expires, saved else { throw Retry("consent") }
+        self.consent = consent
+        expires = consent.validUntil
     }
 
     var welcome: String { "환영합니다, \(name)님 (\(affiliation))" }
@@ -76,7 +101,6 @@ final class TrialRoster {
     private let files: TrialFiles
     private let index = "local-roster-v1"
     private var records: [Record] = []
-    private var temporary: [UUID:[Vector]] = [:]
     var people: [TrialMember] { records.map(\.member) }
 
     init(_ files: TrialFiles) { self.files = files }
@@ -94,7 +118,6 @@ final class TrialRoster {
 
     func clear() {
         records = []
-        temporary = [:]
     }
 
     private func commit(_ next: [Record]) throws {
@@ -109,7 +132,6 @@ final class TrialRoster {
         guard !expired.isEmpty else { return }
         try commit(records.filter { $0.member.expires > now })
         for record in expired {
-            temporary[record.member.id] = nil
             if record.member.saved { try files.remove(record.file) }
         }
     }
@@ -126,21 +148,25 @@ final class TrialRoster {
         try check(member)
         guard vectors.count == 3, now < member.expires else { throw Retry("vectors") }
         let record = Record(member: member, secret: SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) })
-        if member.saved {
-            try files.write(record.file, bytes: record.seal(vectors))
-            do { try commit(records + [record]) }
-            catch { try? files.remove(record.file); throw error }
-        } else {
-            records.append(record)
-            temporary[member.id] = vectors
-        }
+        guard member.saved, let consent = member.consent, consent.validUntil == member.expires,
+              consent.agreedAt <= now else { throw Retry("consent") }
+        try files.write(record.file, bytes: record.seal(vectors))
+        do { try commit(records + [record]) }
+        catch { try? files.remove(record.file); throw error }
     }
 
     func remove(_ id: UUID) throws {
         guard let record = records.first(where: { $0.member.id == id }) else { throw Retry("member") }
         try commit(records.filter { $0.member.id != id })
-        temporary[id] = nil
         if record.member.saved { try files.remove(record.file) }
+    }
+
+    func renew(_ id: UUID, consent: RegistrationConsent, now: Date = Date()) throws {
+        var next = records
+        guard let index = next.firstIndex(where: { $0.member.id == id }),
+              now < next[index].member.expires, consent.agreedAt <= now else { throw Retry("expired") }
+        try next[index].member.renew(consent)
+        try commit(next)
     }
 
     func confirm(_ id: UUID, now: Date = Date(), face: Bool = false) throws {
@@ -153,7 +179,6 @@ final class TrialRoster {
     func list(at now: Date = Date()) throws -> [[Vector]] {
         try expire(at: now)
         return try records.map { item in
-            if let rows = temporary[item.member.id] { return rows }
             guard item.member.saved, let bytes = try files.read(item.file) else { throw Retry("roster") }
             return try item.open(bytes)
         }

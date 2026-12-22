@@ -20,9 +20,16 @@ struct LabView: View {
     private var state: TrialStatus { camera.status }
     private var scanning: Bool { camera.active && (!camera.ready || state.step == .register || state.step == .compare) }
 
+    private var deviceStatus: String {
+        if !camera.loaded { return "준비 중" }
+        if camera.attendance != nil { return "출석 완료" }
+        if camera.active { return state.step == .registered ? "등록 완료" : "촬영 중" }
+        return camera.count == 0 ? "등록 대기" : "출석 대기"
+    }
+
     var body: some View {
         VStack(spacing: 16) {
-            KioskHeader(status: "기기 저장", available: camera.loaded, admin: openManager)
+            KioskHeader(status: deviceStatus, available: camera.loaded, admin: openManager)
                 .disabled(scanning || !camera.loaded || camera.attendance != nil)
             if let attendance = camera.attendance {
                 attendanceComplete(attendance.greeting, time: attendance.time)
@@ -64,7 +71,7 @@ struct LabView: View {
             Button("닫기",role: .cancel) {}
             Button("사용자 등록") { openRegistration() }
         } message: {
-            Text("먼저 이 기기에 얼굴을 등록해 주세요. 임시 등록은 앱을 전환하거나 5분이 지나면 지워집니다.")
+            Text("사용자 등록에서 이름과 소속을 입력하고 얼굴을 등록해 주세요.")
         }
     }
 
@@ -117,27 +124,19 @@ struct LabView: View {
                 Text("출석 체크").font(.largeTitle.bold()).tracking(-1)
                 Spacer()
                 TimelineView(.periodic(from: .now,by: 1)) { t in
-                    Text(t.date,format: .dateTime.hour().minute()).font(.headline.monospacedDigit())
+                    Text(t.date,format: .dateTime.hour().minute())
+                        .font(.title3.monospacedDigit().weight(.semibold))
                 }.foregroundStyle(Palette.muted)
             }.padding(.top,8)
             Spacer(minLength: 14)
-            // A single quiet registration mark stays legible at kiosk viewing distance.
-            ZStack {
-                Circle().fill(Palette.paper)
-                Circle().stroke(Palette.line,lineWidth: 1).padding(19)
-                Circle().trim(from: 0.07,to: 0.39).stroke(Palette.blue, style: .init(lineWidth: 3,lineCap: .round))
-                    .rotationEffect(.degrees(-128)).padding(19)
-                Image(systemName: "person.crop.circle.viewfinder")
-                    .resizable().scaledToFit().foregroundStyle(Palette.blue).padding(60)
-            }.frame(maxWidth: 258,maxHeight: 258).aspectRatio(1,contentMode: .fit)
-                .frame(maxWidth: .infinity).accessibilityHidden(true)
+            IdleFace().frame(maxWidth: 218,maxHeight: 218).frame(maxWidth: .infinity)
             Spacer(minLength: 16)
             VStack(alignment: .leading,spacing: 10) {
                 Text(camera.count == 0 ? "처음 방문하셨나요?" : "얼굴로 출석해 주세요")
                     .font(.title2.bold()).tracking(-0.5)
                 Text(camera.count == 0
                      ? "아래 사용자 등록을 마친 뒤 출석할 수 있습니다."
-                     : "출석하기를 누르고 정면을 바라보세요.\n얼굴과 깊이를 확인하면 바로 출석됩니다.")
+                     : "출석하기를 누르고 카메라를 바라보세요.")
                     .font(.body).lineSpacing(4).foregroundStyle(Palette.muted).fixedSize(horizontal: false,vertical: true)
                 if let error = camera.error { Text(error).font(.subheadline).foregroundStyle(Palette.warning) }
                 if let notice = camera.notice {
