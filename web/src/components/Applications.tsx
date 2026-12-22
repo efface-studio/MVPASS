@@ -94,7 +94,7 @@ function ApplicationDetails({row}: {row:Application}) {
   </>;
 }
 
-function RequestDetails({ctx,row,close}: ManagementProps & {row:Application}) {
+export function RequestDetails({ctx,row,close}: ManagementProps & {row:Application}) {
   const [contact,set] = useState<Applicant>();
   const [error,fail] = useState("");
   const [loading,busy] = useState(false);
@@ -124,12 +124,12 @@ function RequestDetails({ctx,row,close}: ManagementProps & {row:Application}) {
 }
 
 interface Action { row:Application; action:RequestAction }
-function ConfirmAction({ctx,row,action,close}:ManagementProps & Action) {
+export function ConfirmAction({ctx,row,action,close}:ManagementProps & Action) {
   const type=applicationKinds[row.kind];
   const title={approve:"신청 승인",decline:"신청 반려",cancel:"신청 취소",start:type.start,finish:type.finish,attend:"참석 확인"}[action];
   const danger=action==="decline" || action==="cancel";
   return <Modal title={title} close={close} save={title} danger={danger} onSave={async()=>{
-    await request(endpoint(row)+"/action","POST",{action},ctx.session.csrf);
+    await request(endpoint(row)+"/action","POST",{action,version:row.version},ctx.session.csrf);
     close();ctx.refresh(title+" 처리를 마쳤습니다.");
   }}>
     <ApplicationDetails row={row}/>
