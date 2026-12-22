@@ -75,7 +75,7 @@ function WebCheckIn({state,login,generate}: {state:Phase;login:()=>void;generate
       <div className="mp-member-screen">
         <div className="mp-web-brand">
           <Image src="/mvpass.svg" width={104} height={16} alt="" unoptimized/>
-          <span>중구청소년센터</span>
+          <span>청소년센터</span>
         </div>
         <div className="mp-web-login" inert={state!=="login"}>
           <strong>회원 로그인</strong>

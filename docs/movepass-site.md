@@ -29,7 +29,8 @@ npm run start -- -H 127.0.0.1 -p 3410
 - [홈페이지](../web/src/app/home/page.tsx)와 [스크롤 전환](../web/src/components/home/useScrollScene.ts), [관리 화면 전환](../web/src/components/home/ConsoleTour.tsx)을 분리했다. 스크롤 중에는 활성 장면의 CSS 변수만 프레임 단위로 갱신한다. 모션 감소 옵션에서는 고정과 확대를 끈다. 터치나 마우스 휠의 기본 스크롤을 가로채지 않는다.
 - [제품 리소스](../web/public/product/)의 `reception.webp`와 `reception-tall.webp`는 연출 사진이다. 브라우저가 화면 비율에 맞는 하나를 선택한다. CSS 원근 변환의 기준은 각 사진에 찍힌 표시 영역의 네 꼭짓점이다. 배경이나 촬영 각도가 바뀌면 투영 값을 재측정한다.
 - 첫 화면은 왼쪽 얼굴인식과 오른쪽 QR 출석을 나란히 배치한다. 첫 장면에서 얼굴인식을 누르면 인증 완료, 홍길동님의 소속과 출석 시각만 표시된다. 아래의 `/home#attendance`에서 얼굴 확인과 출석 완료, iPhone 웹 로그인, 대관·행사·대여 메뉴와 회원 QR 생성, 현장 기기의 QR 스캔을 보여 준다. `checkin-example.svg`는 “MovePass 출석 화면 예시” 문구만 담고 있다. 소개 페이지는 로그인이나 출석 요청을 보내지 않는다.
-- `/home#applications`에는 장소 대관·행사 신청·물품 대여 신청과 사용 종료·행사 참가 접수·반납 내역을 담았다. `apply-*`, `receipt-*`와 `admin-*` 예시는 중구청소년센터의 가상 행사와 예시 신청 데이터를 사용한다. 신청 확인 주소와 전화번호는 포함하지 않는다.
+- `/home#overview`에는 Excel과 PDF를 전환하는 문서 예시가 있다. 가상 참가자 12명의 성과 번호 끝 두 자리, 거주 구만 사용하며 가려진 원본 정보는 보관하지 않는다. 연령·성별 통계는 명단을 집계한 값이고 분기 실적은 별도의 예시다. 미리보기에서 파일을 열거나 다운로드하지 않는다.
+- `/home#applications`에는 장소 대관·행사 신청·물품 대여 신청과 사용 종료·행사 참가 접수·반납 내역을 담았다. `apply-*`, `receipt-*`와 `admin-*` 예시는 청소년센터의 가상 행사와 예시 신청 데이터를 사용한다. 신청 확인 주소와 전화번호는 포함하지 않는다.
 - `ready.webp`, `checked-in.webp`, `ipad-ready.webp`, `ios-ready.webp`, `ios-checked.webp`는 iOS 출석 앱의 KioskHeader, IdleFace 안의 FaceGlyph, 대기 및 완료 화면을 SwiftUI ImageRenderer로 렌더링했다. 시각과 이름은 가상 값이다. 휴대폰 화면을 녹화하거나 얼굴인식에 사용한 사진을 게시하지 않는다.
 - `admin-overview.webp`, `admin-visits.webp`, `admin-bookings.webp`, `admin-mobile.webp`는 격리한 테스트 DB에 가상 조직과 기기를 등록한 뒤 실제 관리자에서 캡처했다. 소개용 예시이며 상용 고객 수나 실측 성능에 대한 주장이 아니다.
 - `check-in.webp`의 인물과 단말은 연출 이미지다. 양산 하드웨어나 실제 고객 사례를 뜻하지 않는다. 얼굴 등록이나 정확도 평가에 사용하지 않았다.

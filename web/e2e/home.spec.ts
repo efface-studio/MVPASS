@@ -363,11 +363,53 @@ test("첫 화면 다음에 실적 보고서 예시가 나오고 같은 합계를
   await expect(section).toContainText("행사 참가자 정보");
   await expect(section).toContainText("협의 후 추가");
   await expect(section.getByRole("link",{name:"맞춤 기능 문의"})).toHaveAttribute("href",/^mailto:contact@efface.dev/);
+  const report=section.locator(".mp-report");
+  await expect(report).toHaveAttribute("data-format","Excel");
+  await expect(report.locator("a, [download], iframe, object, embed")).toHaveCount(0);
+  await expect(report.locator(".mp-tools")).toHaveCSS("display","flex");
+  await expect(report.locator(".mp-workbook")).toContainText("청소년센터 ·");
   for(const format of ["Excel","PDF"]) {
-    const choose=section.getByRole("button",{name:format});
+    const choose=section.getByRole("button",{name:format,exact:true});
     await choose.click();
     await expect(choose).toHaveAttribute("aria-pressed","true");
     await expect(section.getByRole("group",{name:format+" 실적 보고서 예시"})).toBeVisible();
-    await expect(section.locator("tbody td:last-child")).toHaveText(["3,408","439","126","214"]);
+    await report.getByRole("button",{name:"참가자 명단"}).click();
+    await expect(report.locator("tbody tr")).toHaveCount(12);
+    await expect(report.locator(".mp-redaction")).toHaveCount(48);
+    await expect(report).not.toContainText(/010-?\d{4}-?\d{4}/);
+    await expect(report.locator(".mp-column-names th")).toHaveText(["번호","이름","연락처","거주지","연령","성별"]);
+    await report.getByRole("button",{name:"연령·성별"}).click();
+    await expect(report.locator("tbody td:not([aria-hidden]):first-of-type,tbody td[aria-hidden] + td"))
+      .toHaveText(["7세 이하","초등","중등","고등","20~24","25세 이상","합계"]);
+    await expect(report.locator("tbody tr:last-child td:not([aria-hidden])")).toHaveText(["합계","6","6","12"]);
+    await report.getByRole("button",{name:"분기 실적"}).click();
+    await expect(report.locator("tbody td:last-child")).toHaveText(["3,408","439","126","214"]);
+  }
+});
+
+test("가로형 보고서의 리본, 셀과 시트가 화면 크기와 관계없이 겹치지 않는다",async ({page})=>{
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.goto("/home#overview");
+  await page.evaluate(()=>document.fonts.ready);
+  const section=page.locator("#overview");
+  for(const [width,height] of [[1440,900],[1366,768],[844,390],[768,1024],[390,844],[320,568]] as const) {
+    await page.setViewportSize({width,height});
+    for(const format of ["Excel","PDF"]) {
+      await section.getByRole("button",{name:format,exact:true}).click();
+      const layout=await section.evaluate(root=>{
+        const el=(name:string)=>root.querySelector<HTMLElement>(name)!;
+        const sheet=el(".mp-paper");
+        const rect=(name:string)=>el(name).getBoundingClientRect();
+        return {
+          stacked:rect(".mp-intro-copy").bottom<=rect(".mp-report-controls").top,
+          titleRow:!root.querySelector(".mp-workbook") || rect(".mp-workbook").height<rect(".mp-dossier").height/8,
+          visible:rect(".mp-sheet-note").bottom<=rect(".mp-sheet-tabs").top+1
+            &&rect(".mp-sheet-tabs").bottom<=rect(".mp-dossier").bottom+1,
+          fits:sheet.scrollHeight<=sheet.clientHeight+2 && document.documentElement.scrollWidth<=innerWidth
+            &&[...sheet.querySelectorAll("td,th")].every(cell=>cell.scrollWidth<=cell.clientWidth+1),
+        };
+      });
+      expect(layout,[width,height,format].join(" ")).toEqual({stacked:true,titleRow:true,visible:true,fits:true});
+    }
   }
 });
