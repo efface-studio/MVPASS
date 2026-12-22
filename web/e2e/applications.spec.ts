@@ -605,6 +605,7 @@ test("수집 항목 미리보기와 미수집 연락처가 실제 모바일 대�
   await user.getByRole("checkbox").check();
   await button(user,"장소 대관 신청").click();
   await expect(user.getByRole("main").getByRole("alert")).toBeVisible();
+  await expect(user.locator('input[type=email]')).toBeFocused();
   await user.locator('input[type=email]').fill("reply@example.org");
   await button(user,"장소 대관 신청").click();
   await expect(user.getByRole("heading",{name:"장소 대관 · 승인 대기"})).toBeVisible();
@@ -626,6 +627,15 @@ test("회원 웹 신청 승인과 QR 발급, 대여 신청·취소 및 로그아
   const item="회원용 미러리스";
   await asset(page,"물품",item);
   await page.getByRole("link",{name:"사용자",exact:true}).click();
+  // Also exercise the required field when running this test without the editor suite.
+  await button(page,"회원가입 항목 설정").click();
+  const fields=dialog(page,"회원가입 항목 설정");
+  const residence=button(fields,"거주지");
+  await expect(residence).toBeVisible();
+  if(await residence.isEnabled())await residence.click();
+  await fields.locator('fieldset').filter({has:page.locator('input[value="거주지"]')}).getByLabel("필수").check();
+  await button(fields,"저장").click();
+  await expect(fields).toHaveCount(0);
   await button(page,"회원 웹 관리").click();
   await button(page,"회원 웹 설정").click();
   await page.getByLabel("회원가입 신청 받기").check();
@@ -640,8 +650,12 @@ test("회원 웹 신청 승인과 QR 발급, 대여 신청·취소 및 로그아
   await web.locator("input[name=password]").fill(password);
   await web.getByLabel("이름",{exact:true}).fill("홍길동");
   const area=web.getByLabel("거주지",{exact:true});
-  if(await area.count())await area.fill("테스트구");
+  await expect(area).toBeVisible();
   await web.getByLabel("개인정보 수집·이용에 동의").check();
+  await button(web,"가입 신청").click();
+  await expect(web.getByText("필수 정보와 입력 형식을 확인해 주세요.")).toBeVisible();
+  await expect(area).toBeFocused();
+  await area.fill("테스트구");
   await button(web,"가입 신청").click();
   await expect(web.getByRole("status").filter({hasText:"가입 신청을 받았습니다"})).toBeVisible();
   await button(page,"회원 웹 관리").click();

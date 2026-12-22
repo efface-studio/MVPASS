@@ -5,6 +5,7 @@ import { ChevronRight } from "lucide-react";
 import type { LoadSlots } from "@/lib/booking";
 import { ReceiptPolicy } from "./ReceiptActions";
 import { errorText, localDate } from "@/lib/api";
+import { focusInvalidControl } from "@/lib/forms";
 import {
   applicationKinds, available as canApply, firstKind, newReceipt, readSubmission, requestTimes,
   type Intake, type Kind, type Receipt,
@@ -48,9 +49,8 @@ export function ApplyForm({info,organization,member,loadSlots,send,done}:Props) 
     event.preventDefault();
     if (busy || !available) return;
     const form = event.currentTarget;
-    const invalid = form.querySelector<HTMLElement>('[data-empty="true"],:invalid');
-    if (invalid) {
-      invalid.focus(); fail("필수 항목과 입력 형식을 확인해 주세요."); return;
+    if (focusInvalidControl(form)) {
+      fail("필수 항목과 입력 형식을 확인해 주세요."); return;
     }
     setBusy(true); fail("");
     try {

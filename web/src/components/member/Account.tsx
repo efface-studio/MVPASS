@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { ArrowLeft, Check, Eye, EyeOff } from "lucide-react";
 import { errorText, request, textField, useResource } from "@/lib/api";
 import type { Kind } from "@/lib/applications";
-import { readAnswers, type FormDefinition } from "@/lib/forms";
+import { focusInvalidControl, readAnswers, type FormDefinition } from "@/lib/forms";
 import { Picker } from "../Picker";
 import { FormNotice, QuestionFields } from "../QuestionFields";
 import { Loading } from "../Shared";
@@ -47,8 +47,7 @@ function Signup({organization,back,complete}:{organization:string;back:()=>void;
   async function submit(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
     if(!id||busy||!form.data)return;
-    const invalid=e.currentTarget.querySelector<HTMLElement>('[data-empty="true"],:invalid');
-    if(invalid){invalid.focus();fail("필수 정보와 입력 형식을 확인해 주세요.");return;}
+    if(focusInvalidControl(e.currentTarget)){fail("필수 정보와 입력 형식을 확인해 주세요.");return;}
     const data=new FormData(e.currentTarget);
     wait(true);fail("");
     try {
