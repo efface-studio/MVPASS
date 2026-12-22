@@ -30,9 +30,10 @@ interface ModalProps {
   onSave?: (values: FormData) => Promise<void>;
   save?: string;
   danger?: boolean;
+  extra?:ReactNode;
 }
 
-export function Modal({ title, children, close, onSave, save = "저장", danger = false }: ModalProps) {
+export function Modal({ title, children, close, onSave, save = "저장", danger = false, extra }: ModalProps) {
   const headingId=useId();
   const ref = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
@@ -72,7 +73,7 @@ export function Modal({ title, children, close, onSave, save = "저장", danger 
     <form noValidate onSubmit={submit}>
       <header><h2 id={headingId}>{title}</h2><button type="button" className="icon" aria-label="닫기" onClick={close} disabled={busy}><X size={20} /></button></header>
       <div className="fields">{children}{error && <p className="notice error" role="alert">{error}</p>}</div>
-      <footer><button className="btn" type="button" onClick={close} disabled={busy}>{onSave ? "취소" : "닫기"}</button>
+      <footer>{!busy&&extra}<button className="btn" type="button" onClick={close} disabled={busy}>{onSave ? "취소" : "닫기"}</button>
         {onSave && <button className={"btn " + (danger ? "danger" : "primary")} type="submit" disabled={busy}>{busy ? "처리 중" : save}</button>}
       </footer>
     </form>

@@ -73,6 +73,14 @@ def read(site: UUID, resource_id: UUID | None = None, ctx: Admin = Depends(admin
     }
 
 
+def validate_settings(ctx: Scope, site: UUID, resource_id: UUID | None, rules: Rules):
+    rules.conditions.check_config(ctx, site_form(ctx, site, "room"))
+    if resource_id:
+        rules.conditions.validate_asset(room(ctx, site, resource_id)["units"])
+    if rules.advance_days > ctx.contract.advance_days:
+        raise HTTPException(422, f"기관의 사전 신청 한도는 {ctx.contract.advance_days}일입니다.")
+
+
 @router.put("/booking-rules/{site}")
 def update(site: UUID, data: Edit, resource_id: UUID | None = None, ctx: Admin = Depends(admin)):
     ctx.contract.require("room", "room_rules")
@@ -85,11 +93,7 @@ def update(site: UUID, data: Edit, resource_id: UUID | None = None, ctx: Admin =
     if data.revision != rules_at(ctx, site, resource_id)["revision"]:
         raise HTTPException(409, "다른 관리자가 대관 설정을 변경했습니다. 다시 불러와 주세요.")
     if data.settings:
-        data.settings.conditions.check_config(ctx, site_form(ctx, site, "room"))
-        if resource_id:
-            data.settings.conditions.validate_asset(room(ctx, site, resource_id)["units"])
-    if data.settings and data.settings.advance_days > ctx.contract.advance_days:
-        raise HTTPException(422, f"기관의 사전 신청 한도는 {ctx.contract.advance_days}일입니다.")
+        validate_settings(ctx, site, resource_id, data.settings)
     ctx.conn.execute(
         """INSERT INTO booking_rules(org_id,site_id,resource_id,settings) VALUES(%s,%s,%s,%s)
         ON CONFLICT(org_id,site_id,resource_id) DO UPDATE SET settings=excluded.settings,
@@ -153,6 +157,7 @@ def available_times(
     extra: rentals.Rules | None = None,
     linked_count: int = 1,
     exclude: UUID | None = None,
+    not_before: int = 0,
 ):
     today = datetime.fromtimestamp(now, KST).date()
     cap = ctx.contract.advance_days
@@ -190,16 +195,23 @@ def available_times(
                 ]
                 if not picks:
                     reason = "연계 물품을 함께 대여할 수 있는 시간이 없습니다."
+            required = max(
+                rules.minimum_minutes,
+                query.minutes,
+                extra.calendar.minimum_minutes if extra and extra.calendar else 0,
+            )
+            picks = [
+                [start, end]
+                for start, end in picks
+                if start >= not_before and end - start >= required * 60
+            ]
             if picks:
                 return {
                     "day": day.isoformat(),
                     "slots": picks,
                     "reason": "",
                     "interval": rules.interval,
-                    "minimum": max(
-                        rules.minimum_minutes,
-                        extra.calendar.minimum_minutes if extra and extra.calendar else 0,
-                    ),
+                    "minimum": required,
                 }
         day += timedelta(days=1)
     return {
@@ -254,6 +266,8 @@ def schedule(
     controls.check_quantity(query.quantity, asset["units"])
     if query.minutes and (query.minutes > rules.maximum or query.minutes % rules.interval):
         raise HTTPException(422, "이용 시간과 신청 단위를 확인해 주세요.")
+    if query.day and query.from_day:
+        raise HTTPException(422, "이용 날짜 또는 검색 시작일 하나만 선택하세요.")
     return available_times(
         ctx,
         site,

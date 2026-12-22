@@ -307,3 +307,8 @@ dialog footer { border-top: 1px solid var(--color-line); justify-content: flex-e
 .booking-fee {display:grid;gap:6px;line-height:1.6;padding:14px 0;border-block:1px solid var(--color-line);font-size:14px;overflow-wrap:anywhere;}
 .booking-fee strong {color:var(--color-sea);font-size:16px;}
 .booking-fee small {color:var(--color-muted);}
+.booking-next {display:inline-flex;align-items:center;justify-content:center;gap:6px;}
+.booking-alternate {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;background:var(--color-mist,#f6f8fc);border-block:1px solid var(--color-line);padding:16px;}
+.booking-alternate [role=status] {font-size:14px;line-height:1.65;overflow-wrap:anywhere;}
+.booking-alternate strong {font-size:16px;}
+.booking-alternate .actions {gap:16px;}

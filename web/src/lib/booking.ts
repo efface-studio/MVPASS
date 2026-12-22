@@ -31,7 +31,7 @@ export interface Slots {
   minimum?:number;
 }
 export interface SlotQuery {
-  resource_id:string;day?:string;kind?:"room"|"item";quantity?:number;linked_id?:string|null;
+  resource_id:string;day?:string;from_day?:string;minutes?:number;kind?:"room"|"item";quantity?:number;linked_id?:string|null;
 }
 export type LoadSlots = (data:SlotQuery,signal:AbortSignal)=>Promise<Slots>;
 

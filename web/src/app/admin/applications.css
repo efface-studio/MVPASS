@@ -154,3 +154,14 @@ dialog:has(.policy-target)>form>footer {z-index:2;}
   .policy-break {gap:6px;grid-template-columns:minmax(0,1fr) auto;}
   .policy-break .policy-range {grid-column:1/-1;grid-row:2;}
 }
+
+.policy-test {margin-right:auto;white-space:nowrap;}
+.policy-verdict {display:grid;gap:12px;padding:18px 0 4px;border-top:1px solid var(--color-line);scroll-margin-block:90px;overflow-wrap:anywhere;}
+.policy-verdict h3 {display:flex;gap:8px;align-items:center;font-weight:700;font-size:16px;}
+.policy-verdict h3:not(.negative) {color:var(--color-sea);}
+.policy-verdict h3 svg {width:18px;height:18px;}
+.policy-verdict .application-details {margin:0;padding:0;border:none;}
+@media(max-width:390px){
+  dialog footer:has(.policy-test) {padding-inline:14px;gap:8px;}
+  .policy-test {font-size:13px;}
+}
