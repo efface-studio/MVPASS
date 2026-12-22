@@ -1,0 +1,106 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace MovePass.Terminal;
+
+public sealed record Question(string Key, string Label, string Kind, bool Required, string Hint, string Initial, string[] Choices)
+{
+    public static Question[] Parse(JsonElement obj, bool enrollment)
+    {
+        var rows = obj.GetProperty("fields");
+        if (rows.GetArrayLength() > (enrollment ? 12 : 40)) throw new InvalidDataException();
+        var questions = new List<Question>();
+        var keys = new HashSet<string>();
+        foreach (var row in rows.EnumerateArray())
+        {
+            if (enrollment && !row.GetProperty("visible").GetBoolean()) continue;
+            string key = row.Text("key"), kind = row.Text(enrollment ? "kind" : "type");
+            string label = row.Text("label"), hint = row.Text("hint");
+            if (!keys.Add(key) || !Regex.IsMatch(key, enrollment ? @"\Af_[a-z0-9_]{1,32}\z" : @"\A[a-zA-Z0-9_-]{1,60}\z")
+                || label.Length is < 1 or > 240 || hint.Length > 500
+                || kind is not ("text" or "long" or "select" or "email" or "check" or "phone" or "number" or "date" or "time" or "secret")
+                || (enrollment && kind is "time" or "secret"))
+                throw new InvalidDataException();
+            var options = row.GetProperty("options").EnumerateArray()
+                .Select(x => x.GetString() ?? throw new InvalidDataException()).ToArray();
+            if (options.Length > 30 || (kind == "select" && options.Length == 0) ||
+                options.Distinct().Count() != options.Length) throw new InvalidDataException();
+            questions.Add(new(key, label, kind, row.GetProperty("required").GetBoolean(),
+                hint, enrollment ? "" : row.Text("initial"), options));
+        }
+        return questions.ToArray();
+    }
+
+    public bool Valid(string answer)
+    {
+        if (answer.Length == 0) return !Required;
+        if (answer.EnumerateRunes().Count() > (Kind == "long" ? 500 : 80) ||
+            answer.Any(c => char.IsControl(c) && !(Kind == "long" && c == '\n'))) return false;
+        return Kind switch
+        {
+            "select" => Choices.Contains(answer),
+            "check" => answer == "확인",
+            "date" => DateOnly.TryParseExact(answer, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _),
+            "time" => TimeOnly.TryParseExact(answer, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out _),
+            "number" => Regex.IsMatch(answer, @"\A-?[0-9]{1,12}(?:\.[0-9]{1,4})?\z"),
+            "email" => Regex.IsMatch(answer, @"\A[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+\z", RegexOptions.NonBacktracking),
+            "phone" => Regex.IsMatch(answer, @"\A0(?:[- ]*[0-9]){8,10}\z"),
+            "secret" => Regex.IsMatch(answer, @"\A[0-9]{12}\z"),
+            _ => true
+        };
+    }
+}
+
+public sealed record Step(string Caption, string Detail, string Command, bool Submit);
+
+public sealed class DeskPage
+{
+    public string Title { get; }
+    public string Detail { get; }
+    public string Ticket { get; }
+    public bool Finished { get; }
+    public Question[] Fields { get; }
+    public Step[] Actions { get; }
+
+    public DeskPage(JsonElement reply)
+    {
+        if (reply.Text("action") != "desk") throw new InvalidDataException();
+        var page = reply.GetProperty("page");
+        Title = page.Text("title");
+        Detail = page.Text("detail");
+        Ticket = page.Optional("ticket") ?? "";
+        Finished = page.GetProperty("finished").GetBoolean();
+        Fields = Question.Parse(page, false);
+        Actions = page.GetProperty("actions").EnumerateArray()
+            .Select(row => new Step(row.Text("label"), row.Text("detail"),
+                row.Text("command"), row.GetProperty("submit").GetBoolean())).ToArray();
+        if (Title.Length == 0 || Actions.Length > 24 || Actions.Any(a => a.Command.Length is < 1 or > 4000)
+            || (Finished && (Actions.Length != 0 || Fields.Length != 0))
+            || (Ticket.Length > 0 && (!Finished || !Regex.IsMatch(Ticket, @"\A[0-9]{12}\z"))))
+            throw new InvalidDataException();
+    }
+}
+
+public sealed class Registration(JsonElement reply)
+{
+    public string Site { get; } = reply.Text("site_name");
+    public long Expires { get; } = reply.GetProperty("expires_at").GetInt64();
+    public long ValidUntil { get; } = reply.GetProperty("valid_until").GetInt64();
+    public int Revision { get; } = reply.GetProperty("form").GetProperty("revision").GetInt32();
+    public string Instructions { get; } = reply.GetProperty("form").Optional("instructions") ?? "";
+    public Question[] Fields { get; } = Question.Parse(reply.GetProperty("form"), true);
+    private readonly string grant = reply.Text("grant");
+
+    public object Values(string name, string affiliation, Dictionary<string, string> values)
+    {
+        var answers = new Dictionary<string, string>();
+        foreach (var field in Fields)
+        {
+            string v = values.GetValueOrDefault(field.Key, "").Trim();
+            if (!field.Valid(v)) throw new InvalidDataException();
+            if (v.Length != 0) answers.Add(field.Key, v);
+        }
+        return new { name, affiliation, grant, form = new { revision = Revision, answers } };
+    }
+}

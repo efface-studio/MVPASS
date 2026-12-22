@@ -47,3 +47,10 @@ FacePass-setup.json
 *.der
 *.p8
 *.xcconfig.local
+
+# Windows kiosk output and signing material
+windows/**/obj/
+windows/**/bin/
+windows/.vs/
+*.pfx
+*.user

@@ -20,7 +20,7 @@ export function deviceStatus(d: Device) {
   if (d.state === "blocked") return "사용 중지";
   if (!d.online) return "오프라인";
   if (d.health && d.health !== "ok") return { camera: "카메라 오류", memory: "메모리 부족", thermal: "과열" }[d.health];
-  if (d.local_sync) return "연결됨";
+  if (d.local_sync || d.platform==="windows") return "연결됨";
   if (!d.trusted_until || d.trusted_until <= Date.now() / 1000) return "검증 대기";
   return "정상";
 }

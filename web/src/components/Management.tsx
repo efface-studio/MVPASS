@@ -268,6 +268,27 @@ type Command = "issue" | "revoke" | "block" | "resume" | "wipe" | "reissue" | "i
 const purposes: Record<Device["purpose"], string> = { attendance:"출석 체크",reservation:"예약 확인",access:"출입 통제" };
 const commands: Record<Command,string> = {issue:"관리자 키 발급",revoke:"관리자 키 회수",block:"사용 중지",resume:"사용 재개",wipe:"원격 데이터 폐기",reissue:"연결 정보 재발급",integrity:"무결성 승인"};
 
+const devicePlatforms: Record<Device["platform"],string> = {
+  android:"Android", ipados:"iPadOS", ios:"iOS", windows:"Windows",
+};
+
+function DeviceOptions({ctx}:{ctx:Context}) {
+  const [platform,choose]=useState("android");
+  const windows=platform==="windows";
+  const modes=Object.entries(purposes).filter(([key])=>{
+    if(windows)return key==="attendance";
+    if(key==="access")return can(ctx.session,"face");
+    return key!=="reservation"||can(ctx.session,"reservation");
+  });
+  return <>
+    <label>운영체제<Picker name="platform" label="운영체제" value={platform} onChange={choose}
+      options={Object.entries(devicePlatforms).map(([value,label])=>({value,label}))}/></label>
+    <label>용도<Picker key={windows?"windows":"mobile"} name="purpose" label="용도"
+      options={modes.map(([value,label])=>({value,label}))}/></label>
+    {windows&&<p className="notice">Windows 10 이상 64비트(x64) 단말에서 온라인 QR 출석, 회원 로그인과 현장 접수를 이용합니다. 얼굴인식과 출입 통제는 지원하지 않습니다.</p>}
+  </>;
+}
+
 export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?:boolean }) {
   const [target,set] = useState<"add" | Device | undefined>(()=>add && ctx.session.role !== "auditor" ? "add" : ctx.devices.find(d=>d.id===focus));
   const dialog = target && target !== "add" ? ctx.devices.find(d=>d.id===target.id) ?? target : target;
@@ -285,9 +306,9 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
       <div className="table-scroll" role="region" tabIndex={0} aria-label="키오스크 표"><table><thead><tr><th>단말</th><th>용도</th><th>사업장</th>
         <th>상태</th><th>마지막 통신</th>{can(ctx.session,"face") && <th>모델</th>}<th>앱 버전</th><th>관리</th>
       </tr></thead><tbody>{ctx.devices.map(d => <tr key={d.id}>
-        <td><b>{d.name}</b><small>{{android:"Android", ipados:"iPadOS", ios:"iOS"}[d.platform]}</small></td><td>{purposes[d.purpose]}{can(ctx.session,"face")&&d.local_sync && <small>기기 내 인식</small>}</td><td>{d.site_name}</td>
+        <td><b>{d.name}</b><small>{devicePlatforms[d.platform]}</small></td><td>{purposes[d.purpose]}{can(ctx.session,"face")&&d.local_sync && <small>기기 내 인식</small>}</td><td>{d.site_name}</td>
         <td><Pill tone={["정상","연결됨"].includes(deviceStatus(d)) ? "good" : "warn"}>{deviceStatus(d)}</Pill></td>
-        <td className="nums">{d.last_seen ? stamp(Date.parse(d.last_seen)/1000) : "—"}</td>{can(ctx.session,"face") && <td>{d.model_version ?? "미지정"}</td>}<td>{d.app_version ?? "—"}</td>
+        <td className="nums">{d.last_seen ? stamp(Date.parse(d.last_seen)/1000) : "—"}</td>{can(ctx.session,"face") && <td>{d.platform==="windows"?"해당 없음":d.model_version ?? "미지정"}</td>}<td>{d.app_version ?? "—"}</td>
         <td><button className="link" onClick={() => set(d)}>상세 <ChevronRight size={14}/></button></td>
       </tr>)}</tbody></table></div>}
     {issued ? <Modal key="issued" title="관리자 키 발급 완료" close={close}>
@@ -300,8 +321,7 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
     </Modal> : dialog === "add" ? <Modal title="단말 등록" close={close} save="연결 정보 발급" onSave={async f => {
       present(await request("/devices","POST",{name:checked(f,"name"),site_id:textField(f,"site_id"),platform:textField(f,"platform"),purpose:textField(f,"purpose")},ctx.session.csrf));
     }}><label>단말 이름<input name="name" maxLength={80} required/></label><SiteInput ctx={ctx}/>
-      <label>용도<Picker name="purpose" label="용도" options={Object.entries(purposes).filter(([value])=>value==="access"?can(ctx.session,"face"):value!=="reservation"||can(ctx.session,"reservation")).map(([value,label])=>({value,label}))}/></label>
-      <label>운영체제<Picker name="platform" label="운영체제" options={[{value:"android",label:"Android"},{value:"ipados",label:"iPadOS"},{value:"ios",label:"iOS"}]}/></label></Modal> :
+      <DeviceOptions ctx={ctx}/></Modal> :
     dialog && <Modal key={cmd ?? "detail"} title={cmd ? commands[cmd] : dialog.name} close={close} save={cmd && commands[cmd]} danger={cmd === "wipe" || cmd === "block" || cmd === "revoke"}
       onSave={!cmd ? undefined : async f => {
         const operator = "/devices/"+segment(dialog.id)+"/operator-key";
@@ -323,24 +343,25 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
       }}>
       <p>{dialog.site_name} · {dialog.name} · {deviceStatus(dialog)}</p>
       {!cmd ? <>
-        <dl className="details"><dt>용도</dt><dd>{purposes[dialog.purpose]}</dd>
+        <dl className="details"><dt>운영체제</dt><dd>{devicePlatforms[dialog.platform]}</dd>
+          <dt>용도</dt><dd>{purposes[dialog.purpose]}</dd>
           {can(ctx.session,"face")&&dialog.local_sync && <><dt>인식 위치</dt><dd>기기 내 얼굴인식</dd><dt>관리자 키</dt><dd>기기에서 관리</dd></>}
           {can(ctx.session,"people")&&!dialog.local_sync && dialog.purpose !== "access" && <><dt>관리자 키</dt><dd>{dialog.operator_locked ? "잠김" :
             !dialog.operator_expires ? "미발급" : dialog.operator_expires <= now ? "만료" : stamp(dialog.operator_expires)+" 만료"}</dd></>}
           <dt>단말 ID</dt><dd>{dialog.id}</dd><dt>공개 키 지문</dt><dd>{dialog.public_key_hash ?? "연결 전"}</dd>
-          {can(ctx.session,"face")&&!dialog.local_sync && <><dt>무결성 승인 만료</dt><dd>{dialog.trusted_until ? stamp(dialog.trusted_until) : "미승인"}</dd></>}
+          {can(ctx.session,"face")&&dialog.platform!=="windows"&&!dialog.local_sync && <><dt>무결성 승인 만료</dt><dd>{dialog.trusted_until ? stamp(dialog.trusted_until) : "미승인"}</dd></>}
           <dt>기기 상태</dt><dd>{{ok:"정상",thermal:"과열",camera:"카메라 오류",memory:"메모리 부족",none:"미수신"}[dialog.health ?? "none"]}</dd>
           <dt>가용 메모리</dt><dd>{dialog.memory_mb != null ? dialog.memory_mb+" MB" : "미수신"}</dd></dl>
         {can(ctx.session,"face")&&dialog.local_sync && <p>이 단말은 동의한 사용자의 명단과 출석 이력을 동기화합니다. 사진과 얼굴 특징값은 기기에만 보관됩니다.</p>}
         <div className="actions wrap">
           {allowed(ctx.session,"visits")&&dialog.purpose !== "access" && <button type="button" className="btn" onClick={() => ctx.go("visits",{device_id:dialog.id,label:dialog.name})}>출석·이용 기록</button>}
-          {can(ctx.session,"face")&&!dialog.local_sync && <button type="button" className="btn" onClick={() => ctx.go("logs",{device_id:dialog.id,label:dialog.name})}>인증 기록</button>}
+          {can(ctx.session,"face")&&dialog.platform!=="windows"&&!dialog.local_sync && <button type="button" className="btn" onClick={() => ctx.go("logs",{device_id:dialog.id,label:dialog.name})}>인증 기록</button>}
           {writer && can(ctx.session,"people") && !dialog.local_sync && dialog.purpose !== "access" && dialog.state === "paired" && dialog.public_key_hash && <>
             <button type="button" className="btn primary" onClick={()=>command("issue")}>{commands.issue}</button>
             {dialog.operator_expires && <button type="button" className="btn negative" onClick={()=>command("revoke")}>{commands.revoke}</button>}
           </>}
           {writer && (["block","resume","reissue","integrity","wipe"] as const).filter(c =>
-            c === "integrity" ? can(ctx.session,"face")&&!dialog.local_sync && dialog.state === "paired" : c === "block" ? dialog.state === "paired" : c === "resume" ? dialog.state === "blocked" :
+            c === "integrity" ? can(ctx.session,"face")&&dialog.platform!=="windows"&&!dialog.local_sync && dialog.state === "paired" : c === "block" ? dialog.state === "paired" : c === "resume" ? dialog.state === "blocked" :
             c === "reissue" ? dialog.state === "new" : !["wipe","wiped"].includes(dialog.state)
           ).map(c => <button key={c} type="button" className={"btn " + (c === "wipe" ? "negative" : "")} onClick={() => command(c)}>{commands[c]}</button>)}</div>
       </> : cmd === "issue" ? <>

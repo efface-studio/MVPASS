@@ -1,0 +1,110 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using MovePass.Terminal;
+using ZXing;
+using ZXing.Common;
+
+if (args.SequenceEqual(new[] { "--pipe" }))
+{
+    await Interop.Check();
+    return;
+}
+
+void Check(bool pass, string name)
+{
+    if (!pass) throw new InvalidOperationException(name);
+    Console.WriteLine("PASS  " + name);
+}
+
+bool Refuses(Action action)
+{
+    try { action(); return false; }
+    catch (Exception e) when (e is InvalidDataException or JsonException or InvalidOperationException) { return true; }
+}
+
+using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+var invite = JsonSerializer.Serialize(new
+{
+    org_id = Guid.NewGuid(),
+    device_id = Guid.NewGuid(),
+    url = DeviceIdentity.Origin,
+    server_key = Wire.PublicKey(signer),
+    code = Convert.ToHexString(RandomNumberGenerator.GetBytes(20)) + "_Ab"
+});
+var parsed = DeviceIdentity.ParseInvite(invite);
+Check(parsed.Identity.ServerKey == Wire.PublicKey(signer), "일회용 단말 정보 해석");
+Check(Refuses(() => DeviceIdentity.ParseInvite(invite.Replace("https:", "http:"))) &&
+    Refuses(() => DeviceIdentity.ParseInvite(invite.Replace(".kr", ".kr.invalid"))) &&
+    Refuses(() => DeviceIdentity.ParseInvite(invite.Replace("\"code\":", "\"tls_ca\":\"\",\"code\":"))),
+    "지정 HTTPS 주소와 시스템 인증서만 허용");
+Check(Refuses(() => DeviceIdentity.ParseInvite(invite.Replace("\"code\":", "\"code\":\"\",\"code\":"))),
+    "중복 필드 거부");
+Check(Refuses(() => DeviceIdentity.ParseInvite(invite.Replace(parsed.Code, ""))), "빈 연결 코드 거부");
+
+var scanner = new MemberReader();
+string? Scan(string payload)
+{
+    var writer = new BarcodeWriterPixelData { Format = BarcodeFormat.QR_CODE, Options = new EncodingOptions { Width = 368, Height = 368, Margin = 4 } };
+    var frame = writer.Write(payload);
+    return scanner.Decode(frame.Pixels, frame.Width, frame.Height);
+}
+var token = "MVP1." + new string('A', 41) + "-_";
+Check(Scan(token) == token, "QR 영상 해독");
+Check(Scan("https://mvpass.kr/") == null && Scan(token + "\n") == null && Scan(token[..^1]) == null,
+    "다른 QR 및 잘린 코드 무시");
+Check(scanner.Decode([], 256, 256) == null && scanner.Decode([], 0, 8) == null, "영상 크기 검증");
+Check(MemberReader.IsLogin("member.01", "예시") && !MemberReader.IsLogin("회원", "비밀번호")
+    && !MemberReader.IsLogin("member01", ""), "회원 입력 형식");
+
+foreach (var (kind, right, wrong) in new[] {
+    ("check","확인","다른 값"),("number","0.2","0,2"),("phone","010-0000-0000","!"),
+    ("date","2028-02-29","2026-02-29"),("time","09:30","25:00"),("secret","012345678901","123"),
+    ("long","첫째\n둘째","이름\r"),("text","테스트","이름\n"),("email","user@example.org","example.org"),
+    ("select","중등","해당 없음")
+})
+{
+    var question = new Question("f_example", "연습", kind, true, "", "", ["초등", "중등"]);
+    Check(question.Valid(right) && !question.Valid(wrong) && !question.Valid("") &&
+        (question with { Required = false }).Valid(""), kind + " 문항");
+}
+
+var clock = new ManualClock();
+var visit = new Visit(clock);
+clock.Advance(59);
+visit.Touch();
+clock.Advance(60);
+visit.Touch();
+Check(visit.Remaining == 0, "60초 경과 후 입력으로 세션을 되살릴 수 없음");
+var verified = JsonSerializer.SerializeToElement(new
+{
+    action = "verified",
+    grant = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32)),
+    seconds = 300,
+    issued_at = clock.GetUtcNow().ToUnixTimeSeconds()
+});
+visit = new Visit(clock);
+visit.Identify(verified);
+for (int j = 0; j < 6; j++) { clock.Advance(50); visit.Touch(); }
+Check(visit.Remaining == 0 && visit.Clear() == verified.Text("grant") && visit.Grant == null, "현장 접수 인증 5분 상한과 종료");
+Check(Refuses(() => new Visit(clock).Identify(verified)), "만료된 확인 정보 거부");
+visit = new Visit(clock);
+visit.Operator(clock.GetUtcNow().ToUnixTimeSeconds() + 15);
+clock.Advance(15);
+Check(visit.Remaining == 0, "담당자 권한 조기 만료");
+foreach (int duration in new[] { 5, 8, 25 })
+{
+    visit = new Visit(clock);
+    visit.Clear(duration);
+    clock.Advance(duration - 1);
+    visit.Touch();
+    Check(visit.Remaining == 1, $"결과 표시 {duration}초 한도");
+}
+
+internal sealed class ManualClock : TimeProvider
+{
+    private long ticks;
+    public override long TimestampFrequency => 1;
+    public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch.AddSeconds(ticks);
+    public override long GetTimestamp() => ticks;
+    public void Advance(int seconds) => ticks += seconds;
+}

@@ -170,3 +170,26 @@ test("기관 최고 관리자는 로고와 강조색을 바꿀 수 없다",async
   await expect(page.getByLabel("강조색 코드")).toHaveCount(0);
   await expect(page.getByLabel("로고 파일")).toHaveCount(0);
 });
+
+test("Windows 단말은 출석 전용으로 연결 정보를 발급하고 생체인식 메뉴를 숨긴다",async ({page})=>{
+  await page.getByRole("link",{name:/^키오스크/}).click();
+  await button(page,"단말 등록").click();
+  const form=page.getByRole("dialog",{name:"단말 등록"});
+  await form.getByLabel("단말 이름").fill("윈도우 접수대");
+  await form.getByRole("button",{name:"운영체제"}).click();
+  await page.getByRole("option",{name:"Windows",exact:true}).click();
+  await expect(form).toContainText("온라인 QR 출석");
+  await form.getByRole("button",{name:"용도"}).click();
+  await expect(page.getByRole("option")).toHaveText(["출석 체크"]);
+  await page.getByRole("option",{name:"출석 체크"}).click();
+  await button(page,"연결 정보 발급").click();
+  await expect(page.getByRole("dialog",{name:"일회용 단말 연결 정보"})).toBeVisible();
+  await page.keyboard.press("Escape");
+  const row=page.getByRole("row").filter({hasText:"윈도우 접수대"});
+  await expect(row).toContainText("Windows");
+  await row.getByRole("button",{name:/상세/}).click();
+  const detail=page.getByRole("dialog",{name:"윈도우 접수대"});
+  await expect(detail).toContainText("출석 체크");
+  await expect(detail).not.toContainText("무결성 승인");
+  await expect(detail.getByRole("button",{name:"인증 기록"})).toHaveCount(0);
+});
