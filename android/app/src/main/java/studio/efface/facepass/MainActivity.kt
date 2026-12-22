@@ -1,0 +1,268 @@
+package studio.efface.facepass
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.pm.PackageManager
+import android.graphics.*
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.*
+import android.widget.*
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.*
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.toColorInt
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.face.FaceDetection
+import com.google.mlkit.vision.face.FaceDetectorOptions
+import com.google.mlkit.vision.face.FaceLandmark
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+private fun com.google.mlkit.vision.face.Face.toFace(): Face {
+    fun landmark(type: Int) = getLandmark(type)?.position?.let { Point(it.x.toDouble(),it.y.toDouble()) }
+    val eyes = listOfNotNull(landmark(FaceLandmark.LEFT_EYE),landmark(FaceLandmark.RIGHT_EYE)).sortedBy { it.x }
+    val mouth = listOfNotNull(landmark(FaceLandmark.MOUTH_LEFT),landmark(FaceLandmark.MOUTH_RIGHT)).sortedBy { it.x }
+    val marks = eyes + listOfNotNull(landmark(FaceLandmark.NOSE_BASE)) + mouth
+    return Face(Point(boundingBox.exactCenterX().toDouble(),boundingBox.exactCenterY().toDouble()),
+        boundingBox.width().toDouble(),subjectYaw(headEulerAngleY.toDouble()),marks)
+}
+
+@SuppressLint("SetTextI18n")
+@androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
+class MainActivity: ComponentActivity() {
+    private val worker = Executors.newSingleThreadScheduledExecutor()
+    private val detector = FaceDetection.getClient(FaceDetectorOptions.Builder()
+        .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
+        .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST).build())
+    private lateinit var station: Station
+    private lateinit var preview: PreviewView
+    private var paired = false
+    private var purpose = Purpose.ATTENDANCE
+    private var panel: OperatorPanel? = null
+    private var pixels = IntArray(0)
+    private val hideName = Runnable { clearGreeting() }
+    private var camera: ProcessCameraProvider? = null
+    private var lastFrame = 0L
+    private var cameraError = false
+    @Volatile private var visible = false
+    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (it) startCamera() else cameraFailure()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_SECURE)
+        setContentView(R.layout.activity_main)
+        findViewById<FrameLayout>(R.id.cameraFrame).clipToOutline = true
+        preview = findViewById(R.id.preview)
+        preview.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        station = Station(applicationContext) { screen -> runOnUiThread { render(screen) } }
+        findViewById<Button>(R.id.setup).setOnClickListener { setup() }
+        worker.scheduleWithFixedDelay({ if (visible) station.sync() },45,45,TimeUnit.SECONDS)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        visible = true
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            startCamera()
+        } else permission.launch(Manifest.permission.CAMERA)
+        worker.execute { station.sync() }
+    }
+
+    private fun startCamera() {
+        val task = ProcessCameraProvider.getInstance(this)
+        task.addListener({
+            if (!visible) return@addListener
+            try {
+                val provider = task.get()
+                camera = provider
+                provider.unbindAll()
+                val feed = Preview.Builder().build().also { it.surfaceProvider = preview.surfaceProvider }
+                val analysis = ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+                analysis.setAnalyzer(worker,::analyze)
+                val bound = provider.bindToLifecycle(this,CameraSelector.DEFAULT_FRONT_CAMERA,feed,analysis)
+                bound.cameraInfo.cameraState.observe(this) { state ->
+                    if (state.error != null) cameraFailure()
+                    else if (state.type == CameraState.Type.OPEN) {
+                        val recovering = cameraError
+                        cameraError = false
+                        worker.execute {
+                            val first = !station.cameraReady
+                            station.cameraReady = true
+                            if (recovering || first) station.sync()
+                        }
+                    }
+                }
+            } catch (_: Exception) { cameraFailure() }
+        },ContextCompat.getMainExecutor(this))
+    }
+
+    private fun cameraFailure() {
+        clearGreeting()
+        cameraError = true
+        worker.execute { station.cameraReady = false; station.resetCapture() }
+        findViewById<TextView>(R.id.message).text = "카메라를 확인해 주세요"
+        findViewById<TextView>(R.id.hint).text = "연결 상태와 카메라 권한을 확인한 뒤 다시 시도해 주세요"
+        findViewById<Button>(R.id.setup).text = "다시 시도"
+    }
+
+    private fun analyze(proxy: ImageProxy) {
+        var source: Bitmap? = null
+        var upright: Bitmap? = null
+        try {
+            val time = SystemClock.elapsedRealtime()
+            if (!visible || time-lastFrame < 70 || !station.needsFrame()) return
+            lastFrame = time
+            val rotation = proxy.imageInfo.rotationDegrees
+            // Run ML Kit directly on YUV. Do not allocate, rotate or copy a full
+            // color bitmap while the lobby is empty or multiple faces are present.
+            val image = proxy.image ?: return
+            val input = InputImage.fromMediaImage(image,rotation)
+            val faces = Tasks.await(detector.process(input)).map { it.toFace() }
+            if (!visible || SystemClock.elapsedRealtime()-time > 1500) { station.resetCapture(); return }
+            if (faces.size != 1) {
+                station.frame(faces,RgbFrame(0,0,IntArray(0)),time)
+                return
+            }
+            source = proxy.toBitmap()
+            upright = if (rotation == 0) source else Bitmap.createBitmap(source,0,0,source.width,source.height,
+                Matrix().apply { postRotate(rotation.toFloat()) },false)
+            val w = upright.width
+            val h = upright.height
+            if (pixels.size != w*h) pixels=IntArray(w*h)
+            try {
+                upright.getPixels(pixels,0,w,0,0,w,h)
+                if (visible) station.frame(faces,RgbFrame(w,h,pixels),time)
+            } finally { pixels.fill(0) }
+        } catch (_: Exception) {
+            if (visible) runOnUiThread { if (visible) cameraFailure() }
+        } finally {
+            upright?.recycle()
+            if (source !== upright) source?.recycle()
+            proxy.close()
+        }
+    }
+
+    private fun setup() {
+        if (cameraError) {
+            if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera()
+            else permission.launch(Manifest.permission.CAMERA)
+            return
+        }
+        clearGreeting()
+        panel?.close()
+        panel=OperatorPanel(this,worker,station).also { it.open(paired,purpose) }
+    }
+
+    private fun clearGreeting() {
+        val greeting=findViewById<TextView>(R.id.greeting)
+        greeting.removeCallbacks(hideName)
+        greeting.text=""
+        greeting.visibility=View.GONE
+    }
+
+    private fun render(screen: Screen) {
+        if (isDestroyed || !visible) return
+        paired = screen.paired
+        purpose = screen.purpose
+        if (screen.state == "blocked" || !screen.paired) panel?.close()
+        findViewById<TextView>(R.id.network).text = if (screen.online) "네트워크 연결됨" else "오프라인"
+        findViewById<TextView>(R.id.state).text = when (screen.state) {
+            "ready" -> "단말 정상"; "blocked" -> "단말 정지"; "pending" -> "검증 대기"
+            "sync_error" -> "동기화 오류"; else -> "단말 미등록"
+        }
+        if (cameraError) return
+        findViewById<Button>(R.id.setup).text = when {
+            !paired -> "단말 연결"
+            purpose == Purpose.ACCESS -> "얼굴 등록"
+            else -> "사용자 등록"
+        }
+        findViewById<TextView>(R.id.heading).text = if (screen.progress.isEmpty()) purpose.title else "얼굴 등록"
+        findViewById<StepView>(R.id.steps).update(screen.progress)
+        clearGreeting()
+        screen.greeting?.let { value ->
+            findViewById<TextView>(R.id.greeting).apply {
+                text = value
+                visibility = View.VISIBLE
+                postDelayed(hideName,5000)
+            }
+        }
+        val message = when (screen.message) {
+            "unpaired" -> "단말을 연결해 주세요"
+            "pending" -> "단말 검증을 기다리고 있습니다"
+            "blocked" -> "사용이 중지된 단말입니다"
+            "wiped" -> "단말 데이터를 폐기했습니다"
+            "allow" -> "출입이 승인되었습니다"
+            "scanning" -> "얼굴을 확인하고 있습니다"
+            "attended" -> "출석 완료"
+            "queued" -> "출석 기록 전송 대기"
+            "redeemed" -> "예약 이용 완료"
+            "registered" -> "명단에 등록했습니다"
+            "already_attended" -> "오늘 이미 출석했습니다"
+            "already_used" -> "이미 사용한 예약입니다"
+            "no_reservation" -> "이용할 수 있는 예약을 확인해 주세요"
+            "online_required" -> "예약 확인은 인터넷 연결이 필요합니다"
+            "inconsistent" -> "처음 촬영한 분이 다시 시도해 주세요"
+            "absent", "center" -> "화면 중앙에 얼굴을 맞춰 주세요"
+            "closer" -> "조금 더 가까이 와 주세요"
+            "farther" -> "한 걸음 물러나 주세요"
+            "blur", "landmarks" -> "얼굴이 선명하게 보이도록 해 주세요"
+            "multiple" -> "한 분씩 서 주세요"
+            "light" -> "얼굴에 빛이 고르게 들도록 해 주세요"
+            "left" -> "얼굴을 왼쪽으로 살짝 돌려 주세요"
+            "right" -> "얼굴을 오른쪽으로 살짝 돌려 주세요"
+            "front" -> "정면을 바라봐 주세요"
+            "ticket" -> "등록 코드를 확인해 주세요"
+            "enrolled" -> "얼굴 등록이 완료되었습니다"
+            "unknown" -> "등록 정보를 찾지 못했습니다"
+            "forbidden" -> if (purpose == Purpose.ACCESS) "출입 권한이 없습니다" else "이용 기간과 등록 상태를 확인해 주세요"
+            "thermal" -> "단말을 식히고 있습니다"
+            "offline" -> "네트워크 연결을 확인해 주세요"
+            "expired" -> "권한 정보를 갱신해야 합니다"
+            "sync_error" -> "동기화할 수 없습니다"
+            "pair_error" -> "단말을 연결할 수 없습니다"
+            else -> "얼굴을 확인하지 못했습니다"
+        }
+        val color = when (screen.message) {
+            "allow", "enrolled", "registered", "redeemed", "attended", "already_attended" -> "#077455"
+            "forbidden","unknown","spoof","ambiguous","sync_error","expired","blocked" -> "#AA291E"
+            else -> "#101D35"
+        }
+        findViewById<TextView>(R.id.message).apply { text = message; setTextColor(color.toColorInt()) }
+        findViewById<GuideView>(R.id.guide).show(screen)
+        findViewById<TextView>(R.id.hint).text = when (screen.message) {
+            "allow","attended","redeemed" -> LocalTime.now(ZoneId.of("Asia/Seoul")).format(DateTimeFormatter.ofPattern("HH:mm:ss"))
+            "queued" -> "서버 연결 후 출석 결과가 확정됩니다"
+            "registered" -> "얼굴 등록은 승인된 단말에서 진행해 주세요"
+            "absent","center","scanning","front","left","right" -> getString(R.string.privacy)
+            "unknown","ambiguous","spoof","inconsistent" -> "다시 시도하거나 담당자에게 문의해 주세요"
+            else -> "도움이 필요하면 관리자에게 문의해 주세요"
+        }
+    }
+
+    override fun onStop() {
+        visible = false
+        clearGreeting()
+        panel?.close()
+        panel=null
+        camera?.unbindAll()
+        worker.execute { station.cameraReady=false; station.resetCapture(); pixels=IntArray(0) }
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        worker.execute { detector.close(); station.close() }
+        worker.shutdown()
+        super.onDestroy()
+    }
+}

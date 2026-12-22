@@ -1,0 +1,69 @@
+{
+  "comparison_base": "41a7d70",
+  "processor": "Apple M2 Pro",
+  "description": "Swift -O, synthetic members with 30 days of attendance. In-memory AES-GCM writes. Excludes migration, camera, filesystem, Keychain and network.",
+  "before": [
+    {
+      "avgMs": 2.7254644999999997,
+      "historyDays": 30,
+      "iterations": 20,
+      "meanBytes": 99507,
+      "p95Ms": 3.179792,
+      "prepareMs": 0.39921664999999995,
+      "prepareP95": 0.462041,
+      "size": 100
+    },
+    {
+      "avgMs": 23.405308299999998,
+      "historyDays": 30,
+      "iterations": 20,
+      "meanBytes": 993811,
+      "p95Ms": 24.247709,
+      "prepareMs": 3.3876293499999997,
+      "prepareP95": 3.6655,
+      "size": 1000
+    },
+    {
+      "avgMs": 236.99334789999997,
+      "historyDays": 30,
+      "iterations": 20,
+      "meanBytes": 9945693,
+      "p95Ms": 244.088916,
+      "prepareMs": 34.22710835,
+      "prepareP95": 36.407833,
+      "size": 10000
+    }
+  ],
+  "after": [
+    {
+      "avgMs": 0.07044175,
+      "historyDays": 30,
+      "iterations": 20,
+      "meanBytes": 907,
+      "p95Ms": 0.082834,
+      "prepareMs": 0.06732710000000001,
+      "prepareP95": 0.072584,
+      "size": 100
+    },
+    {
+      "avgMs": 0.06431865,
+      "historyDays": 30,
+      "iterations": 20,
+      "meanBytes": 907,
+      "p95Ms": 0.086375,
+      "prepareMs": 0.5837918,
+      "prepareP95": 0.668916,
+      "size": 1000
+    },
+    {
+      "avgMs": 0.11705000000000002,
+      "historyDays": 30,
+      "iterations": 20,
+      "meanBytes": 907,
+      "p95Ms": 0.142166,
+      "prepareMs": 6.286677049999999,
+      "prepareP95": 6.969208,
+      "size": 10000
+    }
+  ]
+}

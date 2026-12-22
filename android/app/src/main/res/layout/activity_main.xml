@@ -1,0 +1,55 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:fitsSystemWindows="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:paddingHorizontal="22dp" android:paddingVertical="14dp">
+        <ImageView android:layout_width="30dp" android:layout_height="30dp"
+            android:src="@drawable/ic_facepass" android:importantForAccessibility="no"/>
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginStart="7dp" android:text="@string/app_name" android:textSize="23sp"
+            android:letterSpacing="-0.04" android:textStyle="bold" android:textColor="#101D35"/>
+        <TextClock android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:format12Hour="HH:mm" android:format24Hour="HH:mm" android:textColor="#253752"
+            android:timeZone="Asia/Seoul" android:textSize="20sp"/>
+    </LinearLayout>
+    <TextView android:id="@+id/heading" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingHorizontal="22dp" android:paddingBottom="14dp" android:text="@string/attendance"
+        android:textColor="#101D35" android:textStyle="bold" android:textSize="27sp"/>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_marginHorizontal="20dp" android:layout_weight="1" android:background="@drawable/camera_frame"
+        android:id="@+id/cameraFrame">
+        <androidx.camera.view.PreviewView android:id="@+id/preview" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:contentDescription="@string/preview"/>
+        <studio.efface.facepass.GuideView android:id="@+id/guide" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:importantForAccessibility="no"/>
+    </FrameLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:paddingHorizontal="20dp" android:gravity="center_horizontal"
+        android:paddingTop="17dp" android:paddingBottom="10dp">
+        <studio.efface.facepass.StepView android:id="@+id/steps" android:layout_width="match_parent"
+            android:layout_height="45dp" android:layout_marginBottom="12dp" android:visibility="gone"/>
+        <TextView android:id="@+id/message" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:accessibilityLiveRegion="polite" android:gravity="center" android:text="@string/position"
+            android:textStyle="bold" android:textSize="22sp" android:textColor="#101D35"/>
+        <TextView android:id="@+id/greeting" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center" android:layout_marginTop="6dp" android:maxLines="3" android:ellipsize="end"
+            android:saveEnabled="false" android:textSize="22sp" android:textStyle="bold"
+            android:textColor="#101D35" android:visibility="gone"/>
+        <TextView android:id="@+id/hint" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:gravity="center" android:text="@string/privacy"
+            android:textSize="15sp" android:textColor="#56667C"/>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center_vertical" android:layout_marginTop="18dp">
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:orientation="vertical">
+                <TextView android:id="@+id/network" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/network" android:textSize="14sp" android:textColor="#52647D"/>
+                <TextView android:id="@+id/state" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/standby" android:textSize="14sp" android:textColor="#52647D"/>
+            </LinearLayout>
+            <Button android:id="@+id/setup" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:minHeight="48dp" android:text="@string/setting" android:textColor="#2458DD"
+                style="?android:attr/borderlessButtonStyle"/>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

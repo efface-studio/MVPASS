@@ -1,0 +1,74 @@
+{
+  "context_clipped" : {
+    "ok" : 0,
+    "rejections" : {
+      "center" : 54
+    },
+    "total" : 54
+  },
+  "context_close_front" : {
+    "ok" : 150,
+    "rejections" : {
+      "center" : 39,
+      "farther" : 18
+    },
+    "total" : 207
+  },
+  "context_close_side" : {
+    "ok" : 291,
+    "rejections" : {
+      "center" : 87,
+      "farther" : 36
+    },
+    "total" : 414
+  },
+  "context_normal_front" : {
+    "ok" : 135,
+    "rejections" : {
+
+    },
+    "total" : 135
+  },
+  "context_normal_side" : {
+    "ok" : 270,
+    "rejections" : {
+
+    },
+    "total" : 270
+  },
+  "strict_clipped" : {
+    "ok" : 0,
+    "rejections" : {
+      "center" : 54
+    },
+    "total" : 54
+  },
+  "strict_close_front" : {
+    "ok" : 12,
+    "rejections" : {
+      "center" : 195
+    },
+    "total" : 207
+  },
+  "strict_close_side" : {
+    "ok" : 24,
+    "rejections" : {
+      "center" : 390
+    },
+    "total" : 414
+  },
+  "strict_normal_front" : {
+    "ok" : 117,
+    "rejections" : {
+      "center" : 18
+    },
+    "total" : 135
+  },
+  "strict_normal_side" : {
+    "ok" : 228,
+    "rejections" : {
+      "center" : 42
+    },
+    "total" : 270
+  }
+}

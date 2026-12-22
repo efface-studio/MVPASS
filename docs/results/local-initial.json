@@ -1,0 +1,51 @@
+{
+  "at": "2026-12-22T03:47:52+00:00",
+  "transport": "HTTPS loopback, HTTP/1.1",
+  "postgres": 160016,
+  "device_count": 1,
+  "users": 1000,
+  "days": 28,
+  "server_workers": 1,
+  "client_workers": 4,
+  "route": "/v1/device/local-sync",
+  "attendances": 28000,
+  "requests": 84000,
+  "verified_rows": 28000,
+  "errors": 0,
+  "seconds": 204.583,
+  "visits_per_second": 136.86,
+  "ms": {
+    "authorization": {
+      "p50": 8.484,
+      "p95": 18.317,
+      "p99": 21.967,
+      "mean": 9.917,
+      "max": 293.227
+    },
+    "heartbeat": {
+      "p50": 8.047,
+      "p95": 16.82,
+      "p99": 20.426,
+      "mean": 9.341,
+      "max": 334.416
+    },
+    "persistence": {
+      "p50": 8.409,
+      "p95": 17.557,
+      "p99": 21.116,
+      "mean": 9.793,
+      "max": 442.786
+    }
+  },
+  "payload_bytes": {
+    "request": 11620000,
+    "response": 51043280
+  },
+  "duplicate": "already_attended",
+  "table_growth_bytes": {
+    "audit_logs": 10698752,
+    "local_members": 0,
+    "request_nonces": 24977408,
+    "visits": 15441920
+  }
+}

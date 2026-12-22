@@ -1,0 +1,235 @@
+import SwiftUI
+
+@main
+struct FacePassApp: App {
+    var body: some Scene { WindowGroup { StationView() } }
+}
+
+private let instructions = [
+    "unpaired":"단말을 연결해 주세요", "paired":"단말이 연결되었습니다",
+    "blocked":"사용이 중지된 단말입니다", "pending":"얼굴 인증을 준비하고 있습니다",
+    "wiped":"단말 데이터를 폐기했습니다", "allow":"출입이 승인되었습니다",
+    "attended":"출석을 기록했습니다", "redeemed":"예약 확인이 끝났습니다",
+    "already_attended":"오늘 이미 출석했습니다", "already_used":"이미 사용한 예약입니다",
+    "no_reservation":"지금 이용할 예약이 없습니다", "online_required":"예약 확인에는 연결이 필요합니다",
+    "queued":"출석 동기화를 기다리고 있습니다", "registered":"사용자를 등록했습니다",
+    "absent":"카메라를 바라봐 주세요", "center":"얼굴을 중앙에 맞춰 주세요",
+    "closer":"조금 더 가까이 와 주세요", "farther":"한 걸음 물러나 주세요",
+    "landmarks":"눈과 코, 입이 보이게 해 주세요", "blur":"잠시 멈춰 주세요",
+    "multiple":"한 분씩 서 주세요", "scanning":"확인하고 있습니다",
+    "light":"얼굴에 빛이 고르게 들도록 해 주세요", "left":"고개를 왼쪽으로 살짝 돌려 주세요",
+    "right":"고개를 오른쪽으로 살짝 돌려 주세요", "front":"정면을 바라봐 주세요",
+    "ticket":"등록 코드를 확인해 주세요", "enrolled":"얼굴 등록을 마쳤습니다",
+    "inconsistent":"같은 분이 다시 촬영해 주세요", "spoof":"실제 얼굴을 확인할 수 없습니다",
+    "unknown":"등록 정보를 찾지 못했습니다", "forbidden":"이용 기간을 확인해 주세요",
+    "thermal":"단말을 식히고 있습니다", "memory":"기기 상태를 점검하고 있습니다",
+    "offline":"네트워크 연결을 확인해 주세요", "expired":"이용 정보를 갱신해야 합니다",
+    "sync_error":"동기화할 수 없습니다", "pair_error":"단말을 연결할 수 없습니다",
+    "camera":"전면 카메라를 확인해 주세요", "permission":"카메라 권한이 필요합니다",
+    "start":"카메라를 켜 주세요"
+]
+
+struct StationView: View {
+    @StateObject private var kiosk = Kiosk()
+    @Environment(\.scenePhase) private var phase
+    @State private var configuring = false
+    @State private var recorded = UIScreen.main.isCaptured
+    @State private var recordedAt = Date()
+    private var screen: Screen { kiosk.screen }
+
+    private var reason: String {
+        if ["pair_error","wiped","unpaired","registered","blocked"].contains(screen.message) {
+            return screen.message
+        }
+        return kiosk.cameraIssue ?? screen.message
+    }
+
+    private var success: Bool { ["attended","redeemed","enrolled","registered","allow"].contains(reason) }
+
+    private var service: String {
+        ["attendance":"출석 체크","reservation":"예약 확인","access":"출입 인증"][screen.purpose] ?? "출석 체크"
+    }
+
+    private var turn: HeadTurn? {
+        screen.percentages.count == 3 ? HeadTurn(rawValue: reason) : nil
+    }
+
+    private var holding: Bool { screen.percentages.contains { $0 > 0 && $0 < 100 } }
+
+    private var hint: String {
+        if turn != nil && !holding { return "화살표 쪽으로 코가 향하게 해 주세요" }
+        switch reason {
+        case "unpaired","pair_error": return "관리자 메뉴에서 사업장을 연결하세요."
+        case "pending": return "단말과 인증 모델의 검증이 필요합니다."
+        case "permission": return "설정에서 FacePass의 카메라 접근을 허용하세요."
+        case "unknown","spoof","inconsistent","denied","no_reservation":
+            return "다시 시도하거나 담당자에게 확인해 주세요."
+        case "registered": return "얼굴 등록 상태는 관리자 웹에서 확인할 수 있습니다."
+        case "queued": return "온라인 복구 후 최종 출석 여부를 확인해 주세요."
+        case "start": return "사진은 기기에 저장하지 않습니다."
+        default: return "얼굴 사진을 저장하거나 전송하지 않습니다."
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 16) {
+            KioskHeader(status: screen.online ? "온라인" : "오프라인", available: screen.online) {
+                kiosk.beginEditing()
+                configuring = true
+            }
+            HStack(alignment: .firstTextBaseline) {
+                Text(screen.percentages.isEmpty ? service : "얼굴 등록").font(.title.bold()).tracking(-0.9)
+                Spacer()
+                TimelineView(.periodic(from: .now,by: 1)) { context in
+                    Text(context.date,format: .dateTime.hour().minute()).font(.headline.monospacedDigit())
+                }
+            }
+            if success {
+                VStack(spacing: 18) {
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: 70))
+                    if let greeting = screen.greeting, reason == "attended", phase == .active, !recorded {
+                        Text(greeting).font(.title.bold()).tracking(-0.7).foregroundStyle(Palette.ink)
+                            .multilineTextAlignment(.center).lineLimit(4).minimumScaleFactor(0.72)
+                            .privacySensitive().padding(.horizontal,20)
+                    }
+                    Text(recordedAt,format: .dateTime.hour().minute().second()).font(.title.monospacedDigit())
+                }.foregroundStyle(Palette.green).frame(maxWidth: .infinity,maxHeight: .infinity)
+                    .background(Palette.green.opacity(0.075),in: RoundedRectangle(cornerRadius: 23))
+            } else {
+                CameraWindow(session: kiosk.session,active: kiosk.cameraIssue == nil && screen.paired &&
+                                !configuring && !["blocked","wiped"].contains(reason),
+                             highlight: reason == "scanning" || holding,
+                             message: screen.paired ? "카메라 대기 중" : "사업장 연결 대기",direction: turn)
+            }
+            if !screen.percentages.isEmpty {
+                CaptureMeters(titles: ["정면","왼쪽","오른쪽"],values: screen.percentages)
+            }
+            VStack(spacing: 9) {
+                Text(holding && turn != nil ? "그대로 잠시 멈춰 주세요" : instructions[reason] ?? "얼굴을 확인할 수 없습니다").font(.title2.bold())
+                    .tracking(-0.6).foregroundStyle(success ? Palette.green : Palette.ink)
+                Text(hint).font(.subheadline).foregroundStyle(Palette.muted)
+            }.multilineTextAlignment(.center).frame(minHeight: 76)
+            if !screen.paired {
+                Button("단말 연결") { kiosk.beginEditing(); configuring = true }.buttonStyle(MainAction())
+            } else if kiosk.cameraIssue != nil {
+                Button(reason == "permission" ? "설정 열기" : "카메라 시작") { kiosk.cameraAccess() }.buttonStyle(MainAction())
+            }
+        }
+        .padding(.horizontal,22).padding(.vertical,16).frame(maxWidth: 650)
+        .frame(maxWidth: .infinity,maxHeight: .infinity).background(.white)
+        .foregroundStyle(Palette.ink).preferredColorScheme(.light).tint(Palette.blue)
+        .sheet(isPresented: $configuring,onDismiss: kiosk.endEditing) {
+            OperatorPanel(kiosk: kiosk)
+                .interactiveDismissDisabled(kiosk.submitting)
+        }
+        .overlay { if phase != .active || recorded { Palette.paper.ignoresSafeArea() } }
+        .onAppear { if phase == .active && !recorded { kiosk.start() } }
+        .onChange(of: phase) { value in
+            if value == .active && !recorded { kiosk.start() }
+            else { configuring = false; kiosk.stop() }
+        }
+        .onChange(of: reason) { value in
+            if success { recordedAt = Date() }
+            if let text = instructions[value] { UIAccessibility.post(notification: .announcement,argument: text) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIScreen.capturedDidChangeNotification)) { _ in
+            recorded = UIScreen.main.isCaptured
+            if recorded { configuring = false; kiosk.stop() }
+            else if phase == .active { kiosk.start() }
+        }
+    }
+}
+
+private struct OperatorPanel: View {
+    @ObservedObject var kiosk: Kiosk
+    @Environment(\.dismiss) private var dismiss
+    @State private var raw = ""
+    @State private var name = ""
+    @State private var affiliation = ""
+    @State private var consent = ""
+    @State private var enroll = false
+    @State private var useTicket = false
+    @State private var timer = UUID()
+
+    private var validKey: Bool {
+        raw.count == 10 && raw.allSatisfy { $0.isNumber && $0.isASCII }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if !kiosk.screen.paired {
+                    Section {
+                        SecureField("단말 연결 정보",text: $raw).keyboardType(.asciiCapable).autocorrectionDisabled()
+                    } footer: {
+                        Text("관리자 웹에서 이 단말에 발급한 일회용 연결 정보를 붙여 넣어 주세요.")
+                    }
+                    Button("사업장 연결") { kiosk.pair(raw); raw = ""; dismiss() }.disabled(raw.clean.isEmpty)
+                } else if let grant = kiosk.authorization {
+                    Section {
+                        LabeledContent("사업장",value: grant.site)
+                        LabeledContent("이용 종료") {
+                            Text(Date(timeIntervalSince1970: Double(grant.validUntil)),format: .dateTime.year().month().day().hour().minute())
+                        }
+                    }
+                    RegistrationFields(name: $name,affiliation: $affiliation)
+                    if grant.biometric {
+                        Section {
+                            Toggle("얼굴도 함께 등록",isOn: $enroll)
+                            if enroll {
+                                TextField("별도 동의 증빙 번호",text: $consent)
+                                    .autocorrectionDisabled().textInputAutocapitalization(.never)
+                            }
+                        } footer: { Text("본인 확인과 생체정보 별도 동의가 끝난 경우에만 얼굴을 등록하세요.") }
+                    } else {
+                        Section { Text("사용자 정보만 등록합니다. 기기와 모델 검증이 끝나면 얼굴을 등록할 수 있습니다.") }
+                    }
+                    Button(enroll ? "정보 저장 후 촬영" : "사용자 등록") {
+                        kiosk.register(name: name.clean,affiliation: affiliation.clean,consent: enroll ? consent.clean : nil)
+                    }.disabled(!name.validRegistrationField || !affiliation.validRegistrationField ||
+                               (enroll && (!grant.biometric || !consent.validRegistrationField)) || kiosk.submitting)
+                } else {
+                    if kiosk.screen.purpose != "access" {
+                        Picker("업무",selection: $useTicket) {
+                            Text("신규 사용자").tag(false)
+                            Text("기존 사용자 얼굴").tag(true)
+                        }.pickerStyle(.segmented).onChange(of: useTicket) { _ in raw = "" }
+                    }
+                    if useTicket {
+                        Section {
+                            SecureField("얼굴 등록 코드 10자리",text: $raw).keyboardType(.numberPad).privacySensitive()
+                        } header: { Text("얼굴 등록") }
+                        footer: { Text("관리자 웹에서 본인이 확인된 사용자에게 발급한 코드를 입력하세요.") }
+                        Button("계속") { kiosk.pair(raw); raw = ""; dismiss() }
+                            .disabled(!validKey || kiosk.submitting)
+                    } else {
+                        Section {
+                            OperatorPad(value: $raw,busy: kiosk.submitting,failure: kiosk.operatorError) { key in
+                                kiosk.unlock(key)
+                            }.padding(.vertical,8)
+                        } footer: { Text("관리자 웹의 키오스크 상세 화면에서 이 단말의 키를 발급하세요.") }
+                    }
+                }
+            }
+            .navigationTitle(kiosk.authorization == nil ? "관리자 메뉴" : "사용자 등록")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("닫기") { dismiss() }.disabled(kiosk.submitting)
+                }
+            }
+            .onAppear { useTicket = kiosk.screen.purpose == "access" }
+            .onChange(of: kiosk.registered) { value in if value { dismiss() } }
+            .onChange(of: kiosk.authorization) { value in
+                name = ""; affiliation = ""; consent = ""; enroll = false
+                timer = UUID()
+                guard let value else { return }
+                let token = timer
+                DispatchQueue.main.asyncAfter(deadline: .now()+Double(max(0,value.expires-epoch()))) {
+                    if timer == token && !kiosk.submitting { dismiss() }
+                }
+            }
+            .onDisappear { raw = ""; name = ""; affiliation = ""; consent = ""; timer = UUID() }
+        }
+    }
+}

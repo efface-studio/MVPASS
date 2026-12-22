@@ -1,0 +1,15 @@
+{
+  "originHash" : "2bfc9956ede2b9d33c2d4d2fe0744a5d9c50817cb3863d8247270716aaaf4c9d",
+  "pins" : [
+    {
+      "identity" : "litert-swift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/google-ai-edge/LiteRT-Swift.git",
+      "state" : {
+        "revision" : "a561d36f7d51123e5bc2ec0061c648bbdea632dd",
+        "version" : "2.5.0"
+      }
+    }
+  ],
+  "version" : 3
+}

@@ -1,0 +1,271 @@
+package studio.efface.facepass
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.Dialog
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
+import android.os.Build
+import androidx.core.graphics.drawable.toDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.text.InputFilter
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.Window
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.core.graphics.toColorInt
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.concurrent.Executor
+
+/** Credentials live only in this protected window and in the serial station. */
+@SuppressLint("SetTextI18n")
+class OperatorPanel(
+    private val owner: Activity,
+    private val worker: Executor,
+    private val station: Station,
+) {
+    private val dp = owner.resources.displayMetrics.density
+    private val ink = "#101D35".toColorInt()
+    private val blue = "#2458DD".toColorInt()
+    private val muted = "#52647D".toColorInt()
+    private val pale = "#F0F4FA".toColorInt()
+    private val dialog = Dialog(owner)
+    private val scroll = ScrollView(owner)
+    private val body = LinearLayout(owner)
+    private val code = StringBuilder()
+    private var generation = 0
+    private var busy = false
+    private val expire = Runnable { close() }
+    private fun dp(value: Int) = (dp*value).toInt()
+    private fun shape(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radius).toFloat()
+    }
+    private fun align(height: Int = ViewGroup.LayoutParams.WRAP_CONTENT) =
+        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,height).apply { topMargin=dp(10) }
+
+    fun open(paired: Boolean, purpose: Purpose) {
+        if (dialog.isShowing) return
+        worker.execute { station.edit() }
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.window?.apply {
+            addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
+        }
+        body.orientation = LinearLayout.VERTICAL
+        body.setPadding(dp(22),dp(13),dp(22),dp(16))
+        body.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        if (Build.VERSION.SDK_INT >= 30) {
+            body.importantForContentCapture = View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
+        }
+        scroll.background = shape(Color.WHITE,24)
+        scroll.addView(body)
+        dialog.setContentView(scroll)
+        dialog.setCanceledOnTouchOutside(false)
+        dialog.setOnDismissListener {
+            clear()
+            worker.execute { station.closeOperator() }
+        }
+        if (!paired || purpose == Purpose.ACCESS) setup(paired) else unlock()
+        dialog.show()
+        val width = minOf(dp(440),owner.resources.displayMetrics.widthPixels - dp(24))
+        dialog.window?.setLayout(width,ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
+    fun close() { if (dialog.isShowing) dialog.dismiss() }
+
+    private fun clear() {
+        generation++
+        busy = false
+        body.removeCallbacks(expire)
+        for (i in 0 until body.childCount) (body.getChildAt(i) as? EditText)?.text?.clear()
+        body.removeAllViews()
+        code.clear()
+    }
+
+    private fun section(title: String,seconds: Long = 90) {
+        clear()
+        body.postDelayed(expire,seconds.coerceIn(1,180)*1000)
+        scroll.scrollTo(0,0)
+        text(title,23,ink).setTypeface(null,Typeface.BOLD)
+    }
+
+    private fun text(value: String, size: Int = 15, tint: Int = muted) = TextView(owner).apply {
+        text=value
+        textSize=size.toFloat()
+        setTextColor(tint)
+        setLineSpacing(dp(3).toFloat(),1f)
+        isSaveEnabled=false
+        body.addView(this,align())
+    }
+
+    private fun field(label: String, kind: Int, limit: Int): EditText {
+        val title=text(label,14,ink)
+        return EditText(owner).apply {
+            id=View.generateViewId()
+            title.labelFor=id
+            isSaveEnabled=false
+            setSingleLine()
+            inputType=kind
+            imeOptions=EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or EditorInfo.IME_ACTION_DONE
+            filters=arrayOf(InputFilter.LengthFilter(limit))
+            setPadding(dp(14),dp(6),dp(14),dp(6))
+            background=shape(pale,12)
+            setTextColor(ink)
+            textSize=17f
+            minHeight=dp(50)
+            body.addView(this,align())
+        }
+    }
+
+    private fun key(label: String, primary: Boolean = false, digit: Boolean = false, action: ()->Unit) =
+        Button(owner).apply {
+            isAllCaps=false
+            text=label
+            textSize=if (digit) 24f else 16f
+            setTextColor(if(primary) Color.WHITE else if(digit) ink else blue)
+            background=RippleDrawable(ColorStateList.valueOf(0x243568DA),
+                shape(if(primary) blue else if(digit) pale else Color.WHITE,if(digit) 30 else 13),null)
+            minHeight=dp(49)
+            minWidth=0
+            setPadding(0,0,0,0)
+            setOnClickListener { if (!busy) action() }
+        }
+
+    private fun link(title: String, primary: Boolean = false, action: ()->Unit) {
+        body.addView(key(title,primary,action=action),align())
+    }
+
+    private fun errorLabel() = text("",14,"#AF3029".toColorInt()).apply {
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+    }
+
+    private fun setup(paired: Boolean) {
+        section(if (paired) "얼굴 등록 코드" else "단말 연결")
+        val input = if (paired) field("관리자가 발급한 숫자 10자리",
+            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD,10)
+        else field("일회용 연결 정보",InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,16384)
+        val note = errorLabel()
+        link("확인",true) {
+            val raw = input.text.toString().trim()
+            if (raw.isEmpty() || paired && !raw.matches(Regex("[0-9]{10}"))) {
+                note.text="입력 내용을 확인해 주세요."
+            } else {
+                busy=true
+                worker.execute { station.connect(raw) }
+                close()
+            }
+        }
+        link("취소",action=::close)
+    }
+
+    private fun unlock() {
+        section("관리자 키 입력")
+        val dots=text("",25,ink).apply { gravity = Gravity.CENTER; letterSpacing = 0.22f }
+        val note=errorLabel().apply { gravity=Gravity.CENTER }
+        fun update() {
+            dots.text="●".repeat(code.length)+"○".repeat(6-code.length)
+            dots.contentDescription="6자리 중 "+code.length+"자리 입력"
+        }
+        update()
+        val expected=generation
+        for (row in 0..3) {
+            val keys=LinearLayout(owner).apply { gravity=Gravity.CENTER }
+            body.addView(keys,align())
+            for (i in 0..2) {
+                val label = if (row == 3) listOf("","0","⌫")[i] else (row*3+i+1).toString()
+                val button=key(label,digit=true) {
+                    note.text=""
+                    if (label=="⌫") {
+                        if(code.isNotEmpty()) code.deleteCharAt(code.lastIndex)
+                    } else if (code.length < 6) code.append(label)
+                    update()
+                    if (code.length==6) {
+                        busy=true
+                        note.text="확인하고 있습니다"
+                        val digits = code.toString()
+                        code.clear()
+                        worker.execute {
+                            val response=runCatching { station.verifyOperator(digits) }
+                            owner.runOnUiThread {
+                                if (!dialog.isShowing || expected!=generation) return@runOnUiThread
+                                busy=false
+                                response.onSuccess(::register).onFailure {
+                                    update()
+                                    note.text=if (it is Retry) "키를 확인해 주세요. 5회 틀리면 잠깁니다."
+                                        else "네트워크와 단말 상태를 확인해 주세요."
+                                }
+                            }
+                        }
+                    }
+                }
+                if(label.isEmpty()) button.visibility=View.INVISIBLE
+                if(label=="⌫") button.contentDescription="마지막 숫자 지우기"
+                keys.addView(button,LinearLayout.LayoutParams(dp(60),dp(60)).apply {
+                    marginStart=dp(7); marginEnd=dp(7)
+                })
+            }
+        }
+        link("이미 발급받은 얼굴 등록 코드 사용") { setup(true) }
+        link("취소",action=::close)
+    }
+
+    private fun register(grant: RegistrationGrant) {
+        section("사용자 등록",grant.expires-epoch())
+        val end=DateTimeFormatter.ofPattern("yyyy.MM.dd HH:mm").withZone(ZoneId.of("Asia/Seoul"))
+            .format(Instant.ofEpochSecond(grant.validUntil))
+        text(grant.site+" · "+end+"까지 이용")
+        val kind=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        val name=field("이름",kind,80)
+        val affiliation=field("소속",kind,80)
+        val personal=CheckBox(owner).apply {
+            text="본인의 이름·소속·이용 이력 처리 동의 확인"
+            setTextColor(ink); minHeight=dp(48); isSaveEnabled=false
+            body.addView(this,align())
+        }
+        val consent=if(grant.biometric) field("얼굴 등록 시 별도 동의 증빙 번호",kind,80) else null
+        text(if (grant.biometric) "얼굴 특징값은 기기에서 추출합니다. 증빙 번호를 입력하면 등록을 시작합니다. 비워 두면 명단만 저장합니다."
+            else "승인된 모델과 단말이 필요합니다. 지금은 명단만 등록할 수 있습니다.")
+        val note=errorLabel()
+        val expected=generation
+        link("등록",true) {
+            val who=name.text.toString().trim()
+            val team=affiliation.text.toString().trim()
+            val evidence=consent?.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+            if (!personal.isChecked || !validField(who) || !validField(team) ||
+                evidence!=null && !validField(evidence)) {
+                note.text="이름, 소속과 동의 내용을 확인하세요."
+            } else {
+                busy=true
+                worker.execute {
+                    val result=runCatching { station.createProfile(who,team,evidence) }
+                    owner.runOnUiThread {
+                        if (!dialog.isShowing || expected!=generation) return@runOnUiThread
+                        if(result.isSuccess) close()
+                        else {
+                            worker.execute { station.edit() }
+                            unlock()
+                            errorLabel().text=if ((result.exceptionOrNull() as? Retry)?.reason == "exists")
+                                "같은 이름과 소속으로 등록된 사용자가 있습니다."
+                                else "등록 결과를 관리자에서 확인한 뒤 다시 시도하세요."
+                        }
+                    }
+                }
+            }
+        }
+        link("취소",action=::close)
+    }
+}

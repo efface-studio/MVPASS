@@ -1,0 +1,532 @@
+import Foundation
+
+// Run on a Mac without opening a camera. These vectors are synthetic.
+let settings = TrialAlignment()
+var flow = TrialFlow()
+let bytes = Array(repeating: [UInt8](arrayLiteral: 0,0,255,255,255,255,0,255), count: 7200).flatMap { $0 }
+var ms: Int64 = 0
+var count = 0
+var faceCount = 1
+
+let paddedImage = Array(repeating: [UInt8](arrayLiteral: 0,0,255,255,255,255,0,255), count: 10368).flatMap { $0 }
+
+func present(_ yaw: Double, noseDelta: Double = 0, roll: Double = 0, frames: Int = 8,
+             missingDepth: Bool = false, identity: Int = 0) throws {
+    var marks = settings.points.map { Point(x: $0.x+16, y: $0.y+16) }
+    marks[2] = Point(x: marks[2].x + noseDelta, y: marks[2].y)
+    if roll != 0 {
+        marks = marks.map { mark in
+            let x = mark.x - 72, y = mark.y - 72
+            return Point(x: 72 + x*cos(roll) - y*sin(roll), y: 72 + x*sin(roll) + y*cos(roll))
+        }
+    }
+    let face = Face(center: Point(x: 72, y: 72), width: 80, yaw: yaw, marks: marks)
+    let depths: [Float] = (0..<(144*144)).map { i in
+        let distance = hypot(Double(i%144)-marks[2].x,Double(i/144)-marks[2].y)
+        return Float(0.42 - 0.035*exp(-distance*distance/120.0))
+    }
+    try depths.withUnsafeBufferPointer { data in
+        let surface = DepthSurface(width: 144,height: 144,stride: 144,pixels: data)
+        try paddedImage.withUnsafeBufferPointer { ptr in
+            let frame = RgbFrame(width: 144, height: 144, stride: 576, pixels: ptr)
+            for _ in 0..<frames {
+                ms += 100
+                try flow.frame(Array(repeating: face,count: faceCount),rgb: frame,
+                               surface: missingDepth ? nil : surface,now: ms) { input in
+                    precondition(input.count == 112 * 112 * 3)
+                    var v = [Float](repeating: 0, count: 128)
+                    v[identity] = 1
+                    count += 1
+                    return try Vector(v)
+                }
+            }
+        }
+    }
+}
+
+precondition(flow.status.steps == ["정면","왼쪽","오른쪽"] && flow.status.direction == nil)
+precondition(TrialStatus(step:.compare, progress:1).direction == nil)
+try present(0, frames: 3)
+precondition((1...99).contains(flow.status.percentages[0]))
+try present(0, frames: 5)
+precondition(flow.status.percentages == [100,0,0] && flow.status.direction == .left)
+faceCount = 2
+try present(10)
+precondition(flow.status.percentages == [0,0,0] && count == 1 && flow.samples.isEmpty)
+faceCount = 1
+try present(0)
+try present(-20,noseDelta: -3)
+precondition(flow.status.direction == .left && !flow.status.holding && count == 2)
+try present(20)
+precondition(flow.status.percentages == [100,0,0])
+try present(14,noseDelta: 3,frames: 4)
+precondition(flow.status.holding && (1...99).contains(flow.status.percentages[1]))
+try present(0,frames: 1)
+precondition(!flow.status.holding && flow.status.percentages == [100,0,0])
+try present(14,noseDelta: 3)
+precondition(flow.status.direction == .right && flow.status.instruction.contains("오른쪽"))
+try present(14,noseDelta: 3)
+precondition(flow.status.percentages == [100,100,0])
+try present(0)
+try present(-14,noseDelta: -3)
+precondition(flow.status.step == .registered && flow.samples.count == 3 && count == 4)
+precondition(flow.status.percentages == [100,100,100] && flow.status.direction == nil)
+ms += 1800
+try present(0)
+precondition(flow.status.step == .registered && count == 4)
+print("정면 → 본인 왼쪽 → 본인 오른쪽 순서·반대 방향 거부·진행률·다중 얼굴 중단 통과")
+
+// The mirrored preview is separate from the unmirrored image used here.
+for yaw in [0.0,Double.nan] {
+    flow = TrialFlow()
+    try present(yaw,noseDelta: 1.0)
+    try present(yaw,noseDelta: 1.3,roll: 0.16)
+    precondition(flow.status.direction == .left && !flow.status.holding)
+    try present(yaw,noseDelta: -2.0,roll: -0.16)
+    precondition(flow.status.instruction.contains("왼쪽") && flow.status.percentages == [100,0,0])
+    try present(yaw,noseDelta: 4.0,roll: 0.16)
+    precondition(flow.status.direction == .right)
+    try present(yaw,noseDelta: 4.0,roll: -0.16)
+    precondition(!flow.status.holding && flow.status.direction == .right)
+    try present(yaw,noseDelta: -2.0,roll: -0.16)
+    precondition(flow.status.step == .registered)
+}
+flow = TrialFlow()
+try present(0)
+try present(-12,noseDelta: 1.3)
+precondition(flow.status.direction == .right)
+faceCount = 0
+try present(0,frames: 2)
+precondition(flow.status.direction == nil && flow.status.progress == 2)
+try present(0,frames: 28)
+precondition(flow.status.progress == 2 && flow.samples.count == 2)
+faceCount = 1
+try present(0)
+precondition(flow.status.direction == .right)
+flow.useFrontOnly()
+precondition(flow.status.percentages == [100,100,0] && flow.status.steps == ["정면 1","왼쪽","정면 2"])
+try present(0)
+precondition(flow.status.step == .registered && flow.status.frontalOnly)
+flow = TrialFlow()
+flow.useFrontOnly()
+for _ in 0..<4 {
+    try present(0)
+    precondition(flow.status.direction == nil)
+}
+precondition(flow.status.step == .registered && flow.status.frontalOnly)
+print("고정·누락 yaw, 기울기, 눈·코 기준 보정, 얼굴 이탈, 정면 전용 경로 통과")
+
+flow = TrialFlow()
+try present(0)
+try present(12,noseDelta: 3,frames: 28,missingDepth: true)
+precondition(flow.status.percentages == [100,0,0] && flow.samples.count == 1)
+try present(12,noseDelta: 3,frames: 4)
+let frozen = flow.status.percent
+precondition(frozen > 0 && frozen < 99)
+try present(12,noseDelta: 3,frames: 2,missingDepth: true)
+precondition(!flow.status.holding && flow.status.percent == frozen)
+try present(12,noseDelta: 3,frames: 1)
+precondition(flow.status.holding && flow.status.percent == frozen)
+try present(12,noseDelta: 3,frames: 3)
+precondition(flow.status.percentages == [100,100,0])
+ms += 2600
+try present(-12,noseDelta: -3,identity: 1)
+precondition(flow.samples.count == 2 && flow.status.percentages == [100,100,0])
+ms += 1000
+try present(-12,noseDelta: -3)
+precondition(flow.status.step == .registered && flow.samples.count == 3)
+print("깊이 누락 2.8초·짧은 일시 정지·정면 보존·사용자 변경 거부·같은 사람 이어찍기 통과")
+
+import CryptoKit
+
+func mustFail(_ body: () throws -> Void) {
+    do { try body(); fatalError("expected rejection") } catch {}
+}
+
+// All five landmarks and the entire face are visible. Only peripheral
+// background pixels would fall outside the frame after canonical alignment.
+let near = Face(center: Point(x:60,y:60),width:84,yaw:0,
+    marks:settings.points.map { Point(x:$0.x*1.15-4,y:$0.y*1.15-8) },height:96)
+try bytes.withUnsafeBufferPointer { pixels in
+    let frame = RgbFrame(width:120,height:120,stride:480,pixels:pixels)
+    mustFail { _ = try frame.align(near,settings) }
+    let aligned = try frame.align(near,settings,border:.sfaceContext)
+    precondition(aligned.count == 112*112*3 && aligned.prefix(3).allSatisfy { $0 == -1 })
+    precondition(aligned.allSatisfy { (-1...1).contains($0) && $0.isFinite })
+    let cut = Face(center:Point(x:40,y:60),width:84,yaw:0,marks:near.marks,height:96)
+    mustFail { _ = try frame.align(cut,settings,border:.sfaceContext) }
+    var unknown = near
+    unknown.height = nil
+    mustFail { _ = try frame.align(unknown,settings,border:.sfaceContext) }
+}
+for value: UInt8 in [0,128,255] {
+    try [UInt8](repeating:value,count:120*120*4).withUnsafeBufferPointer { pixels in
+        let frame = RgbFrame(width:120,height:120,stride:480,pixels:pixels)
+        do {
+            _ = try frame.align(near,settings,border:.sfaceContext)
+            fatalError("synthetic edge passed quality")
+        } catch let reason as Retry {
+            precondition(reason.reason == (value == 128 ? "blur" : "light"))
+        }
+    }
+}
+print("배경 경계만 벗어나는 근거리 정렬과 잘린 얼굴·단색·저조도·과노출 거부 통과")
+
+final class Files: TrialFiles {
+    var map: [String:Data] = [:]
+    var failCommit = false
+    var failIndex = false
+
+    func read(_ name: String) throws -> Data? { map[name] }
+    func write(_ name: String, bytes: Data) throws {
+        if failIndex && name == "local-roster-v1" { throw Retry("storage") }
+        if failCommit && name.hasPrefix("local-") { throw Retry("storage") }
+        map[name] = bytes
+    }
+    func remove(_ name: String) throws { map[name] = nil }
+}
+
+let key = "0" + (0..<5).map { _ in String(Int.random(in: 0...9)) }.joined()
+let secret = SymmetricKey(size: .bits256)
+var lock = try OperatorLock(key: key, secret: secret)
+let wrong = "9" + key.dropFirst()
+precondition(lock.verify(key, secret: secret))
+precondition(!lock.verify(wrong, secret: secret))
+precondition(lock.verify(key, secret: secret) && lock.failures == 0)
+for i in 1...5 {
+    precondition(!lock.verify(wrong, secret: secret))
+    let json = try JSONEncoder().encode(lock)
+    precondition(!String(decoding: json,as: UTF8.self).contains("\"\(key)\""))
+    lock = try JSONDecoder().decode(OperatorLock.self,from: json)
+    precondition(lock.failures == i)
+}
+precondition(lock.locked && !lock.verify(key, secret: secret))
+mustFail { _ = try OperatorLock(key: String(key.dropLast()), secret: secret) }
+mustFail { _ = try OperatorLock(key: "가" + key.dropFirst(), secret: secret) }
+print("6자리 키와 선행 0, 재시작 후 잠금, 형식 검사 통과")
+
+let disk = Files()
+let directory = TrialRoster(disk)
+let start = Date(timeIntervalSince1970: 14*3600 + 3599)
+mustFail { _ = try RegistrationConsent(personal: true,biometric: false,at: start) }
+mustFail { _ = try RegistrationConsent(personal: false,biometric: true,at: start) }
+let accepted = try RegistrationConsent(personal: true,biometric: true,at: start)
+let retained = try TrialMember(name: "  첫 번째 ",affiliation: "연구팀",consent: accepted)
+let leap = ISO8601DateFormatter().date(from: "2024-02-29T00:00:00Z")!
+let leapTerm = try RegistrationConsent(personal: true,biometric: true,at: leap)
+precondition(ISO8601DateFormatter().string(from: leapTerm.validUntil) == "2029-02-28T00:00:00Z")
+precondition(retained.welcome == "환영합니다, 첫 번째님 (연구팀)")
+let other = try TrialMember(name: "두 번째",affiliation: "연구팀",consent: accepted)
+let template = try Vector([1]+Array(repeating: 0,count: 127))
+let samples = Array(repeating: template,count: 3)
+mustFail { _ = try TrialMember(name: "",affiliation: "팀",consent: accepted) }
+mustFail { _ = try TrialMember(name: "가",affiliation: "  \t",consent: accepted) }
+mustFail { try directory.add(retained,vectors: [template],now: start) }
+disk.failCommit = true
+mustFail { try directory.add(retained,vectors: samples,now: start) }
+precondition(directory.people.isEmpty && disk.map.isEmpty)
+disk.failCommit = false
+try directory.add(retained,vectors: samples,now: start)
+mustFail { try directory.check(TrialMember(name: "첫 번째",affiliation: "연구팀",consent: accepted)) }
+let file = "template-" + retained.id.uuidString.lowercased()
+let sealed = disk.map[file]!
+precondition(!String(decoding: sealed,as: UTF8.self).contains(template.encoded))
+disk.map[file]![0] ^= 1
+mustFail { _ = try directory.list(at: start) }
+disk.map[file] = sealed
+try directory.add(other,vectors: samples,now: start)
+let gallery = try directory.list(at: start)
+precondition(gallery.count == 2 && gallery[0][0].similarity(template) == 1)
+directory.releaseGallery()
+disk.map[file]![0] ^= 1
+mustFail { _ = try directory.list(at:start) }
+disk.map[file] = sealed
+_ = try directory.list(at:start)
+let initialIndex = disk.map["local-roster-v1"]!
+let visitFile = "local-visits-" + retained.id.uuidString.lowercased()
+let otherVisits = "local-visits-" + other.id.uuidString.lowercased()
+disk.failCommit = true
+mustFail { try directory.confirm(retained.id,now:start) }
+precondition(directory.people[0].confirmations.isEmpty)
+disk.failCommit = false
+try directory.confirm(retained.id,now: start)
+precondition(initialIndex == disk.map["local-roster-v1"])
+let committedVisits = disk.map[visitFile]!
+disk.map[visitFile] = nil
+mustFail { try directory.restore(at:start) }
+precondition(directory.people.isEmpty)
+disk.map[visitFile] = disk.map[otherVisits]
+mustFail { try directory.restore(at:start) }
+disk.map[visitFile] = committedVisits
+disk.map[visitFile]![0] ^= 1
+mustFail { try directory.restore(at:start) }
+disk.map[visitFile] = committedVisits
+try directory.restore(at:start)
+mustFail { try directory.confirm(retained.id,now: start) }
+try directory.confirm(retained.id,now: start.addingTimeInterval(1)) // KST midnight
+try directory.restore(at: start.addingTimeInterval(4))
+precondition(directory.people.count == 2 && directory.people[0].confirmations.count == 2)
+// A pre-upgrade roster stored the entire history inside the protected index.
+// Failure between writing the new member file and replacing the index must
+// leave the previous history intact, without advancing the in-memory record.
+let legacyFiles = Files()
+let legacyRoster = TrialRoster(legacyFiles)
+var legacyRows = try JSONSerialization.jsonObject(with: initialIndex) as! [[String:Any]]
+legacyRows = [legacyRows[0]]
+legacyRows[0].removeValue(forKey:"separateHistory")
+legacyRows[0]["member"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(directory.people[0]))
+let legacyBytes = try JSONSerialization.data(withJSONObject:legacyRows)
+legacyFiles.map["local-roster-v1"] = legacyBytes
+legacyFiles.map[file] = sealed
+try legacyRoster.restore(at:start)
+let nextVisit = start.addingTimeInterval(2*86400)
+legacyFiles.failIndex = true
+mustFail { try legacyRoster.confirm(retained.id,now:nextVisit,face:true) }
+precondition(legacyFiles.map[visitFile] == nil && legacyFiles.map["local-roster-v1"] == legacyBytes)
+precondition(legacyRoster.people[0].confirmations.count == 2)
+legacyFiles.failIndex = false
+try legacyRoster.restore(at:start)
+try legacyRoster.confirm(retained.id,now:nextVisit,face:true)
+try legacyRoster.restore(at:nextVisit)
+precondition(legacyRoster.people[0].faceConfirmations == [nextVisit])
+precondition(legacyRoster.people[0].confirmations.count == 3)
+let restoredGallery = try legacyRoster.list(at:nextVisit)
+precondition(restoredGallery.count == 1 && restoredGallery[0][0].similarity(template) == 1)
+try legacyRoster.remove(retained.id)
+precondition(legacyFiles.map.isEmpty)
+print("기존 명단의 출석 분리·저장 실패 복구·파일 누락과 교환·변조 거부·키와 이력 삭제 통과")
+
+// Older records have neither a five-year consent object nor permission to extend.
+let indexName = "local-roster-v1"
+var archive = try JSONSerialization.jsonObject(with: disk.map[indexName]!) as! [[String:Any]]
+var old = archive[1]["member"] as! [String:Any]
+old.removeValue(forKey:"consent")
+let oldEnd = start.addingTimeInterval(7*86400)
+old["expires"] = oldEnd.timeIntervalSinceReferenceDate
+archive[1]["member"] = old
+disk.map[indexName] = try JSONSerialization.data(withJSONObject: archive)
+try directory.restore(at:start)
+precondition(directory.people[1].expires == oldEnd && directory.people[1].consent == nil)
+mustFail { try directory.renew(other.id,consent:accepted,now:oldEnd) }
+try directory.renew(other.id,consent:accepted,now:start)
+mustFail { try directory.renew(other.id,consent:accepted,now:start) }
+try directory.restore(at:oldEnd)
+precondition(directory.people[1].expires == accepted.validUntil)
+try directory.expire(at: retained.expires)
+precondition(directory.people.isEmpty && disk.map.isEmpty)
+try directory.add(retained,vectors: samples,now: start)
+try directory.remove(retained.id)
+precondition(directory.people.isEmpty && disk.map.isEmpty)
+print("이름·소속, 두 사람, 중복 등록, 분리 동의·5년 만료·과거 동의 유지, 암호문 변조 거부, 날짜 경계·중복 출석, 삭제 통과")
+
+let unknown = try Vector([0,1]+Array(repeating: 0,count: 126))
+let stranger = Array(repeating: unknown,count: 3)
+precondition(LocalMatch.identify(samples,gallery: [samples,stranger]).index == 0)
+precondition(LocalMatch.identify(stranger,gallery: [samples,stranger]).index == 1)
+precondition(LocalMatch.identify(samples,gallery: [stranger]).reason == .unknown)
+precondition(LocalMatch.identify(samples,gallery: []).index == nil)
+precondition(LocalMatch.identify(samples,gallery: [samples,samples]).reason == .ambiguous)
+precondition(LocalMatch.identify([template,unknown,template],gallery: [samples,stranger]).index == nil)
+precondition(LocalMatch.identify([template],gallery: [samples]).index == nil)
+precondition(!LocalMatch.consistent([template,template,unknown]))
+let marks = settings.points.map { Point(x: $0.x+4, y: $0.y+4) }
+let tracked = Face(center: Point(x: 60,y: 60),width: 80,yaw: 0,marks: marks)
+let plane = [Float](repeating: 0.4,count: 120*120)
+let tilt: [Float] = (0..<(120*120)).map { i in 1 / (2 + Float(i%120)/240) }
+let curved: [Float] = (0..<(120*120)).map { i in
+    let distance = hypot(Double(i%120)-marks[2].x,Double(i/120)-marks[2].y)
+    return Float(0.42 - 0.035*exp(-distance*distance/120.0))
+}
+
+func surfaceTest(_ z: [Float], expected: Bool) throws {
+    try z.withUnsafeBufferPointer { depth in
+        try bytes.withUnsafeBufferPointer { colors in
+            let surface = DepthSurface(width: 120,height: 120,stride: 120,pixels: depth)
+            let rgb = RgbFrame(width: 120,height: 120,stride: 480,pixels: colors)
+            precondition(surface.supports(tracked,videoWidth: 120,videoHeight: 120) == expected)
+            var scan = AttendanceScan(gallery: [stranger,samples])
+            var calls = 0
+            func step(_ time: Int64, _ faces: [Face] = [tracked], depth: DepthSurface? = nil) throws -> LocalMatch? {
+                try scan.frame(faces,rgb: rgb,surface: depth,now: time) { _ in calls += 1; return template }
+            }
+            let initial = try step(0)
+            precondition(initial == nil && calls == 0)
+            _ = try step(100,depth: surface)
+            _ = try step(200,[tracked,tracked],depth: surface)
+            precondition(scan.status.percent == 0)
+            _ = try step(300,depth: surface)
+            _ = try step(480,depth: surface)
+            _ = try step(100,depth: surface)
+            precondition(scan.status.percent == 0)
+            _ = try step(1100,depth: surface)
+            _ = try step(1280,depth: surface)
+            let final = try step(1460,depth: surface)
+            precondition(expected ? final?.index == 1 : (final == nil && calls == 0))
+        }
+    }
+}
+try surfaceTest(plane,expected: false)
+try surfaceTest(tilt,expected: false)
+try surfaceTest(Array(repeating:.nan,count:14400),expected:false)
+try surfaceTest(curved,expected: true)
+// In a side pose the far cheek may be visible only up to the eye contour.
+for direction in [-1.0,1.0] {
+    var turned = marks
+    turned[2] = Point(x: marks[2].x + direction * 6,y: marks[2].y)
+    let face = Face(center: tracked.center,width: tracked.width,yaw: 15*direction,marks: turned)
+    for shape in ["missing","planar","tilted","profile"] {
+        let depth: [Float] = (0..<(120*120)).map { i in
+            let x = Double(i%120) - turned[2].x
+            let y = Double(i/120) - turned[2].y
+            if x*direction >= 14 || shape == "missing" { return .nan }
+            let plane = 2.5 + (shape == "planar" ? 0 : x*0.006*direction + y*0.002)
+            let bump = shape == "profile" ? 0.25*exp(-(x*x+y*y)/75) : 0
+            return Float(1.0 / (plane+bump))
+        }
+        depth.withUnsafeBufferPointer { data in
+            let surface = DepthSurface(width: 120,height: 120,stride: 120,pixels: data)
+            precondition(!surface.supports(face,videoWidth: 120,videoHeight: 120))
+            let admitted = surface.supports(face,videoWidth: 120,videoHeight: 120,sideView: true)
+            precondition(admitted == (shape == "profile"))
+        }
+    }
+}
+print("좌우 각각 볼 가장자리 누락 시 곡면 확인, 기울어진 평면·일반 평면·깊이 없음 거부 통과")
+try directory.add(retained,vectors:samples,now:start)
+try directory.confirm(retained.id,now:start,face:true)
+try directory.restore(at:start)
+precondition(directory.people.first?.faceConfirmations == [start])
+mustFail { try directory.confirm(retained.id,now:start,face:true) }
+print("합성 깊이 평면·기울기·누락 차단, 연속 세 프레임 일치, 후보 충돌 거부, 자동 출석·중복 차단 통과")
+
+// Independent observations separated by a temporary loss of IR or image quality.
+try curved.withUnsafeBufferPointer { good in
+    try plane.withUnsafeBufferPointer { flat in
+        try bytes.withUnsafeBufferPointer { colors in
+            let surface = DepthSurface(width: 120,height: 120,stride: 120,pixels: good)
+            let card = DepthSurface(width: 120,height: 120,stride: 120,pixels: flat)
+            let rgb = RgbFrame(width: 120,height: 120,stride: 480,pixels: colors)
+            var scan = AttendanceScan(gallery: [samples])
+            var calls = 0
+            func step(_ time: Int64, _ d: DepthSurface?, _ f: [Face] = [tracked]) throws -> LocalMatch? {
+                try scan.frame(f,rgb: rgb,surface: d,now: time) { _ in calls += 1; return template }
+            }
+            _ = try step(100,surface)
+            _ = try step(190,nil)
+            precondition(scan.status.percent == 33 && scan.issue == "depth")
+            _ = try step(240,surface)
+            precondition(calls == 1)
+            _ = try step(330,surface)
+            _ = try step(460,surface)
+            precondition(calls == 2 && scan.status.percent == 66)
+            let match = try step(520,surface)
+            precondition(match?.index == 0 && calls == 3)
+            _ = try step(700,surface)
+            _ = try step(800,card)
+            precondition(scan.status.percent == 0 && scan.issue == "plane")
+            _ = try step(900,surface)
+            _ = try step(1460,nil)
+            precondition(scan.status.percent == 0)
+            _ = try step(1600,surface)
+            _ = try step(1810,surface,[])
+            precondition(scan.status.percent == 0 && scan.issue == "absent")
+            _ = try step(1900,surface)
+            let close = Face(center: tracked.center,width: 108,yaw: 0,marks: marks)
+            _ = try step(2100,nil,[close])
+            precondition(scan.status.percent == 0)
+            _ = try step(2200,nil,[close])
+            precondition(scan.issue == "farther")
+            precondition(surface.evidence(tracked,videoWidth: 120,videoHeight: 150) == .format)
+        }
+    }
+}
+let missingBand = curved.enumerated().map { i,v in
+    abs(i/120 - Int(marks[2].y.rounded())) <= 2 ? Float.nan : Float(Float16(v))
+}
+try surfaceTest(missingBand,expected: true)
+let isolatedSpike = plane.enumerated().map { i,v in
+    hypot(Double(i%120)-marks[2].x, Double(i/120)-marks[2].y) < 3 ? 0.34 : v
+}
+try surfaceTest(isolatedSpike,expected: false)
+print("센서 일시 누락·시간 간격·근접 안내·평면 재시작·단일 돌기 차단·깊이 한 줄 손실 통과")
+
+// Old records can only opt in under their own original retention term.
+let syncDay = start.addingTimeInterval(120)
+let deviceID = UUID()
+precondition(LocalReport(directory.people[0],now: syncDay) == nil)
+mustFail { try directory.share(retained.id,with: deviceID,agreed: false,now: syncDay) }
+mustFail { try directory.share(retained.id,with: deviceID,agreed: true,now: retained.expires) }
+try directory.share(retained.id,with: deviceID,agreed: true,now: syncDay)
+mustFail { try directory.share(retained.id,with: UUID(),agreed: true,now: syncDay) }
+try directory.restore(at:syncDay)
+let linkedPerson = directory.people[0]
+let report = LocalReport(linkedPerson,now: syncDay)!
+precondition(report.device == deviceID && report.entryCount == 1)
+precondition(report.expires == Int64(retained.expires.timeIntervalSince1970))
+precondition(LocalReport(linkedPerson,now: retained.expires) == nil)
+let batch = report.batch(from: 0)
+precondition((batch.payload["entries"] as? [[String:Any]])?.first?["method"] as? String == "face")
+precondition(Set(batch.payload.keys) == ["id","name","affiliation","registered","agreed","expires","consent_version","entries"])
+precondition(batch.count == 1)
+let idText = report.id.uuidString.lowercased()
+var checkpoint = LocalCheckpoint(device: deviceID)
+checkpoint.offsets[report.id] = -1
+let inFlight = try JSONEncoder().encode(checkpoint)
+checkpoint = try JSONDecoder().decode(LocalCheckpoint.self,from: inFlight)
+precondition(checkpoint.status([report],connected:false).pending == 2)
+mustFail { _ = try checkpoint.acknowledge(["id":idText,"action":"stored","until":report.expires,"results":[]],id:report.id,count:1) }
+mustFail { _ = try checkpoint.acknowledge(["id":"wrong","action":"stored","until":report.expires,"results":["attended"]],id:report.id,count:1) }
+let handled = try checkpoint.acknowledge(["id":idText,"action":"stored","until":report.expires,"results":["already_attended"]],id:report.id,count:1)
+precondition(handled && checkpoint.status([report],connected:true).pending == 0)
+checkpoint.refreshed = syncDay
+checkpoint.validUntil[report.id] = retained.expires
+precondition(!checkpoint.status([report],connected:false).allows(linkedPerson,now: syncDay))
+checkpoint.offlineSeconds = 86400
+precondition(checkpoint.status([report],connected:false).allows(linkedPerson,now: syncDay.addingTimeInterval(3600)))
+precondition(!checkpoint.status([report],connected:false).allows(linkedPerson,now: syncDay.addingTimeInterval(86400)))
+precondition(!checkpoint.status([report],connected:false).allows(linkedPerson,now: syncDay.addingTimeInterval(-31)))
+_ = try checkpoint.reconcile([],expected:[report.id])
+precondition(!checkpoint.status([report],connected:true).allows(linkedPerson,now:syncDay))
+let profile: [String:Any] = ["id":idText,"name":"수정한 이름","affiliation":"새 소속","active":true,"until":report.expires,"attended":report.registered]
+mustFail { _ = try checkpoint.reconcile([profile,profile],expected:[report.id]) }
+let changes = try checkpoint.reconcile([profile],expected:[report.id])
+let foreign = try directory.apply(changes,from: UUID())
+precondition(!foreign && directory.people[0].name == retained.name)
+let synced = try directory.apply(changes,from: deviceID)
+precondition(synced && directory.people[0].welcome == "환영합니다, 수정한 이름님 (새 소속)")
+try directory.add(other,vectors:stranger,now:syncDay)
+for day in 1...70 {
+    try directory.confirm(retained.id,now:syncDay.addingTimeInterval(Double(day)*86400))
+}
+let later = syncDay.addingTimeInterval(71*86400)
+let large = LocalReport(directory.people[0],now: later)!
+precondition(large.batch(from: 1).count == 64 && large.batch(from: 65).count == 6)
+_ = try directory.list(at:later)
+try directory.removeLinked(to: deviceID)
+let pruned = try directory.list(at:later)
+precondition(pruned.count == 1 && pruned[0][0].similarity(unknown) == 1)
+try directory.restore(at:later)
+precondition(directory.people == [other] && disk.map[file] == nil)
+checkpoint.retired(report.id)
+precondition(checkpoint.offsets.isEmpty)
+print("기기 전용 이전 명단 보호·연동 동의·서명 응답 결과 검사·분할 재전송·서버 수정·오프라인 만료·연동 사용자만 삭제 통과")
+
+var timings = RecentScans()
+precondition(RecentScans.percentile95(timings.completedMS) == nil)
+for item in 1...21 {
+    var diag = ScanTiming(started:1000)
+    diag.observe(face:false,at:1050)
+    diag.observe(face:true,at:1100)
+    diag.observe(face:true,at:1150)
+    precondition(diag.firstFrame == 1050 && diag.firstFace == 1100)
+    diag.inference(Int64(item))
+    diag.finished = 1000+Int64(item*100)
+    diag.confirmed = true
+    timings.append(diag)
+}
+precondition(timings.entries.count == 20 && timings.completedMS.first == 200)
+precondition(RecentScans.percentile95(timings.completedMS) == 2000)
+precondition(RecentScans.percentile95(timings.inferenceMS) == 20)
+timings.append(ScanTiming(started:0,finished:900))
+precondition(timings.completedMS.count == 19 && timings.entries.count == 20)
+print("최근 20회 시간 측정·미완료 분리·P95·카메라와 감지 시점 보존 통과")

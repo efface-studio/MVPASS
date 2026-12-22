@@ -1,0 +1,20 @@
+{
+  "purpose": "TEST ONLY. Synthetic geometry and constants, never an approved model.",
+  "model": {
+    "version": "test-only", "embedding_hash": "synthetic", "pad_hash": "synthetic",
+    "similarity": 0.8, "margin": 0.05, "pad_min": 0.9, "consistency": 0.7,
+    "frames": 3, "min_span_ms": 200, "max_gap_ms": 250, "max_drift": 0.2,
+    "min_face": 0.2, "max_face": 0.9, "max_offset": 0.15, "min_luma": 20, "max_luma": 230,
+    "min_sharpness": 1, "max_residual": 0.1, "front_yaw": 10, "side_yaw": 15, "max_people": 10000,
+    "points": [{"x":32,"y":40},{"x":80,"y":40},{"x":56,"y":60},{"x":38,"y":80},{"x":74,"y":80}]
+  },
+  "cases": [
+    {"a":1, "b":0, "time":11, "reason":"candidate"},
+    {"a":0, "b":1, "time":11, "reason":"candidate"},
+    {"a":0.89, "b":0.88, "time":11, "reason":"ambiguous"},
+    {"a":0.65, "b":0, "time":11, "reason":"unknown"},
+    {"a":1, "b":0, "time":10, "reason":"candidate"},
+    {"a":1, "b":0.82, "time":20, "reason":"forbidden"},
+    {"a":1, "b":0, "time":9, "reason":"forbidden"}
+  ]
+}

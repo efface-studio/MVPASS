@@ -1,0 +1,392 @@
+import Foundation
+import os
+
+struct Screen: Equatable {
+    let message, state: String
+    let online, paired: Bool
+    var purpose = "attendance"
+    var percentages: [Int] = []
+    var greeting: String?
+}
+
+struct RegistrationGrant: Equatable {
+    let site: String
+    let expires, validUntil: Int64
+    let biometric: Bool
+}
+
+
+final class Station {
+    private let platform: String
+    private let store = DeviceStore()
+    private let render: (Screen) -> Void
+    private var client: DeviceAPI?
+    private var lease: Lease?
+    private var leaseID: String?
+    private var revision: Int64 = 0
+    private var gallery: Gallery?
+    private var capture: Capture?
+    private var enrollment: Enrollment?
+    private var ticket: String?
+    private var ticketExpiry: Int64 = 0
+    private var nextFrame: Int64 = 0
+    private var status = "unpaired"
+    private var purpose = "attendance"
+    private var grant: String?
+    private var grantDeadline: Int64 = 0
+    private var completedUntil: Int64 = 0
+    var editing = false
+    private var lastScreen: Screen?
+    var online = false
+    var cameraReady = false
+    var memoryPressure = false
+    private var overheating: Bool {
+        let value = ProcessInfo.processInfo.thermalState
+        return value == .serious || value == .critical
+    }
+
+    init(platform: String, render: @escaping (Screen) -> Void) {
+        self.platform = platform
+        self.render = render
+    }
+
+    private func show(_ message: String, greeting: String? = nil) {
+        var screen = Screen(message: message,state: status,online: online,paired: client != nil,purpose: purpose)
+        screen.greeting = greeting
+        if let enrollment {
+            screen.percentages = (0..<3).map { index in
+                index < enrollment.count ? 100 : index == enrollment.count ? (capture?.progress ?? 0) : 0
+            }
+        } else if message == "enrolled" && uptime() < completedUntil { screen.percentages = [100,100,100] }
+        if lastScreen != screen {
+            render(screen)
+            // A name is needed only by the visible, short-lived confirmation.
+            screen.greeting = nil
+            lastScreen = screen
+        }
+    }
+
+    func closeOperator() {
+        grant = nil
+        grantDeadline = 0
+        editing = false
+    }
+
+    func verifyOperator(_ code: String) throws -> RegistrationGrant {
+        grant = nil
+        guard online, let client, purpose != "access" else { throw Retry("offline") }
+        editing = true
+        let answer = try client.post("operator",["key":code])
+        guard answer["action"] as? String == "unlocked", let token = answer["grant"] as? String,
+              let site = answer["site_name"] as? String, let expires = answer["expires_at"] as? Int64,
+              let validUntil = answer["valid_until"] as? Int64, expires > epoch()
+        else { throw Retry("key") }
+        grant = token
+        grantDeadline = uptime()+min(expires-epoch(),180)*1000
+        return RegistrationGrant(site: site,expires: expires,validUntil: validUntil,
+                                 biometric: answer["can_enroll"] as? Bool == true && gallery != nil)
+    }
+
+    func createProfile(name: String, affiliation: String, consent: String?) throws -> Bool {
+        guard online, let client, let token = grant, uptime() < grantDeadline else { throw Retry("key") }
+        defer { closeOperator() }
+        var fields: JSON = ["name":name,"affiliation":affiliation,"grant":token]
+        fields["consent_ref"] = consent
+        let reply = try client.post("register",fields)
+        guard let action = reply["action"] as? String, action == "registered" else {
+            throw Retry(reply["action"] as? String == "exists" ? "exists" : "register")
+        }
+        if let ticket = reply["ticket"] as? String {
+            connect(ticket)
+            return enrollment != nil
+        }
+        nextFrame = uptime()+2500
+        show("registered")
+        return false
+    }
+
+    // A managed installation may transfer a one-time configuration into the app container.
+    // Never let it replace a previously paired identity.
+    func provisionIfNeeded() {
+        guard client == nil, online else { return }
+        do {
+            guard try store.read("config") == nil,
+                  let dir = FileManager.default.urls(for: .documentDirectory,in: .userDomainMask).first else { return }
+            let file = dir.appendingPathComponent("FacePass-setup.json")
+            if FileManager.default.fileExists(atPath: file.path) {
+                let metadata = try file.resourceValues(forKeys: [.fileSizeKey,.isRegularFileKey,.creationDateKey])
+                guard metadata.isRegularFile == true, let size = metadata.fileSize, size <= 16384,
+                      let created = metadata.creationDate, Date().timeIntervalSince(created) <= 600 else {
+                    try FileManager.default.removeItem(at: file)
+                    throw Retry("format")
+                }
+                let text = try String(contentsOf: file,encoding: .utf8)
+                connect(text)
+                // Local Network permission can interrupt the first attempt.
+                if client != nil { try FileManager.default.removeItem(at: file) }
+            }
+        } catch { show("pair_error") }
+    }
+
+    func connect(_ raw: String) {
+        if client != nil {
+            guard let p = gallery?.profile, online, raw.count == 10, raw.allSatisfy({ $0.isASCII && $0.isNumber })
+            else { show("ticket"); return }
+            enrollment = Enrollment(p)
+            ticket = raw
+            ticketExpiry = uptime()+90000
+            capture?.clear()
+            show("front")
+            return
+        }
+        do {
+            var config = try object(Data(raw.utf8))
+            let api = try DeviceAPI(config, store: store)
+            guard let code = config.removeValue(forKey: "code") as? String else { throw Retry("pair_error") }
+            let res = try api.post("pair", ["code":code, "public_key":try store.provision(), "platform":platform])
+            guard res["action"] as? String == "paired" else { throw Retry("pair_error") }
+            try store.write("config",bytes: encode(config))
+            client = api
+            purpose = res["purpose"] as? String ?? "attendance"
+            sync()
+        } catch { show("pair_error") }
+    }
+
+    func resetCapture() {
+        capture?.clear()
+        ticket = nil
+        enrollment = nil
+    }
+
+    private func invalidate(_ state: String) {
+        resetCapture()
+        if state != "pending" { closeOperator() }
+        capture = nil
+        gallery = nil
+        lease = nil
+        leaseID = nil
+        revision = 0
+        status = state
+    }
+
+    private func model(_ api: DeviceAPI, _ p: Profile, _ kind: String, _ hash: String) throws -> Data {
+        if let cached = try store.read(kind), cached.sha256 == hash { return cached }
+        let reply = try api.post("model", ["kind":kind,"version":p.version])
+        guard reply["action"] as? String == "model", let text = reply["data"] as? String,
+              let data = Data(base64Encoded: text), data.sha256 == hash else { throw Retry("model") }
+        try store.write(kind,bytes: data)
+        return data
+    }
+
+    private func configure(_ api: DeviceAPI, _ data: JSON) throws {
+        guard let params = data["model"] as? JSON, let list = data["people"] as? [JSON],
+              let site = data["site_id"] as? String, let next = data["revision"] as? Int64
+        else { throw Retry("roster") }
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let p = try decoder.decode(Profile.self,from: encode(params))
+        let people = try list.map { entry -> Person in
+            guard let id = entry["id"] as? String, let start = entry["start"] as? Int64,
+                  let end = entry["end"] as? Int64, let vectors = entry["vectors"] as? [String]
+            else { throw Retry("roster") }
+            return Person(id: id,start: start,end: end,vectors: try vectors.map(Vector.init(encoded:)))
+        }
+        let fresh = try Gallery(workplace: site,profile: p,people: people)
+        invalidate("loading")
+        let models = try LiteModels(p,embedding: model(api,p,"embedding",p.embeddingHash),
+                                    pad: model(api,p,"pad",p.padHash))
+        capture = try Capture(p,models)
+        gallery = fresh
+        revision = next
+        try store.write("roster",bytes: encode(data))
+    }
+
+    private func flush(_ api: DeviceAPI) throws {
+        let names = Array(try store.pending().prefix(256))
+        for i in stride(from: 0,to: names.count,by: 32) {
+            let batch = names[i..<min(i+32,names.count)]
+            let events = try batch.map { name -> JSON in
+                guard let bytes = try store.read(name) else { throw Retry("store") }
+                return try object(bytes)
+            }
+            let receipt = try api.post("history",["events":events])
+            guard receipt["action"] as? String == "recorded", let ids = receipt["ids"] as? [String],
+                  Set(ids.map { "event-"+$0 }) == Set(batch) else { throw Retry("history") }
+            for file in batch { try store.remove(file) }
+        }
+    }
+
+    func sync() {
+        do {
+            if client == nil {
+                guard let bytes = try store.read("config") else { show("unpaired"); return }
+                client = try DeviceAPI(object(bytes),store: store)
+            }
+            guard let api = client, online else { show("offline"); return }
+            var cache: JSON?
+            if gallery == nil, let bytes = try store.read("roster") { cache = try object(bytes) }
+            let previous = (cache?["revision"] as? Int64) ?? revision
+            let health = !cameraReady ? "camera" : overheating ? "thermal" : memoryPressure ? "memory" : "ok"
+            var request: JSON = ["app_version":"0.1.0","revision":previous,"health":health,
+                                 "memory_mb":os_proc_available_memory()/1048576]
+            request["model_version"] = gallery?.profile.version
+            let began = uptime()
+            let res = try api.post("sync",request)
+            guard let action = res["action"] as? String, let service = res["purpose"] as? String,
+                  ["attendance","reservation","access"].contains(service) else { throw Retry("format") }
+            purpose = service
+            switch action {
+            case "wipe":
+                invalidate("unpaired")
+                for name in try store.pending()+["roster","embedding","pad"] { try store.remove(name) }
+                _ = try? api.post("wipe",[:])
+                try store.destroy()
+                client = nil
+                show("wiped")
+                return
+            case "blocked", "pending":
+                invalidate(action)
+                for name in ["roster","embedding","pad"] { try store.remove(name) }
+                if action == "pending" { try flush(api) }
+                show(action)
+                return
+            case "ready", "unchanged":
+                guard let next = res["revision"] as? Int64, next >= previous, next > 0,
+                      let issued = res["issued_at"] as? Int64, let until = res["lease_until"] as? Int64,
+                      let offline = res["offline_until"] as? Int64 else { throw Retry("lease") }
+                if action == "ready" { try configure(api,res) }
+                else {
+                    guard next == previous else { throw Retry("revision") }
+                    if let cache { try configure(api,cache) }
+                    guard next == revision, gallery != nil else { throw Retry("revision") }
+                }
+                leaseID = res["nonce"] as? String
+                lease = Lease(issued: issued,uptime: began,until: until,offlineUntil: offline)
+                status = "ready"
+            default: throw Retry("format")
+            }
+            try flush(api)
+            if uptime() >= nextFrame { show("absent") }
+        } catch { invalidate("sync_error"); show("sync_error") }
+    }
+
+    private func now() throws -> Int64 {
+        guard let lease else { throw Retry("expired") }
+        return try lease.now(wall: epoch(),monotonic: uptime(),online: online)
+    }
+
+    func needsFrame() -> Bool {
+        if editing || uptime() < nextFrame { return false }
+        if overheating || memoryPressure {
+            capture?.clear()
+            show(overheating ? "thermal" : "memory")
+            return false
+        }
+        if enrollment != nil && (uptime() >= ticketExpiry || !online) {
+            resetCapture()
+            show("ticket")
+            return false
+        }
+        guard lease != nil else { return false }
+        guard (try? now()) != nil else { capture?.clear(); show("expired"); return false }
+        return true
+    }
+
+    private func register(_ scan: Scan, _ flow: Enrollment, _ roster: Gallery, _ face: Face) throws {
+        guard online, uptime() < ticketExpiry, let api = client, let code = ticket else { throw Retry("ticket") }
+        guard let shots = try flow.add(scan,face: face) else { show(flow.count == 1 ? "left" : "right"); return }
+        let body: JSON = ["ticket":code, "version":roster.profile.version,"revision":revision,
+                          "shots":shots.map { ["vector":$0.vector.encoded,"live":$0.live,
+                                               "yaw":$0.yaw,"span_ms":$0.spanMs] as JSON }]
+        resetCapture()
+        let res = try api.post("enroll",body)
+        guard res["action"] as? String == "enrolled" else { throw Retry("ticket") }
+        nextFrame = uptime()+2800
+        completedUntil = nextFrame
+        show("enrolled")
+        sync()
+    }
+
+    private func record(_ match: Match, _ scan: Scan?) throws {
+        guard let api = client, let roster = gallery, let leaseID, try store.pending().count < 10000 else { throw Retry("store") }
+        let id = uuid()
+        var event: JSON = ["id":id,"at":try now(),"revision":revision,"lease_id":leaseID,"version":roster.profile.version,
+                           "reason":match.reason, "mode":online ? "online" : "offline"]
+        event["user_id"] = match.person?.id
+        event["score"] = match.best
+        event["next"] = match.next
+        event["live"] = scan?.live
+        event["span_ms"] = scan?.spanMs
+        try store.write("event-"+id,bytes: encode(event))
+        var result = match.reason == "candidate" ? "allow" : match.reason
+        var greeting: String?
+        if online {
+            let start = uptime()
+            let reply = try api.post("decide",event)
+            guard reply["id"] as? String == id, let action = reply["action"] as? String,
+                  ["allow","deny"].contains(action), uptime()-start <= 5000 else { throw Retry("sync_error") }
+            try store.remove("event-"+id)
+            let reason = reply["reason"] as? String ?? "denied"
+            if action == "deny" {
+                let known = ["forbidden","already_attended","already_used","no_reservation","online_required"]
+                result = known.contains(reason) ? reason : match.reason == "candidate" ? "denied" : match.reason
+            } else {
+                guard match.reason == "candidate", reply["purpose"] as? String == purpose,
+                      ["attendance":"attended","reservation":"redeemed","access":"matched"][purpose] == reason
+                else { throw Retry("sync_error") }
+                if reason == "attended", let fields = reply["welcome"] as? JSON,
+                   let name = fields["name"] as? String, !name.isEmpty, name.count <= 80,
+                   let affiliation = fields["affiliation"] as? String, affiliation.count <= 80 {
+                    greeting = "환영합니다, \(name)님" + (affiliation.isEmpty ? "" : " (\(affiliation))")
+                }
+            }
+        }
+        if result == "allow" {
+            let stamp = try now()
+            guard let person = match.person, stamp >= person.start, stamp < person.end else { throw Retry("expired") }
+            if purpose == "attendance" { result = online ? "attended" : "queued" }
+            if purpose == "reservation" { result = online ? "redeemed" : "online_required" }
+        }
+        nextFrame = uptime() + (greeting == nil ? 2600 : 5000)
+        show(result,greeting: greeting)
+    }
+
+    private var pose: String { enrollment?.count == 1 ? "left" : enrollment?.count == 2 ? "right" : "front" }
+
+    func frame(_ faces: [Face], rgb: RgbFrame, timestamp: Int64) {
+        guard let roster = gallery, let capture else { return }
+        do {
+            var observed = faces
+            if let flow = enrollment, faces.count == 1, let face = faces.first {
+                guard let corrected = try? flow.oriented(face) else {
+                    capture.clear()
+                    show("landmarks")
+                    return
+                }
+                guard flow.accepts(corrected.yaw) else {
+                    capture.clear()
+                    show(pose)
+                    return
+                }
+                observed = [corrected]
+            }
+            let scan: Scan
+            do {
+                guard let ready = try capture.accept(observed,frame: rgb,ms: timestamp)
+                else { show(enrollment == nil ? "scanning" : pose); return }
+                scan = ready
+            } catch let retry as Retry {
+                if retry.reason == "spoof" && enrollment == nil { try record(Match(reason: "spoof"),nil) }
+                else { show(retry.reason) }
+                return
+            }
+            if let flow = enrollment, let face = observed.first {
+                do { try register(scan,flow,roster,face) }
+                catch let retry as Retry where retry.reason == "pose" { show(pose) }
+                catch let retry as Retry where retry.reason == "inconsistent" { show("inconsistent") }
+            } else {
+                try record(roster.identify(scan.vector,now: now()),scan)
+            }
+        } catch { invalidate("sync_error"); show("sync_error") }
+    }
+}

@@ -1,0 +1,93 @@
+import { useEffect, useState } from "react";
+import { z } from "zod";
+
+const api = "/v1/admin";
+const errorBody = z.object({ detail: z.string() });
+
+export function errorText(error: unknown) {
+  return error instanceof Error && !(error instanceof TypeError) ? error.message : "서버 연결을 확인하고 다시 시도해 주세요.";
+}
+
+export async function request<T>(path: string, method = "GET", data?: unknown, csrf?: string, signal?: AbortSignal): Promise<T> {
+  const headers = new Headers();
+  if (csrf) headers.set("X-CSRF", csrf);
+  if (data !== undefined) headers.set("Content-Type", "application/json");
+  const response = await fetch(api + path, {
+    method, headers, signal, cache: "no-store", credentials: "same-origin",
+    body: data !== undefined ? JSON.stringify(data) : undefined,
+  });
+  if (!response.ok) {
+    if (response.status === 401 && path !== "/login") window.dispatchEvent(new Event("fp:logout"));
+    const problem = errorBody.safeParse(await response.json().catch(() => null));
+    throw new Error(problem.success ? problem.data.detail : "요청을 처리하지 못했습니다. 다시 시도해 주세요.");
+  }
+  if (response.status === 204) return undefined as T;
+  return response.json();
+}
+
+export function query(params: Record<string, string | number | undefined>) {
+  const q = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== "" && value !== undefined) q.set(key, String(value));
+  }
+  return q.size ? "?" + q : "";
+}
+
+export function useResource<T>(path: string | null, revision: number, period = 0): { data?: T; error?: string; updated?: number } {
+  const [state, set] = useState<{ path: string; data?: T; error?: string; updated?: number }>({ path: "" });
+  useEffect(() => {
+    if (path === null) return;
+    const endpoint = path;
+    const abort = new AbortController();
+    let loading = false;
+    async function load() {
+      if (loading || abort.signal.aborted) return;
+      loading = true;
+      try {
+        const data = await request<T>(endpoint, "GET", undefined, undefined, abort.signal);
+        if (!abort.signal.aborted) set({ path: endpoint, data, updated: Date.now() });
+      } catch (err) {
+        if (!abort.signal.aborted) set({ path: endpoint, error: errorText(err) });
+      } finally { loading = false; }
+    }
+    void load();
+    const tick = () => { if (!document.hidden) void load(); };
+    const timer = period ? window.setInterval(tick, period) : undefined;
+    if (period) document.addEventListener("visibilitychange", tick);
+    return () => { abort.abort(); clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
+  }, [path, revision, period]);
+  return path === state.path ? state : {};
+}
+
+export function stamp(seconds: number, full = true) {
+  return new Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Seoul", ...(full && { month: "2-digit", day: "2-digit" }),
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+  }).format(seconds * 1000);
+}
+
+export function localDate(seconds: number) {
+  return new Date(seconds * 1000 + 9 * 3600000).toISOString().slice(0, 16);
+}
+export function koreanTime(raw: string) {
+  return Math.floor(Date.parse(raw + "+09:00") / 1000);
+}
+export function textField(form: FormData, name: string) {
+  return String(form.get(name) ?? "").trim();
+}
+export const segment = (id: string) => encodeURIComponent(id);
+
+export async function exportSheet(path: string, name: string) {
+  const response = await fetch(api + path, { cache:"no-store",credentials:"same-origin" });
+  if (response.status === 401) window.dispatchEvent(new Event("fp:logout"));
+  if (!response.ok) {
+    const issue = errorBody.safeParse(await response.json().catch(() => null));
+    throw new Error(issue.success ? issue.data.detail : "내려받을 수 없습니다. 잠시 후 다시 시도해 주세요.");
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+}

@@ -1,0 +1,78 @@
+from contextlib import asynccontextmanager
+
+from cryptography.exceptions import InvalidTag
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from psycopg import Error, IntegrityError
+from psycopg_pool import PoolTimeout
+
+from . import admin, approvals, auth, device, local_attendance, operators, reporting, visits
+from .db import build_pool
+from .security import Settings
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(application: FastAPI):
+        application.state.settings = settings or Settings.load()
+        application.state.pool = build_pool(application.state.settings)
+        try:
+            yield
+        finally:
+            application.state.pool.close()
+
+    app = FastAPI(
+        title="FacePass",
+        version="1.0.0",
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
+
+    @app.middleware("http")
+    async def protect(request: Request, call_next):
+        if request.method in ("POST", "PUT", "PATCH"):
+            size = request.headers.get("content-length", "")
+            if len(size) > 8 or not size.isascii() or not size.isdigit() or int(size) > 131072:
+                return JSONResponse({"detail": "요청 크기 오류"}, 413)
+            if (
+                int(size) > 0
+                and request.headers.get("content-type", "").split(";")[0].strip()
+                != "application/json"
+            ):
+                return JSONResponse({"detail": "JSON 요청이 필요합니다"}, 415)
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        return response
+
+    @app.exception_handler(RequestValidationError)
+    async def bad_input(_: Request, exc: RequestValidationError):
+        # FastAPI's default validation detail can include tokens, templates and passwords.
+        return JSONResponse({"detail": "항목의 형식과 필수 입력값을 확인해 주세요"}, 422)
+
+    @app.exception_handler(IntegrityError)
+    async def duplicate(_: Request, exc: IntegrityError):
+        return JSONResponse({"detail": "이미 등록되었거나 연결할 수 없는 정보입니다"}, 409)
+
+    @app.exception_handler(InvalidTag)
+    @app.exception_handler(PoolTimeout)
+    @app.exception_handler(Error)
+    async def unavailable(_: Request, exc: Exception):
+        return JSONResponse({"detail": "저장소를 확인하느라 요청을 처리하지 못했습니다"}, 503)
+
+    @app.get("/healthz", tags=["운영"])
+    def health(request: Request):
+        with request.app.state.pool.connection() as conn:
+            conn.execute("SELECT 1 FROM fp.workplaces LIMIT 1")
+        return {"status": "ok"}
+
+    for module in (auth, admin, approvals, reporting, device, local_attendance, operators, visits):
+        app.include_router(module.router)
+    return app
+
+
+app = create_app()

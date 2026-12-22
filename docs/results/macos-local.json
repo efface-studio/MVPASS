@@ -1,0 +1,149 @@
+{
+  "hardware": "Apple M2 Pro",
+  "date": "2026-12-22",
+  "model_bytes": 9896933,
+  "model_sha256": "2b0e941e6f16cc048c20aee0c8e31f569118f65d702914540f7bfdc14048d78a",
+  "embedding": {
+    "source": "SFace INT8 CPU, synthetic input, two threads",
+    "max_delta": 0.0,
+    "create": {
+      "n": 30,
+      "mean_ms": 13.187,
+      "p95_ms": 13.623
+    },
+    "create_and_three": {
+      "n": 30,
+      "mean_ms": 31.188,
+      "p95_ms": 32.332
+    },
+    "one_reused": {
+      "n": 300,
+      "mean_ms": 5.866,
+      "p95_ms": 6.329
+    },
+    "three_reused": {
+      "n": 100,
+      "mean_ms": 17.599,
+      "p95_ms": 18.309
+    }
+  },
+  "gallery_note": "Synthetic non-face vectors, memory-backed per-person AES-GCM, no outer keychain, no camera or network",
+  "before": [
+    {
+      "coldOpen": {
+        "meanMs": 2.3320556666666667,
+        "n": 3,
+        "p95Ms": 3.1675
+      },
+      "coldReads": 101,
+      "exactThree": {
+        "meanMs": 0.08512431666666667,
+        "n": 60,
+        "p95Ms": 0.092917
+      },
+      "people": 100,
+      "reopen": {
+        "meanMs": 1.1172664,
+        "n": 5,
+        "p95Ms": 1.188625
+      }
+    },
+    {
+      "coldOpen": {
+        "meanMs": 14.846361666666667,
+        "n": 3,
+        "p95Ms": 15.928584
+      },
+      "coldReads": 1001,
+      "exactThree": {
+        "meanMs": 0.6298159833333333,
+        "n": 60,
+        "p95Ms": 0.73125
+      },
+      "people": 1000,
+      "reopen": {
+        "meanMs": 8.573866400000002,
+        "n": 5,
+        "p95Ms": 8.9915
+      }
+    },
+    {
+      "coldOpen": {
+        "meanMs": 140.22406966666668,
+        "n": 3,
+        "p95Ms": 141.051417
+      },
+      "coldReads": 10001,
+      "exactThree": {
+        "meanMs": 6.614097983333333,
+        "n": 60,
+        "p95Ms": 7.20825
+      },
+      "people": 10000,
+      "reopen": {
+        "meanMs": 85.9185334,
+        "n": 5,
+        "p95Ms": 86.415833
+      }
+    }
+  ],
+  "after": [
+    {
+      "coldOpen": {
+        "meanMs": 2.616402666666667,
+        "n": 3,
+        "p95Ms": 2.904917
+      },
+      "coldReads": 101,
+      "exactThree": {
+        "meanMs": 0.0940007,
+        "n": 60,
+        "p95Ms": 0.103708
+      },
+      "people": 100,
+      "reopen": {
+        "meanMs": 0.00027499999999999996,
+        "n": 5,
+        "p95Ms": 0.000875
+      }
+    },
+    {
+      "coldOpen": {
+        "meanMs": 15.237778,
+        "n": 3,
+        "p95Ms": 16.450125
+      },
+      "coldReads": 1001,
+      "exactThree": {
+        "meanMs": 0.6362861166666668,
+        "n": 60,
+        "p95Ms": 0.750375
+      },
+      "people": 1000,
+      "reopen": {
+        "meanMs": 9.140000000000001e-05,
+        "n": 5,
+        "p95Ms": 0.00025
+      }
+    },
+    {
+      "coldOpen": {
+        "meanMs": 142.89597233333333,
+        "n": 3,
+        "p95Ms": 143.750542
+      },
+      "coldReads": 10001,
+      "exactThree": {
+        "meanMs": 7.336732616666666,
+        "n": 60,
+        "p95Ms": 11.799708
+      },
+      "people": 10000,
+      "reopen": {
+        "meanMs": 0.00034979999999999994,
+        "n": 5,
+        "p95Ms": 0.001375
+      }
+    }
+  ]
+}

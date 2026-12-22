@@ -1,0 +1,131 @@
+import { test, expect, type Page } from "@playwright/test";
+
+const button = (page:Page,name:string) => page.getByRole("button",{name,exact:true});
+
+test.beforeEach(async ({page})=>{
+  const organization = process.env.FP_TEST_ORGANIZATION;
+  const password = process.env.FP_TEST_PASSWORD;
+  if(!organization?.startsWith("qa-") || !password) throw new Error("api에서 python -m tests.browser로 실행하세요.");
+  await page.goto("/");
+  await page.getByLabel("조직 코드").fill(organization);
+  await page.getByLabel("계정",{exact:true}).fill("owner");
+  await page.getByLabel("비밀번호").fill(password);
+  await button(page,"로그인").click();
+  await expect(page.getByRole("heading",{name:"운영 현황"})).toBeVisible();
+  await expect(page.locator(".demo")).toHaveCount(0);
+});
+
+test("서명된 단말 출석과 기기별 이력, 엑셀 및 명단 수정",async ({page})=>{
+  await expect(page.getByText("단말 얼굴인식",{exact:true})).toBeVisible();
+  await expect(page.getByText("연동 검증",{exact:true})).toBeVisible();
+  await page.getByRole("link",{name:/^키오스크/}).click();
+  const row = page.getByRole("row").filter({hasText:"연동 단말"});
+  await expect(row).toContainText("연결됨");
+  await row.getByRole("button",{name:/상세/}).click();
+  const dialog = page.getByRole("dialog",{name:"연동 단말"});
+  await expect(dialog.getByText("기기에서 관리")).toBeVisible();
+  await expect(dialog.getByText("672 MB",{exact:true})).toBeVisible();
+  await expect(dialog.getByText("무결성 승인",{exact:true})).toHaveCount(0);
+  await dialog.getByRole("button",{name:"출석·이용 기록"}).click();
+  await expect(page.getByText("단말 동기화",{exact:true})).toHaveCount(1);
+  await expect(page.getByRole("row").filter({hasText:"단말 얼굴인식"})).toContainText("온라인");
+  await expect(page.getByText("단말 직접 확인",{exact:true})).toBeVisible();
+  const [file] = await Promise.all([page.waitForEvent("download"),button(page,"엑셀").click()]);
+  expect(file.suggestedFilename()).toMatch(/\.xlsx$/);
+  expect(await file.failure()).toBeNull();
+  await page.getByRole("link",{name:"사용자",exact:true}).click();
+  await expect(page.getByText("기기 내 등록")).toBeVisible();
+  await button(page,"연동 검증 관리").click();
+  await page.getByRole("option",{name:"정보 수정"}).click();
+  const edit = page.getByRole("dialog",{name:"사용자 정보 수정"});
+  await edit.getByLabel("소속",{exact:true}).fill("변경된 팀");
+  await edit.getByRole("button",{name:"저장"}).click();
+  await expect(page.getByText("변경된 팀",{exact:true})).toBeVisible();
+  await page.getByRole("row").filter({hasText:"변경된 팀"}).getByRole("button",{name:"이력",exact:true}).click();
+  await expect(page.getByText("변경된 팀",{exact:true})).toHaveCount(2);
+  await button(page,"로그아웃").click();
+  await expect(page.getByRole("heading",{name:"관리자 로그인"})).toBeVisible();
+});
+
+test("관리자 명단에서 지정한 출석 단말용 일회용 코드 발급과 만료",async ({page})=>{
+  await page.getByRole("link",{name:"사용자",exact:true}).click();
+  await button(page,"연결 대상 관리").click();
+  await page.getByRole("option",{name:"기기 연결",exact:true}).click();
+  const form=page.getByRole("dialog",{name:"기존 사용자와 기기 연결"});
+  await expect(form).toContainText("TEST-LINK");
+  await form.getByRole("button",{name:"출석 단말"}).click();
+  await page.getByRole("option",{name:/연동 단말/}).click();
+  await button(page,"코드 발급").click();
+  await expect(form.getByRole("alert")).toBeVisible();
+  await form.getByRole("checkbox").check();
+  await page.clock.install();
+  await button(page,"코드 발급").click();
+  const modal=page.getByRole("dialog",{name:"기기 연결 코드"});
+  await expect(modal.getByLabel("일회용 코드")).toHaveText(/^\d{5} \d{5}$/);
+  await expect(modal.getByRole("timer")).toBeVisible();
+  await page.clock.fastForward(301000);
+  await expect(modal.getByLabel("일회용 코드")).toHaveCount(0);
+  await expect(modal).toContainText("유효 시간이 지났습니다");
+  await page.keyboard.press("Escape");
+  await expect(modal).toHaveCount(0);
+});
+
+test("커스텀 날짜·시각·구분과 키보드 조작",async ({page})=>{
+  await page.getByRole("link",{name:"출석·이용 기록"}).click();
+  await expect(page.locator('select,input[type="date"],input[type="datetime-local"],input[type="time"]')).toHaveCount(0);
+  await button(page,"기록 날짜").click();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Enter");
+  await expect(page.locator('input[name="day"]')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+  await button(page,"기록 구분").click();
+  await page.getByRole("option",{name:"출석",exact:true}).click();
+  await button(page,"조회").click();
+  await expect(page.getByText("단말 직접 확인",{exact:true})).toBeVisible();
+  await page.getByRole("link",{name:"예약 관리"}).click();
+  await button(page,"예약 등록").click();
+  await button(page,"시작 일시").click();
+  await page.getByRole("textbox",{name:"시",exact:true}).fill("09");
+  await page.getByRole("textbox",{name:"분",exact:true}).fill("30");
+  await button(page,"적용").click();
+  await expect(page.locator("input[name=starts]")).toHaveValue(/T09:30$/);
+  await button(page,"종료 일시").click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog",{name:"예약 등록"})).toBeVisible();
+  await expect(button(page,"종료 일시")).toBeFocused();
+  await button(page,"취소").click();
+});
+
+test("좁은 화면에서 메뉴, 일정, 안내 영역의 가로 폭",async ({page})=>{
+  await page.setViewportSize({width:375,height:812});
+  await button(page,"메뉴 열기").click();
+  await page.getByRole("link",{name:"인증 기록",exact:true}).click();
+  await button(page,"조회 종료일").click();
+  const popup=page.getByRole("dialog",{name:"조회 종료일"});
+  await expect(popup).toBeVisible();
+  expect(await popup.evaluate(el=> {
+    const r=el.getBoundingClientRect();
+    return r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight;
+  })).toBe(true);
+  await page.keyboard.press("Escape");
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+});
+
+test("관리자가 등록한 예약의 1회 이용 및 중복 이용 차단",async ({page})=>{
+  await button(page,"예약 등록").click();
+  const form=page.getByRole("dialog",{name:"예약 등록"});
+  await form.getByRole("button",{name:"사용자 선택"}).click();
+  await page.getByRole("option",{name:/연동 검증/}).click();
+  await expect(form.getByRole("button",{name:"사용자 선택"})).toContainText("연동 검증");
+  await form.getByLabel("서비스 이름").fill("입장권 검증");
+  await form.getByRole("button",{name:"예약 등록"}).click();
+  const row=page.getByRole("row").filter({hasText:"입장권 검증"});
+  await expect(row).toContainText("이용 가능");
+  await row.getByRole("button",{name:"이용 확인"}).click();
+  const confirm=page.getByRole("dialog",{name:"예약 이용 확인"});
+  await confirm.getByRole("button",{name:"이용 완료"}).click();
+  await expect(confirm.getByRole("alert")).toBeVisible();
+  await confirm.getByRole("checkbox").check();
+  await confirm.getByRole("button",{name:"이용 완료"}).click();
+  await expect(row).toContainText("이용 완료");
+  await expect(row.getByRole("button")).toHaveCount(0);
+});
