@@ -8,42 +8,49 @@ import android.view.View
 import android.widget.*
 
 @SuppressLint("SetTextI18n")
-class DeskRenderer(private val ui: TerminalHome) {
-    private fun input(field: DeskField, value: String): () -> String {
+internal class QuestionInputs(
+    private val context: android.content.Context,
+    private val add: (View)->Unit,
+    private val titleFor: (String)->TextView,
+    private val makeEditor: (String,Boolean)->EditText,
+    private val hint: (String)->Unit,
+    private val touch: ()->Unit = {}
+) {
+    fun input(field: DeskField, value: String): () -> String {
         val label = field.label + if(field.required) "" else " (선택)"
         val read: ()->String
         when (field.type) {
             "check" -> {
-                val check = CheckBox(ui.host).apply {
+                val check = CheckBox(context).apply {
                     text = label
                     textSize = 17f
                     setTextColor(Color.BLACK)
                     isSaveEnabled = false
                     isChecked = value == "확인"
-                    setOnCheckedChangeListener { _,_ -> ui.touch() }
+                    setOnCheckedChangeListener { _,_ -> touch() }
                 }
-                ui.add(check)
+                add(check)
                 read = { if (check.isChecked) "확인" else "" }
             }
             "select" -> {
-                val title = ui.label(label,16f,bold=true,center=false)
-                val spinner = Spinner(ui.host).apply {
+                val title = titleFor(label)
+                val spinner = Spinner(context).apply {
                     id = View.generateViewId()
                     title.labelFor = id
                     isSaveEnabled = false
-                    adapter = ArrayAdapter(ui.host,android.R.layout.simple_spinner_dropdown_item,
+                    adapter = ArrayAdapter(context,android.R.layout.simple_spinner_dropdown_item,
                         listOf("선택하세요")+field.options)
                     setSelection(field.options.indexOf(value)+1)
                     onItemSelectedListener = object: AdapterView.OnItemSelectedListener {
-                        override fun onItemSelected(p:AdapterView<*>?,v:View?,i:Int,id:Long) { ui.touch() }
+                        override fun onItemSelected(p:AdapterView<*>?,v:View?,i:Int,id:Long) { touch() }
                         override fun onNothingSelected(p:AdapterView<*>?) {}
                     }
                 }
-                ui.add(spinner)
+                add(spinner)
                 read = { field.options.getOrNull(spinner.selectedItemPosition-1).orEmpty() }
             }
             else -> {
-                val edit = ui.field(label,field.type=="secret").apply {
+                val edit = makeEditor(label,field.type=="secret").apply {
                     filters = arrayOf(InputFilter.LengthFilter(when(field.type){
                         "secret" -> 12
                         "long" -> 500
@@ -61,9 +68,19 @@ class DeskRenderer(private val ui: TerminalHome) {
                 read = { edit.text.toString() }
             }
         }
-        if(field.hint.isNotEmpty()) ui.label(field.hint,14f,0xFF52647D.toInt(),center=false,gap=3)
+        if(field.hint.isNotEmpty()) hint(field.hint)
         return read
     }
+}
+
+@SuppressLint("SetTextI18n")
+class DeskRenderer(private val ui: TerminalHome) {
+    private val controls=QuestionInputs(ui.host,
+        add={ ui.add(it) },
+        titleFor={ ui.label(it,16f,bold=true,center=false) },
+        makeEditor=ui::field,
+        hint={ ui.label(it,14f,0xFF52647D.toInt(),center=false,gap=3) },
+        touch={ ui.touch() })
 
     fun show(page:DeskPage, values:Map<String,String>, warning:String) {
         ui.label(page.title,24f,bold=true)
@@ -75,7 +92,7 @@ class DeskRenderer(private val ui: TerminalHome) {
         }
         if (warning.isNotEmpty()) ui.label(warning,17f,0xFFA52A26.toInt(),true)
             .accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        val fields = page.fields.associate { it.key to input(it,values[it.key].orEmpty()) }
+        val fields = page.fields.associate { it.key to controls.input(it,values[it.key].orEmpty()) }
         page.actions.forEach { action ->
             ui.button(action.label + if (action.detail.isEmpty()) "" else "\n"+action.detail,action.submit) {
                 val body = if(action.submit) fields.mapValues { it.value() } else emptyMap()

@@ -74,7 +74,7 @@ struct DeskView: View {
     }
 }
 
-private struct DeskControl: View {
+struct DeskControl: View {
     let field: DeskPage.Field
     @Binding var value: String
 

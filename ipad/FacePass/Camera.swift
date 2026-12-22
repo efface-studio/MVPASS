@@ -281,19 +281,21 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         }
     }
 
-    func register(name: String, affiliation: String, consent: String?) {
-        guard authorization != nil, !submitting else { return }
+    func register(name: String, affiliation: String, consent: String?, answers: [String:String]) {
+        guard let form = authorization?.form.submission(answers), !submitting else { return }
         let id = operationID
         submitting = true
         operatorError = nil
         queue.async {
-            let response = Result { try self.station.createProfile(name: name, affiliation: affiliation, consent: consent) }
+            let response = Result { try self.station.createProfile(name: name, affiliation: affiliation, consent: consent, form:form) }
             DispatchQueue.main.async {
                 guard id == self.operationID else { return }
                 self.submitting = false
                 self.authorization = nil
                 switch response {
                 case .success: self.registered = true
+                case .failure(let error) where (error as? Retry)?.reason == "form":
+                    self.operatorError = "가입 양식이 변경됐거나 응답을 확인할 수 없습니다. 새로 인증해 주세요."
                 case .failure(let error): self.operatorError = (error as? Retry)?.reason == "exists"
                     ? "같은 이름과 소속이 이미 있습니다. 관리자 웹에서 확인해 주세요."
                     : "저장 여부를 관리자 웹에서 확인하고 새로 인증해 주세요."

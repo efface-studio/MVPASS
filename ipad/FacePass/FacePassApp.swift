@@ -159,6 +159,7 @@ private struct OperatorPanel: View {
     @State private var name = ""
     @State private var affiliation = ""
     @State private var consent = ""
+    @State private var answers = [String:String]()
     @State private var enroll = false
     @State private var useTicket = false
     @State private var timer = UUID()
@@ -185,6 +186,20 @@ private struct OperatorPanel: View {
                         }
                     }
                     RegistrationFields(name: $name,affiliation: $affiliation)
+                    if !grant.form.fields.isEmpty || !grant.form.instructions.isEmpty {
+                        Section {
+                            if !grant.form.instructions.isEmpty { Text(grant.form.instructions) }
+                            ForEach(grant.form.fields,id:\.key) { field in
+                                DeskControl(field:field,value:Binding(get:{ answers[field.key,default:""] },
+                                                                     set:{ answers[field.key] = $0 }))
+                            }
+                        } header: { Text("기관 가입 항목") }
+                        footer: {
+                            if let problem = grant.form.problem(answers) {
+                                Text(problem).foregroundStyle(Palette.warning)
+                            }
+                        }.privacySensitive()
+                    }
                     if grant.biometric {
                         Section {
                             Toggle("얼굴도 함께 등록",isOn: $enroll)
@@ -197,8 +212,8 @@ private struct OperatorPanel: View {
                         Section { Text("사용자 정보만 등록합니다. 기기와 모델 검증이 끝나면 얼굴을 등록할 수 있습니다.") }
                     }
                     Button(enroll ? "정보 저장 후 촬영" : "사용자 등록") {
-                        kiosk.register(name: name.clean,affiliation: affiliation.clean,consent: enroll ? consent.clean : nil)
-                    }.disabled(!name.validRegistrationField || !affiliation.validRegistrationField ||
+                        kiosk.register(name: name.clean,affiliation: affiliation.clean,consent: enroll ? consent.clean : nil,answers:answers)
+                    }.disabled(grant.form.problem(answers) != nil || !name.validRegistrationField || !affiliation.validRegistrationField ||
                                (enroll && (!grant.biometric || !consent.validRegistrationField)) || kiosk.submitting)
                 } else {
                     if kiosk.screen.purpose != "access" {
@@ -233,7 +248,7 @@ private struct OperatorPanel: View {
             .onAppear { useTicket = kiosk.screen.purpose == "access" }
             .onChange(of: kiosk.registered) { value in if value { dismiss() } }
             .onChange(of: kiosk.authorization) { value in
-                name = ""; affiliation = ""; consent = ""; enroll = false
+                name = ""; affiliation = ""; answers.removeAll(); consent = ""; enroll = false
                 timer = UUID()
                 guard let value else { return }
                 let token = timer
@@ -241,7 +256,7 @@ private struct OperatorPanel: View {
                     if timer == token && !kiosk.submitting { dismiss() }
                 }
             }
-            .onDisappear { raw = ""; name = ""; affiliation = ""; consent = ""; timer = UUID() }
+            .onDisappear { raw = ""; name = ""; affiliation = ""; answers.removeAll(); consent = ""; timer = UUID() }
         }
     }
 }
