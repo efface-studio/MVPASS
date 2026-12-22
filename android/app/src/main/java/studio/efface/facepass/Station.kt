@@ -16,6 +16,10 @@ data class Screen(
 ) {
     val hasMenu get() = purpose == Purpose.ATTENDANCE && paired && state in setOf("pending","ready") &&
         options.available && progress.isEmpty() && message != "registered"
+
+    // Re-rendering the same unregistered state must not interrupt setup.
+    fun closesOperator(wasPaired: Boolean) =
+        paired != wasPaired || state == "blocked" || message == "wiped"
 }
 
 // All state, inference and disk/network writes run on a single serial worker.
@@ -36,6 +40,7 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
     private var ticketExpiry = 0L
     private var nextFrame = 0L
     private var status = "unpaired"
+    private var setupMessage = "unpaired"
     private var purpose = Purpose.ATTENDANCE
     private var editing = false
     private var options = AttendanceOptions()
@@ -143,8 +148,12 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
             config.remove("code")
             store.write("config",config.toString().toByteArray())
             client = api
+            setupMessage = "unpaired"
             sync()
-        } catch (_: Exception) { show("pair_error") }
+        } catch (error: Exception) {
+            setupMessage = if (error is Retry && error.reason == "hardware_key") "hardware_key" else "pair_error"
+            show(setupMessage)
+        }
     }
 
     private fun cancelEnrollment() {
@@ -216,7 +225,7 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
     fun sync() {
         try {
             if (client == null) {
-                val raw = store.read("config") ?: return show("unpaired")
+                val raw = store.read("config") ?: return show(setupMessage)
                 val config = JSONObject(String(raw,Charsets.UTF_8))
                 client = DeviceApi(config,store)
                 purpose = Purpose.from(config.optString("purpose","attendance"))

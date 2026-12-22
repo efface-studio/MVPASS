@@ -135,6 +135,11 @@ class TerminalHome(
         warning=""
     }
 
+    fun leavePrivateStep() {
+        // A camera permission sheet pauses the activity before the first scan.
+        if (step != CheckIn.HOME && step != CheckIn.FACE && step != CheckIn.QR) select(CheckIn.HOME)
+    }
+
     fun close() {
         clearDesk()
         id++

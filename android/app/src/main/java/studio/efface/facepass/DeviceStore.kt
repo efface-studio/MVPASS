@@ -38,7 +38,7 @@ class DeviceStore(context: Context) {
         val privateKey = keys.getKey(SIGN,null) as PrivateKey
         val info = KeyFactory.getInstance("EC",PROVIDER).getKeySpec(privateKey,KeyInfo::class.java)
         @Suppress("DEPRECATION")
-        check(info.isInsideSecureHardware)
+        if (!info.isInsideSecureHardware) throw Retry("hardware_key")
         if (!keys.containsAlias(STORE)) {
             KeyGenerator.getInstance("AES",PROVIDER).apply {
                 init(KeyGenParameterSpec.Builder(STORE,KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)

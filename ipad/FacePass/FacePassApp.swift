@@ -25,6 +25,7 @@ private let instructions = [
     "thermal":"단말을 식히고 있습니다", "memory":"기기 상태를 점검하고 있습니다",
     "offline":"네트워크 연결을 확인해 주세요", "expired":"이용 정보를 갱신해야 합니다",
     "sync_error":"동기화할 수 없습니다", "pair_error":"단말을 연결할 수 없습니다",
+    "hardware_key":"기기 보안 키를 사용할 수 없습니다",
     "camera":"전면 카메라를 확인해 주세요", "permission":"카메라 권한이 필요합니다",
     "start":"카메라를 켜 주세요"
 ]
@@ -38,7 +39,7 @@ struct StationView: View {
     private var screen: Screen { kiosk.screen }
 
     private var reason: String {
-        if ["pair_error","wiped","unpaired","registered","blocked"].contains(screen.message) {
+        if ["pair_error","hardware_key","wiped","unpaired","registered","blocked"].contains(screen.message) {
             return screen.message
         }
         if screen.hasMenu && kiosk.step != .face { return "menu" }
@@ -60,7 +61,9 @@ struct StationView: View {
     private var hint: String {
         if turn != nil && !holding { return "화살표 쪽으로 코가 향하게 해 주세요" }
         switch reason {
-        case "unpaired","pair_error": return "관리자 메뉴에서 사업장을 연결하세요."
+        case "unpaired": return "관리자 메뉴에서 사업장을 연결하세요."
+        case "pair_error": return "인터넷 연결과 일회용 연결 정보의 유효 시간을 확인해 주세요."
+        case "hardware_key": return "Secure Enclave를 지원하는 iPhone 또는 iPad에서 연결해 주세요."
         case "pending": return "단말과 인증 모델의 검증이 필요합니다."
         case "permission": return "설정에서 MovePass의 카메라 접근을 허용하세요."
         case "unknown","spoof","inconsistent","denied","no_reservation":

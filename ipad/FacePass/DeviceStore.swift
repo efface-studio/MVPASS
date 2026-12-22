@@ -42,7 +42,7 @@ final class DeviceStore {
     }
 
     func provision() throws -> String {
-        guard SecureEnclave.isAvailable else { throw Retry("keys") }
+        guard SecureEnclave.isAvailable else { throw Retry("hardware_key") }
         if try lookup("sign") == nil {
             let signer = try SecureEnclave.P256.Signing.PrivateKey()
             try save("sign", data: signer.dataRepresentation)
