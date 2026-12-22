@@ -12,7 +12,7 @@ from fastapi.encoders import jsonable_encoder
 from psycopg import Connection
 from pydantic import Field, StringConstraints, model_validator
 
-from . import branding
+from . import booking_rules, branding
 from .admin import page
 from .auth import Admin, admin
 from .db import Scope, bind, connection, needed
@@ -259,9 +259,12 @@ class Intake(Data):
     kind: Kind
     after: UUID | None = None
     submission: Submission | None = None
+    schedule: booking_rules.Schedule | None = None
 
     @model_validator(mode="after")
     def validate_action(self):
+        if self.schedule and (self.after or self.submission or self.kind != "room"):
+            raise ValueError("대관 가능 시간 요청을 확인해 주세요.")
         if self.submission and (self.after or self.kind != self.submission.kind):
             raise ValueError("신청 종류를 확인해 주세요")
         return self
@@ -283,6 +286,8 @@ def kiosk_intake(data: Intake, t: Terminal = Depends(terminal)):
     ).fetchone()
     if not info or not w["enabled"] or w["deleted_at"]:
         return t.reply("closed")
+    if data.schedule:
+        return t.reply("schedule", **booking_rules.schedule(t, t.site, data.schedule))
     if data.submission:
         try:
             with t.conn.transaction():
@@ -306,6 +311,7 @@ def kiosk_intake(data: Intake, t: Terminal = Depends(terminal)):
             AND kind=%s AND enabled AND (%s::uuid IS NULL OR id>%s) ORDER BY id LIMIT 73""",
             (t.org, t.site, data.kind, data.after, data.after),
         ).fetchall()
+    booking_rules.describe(t, t.site, rows)
     return t.reply(
         "catalog",
         name=w["name"],
@@ -424,12 +430,25 @@ def catalog(
     return {**info, **available(ctx), **branding.public_brand(conn, ctx.org)}
 
 
+class PublicSchedule(Portal, booking_rules.Schedule):
+    pass
+
+
+@router.post("/v1/apply/slots")
+def public_slots(
+    data: PublicSchedule, request: Request, conn: Connection = Depends(connection, scope="function")
+):
+    ctx, _ = open_portal(request, conn, data)
+    return booking_rules.schedule(ctx, ctx.site, data)
+
+
 def available(ctx: Scope):
     rows = ctx.conn.execute(
         """SELECT id,kind,name,units,photo FROM resources
            WHERE org_id=%s AND site_id=%s AND enabled ORDER BY kind,name,id""",
         (ctx.org, ctx.site),
     ).fetchall()
+    booking_rules.describe(ctx, ctx.site, rows)
     return {
         "kinds": ctx.contract.kinds,
         "resources": [r for r in rows if ctx.contract.has(r["kind"])],
@@ -524,7 +543,10 @@ def summary(row: dict, now: int) -> dict:
         "submitted_at",
         "updated_at",
     )
-    return {**{key: row[key] for key in fields}, "state": status(row, now)}
+    result = {**{key: row[key] for key in fields}, "state": status(row, now)}
+    if row.get("cancel_until") is not None:
+        result["cancel_until"] = row["cancel_until"]
+    return result
 
 
 def receipt_hash(ctx: Scope, site: UUID, nonce: str):
@@ -586,6 +608,8 @@ def submit(ctx: Scope, site: UUID, data: Submission, source: Literal["public", "
     if source in ("public", "kiosk"):
         public_limit(ctx, site)
     resource_name = None
+    cancel_until = None
+    automatic = bool(data.event_id)
     event_name = event_location = None
     contact = data.contact.model_dump()
     form = {}
@@ -609,6 +633,10 @@ def submit(ctx: Scope, site: UUID, data: Submission, source: Literal["public", "
             raise HTTPException(422, "현재 양식에 있는 항목만 입력해 주세요.")
         answers = check_answers(form, data.form)
         resource = resource_lock(ctx, site, data.resource_id)
+        if data.kind == "room" and (rules := booking_rules.effective(ctx, site, data.resource_id)):
+            booking_rules.validate(rules, data.starts, data.ends, now, ctx.contract.advance_days)
+            cancel_until = data.starts - rules.cancel_notice * 60
+            automatic = rules.automatic
         check_capacity(ctx, site, resource, data.kind, data.quantity, data.starts, data.ends, now)
         resource_name = resource["name"]
     else:
@@ -639,8 +667,8 @@ def submit(ctx: Scope, site: UUID, data: Submission, source: Literal["public", "
     row = ctx.conn.execute(
         """INSERT INTO applications(org_id,site_id,id,kind,resource_id,resource_name,starts,ends,
             quantity,state,source,receipt_hash,request_hash,contact_box,consent_version,submitted_at,updated_at,intake_device_id,
-            event_id,event_name,event_location)
-           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
+            event_id,event_name,event_location,cancel_until)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
         (
             ctx.org,
             site,
@@ -651,7 +679,7 @@ def submit(ctx: Scope, site: UUID, data: Submission, source: Literal["public", "
             data.starts,
             data.ends,
             data.quantity,
-            "approved" if data.event_id else "pending",
+            "approved" if automatic else "pending",
             source,
             digest,
             request_hash,
@@ -663,6 +691,7 @@ def submit(ctx: Scope, site: UUID, data: Submission, source: Literal["public", "
             data.event_id,
             event_name,
             event_location,
+            cancel_until,
         ),
     ).fetchone()
     ctx.audit(
@@ -762,6 +791,13 @@ def transition(ctx: Scope, row: dict, action: str, *, public=False):
         raise HTTPException(409, "행사 신청을 선택해 주세요.")
     if status(row, now) not in expected:
         raise HTTPException(409, "이미 처리되었거나 이용 기한이 만료된 신청입니다")
+    if (
+        public
+        and action == "cancel"
+        and row.get("cancel_until") is not None
+        and now >= row["cancel_until"]
+    ):
+        raise HTTPException(409, "취소 마감 시간이 지났습니다. 담당자에게 문의해 주세요.")
     if action == "start" and row["starts"] > now:
         raise HTTPException(409, "이용 시작 시각이 되지 않았습니다")
     if resource:

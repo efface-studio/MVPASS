@@ -1,6 +1,8 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import type { LoadSlots } from "@/lib/booking";
+import { BookingSettings } from "./BookingSettings";
+import { useCallback, useRef, useState, type FormEvent } from "react";
 import { can } from "@/lib/features";
 import type { ManagedEvent } from "@/lib/forms";
 import { AnswerRows } from "./QuestionFields";
@@ -27,6 +29,7 @@ const endpoint = (row: Application) => "/applications/"+segment(row.site_id)+"/"
 function StaffForm({ctx,kind,close,manage}:ManagementProps & {kind:Kind;manage:()=>void}) {
   const sites=enabledSites(ctx);
   const [site,choose]=useState(sites[0]?.id??"");
+  const loadSlots=useCallback<LoadSlots>((data,signal)=>request("/booking-slots/"+site,"POST",data,ctx.session.csrf,signal),[site,ctx.session.csrf]);
   const catalog=useResource<Intake>(site?"/intake/"+site:null,ctx.revision);
   const ready=catalog.data&&available(catalog.data,kind);
   const nonce=useRef("");
@@ -37,7 +40,7 @@ function StaffForm({ctx,kind,close,manage}:ManagementProps & {kind:Kind;manage:(
     close();ctx.refresh(kind==="visitor"?"행사 참가자를 등록했습니다.":"신청을 접수했습니다. 일정을 확인하고 승인해 주세요.");
   }}>
     <SiteChoice sites={sites} value={site} choose={choose}/>
-    {ready && catalog.data ? <ApplicationFields key={site} kind={kind} intake={catalog.data} staff organization={ctx.session.organization}/> :
+    {ready && catalog.data ? <ApplicationFields loadSlots={loadSlots} key={site} kind={kind} intake={catalog.data} staff organization={ctx.session.organization}/> :
       !catalog.data ? <Loading error={catalog.error}/> : kind==="visitor"?<>
         <p>신청을 받는 행사가 없습니다. 행사를 등록하고 접수를 시작하세요.</p>
         <button type="button" className="btn" onClick={manage}>행사 관리</button>
@@ -191,7 +194,7 @@ export function Applications({ctx,filter}: {ctx:Context;filter:Filter}) {
   const [tab,change]=useState<Kind|"resources"|"events">(filter.kind&&kinds.includes(filter.kind)?filter.kind:kinds[0]??"visitor");
   const [event,focus]=useState<ManagedEvent>();
   const enabled=ctx.session.role!=="auditor" && enabledSites(ctx).length>0;
-  const [modal,show] = useState<"links"|"new"|"form"|undefined>(enabled && filter.add?"new":undefined);
+  const [modal,show] = useState<"links"|"new"|"form"|"booking"|undefined>(enabled && filter.add?"new":undefined);
   const close=()=>show(undefined);
   const inventory=can(ctx.session,"room","item");
   const resources=can(ctx.session,"room")&&can(ctx.session,"item")?"장소·물품 관리":can(ctx.session,"room")?"장소 관리":"물품 관리";
@@ -204,6 +207,7 @@ export function Applications({ctx,filter}: {ctx:Context;filter:Filter}) {
         {inventory&&<button aria-pressed={tab==="resources"} onClick={()=>select("resources")}>{resources}</button>}
       </div>
       {enabled&&<div className="actions">
+        {tab==="room"&&can(ctx.session,"room_rules")&&<button className="btn" onClick={()=>show("booking")}>예약 시간·제한 설정</button>}
         {(tab==="room"||tab==="item")&&can(ctx.session,"forms")&&<button className="btn" onClick={()=>show("form")}>신청 항목 설정</button>}
         {can(ctx.session,"online","onsite")&&<button className="btn" onClick={()=>show("links")}><Link2/>접수 설정</button>}
       </div>}
@@ -213,6 +217,7 @@ export function Applications({ctx,filter}: {ctx:Context;filter:Filter}) {
       <RequestList ctx={ctx} kind={tab} key={event?.id??tab} filter={filter.kind===tab?filter:{}} event={event} clearEvent={()=>focus(undefined)} add={()=>show("new")}/>
       {modal==="new" && <StaffForm ctx={ctx} kind={tab} close={close} manage={()=>{select(tab==="visitor"?"events":"resources");close();}}/>}
     </>}
+    {modal==="booking"&&<BookingSettings ctx={ctx} close={close}/>}
     {modal==="links" && <PortalManager ctx={ctx} close={close}/>}
     {modal==="form" && (tab==="room"||tab==="item") && <FormEditor ctx={ctx} kind={tab} close={close}/>}
   </div>;

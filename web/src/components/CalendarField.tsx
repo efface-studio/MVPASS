@@ -30,9 +30,9 @@ function TimePart({label,raw,limit,change}:{label:string;raw:string;limit:number
     }}}/>;
 }
 
-interface FieldProps { name:string; label:string; defaultValue?:string; timed?:boolean; required?:boolean }
+interface FieldProps { name:string; label:string; defaultValue?:string; onChange?:(value:string)=>void; timed?:boolean; required?:boolean }
 
-export function CalendarField({name,label,defaultValue="",timed=false,required=false}:FieldProps){
+export function CalendarField({name,label,defaultValue="",onChange,timed=false,required=false}:FieldProps){
   const id = useId();
   const [value, set] = useState(defaultValue);
   const [trigger,open] = useState<HTMLButtonElement|null>(null);
@@ -47,7 +47,7 @@ export function CalendarField({name,label,defaultValue="",timed=false,required=f
     </button>
     {trigger && <Layer id={id} label={label} trigger={trigger} role="dialog" close={()=>open(null)}>
       <Calendar initial={value} timed={timed} required={required} finish={result=>{
-        if(result!==undefined)set(result);
+        if(result!==undefined){set(result);onChange?.(result);}
         open(null);
         trigger.focus({preventScroll:true});
       }}/>

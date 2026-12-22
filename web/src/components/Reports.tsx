@@ -196,6 +196,7 @@ export function HistoryPage({ ctx, filter }: { ctx: Context; filter: Filter }) {
 
 const actions: Record<string,string> = {
   "performance.pdf":"실적 PDF 저장","performance.excel":"실적 Excel 저장",
+  "room.rules_updated":"대관 예약 규칙 변경","room.rules_reset":"대관 예약 규칙 해제",
   "form.signup":"회원가입 항목 변경","form.room":"대관 항목 변경","form.item":"대여 항목 변경",
   "branding.updated":"기관 로고·강조색 변경",
   "signup.viewed":"가입 응답 조회","event.created":"행사 등록","event.updated":"행사 수정","event.results":"행사 응답 집계",

@@ -292,6 +292,63 @@ test("가입 양식의 항목 변경, 접수와 응답 조회",async ({page})=>{
   await expect(dialog(page,"가입 응답")).not.toContainText("비상 연락 메모");
 });
 
+test("장소별 예약 시간, 제한 구간과 모바일 즉시 확정·취소",async({page,browser})=>{
+  const place="예약 시간 검증실";
+  await asset(page,"장소",place);
+  const url=await portal(page);
+  await button(page,"장소 대관").click();
+  const label="예약 시간·제한 설정";
+  await button(page,label).click();
+  const editor=dialog(page,label);
+  await button(editor,"적용 범위").click();
+  await page.getByRole("option",{name:place,exact:true}).click();
+  await editor.getByLabel("이 장소에 별도 규칙 적용").check();
+  await editor.getByLabel("담당자 승인 없이 즉시 확정").check();
+  await editor.getByLabel("당일 예약 허용").uncheck();
+  await editor.getByLabel("월요일 시작").fill("10:00");
+  await editor.getByLabel("최대 이용 시간 (분)").fill("120");
+  await button(editor,"휴관·점검 추가").click();
+  await editor.getByLabel("제한 1 사유").fill("비공개 내부 회의");
+  await editor.getByLabel("제한 1 시작").fill("10:00");
+  await editor.getByLabel("제한 1 종료").fill("12:00");
+  for(const width of [1366,768,390,320]){
+    await page.setViewportSize({width,height:800});
+    expect(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+    expect(await editor.getByLabel("담당자 승인 없이 즉시 확정").evaluate(input=>input.getBoundingClientRect().width)).toBeGreaterThanOrEqual(17);
+  }
+  await button(editor,"저장").click();
+  await expect(editor).toHaveCount(0);
+  await page.setViewportSize({width:1280,height:820});
+  await button(page,label).click();
+  await button(editor,"적용 범위").click();
+  await page.getByRole("option",{name:place,exact:true}).click();
+  await expect(editor.getByLabel("제한 1 사유")).toHaveValue("비공개 내부 회의");
+  await expect(editor.getByLabel("월요일 시작")).toHaveValue("10:00");
+  await page.keyboard.press("Escape");
+  const visitor=await browser.newPage({viewport:{width:360,height:764}});
+  await visitor.goto(url);
+  await button(visitor,"장소 대관").click();
+  await button(visitor,"대관 장소").click();
+  await visitor.getByRole("option",{name:new RegExp(place)}).click();
+  await expect(visitor.locator(".booking-guidance")).toContainText("즉시 확정");
+  await expect(visitor.locator("body")).not.toContainText("비공개 내부 회의");
+  await button(visitor,"시작 시간").click();
+  await visitor.getByRole("option").first().click();
+  await button(visitor,"종료 시간").click();
+  await expect(visitor.getByRole("option")).toHaveCount(2);
+  await visitor.getByRole("option").last().click();
+  expect(await visitor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await fill(visitor,"예약 가능 시간",false);
+  await visitor.getByRole("checkbox").check();
+  await button(visitor,"장소 대관 신청").click();
+  await expect(visitor.getByRole("heading",{name:"장소 대관 · 승인"})).toBeVisible();
+  await expect(visitor.getByText("취소 마감")).toBeVisible();
+  await button(visitor,"신청 취소").click();
+  await visitor.getByRole("dialog").getByRole("button",{name:"신청 취소",exact:true}).click();
+  await expect(visitor.getByRole("heading",{name:"장소 대관 · 취소"})).toBeVisible();
+  await visitor.close();
+});
+
 test("수집 항목 미리보기와 미수집 연락처가 실제 모바일 대관 신청서에 반영됨",async({page,browser})=>{
   const place="수집 설정 연습실";
   await asset(page,"장소",place);
