@@ -6,8 +6,8 @@ import { EnrollmentScene } from "@/components/home/EnrollmentScene";
 import { ConsoleTour } from "@/components/home/ConsoleTour";
 import { KioskScene } from "@/components/home/KioskScene";
 import { SiteFooter, slogan } from "@/components/home/SiteFooter";
-import { PhoneScene } from "@/components/home/PhoneScene";
 import { TabletScene } from "@/components/home/TabletScene";
+import { ServiceIntro } from "@/components/home/ServiceIntro";
 import { SiteHeader } from "@/components/home/SiteHeader";
 import "../home.css";
 
@@ -29,9 +29,11 @@ const questions = [
   ["얼굴인식은 어떤 등급에서 쓸 수 있나요?",
    "기관·단체·센터 등급에서 얼굴을 등록하고 출석이나 예약 이용을 인증할 수 있어요. 처음에는 담당자와 함께 동의 내용을 확인하고 키오스크 안내에 따라 얼굴을 등록해 주세요."],
   ["얼굴 사진이 관리자에게 보이나요?",
-   "사진이나 카메라 영상은 서버로 전송하지 않아요. 기기에서 추출한 얼굴 특징값은 서버에서 사용자 정보와 분리해 암호화해요. 관리자는 이름과 소속, 출석·예약 내역을 확인할 수 있지만 얼굴 사진이나 특징값은 볼 수 없어요."],
+   "사진이나 카메라 영상은 서버로 전송하지 않아요. 기기에서 추출한 얼굴 특징값은 서버에서 사용자 정보와 분리해 암호화해요. 관리자는 이름과 소속, 출석·예약 내역을 확인할 수 있지만 얼굴 사진이나 특징값은 볼 수 없어요.", "privacy"],
   ["기관에서 쓰는 양식으로 자료를 출력할 수 있나요?",
    "지정 서식 PDF 출력은 모든 등급에서, 지정 서식 Excel 출력은 스탠다드부터 맞춤 제작할 수 있어요."],
+  ["우리 기관에 필요한 기능을 추가할 수 있나요?",
+   "네. 소개한 화면과 기능은 예시예요. 회원가입과 신청서 항목은 관리자가 직접 바꿀 수 있고, 새로운 기능이나 기관만의 업무 절차는 협의 후 추가할 수 있어요."],
   ["구매 비용과 유지보수비는 어떻게 다른가요?",
    <>구매 비용은 처음 도입할 때 내는 금액이고, 유지보수비는 도입 후 서비스 관리와 정기 점검에 드는 비용이에요. 서버비는 별도로 청구돼요. 등급별 기능과 금액은 <a href="/pricing">가격 안내</a>에서 확인하세요. 부가세는 별도예요.</>],
 ] as const;
@@ -43,19 +45,19 @@ export default async function Home() {
     <SiteHeader />
     <main>
       <KioskScene>{slogan}</KioskScene>
-      <ApplicationScene/>
-      <AttendanceScene/>
+      <ServiceIntro/>
       <TabletScene/>
-      <EnrollmentScene/>
+      <ApplicationScene/>
       <ConsoleTour/>
-      <PhoneScene/>
+      <AttendanceScene/>
+      <EnrollmentScene/>
       <div className="mp-reading-edge" aria-hidden="true"/>
       <section id="faq" className="mp-faq mp-frame" aria-labelledby="faq-title">
         <h2 id="faq-title">자주 묻는 질문</h2>
-        <div>{questions.map(([title, text]) =>
+        <div>{questions.map(([title, text, answerId]) =>
           <details key={title} name="questions">
             <summary>{title}<Plus size={24} strokeWidth={1.7} aria-hidden="true"/></summary>
-            <p>{text}</p>
+            <p id={answerId}>{text}</p>
           </details>)}</div>
       </section>
     </main>

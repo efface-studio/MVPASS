@@ -20,6 +20,8 @@ test("홈페이지는 관리자 API를 호출하지 않고 출석 과정과 관�
   expect(gap).toBeGreaterThanOrEqual(2);
   expect(gap).toBeLessThan(8);
   await expect(page.locator(".mp-lobby")).toHaveJSProperty("naturalWidth",1672);
+  expect(await page.locator("main > section").evaluateAll(nodes=>nodes.map(n=>n.id)))
+    .toEqual(["start","overview","tablets","applications","console","attendance","kiosk","faq"]);
   await page.locator("#check-in").evaluate(node => node.scrollIntoView({behavior:"instant"}));
   await expect(page.locator(".mp-stage")).toHaveAttribute("data-state","result");
   await expect(page.locator("#start .mp-verified")).toHaveCSS("opacity","1");
@@ -98,6 +100,13 @@ test("스크롤 방향에 맞춰 기기와 관리 화면을 바꾸고 iOS에서 
 
   await expect(page.locator(".mp-terminal-checkin > div")).toHaveText(["얼굴인식","QR 출석"]);
   await expect(page.locator(".mp-opening")).toHaveText("두 손 가볍게. Just show up.");
+  const distance=await page.locator("#attendance").evaluate(section=>{
+    const style=getComputedStyle(section);
+    const stage=section.querySelector<HTMLElement>("[data-pin]")!;
+    const lead=parseFloat(getComputedStyle(stage).top)-parseFloat(style.scrollMarginTop);
+    return (section.getBoundingClientRect().height-stage.offsetHeight+parseFloat(style.marginBottom)-lead)/window.innerHeight;
+  });
+  expect(distance).toBeGreaterThan(7);
   await scrollToPosition("start",.35);
   await expect(page.locator(".mp-face-touch")).toHaveCSS("opacity","1");
   await expect(page.locator(".mp-verified")).toHaveCSS("opacity","0");
@@ -150,14 +159,11 @@ test("스크롤 방향에 맞춰 기기와 관리 화면을 바꾸고 iOS에서 
       return Math.abs(slide.getBoundingClientRect().left - view.getBoundingClientRect().left);
     })).toBeLessThan(.8);
   }
-  await scrollToPosition("privacy", 0.02);
-  const phone = page.locator("#privacy .mp-phone");
-  await expect(phone).toHaveCSS("background-color", "rgb(255, 255, 255)");
-  await expect(phone.locator(".mp-ios img").first()).toHaveAttribute("src", "/product/ios-ready.webp");
-  await expect(page.locator(".mp-phone-stage")).toHaveAttribute("data-state", "ready");
-  await scrollToPosition("privacy", 0.89);
-  await expect(phone.locator(".mp-ios img").last()).toHaveCSS("opacity", "1");
-  await expect(page.locator(".mp-phone-stage")).toHaveAttribute("data-state", "checked");
+  await expect(page.locator(".mp-phone-stage,#kiosk .mp-phone,.mp-privacy-notes")).toHaveCount(0);
+  await scrollToPosition("kiosk",0);
+  await expect(guide).toHaveAttribute("data-state","photo");
+  await page.getByRole("link",{name:"얼굴 정보는 어디에 보관하나요?"}).click();
+  await expect(page.locator("#privacy")).toBeInViewport();
   await expect(page.locator("footer img")).toHaveAttribute("src", "/mvpass.svg");
   await expect(page.locator("footer")).not.toContainText("운영하는 서비스입니다");
   await expect(page.locator("footer address")).toContainText("이페이스 (efface)");
@@ -167,7 +173,7 @@ test("스크롤 방향에 맞춰 기기와 관리 화면을 바꾸고 iOS에서 
     return slogan.top>logo.bottom && Math.abs(slogan.left-logo.left)<1;
   })).toBe(true);
   await expect(page.locator("footer address a")).toHaveAttribute("href","mailto:contact@efface.dev");
-  await expect(page.locator(".mp-privacy-notes")).toContainText("얼굴 특징값을 암호화");
+  await expect(page.locator("#privacy")).toContainText("얼굴 특징값은 서버에서 사용자 정보와 분리해 암호화");
   expect(errors).toEqual([]);
 });
 
@@ -183,10 +189,11 @@ test("작은 화면에서 동작 줄이기를 켜도 수동 탭과 확대를 지
   expect(await region.evaluate(node => node.scrollWidth > node.clientWidth)).toBe(true);
   await page.getByRole("button",{name:"닫기"}).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.locator(".mp-privacy-notes p").last()).toHaveCSS("opacity", "1");
+  await expect(page.locator(".mp-register .mp-portrait")).toBeVisible();
   await page.emulateMedia({reducedMotion:"no-preference"});
   await expect(page.locator(".mp-tour-stage")).toHaveCSS("position", "sticky");
-  await expect(page.locator(".mp-phone-stage")).toHaveAttribute("data-state", "ready");
+  await page.locator("#kiosk").evaluate(el=>el.scrollIntoView({behavior:"instant"}));
+  await expect(page.locator(".mp-register")).toHaveAttribute("data-state", "photo");
 });
 
 test("큰 화면에서 역스크롤과 중간 새로고침으로 두 소개 화면이 겹치지 않는다", async ({page}) => {
@@ -196,7 +203,7 @@ test("큰 화면에서 역스크롤과 중간 새로고침으로 두 소개 화�
   const frames = await page.evaluate(async () => {
     const hero = document.querySelector<HTMLElement>(".mp-scene")!;
     const copy = document.querySelector<HTMLElement>(".mp-copy")!;
-    const incoming = document.querySelector<HTMLElement>(".mp-application-stage")!;
+    const incoming = document.querySelector<HTMLElement>(".mp-intro-stage")!;
     const end = document.querySelector<HTMLElement>("#check-in")!.offsetTop;
     const span = -parseFloat(getComputedStyle(hero).marginBottom);
     const samples = [];
@@ -210,16 +217,16 @@ test("큰 화면에서 역스크롤과 중간 새로고침으로 두 소개 화�
     return samples;
   });
   for (const frame of frames) expect(Math.min(...frame)).toBeLessThan(.001);
-  await expect(page.locator(".mp-application-stage")).toHaveCSS("opacity","1");
+  await expect(page.locator(".mp-intro-stage")).toHaveCSS("opacity","1");
   await page.reload();
   await expect(page.locator(".mp-stage")).toHaveAttribute("data-state",/^(start|result)$/);
   // WebKit can restore the top when reloading before updating scroll history.
   // Check the actual restored position, then reload at a named location.
   if (await page.evaluate(() => window.scrollY === 0)) {
     await expect(page.locator(".mp-copy")).toHaveCSS("opacity","1");
-    await expect(page.locator(".mp-application-stage")).toHaveCSS("opacity","0");
+    await expect(page.locator(".mp-intro-stage")).toHaveCSS("opacity","0");
   } else {
-    await expect(page.locator(".mp-application-stage")).toHaveCSS("opacity","1");
+    await expect(page.locator(".mp-intro-stage")).toHaveCSS("opacity","1");
     await expect(page.locator(".mp-copy")).toHaveCSS("opacity","0");
   }
   await page.getByRole("navigation").getByRole("link", {name:"키오스크", exact:true}).click();
@@ -312,6 +319,8 @@ test("동작 줄이기에서 출석 방법과 QR을 스크롤 없이 선택한�
 });
 
 test("출석 외 서비스별 FAQ와 큰 푸터 로고·슬로건을 두 페이지에서 확인한다",async ({page})=>{
+  // Compile both routes before opening the WebKit session so dev HMR does not reload an in-flight navigation.
+  await page.request.get("/pricing");
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.goto("/home#faq");
   const faq=page.locator("#faq");
@@ -326,7 +335,10 @@ test("출석 외 서비스별 FAQ와 큰 푸터 로고·슬로건을 두 페이�
     if(path==="/pricing") {
       const link=faq.getByRole("link",{name:"가격 안내"});
       await expect(link).toHaveAttribute("href","/pricing");
-      await link.press("Enter");
+      await link.evaluate(node=>node.scrollIntoView({behavior:"instant",block:"center"}));
+      await expect(link).toBeInViewport();
+      await link.click();
+      await page.waitForURL("**/pricing",{timeout:15000});
     }
     await expect(page).toHaveURL(new RegExp(path));
     const footer=page.getByRole("contentinfo");
@@ -339,5 +351,23 @@ test("출석 외 서비스별 FAQ와 큰 푸터 로고·슬로건을 두 페이�
       expect(await footer.locator(".mp-slogan").evaluate(n=>parseFloat(getComputedStyle(n).fontSize))).toBeGreaterThanOrEqual(17);
       expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
     }
+  }
+});
+
+test("첫 화면 다음에 실적 보고서 예시가 나오고 같은 합계를 PDF와 Excel로 볼 수 있다",async ({page})=>{
+  await page.goto("/home");
+  await page.getByRole("navigation").getByRole("link",{name:"서비스 소개"}).click();
+  await expect(page).toHaveURL(/#overview$/);
+  const section=page.locator("#overview");
+  await expect(section.locator(".mp-intro-stage")).toHaveCSS("opacity","1");
+  await expect(section).toContainText("행사 참가자 정보");
+  await expect(section).toContainText("협의 후 추가");
+  await expect(section.getByRole("link",{name:"맞춤 기능 문의"})).toHaveAttribute("href",/^mailto:contact@efface.dev/);
+  for(const format of ["Excel","PDF"]) {
+    const choose=section.getByRole("button",{name:format});
+    await choose.click();
+    await expect(choose).toHaveAttribute("aria-pressed","true");
+    await expect(section.getByRole("group",{name:format+" 실적 보고서 예시"})).toBeVisible();
+    await expect(section.locator("tbody td:last-child")).toHaveText(["3,408","439","126","214"]);
   }
 });

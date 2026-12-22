@@ -24,7 +24,7 @@ export function TabletScene() {
             <Image src="/product/ipad-ready.webp" alt="" width={1004} height={1437} unoptimized />
           </div>
           <div className="mp-galaxy"><i/><i/><i/></div>
-          <div className="mp-phone"><IPhoneScreen completed/></div>
+          <div className="mp-phone"><IPhoneScreen/></div>
         </div>
         <div className="mp-specs">
           <h3>권장 사양</h3>

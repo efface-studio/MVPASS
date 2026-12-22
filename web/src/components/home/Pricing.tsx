@@ -1,3 +1,4 @@
+import { Customization } from "./Customization";
 import { ArrowUpRight, Check, X } from "lucide-react";
 
 const plans = [
@@ -177,6 +178,10 @@ export function Pricing() {
         <p>개인정보를 지운 빈 양식을 보내 주세요. 출석부나 행사 참가자 명단 등의 항목과 결재란 위치를 함께 확인한 뒤, 사용하시던 서식에 맞춰 출력 기능을 제작해 드려요.</p>
         <a href={documentInquiry}>양식 맞춤 제작 문의 <ArrowUpRight size={17} aria-hidden/></a>
       </div>
+    </div>
+    <div className="mp-documents">
+      <h2>우리 기관에 맞춰 바꿀 수 있나요?</h2>
+      <Customization/>
     </div>
     <div className="mp-terms">
       <p>서비스 구매비, 유지보수비와 홈페이지 선택 상품은 모두 부가세(VAT) 별도입니다. 서버비는 유지보수비에 포함되지 않습니다.</p>

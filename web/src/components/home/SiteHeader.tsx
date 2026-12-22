@@ -5,11 +5,11 @@ import { ArrowUpRight, Menu, X } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 const menu = [
-  ["#start", "서비스 소개"],
-  ["#applications", "대관·행사·대여"],
-  ["#attendance", "출석 방법"],
+  ["#overview", "서비스 소개"],
   ["#tablets", "키오스크"],
+  ["#applications", "대관·행사·대여"],
   ["#console", "관리자 기능"],
+  ["#attendance", "출석 방법"],
   ["/pricing", "가격 안내"],
   ["#faq", "자주 묻는 질문"],
 ] as const;
@@ -20,7 +20,7 @@ export function SiteHeader({ pricing = false }: { pricing?: boolean }) {
   const home = pricing ? "/home" : "";
   const interactive = useSyncExternalStore(subscribe, () => true, () => false);
   const [expanded, setExpanded] = useState(false);
-  const [active, setActive] = useState(pricing ? "/pricing" : "#start");
+  const [active, setActive] = useState(pricing ? "/pricing" : "#overview");
   const toggle = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLElement>(null);
 
@@ -38,7 +38,7 @@ export function SiteHeader({ pricing = false }: { pricing?: boolean }) {
           else visible.delete(link);
         }
         const section = menu.findLast(([href]) => visible.has(href));
-        if (section) setActive(section[0]);
+        setActive(section?.[0] ?? "#overview");
       }, {rootMargin: "-" + marker + "px 0px -" + (innerHeight-marker-2) + "px 0px"});
       for (const [href] of menu) {
         if (!href.startsWith("#")) continue;

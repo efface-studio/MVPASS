@@ -9,15 +9,15 @@ import { StatusBar } from "./PhoneScene";
 import { ramp, useScrollScene } from "./useScrollScene";
 
 function phase(p: number) {
-  return p < .295 ? "face" : p < .435 ? "matched" :
+  return p < .28 ? "face" : p < .435 ? "matched" :
     p < .57 ? "login" : p < .748 ? "member" : p < .91 ? "scan" : "result";
 }
 
 function presentKiosk(stage: HTMLElement, p: number) {
   const set = (key: string, value: number) => stage.style.setProperty("--"+key, value.toFixed(4));
   const qr = ramp(p, .407, .47);
-  set("scan", ramp(p, .035, .28));
-  set("face-done", ramp(p, .28, .31));
+  set("scan", ramp(p, .027, .252));
+  set("face-done", ramp(p, .252, .308));
   set("qr", qr);
   // Keep the handset opaque over the kiosk even if scrolling stops mid-entry.
   set("mobile", ramp(p, .412, .49));
@@ -25,7 +25,7 @@ function presentKiosk(stage: HTMLElement, p: number) {
   set("tap", ramp(p, .68, .745));
   set("reader", ramp(p, .737, .771));
   set("read", ramp(p, .773, .89));
-  set("done", ramp(p, .89, .93));
+  set("done", ramp(p, .875, .941));
   const state = phase(p);
   if (stage.dataset.state !== state) stage.dataset.state = state;
 }
@@ -150,7 +150,7 @@ export function AttendanceScene() {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return go(.83);
     const cursor = {p:.737};
     manual.current?.kill();
-    manual.current = gsap.to(cursor, {p:.965, duration:1.85, ease:"none",onUpdate:()=>seek(cursor.p)});
+    manual.current = gsap.to(cursor, {p:.965, duration:3.2, ease:"none",onUpdate:()=>seek(cursor.p)});
   }
 
   return <section ref={scene} className="mp-attendance" id="attendance" aria-label="출석 방법">
