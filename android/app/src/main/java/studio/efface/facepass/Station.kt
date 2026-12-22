@@ -91,21 +91,22 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
         val seconds = expires-epoch()
         check(seconds in 1..180L+30)
         val details = RegistrationGrant(answer.getString("site_name"),expires,answer.getLong("valid_until"),
-            answer.getBoolean("can_enroll") && gallery != null)
+            answer.getBoolean("can_enroll") && gallery != null, SignupForm.read(answer.optJSONObject("form")))
         grant = answer.getString("grant")
         grantDeadline = uptime()+minOf(180L,seconds)*1000L
         return details
     }
 
-    fun createProfile(name: String, affiliation: String, evidence: String?): Boolean {
+    fun createProfile(name: String, affiliation: String, evidence: String?, form:JSONObject): Boolean {
         require(validField(name) && validField(affiliation) && (evidence == null || validField(evidence)))
         check(online && editing && uptime() < grantDeadline && purpose != Purpose.ACCESS)
         val payload = JSONObject().put("grant",checkNotNull(grant))
-            .put("name",name).put("affiliation",affiliation).put("consent_ref",evidence)
+            .put("name",name).put("affiliation",affiliation).put("consent_ref",evidence).put("form",form)
         try {
             val result = checkNotNull(client).post("register",payload)
             check(result.getString("purpose") == purpose.code)
             if (result.getString("action") == "exists") throw Retry("exists")
+            if (result.getString("action") == "rejected" && result.has("reason")) throw Retry("form")
             check(result.getString("action") == "registered")
             if (result.has("ticket")) {
                 check(evidence != null)

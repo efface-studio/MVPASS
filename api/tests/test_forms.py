@@ -321,3 +321,33 @@ def test_event_has_its_own_contact_rules_and_signup_phone_format(trial):
         201,
     )["id"]
     assert t.admin("POST", f"/people/{user}/sites/{t.site}/answers")[0]["value"] == "01000000000"
+
+
+def test_operator_registration_uses_current_visible_fields(trial):
+    from tests.test_visits import make_service, mint
+
+    t = make_service(trial)
+    path = "/forms/" + t.site + "/signup"
+    code = mint(t)
+    d = t.device
+    t.admin("PUT", path, {"revision": 0, "fields": QUESTIONS, "instructions": "접수 안내"})
+    body = {"name": "시험 사용자", "affiliation": "키오스크양식"}
+    unlocked = d.post("operator", {"key": code})
+    assert unlocked["form"]["instructions"] == "접수 안내"
+    assert [q["key"] for q in unlocked["form"]["fields"]] == list(ANSWERS)
+    form = {"revision": unlocked["form"]["revision"], "answers": ANSWERS}
+    t.admin("PUT", path, {"revision": 1, "fields": QUESTIONS})
+    submitted = {**body, "form": form, "grant": unlocked["grant"]}
+    assert d.post("register", submitted)["action"] == "rejected"
+    form["revision"] = 2
+    assert d.post("register", submitted)["action"] == "rejected"
+    for answers in [{}, {**ANSWERS, "f_private": "숨김"}, {"f_age": "미분류"}]:
+        invalid = {**body, "form": {"revision": 2, "answers": answers}}
+        invalid["grant"] = d.post("operator", {"key": code})["grant"]
+        assert d.post("register", invalid)["action"] == "rejected"
+    assert t.admin("GET", "/people?q=키오스크양식")["total"] == 0
+    submitted["grant"] = d.post("operator", {"key": code})["grant"]
+    assert d.post("register", submitted)["action"] == "registered"
+    person = t.admin("GET", "/people?q=키오스크양식")["items"][0]["id"]
+    saved = t.admin("POST", f"/people/{person}/sites/{t.site}/answers")
+    assert [q["value"] for q in saved] == list(ANSWERS.values())

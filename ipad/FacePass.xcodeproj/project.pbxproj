@@ -24,6 +24,7 @@
 		F3D5DC6C5B4E7FD20633E719 /* VisionFrame.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A73A12F7FF7D4D7A306C32A /* VisionFrame.swift */; };
 		F56DAA8094A50134FD0E73B0 /* Lease.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BC1A55BF89A7C3547044C8B /* Lease.swift */; };
 		944FE0A149967CAF4E1699C5 /* Desk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DB30A855CEB74EF9E630A45 /* Desk.swift */; };
+		A38ED7EC3EA4E310ED08C145 /* Signup.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA9EBED6AE8E6D92345F0FF0 /* Signup.swift */; };
 		8F1BAB8D7D312D16B545FD34 /* Attendance.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB21FD696DBB7A8394BE7D39 /* Attendance.swift */; };
 /* End PBXBuildFile section */
 
@@ -39,6 +40,7 @@
 		8A0E616C3FF6D75C6BD651A0 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		8BC1A55BF89A7C3547044C8B /* Lease.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Lease.swift; sourceTree = "<group>"; };
 		0DB30A855CEB74EF9E630A45 /* Desk.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Desk.swift; sourceTree = "<group>"; };
+		AA9EBED6AE8E6D92345F0FF0 /* Signup.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Signup.swift; sourceTree = "<group>"; };
 		AB21FD696DBB7A8394BE7D39 /* Attendance.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Attendance.swift; sourceTree = "<group>"; };
 		8C118595192BDB46B8372081 /* Engine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Engine.swift; sourceTree = "<group>"; };
 		B6E7A7AF7416F89508C207FE /* LiteModels.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiteModels.swift; sourceTree = "<group>"; };
@@ -121,6 +123,7 @@
 				8C118595192BDB46B8372081 /* Engine.swift */,
 				8BC1A55BF89A7C3547044C8B /* Lease.swift */,
 				0DB30A855CEB74EF9E630A45 /* Desk.swift */,
+				AA9EBED6AE8E6D92345F0FF0 /* Signup.swift */,
 				AB21FD696DBB7A8394BE7D39 /* Attendance.swift */,
 			);
 			name = FacePassCore;
@@ -207,6 +210,7 @@
 				C8293CD658F8AA7B53AE27F5 /* Engine.swift in Sources */,
 				F56DAA8094A50134FD0E73B0 /* Lease.swift in Sources */,
 				944FE0A149967CAF4E1699C5 /* Desk.swift in Sources */,
+				A38ED7EC3EA4E310ED08C145 /* Signup.swift in Sources */,
 				8F1BAB8D7D312D16B545FD34 /* Attendance.swift in Sources */,
 				F3D5DC6C5B4E7FD20633E719 /* VisionFrame.swift in Sources */,
 				36EF8487CE34CBFECDDA94CF /* KioskComponents.swift in Sources */,

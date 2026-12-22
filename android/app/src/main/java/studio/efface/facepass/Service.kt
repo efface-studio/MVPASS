@@ -45,7 +45,7 @@ fun confirmation(purpose: Purpose, match: String, id: String, reply: JSONObject?
     return Confirmation("attended","환영합니다, "+name+"님"+if (team.isBlank()) "" else " ("+team+")")
 }
 
-data class RegistrationGrant(val site: String, val expires: Long, val validUntil: Long, val biometric: Boolean)
+data class RegistrationGrant(val site: String, val expires: Long, val validUntil: Long, val biometric: Boolean, val form: SignupForm)
 
 fun enrollmentProgress(completed: Int,current: Int): List<Int> {
     require(completed in 0..3 && current in 0..99)

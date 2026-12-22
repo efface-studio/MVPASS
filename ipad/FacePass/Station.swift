@@ -19,6 +19,7 @@ struct RegistrationGrant: Equatable {
     let site: String
     let expires, validUntil: Int64
     let biometric: Bool
+    let form: SignupForm
 }
 
 
@@ -96,21 +97,23 @@ final class Station {
         let answer = try client.post("operator",["key":code])
         guard answer["action"] as? String == "unlocked", let token = answer["grant"] as? String,
               let site = answer["site_name"] as? String, let expires = answer["expires_at"] as? Int64,
-              let validUntil = answer["valid_until"] as? Int64, expires > epoch()
+              let validUntil = answer["valid_until"] as? Int64, expires > epoch(),
+              let form = SignupForm.read(answer["form"])
         else { throw Retry("key") }
         grant = token
         grantDeadline = uptime()+min(expires-epoch(),180)*1000
         return RegistrationGrant(site: site,expires: expires,validUntil: validUntil,
-                                 biometric: answer["can_enroll"] as? Bool == true && gallery != nil)
+                                 biometric: answer["can_enroll"] as? Bool == true && gallery != nil, form:form)
     }
 
-    func createProfile(name: String, affiliation: String, consent: String?) throws -> Bool {
+    func createProfile(name: String, affiliation: String, consent: String?, form: JSON) throws -> Bool {
         guard online, let client, let token = grant, uptime() < grantDeadline else { throw Retry("key") }
         defer { closeOperator() }
-        var fields: JSON = ["name":name,"affiliation":affiliation,"grant":token]
+        var fields: JSON = ["name":name,"affiliation":affiliation,"grant":token,"form":form]
         fields["consent_ref"] = consent
         let reply = try client.post("register",fields)
         guard let action = reply["action"] as? String, action == "registered" else {
+            if reply["action"] as? String == "rejected", reply["reason"] != nil { throw Retry("form") }
             throw Retry(reply["action"] as? String == "exists" ? "exists" : "register")
         }
         if let ticket = reply["ticket"] as? String {

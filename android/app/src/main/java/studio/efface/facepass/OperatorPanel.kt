@@ -231,6 +231,10 @@ class OperatorPanel(
         val kind=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         val name=field("이름",kind,80)
         val affiliation=field("소속",kind,80)
+        if(grant.form.instructions.isNotEmpty()) text(grant.form.instructions)
+        val controls=QuestionInputs(owner,add={ body.addView(it,align()) },
+            titleFor={ text(it,14,ink) },makeEditor={ label,_ -> field(label,kind,80) },hint={ text(it,14) })
+        val inputs=grant.form.fields.associate { it.key to controls.input(it,"") }
         val personal=CheckBox(owner).apply {
             text="본인의 이름·소속·이용 이력 처리 동의 확인"
             setTextColor(ink); minHeight=dp(48); isSaveEnabled=false
@@ -245,22 +249,28 @@ class OperatorPanel(
             val who=name.text.toString().trim()
             val team=affiliation.text.toString().trim()
             val evidence=consent?.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+            val answers=inputs.mapValues { it.value() }
+            val problem=grant.form.problem(answers)
             if (!personal.isChecked || !validField(who) || !validField(team) ||
                 evidence!=null && !validField(evidence)) {
                 note.text="이름, 소속과 동의 내용을 확인하세요."
+            } else if (problem != null) {
+                note.text=problem
             } else {
                 busy=true
                 worker.execute {
-                    val result=runCatching { station.createProfile(who,team,evidence) }
+                    val result=runCatching { station.createProfile(who,team,evidence,grant.form.submission(answers)) }
                     owner.runOnUiThread {
                         if (!dialog.isShowing || expected!=generation) return@runOnUiThread
                         if(result.isSuccess) close()
                         else {
                             worker.execute { station.edit() }
                             unlock()
-                            errorLabel().text=if ((result.exceptionOrNull() as? Retry)?.reason == "exists")
-                                "같은 이름과 소속으로 등록된 사용자가 있습니다."
-                                else "등록 결과를 관리자에서 확인한 뒤 다시 시도하세요."
+                            errorLabel().text=when((result.exceptionOrNull() as? Retry)?.reason) {
+                                "exists" -> "같은 이름과 소속으로 등록된 사용자가 있습니다."
+                                "form" -> "가입 양식이 변경됐거나 응답을 확인할 수 없습니다. 새로 인증해 주세요."
+                                else -> "등록 결과를 관리자에서 확인한 뒤 다시 시도하세요."
+                            }
                         }
                     }
                 }
