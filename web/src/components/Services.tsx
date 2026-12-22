@@ -68,7 +68,7 @@ function ServiceForm({ ctx, close, booking, userId }: {
 }
 
 const confirmationMethod: Record<Visit["method"], string> = {
-  face: "얼굴인식", operator: "담당자 확인", local_face: "단말 얼굴인식", local_operator: "단말 직접 확인",
+  qr: "회원 QR", face: "얼굴인식", operator: "담당자 확인", local_face: "단말 얼굴인식", local_operator: "단말 직접 확인",
 };
 
 export function VisitRows({ rows, compact = false }: { rows: Visit[]; compact?: boolean }) {

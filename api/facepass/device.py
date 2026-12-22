@@ -193,7 +193,14 @@ def terminal(
         if not row["public_key"]:
             raise HTTPException(401, unauthorized)
         t.authenticate(row["public_key"])
-        if row["local_sync"] and p.operation not in {"local-sync", "wipe", "apply", "branding"}:
+        if row["local_sync"] and p.operation not in {
+            "local-sync",
+            "wipe",
+            "apply",
+            "branding",
+            "member-qr",
+            "menu",
+        }:
             raise HTTPException(403, "출석 전용 단말에서 사용할 수 없는 기능입니다")
         if row["state"] != "paired" and p.operation not in {"sync", "wipe", "local-sync"}:
             raise HTTPException(403, "비활성 단말입니다")

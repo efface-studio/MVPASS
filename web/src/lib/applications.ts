@@ -14,7 +14,7 @@ export type RequestState = "pending"|"approved"|"declined"|"canceled"|"in_use"|"
 export type RequestAction = "approve"|"decline"|"cancel"|"start"|"finish"|"attend";
 export const catalogPhotos = { "seminar-room":"세미나실", "robot-workshop":"로봇 체험", "wireless-mic":"무선 마이크" };
 export type CatalogPhotoKey = keyof typeof catalogPhotos;
-export const intakeSource = {public:"온라인 신청",admin:"관리자 접수",kiosk:"키오스크 접수"};
+export const intakeSource = {public:"온라인 신청",admin:"관리자 접수",kiosk:"키오스크 접수",member:"회원 웹"};
 export interface Asset {
   rental?:import("./rentals").RentalOffer;
   rental_closed?:boolean;

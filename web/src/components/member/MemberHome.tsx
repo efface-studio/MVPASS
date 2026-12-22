@@ -3,13 +3,16 @@
 import { useEffect, useState } from "react";
 import { ChevronRight, MapPin } from "lucide-react";
 import { Brand, Loading } from "../Shared";
-import { errorText } from "@/lib/api";
+import { errorText, request } from "@/lib/api";
+import { Account, type Member } from "./Account";
+import { Workspace } from "./Workspace";
 import type { Branding } from "@/lib/branding";
 import { OrganizationBrand } from "../OrganizationBrand";
 import { origin } from "@/lib/publicSite";
 
 type Home = {
   branding?:Branding;
+  member?:boolean;
   slug:string;
   name:string;
   sites:{name:string;location:string;key:string}[];
@@ -26,6 +29,35 @@ function GuestSites({home}:{home:Home}) {
       </a></li>
     )}</ul>
   </section>;
+}
+
+function MemberArea({home}:{home:Home}){
+  const [user,set]=useState<Member|null>();
+  const [error,fail]=useState("");
+  useEffect(()=>{
+    let abort:AbortController|undefined;
+    const clear=()=>{abort?.abort();set(null);};
+    function resume(){
+      if(document.hidden)return;
+      abort?.abort();
+      abort=new AbortController();
+      const signal=abort.signal;
+      request<Member|null>("/session","GET",undefined,undefined,signal,"member").then(
+        person=>{if(!signal.aborted){set(person);fail("");}},
+        err=>{if(!signal.aborted)fail(errorText(err));}
+      );
+    }
+    resume();
+    window.addEventListener("mvpass:member:logout",clear);
+    document.addEventListener("visibilitychange",resume);
+    return ()=>{abort?.abort();window.removeEventListener("mvpass:member:logout",clear);document.removeEventListener("visibilitychange",resume);};
+  },[]);
+  if(user===undefined)return <Loading error={error}/>;
+  if(user)return <Workspace key={user.csrf} member={user} organization={home.name} exit={()=>set(null)}/>;
+  return <>
+    <Account organization={home.name} enter={person=>{set(person);window.scrollTo({top:0});}}/>
+    {home.sites.length>0&&<GuestSites home={home}/>}
+  </>;
 }
 
 export function MemberHome() {
@@ -47,7 +79,7 @@ export function MemberHome() {
     <header className="member-bar"><a href={origin} aria-label="MVPASS 서비스 소개"><Brand/></a></header>
     {!home?<Loading error={error}/>:<>
       <h1>{home.name}</h1>
-      <GuestSites home={home}/>
+      {home.member?<MemberArea home={home}/>:<GuestSites home={home}/>}
     </>}
   </main></OrganizationBrand>;
 }

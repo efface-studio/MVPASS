@@ -1,3 +1,4 @@
+import { Memberships } from "./Memberships";
 import { FormEditor, SignupAnswers } from "./QuestionEditor";
 import { FormNotice, QuestionFields } from "./QuestionFields";
 import { readAnswers, type FormDefinition } from "@/lib/forms";
@@ -210,6 +211,7 @@ function PersonDialog({ action, person, ctx, close }: { action: PersonAction; pe
 
 export function People({ ctx, initial = "", add }: { ctx: Context; initial?:string; add?:boolean }) {
   const [q,setSearch] = useState(initial);
+  const [webAccounts,showAccounts]=useState(false);
   const [config,editForm]=useState(false);
   const [answers,viewAnswers]=useState<Person>();
   const [page,setPage] = useState(0);
@@ -221,6 +223,7 @@ export function People({ ctx, initial = "", add }: { ctx: Context; initial?:stri
     <form className="actions" onSubmit={e => { e.preventDefault(); setSearch(textField(new FormData(e.currentTarget),"q")); setPage(0); }}>
       <label className="search"><Search size={16}/><input type="search" name="q" placeholder="이름, 소속, 사용자 번호" aria-label="사용자 검색" defaultValue={initial} maxLength={80}/></label><button className="btn">검색</button>
     </form>
+    {owner&&can(ctx.session,"member")&&enabledSites(ctx).length>0&&<button className="btn" onClick={()=>showAccounts(true)}>회원 웹 관리</button>}
     {writer&&can(ctx.session,"forms")&&enabledSites(ctx).length>0&&<button className="btn" onClick={()=>editForm(true)}>회원가입 항목 설정</button>}
     {owner && <button className="btn primary" onClick={() => ctx.sites.length ? open({action:"add"}) : ctx.go("sites")}><Plus/>{ctx.sites.length ? "사용자 등록" : "사업장 먼저 등록"}</button>}
   </div>
@@ -254,6 +257,7 @@ export function People({ ctx, initial = "", add }: { ctx: Context; initial?:stri
         </tr>;
       })}</tbody></table></div>}
     <Pager total={data.data?.total ?? 0} size={size} page={page} set={setPage}/>
+    {webAccounts&&<Memberships ctx={ctx} close={()=>showAccounts(false)}/>}
     {config&&<FormEditor ctx={ctx} kind="signup" close={()=>editForm(false)}/>}
     {answers&&<SignupAnswers ctx={ctx} person={answers} close={()=>viewAnswers(undefined)}/>}
     {dialog && <PersonDialog {...dialog} ctx={ctx} close={() => open(undefined)}/>}
