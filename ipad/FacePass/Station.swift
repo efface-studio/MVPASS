@@ -292,9 +292,9 @@ final class Station {
         return true
     }
 
-    private func register(_ scan: Scan, _ flow: Enrollment, _ roster: Gallery) throws {
+    private func register(_ scan: Scan, _ flow: Enrollment, _ roster: Gallery, _ face: Face) throws {
         guard online, uptime() < ticketExpiry, let api = client, let code = ticket else { throw Retry("ticket") }
-        guard let shots = try flow.add(scan) else { show(flow.count == 1 ? "left" : "right"); return }
+        guard let shots = try flow.add(scan,face: face) else { show(flow.count == 1 ? "left" : "right"); return }
         let body: JSON = ["ticket":code, "version":roster.profile.version,"revision":revision,
                           "shots":shots.map { ["vector":$0.vector.encoded,"live":$0.live,
                                                "yaw":$0.yaw,"span_ms":$0.spanMs] as JSON }]
@@ -356,14 +356,23 @@ final class Station {
     func frame(_ faces: [Face], rgb: RgbFrame, timestamp: Int64) {
         guard let roster = gallery, let capture else { return }
         do {
-            if let flow = enrollment, faces.count == 1, let face = faces.first, !flow.accepts(face.yaw) {
-                capture.clear()
-                show(pose)
-                return
+            var observed = faces
+            if let flow = enrollment, faces.count == 1, let face = faces.first {
+                guard let corrected = try? flow.oriented(face) else {
+                    capture.clear()
+                    show("landmarks")
+                    return
+                }
+                guard flow.accepts(corrected.yaw) else {
+                    capture.clear()
+                    show(pose)
+                    return
+                }
+                observed = [corrected]
             }
             let scan: Scan
             do {
-                guard let ready = try capture.accept(faces,frame: rgb,ms: timestamp)
+                guard let ready = try capture.accept(observed,frame: rgb,ms: timestamp)
                 else { show(enrollment == nil ? "scanning" : pose); return }
                 scan = ready
             } catch let retry as Retry {
@@ -371,8 +380,8 @@ final class Station {
                 else { show(retry.reason) }
                 return
             }
-            if let flow = enrollment {
-                do { try register(scan,flow,roster) }
+            if let flow = enrollment, let face = observed.first {
+                do { try register(scan,flow,roster,face) }
                 catch let retry as Retry where retry.reason == "pose" { show(pose) }
                 catch let retry as Retry where retry.reason == "inconsistent" { show("inconsistent") }
             } else {

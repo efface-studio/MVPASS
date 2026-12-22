@@ -59,6 +59,18 @@ struct Face {
     let center: Point
     let width, yaw: Double
     let marks: [Point]
+
+    // The two eyes are sorted by raw image x. This projection is independent
+    // of face scale and roll. The preview mirror never enters the calculation.
+    var noseOffset: Double? {
+        guard marks.count == 5 else { return nil }
+        let a = marks[0], b = marks[1], nose = marks[2]
+        let dx = b.x-a.x, dy = b.y-a.y
+        let norm = dx*dx + dy*dy
+        guard dx > 0, norm > 1, norm.isFinite else { return nil }
+        let value = ((nose.x-a.x)*dx + (nose.y-a.y)*dy)/norm - 0.5
+        return value.isFinite ? value : nil
+    }
 }
 
 protocol AlignmentRules {
@@ -268,10 +280,21 @@ final class Capture {
 final class Enrollment {
     private let p: Profile
     private var shots: [Scan] = []
+    private var frontalOffset: Double?
     var count: Int { shots.count }
     init(_ profile: Profile) { p = profile }
 
+    // The wire format uses negative yaw for the user's left. Vision provides
+    // the angle magnitude. The person's frontal landmarks set its orientation.
+    func oriented(_ face: Face) throws -> Face {
+        guard face.yaw.isFinite, let offset = face.noseOffset else { throw Retry("landmarks") }
+        guard count > 0, let base = frontalOffset else { return face }
+        let yaw = offset == base ? 0 : (offset > base ? -abs(face.yaw) : abs(face.yaw))
+        return Face(center: face.center,width: face.width,yaw: yaw,marks: face.marks)
+    }
+
     func accepts(_ yaw: Double) -> Bool {
+        guard yaw.isFinite else { return false }
         switch count {
         case 0: return abs(yaw) <= p.frontYaw
         case 1: return yaw <= -p.sideYaw
@@ -280,11 +303,11 @@ final class Enrollment {
         }
     }
 
-    func add(_ shot: Scan) throws -> [Scan]? {
+    func add(_ shot: Scan, face: Face) throws -> [Scan]? {
         guard (p.padMin...1).contains(shot.live), shot.spanMs >= p.minSpanMs else { throw Retry("spoof") }
-        guard accepts(shot.yaw) else { throw Retry("pose") }
+        guard accepts(shot.yaw), try oriented(face).yaw == shot.yaw else { throw Retry("pose") }
+        if shots.isEmpty { frontalOffset = face.noseOffset }
         if shots.contains(where: { $0.vector.similarity(shot.vector) < p.consistency }) {
-            shots.removeAll()
             throw Retry("inconsistent")
         }
         shots.append(shot)

@@ -34,10 +34,7 @@ struct DepthSurface {
         // On a turned face the nose moves toward one contour. Keep the far cheek
         // inside the eye line instead of sampling beyond it. Interpolate inverse
         // depth at the tip with the actual unequal distances to cancel plane tilt.
-        let eyeSpanSquared = dx*dx + dy*dy
-        guard eyeSpanSquared > 1,eyeSpanSquared.isFinite else { return false }
-        let offset = ((nose.x-a.x)*dx + (nose.y-a.y)*dy) / eyeSpanSquared - 0.5
-        guard offset.isFinite else { return false }
+        guard let offset = face.noseOffset else { return false }
         let shift = sideView ? max(-0.18,min(0.18,offset)) : 0
         let l = 0.48 + min(0,shift), r = 0.48 - max(0,shift)
         let mix = l / (l + r)

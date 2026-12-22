@@ -92,20 +92,31 @@ final class EngineTests: XCTestCase {
     }
 
     func testEnrollment() throws {
-        let flow = Enrollment(try fixture().model)
-        func shot(_ yaw: Double, _ a: Double = 1) throws -> Scan {
-            Scan(vector: try vector(a),live: 1,yaw: yaw,spanMs: 200)
+        let p = try fixture().model
+        let flow = Enrollment(p)
+        func pose(_ angle: Double, _ offset: Double) -> Face {
+            var points = p.points
+            points[2] = Point(x: points[2].x+offset,y: points[2].y)
+            return Face(center: Point(x: 60,y: 60),width: 80,yaw: angle,marks: points)
+        }
+        func take(_ face: Face, _ a: Double = 1) throws -> [Scan]? {
+            let yaw = try flow.oriented(face).yaw
+            let shot = Scan(vector: try vector(a),live: 1,yaw: yaw,spanMs: 200)
+            return try flow.add(shot,face: face)
         }
         XCTAssertFalse(flow.accepts(.nan))
         XCTAssertTrue(flow.accepts(0))
-        XCTAssertNil(try flow.add(shot(0)))
-        XCTAssertTrue(flow.accepts(-20))
-        XCTAssertFalse(flow.accepts(20))
-        XCTAssertThrowsError(try flow.add(shot(0)))
-        XCTAssertThrowsError(try flow.add(shot(-20,0)))
-        XCTAssertEqual(flow.count,0)
-        XCTAssertNil(try flow.add(shot(0)))
-        XCTAssertNil(try flow.add(shot(-20)))
-        XCTAssertEqual(try flow.add(shot(20))?.count,3)
+        XCTAssertNil(try take(pose(0,1)))
+        XCTAssertEqual(try flow.oriented(pose(20,4)).yaw,-20)
+        XCTAssertEqual(try flow.oriented(pose(-20,-2)).yaw,20)
+        XCTAssertThrowsError(try take(pose(20,1)))
+        XCTAssertThrowsError(try take(pose(20,-2)))
+        XCTAssertThrowsError(try take(pose(20,4),0))
+        XCTAssertEqual(flow.count,1)
+        XCTAssertNil(try take(pose(20,4)))
+        XCTAssertThrowsError(try take(pose(-20,4)))
+        XCTAssertThrowsError(try take(pose(-20,-2),0))
+        XCTAssertEqual(flow.count,2)
+        XCTAssertEqual(try take(pose(-20,-2))?.count,3)
     }
 }

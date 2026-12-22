@@ -56,12 +56,8 @@ private struct Pose {
     let offset: Double
 
     init(_ face: Face) throws {
-        let left = face.marks[0], right = face.marks[1], nose = face.marks[2]
-        let dx = right.x - left.x, dy = right.y - left.y
-        let norm = dx * dx + dy * dy
-        guard dx > 0, norm > 1, norm.isFinite else { throw Retry("landmarks") }
-        offset = ((nose.x - left.x)*dx + (nose.y - left.y)*dy) / norm - 0.5
-        guard offset.isFinite else { throw Retry("landmarks") }
+        guard let value = face.noseOffset else { throw Retry("landmarks") }
+        offset = value
         yaw = face.yaw.isFinite ? face.yaw : nil
     }
 
