@@ -10,32 +10,44 @@
 		04306E38C0CA3D2E5E82EE72 /* TrialCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = D739CEB60C3BC6EA41E75D52 /* TrialCamera.swift */; };
 		2EC3386FB70AA84A4B5F347B /* SFace.cpp in Sources */ = {isa = PBXBuildFile; fileRef = FA0DD7B8E0DF4F531B59E497 /* SFace.cpp */; };
 		33A91F938C6FD6BFA40085B8 /* ORT-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 004BB63AF3D7D364CE791572 /* ORT-LICENSE.txt */; };
+		44B4CB60114E47CABD552529 /* KioskComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = C691D2583BFBB4FFC42A8D88 /* KioskComponents.swift */; };
 		50C1B520C0465CC93F7DA650 /* ThirdPartyNotices.txt in Resources */ = {isa = PBXBuildFile; fileRef = 397E3666C1FC391E557D34E5 /* ThirdPartyNotices.txt */; };
 		5AC34ACEC903FA76ADDF9BA6 /* SFace-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = C51B8FCE7106D032FCD7314A /* SFace-LICENSE.txt */; };
+		71137F83BB816EBBF1EEEB9B /* OperatorPad.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40427E051BD96DA5B08C06FB /* OperatorPad.swift */; };
+		90C9BB5158DE41CF6561970B /* LocalOperator.swift in Sources */ = {isa = PBXBuildFile; fileRef = F966CC50A0D0E707F5E5C9FB /* LocalOperator.swift */; };
 		94E7B6492EBCAA2B732C3DCC /* Engine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71FAEA775F972A1A738FC247 /* Engine.swift */; };
 		98A017E2C8CF0BD4A622A812 /* Embedder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74CDBA75D0C5550535B03455 /* Embedder.swift */; };
+		9D32548F16E17082A49C8FEA /* TrialRoster.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B3EDAD7D4AEB920DB2D851B /* TrialRoster.swift */; };
 		A1484D30F297C23FC00C4E69 /* TrialFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = E272DA92AEE3799BEB6A81B2 /* TrialFlow.swift */; };
 		A8CB66531F9AF26537750BD3 /* VisionFrame.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40594461D2D936AF3EE86907 /* VisionFrame.swift */; };
 		AB87CD3BD385C91D63AE6883 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EADB25FD5207D63911850CBC /* Foundation.framework */; };
 		AF8EC2BA568A693FE90B31C2 /* FacePassLab.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9BEB04F9AEA91049F4F435E /* FacePassLab.swift */; };
+		DB3653EB60FD1D6206918850 /* DeviceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE83BC50DDFEBC94B605A843 /* DeviceStore.swift */; };
 		EB6AB2AD2E81C022650D3C01 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 05531892E033DD9AB104695C /* Assets.xcassets */; };
 		EE07252EAD0D42EF078A1BA2 /* face_recognition_sface_2021dec_int8.onnx in Resources */ = {isa = PBXBuildFile; fileRef = FB3679B7814B66D9BE92FD84 /* face_recognition_sface_2021dec_int8.onnx */; };
+		F02A5CCC15585544E64AA43E /* ManagerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52E3D6DE1A8DA30DFF86C0C5 /* ManagerView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		004BB63AF3D7D364CE791572 /* ORT-LICENSE.txt */ = {isa = PBXFileReference; includeInIndex = 1; path = "ORT-LICENSE.txt"; sourceTree = "<group>"; };
 		05531892E033DD9AB104695C /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = FacePass/Assets.xcassets; sourceTree = "<group>"; };
+		2B3EDAD7D4AEB920DB2D851B /* TrialRoster.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TrialRoster.swift; sourceTree = "<group>"; };
 		397E3666C1FC391E557D34E5 /* ThirdPartyNotices.txt */ = {isa = PBXFileReference; includeInIndex = 1; path = ThirdPartyNotices.txt; sourceTree = "<group>"; };
+		40427E051BD96DA5B08C06FB /* OperatorPad.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = OperatorPad.swift; path = FacePass/OperatorPad.swift; sourceTree = "<group>"; };
 		40594461D2D936AF3EE86907 /* VisionFrame.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = VisionFrame.swift; path = FacePass/VisionFrame.swift; sourceTree = "<group>"; };
+		52E3D6DE1A8DA30DFF86C0C5 /* ManagerView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ManagerView.swift; sourceTree = "<group>"; };
 		71FAEA775F972A1A738FC247 /* Engine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Engine.swift; path = Sources/FacePassCore/Engine.swift; sourceTree = "<group>"; };
 		74CDBA75D0C5550535B03455 /* Embedder.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Embedder.swift; sourceTree = "<group>"; };
 		7E593881497A5F321C9D91F8 /* SFace.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = SFace.h; sourceTree = "<group>"; };
 		88D339ED8A00A8CFCA2E1F99 /* FacePassLab.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FacePassLab.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C51B8FCE7106D032FCD7314A /* SFace-LICENSE.txt */ = {isa = PBXFileReference; includeInIndex = 1; path = "SFace-LICENSE.txt"; sourceTree = "<group>"; };
+		C691D2583BFBB4FFC42A8D88 /* KioskComponents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = KioskComponents.swift; path = FacePass/KioskComponents.swift; sourceTree = "<group>"; };
+		CE83BC50DDFEBC94B605A843 /* DeviceStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = DeviceStore.swift; path = FacePass/DeviceStore.swift; sourceTree = "<group>"; };
 		D739CEB60C3BC6EA41E75D52 /* TrialCamera.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TrialCamera.swift; sourceTree = "<group>"; };
 		E272DA92AEE3799BEB6A81B2 /* TrialFlow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TrialFlow.swift; sourceTree = "<group>"; };
 		E9BEB04F9AEA91049F4F435E /* FacePassLab.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FacePassLab.swift; sourceTree = "<group>"; };
 		EADB25FD5207D63911850CBC /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		F966CC50A0D0E707F5E5C9FB /* LocalOperator.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LocalOperator.swift; sourceTree = "<group>"; };
 		FA0DD7B8E0DF4F531B59E497 /* SFace.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; path = SFace.cpp; sourceTree = "<group>"; };
 		FB3679B7814B66D9BE92FD84 /* face_recognition_sface_2021dec_int8.onnx */ = {isa = PBXFileReference; includeInIndex = 1; path = face_recognition_sface_2021dec_int8.onnx; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -94,6 +106,9 @@
 				40594461D2D936AF3EE86907 /* VisionFrame.swift */,
 				71FAEA775F972A1A738FC247 /* Engine.swift */,
 				05531892E033DD9AB104695C /* Assets.xcassets */,
+				C691D2583BFBB4FFC42A8D88 /* KioskComponents.swift */,
+				CE83BC50DDFEBC94B605A843 /* DeviceStore.swift */,
+				40427E051BD96DA5B08C06FB /* OperatorPad.swift */,
 			);
 			name = Shared;
 			sourceTree = "<group>";
@@ -118,6 +133,9 @@
 				7E593881497A5F321C9D91F8 /* SFace.h */,
 				D739CEB60C3BC6EA41E75D52 /* TrialCamera.swift */,
 				E272DA92AEE3799BEB6A81B2 /* TrialFlow.swift */,
+				2B3EDAD7D4AEB920DB2D851B /* TrialRoster.swift */,
+				F966CC50A0D0E707F5E5C9FB /* LocalOperator.swift */,
+				52E3D6DE1A8DA30DFF86C0C5 /* ManagerView.swift */,
 			);
 			name = Lab;
 			path = Lab;
@@ -199,6 +217,12 @@
 				A1484D30F297C23FC00C4E69 /* TrialFlow.swift in Sources */,
 				A8CB66531F9AF26537750BD3 /* VisionFrame.swift in Sources */,
 				94E7B6492EBCAA2B732C3DCC /* Engine.swift in Sources */,
+				9D32548F16E17082A49C8FEA /* TrialRoster.swift in Sources */,
+				44B4CB60114E47CABD552529 /* KioskComponents.swift in Sources */,
+				DB3653EB60FD1D6206918850 /* DeviceStore.swift in Sources */,
+				90C9BB5158DE41CF6561970B /* LocalOperator.swift in Sources */,
+				F02A5CCC15585544E64AA43E /* ManagerView.swift in Sources */,
+				71137F83BB816EBBF1EEEB9B /* OperatorPad.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -212,7 +236,7 @@
 				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 5;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				"FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]" = (
 					"$(inherited)",
@@ -224,8 +248,8 @@
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "FacePass Lab";
-				INFOPLIST_KEY_NSCameraUsageDescription = "얼굴 등록과 재인식을 기기 안에서만 시험합니다. 사진은 저장하거나 전송하지 않습니다.";
-				INFOPLIST_KEY_NSFaceIDUsageDescription = "얼굴 비교와 별도로 기기 소유자를 확인합니다. 출입 승인에는 쓰지 않습니다.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "등록과 얼굴 비교에 전면 카메라를 씁니다. 사진은 저장하거나 전송하지 않습니다.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "관리자 키를 발급하거나 기기 소유자를 별도로 확인합니다.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIRequiresFullScreen = YES;
@@ -233,7 +257,7 @@
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 0.1.2;
+				MARKETING_VERSION = 0.2.1;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-framework",
@@ -254,6 +278,8 @@
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_OBJC_BRIDGING_HEADER = Lab/SFace.h;
 				SWIFT_VERSION = 5.0;
+				"SYSTEM_HEADER_SEARCH_PATHS[sdk=iphoneos*]" = "$(inherited) $(SRCROOT)/../.local/lab/onnxruntime.xcframework/ios-arm64/onnxruntime.framework/Headers";
+				"SYSTEM_HEADER_SEARCH_PATHS[sdk=iphonesimulator*]" = "$(inherited) $(SRCROOT)/../.local/lab/onnxruntime.xcframework/ios-arm64_x86_64-simulator/onnxruntime.framework/Headers";
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
@@ -265,7 +291,7 @@
 				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 5;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				"FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]" = (
 					"$(inherited)",
@@ -277,8 +303,8 @@
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "FacePass Lab";
-				INFOPLIST_KEY_NSCameraUsageDescription = "얼굴 등록과 재인식을 기기 안에서만 시험합니다. 사진은 저장하거나 전송하지 않습니다.";
-				INFOPLIST_KEY_NSFaceIDUsageDescription = "얼굴 비교와 별도로 기기 소유자를 확인합니다. 출입 승인에는 쓰지 않습니다.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "등록과 얼굴 비교에 전면 카메라를 씁니다. 사진은 저장하거나 전송하지 않습니다.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "관리자 키를 발급하거나 기기 소유자를 별도로 확인합니다.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIRequiresFullScreen = YES;
@@ -286,7 +312,7 @@
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 0.1.2;
+				MARKETING_VERSION = 0.2.1;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-framework",
@@ -307,6 +333,8 @@
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_OBJC_BRIDGING_HEADER = Lab/SFace.h;
 				SWIFT_VERSION = 5.0;
+				"SYSTEM_HEADER_SEARCH_PATHS[sdk=iphoneos*]" = "$(inherited) $(SRCROOT)/../.local/lab/onnxruntime.xcframework/ios-arm64/onnxruntime.framework/Headers";
+				"SYSTEM_HEADER_SEARCH_PATHS[sdk=iphonesimulator*]" = "$(inherited) $(SRCROOT)/../.local/lab/onnxruntime.xcframework/ios-arm64_x86_64-simulator/onnxruntime.framework/Headers";
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VALIDATE_PRODUCT = YES;
 			};

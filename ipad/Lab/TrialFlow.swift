@@ -68,7 +68,11 @@ private struct Pose {
 
 struct TrialFlow {
     private(set) var status = TrialStatus()
-    private var gallery: [[Vector]] = []
+    private(set) var gallery: [[Vector]]
+
+    init(gallery: [[Vector]] = []) {
+        self.gallery = gallery
+    }
     private var pending: [Vector] = []
     private var neutral: Pose?
     private var sidePose: Pose?
@@ -90,7 +94,7 @@ struct TrialFlow {
         gapSince = nil
         lastPosition = nil
         heldSince = nil
-        status = TrialStatus(step: (register && gallery.count < 8) || gallery.isEmpty ? .register : .compare,
+        status = TrialStatus(step: register || gallery.isEmpty ? .register : .compare,
                              people: gallery.count, frontalOnly: frontalOnly)
     }
 
@@ -222,7 +226,7 @@ struct TrialFlow {
                 pending = []
                 status.people = gallery.count
                 status.step = .registered
-                status.instruction = "체험 등록을 마쳤습니다"
+                status.instruction = "얼굴 등록을 마쳤습니다"
                 after = now + 1700
                 lastPosition = nil
                 return
@@ -232,13 +236,21 @@ struct TrialFlow {
             guard status.progress == 3 else { return }
             let started = ProcessInfo.processInfo.systemUptime
             let probe = try extract(aligned)
-            let scores = gallery.enumerated().map { (index, entries) in
-                (index + 1, entries.map { probe.similarity($0) }.max() ?? -1)
-            }.sorted { $0.1 > $1.1 }
+            var winner: Int?
+            var best = -Double.infinity, second: Double?
+            for (index, entries) in gallery.enumerated() {
+                guard entries.count == 3 else { throw Retry("roster") }
+                var score = -Double.infinity
+                for row in entries { score = max(score, probe.similarity(row)) }
+                if score > best {
+                    if winner != nil { second = best }
+                    best = score
+                    winner = index + 1
+                } else { second = max(second ?? -Double.infinity, score) }
+            }
             let ms = Int((ProcessInfo.processInfo.systemUptime - started) * 1000)
-            guard let winner = scores.first else { throw Retry("roster") }
-            let result = TrialResult(index: winner.0, score: winner.1, second: scores.dropFirst().first?.1,
-                                     milliseconds: ms)
+            guard let winner else { throw Retry("roster") }
+            let result = TrialResult(index: winner, score: best, second: second, milliseconds: ms)
             status.step = .result(result)
             status.instruction = "얼굴 비교를 마쳤습니다"
         }

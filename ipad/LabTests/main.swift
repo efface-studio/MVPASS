@@ -99,3 +99,78 @@ for _ in 0..<4 { try present(0) }
 guard case .result = flow.status.step else { fatalError("front-only recognition") }
 precondition(flow.status.frontalOnly)
 print("고정 yaw에서 양방향 등록·재인식과 정면 전용 경로 통과")
+
+import CryptoKit
+
+func mustFail(_ body: () throws -> Void) {
+    do { try body(); fatalError("expected rejection") } catch {}
+}
+
+final class Files: TrialFiles {
+    var map: [String:Data] = [:]
+    var failCommit = false
+
+    func read(_ name: String) throws -> Data? { map[name] }
+    func write(_ name: String, bytes: Data) throws {
+        if failCommit && name.hasPrefix("local-") { throw Retry("storage") }
+        map[name] = bytes
+    }
+    func remove(_ name: String) throws { map[name] = nil }
+}
+
+let key = "0" + (0..<5).map { _ in String(Int.random(in: 0...9)) }.joined()
+let secret = SymmetricKey(size: .bits256)
+var lock = try OperatorLock(key: key, secret: secret)
+let wrong = "9" + key.dropFirst()
+precondition(lock.verify(key, secret: secret))
+precondition(!lock.verify(wrong, secret: secret))
+precondition(lock.verify(key, secret: secret) && lock.failures == 0)
+for i in 1...5 {
+    precondition(!lock.verify(wrong, secret: secret))
+    let json = try JSONEncoder().encode(lock)
+    precondition(!String(decoding: json,as: UTF8.self).contains("\"\(key)\""))
+    lock = try JSONDecoder().decode(OperatorLock.self,from: json)
+    precondition(lock.failures == i)
+}
+precondition(lock.locked && !lock.verify(key, secret: secret))
+mustFail { _ = try OperatorLock(key: String(key.dropLast()), secret: secret) }
+mustFail { _ = try OperatorLock(key: "가" + key.dropFirst(), secret: secret) }
+print("6자리 키와 선행 0, 재시작 후 잠금, 형식 검사 통과")
+
+let disk = Files()
+let directory = TrialRoster(disk)
+let start = Date(timeIntervalSince1970: 14*3600 + 3599)
+let retained = try TrialMember(name: "  첫 번째 ",affiliation: "연구팀",saved: true,now: start)
+precondition(retained.welcome == "환영합니다, 첫 번째님 (연구팀)")
+let temp = try TrialMember(name: "두 번째",affiliation: "연구팀",now: start)
+let template = try Vector([1]+Array(repeating: 0,count: 127))
+let samples = Array(repeating: template,count: 3)
+mustFail { _ = try TrialMember(name: "",affiliation: "팀") }
+mustFail { _ = try TrialMember(name: "가",affiliation: "  \t") }
+mustFail { try directory.add(retained,vectors: [template],now: start) }
+disk.failCommit = true
+mustFail { try directory.add(retained,vectors: samples,now: start) }
+precondition(directory.people.isEmpty && disk.map.isEmpty)
+disk.failCommit = false
+try directory.add(retained,vectors: samples,now: start)
+mustFail { try directory.check(TrialMember(name: "첫 번째",affiliation: "연구팀")) }
+let file = "template-" + retained.id.uuidString.lowercased()
+let sealed = disk.map[file]!
+precondition(!String(decoding: sealed,as: UTF8.self).contains(template.encoded))
+disk.map[file]![0] ^= 1
+mustFail { _ = try directory.list(at: start) }
+disk.map[file] = sealed
+try directory.add(temp,vectors: samples,now: start)
+let gallery = try directory.list(at: start)
+precondition(gallery.count == 2 && gallery[0][0].similarity(template) == 1)
+try directory.confirm(retained.id,now: start)
+mustFail { try directory.confirm(retained.id,now: start) }
+try directory.confirm(retained.id,now: start.addingTimeInterval(1)) // KST midnight
+try directory.restore(at: start.addingTimeInterval(4))
+precondition(directory.people.count == 1 && directory.people[0].confirmations.count == 2)
+try directory.expire(at: retained.expires)
+precondition(directory.people.isEmpty && disk.map.isEmpty)
+try directory.add(retained,vectors: samples,now: start)
+try directory.remove(retained.id)
+precondition(directory.people.isEmpty && disk.map.isEmpty)
+print("이름·소속, 두 사람, 중복 등록, 임시 해제, 암호문 변조 거부, 날짜 경계·중복 출석, 삭제 통과")
