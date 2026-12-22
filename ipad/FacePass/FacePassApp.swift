@@ -61,7 +61,7 @@ struct StationView: View {
         switch reason {
         case "unpaired","pair_error": return "관리자 메뉴에서 사업장을 연결하세요."
         case "pending": return "단말과 인증 모델의 검증이 필요합니다."
-        case "permission": return "설정에서 FacePass의 카메라 접근을 허용하세요."
+        case "permission": return "설정에서 MovePass의 카메라 접근을 허용하세요."
         case "unknown","spoof","inconsistent","denied","no_reservation":
             return "다시 시도하거나 담당자에게 확인해 주세요."
         case "registered": return "얼굴 등록 상태는 관리자 웹에서 확인할 수 있습니다."

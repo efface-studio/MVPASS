@@ -1,13 +1,10 @@
+import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Check, ChevronLeft, ChevronRight, Copy, LoaderCircle, X } from "lucide-react";
 import { errorText } from "@/lib/api";
 
 export function Brand() {
-  return <div className="brand">
-    <svg viewBox="0 0 32 32" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="3.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M2 10V7Q2 2 7 2h3m12 0h3q5 0 5 5v3m0 12v3q0 5-5 5h-3m-12 0H7q-5 0-5-5v-3M10 16l4 4 8-9"/>
-    </svg>FacePass
-  </div>;
+  return <span className="brand"><Image src="/mvpass.svg" width={125} height={20} alt="MovePass" unoptimized /></span>;
 }
 
 export function Loading({ error }: { error?: string }) {
