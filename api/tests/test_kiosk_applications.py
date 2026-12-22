@@ -75,3 +75,13 @@ def test_intake_paging_without_opening_external_links(trial):
         assert result["action"] == "submitted"
     t.admin("PUT", "/sites/" + t.site, {"name": "본사", "enabled": False})
     assert d.post("apply", {"kind": "visitor"})["action"] == "closed"
+
+
+def test_disabled_site_must_explicitly_reopen_front_desk(trial):
+    t = trial
+    site = t.admin("POST", "/sites", {"name": "행사장"}, 201)["id"]
+    path = "/portals/" + site
+    assert t.admin("PUT", path + "/kiosk", {"enabled": True})["kiosk_enabled"]
+    for enabled in (False, True):
+        t.admin("PUT", "/sites/" + site, {"enabled": enabled, "name": "행사장"})
+        assert not t.admin("GET", path)["kiosk_enabled"]

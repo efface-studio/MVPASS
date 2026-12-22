@@ -62,7 +62,8 @@ def update_site(site_id: UUID, data: Site, ctx: Admin = Depends(admin)):
     values = site_values(data, ctx)
     if not data.enabled:
         ctx.conn.execute(
-            "UPDATE application_portals SET enabled=false,key_id=gen_random_uuid() WHERE org_id=%s AND site_id=%s",
+            """UPDATE application_portals SET enabled=false,kiosk_enabled=false,key_id=gen_random_uuid()
+             WHERE org_id=%s AND site_id=%s""",
             (ctx.org, site_id),
         )
         ctx.conn.execute(

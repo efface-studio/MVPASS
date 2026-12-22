@@ -71,7 +71,9 @@ def test_portal_consent_idempotency_and_receipt_principle(trial):
     key = portal(t)
     assert t.admin("GET", "/portals/" + t.site)["key"] == key
     rooms = apply(t, "catalog", {"key": key})
-    assert rooms["resources"] == [{"kind": "room", "id": asset, "name": "연습실", "units": 6}]
+    assert rooms["resources"] == [
+        {"kind": "room", "id": asset, "name": "연습실", "units": 6, "photo": None}
+    ]
     assert rooms["retention_days"] == 30 and "key_id" not in rooms
     data = public_form(t, key)
     invalid = {**data, "consent": "unknown"}
@@ -280,3 +282,37 @@ def test_concurrent_last_item_and_cross_org(trial):
     other_key = portal(another)
     apply(another, "receipt", {"key": other_key, "nonce": form["nonce"]}, 404)
     apply(another, "catalog", {"key": other_key[:66] + key[66:]}, 404)
+
+
+def test_resource_pause_archive_restore_and_picture(trial):
+    t = trial
+    base = {"site_id": t.site, "kind": "item", "name": "무선 마이크", "units": 8}
+    t.admin("POST", "/resources", {**base, "photo": "https://example.org/photo"}, 422)
+    ref = t.admin("POST", "/resources", {**base, "photo": "wireless-mic"}, 201)["id"]
+    key = portal(t)
+    path = "/resources/" + ref
+
+    def status(verb, code=200):
+        t.admin("PUT", path + "/status", {"action": verb, "site_id": t.site}, code)
+
+    assert apply(t, "catalog", {"key": key})["resources"][0]["photo"] == "wireless-mic"
+    entry = submit(t, application(t, "item", ref))
+    status("archive", 409)
+    status("pause")
+    assert apply(t, "catalog", {"key": key})["resources"] == []
+    submit(t, application(t, "item", ref), 409)
+    for op in ("approve", "start", "finish"):
+        action(t, entry, op)
+    status("archive")
+    status("resume", 409)
+    assert t.admin("GET", "/resources") == []
+    assert t.admin("GET", "/resources?include_archived=true")[0]["archived"]
+    t.admin("PUT", path, base, 409)
+    status("restore")
+    assert not t.admin("GET", "/resources")[0]["enabled"]
+    status("resume")
+    t.admin("PUT", path, {**base, "name": "무선 마이크 2"})
+    assert apply(t, "catalog", {"key": key})["resources"][0]["photo"] == "wireless-mic"
+    assert t.admin("GET", "/applications")["items"][0]["resource_name"] == "무선 마이크"
+    t.admin("PUT", path, {**base, "photo": None})
+    assert apply(t, "catalog", {"key": key})["resources"][0]["photo"] is None

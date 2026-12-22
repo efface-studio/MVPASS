@@ -22,6 +22,7 @@ from .security import Settings, canonical, epoch
 router = APIRouter(tags=["대관·방문·대여"])
 Kind = Literal["room", "visitor", "item"]
 State = Literal["pending", "approved", "declined", "canceled", "in_use", "completed", "expired"]
+Photo = Literal["seminar-room", "robot-workshop", "wireless-mic"]
 Units = Annotated[int, Field(ge=1, le=100000, strict=True)]
 SiteKey = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}\.[0-9a-f]{32}\.[0-9a-f]{64}$")]
 DAY = 86400
@@ -38,7 +39,13 @@ class Resource(Data):
     kind: Literal["room", "item"]
     name: Label
     units: Units
+    photo: Photo | None = None
     enabled: bool = Field(default=True, strict=True)
+
+
+class ResourceChange(Data):
+    site_id: UUID
+    action: Literal["pause", "resume", "archive", "restore"]
 
 
 class Contact(Data):
@@ -213,7 +220,7 @@ def kiosk_intake(data: Intake, t: Terminal = Depends(terminal)):
     rows = []
     if data.kind != "visitor":
         rows = t.conn.execute(
-            """SELECT id,kind,name,units FROM resources WHERE org_id=%s AND site_id=%s
+            """SELECT id,kind,name,units,photo FROM resources WHERE org_id=%s AND site_id=%s
             AND kind=%s AND enabled AND (%s::uuid IS NULL OR id>%s) ORDER BY id LIMIT 73""",
             (t.org, t.site, data.kind, data.after, data.after),
         ).fetchall()
@@ -232,7 +239,7 @@ def kiosk_intake(data: Intake, t: Terminal = Depends(terminal)):
 def resource_lock(ctx: Scope, site: UUID, resource: UUID):
     return needed(
         ctx.conn.execute(
-            """SELECT id,name,units,enabled,kind FROM resources
+            """SELECT id,name,units,enabled,kind,archived,photo FROM resources
            WHERE org_id=%s AND site_id=%s AND id=%s FOR UPDATE""",
             (ctx.org, site, resource),
         ).fetchone()
@@ -251,17 +258,19 @@ def active_site(ctx: Scope, site: UUID):
 
 
 @router.get("/v1/admin/resources")
-def resources(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
+def resources(
+    site_id: UUID | None = None, include_archived: bool = False, ctx: Admin = Depends(admin)
+):
     site = ctx.allow_site(site_id)
     return ctx.conn.execute(
-        """SELECT r.id,r.name,r.kind,r.units,r.enabled,r.site_id,w.name AS site_name,
+        """SELECT r.id,r.name,r.kind,r.units,r.enabled,r.archived,r.photo,r.site_id,w.name AS site_name,
              coalesce((SELECT sum(a.quantity) FROM applications a
                  WHERE (a.org_id,a.site_id,a.resource_id)=(r.org_id,r.site_id,r.id)
                  AND a.state='in_use'),0) AS in_use
              FROM resources r JOIN workplaces w ON (w.org_id,w.id)=(r.org_id,r.site_id)
              WHERE r.org_id=%s AND (%s::uuid IS NULL OR r.site_id=%s) AND w.deleted_at IS NULL
-             ORDER BY w.name,r.kind,r.name,r.id""",
-        (ctx.org, site, site),
+             AND (%s OR NOT r.archived) ORDER BY w.name,r.kind,r.name,r.id""",
+        (ctx.org, site, site, include_archived),
     ).fetchall()
 
 
@@ -270,12 +279,41 @@ def create_resource(data: Resource, ctx: Admin = Depends(admin)):
     ctx.allow_site(data.site_id)
     active_site(ctx, data.site_id)
     row = ctx.conn.execute(
-        """INSERT INTO resources(org_id,site_id,kind,name,units,enabled)
-           VALUES (%s,%s,%s,%s,%s,%s) RETURNING id""",
-        (ctx.org, data.site_id, data.kind, data.name, data.units, data.enabled),
+        """INSERT INTO resources(org_id,site_id,kind,name,units,enabled,photo)
+           VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+        (ctx.org, data.site_id, data.kind, data.name, data.units, data.enabled, data.photo),
     ).fetchone()
     ctx.audit("resource.created", row["id"], data.site_id)
     return row
+
+
+def ensure_idle(ctx: Scope, site: UUID, resource: UUID):
+    if ctx.conn.execute(
+        """SELECT 1 FROM applications WHERE org_id=%s AND site_id=%s AND resource_id=%s
+             AND (state='in_use' OR (state IN ('pending','approved') AND ends>%s)) LIMIT 1""",
+        (ctx.org, site, resource, epoch()),
+    ).fetchone():
+        raise HTTPException(409, "진행 중인 신청을 먼저 처리해 주세요")
+
+
+@router.put("/v1/admin/resources/{resource_id}/status")
+def change_resource(resource_id: UUID, data: ResourceChange, ctx: Admin = Depends(admin)):
+    ctx.allow_site(data.site_id)
+    active_site(ctx, data.site_id)
+    old = resource_lock(ctx, data.site_id, resource_id)
+    action = data.action
+    if old["archived"] != (action == "restore"):
+        raise HTTPException(409, "목록을 새로고침하고 다시 시도해 주세요")
+    if action == "archive":
+        ensure_idle(ctx, data.site_id, resource_id)
+    # Restoring is deliberately separate from reopening the public listing.
+    ctx.conn.execute(
+        """UPDATE resources SET archived=%s,enabled=%s
+           WHERE org_id=%s AND site_id=%s AND id=%s""",
+        (action == "archive", action == "resume", ctx.org, data.site_id, resource_id),
+    )
+    ctx.audit("resource." + action, resource_id, data.site_id)
+    return {"id": resource_id}
 
 
 @router.put("/v1/admin/resources/{resource_id}")
@@ -283,17 +321,17 @@ def update_resource(resource_id: UUID, data: Resource, ctx: Admin = Depends(admi
     ctx.allow_site(data.site_id)
     active_site(ctx, data.site_id)
     old = resource_lock(ctx, data.site_id, resource_id)
+    if old["archived"]:
+        raise HTTPException(409, "보관 중인 장소·물품은 복구한 뒤 수정해 주세요")
     if old["kind"] != data.kind:
         raise HTTPException(409, "등록된 자원의 종류는 변경할 수 없습니다")
-    if (old["units"] > data.units or not data.enabled) and ctx.conn.execute(
-        """SELECT 1 FROM applications WHERE org_id=%s AND site_id=%s AND resource_id=%s
-             AND (state='in_use' OR (state IN ('pending','approved') AND ends>%s)) LIMIT 1""",
-        (ctx.org, data.site_id, resource_id, epoch()),
-    ).fetchone():
-        raise HTTPException(409, "진행 중인 신청을 먼저 처리해 주세요")
+    if old["units"] > data.units:
+        ensure_idle(ctx, data.site_id, resource_id)
+    photo = data.photo if "photo" in data.model_fields_set else old["photo"]
     ctx.conn.execute(
-        """UPDATE resources SET name=%s,units=%s,enabled=%s WHERE org_id=%s AND site_id=%s AND id=%s""",
-        (data.name, data.units, data.enabled, ctx.org, data.site_id, resource_id),
+        """UPDATE resources SET name=%s,units=%s,enabled=%s,photo=%s
+           WHERE org_id=%s AND site_id=%s AND id=%s""",
+        (data.name, data.units, data.enabled, photo, ctx.org, data.site_id, resource_id),
     )
     ctx.audit("resource.updated", resource_id, data.site_id)
     return {"id": resource_id}
@@ -305,7 +343,7 @@ def catalog(
 ):
     ctx, info = open_portal(request, conn, link)
     rows = conn.execute(
-        """SELECT id,kind,name,units FROM resources
+        """SELECT id,kind,name,units,photo FROM resources
            WHERE org_id=%s AND site_id=%s AND enabled ORDER BY kind,name,id""",
         (ctx.org, ctx.site),
     ).fetchall()
@@ -323,7 +361,11 @@ def check_capacity(
     now: int,
     exclude: UUID | None = None,
 ):
-    if not resource["enabled"] or resource["kind"] != kind:
+    if (
+        resource["archived"]
+        or (not resource["enabled"] and exclude is None)
+        or resource["kind"] != kind
+    ):
         raise HTTPException(409, "신청 가능한 대상을 다시 선택해 주세요")
     if count > resource["units"]:
         raise HTTPException(409, "수용 인원 또는 보유 수량을 초과합니다")
