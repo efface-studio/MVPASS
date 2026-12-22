@@ -1,0 +1,38 @@
+{
+  "at": "2026-12-22T02:04:57+00:00",
+  "transport": "HTTPS loopback, HTTP/1.1",
+  "postgres": 160016,
+  "device_count": 1,
+  "gallery_count": 1,
+  "server_workers": 1,
+  "client_workers": 4,
+  "route": "/v1/device/decide",
+  "requests": 28000,
+  "verified_rows": 28000,
+  "decisions": {
+    "unknown": 1400,
+    "evidence": 1400,
+    "matched": 25200
+  },
+  "errors": 0,
+  "seconds": 57.338,
+  "per_second": 488.33,
+  "renewals": 1,
+  "ms": {
+    "mean": 8.137,
+    "p50": 7.803,
+    "p95": 9.899,
+    "p99": 14.216,
+    "max": 73.117
+  },
+  "payload_bytes": {
+    "request": 7537600,
+    "response": 14363792,
+    "unchanged_heartbeat": 611
+  },
+  "table_growth_bytes": {
+    "access_logs": 15679488,
+    "device_sync_logs": 0,
+    "request_nonces": 8454144
+  }
+}
