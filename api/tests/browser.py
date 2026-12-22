@@ -1,9 +1,9 @@
 """Run a browser suite with a random test organization on loopback only."""
 
 import os
-import sys
 import secrets
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -66,7 +66,9 @@ def check():
                 time.sleep(0.02)
             if not server.started:
                 raise RuntimeError("테스트 전용 API를 열 수 없습니다")
-            subprocess.run(["npm", "test", "--", *sys.argv[1:]], cwd=web, env=env, check=True, timeout=340)
+            subprocess.run(
+                ["npm", "test", "--", *sys.argv[1:]], cwd=web, env=env, check=True, timeout=340
+            )
         finally:
             server.should_exit = True
             thread.join(timeout=8)

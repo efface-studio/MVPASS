@@ -2,7 +2,7 @@
 
 import { SitePicker, WorkspaceBar } from "./WorkspaceBar";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowRight, Building2, CalendarDays, ClipboardList, Inbox, House, History, UserRoundCheck, Grip,
+import { ChartColumn, ArrowRight, Building2, CalendarDays, ClipboardList, Inbox, House, History, UserRoundCheck, Grip,
   Tablet, Users, X } from "lucide-react";
 import { z } from "zod";
 import { errorText, query, request, textField, useResource } from "@/lib/api";
@@ -10,6 +10,7 @@ import { allowed, can } from "@/lib/features";
 import { origin } from "@/lib/publicSite";
 import type { Context, Device, Filter, Session, Site, Tab } from "@/lib/types";
 import { Brand, Loading } from "./Shared";
+import { Performance } from "./Performance";
 import { Dashboard, HistoryPage, AuditPage } from "./Reports";
 import { Devices, People, Sites } from "./Management";
 import { Applications } from "./Applications";
@@ -24,6 +25,7 @@ const nav = [
   ["sites", "사업장", Building2, "사업장"],
   ["devices", "키오스크", Tablet, "키오스크"],
   ["logs", "인증 기록", History, "인증"],
+  ["performance", "실적 보고서", ChartColumn, "실적"],
   ["audit", "감사 기록", ClipboardList, "감사"],
 ] as const;
 
@@ -215,6 +217,7 @@ function Workspace({ session, demo, signOut }: { session: Session; demo: boolean
           {tab === "people" && <People ctx={ctx} initial={filter.query} add={filter.add} />}
           {tab === "devices" && <Devices ctx={ctx} focus={filter.device_id} add={filter.add} />}
           {tab === "logs" && <HistoryPage ctx={ctx} filter={filter} />}
+          {tab === "performance" && <Performance ctx={ctx} />}
           {tab === "audit" && <AuditPage ctx={ctx} />}
         </div>}
         {(!sites.data || !ready) && !sites.error && !devices.error && <Loading />}

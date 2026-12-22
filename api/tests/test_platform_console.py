@@ -364,3 +364,26 @@ def test_automatic_customer_addresses_and_host_isolation(trial):
     assert client.get(ADMIN + "/me").status_code == 401
     visit(second["slug"])
     assert client.get("/v1/tenant/check").status_code == 204
+
+
+def test_report_choices_and_customer_limits(trial):
+    headers = staff(trial)
+    url = BASE + "/organizations"
+    org = new_customer("people", "manual", "report_pdf")
+    record = trial.http.post(url, json=org, headers=headers).json()
+    login(trial, org)
+    get = trial.http.get
+    report = ADMIN + "/performance?year=2026&quarter=4"
+    assert [r["name"] for r in get(report).json()["rows"]] == ["출석 건수"]
+    assert get(report + "&output=excel").status_code == 403
+    assert get(report + "&output=pdf").status_code == 200
+    assert get(ADMIN + "/visits.xlsx").status_code == 403
+    updated = trial.http.put(
+        url + "/" + record["id"],
+        json=change(record, plan="standard", features=["visitor", "report_excel"]),
+        headers=headers,
+    )
+    assert updated.status_code == 200
+    assert [r["name"] for r in get(report).json()["rows"]] == ["행사 참석자"]
+    assert get(report + "&output=pdf").status_code == 403
+    assert get(report + "&output=excel").status_code == 200

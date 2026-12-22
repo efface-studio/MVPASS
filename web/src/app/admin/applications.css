@@ -69,3 +69,9 @@
 .event-counts dd { color: var(--color-sea); font-weight: 650; }
 .applications .application-nav .apply-kinds { flex-wrap: wrap; row-gap: 4px; }
 @media(max-width:650px) { .application-nav .actions { flex-wrap: wrap; gap: 6px; } .application-nav .btn { padding:8px 10px; } }
+.performance article { max-width: 960px; margin: 32px auto; }
+.performance h2 { font-size: 24px; }
+.performance .table-scroll { margin: 25px 0; }
+.performance th:not(:first-child),.performance td { text-align: right; }
+.performance td strong { color: var(--color-sea); }
+.performance .caption { margin-top: 7px; }

@@ -5,3 +5,7 @@
 !migrations/
 !migrations/*.sql
 !container.py
+
+!fonts/
+!fonts/MovePassReport.ttf
+!fonts/OFL.txt

@@ -25,6 +25,7 @@ export function allowed(session: Session, tab: Tab) {
     case "people": return can(session,"people");
     case "devices": return can(session,"kiosk");
     case "logs": return can(session,"face");
+    case "performance": return can(session,"report_pdf","report_excel");
     case "audit": return can(session,"audit");
     default: return false;
   }
