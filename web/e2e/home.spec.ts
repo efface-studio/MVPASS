@@ -428,6 +428,25 @@ test("출석 단계 바로가기는 앞의 고정 화면을 지나지 않고 바
   }
 });
 
+test("새로 측정한 뒤에도 출석 바로가기와 동작 줄이기는 즉시 이동한다", async ({page}) => {
+  await page.goto("/home");
+  await expect(page.locator(".mp-stage")).toHaveAttribute("data-state","start");
+  // ScrollTrigger restores the initial scroll behavior inline after a refresh.
+  await page.evaluate(() => { document.documentElement.style.scrollBehavior = "smooth"; });
+  const root = page.locator("html");
+  const scene = page.locator(".mp-attendance-stage");
+  for (const [hash, state] of [["face-check-in","face"],["member-login","login"],["qr-check-in","scan"]] as const) {
+    await page.evaluate(id => { location.hash = id; }, hash);
+    await expect(root).toHaveCSS("scroll-behavior","auto");
+    await expect(scene).toHaveAttribute("data-state",state);
+    await expect(scene).toBeInViewport();
+  }
+  await page.evaluate(() => { location.hash = "overview"; });
+  await expect(root).toHaveCSS("scroll-behavior","smooth");
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await expect(root).toHaveCSS("scroll-behavior","auto");
+});
+
 test("동작을 줄인 환경에서도 출석 단계 링크가 올바른 화면을 연다",async ({page})=>{
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.goto("/home#member-login");
