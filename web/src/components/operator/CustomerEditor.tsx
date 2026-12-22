@@ -6,9 +6,8 @@ import { customerAddress } from "@/lib/tenantAddress";
 import { OrganizationAddress } from "../OrganizationAddress";
 import { CustomerLinks } from "./CustomerLinks";
 import { Modal } from "../Shared";
-import { extras, labels, preset, rankAllows, tiers, toggleOption, updated, type Customer, type Details, type Operator, type Option } from "./options";
+import { extras, labels, preset, rankAllows, tiers, toggleOption, type Customer, type Details, type Operator, type Option } from "./options";
 
-const actions={ created:"기관 생성", updated:"설정 변경",paused:"일시 중지",resumed:"이용 재개" };
 const codePattern="[a-zA-Z0-9._\\-]{1,64}";
 
 function OwnerFields(){
@@ -91,10 +90,10 @@ export function CustomerEditor({user,details,saved,reload}:Props){
     set(keys);
   }
   return <>
-    <div className="op-title"><div>
-      <h1>{org?org.name:"기업·기관 추가"}</h1>
-      <p>{org?org.slug+".mvpass.kr · "+(active?"이용 중":"일시 중지"):"기관 주소와 첫 사업장, 관리자 계정을 한 번에 만듭니다."}</p>
-    </div></div>
+    {!org&&<div className="op-title"><div>
+      <h1>기업·기관 추가</h1>
+      <p>기관 주소와 첫 사업장, 관리자 계정을 한 번에 만듭니다.</p>
+    </div></div>}
     <form className="op-edit" method="post" onSubmit={submit}>
       <div>
         <section className="op-block"><h2>기본 정보</h2>
@@ -106,8 +105,9 @@ export function CustomerEditor({user,details,saved,reload}:Props){
           </div>
           <p className={"op-hint"+(slug&&!address?" negative":"")} id="slug-help">{slug&&!address
             ?"이 주소는 사용할 수 없습니다. 예약된 이름, 맨 앞이나 끝의 하이픈, 공백과 특수문자는 제외하세요."
-            :"한글, 영문 소문자, 숫자, 하이픈으로 입력하세요. 기관 주소는 생성 후 변경할 수 없습니다."}</p>
+            :"한글, 영문 소문자, 숫자, 하이픈을 사용할 수 있습니다."}</p>
           <CustomerLinks slug={slug} preview={!org||!active}/>
+          {org&&<a className="op-link" href={"#"+org.id+"/access"}>주소·이용 정책 변경</a>}
         </section>
         {!org&&<OwnerFields/>}
         <section className="op-block"><h2>이용 등급</h2>
@@ -145,15 +145,6 @@ export function CustomerEditor({user,details,saved,reload}:Props){
           <p>일시 중지하면 기관의 관리자와 회원이 로그아웃되고 온라인 접수가 중단됩니다. 오프라인 단말에서는 기존 사용 기한이 끝나거나 다시 연결되면 반영됩니다. 기존 기록은 보존됩니다.</p>
           <button disabled={busy||!!changed} type="button" className={"btn "+(active?"negative":"")} onClick={()=>confirm(true)}>{active?"기관 이용 일시 중지":"기관 이용 재개"}</button>
           {changed&&<p className="op-hint">설정을 먼저 저장한 뒤 이용 상태를 변경하세요.</p>}
-        </section>}
-        {details&&<section className="op-block">
-          <h2>변경 이력</h2>
-          {!details.history.length?<p>운영자가 변경한 내용이 없습니다.</p>:details.history.map(({action,login,snapshot,created_at})=>
-            <details key={snapshot.revision} className="op-history"><summary>
-              <strong>{actions[action]}</strong> · {user.plans[snapshot.plan]} · {snapshot.features.length}개
-              <small>{updated(created_at)} · {login}</small></summary>
-              <p>{snapshot.name} · {labels(options,snapshot.features)}</p>
-            </details>)}
         </section>}
       </div>
       <aside className="op-review">

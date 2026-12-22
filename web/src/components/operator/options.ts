@@ -19,18 +19,41 @@ export interface Customer extends Entitlements {
   name: string;
   slug: string;
   enabled: boolean;
+  admin_hours: number;
+  member_hours: number;
+  qr_seconds: number;
+  advance_days: number;
   updated_at: string;
   created_at: string;
 }
 export interface Details {
   organization: Customer;
-  history: {
-    login: string;
-    action: "created" | "paused" | "resumed" | "updated";
-    snapshot: Entitlements & { name:string; enabled:boolean };
-    created_at: string;
-  }[];
 }
+
+export interface Change {
+  id:number;
+  login:string;
+  name:string|null;
+  slug:string|null;
+  org_id:string|null;
+  action:string;
+  created_at:string;
+  snapshot:null | (Entitlements & {name:string;enabled:boolean;extras?:Feature[];slug?:string;subject?:string;
+    admin_hours?:number;member_hours?:number;qr_seconds?:number;advance_days?:number});
+}
+export const actions:Record<string,string> = {
+  created:"기관 생성",updated:"설정 변경",resumed:"이용 재개",paused:"일시 중지",
+  login:"운영자 로그인",logout:"운영자 로그아웃","operator.created":"운영자 등록","operator.password":"비밀번호 변경",
+  settings:"이용 정책 변경",revoked:"기관 전체 로그아웃",address:"기관 주소 변경",
+  "admin.enable":"관리자 이용 재개","admin.disable":"관리자 이용 중지","admin.logout":"관리자 로그아웃",
+};
+export type WorkspaceProps = {user:Operator; revision:number};
+export const tabs=[
+  ["dashboard","운영 현황","홈"],["list","기업·기관 관리","기관"],["features","등급·기능","기능"],
+  ["access","주소·이용 정책","정책"],["staff","기관 관리자","관리자"],
+  ["changes","변경 이력","이력"],["account","내 계정","계정"],
+] as const;
+export type Tab = typeof tabs[number][0];
 
 export const tiers: Plan[] = ["basic","standard","institution"];
 export const rankAllows = (plan:Plan,option:Option) => tiers.indexOf(plan)>=tiers.indexOf(option.minimum);
