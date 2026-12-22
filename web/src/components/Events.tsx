@@ -3,7 +3,7 @@ import { Plus } from "lucide-react";
 import { errorText, koreanTime, localDate, query, request, textField, useResource } from "@/lib/api";
 import { can } from "@/lib/features";
 import { requestTimes } from "@/lib/applications";
-import { cleanQuestions, type ManagedEvent } from "@/lib/forms";
+import { formPayload, type FormDefinition, type ManagedEvent } from "@/lib/forms";
 import type { Context } from "@/lib/types";
 import { CalendarField } from "./CalendarField";
 import { CatalogPhoto, PhotoChoice } from "./CatalogPhoto";
@@ -33,8 +33,8 @@ function Results({ctx,event,close}:{ctx:Context;event:ManagedEvent;close:()=>voi
   </Modal>;
 }
 
-function EventEditor({ctx,close,site,initial}:ManagementProps&{site:string;initial?:ManagedEvent}) {
-  const [fields,edit]=useState(initial?.fields??[]);
+export function EventEditor({ctx,close,site,initial}:ManagementProps&{site:string;initial?:ManagedEvent}) {
+  const [form,edit]=useState<FormDefinition>(initial??{revision:0,fields:[]});
   const [now]=useState(()=>Math.floor(Date.now()/60000)*60);
   const locked=!!initial?.registered;
   const name=ctx.sites.find(s=>s.id===site)?.name;
@@ -45,7 +45,7 @@ function EventEditor({ctx,close,site,initial}:ManagementProps&{site:string;initi
     await request(initial?"/events/"+initial.id:"/events",initial?"PUT":"POST",{
       site_id:site,name:textField(data,"name"),location:textField(data,"location"),starts,ends,
       units:Number(data.get("units")),enabled:data.has("enabled"),photo:textField(data,"photo")||null,
-      revision:initial?.revision??0,fields:cleanQuestions(fields),
+      ...formPayload(form),
     },ctx.session.csrf);
     close();ctx.refresh(initial?"행사 설정을 저장했습니다.":"행사를 등록했습니다.");
   }}>
@@ -59,8 +59,8 @@ function EventEditor({ctx,close,site,initial}:ManagementProps&{site:string;initi
     <label>참가 정원 (명)<input type="number" min={Math.max(1,initial?.registered??0)} max={100000} defaultValue={initial?.units??24} name="units" required/></label>
     <PhotoChoice value={initial?.photo}/>
     <label className="check"><input type="checkbox" name="enabled" defaultChecked={initial?.enabled??true}/>참가 신청 받기</label>
-    <p>이름과 연락처를 기본으로 받습니다. 접수와 동시에 신청이 확정됩니다.</p>
-    {can(ctx.session,"forms")&&<QuestionEditor fields={fields} set={edit}/>}
+    <p>접수와 동시에 신청이 확정됩니다.</p>
+    {can(ctx.session,"forms")&&<QuestionEditor kind="visitor" form={form} edit={edit}/>}
   </Modal>;
 }
 

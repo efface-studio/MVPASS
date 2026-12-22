@@ -28,10 +28,14 @@ Choice = Annotated[
 ]
 
 
+Rule = Literal["required", "optional", "hidden"]
+
+
 class Question(Data):
     key: FieldKey
     label: Label
-    kind: Literal["text", "long", "number", "date", "select", "check"]
+    kind: Literal["text", "long", "number", "date", "select", "check", "phone", "email"]
+    hint: str = Field(default="", max_length=120, pattern=r"^[^\x00-\x1f\x7f]*$")
     options: list[Choice] = Field(default_factory=list, max_length=16)
     required: bool = Field(default=False, strict=True)
     visible: bool = Field(default=True, strict=True)
@@ -49,6 +53,18 @@ class Question(Data):
 class FormDefinition(Data):
     revision: int = Field(ge=0, le=2147483647, strict=True)
     fields: list[Question] = Field(max_length=12)
+    name_rule: Rule = "required"
+    phone_rule: Rule = "required"
+    instructions: str = Field(default="", max_length=400, pattern=r"^[^\x00-\x09\x0b-\x1f\x7f]*$")
+
+    def settings(self, current: dict) -> tuple[str, str, str]:
+        # Preserve settings when an older client only edits the questions.
+        return tuple(
+            current.get(key, getattr(self, key))
+            if key not in self.model_fields_set
+            else getattr(self, key)
+            for key in ("name_rule", "phone_rule", "instructions")
+        )
 
     @model_validator(mode="after")
     def validate_fields(self):
@@ -91,16 +107,27 @@ def active_site(ctx: Scope, site: UUID):
 
 
 def published(row: dict) -> dict:
-    return {"revision": row["revision"], "fields": [q for q in row["fields"] if q["visible"]]}
+    return {
+        "revision": row["revision"],
+        "fields": [q for q in row["fields"] if q["visible"]],
+        **{key: row[key] for key in ("name_rule", "phone_rule", "instructions") if key in row},
+    }
 
 
 def site_form(ctx: Scope, site: UUID, kind: FormKind, *, internal=False) -> dict:
-    if not ctx.contract.has("forms"):
+    if kind == "signup" and not ctx.contract.has("forms"):
         return {"revision": 0, "fields": []}
     row = ctx.conn.execute(
-        "SELECT fields,revision FROM site_forms WHERE org_id=%s AND site_id=%s AND kind=%s FOR SHARE",
+        "SELECT fields,revision,name_rule,phone_rule,instructions FROM site_forms WHERE org_id=%s AND site_id=%s AND kind=%s FOR SHARE",
         (ctx.org, site, kind),
     ).fetchone()
+    if not ctx.contract.has("forms"):
+        # Disabling custom forms must never make a hidden phone/name mandatory.
+        return {
+            "revision": 0,
+            "fields": [],
+            **({key: row[key] for key in ("name_rule", "phone_rule")} if row else {}),
+        }
     if row is None:
         fields = (
             []
@@ -135,6 +162,11 @@ def check_answers(form: dict, submitted: FormAnswers) -> list[dict]:
             valid &= value in q["options"]
         if kind == "check":
             valid &= value == "확인"
+        if kind == "phone":
+            value = re.sub(r"[- ]", "", value)
+            valid &= bool(re.fullmatch(r"0[0-9]{8,10}", value))
+        if kind == "email":
+            valid &= bool(re.fullmatch(r"[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+", value))
         if kind == "number":
             valid &= bool(re.fullmatch(r"-?[0-9]{1,12}(?:\.[0-9]{1,4})?", value))
         if kind == "date":
@@ -197,11 +229,16 @@ def update_form(site: UUID, kind: FormKind, data: FormDefinition, ctx: Admin = D
     current = site_form(ctx, site, kind, internal=True)
     if current["revision"] != data.revision:
         raise HTTPException(409, "다른 관리자가 양식을 바꿨습니다. 다시 불러와 주세요.")
+    settings = data.settings(current)
+    if kind == "signup" and settings[:2] != ("required", "required"):
+        raise HTTPException(422, "가입 시 이름은 필수이며 연락처는 추가 수집 항목에서 정하세요.")
     result = ctx.conn.execute(
-        """INSERT INTO site_forms(org_id,site_id,kind,fields) VALUES(%s,%s,%s,%s)
-        ON CONFLICT(org_id,site_id,kind) DO UPDATE SET fields=excluded.fields,revision=site_forms.revision+1
-        RETURNING fields,revision""",
-        (ctx.org, site, kind, Jsonb(data.model_dump()["fields"])),
+        """INSERT INTO site_forms(org_id,site_id,kind,fields,name_rule,phone_rule,instructions)
+        VALUES(%s,%s,%s,%s,%s,%s,%s)
+        ON CONFLICT(org_id,site_id,kind) DO UPDATE SET fields=excluded.fields,revision=site_forms.revision+1,
+        name_rule=excluded.name_rule,phone_rule=excluded.phone_rule,instructions=excluded.instructions
+        RETURNING fields,revision,name_rule,phone_rule,instructions""",
+        (ctx.org, site, kind, Jsonb(data.model_dump()["fields"]), *settings),
     ).fetchone()
     ctx.audit("form." + kind, site, site)
     return result
@@ -212,7 +249,7 @@ def events(
 ):
     ctx.contract.require("visitor")
     rows = ctx.conn.execute(
-        """SELECT e.id,e.site_id,e.name,e.location,e.starts,e.ends,e.units,e.enabled,e.photo,e.fields,e.revision,
+        """SELECT e.id,e.site_id,e.name,e.location,e.starts,e.ends,e.units,e.enabled,e.photo,e.fields,e.revision,e.name_rule,e.phone_rule,e.instructions,
             r.registered,r.attended
            FROM events e CROSS JOIN LATERAL (
               SELECT count(*) AS registered,count(*) FILTER(WHERE a.state='completed') AS attended
@@ -227,6 +264,10 @@ def events(
     if not ctx.contract.has("forms"):
         for row in rows:
             row["fields"] = []
+            row.pop("instructions")
+            if internal:
+                row.pop("name_rule")
+                row.pop("phone_rule")
     if internal:
         return rows
     for row in rows:
@@ -253,7 +294,7 @@ def check_schedule(data: Event):
 @router.post("/events", status_code=201)
 def create_event(data: Event, ctx: Admin = Depends(admin)):
     ctx.contract.require("visitor")
-    if data.fields:
+    if data.fields or data.settings({}) != ("required", "required", ""):
         ctx.contract.require("forms")
     ctx.allow_site(data.site_id)
     active_site(ctx, data.site_id)
@@ -261,8 +302,8 @@ def create_event(data: Event, ctx: Admin = Depends(admin)):
     if data.revision:
         raise HTTPException(409, "새 행사 양식을 열어 주세요.")
     row = ctx.conn.execute(
-        """INSERT INTO events(org_id,site_id,name,location,starts,ends,units,enabled,photo,fields)
-        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id,revision""",
+        """INSERT INTO events(org_id,site_id,name,location,starts,ends,units,enabled,photo,fields,name_rule,phone_rule,instructions)
+        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id,revision""",
         (
             ctx.org,
             data.site_id,
@@ -274,6 +315,7 @@ def create_event(data: Event, ctx: Admin = Depends(admin)):
             data.enabled,
             data.photo,
             Jsonb(data.model_dump()["fields"]),
+            *data.settings({}),
         ),
     ).fetchone()
     ctx.audit("event.created", row["id"], data.site_id)
@@ -300,7 +342,7 @@ def enrollment_count(ctx: Scope, site: UUID, ref: UUID) -> int:
 @router.put("/events/{ref}")
 def update_event(ref: UUID, data: Event, ctx: Admin = Depends(admin)):
     ctx.contract.require("visitor")
-    if data.fields:
+    if data.fields or data.settings({}) != ("required", "required", ""):
         ctx.contract.require("forms")
     site = data.site_id
     ctx.allow_site(site)
@@ -318,6 +360,7 @@ def update_event(ref: UUID, data: Event, ctx: Admin = Depends(admin)):
     check_schedule(data)
     row = ctx.conn.execute(
         """UPDATE events SET name=%s,location=%s,starts=%s,ends=%s,units=%s,enabled=%s,photo=%s,fields=%s,
+            name_rule=%s,phone_rule=%s,instructions=%s,
             revision=revision+1 WHERE org_id=%s AND site_id=%s AND id=%s RETURNING id,revision""",
         (
             data.name,
@@ -328,6 +371,11 @@ def update_event(ref: UUID, data: Event, ctx: Admin = Depends(admin)):
             data.enabled,
             data.photo,
             Jsonb(data.model_dump()["fields"] if ctx.contract.has("forms") else current["fields"]),
+            *(
+                data.settings(current)
+                if ctx.contract.has("forms")
+                else (current["name_rule"], current["phone_rule"], current["instructions"])
+            ),
             ctx.org,
             site,
             ref,

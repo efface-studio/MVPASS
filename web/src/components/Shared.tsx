@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Check, ChevronLeft, ChevronRight, Copy, LoaderCircle, X } from "lucide-react";
 import { errorText } from "@/lib/api";
 
@@ -30,6 +30,7 @@ interface ModalProps {
 }
 
 export function Modal({ title, children, close, onSave, save = "저장", danger = false }: ModalProps) {
+  const headingId=useId();
   const ref = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -40,6 +41,7 @@ export function Modal({ title, children, close, onSave, save = "저장", danger 
   }, []);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    event.stopPropagation();
     if (!onSave || busy) return;
     const invalid = event.currentTarget.querySelector<HTMLElement>('[data-empty="true"],:invalid');
     if (invalid) {
@@ -53,11 +55,11 @@ export function Modal({ title, children, close, onSave, save = "저장", danger 
     try { await onSave(values); } catch (err) { setError(errorText(err)); }
     finally { setBusy(false); }
   }
-  return <dialog ref={ref} aria-labelledby="dialog-heading" onCancel={(event) => {
-    event.preventDefault(); if (!busy) close();
+  return <dialog ref={ref} aria-labelledby={headingId} onCancel={(event) => {
+    event.preventDefault(); event.stopPropagation(); if (!busy) close();
   }}>
     <form noValidate onSubmit={submit}>
-      <header><h2 id="dialog-heading">{title}</h2><button type="button" className="icon" aria-label="닫기" onClick={close} disabled={busy}><X size={20} /></button></header>
+      <header><h2 id={headingId}>{title}</h2><button type="button" className="icon" aria-label="닫기" onClick={close} disabled={busy}><X size={20} /></button></header>
       <div className="fields">{children}{error && <p className="notice error" role="alert">{error}</p>}</div>
       <footer><button className="btn" type="button" onClick={close} disabled={busy}>{onSave ? "취소" : "닫기"}</button>
         {onSave && <button className={"btn " + (danger ? "danger" : "primary")} type="submit" disabled={busy}>{busy ? "처리 중" : save}</button>}

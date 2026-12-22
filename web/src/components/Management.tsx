@@ -1,5 +1,5 @@
 import { FormEditor, SignupAnswers } from "./QuestionEditor";
-import { QuestionFields } from "./QuestionFields";
+import { FormNotice, QuestionFields } from "./QuestionFields";
 import { readAnswers, type FormDefinition } from "@/lib/forms";
 import { enabledSites } from "./ApplicationSettings";
 import { allowed, can } from "@/lib/features";
@@ -176,7 +176,7 @@ function PersonDialog({ action, person, ctx, close }: { action: PersonAction; pe
       <label className="check"><input name="enabled" type="checkbox" defaultChecked={person?.enabled ?? true} />사용자 계정 활성화</label>
     </>}
     {action !== "edit" && action !== "remove" && <SiteInput ctx={ctx} initial={site} change={setSite}/>}
-    {custom && (form.data?<QuestionFields form={form.data} key={"form-"+site}/>:<Loading error={form.error}/>)}
+    {custom && (form.data?<><FormNotice form={form.data}/><QuestionFields form={form.data} key={"form-"+site}/></>:<Loading error={form.error}/>)}
     {["add","permission"].includes(action) && <Period key={site} start={member?.starts} end={member?.ends} enabled={member?.enabled}/>}
     {["add","permission"].includes(action) && ctx.session.role === "owner" && <>
       <input type="hidden" name="purpose_control" value="1"/>

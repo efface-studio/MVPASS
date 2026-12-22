@@ -1,18 +1,24 @@
 import { textField } from "./api";
 import type { CatalogPhotoKey } from "./applications";
 
-export const inputKinds = {text:"한 줄",long:"여러 줄",number:"숫자",date:"날짜",select:"선택 목록",check:"확인란"};
+export const inputKinds = {text:"한 줄",long:"여러 줄",number:"숫자",date:"날짜",phone:"전화번호",email:"이메일",select:"선택 목록",check:"확인란"};
 export type InputKind=keyof typeof inputKinds;
 export interface Question {
   key: string;
   label: string;
   kind: InputKind;
+  hint?: string;
   options: string[];
   required: boolean;
   visible: boolean;
 }
 export type Answer = Question & {value:string};
+export const rules={required:"필수",optional:"선택",hidden:"미수집"};
+export type Rule=keyof typeof rules;
 export interface FormDefinition {
+  name_rule?:Rule;
+  phone_rule?:Rule;
+  instructions?:string;
   revision: number;
   fields: Question[];
 }
@@ -45,6 +51,13 @@ export function readAnswers(data:FormData) {
   return {revision,answers};
 }
 
+export function formPayload(form:FormDefinition) {
+  return {
+    revision:form.revision, name_rule:form.name_rule, phone_rule:form.phone_rule,
+    instructions:form.instructions?.trim(), fields:cleanQuestions(form.fields),
+  };
+}
+
 export function cleanQuestions(fields:Question[]) {
   const labels=new Set<string>();
   return fields.map(field=>{
@@ -55,6 +68,6 @@ export function cleanQuestions(fields:Question[]) {
     if(field.kind==="select" && (options.length<2 || options.length>16 || options.some(s=>s.length>32) || new Set(options).size!==options.length)) {
       throw Error(label+" 항목에 서로 다른 선택지를 2~16개 입력하세요. 한 항목은 32자까지 가능합니다.");
     }
-    return {...field,label,options};
+    return {...field,label,options,hint:field.hint?.trim()};
   });
 }

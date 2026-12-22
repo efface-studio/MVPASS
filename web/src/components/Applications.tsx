@@ -72,11 +72,11 @@ function RequestDetails({ctx,row,close}: ManagementProps & {row:Application}) {
   return <Modal title={type.title+" · "+requestStatus(row.kind,row.state)} close={close}>
     <ApplicationDetails row={row}/>
     {contact ? <dl className="application-details request-private">
-      <div><dt>연락처</dt><dd>{contact.phone}</dd></div>
+      <div><dt>연락처</dt><dd>{contact.phone||"미수집"}</dd></div>
       <AnswerRows answers={contact.answers}/>
       {contact.host && <div><dt>방문 대상</dt><dd>{contact.host}</dd></div>}
       {contact.purpose && <div><dt>{row.kind==="visitor"?"방문":"이용"} 목적</dt><dd>{contact.purpose}</dd></div>}
-    </dl> : row.name && ctx.session.role!=="auditor" && <>
+    </dl> : row.name!==null && ctx.session.role!=="auditor" && <>
       <p>업무에 필요한 경우에만 조회하세요. 조회 이력은 감사 기록에 남습니다.</p>
       <button className="btn" type="button" disabled={loading} onClick={async()=>{
         busy(true);fail("");
@@ -120,7 +120,7 @@ function RequestRows({ctx,rows,now}: {ctx:Context; rows:Application[]; now:numbe
         const late=row.state==="in_use" && row.ends<=now;
         return <tr key={row.id}>
           <td><strong>{time[0]}</strong><small>{time[1]}까지</small></td>
-          <td>{row.name ? <><strong>{row.name}</strong><small>{row.affiliation}</small></> : ctx.session.role==="auditor"?"비공개":"정보 삭제"}</td>
+          <td>{row.name ? <><strong>{row.name}</strong><small>{row.affiliation}</small></> : ctx.session.role==="auditor"?"비공개":row.name===""?"이름 미수집":"정보 삭제"}</td>
           <td>{row.event_name??row.resource_name??type.title}{row.kind!=="visitor" && <small>{row.quantity}{type.unit}</small>}</td>
           <td>{row.site_name}<small>{intakeSource[row.source]}</small></td>
           <td><Pill tone={late?"bad":tone[row.state]}>{requestStatus(row.kind,row.state)}</Pill>

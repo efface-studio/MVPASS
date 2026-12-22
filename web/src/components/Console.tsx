@@ -2,7 +2,7 @@
 
 import { SitePicker, WorkspaceBar } from "./WorkspaceBar";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ChartColumn, ArrowRight, Building2, CalendarDays, ClipboardList, Inbox, House, History, UserRoundCheck, Grip,
+import { ListChecks, ChartColumn, ArrowRight, Building2, CalendarDays, ClipboardList, Inbox, House, History, UserRoundCheck, Grip,
   Tablet, Users, X } from "lucide-react";
 import { z } from "zod";
 import { errorText, query, request, textField, useResource } from "@/lib/api";
@@ -13,6 +13,7 @@ import { Brand, Loading } from "./Shared";
 import { Performance } from "./Performance";
 import { Dashboard, HistoryPage, AuditPage } from "./Reports";
 import { Devices, People, Sites } from "./Management";
+import { IntakeSettings } from "./IntakeSettings";
 import { Applications } from "./Applications";
 import { Bookings, Visits } from "./Services";
 
@@ -22,6 +23,7 @@ const nav = [
   ["bookings", "예약 관리", CalendarDays, "예약"],
   ["applications", "신청 관리", Inbox, "신청"],
   ["people", "사용자", Users, "사용자"],
+  ["forms", "수집 항목 설정", ListChecks, "양식"],
   ["sites", "사업장", Building2, "사업장"],
   ["devices", "키오스크", Tablet, "키오스크"],
   ["logs", "인증 기록", History, "인증"],
@@ -213,6 +215,7 @@ function Workspace({ session, demo, signOut }: { session: Session; demo: boolean
           {tab === "visits" && <Visits ctx={ctx} filter={filter} />}
           {tab === "bookings" && <Bookings ctx={ctx} filter={filter} />}
           {tab === "applications" && <Applications ctx={ctx} filter={filter} />}
+          {tab === "forms" && <IntakeSettings ctx={ctx} />}
           {tab === "sites" && <Sites ctx={ctx} />}
           {tab === "people" && <People ctx={ctx} initial={filter.query} add={filter.add} />}
           {tab === "devices" && <Devices ctx={ctx} focus={filter.device_id} add={filter.add} />}
