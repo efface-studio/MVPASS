@@ -6,7 +6,7 @@ import { ApplicationFields } from "./ApplicationFields";
 import { Brand, Loading, Modal } from "./Shared";
 import { errorText, localDate } from "@/lib/api";
 import {
-  applicationKinds, consentVersion, kindOrder, newReceipt, readSubmission, requestStatus, requestTimes,
+  applicationKinds, available as canApply, consentVersion, firstKind, newReceipt, readSubmission, requestStatus, requestTimes,
   type Catalog, type Kind, type Receipt,
 } from "@/lib/applications";
 
@@ -44,8 +44,9 @@ function ReceiptView({siteKey,nonce,initial}: {siteKey:string;nonce:string;initi
       <button className="icon" aria-label="신청 상태 새로고침" onClick={()=>reload(x=>x+1)}><RefreshCw/></button>
     </header>
     {entry.state==="pending" && <p>신청이 접수되었습니다. 담당자가 승인하면 이용할 수 있습니다.</p>}
-    {entry.state==="approved" && <p>신청이 승인되었습니다. 이용 시간에 맞춰 방문해 주세요.</p>}
+    {entry.state==="approved" && <p>{entry.event_id?"행사 신청이 완료되었습니다. 행사 시간에 맞춰 참여해 주세요.":"신청이 승인되었습니다. 이용 시간에 맞춰 방문해 주세요."}</p>}
     <dl className="application-details">
+      {entry.event_name && <div><dt>행사</dt><dd>{entry.event_name} · {entry.event_location}</dd></div>}
       {entry.resource_name && <div><dt>{type.object}</dt><dd>{entry.resource_name}</dd></div>}
       {entry.kind!=="visitor" && <div><dt>{type.units}</dt><dd>{entry.quantity}{type.unit}</dd></div>}
       <div><dt>이용 일시</dt><dd>{requestTimes(entry)}</dd></div>
@@ -71,11 +72,11 @@ function ReceiptView({siteKey,nonce,initial}: {siteKey:string;nonce:string;initi
 }
 
 function ApplyForm({siteKey,info,done}: {siteKey:string;info:Catalog;done:(row:Receipt,code:string)=>void}) {
-  const [kind, select] = useState<Kind>(()=>info.resources.some(x=>x.kind==="room")?"room":"visitor");
+  const [kind, select] = useState<Kind>(()=>firstKind(info));
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
   const nonce = useRef("");
-  const available = kind==="visitor" || info.resources.some(x=>x.kind===kind);
+  const available = canApply(info,kind);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !available) return;
@@ -96,16 +97,16 @@ function ApplyForm({siteKey,info,done}: {siteKey:string;info:Catalog;done:(row:R
   return <>
     <h2>이용 신청</h2>
     <div className="apply-kinds" role="group" aria-label="신청 종류">
-      {kindOrder.map(k=><button key={k} type="button" disabled={busy} aria-pressed={kind===k}
+      {info.kinds.map(k=><button key={k} type="button" disabled={busy} aria-pressed={kind===k}
         onClick={()=>{ select(k);fail(""); }}>{applicationKinds[k].title}</button>)}
     </div>
     {available ? <form key={kind} onSubmit={submit} noValidate>
       <fieldset disabled={busy}>
-        <ApplicationFields assets={info.resources} kind={kind} organization={info.organization} />
+        <ApplicationFields intake={info} kind={kind} organization={info.organization} />
       </fieldset>
       {error && <p role="alert" className="notice error">{error}</p>}
-      <button className="btn primary" disabled={busy} type="submit">{busy?"접수 중":applicationKinds[kind].title+" 신청"}<ChevronRight/></button>
-    </form> : <p className="empty">현재 이 지점에서 신청할 수 있는 {kind==="room"?"장소가":"물품이"} 없습니다.</p>}
+      <button className="btn primary" disabled={busy} type="submit">{busy?"접수 중":kind==="visitor"?"참가 신청":applicationKinds[kind].title+" 신청"}<ChevronRight/></button>
+    </form> : <p className="empty">현재 이 지점에서 신청할 수 있는 {kind==="room"?"장소가":kind==="visitor"?"행사가":"물품이"} 없습니다.</p>}
   </>;
 }
 

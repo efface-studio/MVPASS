@@ -1,3 +1,7 @@
+import { FormEditor, SignupAnswers } from "./QuestionEditor";
+import { QuestionFields } from "./QuestionFields";
+import { readAnswers, type FormDefinition } from "@/lib/forms";
+import { enabledSites } from "./ApplicationSettings";
 import { allowed, can } from "@/lib/features";
 import { Picker } from "./Picker";
 import { CalendarField } from "./CalendarField";
@@ -132,6 +136,8 @@ function PersonDialog({ action, person, ctx, close }: { action: PersonAction; pe
   const [site, setSite] = useState(ctx.site || person?.permissions[0]?.site_id || ctx.sites[0]?.id || "");
   const [ticket, setTicket] = useState<TicketInfo>();
   const linking = action === "connect";
+  const custom = action==="add"&&can(ctx.session,"forms")&&!!site;
+  const form = useResource<FormDefinition>(custom?"/forms/"+site+"/signup":null,ctx.revision);
   const member = person?.permissions.find(p => p.site_id === site);
   const devices = ctx.devices.filter(d => d.site_id === site && d.state === "paired" && d.local_sync === linking);
   const base = "/people/" + segment(person?.id ?? "");
@@ -145,7 +151,8 @@ function PersonDialog({ action, person, ctx, close }: { action: PersonAction; pe
       const number = textField(f,"employee_no") || (!person && "FP-" + crypto.randomUUID().replaceAll("-","").slice(0,16).toUpperCase());
       if (!number || !code.safeParse(number).success) throw new Error("사용자 번호에는 영문과 숫자, 마침표, 밑줄, 하이픈을 사용할 수 있습니다.");
       const record = {name:checked(f,"name"),affiliation:checked(f,"affiliation"),employee_no:number,enabled:f.has("enabled")};
-      if (action === "add") await request("/people","POST",{...record,site_id:site,permission:permission(f)},csrf);
+      if (custom&&!form.data)throw Error("가입 항목을 불러온 후 다시 시도해 주세요.");
+      if (action === "add") await request("/people","POST",{...record,site_id:site,permission:permission(f),form:readAnswers(f)},csrf);
       else await request(base,"PUT",record,csrf);
     } else if (action === "permission") {
       await request(path,"PUT",permission(f),csrf);
@@ -169,6 +176,7 @@ function PersonDialog({ action, person, ctx, close }: { action: PersonAction; pe
       <label className="check"><input name="enabled" type="checkbox" defaultChecked={person?.enabled ?? true} />사용자 계정 활성화</label>
     </>}
     {action !== "edit" && action !== "remove" && <SiteInput ctx={ctx} initial={site} change={setSite}/>}
+    {custom && (form.data?<QuestionFields form={form.data} key={"form-"+site}/>:<Loading error={form.error}/>)}
     {["add","permission"].includes(action) && <Period key={site} start={member?.starts} end={member?.ends} enabled={member?.enabled}/>}
     {["add","permission"].includes(action) && ctx.session.role === "owner" && <>
       <input type="hidden" name="purpose_control" value="1"/>
@@ -202,6 +210,8 @@ function PersonDialog({ action, person, ctx, close }: { action: PersonAction; pe
 
 export function People({ ctx, initial = "", add }: { ctx: Context; initial?:string; add?:boolean }) {
   const [q,setSearch] = useState(initial);
+  const [config,editForm]=useState(false);
+  const [answers,viewAnswers]=useState<Person>();
   const [page,setPage] = useState(0);
   const [dialog,open] = useState<{action:PersonAction;person?:Person} | undefined>(add && ctx.session.role === "owner" ? {action:"add"} : undefined);
   const size = 20;
@@ -211,6 +221,7 @@ export function People({ ctx, initial = "", add }: { ctx: Context; initial?:stri
     <form className="actions" onSubmit={e => { e.preventDefault(); setSearch(textField(new FormData(e.currentTarget),"q")); setPage(0); }}>
       <label className="search"><Search size={16}/><input type="search" name="q" placeholder="이름, 소속, 사용자 번호" aria-label="사용자 검색" defaultValue={initial} maxLength={80}/></label><button className="btn">검색</button>
     </form>
+    {writer&&can(ctx.session,"forms")&&enabledSites(ctx).length>0&&<button className="btn" onClick={()=>editForm(true)}>회원가입 항목 설정</button>}
     {owner && <button className="btn primary" onClick={() => ctx.sites.length ? open({action:"add"}) : ctx.go("sites")}><Plus/>{ctx.sites.length ? "사용자 등록" : "사업장 먼저 등록"}</button>}
   </div>
     {!data.data ? <Loading error={data.error}/> : !data.data.items.length ? <Empty>조건에 맞는 사용자가 없습니다.</Empty> :
@@ -227,11 +238,13 @@ export function People({ ctx, initial = "", add }: { ctx: Context; initial?:stri
           <td><div className="actions">{allowed(ctx.session,"visits") && <button className="link" onClick={() => ctx.go("visits",{user_id:person.id,label:person.name})}>이력</button>}
             {writer && <button className="link" onClick={() => open({action:"permission",person})}>권한</button>}
             {writer && <Picker label={person.name+" 관리"} className="mini" value="" placeholder="관리" onChange={action => {
+              if (action === "answers"){viewAnswers(person);return;}
               if (action === "bookings" || action === "logs") { ctx.go(action,{user_id:person.id,label:person.name}); return; }
               if (action === "edit" || action === "remove" || action === "detach" || action === "ticket" || action === "connect" || action === "erase") open({action,person});
             }} options={[
               ...(can(ctx.session,"reservation")?[{value:"bookings",label:"예약 내역"}]:[]),
               ...(can(ctx.session,"face")?[{value:"logs",label:"인증 기록"}]:[]),
+              ...(can(ctx.session,"forms")&&memberships.length?[{value:"answers",label:"가입 응답"}]:[]),
               ...(owner?[{value:"edit",label:"정보 수정"}]:[]),
               ...(can(ctx.session,"face")&&ctx.devices.some(d => !d.local_sync && d.state === "paired") ? [{value:"ticket",label:"얼굴 등록·재등록"}] : []),
               ...(can(ctx.session,"face")&&person.enabled && person.affiliation && memberships.some(p => p.enabled && p.service_only && !p.local_enrolled &&
@@ -241,6 +254,8 @@ export function People({ ctx, initial = "", add }: { ctx: Context; initial?:stri
         </tr>;
       })}</tbody></table></div>}
     <Pager total={data.data?.total ?? 0} size={size} page={page} set={setPage}/>
+    {config&&<FormEditor ctx={ctx} kind="signup" close={()=>editForm(false)}/>}
+    {answers&&<SignupAnswers ctx={ctx} person={answers} close={()=>viewAnswers(undefined)}/>}
     {dialog && <PersonDialog {...dialog} ctx={ctx} close={() => open(undefined)}/>}
   </section>;
 }

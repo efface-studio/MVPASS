@@ -632,6 +632,14 @@ def external_request(
     return submit(ctx, ctx.site, data, "public")
 
 
+@router.get("/v1/admin/intake/{site}")
+def intake(site: UUID, ctx: Admin = Depends(admin)):
+    ctx.contract.require_any(*KINDS)
+    ctx.allow_site(site)
+    active_site(ctx, site)
+    return available(Scope(ctx.conn, ctx.cfg, ctx.org, ctx.actor, site, contract=ctx.contract))
+
+
 @router.post("/v1/admin/applications", status_code=201)
 def staff_request(data: StaffApplication, ctx: Admin = Depends(admin)):
     ctx.allow_site(data.site_id)

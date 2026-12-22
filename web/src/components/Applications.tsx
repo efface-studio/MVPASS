@@ -1,11 +1,16 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
+import { can } from "@/lib/features";
+import type { ManagedEvent } from "@/lib/forms";
+import { AnswerRows } from "./QuestionFields";
+import { FormEditor } from "./QuestionEditor";
+import { Events } from "./Events";
 import { Link2, Plus } from "lucide-react";
 import { errorText, koreanTime, localDate, query, request, segment, textField, useResource } from "@/lib/api";
 import {
-  applicationKinds, intakeSource, kindOrder, newReceipt, readSubmission, requestStatus, requestTimes,
-  type Applicant, type Application, type Kind, type ManagedAsset, type RequestAction, type RequestState,
+  applicationKinds, available, intakeSource, kindOrder, newReceipt, readSubmission, requestStatus, requestTimes,
+  type Applicant, type Application, type Kind, type Intake, type ManagedAsset, type RequestAction, type RequestState,
 } from "@/lib/applications";
 import type { Context, Filter, Page } from "@/lib/types";
 import { CalendarField } from "./CalendarField";
@@ -22,20 +27,22 @@ const endpoint = (row: Application) => "/applications/"+segment(row.site_id)+"/"
 function StaffForm({ctx,kind,close,manage}:ManagementProps & {kind:Kind;manage:()=>void}) {
   const sites=enabledSites(ctx);
   const [site,choose]=useState(sites[0]?.id??"");
-  const assets=useResource<ManagedAsset[]>(kind==="visitor"?null:"/resources"+query({site_id:site}),ctx.revision);
-  const available = (assets.data??[]).filter(a=>a.enabled && a.kind===kind);
-  const ready = kind==="visitor" || available.length>0;
+  const catalog=useResource<Intake>(site?"/intake/"+site:null,ctx.revision);
+  const ready=catalog.data&&available(catalog.data,kind);
   const nonce=useRef("");
   const type=applicationKinds[kind];
-  return <Modal title={type.title+" 신청 등록"} close={close} save="신청 접수" onSave={!ready ? undefined : async data=>{
+  return <Modal title={kind==="visitor"?"행사 참가자 등록":type.title+" 신청 등록"} close={close} save="신청 접수" onSave={!ready ? undefined : async data=>{
     nonce.current ||= newReceipt();
     await request("/applications","POST",{...readSubmission(data,kind,nonce.current),site_id:site},ctx.session.csrf);
-    close();ctx.refresh("신청을 접수했습니다. 일정을 확인하고 승인해 주세요.");
+    close();ctx.refresh(kind==="visitor"?"행사 참가자를 등록했습니다.":"신청을 접수했습니다. 일정을 확인하고 승인해 주세요.");
   }}>
     <SiteChoice sites={sites} value={site} choose={choose}/>
-    {ready ? <ApplicationFields key={site} kind={kind} assets={available} staff organization={ctx.session.organization}/> :
-      !assets.data ? <Loading error={assets.error}/> : <>
-        <p>이 사업장에 등록된 {type.object} 항목이 없습니다. 장소와 물품을 등록하고 신청을 받아 주세요.</p>
+    {ready && catalog.data ? <ApplicationFields key={site} kind={kind} intake={catalog.data} staff organization={ctx.session.organization}/> :
+      !catalog.data ? <Loading error={catalog.error}/> : kind==="visitor"?<>
+        <p>신청을 받는 행사가 없습니다. 행사를 등록하고 접수를 시작하세요.</p>
+        <button type="button" className="btn" onClick={manage}>행사 관리</button>
+      </>:<>
+        <p>이 사업장에 등록된 {type.object} 항목이 없습니다. 항목을 등록하고 신청을 받아 주세요.</p>
         <button type="button" className="btn" onClick={manage}>장소·물품 관리</button>
       </>}
   </Modal>;
@@ -47,10 +54,11 @@ function ApplicationDetails({row}: {row:Application}) {
     <dl className="application-details">
       <div><dt>사업장</dt><dd>{row.site_name}</dd></div>
       {row.name && <div><dt>신청자</dt><dd>{row.name}{row.affiliation && " · "+row.affiliation}</dd></div>}
+      {row.event_name && <div><dt>행사</dt><dd>{row.event_name} · {row.event_location}</dd></div>}
       {row.resource_name && <div><dt>{type.object}</dt><dd>{row.resource_name} · {row.quantity}{type.unit}</dd></div>}
       <div><dt>이용 일시</dt><dd>{requestTimes(row)}</dd></div>
       <div><dt>접수 일시</dt><dd>{localDate(row.submitted_at).replace("T"," ")} · {intakeSource[row.source]}</dd></div>
-      {row.started_at && <div><dt>{type.start}</dt><dd>{localDate(row.started_at).replace("T"," ")}</dd></div>}
+      {row.started_at && !row.event_id && <div><dt>{type.start}</dt><dd>{localDate(row.started_at).replace("T"," ")}</dd></div>}
       {row.finished_at && <div><dt>{type.finish}</dt><dd>{localDate(row.finished_at).replace("T"," ")}</dd></div>}
     </dl>
   </>;
@@ -65,6 +73,7 @@ function RequestDetails({ctx,row,close}: ManagementProps & {row:Application}) {
     <ApplicationDetails row={row}/>
     {contact ? <dl className="application-details request-private">
       <div><dt>연락처</dt><dd>{contact.phone}</dd></div>
+      <AnswerRows answers={contact.answers}/>
       {contact.host && <div><dt>방문 대상</dt><dd>{contact.host}</dd></div>}
       {contact.purpose && <div><dt>{row.kind==="visitor"?"방문":"이용"} 목적</dt><dd>{contact.purpose}</dd></div>}
     </dl> : row.name && ctx.session.role!=="auditor" && <>
@@ -83,7 +92,7 @@ function RequestDetails({ctx,row,close}: ManagementProps & {row:Application}) {
 interface Action { row:Application; action:RequestAction }
 function ConfirmAction({ctx,row,action,close}:ManagementProps & Action) {
   const type=applicationKinds[row.kind];
-  const title={approve:"신청 승인",decline:"신청 반려",cancel:"신청 취소",start:type.start,finish:type.finish}[action];
+  const title={approve:"신청 승인",decline:"신청 반려",cancel:"신청 취소",start:type.start,finish:type.finish,attend:"참석 확인"}[action];
   const danger=action==="decline" || action==="cancel";
   return <Modal title={title} close={close} save={title} danger={danger} onSave={async()=>{
     await request(endpoint(row)+"/action","POST",{action},ctx.session.csrf);
@@ -112,7 +121,7 @@ function RequestRows({ctx,rows,now}: {ctx:Context; rows:Application[]; now:numbe
         return <tr key={row.id}>
           <td><strong>{time[0]}</strong><small>{time[1]}까지</small></td>
           <td>{row.name ? <><strong>{row.name}</strong><small>{row.affiliation}</small></> : ctx.session.role==="auditor"?"비공개":"정보 삭제"}</td>
-          <td>{row.resource_name??type.title}{row.kind!=="visitor" && <small>{row.quantity}{type.unit}</small>}</td>
+          <td>{row.event_name??row.resource_name??type.title}{row.kind!=="visitor" && <small>{row.quantity}{type.unit}</small>}</td>
           <td>{row.site_name}<small>{intakeSource[row.source]}</small></td>
           <td><Pill tone={late?"bad":tone[row.state]}>{requestStatus(row.kind,row.state)}</Pill>
             {late && <small className="negative">{row.kind==="item"?"반납 지연":"시간 초과"}</small>}</td>
@@ -123,8 +132,8 @@ function RequestRows({ctx,rows,now}: {ctx:Context; rows:Application[]; now:numbe
             </>}
             {canEdit && row.state==="approved" && <>
               <button className="link" disabled={now<row.starts} title={now<row.starts?"이용 시작 시각부터 처리할 수 있습니다":undefined}
-                onClick={()=>act({row,action:"start"})}>{type.start}</button>
-              <button className="link negative" onClick={()=>act({row,action:"cancel"})}>취소</button>
+                onClick={()=>act({row,action:row.event_id?"attend":"start"})}>{type.start}</button>
+              {(!row.event_id||now<row.ends)&&<button className="link negative" onClick={()=>act({row,action:"cancel"})}>취소</button>}
             </>}
             {canEdit && row.state==="in_use" && <button className="link" onClick={()=>act({row,action:"finish"})}>{type.finish}</button>}
             <button className="link request-more" onClick={()=>open(row)}>상세</button>
@@ -137,13 +146,13 @@ function RequestRows({ctx,rows,now}: {ctx:Context; rows:Application[]; now:numbe
   </>;
 }
 
-function RequestList({ctx,kind,filter,add}: {ctx:Context; kind:Kind; filter:Filter; add:()=>void}) {
+function RequestList({ctx,kind,filter,add,event,clearEvent}: {ctx:Context; kind:Kind; filter:Filter; add:()=>void;event?:ManagedEvent;clearEvent:()=>void}) {
   const [criteria,set] = useState({state:filter.requestState??"",day:"",resource_id:""});
   const [page,turn] = useState(0);
   const start=criteria.day?koreanTime(criteria.day+"T00:00"):undefined;
   const options=useResource<ManagedAsset[]>(kind==="visitor"?null:"/resources"+query({site_id:ctx.site}),ctx.revision);
   const data=useResource<Page<Application>>("/applications"+query({
-    kind,site_id:ctx.site,state:criteria.state,resource_id:criteria.resource_id,
+    kind,site_id:ctx.site,event_id:event?.id,state:criteria.state,resource_id:criteria.resource_id,
     starts:start,ends:start!==undefined ? start+86400 : undefined,limit:size,offset:page*size,
   }),ctx.revision,10000);
   const type=applicationKinds[kind];
@@ -154,6 +163,7 @@ function RequestList({ctx,kind,filter,add}: {ctx:Context; kind:Kind; filter:Filt
     set({state:textField(form,"state"),day:textField(form,"day"),resource_id:textField(form,"resource_id")});turn(0);
   }
   return <section className="surface request-list">
+    {event&&<button className="link" onClick={clearEvent}>{event.name} · 전체 행사 보기</button>}
     <div className="toolbar">
       <form className="actions wrap" key={reset} onSubmit={submit}>
         <CalendarField label="이용 날짜" name="day" defaultValue={criteria.day}/>
@@ -161,40 +171,49 @@ function RequestList({ctx,kind,filter,add}: {ctx:Context; kind:Kind; filter:Filt
           options={[{value:"",label:kind==="room"?"전체 장소":"전체 물품"},
             ...(options.data??[]).filter(r=>r.kind===kind).map(r=>({value:r.id,label:(ctx.site?"":r.site_name+" · ")+r.name}))]}/>}
         <Picker label="신청 상태" name="state" defaultValue={criteria.state}
-          options={[{value:"",label:"전체 상태"},...states.map(state=>({value:state,label:requestStatus(kind,state)}))]}/>
+          options={[{value:"",label:"전체 상태"},...states.filter(state=>kind!=="visitor"||["approved","completed","canceled"].includes(state)).map(state=>({value:state,label:requestStatus(kind,state)}))]}/>
         <button type="submit" className="btn">조회</button>
         {(criteria.state || criteria.day || criteria.resource_id) && <button type="button" className="link"
           onClick={()=>{set({state:"",day:"",resource_id:""});turn(0);clear(n=>n+1);}}>초기화</button>}
       </form>
-      {ctx.session.role!=="auditor" && enabledSites(ctx).length>0 && <button className="btn primary" onClick={add}><Plus/>{type.title} 등록</button>}
+      {ctx.session.role!=="auditor" && enabledSites(ctx).length>0 && <button className="btn primary" onClick={add}><Plus/>{kind==="visitor"?"참가자":type.title} 등록</button>}
     </div>
     {options.error && <Loading error={options.error}/>}
     {!data.data ? <Loading error={data.error}/> : data.data.items.length ?
       <RequestRows ctx={ctx} rows={data.data.items} now={Math.floor((data.updated??0)/1000)}/> :
-      <Empty>{page || criteria.state || criteria.day || criteria.resource_id?"조건에 맞는 신청이 없습니다.":type.title+" 신청 내역이 없습니다."}</Empty>}
+      <Empty>{page || criteria.state || criteria.day || criteria.resource_id?"조건에 맞는 신청이 없습니다.":type.title+" 내역이 없습니다."}</Empty>}
     {data.data && <Pager page={page} size={size} total={data.data.total} set={turn}/>}
   </section>;
 }
 
 export function Applications({ctx,filter}: {ctx:Context;filter:Filter}) {
-  const [tab,select] = useState<Kind|"resources">(filter.kind??"room");
+  const kinds=kindOrder.filter(k=>can(ctx.session,k));
+  const [tab,change]=useState<Kind|"resources"|"events">(filter.kind&&kinds.includes(filter.kind)?filter.kind:kinds[0]??"visitor");
+  const [event,focus]=useState<ManagedEvent>();
   const enabled=ctx.session.role!=="auditor" && enabledSites(ctx).length>0;
-  const [modal,show] = useState<"links"|"new"|undefined>(enabled && filter.add?"new":undefined);
+  const [modal,show] = useState<"links"|"new"|"form"|undefined>(enabled && filter.add?"new":undefined);
   const close=()=>show(undefined);
+  const inventory=can(ctx.session,"room","item");
+  const resources=can(ctx.session,"room")&&can(ctx.session,"item")?"장소·물품 관리":can(ctx.session,"room")?"장소 관리":"물품 관리";
+  const select=(next:typeof tab)=>{change(next);focus(undefined);};
   return <div className="applications">
     <div className="application-nav">
       <div className="apply-kinds" role="group" aria-label="신청 관리 구분">
-        {kindOrder.map(k=><button key={k} aria-pressed={k===tab} onClick={()=>select(k)}>
-          {k==="visitor"?"외부 방문객":applicationKinds[k].title}</button>)}
-        <button aria-pressed={tab==="resources"} onClick={()=>select("resources")}>장소·물품 관리</button>
+        {kinds.map(k=><button key={k} aria-pressed={k===tab} onClick={()=>select(k)}>{applicationKinds[k].title}</button>)}
+        {can(ctx.session,"visitor")&&<button aria-pressed={tab==="events"} onClick={()=>select("events")}>행사 관리</button>}
+        {inventory&&<button aria-pressed={tab==="resources"} onClick={()=>select("resources")}>{resources}</button>}
       </div>
-      {enabled && <button className="btn" onClick={()=>show("links")}><Link2/>접수 설정</button>}
+      {enabled&&<div className="actions">
+        {(tab==="room"||tab==="item")&&can(ctx.session,"forms")&&<button className="btn" onClick={()=>show("form")}>신청 항목 설정</button>}
+        {can(ctx.session,"online","onsite")&&<button className="btn" onClick={()=>show("links")}><Link2/>접수 설정</button>}
+      </div>}
     </div>
     {ctx.session.role!=="auditor" && !enabled && <p className="notice">활성 사업장을 선택하거나 등록하면 신청을 접수할 수 있습니다.</p>}
-    {tab==="resources" ? <ResourceList ctx={ctx}/> : <>
-      <RequestList ctx={ctx} kind={tab} key={tab} filter={filter.kind===tab?filter:{}} add={()=>show("new")}/>
-      {modal==="new" && <StaffForm ctx={ctx} kind={tab} close={close} manage={()=>{select("resources");close();}}/>}
+    {tab==="events"?<Events ctx={ctx} select={row=>{change("visitor");focus(row);}}/>:tab==="resources" ? <ResourceList ctx={ctx}/> : <>
+      <RequestList ctx={ctx} kind={tab} key={event?.id??tab} filter={filter.kind===tab?filter:{}} event={event} clearEvent={()=>focus(undefined)} add={()=>show("new")}/>
+      {modal==="new" && <StaffForm ctx={ctx} kind={tab} close={close} manage={()=>{select(tab==="visitor"?"events":"resources");close();}}/>}
     </>}
     {modal==="links" && <PortalManager ctx={ctx} close={close}/>}
+    {modal==="form" && (tab==="room"||tab==="item") && <FormEditor ctx={ctx} kind={tab} close={close}/>}
   </div>;
 }
