@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
-  Bell, Building2, CalendarPlus, CircleHelp, LogOut, Menu, Plus, RefreshCw, Search,
+  Bell, Building2, CalendarPlus, CircleHelp, Inbox, LogOut, Menu, Plus, RefreshCw, Search,
   Tablet, UserRoundCheck, UserRoundPlus, X,
 } from "lucide-react";
 import type { Context } from "@/lib/types";
@@ -112,6 +112,7 @@ export function WorkspaceBar({ ctx, showMenu, logout, ready }: {
         <ToolPopup label="빠른 등록" className="quick-tool" icon={<><Plus /><span>빠른 등록</span></>}>
           {session.role === "owner" && <button className="tool-choice" onClick={() => go("people",{add:true})}><UserRoundPlus />사용자 등록</button>}
           <button className="tool-choice" onClick={() => go("bookings",{add:true})}><CalendarPlus />예약 등록</button>
+          <button className="tool-choice" onClick={() => go("applications",{kind:"visitor",add:true})}><Inbox />외부 방문 등록</button>
           <button className="tool-choice" onClick={() => go("visits",{add:true})}><UserRoundCheck />직접 출석 확인</button>
           <button className="tool-choice" onClick={() => go("devices",{add:true})}><Tablet />키오스크 등록</button>
         </ToolPopup>}

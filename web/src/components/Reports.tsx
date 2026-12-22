@@ -1,4 +1,5 @@
 import { Picker } from "./Picker";
+import { applicationKinds, type ApplicationCounts } from "@/lib/applications";
 import { CalendarField } from "./CalendarField";
 import { useState, type FormEvent } from "react";
 import { ArrowRight, ChevronRight, Download, Search, Tablet, UserRoundCheck, WifiOff, X } from "lucide-react";
@@ -71,6 +72,22 @@ function Chart({ data }: { data: Summary }) {
   </div>;
 }
 
+function ApplicationSummary({ctx}: {ctx:Context}) {
+  const counts = useResource<ApplicationCounts[]>("/application-counts"+query({site_id:ctx.site}),ctx.revision,15000);
+  if (counts.error) return <Loading error={counts.error}/>;
+  const open = counts.data?.filter(c=>c.pending || c.overdue);
+  if (!open?.length) return null;
+  return <section className="application-summary" aria-label="확인이 필요한 신청">
+    <h2>신청 관리</h2>
+    {open.map(c=><div key={c.kind}>
+      <strong>{applicationKinds[c.kind].title}</strong>
+      {!!c.pending && <button className="link" onClick={()=>ctx.go("applications",{kind:c.kind, requestState:"pending"})}>승인 대기 {c.pending}건</button>}
+      {!!c.overdue && <button className="link negative" onClick={()=>ctx.go("applications",{kind:c.kind, requestState:"in_use"})}>
+        {c.kind==="item"?"반납 지연":"시간 초과"} {c.overdue}건</button>}
+    </div>)}
+  </section>;
+}
+
 export function Dashboard({ ctx }: { ctx: Context }) {
   const summary = useResource<Summary>("/dashboard"+query({site_id:ctx.site}),ctx.revision,5000);
   const visits = useResource<Page<Visit>>(summary.data?.date ? "/visits"+query({site_id:ctx.site,limit:7,day:summary.data.date}) : null,ctx.revision,5000);
@@ -93,6 +110,7 @@ export function Dashboard({ ctx }: { ctx: Context }) {
       <button onClick={()=>ctx.go("logs",{result:"denied",day:d.date})}><span>서버 인증 실패</span>
         <strong className={d.denied ? "negative" : ""}>{d.denied.toLocaleString()}<small>건</small></strong><em>미확인 {d.unconfirmed}건</em></button>
     </section>
+    <ApplicationSummary ctx={ctx}/>
     <div className="overview">
       <div className="desk">
         <section className="surface recent">
@@ -172,6 +190,10 @@ export function HistoryPage({ ctx, filter }: { ctx: Context; filter: Filter }) {
 }
 
 const actions: Record<string,string> = {
+  "portal.issued":"신청 링크 발급","portal.closed":"신청 링크 중지","resource.created":"장소·물품 등록","resource.updated":"장소·물품 수정",
+  "application.received":"온라인 신청 접수","application.created":"관리자 신청 접수","application.contact":"신청자 상세 조회",
+  "application.withdrawn":"신청자 취소","application.approved":"신청 승인","application.declined":"신청 반려",
+  "application.in_use":"이용 시작","application.completed":"이용 완료","application.canceled":"관리자 신청 취소","application.expired":"신청 정보 삭제",
   "local.expired":"보관 기한 만료 처리", "local.ticket":"기기 연결 코드 발급", "local.linked":"기존 사용자 연결", "local.ticket_rejected":"기기 연결 거부",
   "local.registered":"단말 사용자 연동", "local.retired":"단말 등록 해제", "local.attended":"단말 출석 동기화",
   "device.local_sync":"출석 동기화 설정",
