@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from psycopg.types.json import Jsonb
 from pydantic import Field, StringConstraints, model_validator
 
+from . import event_queue
 from .auth import Admin, admin
 from .db import Scope, needed
 from .resource_policy import Criterion, validate_criteria
@@ -80,6 +81,8 @@ class FormDefinition(Data):
 
 
 class Event(FormDefinition):
+    wait_limit: int = Field(default=0, ge=0, le=10000, strict=True)
+    group_checkin: bool = Field(default=False, strict=True)
     site_id: UUID
     name: Label
     location: Label
@@ -261,16 +264,32 @@ def events(
     ctx.contract.require("visitor")
     rows = ctx.conn.execute(
         """SELECT e.id,e.site_id,e.name,e.location,e.starts,e.ends,e.units,e.enabled,e.photo,e.fields,e.revision,e.name_rule,e.phone_rule,e.instructions,
-            r.registered,r.attended
+            e.wait_limit,e.group_checkin,r.registered+g.total AS registered,r.attended+g.total AS attended,
+            r.waiting,g.total AS group_total
            FROM events e CROSS JOIN LATERAL (
-              SELECT count(*) AS registered,count(*) FILTER(WHERE a.state='completed') AS attended
-                FROM applications a WHERE a.org_id=e.org_id AND a.site_id=e.site_id
-                    AND a.event_id=e.id AND a.state IN ('approved','completed')
-           ) r
+              SELECT count(*) FILTER(WHERE a.state IN ('approved','completed')) AS registered,
+                     count(*) FILTER(WHERE a.state='completed') AS attended,
+                     count(*) FILTER(WHERE a.state='pending' AND a.ends>%s) AS waiting
+                FROM applications a WHERE a.org_id=e.org_id AND a.site_id=e.site_id AND a.event_id=e.id
+           ) r CROSS JOIN LATERAL (
+              SELECT coalesce(sum(d.headcount),0) AS total FROM desk_visits d
+                WHERE d.org_id=e.org_id AND d.site_id=e.site_id AND d.event_id=e.id
+           ) g
            WHERE e.org_id=%s AND e.site_id=%s AND (%s OR (e.enabled AND e.ends>%s AND e.starts<=%s))
              AND (%s::uuid IS NULL OR e.id>%s)
            ORDER BY CASE WHEN %s THEN e.starts END DESC,e.id LIMIT %s""",
-        (ctx.org, site, internal, epoch(), epoch() + 365 * 86400, after, after, internal, limit),
+        (
+            epoch(),
+            ctx.org,
+            site,
+            internal,
+            epoch(),
+            epoch() + 365 * 86400,
+            after,
+            after,
+            internal,
+            limit,
+        ),
     ).fetchall()
     if not ctx.contract.has("forms"):
         for row in rows:
@@ -279,9 +298,13 @@ def events(
             if internal:
                 row.pop("name_rule")
                 row.pop("phone_rule")
+    if not ctx.contract.has("frontdesk"):
+        for row in rows:
+            row.update(wait_limit=0, group_checkin=False)
     if internal:
         return rows
     for row in rows:
+        row.pop("group_total")
         row.pop("site_id")
         row.pop("attended")
         row.update(published(row))
@@ -305,6 +328,8 @@ def check_schedule(data: Event):
 @router.post("/events", status_code=201)
 def create_event(data: Event, ctx: Admin = Depends(admin)):
     ctx.contract.require("visitor")
+    if data.wait_limit or data.group_checkin:
+        ctx.contract.require("frontdesk")
     if data.fields or data.settings({}) != ("required", "required", ""):
         ctx.contract.require("forms")
     ctx.allow_site(data.site_id)
@@ -313,8 +338,8 @@ def create_event(data: Event, ctx: Admin = Depends(admin)):
     if data.revision:
         raise HTTPException(409, "새 행사 양식을 열어 주세요.")
     row = ctx.conn.execute(
-        """INSERT INTO events(org_id,site_id,name,location,starts,ends,units,enabled,photo,fields,name_rule,phone_rule,instructions)
-        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id,revision""",
+        """INSERT INTO events(org_id,site_id,name,location,starts,ends,units,enabled,photo,fields,name_rule,phone_rule,instructions,wait_limit,group_checkin)
+        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id,revision""",
         (
             ctx.org,
             data.site_id,
@@ -327,6 +352,8 @@ def create_event(data: Event, ctx: Admin = Depends(admin)):
             data.photo,
             Jsonb(data.model_dump()["fields"]),
             *data.settings({}),
+            data.wait_limit,
+            data.group_checkin,
         ),
     ).fetchone()
     ctx.audit("event.created", row["id"], data.site_id)
@@ -343,11 +370,7 @@ def event_for_update(ctx: Scope, site: UUID, ref: UUID):
 
 
 def enrollment_count(ctx: Scope, site: UUID, ref: UUID) -> int:
-    return ctx.conn.execute(
-        """SELECT count(*) AS n FROM applications WHERE org_id=%s AND site_id=%s AND event_id=%s
-        AND state IN ('approved','completed')""",
-        (ctx.org, site, ref),
-    ).fetchone()["n"]
+    return event_queue.counts(ctx, site, ref)["occupied"]
 
 
 @router.put("/events/{ref}")
@@ -361,8 +384,22 @@ def update_event(ref: UUID, data: Event, ctx: Admin = Depends(admin)):
     current = event_for_update(ctx, site, ref)
     if data.revision != current["revision"]:
         raise HTTPException(409, "다른 관리자가 행사를 수정했습니다. 다시 불러와 주세요.")
-    registered = enrollment_count(ctx, site, ref)
-    if registered and any(
+    totals = event_queue.counts(ctx, site, ref)
+    registered = totals["occupied"]
+    if data.wait_limit or data.group_checkin:
+        ctx.contract.require("frontdesk")
+    custom = ctx.contract.has("frontdesk")
+    wait_limit = (
+        data.wait_limit
+        if custom and "wait_limit" in data.model_fields_set
+        else current["wait_limit"]
+    )
+    group_checkin = (
+        data.group_checkin
+        if custom and "group_checkin" in data.model_fields_set
+        else current["group_checkin"]
+    )
+    if (registered or totals["waiting"]) and any(
         getattr(data, k) != current[k] for k in ("name", "location", "starts", "ends")
     ):
         raise HTTPException(409, "신청자가 있는 행사는 이름·장소·일시를 바꿀 수 없습니다.")
@@ -371,7 +408,7 @@ def update_event(ref: UUID, data: Event, ctx: Admin = Depends(admin)):
     check_schedule(data)
     row = ctx.conn.execute(
         """UPDATE events SET name=%s,location=%s,starts=%s,ends=%s,units=%s,enabled=%s,photo=%s,fields=%s,
-            name_rule=%s,phone_rule=%s,instructions=%s,
+            name_rule=%s,phone_rule=%s,instructions=%s,wait_limit=%s,group_checkin=%s,
             revision=revision+1 WHERE org_id=%s AND site_id=%s AND id=%s RETURNING id,revision""",
         (
             data.name,
@@ -387,10 +424,14 @@ def update_event(ref: UUID, data: Event, ctx: Admin = Depends(admin)):
                 if ctx.contract.has("forms")
                 else (current["name_rule"], current["phone_rule"], current["instructions"])
             ),
+            wait_limit,
+            group_checkin,
             ctx.org,
             site,
             ref,
         ),
     ).fetchone()
+    if totals["waiting"] and data.enabled:
+        event_queue.promote(ctx, site, ref, epoch())
     ctx.audit("event.updated", ref, site)
     return row

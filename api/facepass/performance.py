@@ -27,6 +27,7 @@ LABELS = {
     "visitor": "행사 참석자",
     "room": "장소 대관",
     "item": "물품 대여",
+    "desk": "현장 입장 인원",
 }
 
 
@@ -53,19 +54,49 @@ def aggregate(ctx: Admin, site: UUID | None, year: int, quarter: int):
         (ctx.org, site, site, int(start.timestamp()), int(end.timestamp()), ctx.contract.kinds),
     ).fetchall()
     numbers = {(row["kind"], row["month"]): row["n"] for row in visits + use}
+    kinds = ctx.contract.purposes + ctx.contract.kinds
+    if ctx.contract.has("frontdesk"):
+        entries = ctx.conn.execute(
+            """WITH records AS (
+               SELECT CASE WHEN event_id IS NULL THEN 'desk' ELSE 'visitor' END AS kind,
+                 coalesce(e.starts,d.entered) AS moment,d.headcount
+               FROM desk_visits d LEFT JOIN events e
+                 ON (d.org_id,d.site_id,d.event_id)=(e.org_id,e.site_id,e.id)
+               WHERE d.org_id=%s AND (%s::uuid IS NULL OR d.site_id=%s)
+                 AND (d.event_id IS NULL OR %s)
+            ) SELECT kind,extract(month FROM to_timestamp(moment) AT TIME ZONE 'Asia/Seoul')::int AS month,
+              sum(headcount) AS n FROM records WHERE moment>=%s AND moment<%s GROUP BY 1,2""",
+            (
+                ctx.org,
+                site,
+                site,
+                ctx.contract.has("visitor"),
+                int(start.timestamp()),
+                int(end.timestamp()),
+            ),
+        ).fetchall()
+        for row in entries:
+            key = row["kind"], row["month"]
+            numbers[key] = numbers.get(key, 0) + row["n"]
+        if any(r["kind"] == "desk" for r in entries):
+            kinds.append("desk")
     months = list(range(start_month, start_month + 3))
     rows = []
-    for kind in ctx.contract.purposes + ctx.contract.kinds:
+    for kind in kinds:
         values = [numbers.get((kind, m), 0) for m in months]
         rows.append(
             dict(
                 name=LABELS[kind],
-                unit="명" if kind == "visitor" else "건",
+                unit="명" if kind in ("visitor", "desk") else "건",
                 values=values,
                 total=sum(values),
             )
         )
     notes = ["한국 시간 기준으로 집계했습니다."]
+    if "desk" in kinds:
+        notes.append(
+            "현장 입장 인원은 일반 입장과 단체 입장 인원의 합계입니다. 행사 참석은 제외합니다."
+        )
     if ctx.contract.has("visitor"):
         notes.append("행사 참석자는 참석 확인을 마친 인원을 행사 시작일에 합산합니다.")
     if {"room", "item"}.intersection(ctx.contract.kinds):

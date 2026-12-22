@@ -30,6 +30,7 @@ class Scenario(Data):
 
 
 class Room(Scenario):
+    walk_in: StrictBool = False
     kind: Literal["room"]
     settings: booking_rules.Rules
 
@@ -102,7 +103,9 @@ def preview(
         calendar = rules
     now = epoch()
 
-    def evaluate(start: int, end: int):
+    immediate = isinstance(data, Room) and data.walk_in
+
+    def evaluate(start: int, end: int, walk_in: bool = False):
         return resource_plan.evaluate(
             ctx,
             site,
@@ -119,6 +122,7 @@ def preview(
             linked_consent=extra.conditions.token if data.agreed and extra else None,
             now=now,
             preview=rules,
+            walk_in=walk_in,
             example_group=data.affiliation if data.verified else None,
         )
 
@@ -133,10 +137,12 @@ def preview(
             raise
         return {"allowed": False, "reason": err.detail, "alternative": None}
 
-    if calendar and (not data.starts or not 0 < data.ends - data.starts <= 86400):
+    if calendar and (
+        (not data.starts and not immediate) or not 0 < data.ends - data.starts <= 86400
+    ):
         raise HTTPException(422, "점검할 시작과 종료 시각을 같은 운영일 안에서 지정하세요.")
     try:
-        return {"allowed": True, "result": result(evaluate(data.starts, data.ends))}
+        return {"allowed": True, "result": result(evaluate(data.starts, data.ends, immediate))}
     except HTTPException as err:
         if err.status_code not in (409, 422):
             raise
@@ -147,6 +153,7 @@ def preview(
     duration = data.ends - data.starts
     if (
         calendar
+        and (not immediate or data.source == "kiosk")
         and duration % (calendar.interval * 60) == 0
         and (calendar.minimum_minutes * 60 <= duration <= calendar.maximum * 60)
         and (not extra or extra.mode == "scheduled")
@@ -157,7 +164,9 @@ def preview(
                 kind=data.kind,
                 quantity=data.quantity,
                 minutes=duration // 60,
-                from_day=datetime.fromtimestamp(max(now, data.starts), KST).date(),
+                from_day=datetime.fromtimestamp(
+                    now if immediate else max(now, data.starts), KST
+                ).date(),
             )
             picks = booking_rules.available_times(
                 ctx,
@@ -170,7 +179,7 @@ def preview(
                 linked=linked,
                 extra=extra,
                 linked_count=count,
-                not_before=data.starts + 1,
+                not_before=(now if immediate else data.starts) + 1,
             )
             if picks["slots"]:
                 candidate = picks["slots"][0][0]

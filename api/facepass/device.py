@@ -110,6 +110,7 @@ class Terminal(Scope):
             "qr": attendance and self.contract.has("qr"),
             "login": attendance and self.contract.has("kiosk_login"),
             "kinds": self.contract.kinds if onsite else [],
+            "frontdesk": bool(onsite and self.contract.has("frontdesk")),
         }
 
     def authenticate(self, point: bytes):
@@ -229,6 +230,7 @@ def terminal(
             "member-qr",
             "member-login",
             "member-end",
+            "desk",
         }:
             raise HTTPException(403, "출석 전용 단말에서 사용할 수 없는 기능입니다")
         if row["state"] != "paired" and p.operation not in {"sync", "wipe", "local-sync"}:

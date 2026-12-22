@@ -73,6 +73,7 @@ def evaluate(
     editing: dict | None = None,
     preview: booking_rules.Rules | rentals.Rules | None = None,
     example_group: str | None = None,
+    walk_in: bool = False,
 ) -> Plan:
     ref = resource["id"]
     kind = resource["kind"]
@@ -99,6 +100,20 @@ def evaluate(
             raise HTTPException(
                 422 if starts else 409, "현재 등록된 물품 대여 방식을 확인해 주세요."
             )
+    if walk_in:
+        ctx.contract.require("frontdesk")
+        if (
+            source != "kiosk"
+            or not room
+            or not room.walk_in
+            or not room.automatic
+            or not room.same_day
+            or room.notice
+            or editing
+        ):
+            raise HTTPException(409, "현재 이 장소는 현장에서 바로 이용할 수 없습니다.")
+        starts, ends = now, now + (ends - starts)
+        plan.starts, plan.ends, plan.started = starts, ends, now
     if not room and not item:
         if editing:
             raise HTTPException(409, "이용 규칙이 바뀌었습니다. 담당자에게 문의해 주세요.")
@@ -157,7 +172,7 @@ def evaluate(
                     raise HTTPException(409, "연계 물품의 예약 단위가 다릅니다.")
                 timetable.validate(extra.calendar, starts, ends, now, ctx.contract.advance_days)
     if calendar:
-        timetable.validate(calendar, starts, ends, now, ctx.contract.advance_days)
+        timetable.validate(calendar, starts, ends, now, ctx.contract.advance_days, walk_in=walk_in)
         plan.approved = calendar.automatic
         plan.cancel = (
             starts - max(calendar.cancel_notice, extra.calendar.cancel_notice if extra else 0) * 60
@@ -241,7 +256,7 @@ def evaluate(
     )
     if not plan.approved and review_limit:
         plan.deadline = min(now + review_limit * 60, plan.pickup or plan.ends)
-    if room:
+    if room and not walk_in:
         cutoff = arrival(summary, plan.starts, plan.ends)
         if cutoff:
             plan.deadline = min(plan.deadline or cutoff, cutoff)

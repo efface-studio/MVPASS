@@ -42,6 +42,7 @@ FEATURES = (
     Feature("item_rules", "물품별 대여·수령 설정", "신청과 대여", "standard", ("item",)),
     Feature("online", "온라인 신청 링크", "신청과 대여", any_of=KINDS),
     Feature("onsite", "키오스크 현장 신청", "신청과 대여", requires=("kiosk",), any_of=KINDS),
+    Feature("frontdesk", "현장 입퇴장·단체 접수·행사 대기", "신청과 대여", "standard", ("onsite",)),
     Feature("forms", "가입·신청 항목 설정", "신청과 대여", any_of=("people", *KINDS)),
     Feature(
         "xlsx",

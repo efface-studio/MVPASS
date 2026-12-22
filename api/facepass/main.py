@@ -14,6 +14,8 @@ from . import (
     approvals,
     auth,
     booking_rules,
+    desk,
+    desk_visits,
     device,
     forms,
     local_attendance,
@@ -97,6 +99,7 @@ def create_app(settings: Settings | None = None, *, devices_only=False) -> FastA
         # The listener also restricts method and path before routing.
         for module in (
             device,
+            desk,
             local_attendance,
             operators,
             applications,
@@ -120,6 +123,8 @@ def create_app(settings: Settings | None = None, *, devices_only=False) -> FastA
         reporting,
         resource_changes,
         resource_preview,
+        desk,
+        desk_visits,
         device,
         forms,
         local_attendance,
