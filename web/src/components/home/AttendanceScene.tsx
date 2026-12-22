@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { Check, ChevronRight, DoorOpen, EyeOff, LockKeyhole, PackageOpen, QrCode, Scan, Smartphone, UsersRound } from "lucide-react";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useEffectEvent, useRef, useState } from "react";
 import { gsap } from "gsap";
 import { TerminalBar } from "./TerminalBar";
 import { StatusBar } from "./PhoneScene";
@@ -138,16 +138,29 @@ export function AttendanceScene() {
     }
   }
 
+  const openStaticFrame = useEffectEvent(() => {
+    const target = links.find(([id]) => location.hash === "#" + id);
+    if (target) go(target[1]);
+  });
+
   useEffect(() => {
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const stop = () => manual.current?.kill();
-    motion.addEventListener("change", stop);
+    // With motion off there is no scroll timeline to select the linked frame.
+    const linked = () => {
+      stop();
+      if (motion.matches) openStaticFrame();
+    };
+    linked();
+    motion.addEventListener("change", linked);
+    window.addEventListener("hashchange", linked);
     window.addEventListener("wheel", stop, {passive:true});
     window.addEventListener("touchstart", stop, {passive:true});
     window.addEventListener("keydown", stop);
     return () => {
       stop();
-      motion.removeEventListener("change", stop);
+      motion.removeEventListener("change", linked);
+      window.removeEventListener("hashchange", linked);
       window.removeEventListener("wheel", stop);
       window.removeEventListener("touchstart", stop);
       window.removeEventListener("keydown", stop);

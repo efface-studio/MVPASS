@@ -381,6 +381,41 @@ test("QR 발급과 판독 사이에서 멈추거나 되돌려도 기기마다 �
   await expect(stage.locator(".mp-web-demo")).toBeHidden();
 });
 
+test("출석 단계 바로가기는 앞의 고정 화면을 지나지 않고 바로 조작할 수 있다",async ({page})=>{
+  for(const width of [1360,390]){
+    await page.setViewportSize({width,height:850});
+    await page.goto("/home#face-check-in");
+    const stage=page.locator(".mp-attendance-stage");
+    await expect(page.locator("html")).toHaveCSS("scroll-behavior","auto");
+    for(const [id,frame] of [["face-check-in","face"],["member-login","login"],["member-home","member"],["qr-check-in","scan"]] as const){
+      await page.evaluate(key=>{window.location.hash=key;},id);
+      await expect(stage).toHaveAttribute("data-state",frame);
+      const button=stage.getByRole("button",{name:"QR 출석",exact:true});
+      await expect.poll(()=>button.evaluate(el=>{
+        const r=el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+      })).toBeTruthy();
+    }
+    await stage.getByRole("button",{name:"얼굴인식",exact:true}).click();
+    await expect(stage).toHaveAttribute("data-state","face");
+    await page.goto("/home#overview");
+    await expect(page.locator("html")).toHaveCSS("scroll-behavior","smooth");
+  }
+});
+
+test("동작을 줄인 환경에서도 출석 단계 링크가 올바른 화면을 연다",async ({page})=>{
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.goto("/home#member-login");
+  const stage=page.locator(".mp-attendance-stage");
+  await expect(stage.locator(".mp-web-login")).toBeVisible();
+  await page.goto("/home#qr-check-in");
+  await expect(stage.locator(".mp-web-scan")).toBeVisible();
+  await expect(stage).toHaveAttribute("data-reading","");
+  await page.goto("/home#face-check-in");
+  await expect(stage.locator(".mp-recognize")).toBeVisible();
+  await expect(stage.locator(".mp-web-demo")).toBeHidden();
+});
+
 test("동작 줄이기에서 출석 방법과 QR을 스크롤 없이 선택한다",async ({page})=>{
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.goto("/home#attendance");

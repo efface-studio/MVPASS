@@ -10,6 +10,9 @@ body:has(.mp-site) {
   font-family: var(--font-sans);
 }
 html:has(.mp-site) { scroll-behavior: smooth; }
+/* A direct check-in link must land on its frame before the first tap.
+   An interrupted native smooth scroll can stop on the previous sticky screen. */
+html:has(.mp-auth-anchor:target) { scroll-behavior: auto; }
 html:has(.mp-zoom[open]) { overflow: hidden; }
 .mp-site {
   /* Native wheel/touch scrolling. One viewport of each transition brings the
