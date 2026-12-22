@@ -44,15 +44,17 @@ export function KioskScene({ children }: { children: ReactNode }) {
             <Image className="mp-lobby" src="/product/reception.webp" alt="" width={1672} height={941}
               unoptimized loading="eager" fetchPriority="high" />
           </picture>
-          <div className="mp-screen" role="img" aria-label="얼굴인식과 QR 출석을 지원하는 키오스크에서 얼굴인식을 누르면 인증 완료와 홍길동님의 소속, 출석 시각이 나타납니다.">
-            <WelcomeScreen/>
-            <div className="mp-terminal mp-verified">
-              <TerminalBar status="인증 완료"/>
-              <div>
-                <Check strokeWidth={2.5}/>
-                <strong>인증 완료</strong>
-                <b>환영합니다, 홍길동님 (정기 회원)</b>
-                <time dateTime="13:10:41">12월 22일 오후 1:10:41</time>
+          <div className="mp-hardware">
+            <div className="mp-screen" role="img" aria-label="얼굴인식과 QR 출석을 지원하는 키오스크에서 얼굴인식을 누르면 인증 완료와 홍길동님의 소속, 출석 시각이 나타납니다.">
+              <WelcomeScreen/>
+              <div className="mp-terminal mp-verified">
+                <TerminalBar status="인증 완료"/>
+                <div>
+                  <Check strokeWidth={2.5}/>
+                  <strong>인증 완료</strong>
+                  <b>환영합니다, 홍길동님 (정기 회원)</b>
+                  <time dateTime="13:10:41">12월 22일 오후 1:10:41</time>
+                </div>
               </div>
             </div>
           </div>

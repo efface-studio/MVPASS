@@ -155,6 +155,7 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
   transform: translate(-70%, -50%) scale(var(--zoom, 1));
   transform-origin: 67% 34%;
 }
+.mp-hardware { display: contents; }
 .mp-lobby { width: 100%; height: 100%; display: block; object-fit: cover; }
 /* The four corners of the 1672 × 941 product photograph define the projection.
    A single parent scale keeps the native app aligned during the camera move. */
@@ -1048,6 +1049,35 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
   .mp-copy { padding-top: clamp(42px,9dvh,72px); }
   .mp-copy h1 { font-size: clamp(33px,8.7vw,40px); }
   .mp-plane { width: max(100%, .595 * var(--portrait-height)); }
+}
+/* Reuse the same 940 × 1672 photo. The display pivots at the joint
+   (470, 1404). Widen only the stand, keeping its feet on the counter. */
+@media (max-width: 720px) and (orientation: portrait) {
+  .mp-plane { --unit-scale: 1.16; }
+  .mp-hardware {
+    display: block;
+    position: absolute;
+    inset: 0;
+    transform-origin: 50% 83.97%;
+    transform: scale(var(--unit-scale));
+  }
+  .mp-hardware::before, .mp-plane::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: url("/product/reception-tall.webp") center / 100% 100% no-repeat;
+    pointer-events: none;
+  }
+  .mp-hardware::before {
+    clip-path: inset(53.12% 30.4% 16% 30.2% round 3.2% / 1.8%);
+  }
+  .mp-plane::after {
+    clip-path: polygon(36.9% 83.96%,63.1% 83.96%,65.25% 89.56%,68% 91.97%,68% 93.36%,32% 93.36%,32% 91.97%,34.75% 89.56%);
+    transform: scaleX(var(--unit-scale));
+  }
+}
+@media (max-width: 720px) and (orientation: portrait) and (min-aspect-ratio: 3/5) {
+  .mp-plane { --unit-scale: 1.1; }
 }
 @media (max-width: 520px) {
   .mp-site :is(.mp-in-person, .mp-tour, .mp-faq) h2 { font-size: clamp(28px,7.9vw,38px); }
