@@ -7,7 +7,7 @@ export function SiteFooter({ home = "" }: { home?: string }) {
   return <footer className="mp-footer">
     <div className="mp-frame">
       <a className="mp-footer-brand" href={home + "#start"} aria-label="MovePass 홈으로">
-        <Image src="/mvpass.svg" width={128} height={20} alt="MVPASS" unoptimized/>
+        <Image src="/mvpass.svg" width={196} height={31} alt="MVPASS" unoptimized/>
       </a>
       {slogan}
       <address>
@@ -23,7 +23,7 @@ export function SiteFooter({ home = "" }: { home?: string }) {
       <div className="mp-footer-bottom">
         <div className="mp-footer-links">
           <a href={home + "#start"}>서비스 소개</a>
-          <a href={home + "#applications"}>대관·방문·대여</a>
+          <a href={home + "#applications"}>대관·행사·대여</a>
           <a href={home + "#attendance"}>출석 방법</a>
           <a href={home + "#privacy"}>얼굴 정보 처리 안내</a>
           <a href={home + "#tablets"}>키오스크 권장 사양</a>

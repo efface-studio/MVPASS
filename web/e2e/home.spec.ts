@@ -97,7 +97,7 @@ test("스크롤 방향에 맞춰 기기와 관리 화면을 바꾸고 iOS에서 
   }
 
   await expect(page.locator(".mp-terminal-checkin > div")).toHaveText(["얼굴인식","QR 출석"]);
-  await expect(page.locator(".mp-opening")).toContainText("웹에서 만든 QR로 출석하세요");
+  await expect(page.locator(".mp-opening")).toHaveText("두 손 가볍게. Just show up.");
   await scrollToPosition("start",.35);
   await expect(page.locator(".mp-face-touch")).toHaveCSS("opacity","1");
   await expect(page.locator(".mp-verified")).toHaveCSS("opacity","0");
@@ -252,7 +252,7 @@ test("추가 영상을 받지 않고 키오스크에서 확인한 출석을 관�
   expect(media).toHaveLength(0);
 });
 
-test("대관·방문·대여는 키오스크 신청서와 처리 내역, 관리자 화면을 확대할 수 있다",async ({page})=>{
+test("대관·행사·대여는 키오스크 신청서와 처리 내역, 관리자 화면을 확대할 수 있다",async ({page})=>{
   const calls:string[]=[];
   page.on("request",r=>{if (new URL(r.url()).pathname.startsWith("/v1/")) calls.push(r.method());});
   await page.setViewportSize({width:390,height:844});
@@ -261,16 +261,16 @@ test("대관·방문·대여는 키오스크 신청서와 처리 내역, 관리�
   const section=page.locator("#applications");
   await expect(section.locator(".mp-application-stage")).toHaveCSS("position","static");
   await expect(section.locator(".mp-request-kiosk")).toBeInViewport();
-  for(const [label,done] of [["장소 대관","사용 완료"],["외부 방문","퇴실 완료"],["물품 대여","반납 완료"]] as const) {
+  for(const [label,done] of [["장소 대관","사용 완료"],["행사 신청","신청 완료"],["물품 대여","반납 완료"]] as const) {
     await section.getByRole("button",{name:label,exact:true}).click();
-    const enlarge=section.getByRole("button",{name:label+" 신청서 크게 보기"});
+    const enlarge=section.getByRole("button",{name:label==="행사 신청"?"행사 신청서 크게 보기":label+" 신청서 크게 보기"});
     await enlarge.press("Enter");
     const modal=page.getByRole("dialog");
     await expect(modal.getByRole("img")).toHaveJSProperty("naturalWidth",1276);
     await page.keyboard.press("Escape");
     await expect(enlarge).toBeFocused();
     await section.getByRole("button",{name:done+" 화면 보기"}).click();
-    await expect(section.getByRole("button",{name:label+" 처리 결과 크게 보기"})).toBeVisible();
+    await expect(section.getByRole("button",{name:label==="행사 신청"?"행사 신청 완료 크게 보기":label+" 처리 결과 크게 보기"})).toBeVisible();
     await section.getByRole("button",{name:"관리자 화면 보기"}).click();
     await expect(modal).toHaveAccessibleName(label+" 관리자 화면");
     await expect(modal.getByRole("img")).toHaveJSProperty("naturalWidth",1920);
@@ -287,7 +287,7 @@ test("회원이 iPhone 웹에서 만든 QR을 키오스크가 읽는 과정을 �
   await expect(stage.locator(".mp-island")).toBeVisible();
   await stage.getByRole("button",{name:"회원 로그인 시연"}).click();
   await expect(stage).toHaveAttribute("data-state","member");
-  await expect(stage.locator(".mp-member-home > div")).toHaveText(["장소 대관","외부 방문","물품 대여"]);
+  await expect(stage.locator(".mp-member-home > div")).toHaveText(["장소 대관","행사 신청","물품 대여"]);
   await stage.getByRole("button",{name:"QR 코드 생성"}).click();
   await expect(stage).toHaveAttribute("data-state","scan");
   await expect(stage.locator(".mp-web-scan img")).toHaveAttribute("src","/product/checkin-example.svg");
@@ -309,4 +309,35 @@ test("동작 줄이기에서 출석 방법과 QR을 스크롤 없이 선택한�
   await expect(scene.locator(".mp-web-scan")).toHaveCSS("opacity","1");
   await scene.getByRole("button",{name:"출석 결과 보기"}).click();
   await expect(scene.locator(".mp-done")).toHaveCSS("opacity","1");
+});
+
+test("출석 외 서비스별 FAQ와 큰 푸터 로고·슬로건을 두 페이지에서 확인한다",async ({page})=>{
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.goto("/home#faq");
+  const faq=page.locator("#faq");
+  for(const [title,detail] of [
+    ["QR 출석","키오스크 카메라"],["장소 대관","승인하면 확정"],["행사 신청","행사별 명단"],
+    ["대여한 물품","반납 처리"],["회원가입","필수 여부"],["자료를 출력","지정 서식 Excel"],["구매 비용","부가세"],
+  ] as const) {
+    await faq.locator("summary").filter({hasText:title}).click();
+    await expect(faq.locator("details[open] p")).toContainText(detail);
+  }
+  for(const path of ["/home","/pricing"]){
+    if(path==="/pricing") {
+      const link=faq.getByRole("link",{name:"가격 안내"});
+      await expect(link).toHaveAttribute("href","/pricing");
+      await link.press("Enter");
+    }
+    await expect(page).toHaveURL(new RegExp(path));
+    const footer=page.getByRole("contentinfo");
+    for(const width of [320,390,768,1440]){
+      await page.setViewportSize({width,height:820});
+      const logo=await footer.locator(".mp-footer-brand img").boundingBox();
+      const motto=await footer.locator(".mp-slogan").boundingBox();
+      expect(logo!.width).toBeGreaterThanOrEqual(width<=800?154:190);
+      expect(motto!.y).toBeGreaterThan(logo!.y+logo!.height);
+      expect(await footer.locator(".mp-slogan").evaluate(n=>parseFloat(getComputedStyle(n).fontSize))).toBeGreaterThanOrEqual(17);
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+    }
+  }
 });

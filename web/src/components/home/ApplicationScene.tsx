@@ -16,13 +16,13 @@ const services = [
     done: "사용 완료",
   },
   {
-    key: "visitor", name: "외부 방문",
-    title: <>방문 신청부터 <br/>입실과 퇴실까지.</>,
-    body: <>방문할 시간과 만날 사람을 미리 알려 주세요.<br/>담당자는 방문을 승인하고 입퇴실을 기록해요.</>,
-    form: "방문 일시와 방문자 이름, 소속과 방문 대상을 입력하는 신청서",
-    receipt: "외부 방문자의 입실과 퇴실 시각이 기록된 방문 내역",
-    admin: "방문자와 방문 중 상태, 퇴실 처리 버튼",
-    done: "퇴실 완료",
+    key: "visitor", name: "행사 신청",
+    title: <>참가자 명단과 <br/>응답을 한눈에.</>,
+    body: <>행사에 맞춰 필요한 질문을 정하세요.<br/>신청이 들어오면 명단과 응답을 모아 볼 수 있어요.</>,
+    form: "중구청소년센터 로봇 만들기 체험 참가자의 이름과 관심 분야를 받는 행사 신청서",
+    receipt: "청소년 로봇 만들기 체험 참가 신청 완료와 행사 일시",
+    admin: "로봇 만들기 체험 참가자 명단과 관심 분야별 응답 집계",
+    done: "신청 완료",
   },
   {
     key: "item", name: "물품 대여",
@@ -48,7 +48,7 @@ export function ApplicationScene() {
   const completed = step % 2 === 1;
   const item = services[index] ?? services[0];
 
-  const previewLabel = item.name + (completed ? " 처리 결과" : " 신청서");
+  const previewLabel = item.key === "visitor" ? (completed ? "행사 신청 완료" : "행사 신청서") : item.name + (completed ? " 처리 결과" : " 신청서");
 
   function expand(target: "admin"|"kiosk") {
     setZoom(target);
@@ -72,7 +72,7 @@ export function ApplicationScene() {
     seek((i + (done ? .8 : .18)) / services.length);
   }
 
-  return <section ref={scene} className="mp-applications" id="applications" aria-label="장소 대관·외부 방문·물품 대여">
+  return <section ref={scene} className="mp-applications" id="applications" aria-label="장소 대관·행사 신청·물품 대여">
     <div className="mp-application-stage" data-pin>
       <div className="mp-frame mp-requests">
         <div className="mp-request-text">

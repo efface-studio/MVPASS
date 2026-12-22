@@ -75,7 +75,7 @@ function WebCheckIn({state,login,generate}: {state:Phase;login:()=>void;generate
       <div className="mp-member-screen">
         <div className="mp-web-brand">
           <Image src="/mvpass.svg" width={104} height={16} alt="" unoptimized/>
-          <span>한빛문화센터</span>
+          <span>중구청소년센터</span>
         </div>
         <div className="mp-web-login" inert={state!=="login"}>
           <strong>회원 로그인</strong>
@@ -87,7 +87,7 @@ function WebCheckIn({state,login,generate}: {state:Phase;login:()=>void;generate
         <div className="mp-member-home" inert={state!=="member"}>
           <strong>박지훈님,<br/>안녕하세요.</strong>
           <div><DoorOpen/>장소 대관<ChevronRight/></div>
-          <div><UsersRound/>외부 방문<ChevronRight/></div>
+          <div><UsersRound/>행사 신청<ChevronRight/></div>
           <div><PackageOpen/>물품 대여<ChevronRight/></div>
           <button type="button" aria-label="QR 코드 생성" onClick={generate}><QrCode/>QR 코드 생성</button>
         </div>

@@ -23,7 +23,7 @@ function WelcomeScreen() {
     </div>
     <div className="mp-terminal-tasks">
       <span><DoorOpen/>장소 대관</span>
-      <span><UsersRound/>외부 방문</span>
+      <span><UsersRound/>행사 신청</span>
       <span><PackageOpen/>물품 대여</span>
     </div>
     <div className="mp-terminal-foot">사용자 등록 <span/> 출석 관리</div>
@@ -58,7 +58,6 @@ export function KioskScene({ children }: { children: ReactNode }) {
       <div className="mp-frame mp-copy">
         <div className="mp-opening">
           <h1>{children}</h1>
-          <p>얼굴인식으로 출석하거나<br/>웹에서 만든 QR로 출석하세요.</p>
         </div>
       </div>
     </div>

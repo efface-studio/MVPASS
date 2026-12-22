@@ -359,7 +359,6 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
 .mp-copy { position: relative; top: var(--nav-h); height: calc(100% - var(--nav-h)); display: grid; align-items: center; pointer-events: none; }
 .mp-copy > div { grid-area: 1 / 1; padding-bottom: 3%; }
 .mp-copy h1 { font-size: clamp(54px,5.18vw,88px); line-height: 1.19; font-weight: 765; }
-.mp-copy p { margin-top: clamp(18px,2vw,30px); color: #404750; font-size: clamp(18px,1.55vw,24px); line-height: 1.53; font-weight: 485; }
 .mp-slogan { white-space: nowrap; font-size: 1.02em; font-weight: 570; letter-spacing: -.025em; }
 .mp-slogan [lang="en"] { margin-left: .28em; letter-spacing: -.015em; }
 .mp-opening .mp-slogan { display: block; font-size: 1em; letter-spacing: -.06em; font-weight: 770; }
@@ -963,6 +962,7 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
 .mp-faq summary svg { flex: none; color: #55606e; transition: transform 160ms; }
 .mp-faq details[open] svg { transform: rotate(45deg); }
 .mp-faq p { max-width: 38em; padding: 0 34px 28px 0; font-size: clamp(16px,1.16vw,18px); line-height: 1.78; }
+.mp-faq p a { color: var(--blue); text-decoration: underline; text-underline-offset: .18em; }
 .mp-footer {
   padding: 48px 0 36px;
   border-top: 1px solid #edf0f4;
@@ -971,8 +971,8 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
   letter-spacing: -.012em;
 }
 .mp-footer-brand { display: flex; width: fit-content; align-items: center; min-height: 44px; }
-.mp-footer .mp-footer-brand img { width: 128px; height: auto; }
-.mp-footer .mp-slogan { display: block; margin-bottom: 22px; font-size: 14px; color: #535b65; }
+.mp-footer .mp-footer-brand img { width: 196px; height: auto; }
+.mp-footer .mp-slogan { display: block; margin: 5px 0 26px; font-size: 21px; line-height: 1.45; color: #343c49; }
 .mp-footer address { font-style: normal; line-height: 1.7; }
 .mp-footer dl > div { display: flex; align-items: baseline; gap: 7px; }
 .mp-footer dl > div:nth-child(-n+2) { display: inline-flex; align-items: center; }
@@ -1041,8 +1041,8 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
   .mp-faq summary { gap: 16px; padding: 24px 0; line-height: 1.44; }
   .mp-faq p { padding-right: 4px; }
   .mp-footer { padding: 32px 0 28px; font-size: 13px; }
-  .mp-footer .mp-footer-brand img { width: min(27vw,109px); }
-  .mp-footer .mp-slogan { margin-bottom: 18px; font-size: 13px; }
+  .mp-footer .mp-footer-brand img { width: clamp(154px,43vw,176px); }
+  .mp-footer .mp-slogan { margin: 2px 0 22px; font-size: clamp(17px,4.7vw,19px); }
   .mp-footer dl > div { gap: 5px; }
   .mp-footer-bottom { margin-top: 26px; gap: 12px 20px; }
   .mp-footer-links { gap: 0 16px; }
@@ -1075,13 +1075,11 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
   }
   .mp-copy { align-items: start; text-align: center; padding-top: clamp(38px,6.7svh,84px); }
   .mp-copy h1 { font-size: clamp(34px, min(9.85vw,5.65svh),59px); line-height: 1.22; letter-spacing: -.055em; }
-  .mp-copy p { margin-top: 15px; font-size: clamp(16px,2.1svh,20px); }
   .mp-opening { margin-top: min(2svh,24px); }
 }
 @media (max-width: 720px) and (max-height: 740px) and (orientation: portrait) {
   .mp-copy { padding-top: 32px; }
   .mp-copy h1 { font-size: clamp(33px,8.7vw,40px); }
-  .mp-copy p { margin-top: 12px; }
   .mp-plane { width: max(100%, .595 * var(--portrait-height)); }
 }
 @media (max-width: 520px) {
@@ -1091,13 +1089,11 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
 }
 @media (orientation: landscape) and (max-height: 610px) {
   .mp-copy h1 { font-size: clamp(36px,7.9vh,49px); }
-  .mp-copy p { font-size: 17px; margin-top: 12px; }
 }
 @media (max-height: 556px) and (orientation: landscape) {
   .mp-scene { height: calc(var(--travel) + max(390px, 53vw) + var(--overlap)); }
   .mp-stage { height: max(390px, 53vw); }
   .mp-copy h1 { font-size: clamp(27px,4.8vw,40px); }
-  .mp-copy p { font-size: clamp(13px,2.2vw,16px); }
   .mp-plane { top: 54%; }
   .mp-copy > div { padding-bottom: 1%; }
 }
