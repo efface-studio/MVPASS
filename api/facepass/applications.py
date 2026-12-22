@@ -60,8 +60,8 @@ class ResourceChange(Data):
 
 
 class Contact(Data):
-    name: Label
-    phone: str = Field(pattern=r"^0[0-9]{8,10}$")
+    name: Label | Literal[""] = ""
+    phone: str = Field(default="", pattern=r"^(0[0-9]{8,10})?$")
     affiliation: Label | Literal[""] = ""
     host: Label | Literal[""] = ""
     purpose: Label | Literal[""] = ""
@@ -587,6 +587,7 @@ def submit(ctx: Scope, site: UUID, data: Submission, source: Literal["public", "
     resource_name = None
     event_name = event_location = None
     contact = data.contact.model_dump()
+    form = {}
     answers = []
     if data.event_id:
         event = event_for_update(ctx, site, data.event_id)
@@ -597,7 +598,8 @@ def submit(ctx: Scope, site: UUID, data: Submission, source: Literal["public", "
         event_name, event_location = event["name"], event["location"]
         if not ctx.contract.has("forms"):
             event["fields"] = []
-        answers = check_answers(published(event), data.form)
+        form = published(event)
+        answers = check_answers(form, data.form)
     elif data.resource_id:
         form = site_form(ctx, site, data.kind)
         if (form["revision"] or not ctx.contract.has("forms")) and (
@@ -619,6 +621,14 @@ def submit(ctx: Scope, site: UUID, data: Submission, source: Literal["public", "
             ).fetchone()
         ):
             raise HTTPException(422, "신청할 행사를 선택해 주세요.")
+    for key, label in (("name", "이름"), ("phone", "연락처")):
+        rule = form.get(key + "_rule", "required")
+        if rule == "required" and not contact[key]:
+            raise HTTPException(422, label + " 항목을 입력해 주세요.")
+        if rule == "hidden" and contact[key]:
+            raise HTTPException(422, label + " 항목을 받지 않는 양식입니다.")
+        if not contact[key]:
+            contact.pop(key)
     if answers:
         contact["answers"] = answers
     ref = uuid4()
@@ -880,7 +890,7 @@ def list_requests(
                 "site_name": row["site_name"],
                 "resource_id": row["resource_id"],
                 "source": row["source"],
-                "name": contact["name"] if contact else None,
+                "name": contact.get("name", "") if contact is not None else None,
                 "affiliation": contact["affiliation"] if contact else None,
                 "total": row["total"],
             }

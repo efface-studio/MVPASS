@@ -232,3 +232,92 @@ def test_event_admin_authorization_and_visibility(trial):
     create_admin(t.slug, "auditor", password, "auditor", UUID(other))
     t.login("auditor", password)
     t.admin("POST", view, status=403)
+
+
+def test_collection_rules_apply_to_all_channels_and_protect_previous_answers(trial):
+    t = trial
+    key = portal(t)
+    room = resource(t, "room")
+    path = "/forms/" + t.site + "/room"
+    body = {
+        "revision": 0,
+        "name_rule": "hidden",
+        "phone_rule": "optional",
+        "instructions": "연습실 사용 안내\n신청 후 승인 여부를 확인하세요.",
+        "fields": [
+            {
+                "key": "f_contact",
+                "kind": "email",
+                "label": "회신 이메일",
+                "required": True,
+                "hint": "일정을 안내할 메일 주소를 입력하세요.",
+            }
+        ],
+    }
+    for invalid in [
+        {"name_rule": "disabled"},
+        {"instructions": "a" * 401},
+        {"fields": [{**body["fields"][0], "hint": "a" * 121}]},
+    ]:
+        t.admin("PUT", path, {**body, **invalid}, 422)
+    t.admin("PUT", "/forms/" + t.site + "/signup", body, 422)
+    current = t.admin("PUT", path, body)
+    assert current["revision"] == 1 and current["phone_rule"] == "optional"
+    cat = apply(t, "catalog", {"key": key})
+    assert cat["forms"]["room"] == current
+    d = paired(t)
+    t.admin("PUT", "/portals/" + t.site + "/kiosk", {"enabled": True})
+    assert d.post("apply", {"kind": "room"})["form"] == current
+    payload = application(t, "room", room)
+    payload.pop("site_id")
+    payload.update(
+        key=key, contact={}, form={"revision": 1, "answers": {"f_contact": "test@example.org"}}
+    )
+    for invalid in [
+        {"contact": {"name": "미수집"}},
+        {"form": {"revision": 1, "answers": {"f_contact": "invalid"}}},
+    ]:
+        apply(t, "submit", {**payload, **invalid}, 422)
+    row = apply(t, "submit", payload, 201)
+    t.admin(
+        "PUT", path, {"revision": 1, "fields": [], "name_rule": "required", "phone_rule": "hidden"}
+    )
+    apply(t, "submit", {**payload, "nonce": secrets.token_hex(32)}, 409)
+    assert apply(t, "submit", payload, 201) == row
+    contact = t.admin("POST", f"/applications/{t.site}/{row['id']}/contact")
+    assert "name" not in contact and "phone" not in contact
+    assert contact["answers"][0]["value"] == "test@example.org"
+    assert t.admin("GET", "/applications")["items"][0]["name"] == ""
+    second = {**payload, "nonce": secrets.token_hex(32), "form": {"revision": 2, "answers": {}}}
+    apply(t, "submit", second, 422)
+    apply(t, "submit", {**second, "contact": {"name": "예시", "phone": "01000000000"}}, 422)
+    apply(t, "submit", {**second, "contact": {"name": "예시"}}, 201)
+
+
+def test_event_has_its_own_contact_rules_and_signup_phone_format(trial):
+    t = trial
+    key = portal(t)
+    first = event(t)
+    second = event(t)
+    change = first.copy()
+    ref = change.pop("id")
+    updated = t.admin(
+        "PUT", "/events/" + ref, {**change, "name_rule": "optional", "phone_rule": "hidden"}
+    )
+    first.update(updated)
+    apply(t, "submit", {"key": key, **enrollment(t, first)}, 422)
+    apply(t, "submit", {"key": key, **enrollment(t, second), "contact": {}}, 422)
+    apply(t, "submit", {"key": key, **enrollment(t, first), "contact": {}}, 201)
+    phone = {"key": "f_phone", "label": "연락처", "kind": "phone", "required": True}
+    t.admin("PUT", "/forms/" + t.site + "/signup", {"revision": 0, "fields": [phone]})
+    for value in ["", "1234", "010-ABCD-1234"]:
+        t.admin(
+            "POST", "/people", signup(t, form={"revision": 1, "answers": {"f_phone": value}}), 422
+        )
+    user = t.admin(
+        "POST",
+        "/people",
+        signup(t, form={"revision": 1, "answers": {"f_phone": "010-0000-0000"}}),
+        201,
+    )["id"]
+    assert t.admin("POST", f"/people/{user}/sites/{t.site}/answers")[0]["value"] == "01000000000"
