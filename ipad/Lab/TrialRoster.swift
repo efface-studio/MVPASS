@@ -128,6 +128,11 @@ final class TrialRoster {
     private let files: TrialFiles
     private let index = "local-roster-v1"
     private var records: [Record] = []
+    // An in-memory, foreground-only projection of immutable per-member templates.
+    // It is never serialized. A cache is valid only for this ordered membership.
+    private var cachedGallery: [[Vector]]?
+    private var firstExpiry: Date?
+    func releaseGallery() { cachedGallery = nil }
     var people: [TrialMember] { records.map(\.member) }
 
     init(_ files: TrialFiles) { self.files = files }
@@ -139,11 +144,14 @@ final class TrialRoster {
             guard items.allSatisfy({ $0.member.saved && $0.secret.count == 32 }),
                   Set(items.map(\.member.id)).count == items.count else { throw Retry("index") }
             records = items
+            firstExpiry = items.map(\.member.expires).min()
         }
         try expire(at: now)
     }
 
     func clear() {
+        releaseGallery()
+        firstExpiry = nil
         records = []
     }
 
@@ -151,10 +159,15 @@ final class TrialRoster {
         let saved = next.filter(\.member.saved)
         if saved.isEmpty { try files.remove(index) }
         else { try files.write(index, bytes: JSONEncoder().encode(saved)) }
+        if !next.elementsEqual(records,by: { $0.member.id == $1.member.id && $0.secret == $1.secret }) {
+            releaseGallery()
+        }
+        firstExpiry = next.map(\.member.expires).min()
         records = next
     }
 
     func expire(at now: Date = Date()) throws {
+        guard let firstExpiry, firstExpiry <= now else { return }
         let expired = records.filter { $0.member.expires <= now }
         guard !expired.isEmpty else { return }
         try commit(records.filter { $0.member.expires > now })
@@ -232,11 +245,16 @@ final class TrialRoster {
         try commit(next)
     }
 
-    func list(at now: Date = Date()) throws -> [[Vector]] {
+    func list(at now: Date = Date(),batch: (() throws -> [[Vector]]) throws -> [[Vector]] = { try $0() }) throws -> [[Vector]] {
         try expire(at: now)
-        return try records.map { item in
-            guard item.member.saved, let bytes = try files.read(item.file) else { throw Retry("roster") }
-            return try item.open(bytes)
+        if let cachedGallery { return cachedGallery }
+        let vectors = try batch {
+            try records.map { item in
+                guard item.member.saved, let bytes = try files.read(item.file) else { throw Retry("roster") }
+                return try item.open(bytes)
+            }
         }
+        cachedGallery = vectors
+        return vectors
     }
 }

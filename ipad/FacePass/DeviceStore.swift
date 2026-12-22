@@ -75,11 +75,21 @@ final class DeviceStore {
         try combined.write(to: file(name),options: [.atomic, .completeFileProtection])
     }
 
+    // Confined to one station worker. Resolve the device-only key once while
+    // opening a set of templates, never across a camera session or backgrounding.
+    private var batchKey: SymmetricKey?
+    func withReadBatch<T>(_ operation: () throws -> T) throws -> T {
+        guard batchKey == nil else { throw Retry("store") }
+        batchKey = try key()
+        defer { batchKey = nil }
+        return try operation()
+    }
+
     func read(_ name: String) throws -> Data? {
         let url = try file(name)
         guard manager.fileExists(atPath: url.path) else { return nil }
         let box = try AES.GCM.SealedBox(combined: Data(contentsOf: url))
-        return try AES.GCM.open(box,using: key(),authenticating: Data(name.utf8))
+        return try AES.GCM.open(box,using: batchKey ?? key(),authenticating: Data(name.utf8))
     }
 
     func pending() throws -> [String] {

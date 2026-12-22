@@ -169,6 +169,12 @@ struct ManagerView: View {
         }
     }
 
+    private func today(_ person: TrialMember) -> Date? {
+        let now = Date()
+        if let web = camera.server.today[person.id], TrialMember.sameDay(web,now) { return web }
+        return person.attendance(on: now)
+    }
+
     private func status(_ person: TrialMember) -> String {
         if camera.server.conflicts.contains(person.id) { return "동명이인 확인 필요" }
         if camera.server.inactive.contains(person.id) { return "사용 중지" }
@@ -213,7 +219,7 @@ struct ManagerView: View {
                             Text(person.affiliation + " · " + status(person)).font(.subheadline).foregroundStyle(Palette.muted)
                         }
                         Spacer()
-                        if person.attendance(on: .now) != nil {
+                        if today(person) != nil {
                             Label("출석",systemImage: "checkmark").font(.caption).foregroundStyle(Palette.green)
                         }
                         Image(systemName: "chevron.right").font(.caption).foregroundStyle(Palette.muted)
@@ -253,7 +259,7 @@ struct ManagerView: View {
             }
         }
         Section {
-            if let time = person.attendance(on: .now) {
+            if let time = today(person) {
                 LabeledContent("오늘 출석 완료") { Text(time,format: .dateTime.hour().minute()) }
             } else {
                 Button("담당자가 직접 출석 기록") { change(person,remove: false) }

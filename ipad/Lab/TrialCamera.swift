@@ -27,6 +27,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     private var hasRoster = false
     private var sessionID = UUID()
     private var refreshTimer: DispatchWorkItem?
+    private var releaseTimer: DispatchWorkItem?
     private var timing = ScanTiming()
     private var lastTimestamp = CMTime.invalid
     private var lastMapTimestamp = CMTime.invalid
@@ -67,6 +68,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                 }
                 self.updated()
                 if self.engine == nil { self.engine = try? Embedder() }
+                if !self.roster.people.isEmpty { _ = try? self.gallery() }
             } catch {
                 DispatchQueue.main.async { self.error = "기기 보안 저장소에 접근할 수 없습니다." }
             }
@@ -184,8 +186,20 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         }
     }
 
+    private func gallery() throws -> [[Vector]] {
+        let index = try roster.list(batch: files.withReadBatch)
+        releaseTimer?.cancel()
+        let task = DispatchWorkItem { [weak self] in self?.roster.releaseGallery() }
+        releaseTimer = task
+        worker.asyncAfter(deadline: .now()+120,execute: task)
+        return index
+    }
+
     func releaseIdleModel() {
-        worker.async { if !self.running { self.engine = nil } }
+        worker.async {
+            self.roster.releaseGallery()
+            if !self.running { self.engine = nil }
+        }
     }
 
     private func updated() {
@@ -243,6 +257,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             self.hasRoster = false
             self.sessionID = UUID()
             self.refreshTimer?.cancel()
+            self.releaseTimer?.cancel()
             self.engine = nil
             self.expiryTimer?.cancel()
             self.expiryGeneration = UUID()
@@ -336,7 +351,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                 guard self.hasRoster, !self.connection.blocked else { throw Retry("disabled") }
                 try self.roster.expire()
                 if let member { try self.roster.check(member) }
-                let gallery = member == nil ? try self.roster.list() : []
+                let gallery = member == nil ? try self.gallery() : []
                 guard member != nil || !gallery.isEmpty else { throw Retry("roster") }
                 self.deadline = self.roster.people.map(\.expires).min()
                 self.flow = TrialFlow()
@@ -550,7 +565,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                     fail("세 번 촬영한 얼굴이 일치하지 않습니다. 다시 등록해 주세요.")
                     return
                 }
-                let existing = try roster.list()
+                let existing = try gallery()
                 let duplicate = LocalMatch.identify(vectors,gallery: existing)
                 guard duplicate.reason != .match else {
                     fail("이미 등록된 얼굴입니다. 출석하기를 눌러 주세요.")

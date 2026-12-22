@@ -206,6 +206,11 @@ disk.map[file] = sealed
 try directory.add(other,vectors: samples,now: start)
 let gallery = try directory.list(at: start)
 precondition(gallery.count == 2 && gallery[0][0].similarity(template) == 1)
+directory.releaseGallery()
+disk.map[file]![0] ^= 1
+mustFail { _ = try directory.list(at:start) }
+disk.map[file] = sealed
+_ = try directory.list(at:start)
 try directory.confirm(retained.id,now: start)
 mustFail { try directory.confirm(retained.id,now: start) }
 try directory.confirm(retained.id,now: start.addingTimeInterval(1)) // KST midnight
@@ -415,7 +420,10 @@ for day in 1...70 {
 let later = syncDay.addingTimeInterval(71*86400)
 let large = LocalReport(directory.people[0],now: later)!
 precondition(large.batch(from: 1).count == 64 && large.batch(from: 65).count == 6)
+_ = try directory.list(at:later)
 try directory.removeLinked(to: deviceID)
+let pruned = try directory.list(at:later)
+precondition(pruned.count == 1 && pruned[0][0].similarity(unknown) == 1)
 try directory.restore(at:later)
 precondition(directory.people == [other] && disk.map[file] == nil)
 checkpoint.retired(report.id)
