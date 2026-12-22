@@ -29,7 +29,7 @@ function OwnerFields(){
       <label>관리자 아이디<input name="owner" required pattern={codePattern} maxLength={64} placeholder="영문·숫자, 마침표, 밑줄, 하이픈" autoComplete="off"/></label>
       <div><label htmlFor="op-password">관리자 비밀번호</label>
         <div className="op-password">
-          <input id="op-password" ref={password} name="password" type={show?"text":"password"} required minLength={14} maxLength={256} placeholder="14자 이상" autoComplete="new-password"/>
+          <input id="op-password" ref={password} name="password" type={show?"text":"password"} required minLength={8} maxLength={256} placeholder="8자 이상" autoComplete="new-password"/>
           <button type="button" className="icon" aria-label={show?"비밀번호 숨기기":"비밀번호 표시"} onClick={()=>reveal(!show)}>{show?<EyeOff/>:<Eye/>}</button>
         </div>
         <button className="link" type="button" onClick={generate}><RefreshCw aria-hidden/>임의 비밀번호 만들기</button>

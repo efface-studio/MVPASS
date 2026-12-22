@@ -16,7 +16,7 @@ from pydantic import Field, field_validator, model_validator
 from .auth import dummy, passwords, session_hash
 from .db import bind, needed
 from .features import ALL, FEATURES, PLANS, Plan, lock_org, selected
-from .schema import Code, Data, Label
+from .schema import MIN_PASSWORD_LENGTH, Code, Data, Label, valid_password
 from .tenants import address
 
 router = APIRouter(prefix="/v1/platform", tags=["MVPASS 운영"])
@@ -44,7 +44,7 @@ class Selection(Data):
 class NewCustomer(Selection):
     slug: str = Field(min_length=1, max_length=63)
     owner: Code
-    password: str = Field(min_length=14, max_length=256, repr=False)
+    password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=256, repr=False)
     site: Label
 
     @field_validator("slug")
@@ -54,7 +54,7 @@ class NewCustomer(Selection):
 
     @model_validator(mode="after")
     def validate_password(self):
-        if len(self.password.strip()) < 14 or self.password == self.owner:
+        if not valid_password(self.owner, self.password):
             raise ValueError("비밀번호를 확인해 주세요.")
         return self
 

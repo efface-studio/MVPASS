@@ -10,7 +10,7 @@ test("운영자가 기관을 개설하고 사용 중인 기관의 기능과 이�
   test.skip(!username?.startsWith("browser-")||!key,"격리된 운영자 테스트 DB 설정 필요");
   if(!username||!key)return;
   test.setTimeout(75000);
-  const password=randomBytes(18).toString("hex");
+  const password=randomBytes(4).toString("hex");
   const code="center-"+randomBytes(8).toString("hex");
   await page.goto("/operator");
   await page.getByLabel("운영자 아이디").fill(username);
@@ -27,7 +27,9 @@ test("운영자가 기관을 개설하고 사용 중인 기관의 기능과 이�
   await expect(page.getByText(".mvpass.kr",{exact:true})).toBeVisible();
   await expect(page.getByText("https://"+code+".mvpass.kr/admin",{exact:true})).toBeVisible();
   await page.getByLabel("관리자 아이디",{exact:true}).fill("manager");
-  await page.getByLabel("관리자 비밀번호",{exact:true}).fill(password);
+  const passwordField=page.getByLabel("관리자 비밀번호",{exact:true});
+  await expect(passwordField).toHaveAttribute("minlength","8");
+  await passwordField.fill(password);
   await expect(option(page,"얼굴 등록·인증")).toBeDisabled();
   await expect(option(page,"QR 출석")).toBeChecked();
   await expect(option(page,"실적 보고서 Excel")).toBeDisabled();
@@ -73,6 +75,7 @@ test("운영자가 기관을 개설하고 사용 중인 기관의 기능과 이�
   await expect(heading(customer,"사용자")).toBeVisible();
   await expect(customer.getByText("얼굴 등록",{exact:true})).toHaveCount(0);
 
+  await page.bringToFront();
   await page.setViewportSize({width:390,height:844});
   await link.click();
   await expect(heading(page,"테스트 교육관")).toBeVisible();
@@ -86,12 +89,15 @@ test("운영자가 기관을 개설하고 사용 중인 기관의 기능과 이�
   await customer.getByRole("link",{name:"예약 관리",exact:true}).click();
   await expect(heading(customer,"예약 관리")).toBeVisible();
   expect(failed).toEqual([]);
+  await page.bringToFront();
   await link.click();
   await button(page,"기관 이용 일시 중지").click();
   await page.getByRole("dialog").getByRole("button",{name:"일시 중지",exact:true}).click();
   await expect(link.getByText("일시 중지")).toBeVisible();
+  await customer.bringToFront();
   await customer.evaluate(()=>window.dispatchEvent(new Event("focus")));
   await expect(heading(customer,"관리자 로그인")).toBeVisible();
+  await page.bringToFront();
   await link.click();
   await button(page,"기관 이용 재개").click();
   await page.getByRole("dialog").getByRole("button",{name:"이용 재개",exact:true}).click();
