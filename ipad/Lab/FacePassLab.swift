@@ -21,6 +21,7 @@ struct LabView: View {
     @StateObject private var camera = TrialCamera()
     @Environment(\.scenePhase) private var phase
     @State private var captured = UIScreen.main.isCaptured
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var identity = ""
     @State private var challenge: LAContext?
     @State private var consent = false
@@ -31,7 +32,7 @@ struct LabView: View {
             HStack {
                 Image(systemName: "viewfinder").foregroundStyle(mint)
                 Text("FacePass").fontWeight(.bold)
-                Text("LAB  0.1.1").font(.caption.bold()).foregroundStyle(mint)
+                Text("LAB  0.1.2").font(.caption.bold()).foregroundStyle(mint)
                 Spacer()
                 TimelineView(.periodic(from: .now, by: 1)) { t in
                     Text(t.date, format: .dateTime.hour().minute()).monospacedDigit()
@@ -116,11 +117,34 @@ struct LabView: View {
                         .frame(width: width, height: width*1.28).shadow(radius: 3)
                 }
             }.clipShape(RoundedRectangle(cornerRadius: 22))
-            HStack(spacing: 7) {
-                ForEach(0..<3) { i in
-                    Capsule().fill(i < state.progress ? mint : Color.white.opacity(0.2)).frame(height: 5)
+            HStack(spacing: 12) {
+                ForEach(0..<3, id: \.self) { i in
+                    let amount = state.percentages[i]
+                    let title = state.steps[i]
+                    let color: Color = i <= state.progress ? mint : .white.opacity(0.62)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(title).font(.subheadline.weight(.semibold))
+                        HStack(spacing: 5) {
+                            Text("\(amount)%").font(.title3.monospacedDigit().weight(.semibold))
+                            if amount == 100 {
+                                Image(systemName: "checkmark.circle.fill").font(.caption)
+                            }
+                        }.lineLimit(1).minimumScaleFactor(0.75)
+                        GeometryReader { track in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(.white.opacity(0.16))
+                                Capsule().fill(mint).frame(width: track.size.width * CGFloat(amount)/100)
+                                    .animation(reduceMotion ? nil : .linear(duration: 0.09),value: amount)
+                            }
+                        }.frame(height: 7)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .foregroundStyle(color)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(title))
+                    .accessibilityValue(Text("\(amount)퍼센트"))
                 }
-            }.accessibilityElement().accessibilityLabel("진행 단계 \(state.progress) / 3")
+            }.padding(.vertical, 4)
             Text(state.instruction).font(.title2.bold()).multilineTextAlignment(.center)
                 .foregroundStyle(state.holding || state.step == .registered ? mint : .white)
                 .frame(minHeight: 56).onChange(of: state.instruction) { text in

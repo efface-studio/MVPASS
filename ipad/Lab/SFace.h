@@ -1,4 +1,5 @@
-#pragma once
+#ifndef FACEPASS_LAB_SFACE_H
+#define FACEPASS_LAB_SFACE_H
 #include <stdbool.h>
 #include <stddef.h>
 #ifdef __cplusplus
@@ -13,4 +14,5 @@ bool FPEmbed(struct FPSession *session, const float *alignedRGB, size_t count,
 
 #ifdef __cplusplus
 }
+#endif
 #endif

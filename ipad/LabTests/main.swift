@@ -9,13 +9,13 @@ var count = 0
 var identity = 0
 var faceCount = 1
 
-func present(_ yaw: Double, noseDelta: Double = 0) throws {
+func present(_ yaw: Double, noseDelta: Double = 0, frames: Int = 8) throws {
     var marks = settings.points.map { Point(x: $0.x+4, y: $0.y+4) }
     marks[2] = Point(x: marks[2].x + noseDelta, y: marks[2].y)
     let face = Face(center: Point(x: 60, y: 60), width: 80, yaw: yaw, marks: marks)
     try bytes.withUnsafeBufferPointer { ptr in
         let frame = RgbFrame(width: 120, height: 120, stride: 480, pixels: ptr)
-        for _ in 0..<5 {
+        for _ in 0..<frames {
             ms += 100
             try flow.frame(Array(repeating: face, count: faceCount), rgb: frame, now: ms) { input in
                 precondition(input.count == 112 * 112 * 3)
@@ -28,18 +28,26 @@ func present(_ yaw: Double, noseDelta: Double = 0) throws {
     }
 }
 
-try present(0)
-precondition(flow.status.progress == 1)
+precondition(flow.status.percentages == [0,0,0])
+try present(0, frames: 3)
+precondition((1...99).contains(flow.status.percentages[0]))
+try present(0, frames: 5)
+precondition(flow.status.percentages == [100,0,0])
 faceCount = 2
 try present(10)
-precondition(flow.status.progress == 0 && count == 1)
+precondition(flow.status.percentages == [0,0,0] && count == 1)
 faceCount = 1
 try present(0)
+try present(-20, frames: 4)
+precondition(flow.status.percentages[0] == 100 && (1...99).contains(flow.status.percentages[1]))
+try present(0,frames: 1)
+precondition(flow.status.percentages == [100,0,0])
 try present(-20)
 try present(-20)
-precondition(flow.status.progress == 2)
+precondition(flow.status.percentages == [100,100,0])
 try present(20)
 precondition(flow.status.step == .registered && flow.status.people == 1)
+precondition(flow.status.percentages == [100,100,100])
 ms += 1800
 try present(0)
 try present(0)
@@ -84,10 +92,10 @@ for direction in [-1.0, 1.0] {
 flow = TrialFlow()
 try present(0)
 flow.useFrontOnly()
-for _ in 0..<5 { try present(0) }
+for _ in 0..<4 { try present(0) }
 precondition(flow.status.step == .registered)
 ms += 1800
-for _ in 0..<5 { try present(0) }
+for _ in 0..<4 { try present(0) }
 guard case .result = flow.status.step else { fatalError("front-only recognition") }
 precondition(flow.status.frontalOnly)
 print("고정 yaw에서 양방향 등록·재인식과 정면 전용 경로 통과")

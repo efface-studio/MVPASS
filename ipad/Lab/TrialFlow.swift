@@ -30,6 +30,16 @@ struct TrialStatus: Equatable {
     var holding = false
     var frontalOnly = false
     var movement = 0
+    var percent = 0
+
+    var steps: [String] {
+        if frontalOnly { return ["정면 1", "정면 2", "정면 3"] }
+        return step == .compare ? ["정면", "옆면", "다시 정면"] : ["정면", "첫 옆면", "반대 옆면"]
+    }
+
+    var percentages: [Int] {
+        (0..<3).map { $0 < progress ? 100 : $0 == progress ? percent : 0 }
+    }
 }
 
 // Direction only. The nose position is projected onto the eye line to cancel head roll,
@@ -63,6 +73,7 @@ struct TrialFlow {
     private var neutral: Pose?
     private var sidePose: Pose?
     private var heldSince: Int64?
+    private var acceptedFrames = 0
     private var lastFrame: Int64?
     private var after: Int64 = 0
     private var lastPosition: Face?
@@ -94,6 +105,7 @@ struct TrialFlow {
         lastPosition = nil
         status.holding = false
         status.movement = 0
+        status.percent = 0
         if gapSince == nil { gapSince = now }
         if reset || now - (gapSince ?? now) > 1200 {
             pending = []
@@ -175,14 +187,24 @@ struct TrialFlow {
         if !target {
             heldSince = nil
             status.holding = false
+            status.percent = 0
             status.instruction = text
             return
         }
-        if heldSince == nil { heldSince = now }
+        if heldSince == nil { heldSince = now; acceptedFrames = 0 }
+        acceptedFrames += 1
         status.holding = true
         status.instruction = "그대로 잠시 멈춰 주세요"
-        let hold: Int64 = frontalOnly || status.progress == 0 ? 360 : 180
-        guard let start = heldSince, now - start >= hold else { return }
+        // Progress requires consecutive good frames and time in this exact pose.
+        // 100% is reserved for a completed step, after feature extraction when required.
+        let registration = status.step == .register
+        let hold: Int64 = registration ? 600 : 360
+        let required = registration ? 6 : 4
+        guard let start = heldSince else { return }
+        let duration = now - start
+        status.percent = min(99, min(acceptedFrames * 100 / required, Int((duration+90)*100/(hold+90))))
+        guard duration >= hold, acceptedFrames >= required else { return }
+        status.percent = 0
         if status.progress == 0 { neutral = pose }
         if status.progress == 1 { sidePose = pose }
         status.movement = 0
