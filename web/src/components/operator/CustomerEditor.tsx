@@ -3,6 +3,7 @@ import { Check, Eye, EyeOff, RefreshCw } from "lucide-react";
 import { errorText, request, textField } from "@/lib/api";
 import type { Feature, Plan } from "@/lib/features";
 import { customerAddress } from "@/lib/tenantAddress";
+import { OrganizationAddress } from "../OrganizationAddress";
 import { CustomerLinks } from "./CustomerLinks";
 import { Modal } from "../Shared";
 import { labels, preset, rankAllows, tiers, toggleOption, updated, type Customer, type Details, type Operator } from "./options";
@@ -84,8 +85,8 @@ export function CustomerEditor({user,details,saved,reload}:Props){
         <section className="op-block"><h2>기본 정보</h2>
           <div className="op-fields">
             <label>기업·기관명<input required name="name" value={name} onChange={e=>rename(e.target.value)} maxLength={80} placeholder="예시 청소년센터" autoComplete="off"/></label>
-            <label>기관 주소<input required name="slug" value={slug} onChange={e=>identify(e.target.value.toLowerCase())} maxLength={63} readOnly={!!org}
-              aria-describedby="slug-help" aria-invalid={!!slug&&!address} autoCapitalize="none" autoComplete="off" spellCheck={false} placeholder="예시 youth-center"/></label>
+            <OrganizationAddress label="기관 주소" value={slug} onChange={identify} readOnly={!!org}
+              description="slug-help" invalid={!!slug&&!address}/>
             {!org&&<label>첫 사업장명 (선택)<input name="site" maxLength={80} autoComplete="off" placeholder={name||"비워 두면 기관명으로 등록"}/></label>}
           </div>
           <p className={"op-hint"+(slug&&!address?" negative":"")} id="slug-help">{slug&&!address

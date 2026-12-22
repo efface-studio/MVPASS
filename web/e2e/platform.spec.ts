@@ -22,7 +22,9 @@ test("운영자가 기관을 개설하고 사용 중인 기관의 기능과 이�
   const slug=page.getByLabel("기관 주소",{exact:true});
   await slug.fill("admin");
   await expect(button(page,"기관 생성")).toBeDisabled();
-  await slug.fill(code);
+  await slug.fill("https://"+code+".mvpass.kr/admin");
+  await expect(slug).toHaveValue(code);
+  await expect(page.getByText(".mvpass.kr",{exact:true})).toBeVisible();
   await expect(page.getByText("https://"+code+".mvpass.kr/admin",{exact:true})).toBeVisible();
   await page.getByLabel("관리자 아이디",{exact:true}).fill("manager");
   await page.getByLabel("관리자 비밀번호",{exact:true}).fill(password);
