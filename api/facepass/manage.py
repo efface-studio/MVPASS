@@ -1,0 +1,145 @@
+"""Database-owner tasks. Never pass the migration credentials into the web process."""
+
+import argparse
+import getpass
+import hashlib
+import os
+import re
+from pathlib import Path
+from uuid import UUID
+
+import psycopg
+from argon2 import PasswordHasher
+from psycopg import sql
+from psycopg.conninfo import conninfo_to_dict
+from psycopg.rows import dict_row
+
+from .db import bind
+from .security import Settings, log_seal
+
+MIGRATIONS = Path(__file__).resolve().parent.parent / "migrations"
+
+
+def migrate() -> None:
+    dsn = conninfo_to_dict(os.environ["FP_DATABASE_URL"])
+    if dsn.get("user") != "facepass_app" or not dsn.get("password"):
+        raise RuntimeError("제한 계정의 접속 정보를 확인하세요")
+    with psycopg.connect(os.environ["FP_ADMIN_URL"]) as db:
+        db.execute("SELECT pg_advisory_xact_lock(7714410)")
+        if not db.execute("SELECT 1 FROM pg_roles WHERE rolname='facepass_app'").fetchone():
+            db.execute(
+                sql.SQL(
+                    "CREATE ROLE facepass_app LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS PASSWORD {}"
+                ).format(sql.Literal(dsn["password"]))
+            )
+        db.execute("""CREATE TABLE IF NOT EXISTS public.facepass_migrations (
+                      name text PRIMARY KEY, checksum text NOT NULL, applied_at timestamptz DEFAULT now())""")
+        for path in sorted(MIGRATIONS.glob("*.sql")):
+            checksum = hashlib.sha256(path.read_bytes()).hexdigest()
+            prior = db.execute(
+                "SELECT checksum FROM public.facepass_migrations WHERE name=%s", (path.name,)
+            ).fetchone()
+            if prior:
+                if prior[0] != checksum:
+                    raise RuntimeError(f"적용된 마이그레이션을 수정할 수 없습니다. {path.name}")
+                continue
+            db.execute(path.read_text())
+            db.execute(
+                "INSERT INTO public.facepass_migrations(name,checksum) VALUES (%s,%s)",
+                (path.name, checksum),
+            )
+            print(f"{path.name} 적용 완료")
+
+
+def create_admin(
+    slug: str,
+    login: str,
+    password: str,
+    role: str = "owner",
+    site: UUID | None = None,
+    name: str | None = None,
+):
+    if (
+        not all(re.fullmatch(r"[a-zA-Z0-9._-]{1,64}", v) for v in (slug, login))
+        or not 14 <= len(password) <= 256
+    ):
+        raise ValueError(
+            "조직 코드와 계정은 영문·숫자·._- 64자 이내, 비밀번호는 14~256자여야 합니다"
+        )
+    if (role == "owner") != (site is None):
+        raise ValueError("사업장 관리자와 조회 담당자는 사업장 ID가 필요합니다")
+    digest = PasswordHasher().hash(password)
+    with psycopg.connect(os.environ["FP_ADMIN_URL"]) as db:
+        if name:
+            db.execute("INSERT INTO fp.organizations(slug,name) VALUES(%s,%s)", (slug, name))
+        row = db.execute("SELECT fp.resolve_org(%s)", (slug,)).fetchone()
+        if not row or row[0] is None:
+            raise ValueError("조직을 먼저 생성하세요")
+        org = row[0]
+        bind(db, org)
+        admin = db.execute(
+            """INSERT INTO fp.admins(org_id,login,password_hash,role,site_id)
+                         VALUES (%s,%s,%s,%s,%s) RETURNING id""",
+            (org, login, digest, role, site),
+        ).fetchone()[0]
+        db.execute(
+            "INSERT INTO fp.audit_logs(org_id,site_id,actor_id,action,target_id) VALUES (%s,%s,%s,'admin.created',%s)",
+            (org, site, admin, admin),
+        )
+        return org
+
+
+def verify_logs(slug: str) -> None:
+    from .visits import visit_seal
+
+    cfg = Settings.load()
+    with psycopg.connect(cfg.database, row_factory=dict_row) as db:
+        org = db.execute("SELECT fp.resolve_org(%s) AS id", (slug,)).fetchone()["id"]
+        if not org:
+            raise ValueError("조직을 찾을 수 없습니다")
+        bind(db, org)
+        count = 0
+        with db.cursor(name="verify_logs") as cursor:
+            for record in cursor.execute("SELECT * FROM fp.access_logs"):
+                if record["seal"] != log_seal(cfg, record):
+                    raise RuntimeError(f"무결성 오류 {record['id']}")
+                count += 1
+        print(f"인증 기록 {count}건의 무결성 확인 완료")
+        count = 0
+        with db.cursor(name="verify_visits") as cursor:
+            for record in cursor.execute("SELECT * FROM fp.visits"):
+                if record["seal"] != visit_seal(cfg, record):
+                    raise RuntimeError(f"출석·이용 무결성 오류 {record['id']}")
+                count += 1
+        print(f"출석·이용 기록 {count}건의 무결성 확인 완료")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("migrate")
+    admin = commands.add_parser("admin")
+    admin.add_argument("organization")
+    admin.add_argument("login")
+    admin.add_argument("--new-org-name")
+    admin.add_argument("--role", choices=["owner", "manager", "auditor"], default="owner")
+    admin.add_argument("--site", type=UUID)
+    check = commands.add_parser("verify")
+    check.add_argument("organization")
+    args = parser.parse_args()
+    if args.command == "migrate":
+        migrate()
+    elif args.command == "verify":
+        verify_logs(args.organization)
+    else:
+        password = getpass.getpass("새 비밀번호 (14자 이상) ")
+        if getpass.getpass("비밀번호 확인 ") != password:
+            raise ValueError("두 비밀번호가 다릅니다")
+        create_admin(
+            args.organization, args.login, password, args.role, args.site, args.new_org_name
+        )
+        print("관리자 계정을 등록했습니다")
+
+
+if __name__ == "__main__":
+    main()
