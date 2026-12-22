@@ -124,3 +124,13 @@
   .op-addresses>div { grid-template-columns: minmax(0,1fr) auto; }
   .op-addresses>div span:first-child { grid-column: 1/-1; font-weight: 620; }
 }
+
+.op-shell,.op-signin { --color-sea:#6937ca; --op-light:#f4efff; }
+.op-added,.op-options .op-added { color:var(--color-sea); font-weight:620; }
+.op-review>p.op-added { font-size:13px; line-height:1.6; margin:6px 0 10px; }
+.op-extra-list { background:var(--op-light); padding:12px 16px; border-radius:10px; }
+.op-extra-list>div { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:4px 0; }
+.op-extra-list small { color:var(--color-sea); font-weight:600; }
+.op-shell .btn.primary:hover,.op-signin .btn.primary:hover { background:#5228ae; }
+.op-shell :focus-visible,.op-signin :focus-visible { outline-color:#915ae7; }
+.op-shell .op-tiers button:is([aria-pressed="true"],:hover),.op-shell .op-name svg { background:var(--op-light); }

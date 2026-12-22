@@ -37,7 +37,7 @@
 	}
 	@platformFiles {
 		method GET HEAD
-		path /favicon.ico /apple-icon.png /icon.svg /mvpass.svg /_next/static/* /fonts/*
+		path /favicon.ico /apple-icon.png /icon.svg /mvpass-operator.svg /mvpass.svg /_next/static/* /fonts/*
 	}
 	@platformApi {
 		method GET POST PUT

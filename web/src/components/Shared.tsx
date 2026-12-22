@@ -3,8 +3,8 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { Check, ChevronLeft, ChevronRight, Copy, LoaderCircle, X } from "lucide-react";
 import { errorText } from "@/lib/api";
 
-export function Brand() {
-  return <span className="brand"><Image src="/mvpass.svg" width={125} height={20} alt="MovePass" loading="eager" unoptimized /></span>;
+export function Brand({operator=false}:{operator?:boolean}={}) {
+  return <span className="brand"><Image src={operator?"/mvpass-operator.svg":"/mvpass.svg"} width={125} height={20} alt="MovePass" loading="eager" unoptimized /></span>;
 }
 
 export function Loading({ error }: { error?: string }) {

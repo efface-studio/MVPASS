@@ -24,9 +24,9 @@ function Login({done}:{done:(user:Operator)=>void}) {
       done(await request<Operator>("/login","POST",{login:textField(form,"login"),password:form.get("password")},undefined,undefined,"platform"));
     }catch(err){fail(errorText(err));setBusy(false);}
   }
-  return <main className="signin"><section className="sign-panel">
+  return <main className="signin op-signin"><section className="sign-panel">
     <form method="post" onSubmit={login}>
-      <a className="sign-brand" href={base+"/home"} aria-label="MVPASS 서비스 소개"><Brand/></a>
+      <a className="sign-brand" href={base+"/home"} aria-label="MVPASS 서비스 소개"><Brand operator/></a>
       <h1>서비스 운영자 로그인</h1>
       <p className="muted">MVPASS 운영자 전용입니다. <a className="op-link" href={base+"/admin"}>기관 관리자 로그인</a></p>
       <label>운영자 아이디<input name="login" required autoComplete="username" maxLength={64}/></label>
@@ -96,7 +96,7 @@ function Workspace({user,exit}:{user:Operator;exit:()=>void}) {
   return <div className="op-shell">
     <a className="skip" href="#op-content" onClick={event=>{event.preventDefault();document.getElementById("op-content")?.focus();}}>본문으로 이동</a>
     <header className="op-header"><div>
-      <a href="#list" aria-label="MVPASS 기관 목록"><Brand/><span>서비스 운영</span></a>
+      <a href="#list" aria-label="MVPASS 기관 목록"><Brand operator/><span>서비스 운영</span></a>
       <div className="actions"><span>{user.login}</span><button type="button" className="btn" onClick={logout}><LogOut aria-hidden/>로그아웃</button></div>
     </div></header>
     <main className="op-main" id="op-content" tabIndex={-1}>
