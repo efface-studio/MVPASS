@@ -1,4 +1,6 @@
+from io import BytesIO
 from uuid import UUID, uuid4
+from zipfile import ZipFile
 
 import pytest
 
@@ -145,7 +147,16 @@ def test_remote_state_attendance_and_erasure(trial):
     assert t.admin("GET", "/visits?device_id=" + d.id)["total"] == 1
     assert t.admin("GET", "/visits?device_id=" + t.device.id)["total"] == 0
     assert t.admin("GET", "/visits")["total"] == 2
-    assert t.http.get("/v1/admin/visits.xlsx?device_id=" + d.id).status_code == 200
+    download = t.http.get("/v1/admin/visits.xlsx?device_id=" + d.id)
+    assert download.status_code == 200
+    with ZipFile(BytesIO(download.content)) as book:
+        names = book.read("xl/sharedStrings.xml").decode()
+        assert all(
+            term in names
+            for term in ("단말 직접 확인", "연동 단말", "다른 이름", "개발", "단말 동기화")
+        )
+        assert "담당자 확인" not in names
+        assert book.read("xl/worksheets/sheet1.xml").count(b"<row ") == 2
     t.admin("DELETE", key + "/sites/" + t.site + "/face", status=204)
     assert d.post("local-sync", query)["members"] == [
         {"id": source["id"], "active": False, "retired": True}
