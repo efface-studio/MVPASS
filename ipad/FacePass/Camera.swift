@@ -11,6 +11,11 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     @Published private(set) var submitting = false
     @Published private(set) var registered = false
     @Published private(set) var step = AttendanceStep.home
+    @Published private(set) var deskPage: DeskPage?
+    @Published private(set) var deskMessage = ""
+    @Published private(set) var serviceIntent = false
+    private var serviceGrant: String?
+    private(set) var responses: [String:String] = [:]
     private var visitID = 0
     private var idle: DispatchWorkItem?
     private var scanID: Int?
@@ -136,6 +141,11 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     }
 
     func choose(_ next: AttendanceStep) {
+        if next == .home || next == .face {
+            clearDesk()
+        } else if next == .service {
+            serviceIntent = true
+        }
         visitID += 1
         let id = visitID
         step = next
@@ -154,6 +164,26 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         }
     }
 
+    private func clearDesk() {
+        if let grant = serviceGrant {
+            queue.async { _ = try? self.station.terminalPost("member-end",["grant":grant]) }
+        }
+        serviceGrant = nil
+        deskPage = nil
+        responses.removeAll()
+        deskMessage = ""
+        serviceIntent = false
+    }
+
+    func openDesk(command: String = "", values: [String:String] = [:]) {
+        guard screen.online, !screen.services.kinds.isEmpty else { choose(.home); return }
+        serviceIntent = true
+        responses = values
+        var body: JSON = ["request_id":UUID().uuidString,"command":command,"values":values]
+        if let grant = serviceGrant { body["grant"] = grant }
+        submit("desk",body)
+    }
+
     func login(_ name: String, _ password: String) {
         guard step == .login, AttendanceOptions.validLogin(name), !password.isEmpty,
               password.count <= 256 else { return }
@@ -161,14 +191,44 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     }
 
     private func submit(_ operation: String, _ fields: JSON) {
+        let request = serviceIntent && operation != "desk" ? fields.merging(["intent":"service"]) { _,new in new } : fields
         choose(.sending)
         let id = visitID
         queue.async {
-            let data = try? self.station.terminalPost(operation,fields)
+            let first = try? self.station.terminalPost(operation,request)
+            // Only an idempotent request may be sent again after a lost response.
+            let data = first ?? (operation == "desk" ? try? self.station.terminalPost(operation,request) : nil)
             DispatchQueue.main.async {
                 guard self.visitID == id else { return }
-                self.choose(.answer(data,qr: operation == "member-qr"))
+                if operation == "desk" {
+                    self.receiveDesk(data)
+                } else if self.serviceIntent, data?["action"] as? String == "verified",
+                          let grant = data?["grant"] as? String, grant.count == 64 {
+                    self.serviceGrant = grant
+                    self.openDesk()
+                } else {
+                    self.choose(.answer(data,qr: operation == "member-qr"))
+                }
             }
+        }
+    }
+
+    private func receiveDesk(_ data: JSON?) {
+        if let data, let page = DeskPage.read(data) {
+            deskPage = page
+            responses = page.defaults
+            deskMessage = ""
+            if page.finished {
+                serviceGrant = nil
+                choose(.receipt(page.ticket?.isEmpty == false))
+            } else { choose(.desk) }
+        } else if let data, data["action"] as? String == "rejected", deskPage != nil {
+            responses["ticket"] = nil
+            deskMessage = data["reason"] as? String ?? "입력 내용을 확인해 주세요."
+            choose(.desk)
+        } else {
+            clearDesk()
+            choose(.error("연결 상태와 접수 내역을 확인해 주세요."))
         }
     }
 

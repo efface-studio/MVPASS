@@ -10,6 +10,7 @@
 		1F360C676BAE6EFAA6904F84 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 364D91B518A29B9DCC763697 /* Assets.xcassets */; };
 		2D878FA959EB66F0CAF226D8 /* OperatorPad.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F1EC3BA790BFEEA7901B53F /* OperatorPad.swift */; };
 		36EF8487CE34CBFECDDA94CF /* KioskComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 358EEB30625DF345092ECD5C /* KioskComponents.swift */; };
+		EE3EE2673A7A4425E084A51B /* DeskView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DCAEEAD6DB1CD6CD401513 /* DeskView.swift */; };
 		EE935F190F39AF4D9C4DA7DD /* TerminalHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D79B3F7D6A32E03A0A681FE /* TerminalHome.swift */; };
 		4539523D1D4D2604DCCDC3AD /* DeviceAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = E24885879B0E77C58780D880 /* DeviceAPI.swift */; };
 		51429ABB0FD1FC0D9C56E901 /* DeviceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EB5DEDBF5FF14B89D2832FB /* DeviceStore.swift */; };
@@ -22,6 +23,7 @@
 		C8293CD658F8AA7B53AE27F5 /* Engine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C118595192BDB46B8372081 /* Engine.swift */; };
 		F3D5DC6C5B4E7FD20633E719 /* VisionFrame.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A73A12F7FF7D4D7A306C32A /* VisionFrame.swift */; };
 		F56DAA8094A50134FD0E73B0 /* Lease.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BC1A55BF89A7C3547044C8B /* Lease.swift */; };
+		944FE0A149967CAF4E1699C5 /* Desk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DB30A855CEB74EF9E630A45 /* Desk.swift */; };
 		8F1BAB8D7D312D16B545FD34 /* Attendance.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB21FD696DBB7A8394BE7D39 /* Attendance.swift */; };
 /* End PBXBuildFile section */
 
@@ -29,12 +31,14 @@
 		1993CAC20682CB00EC45C0A4 /* Camera.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Camera.swift; sourceTree = "<group>"; };
 		1F1EC3BA790BFEEA7901B53F /* OperatorPad.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OperatorPad.swift; sourceTree = "<group>"; };
 		358EEB30625DF345092ECD5C /* KioskComponents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KioskComponents.swift; sourceTree = "<group>"; };
+		C0DCAEEAD6DB1CD6CD401513 /* DeskView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeskView.swift; sourceTree = "<group>"; };
 		0D79B3F7D6A32E03A0A681FE /* TerminalHome.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TerminalHome.swift; sourceTree = "<group>"; };
 		364D91B518A29B9DCC763697 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		5EB5DEDBF5FF14B89D2832FB /* DeviceStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeviceStore.swift; sourceTree = "<group>"; };
 		7A73A12F7FF7D4D7A306C32A /* VisionFrame.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VisionFrame.swift; sourceTree = "<group>"; };
 		8A0E616C3FF6D75C6BD651A0 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		8BC1A55BF89A7C3547044C8B /* Lease.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Lease.swift; sourceTree = "<group>"; };
+		0DB30A855CEB74EF9E630A45 /* Desk.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Desk.swift; sourceTree = "<group>"; };
 		AB21FD696DBB7A8394BE7D39 /* Attendance.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Attendance.swift; sourceTree = "<group>"; };
 		8C118595192BDB46B8372081 /* Engine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Engine.swift; sourceTree = "<group>"; };
 		B6E7A7AF7416F89508C207FE /* LiteModels.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiteModels.swift; sourceTree = "<group>"; };
@@ -103,6 +107,7 @@
 				364D91B518A29B9DCC763697 /* Assets.xcassets */,
 				7A73A12F7FF7D4D7A306C32A /* VisionFrame.swift */,
 				358EEB30625DF345092ECD5C /* KioskComponents.swift */,
+				C0DCAEEAD6DB1CD6CD401513 /* DeskView.swift */,
 				0D79B3F7D6A32E03A0A681FE /* TerminalHome.swift */,
 				1F1EC3BA790BFEEA7901B53F /* OperatorPad.swift */,
 			);
@@ -115,6 +120,7 @@
 			children = (
 				8C118595192BDB46B8372081 /* Engine.swift */,
 				8BC1A55BF89A7C3547044C8B /* Lease.swift */,
+				0DB30A855CEB74EF9E630A45 /* Desk.swift */,
 				AB21FD696DBB7A8394BE7D39 /* Attendance.swift */,
 			);
 			name = FacePassCore;
@@ -200,9 +206,11 @@
 				9D12469BF7B92162FCB8DB75 /* Station.swift in Sources */,
 				C8293CD658F8AA7B53AE27F5 /* Engine.swift in Sources */,
 				F56DAA8094A50134FD0E73B0 /* Lease.swift in Sources */,
+				944FE0A149967CAF4E1699C5 /* Desk.swift in Sources */,
 				8F1BAB8D7D312D16B545FD34 /* Attendance.swift in Sources */,
 				F3D5DC6C5B4E7FD20633E719 /* VisionFrame.swift in Sources */,
 				36EF8487CE34CBFECDDA94CF /* KioskComponents.swift in Sources */,
+				EE3EE2673A7A4425E084A51B /* DeskView.swift in Sources */,
 				EE935F190F39AF4D9C4DA7DD /* TerminalHome.swift in Sources */,
 				2D878FA959EB66F0CAF226D8 /* OperatorPad.swift in Sources */,
 			);

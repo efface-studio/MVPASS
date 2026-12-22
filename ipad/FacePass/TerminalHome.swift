@@ -14,7 +14,7 @@ struct TerminalHome: View {
                     VStack(spacing: 26) {
                         VStack(spacing: 10) {
                             Text(options.heading).font(.headline).foregroundStyle(Palette.muted)
-                            Text("출석 방법을 선택하세요").font(.title.bold()).tracking(-0.8)
+                            Text(options.kinds.isEmpty ? "출석 방법을 선택하세요" : "이용할 서비스를 선택하세요").font(.title.bold()).tracking(-0.8)
                         }.multilineTextAlignment(.center)
                         if screen.state == "ready" || options.face || options.qr {
                             HStack(spacing: 12) {
@@ -31,13 +31,36 @@ struct TerminalHome: View {
                                 Label("회원 아이디로 로그인",systemImage: "person.crop.circle")
                             }.buttonStyle(MainAction()).disabled(!screen.online)
                         }
+                        if !options.kinds.isEmpty {
+                            Divider()
+                            Button { kiosk.choose(.service) } label: {
+                                Label("현장 접수 · 내역 확인",systemImage:"list.clipboard")
+                                    .frame(maxWidth:.infinity,minHeight:56)
+                            }.buttonStyle(.bordered).font(.title3.bold()).disabled(!screen.online)
+                        }
                         if !screen.online {
-                            Text("QR과 회원 로그인은 인터넷 연결이 필요합니다.")
+                            Text("회원 확인과 현장 접수는 인터넷 연결이 필요합니다.")
                                 .foregroundStyle(Palette.warning)
                         }
                     }.frame(maxWidth: 520).frame(maxWidth: .infinity,minHeight: proxy.size.height)
                 }
             }
+        case .service:
+            Spacer()
+            Text("현장 접수").font(.title.bold())
+            Text("일반 출석과 별도로 처리합니다.").foregroundStyle(Palette.muted)
+            if options.login {
+                Button("회원 로그인") { kiosk.choose(.login) }.buttonStyle(MainAction())
+            }
+            if options.qr {
+                Button("회원 QR로 확인") { kiosk.choose(.qr) }.buttonStyle(MainAction())
+            }
+            Button("비회원 접수 · 접수번호 조회") { kiosk.openDesk() }.buttonStyle(MainAction())
+            Spacer()
+            home
+        case .desk, .receipt:
+            if let page = kiosk.deskPage { DeskView(kiosk:kiosk,page:page) }
+            home
         case .face: EmptyView()
         case .login: MemberLogin(kiosk:kiosk)
         case .qr:
@@ -116,7 +139,7 @@ private struct MemberLogin: View {
         ScrollView {
             VStack(alignment:.leading,spacing:12) {
                 Text("회원 로그인").font(.title.bold())
-                Text("회원 웹과 같은 아이디와 비밀번호로 출석합니다.")
+                Text(kiosk.serviceIntent ? "본인 확인 후 현장 접수와 신청 내역을 이용합니다." : "회원 웹과 같은 아이디와 비밀번호로 출석합니다.")
                     .foregroundStyle(Palette.muted).padding(.bottom,16)
                 Text("아이디").font(.headline)
                 TextField("아이디 입력",text:$login).keyboardType(.asciiCapable)
@@ -130,7 +153,7 @@ private struct MemberLogin: View {
                 SecureField("비밀번호 입력",text:$password)
                     .focused($focus,equals:.secret).submitLabel(.go).onSubmit(send)
                     .padding().background(Palette.paper,in:RoundedRectangle(cornerRadius:12))
-                Button("로그인하고 출석",action:send).buttonStyle(MainAction()).disabled(!valid).padding(.top,12)
+                Button(kiosk.serviceIntent ? "로그인하고 접수 메뉴 열기" : "로그인하고 출석",action:send).buttonStyle(MainAction()).disabled(!valid).padding(.top,12)
                 Text("입력한 정보는 저장하지 않습니다. 60초 동안 입력이 없으면 처음으로 돌아갑니다.")
                     .font(.footnote).foregroundStyle(Palette.muted)
                 Button("취소") { kiosk.choose(.home) }.frame(maxWidth:.infinity,minHeight:48)

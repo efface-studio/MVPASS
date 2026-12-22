@@ -7,7 +7,7 @@ data class AttendanceOptions(
     val qr: Boolean = false, val login: Boolean = false, val kinds: List<String> = emptyList(),
     val face: Boolean = false
 ) {
-    val available get() = login || qr
+    val available get() = login || qr || kinds.isNotEmpty()
     val heading get() = listOf(organization,site).filter { it.isNotBlank() }.distinct().joinToString(" · ")
 
     companion object {
@@ -27,7 +27,7 @@ data class AttendanceOptions(
 }
 
 enum class CheckIn(val seconds: Long) {
-    HOME(0), LOGIN(60), FACE(60), QR(60), SENDING(20), DONE(5), ERROR(12)
+    HOME(0), SERVICE(60), DESK(60), RECEIPT(8), TICKET(25), LOGIN(60), FACE(60), QR(60), SENDING(20), DONE(5), ERROR(12)
 }
 
 data class CheckInResult(val message: String, val name: String? = null, val moment: Long? = null) {

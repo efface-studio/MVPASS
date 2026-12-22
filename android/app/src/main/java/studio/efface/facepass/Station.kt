@@ -42,7 +42,7 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
     var choseFace = false
     fun terminalPost(action: String, data: JSONObject): JSONObject {
         check(online && purpose == Purpose.ATTENDANCE && status in setOf("pending","ready"))
-        require(action in setOf("member-login","member-qr","member-end","apply"))
+        require(action in setOf("member-login","member-qr","member-end","apply","desk"))
         return checkNotNull(client).post(action,data)
     }
 

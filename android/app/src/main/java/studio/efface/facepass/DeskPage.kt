@@ -1,0 +1,51 @@
+package studio.efface.facepass
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class DeskAction(val label: String, val detail: String, val command: String, val submit: Boolean)
+data class DeskField(val key: String, val label: String, val type: String, val hint: String,
+                     val required: Boolean, val initial: String, val options: List<String>)
+
+data class DeskPage(val title: String, val detail: String, val fields: List<DeskField>,
+                    val actions: List<DeskAction>, val finished: Boolean, val ticket: String) {
+    fun defaults() = fields.associate { it.key to it.initial }
+
+    fun missing(values: Map<String,String>): String? = fields.firstOrNull { field ->
+        val value = values[field.key]?.trim().orEmpty()
+        if (value.isEmpty()) field.required else when (field.type) {
+            "check" -> value != "확인"
+            "select" -> value !in field.options
+            else -> false
+        }
+    }?.label
+
+    companion object {
+        private val supported = setOf("text","phone","number","date","time","email","secret","long","select","check")
+        private fun <T> JSONArray.readItems(max:Int,read:(JSONObject)->T):List<T> {
+            require(length()<=max)
+            return List(length()) { read(getJSONObject(it)) }
+        }
+        fun read(data: JSONObject?): DeskPage? = runCatching {
+            require(data != null && data.optString("action") == "desk" && data.optString("purpose") == "attendance")
+            val item = data.getJSONObject("page")
+            val fields = item.getJSONArray("fields").readItems(40) { row ->
+                val options = row.getJSONArray("options")
+                require(options.length()<=30 && row.getString("type") in supported)
+                DeskField(row.getString("key"),row.getString("label"),row.getString("type"),
+                    row.getString("hint"),row.getBoolean("required"),row.getString("initial"),
+                    List(options.length()) { options.getString(it) })
+            }
+            val actions = item.getJSONArray("actions").readItems(24) { row ->
+                require(row.getString("command").length in 1..4000)
+                DeskAction(row.getString("label"),row.getString("detail"),row.getString("command"),row.getBoolean("submit"))
+            }
+            val finished = item.getBoolean("finished")
+            val code = item.optString("ticket")
+            require(fields.map { it.key }.distinct().size == fields.size)
+            require(!finished || (fields.isEmpty() && actions.isEmpty()))
+            require(code.isEmpty() || (finished && code.matches(Regex("[0-9]{12}"))))
+            DeskPage(item.getString("title"),item.getString("detail"),fields,actions,finished,code)
+        }.getOrNull()
+    }
+}

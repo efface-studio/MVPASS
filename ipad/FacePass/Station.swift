@@ -41,7 +41,7 @@ final class Station {
     var choseFace = false
 
     func terminalPost(_ operation: String, _ fields: JSON) throws -> JSON {
-        guard ["member-login","member-qr","member-end","apply"].contains(operation),
+        guard ["member-login","member-qr","member-end","apply","desk"].contains(operation),
               online, purpose == "attendance", ["ready","pending"].contains(status),
               let client else { throw Retry("offline") }
         return try client.post(operation,fields)
