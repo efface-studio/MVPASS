@@ -239,3 +239,128 @@ def test_sql_role_boundary_and_login_limit(trial):
             BASE + "/login", json={"login": name, "password": "invalid"}
         ).status_code
         assert status == (401 if i < 8 else 429)
+
+
+def test_separate_platform_origin(trial):
+    from dataclasses import replace
+
+    client = trial.http
+    primary = trial.cfg.origin
+    host = "admin.mvpass.kr"
+    origin = "https://" + host
+    client.app.state.settings = replace(trial.cfg, platform_origin=origin)
+    credentials = {"login": "op-" + secrets.token_hex(10), "password": secrets.token_urlsafe(24)}
+    create_operator(**credentials)
+    assert client.get(BASE + "/me").status_code == 404
+    assert client.post(BASE + "/login", json=credentials).status_code == 403
+    assert (
+        client.post(BASE + "/login", json=credentials, headers={"origin": origin}).status_code
+        == 404
+    )
+    client.base_url = origin
+    assert (
+        client.post(BASE + "/login", json=credentials, headers={"origin": primary}).status_code
+        == 403
+    )
+    client.headers["origin"] = origin
+    r = client.post(BASE + "/login", json=credentials)
+    assert r.status_code == 200
+    assert "Secure" in r.headers["set-cookie"] and "Domain" not in r.headers["set-cookie"]
+    assert client.get(BASE + "/me").status_code == 200
+    assert (
+        client.post(
+            BASE + "/logout", headers={"x-csrf": r.json()["csrf"], "origin": primary}
+        ).status_code
+        == 403
+    )
+    client.base_url = primary
+    assert client.get(BASE + "/me").status_code == 404
+
+
+def test_automatic_customer_addresses_and_host_isolation(trial):
+    from dataclasses import replace
+
+    client = trial.http
+    headers = staff(trial)
+    url = BASE + "/organizations"
+    first = new_customer("visitor", "online")
+    second = new_customer("people", "manual")
+    for blocked in ("ADMIN", "www", "a.b", "a_b", "wrong-", "-wrong", "a" * 64, "xn--invalid-"):
+        r = client.post(url, json={**first, "slug": blocked}, headers=headers)
+        assert r.status_code == 422
+    first["slug"] = "청소년센터-" + secrets.token_hex(6)
+    first_record = client.post(url, json=first, headers=headers).json()
+    assert first_record["slug"] == first["slug"].encode("idna").decode("ascii")
+    first["slug"] = first_record["slug"]
+    second_record = client.post(url, json=second, headers=headers).json()
+    assert second_record["slug"] == second["slug"]
+    assert (
+        client.post(
+            url, json={**second, "slug": second["slug"].upper()}, headers=headers
+        ).status_code
+        == 409
+    )
+    client.app.state.settings = replace(
+        trial.cfg,
+        origin="https://mvpass.kr",
+        tenant_domain="mvpass.kr",
+        platform_origin="https://admin.mvpass.kr",
+    )
+
+    def visit(slug: str):
+        origin = "https://" + (slug + "." if slug else "") + "mvpass.kr"
+        client.base_url = origin
+        client.headers["origin"] = origin
+        return origin
+
+    for bad in ("", "admin", "www", "test.test", "unknown-" + secrets.token_hex(10)):
+        visit(bad)
+        assert client.get("/v1/tenant/info").status_code == 404
+        assert client.get("/v1/tenant/check").status_code == 404
+    first_origin = visit(first["slug"])
+    assert client.get("/v1/tenant/check").status_code == 204
+    assert client.get("/v1/tenant/info").json() == {"slug": first["slug"], "name": first["name"]}
+    login(trial, second, 401)
+    first_session = login(trial, first)
+    assert first_session["org_id"] == first_record["id"]
+    cookie = client.get(ADMIN + "/me").request.headers["cookie"]
+    site = trial.admin("GET", "/sites")[0]["id"]
+    key = portal(trial, site)
+    assert client.post("/v1/apply/catalog", json={"key": key}).status_code == 200
+    visit(second["slug"])
+    assert client.get(ADMIN + "/me").status_code == 401
+    assert client.get(ADMIN + "/me", headers={"cookie": cookie}).status_code == 401
+    assert client.post("/v1/apply/catalog", json={"key": key}).status_code == 404
+    assert (
+        client.post(
+            ADMIN + "/login",
+            json={
+                "organization": second["slug"],
+                "login": second["owner"],
+                "password": second["password"],
+            },
+            headers={"origin": first_origin},
+        ).status_code
+        == 403
+    )
+    login(trial, second)
+    assert client.get(ADMIN + "/me").json()["org_id"] == second_record["id"]
+    visit("admin")
+    operator_headers = {
+        **headers,
+        "cookie": "mvpass_platform=" + client.cookies.get("mvpass_platform"),
+    }
+    assert (
+        client.put(
+            url + "/" + first_record["id"],
+            json=change(first_record, enabled=False),
+            headers=operator_headers,
+        ).status_code
+        == 200
+    )
+    visit(first["slug"])
+    assert client.get("/v1/tenant/check").status_code == 404
+    assert client.get("/v1/tenant/info").status_code == 404
+    assert client.get(ADMIN + "/me").status_code == 401
+    visit(second["slug"])
+    assert client.get("/v1/tenant/check").status_code == 204

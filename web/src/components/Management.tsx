@@ -1,3 +1,4 @@
+import { allowed, can } from "@/lib/features";
 import { Picker } from "./Picker";
 import { CalendarField } from "./CalendarField";
 import { useEffect, useState } from "react";
@@ -36,24 +37,24 @@ function State({ current }: { current: boolean }) { return <Pill tone={current ?
 export function Sites({ ctx }: { ctx: Context }) {
   const [edit, setEdit] = useState<Site | "new" | "approve" | null>(null);
   const [remove, setRemove] = useState<Site>();
-  const models = useResource<Model[]>("/models",ctx.revision);
+  const models = useResource<Model[]>(can(ctx.session,"face")?"/models":null,ctx.revision);
   const rows = ctx.sites.filter(x => !ctx.site || x.id === ctx.site);
   const current = edit && typeof edit === "object" ? edit : undefined;
   const owner = ctx.session.role === "owner";
   const csrf = ctx.session.csrf;
   return <section className="surface">
     <div className="toolbar"><span>사업장 {rows.length}곳</span>
-      {owner && <div className="actions"><button className="btn" onClick={() => setEdit("approve")}>모델 등록</button>
-        <button className="btn primary" onClick={() => setEdit("new")}><Plus/>사업장 등록</button></div>}</div>
+      {owner && <div className="actions">{can(ctx.session,"face") && <button className="btn" onClick={() => setEdit("approve")}>모델 등록</button>}
+        {(!ctx.sites.length||can(ctx.session,"multi")) && <button className="btn primary" onClick={() => setEdit("new")}><Plus/>사업장 등록</button>}</div>}</div>
     {rows.length > 0 ? <div className="table-scroll" role="region" tabIndex={0} aria-label="사업장 표"><table>
-      <thead><tr><th>사업장</th><th>사용자</th><th>단말</th><th>오프라인 허용</th><th>적용 모델</th><th>상태</th><th>관리</th></tr></thead>
+      <thead><tr><th>사업장</th>{can(ctx.session,"people") && <th>사용자</th>}{can(ctx.session,"kiosk") && <th>단말</th>}{can(ctx.session,"offline") && <th>오프라인 허용</th>}{can(ctx.session,"face") && <th>적용 모델</th>}<th>상태</th><th>관리</th></tr></thead>
       <tbody>{rows.map(s => <tr key={s.id}><td><b>{s.name}</b><small>{s.location || "위치 미입력"}</small></td>
-        <td><button className="link" onClick={() => { ctx.changeSite(s.id); ctx.go("people"); }}>{s.people_count}명</button></td>
-        <td><button className="link" onClick={() => { ctx.changeSite(s.id); ctx.go("devices"); }}>{s.device_count}대</button></td>
-        <td>{s.offline_seconds ? s.offline_seconds / 60 + "분" : "차단"}</td><td>{s.model_version ?? "미지정"}</td>
+        {can(ctx.session,"people") && <td><button className="link" onClick={() => { ctx.changeSite(s.id); ctx.go("people"); }}>{s.people_count}명</button></td>}
+        {can(ctx.session,"kiosk") && <td><button className="link" onClick={() => { ctx.changeSite(s.id); ctx.go("devices"); }}>{s.device_count}대</button></td>}
+        {can(ctx.session,"offline") && <td>{s.offline_seconds ? s.offline_seconds / 60 + "분" : "차단"}</td>}{can(ctx.session,"face") && <td>{s.model_version ?? "미지정"}</td>}
         <td><State current={s.enabled} /></td><td><div className="actions">{owner ? <>
           <button className="link" onClick={() => setEdit(s)}>수정</button><button className="link negative" onClick={() => setRemove(s)}>삭제</button></> :
-          <button className="link" onClick={() => ctx.go("devices")}>단말 보기</button>}</div></td></tr>)}</tbody>
+          can(ctx.session,"kiosk") && <button className="link" onClick={() => ctx.go("devices")}>단말 보기</button>}</div></td></tr>)}</tbody>
     </table></div> : <Empty>등록된 사업장이 없습니다.</Empty>}
     {edit === "approve" ? <Modal title="인증 모델 등록" close={() => setEdit(null)} save="서명 검증 후 등록" onSave={async f => {
       await request("/models","POST",signed(f),csrf); setEdit(null); ctx.refresh("검증된 모델을 등록했습니다.");
@@ -65,10 +66,10 @@ export function Sites({ ctx }: { ctx: Context }) {
     }}>
       <label>사업장 이름<input name="name" required maxLength={80} defaultValue={current?.name} /></label>
       <label>위치<input name="location" defaultValue={current?.location} maxLength={120} /></label>
-      <label>인증 모델<Picker name="version" label="인증 모델" defaultValue={current?.model_version ?? ""}
-        options={[{value:"",label:"미지정 · 자동 인증 보류"},...(models.data ?? []).filter(m=>!m.disabled).map(m=>({value:m.version,label:m.version}))]}/></label>
-      <label>오프라인 허용 시간 (분)<input type="number" name="minutes" min={0} max={1440} required defaultValue={(current?.offline_seconds ?? 0)/60}/></label>
-      <p>0분이면 오프라인 인증을 차단합니다. 예약 이용은 항상 온라인에서만 가능합니다. 허용 시간이 길수록 회수된 권한이 단말에 남을 수 있습니다.</p>
+      {can(ctx.session,"face") && <label>인증 모델<Picker name="version" label="인증 모델" defaultValue={current?.model_version ?? ""}
+        options={[{value:"",label:"미지정 · 자동 인증 보류"},...(models.data ?? []).filter(m=>!m.disabled).map(m=>({value:m.version,label:m.version}))]}/></label>}
+      {can(ctx.session,"offline")&&<><label>오프라인 허용 시간 (분)<input type="number" name="minutes" min={0} max={1440} required defaultValue={(current?.offline_seconds ?? 0)/60}/></label>
+      <p>0분이면 오프라인 인증을 차단합니다. 예약 이용은 항상 온라인에서만 가능합니다. 허용 시간이 길수록 회수된 권한이 단말에 남을 수 있습니다.</p></>}
       <label className="check"><input name="enabled" type="checkbox" defaultChecked={current?.enabled ?? true} />사업장 활성화</label>
     </Modal>}
     {remove && <Modal title="사업장 삭제" danger save="삭제" close={() => setRemove(undefined)} onSave={async () => {
@@ -171,7 +172,7 @@ function PersonDialog({ action, person, ctx, close }: { action: PersonAction; pe
     {["add","permission"].includes(action) && <Period key={site} start={member?.starts} end={member?.ends} enabled={member?.enabled}/>}
     {["add","permission"].includes(action) && ctx.session.role === "owner" && <>
       <input type="hidden" name="purpose_control" value="1"/>
-      {((member && !member.service_only) || devices.some(d=>d.purpose === "access")) &&
+      {can(ctx.session,"face")&&((member && !member.service_only) || devices.some(d=>d.purpose === "access")) &&
         <label className="check" key={"physical-"+site}><input name="physical" type="checkbox" defaultChecked={member?.service_only === false}/>별도 출입 통제 단말에도 권한 부여</label>}
     </>}
     {linking && <>
@@ -214,27 +215,28 @@ export function People({ ctx, initial = "", add }: { ctx: Context; initial?:stri
   </div>
     {!data.data ? <Loading error={data.error}/> : !data.data.items.length ? <Empty>조건에 맞는 사용자가 없습니다.</Empty> :
       <div className="table-scroll" role="region" tabIndex={0} aria-label="사용자 표"><table><thead><tr>
-        <th>사용자</th><th>소속</th><th>사업장</th><th>얼굴 등록</th><th>상태</th><th>관리</th>
+        <th>사용자</th><th>소속</th><th>사업장</th>{can(ctx.session,"face") && <th>얼굴 등록</th>}<th>상태</th><th>관리</th>
       </tr></thead><tbody>{data.data.items.map(person => {
         const memberships = person.permissions.filter(p => !ctx.site || p.site_id === ctx.site);
         const enrolled = memberships.filter(p => p.enrolled || p.local_enrolled);
         const localOnly = enrolled.length > 0 && enrolled.every(p => p.local_enrolled && !p.enrolled);
         return <tr key={person.id}><td><b>{person.name}</b><small>{person.employee_no}</small></td><td>{person.affiliation || "—"}</td>
           <td>{memberships.length ? memberships.map(p => <span className="member" key={p.site_id}>{p.site_name}{!p.enabled && " · 이용 중지"}</span>) : "소속 없음"}</td>
-          <td>{enrolled.length ? <Pill tone="good">{localOnly ? "기기 내 등록" : "등록 "+enrolled.length+"곳"}</Pill> : <Pill>미등록</Pill>}</td>
+          {can(ctx.session,"face") && <td>{enrolled.length ? <Pill tone="good">{localOnly ? "기기 내 등록" : "등록 "+enrolled.length+"곳"}</Pill> : <Pill>미등록</Pill>}</td>}
           <td><State current={person.enabled}/></td>
-          <td><div className="actions"><button className="link" onClick={() => ctx.go("visits",{user_id:person.id,label:person.name})}>이력</button>
+          <td><div className="actions">{allowed(ctx.session,"visits") && <button className="link" onClick={() => ctx.go("visits",{user_id:person.id,label:person.name})}>이력</button>}
             {writer && <button className="link" onClick={() => open({action:"permission",person})}>권한</button>}
             {writer && <Picker label={person.name+" 관리"} className="mini" value="" placeholder="관리" onChange={action => {
               if (action === "bookings" || action === "logs") { ctx.go(action,{user_id:person.id,label:person.name}); return; }
               if (action === "edit" || action === "remove" || action === "detach" || action === "ticket" || action === "connect" || action === "erase") open({action,person});
             }} options={[
-              {value:"bookings",label:"예약 내역"},{value:"logs",label:"인증 기록"},
+              ...(can(ctx.session,"reservation")?[{value:"bookings",label:"예약 내역"}]:[]),
+              ...(can(ctx.session,"face")?[{value:"logs",label:"인증 기록"}]:[]),
               ...(owner?[{value:"edit",label:"정보 수정"}]:[]),
-              ...(ctx.devices.some(d => !d.local_sync && d.state === "paired") ? [{value:"ticket",label:"얼굴 등록·재등록"}] : []),
-              ...(person.enabled && person.affiliation && memberships.some(p => p.enabled && p.service_only && !p.local_enrolled &&
+              ...(can(ctx.session,"face")&&ctx.devices.some(d => !d.local_sync && d.state === "paired") ? [{value:"ticket",label:"얼굴 등록·재등록"}] : []),
+              ...(can(ctx.session,"face")&&person.enabled && person.affiliation && memberships.some(p => p.enabled && p.service_only && !p.local_enrolled &&
                 ctx.devices.some(d => d.local_sync && d.site_id === p.site_id && d.state === "paired")) ? [{value:"connect",label:"기기 연결"}] : []),
-              {value:"erase",label:"생체정보 삭제"},
+              ...(can(ctx.session,"face")?[{value:"erase",label:"생체정보 삭제"}]:[]),
               ...(owner?[{value:"detach",label:"소속 해제"},{value:"remove",label:"사용자 삭제"}]:[])]}/>}</div></td>
         </tr>;
       })}</tbody></table></div>}
@@ -262,11 +264,11 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
       <button className="btn primary" onClick={() => ctx.sites.length ? set("add") : ctx.go("sites")}><Plus/>{ctx.sites.length ? "단말 등록" : "사업장 먼저 등록"}</button>}</div>
     {ctx.devices.length === 0 ? <Empty>사업장에 설치한 키오스크를 등록하세요.</Empty> :
       <div className="table-scroll" role="region" tabIndex={0} aria-label="키오스크 표"><table><thead><tr><th>단말</th><th>용도</th><th>사업장</th>
-        <th>상태</th><th>마지막 통신</th><th>모델</th><th>앱 버전</th><th>관리</th>
+        <th>상태</th><th>마지막 통신</th>{can(ctx.session,"face") && <th>모델</th>}<th>앱 버전</th><th>관리</th>
       </tr></thead><tbody>{ctx.devices.map(d => <tr key={d.id}>
-        <td><b>{d.name}</b><small>{{android:"Android", ipados:"iPadOS", ios:"iOS"}[d.platform]}</small></td><td>{purposes[d.purpose]}{d.local_sync && <small>기기 내 인식</small>}</td><td>{d.site_name}</td>
+        <td><b>{d.name}</b><small>{{android:"Android", ipados:"iPadOS", ios:"iOS"}[d.platform]}</small></td><td>{purposes[d.purpose]}{can(ctx.session,"face")&&d.local_sync && <small>기기 내 인식</small>}</td><td>{d.site_name}</td>
         <td><Pill tone={["정상","연결됨"].includes(deviceStatus(d)) ? "good" : "warn"}>{deviceStatus(d)}</Pill></td>
-        <td className="nums">{d.last_seen ? stamp(Date.parse(d.last_seen)/1000) : "—"}</td><td>{d.model_version ?? "미지정"}</td><td>{d.app_version ?? "—"}</td>
+        <td className="nums">{d.last_seen ? stamp(Date.parse(d.last_seen)/1000) : "—"}</td>{can(ctx.session,"face") && <td>{d.model_version ?? "미지정"}</td>}<td>{d.app_version ?? "—"}</td>
         <td><button className="link" onClick={() => set(d)}>상세 <ChevronRight size={14}/></button></td>
       </tr>)}</tbody></table></div>}
     {issued ? <Modal key="issued" title="관리자 키 발급 완료" close={close}>
@@ -279,7 +281,7 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
     </Modal> : dialog === "add" ? <Modal title="단말 등록" close={close} save="연결 정보 발급" onSave={async f => {
       present(await request("/devices","POST",{name:checked(f,"name"),site_id:textField(f,"site_id"),platform:textField(f,"platform"),purpose:textField(f,"purpose")},ctx.session.csrf));
     }}><label>단말 이름<input name="name" maxLength={80} required/></label><SiteInput ctx={ctx}/>
-      <label>용도<Picker name="purpose" label="용도" options={Object.entries(purposes).map(([value,label])=>({value,label}))}/></label>
+      <label>용도<Picker name="purpose" label="용도" options={Object.entries(purposes).filter(([value])=>value==="access"?can(ctx.session,"face"):value!=="reservation"||can(ctx.session,"reservation")).map(([value,label])=>({value,label}))}/></label>
       <label>운영체제<Picker name="platform" label="운영체제" options={[{value:"android",label:"Android"},{value:"ipados",label:"iPadOS"},{value:"ios",label:"iOS"}]}/></label></Modal> :
     dialog && <Modal key={cmd ?? "detail"} title={cmd ? commands[cmd] : dialog.name} close={close} save={cmd && commands[cmd]} danger={cmd === "wipe" || cmd === "block" || cmd === "revoke"}
       onSave={!cmd ? undefined : async f => {
@@ -303,23 +305,23 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
       <p>{dialog.site_name} · {dialog.name} · {deviceStatus(dialog)}</p>
       {!cmd ? <>
         <dl className="details"><dt>용도</dt><dd>{purposes[dialog.purpose]}</dd>
-          {dialog.local_sync && <><dt>인식 위치</dt><dd>기기 내 얼굴인식</dd><dt>관리자 키</dt><dd>기기에서 관리</dd></>}
-          {!dialog.local_sync && dialog.purpose !== "access" && <><dt>관리자 키</dt><dd>{dialog.operator_locked ? "잠김" :
+          {can(ctx.session,"face")&&dialog.local_sync && <><dt>인식 위치</dt><dd>기기 내 얼굴인식</dd><dt>관리자 키</dt><dd>기기에서 관리</dd></>}
+          {can(ctx.session,"people")&&!dialog.local_sync && dialog.purpose !== "access" && <><dt>관리자 키</dt><dd>{dialog.operator_locked ? "잠김" :
             !dialog.operator_expires ? "미발급" : dialog.operator_expires <= now ? "만료" : stamp(dialog.operator_expires)+" 만료"}</dd></>}
           <dt>단말 ID</dt><dd>{dialog.id}</dd><dt>공개 키 지문</dt><dd>{dialog.public_key_hash ?? "연결 전"}</dd>
-          {!dialog.local_sync && <><dt>무결성 승인 만료</dt><dd>{dialog.trusted_until ? stamp(dialog.trusted_until) : "미승인"}</dd></>}
+          {can(ctx.session,"face")&&!dialog.local_sync && <><dt>무결성 승인 만료</dt><dd>{dialog.trusted_until ? stamp(dialog.trusted_until) : "미승인"}</dd></>}
           <dt>기기 상태</dt><dd>{{ok:"정상",thermal:"과열",camera:"카메라 오류",memory:"메모리 부족",none:"미수신"}[dialog.health ?? "none"]}</dd>
           <dt>가용 메모리</dt><dd>{dialog.memory_mb != null ? dialog.memory_mb+" MB" : "미수신"}</dd></dl>
-        {dialog.local_sync && <p>이 단말은 동의한 사용자의 명단과 출석 이력을 동기화합니다. 사진과 얼굴 특징값은 기기에만 보관됩니다.</p>}
+        {can(ctx.session,"face")&&dialog.local_sync && <p>이 단말은 동의한 사용자의 명단과 출석 이력을 동기화합니다. 사진과 얼굴 특징값은 기기에만 보관됩니다.</p>}
         <div className="actions wrap">
-          {dialog.purpose !== "access" && <button type="button" className="btn" onClick={() => ctx.go("visits",{device_id:dialog.id,label:dialog.name})}>출석·이용 기록</button>}
-          {!dialog.local_sync && <button type="button" className="btn" onClick={() => ctx.go("logs",{device_id:dialog.id,label:dialog.name})}>인증 기록</button>}
-          {writer && !dialog.local_sync && dialog.purpose !== "access" && dialog.state === "paired" && dialog.public_key_hash && <>
+          {allowed(ctx.session,"visits")&&dialog.purpose !== "access" && <button type="button" className="btn" onClick={() => ctx.go("visits",{device_id:dialog.id,label:dialog.name})}>출석·이용 기록</button>}
+          {can(ctx.session,"face")&&!dialog.local_sync && <button type="button" className="btn" onClick={() => ctx.go("logs",{device_id:dialog.id,label:dialog.name})}>인증 기록</button>}
+          {writer && can(ctx.session,"people") && !dialog.local_sync && dialog.purpose !== "access" && dialog.state === "paired" && dialog.public_key_hash && <>
             <button type="button" className="btn primary" onClick={()=>command("issue")}>{commands.issue}</button>
             {dialog.operator_expires && <button type="button" className="btn negative" onClick={()=>command("revoke")}>{commands.revoke}</button>}
           </>}
           {writer && (["block","resume","reissue","integrity","wipe"] as const).filter(c =>
-            c === "integrity" ? !dialog.local_sync && dialog.state === "paired" : c === "block" ? dialog.state === "paired" : c === "resume" ? dialog.state === "blocked" :
+            c === "integrity" ? can(ctx.session,"face")&&!dialog.local_sync && dialog.state === "paired" : c === "block" ? dialog.state === "paired" : c === "resume" ? dialog.state === "blocked" :
             c === "reissue" ? dialog.state === "new" : !["wipe","wiped"].includes(dialog.state)
           ).map(c => <button key={c} type="button" className={"btn " + (c === "wipe" ? "negative" : "")} onClick={() => command(c)}>{commands[c]}</button>)}</div>
       </> : cmd === "issue" ? <>

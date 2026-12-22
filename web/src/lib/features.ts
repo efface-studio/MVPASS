@@ -1,0 +1,31 @@
+import type { Kind } from "./applications";
+import type { Session, Tab } from "./types";
+
+export type Plan = "basic" | "standard" | "institution";
+export type Feature = Kind | "people" | "member" | "kiosk" | "multi" | "manual" | "qr" | "reservation" |
+  "face" | "offline" | "online" | "onsite" | "forms" | "xlsx" | "report_pdf" | "report_excel" | "audit";
+
+export interface Entitlements {
+  plan: Plan;
+  features: Feature[];
+  revision: number;
+}
+
+export function can(session: Entitlements, ...keys: Feature[]) {
+  return keys.some(key=>session.features.includes(key));
+}
+
+export function allowed(session: Session, tab: Tab) {
+  switch (tab) {
+    case "dashboard":
+    case "sites": return true;
+    case "visits": return can(session,"manual","face","qr","reservation");
+    case "bookings": return can(session,"reservation");
+    case "applications": return can(session,"room","visitor","item");
+    case "people": return can(session,"people");
+    case "devices": return can(session,"kiosk");
+    case "logs": return can(session,"face");
+    case "audit": return can(session,"audit");
+    default: return false;
+  }
+}

@@ -4,18 +4,20 @@ import hmac
 import secrets
 from collections.abc import Generator
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from argon2.exceptions import VerificationError
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from psycopg import Connection
 from psycopg.types.json import Jsonb
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
-from .auth import check_origin, dummy, passwords, session_hash
+from .auth import dummy, passwords, session_hash
 from .db import bind, needed
 from .features import ALL, FEATURES, PLANS, Plan, lock_org, selected
 from .schema import Code, Data, Label
+from .tenants import address
 
 router = APIRouter(prefix="/v1/platform", tags=["MVPASS 운영"])
 COOKIE = "mvpass_platform"
@@ -40,10 +42,15 @@ class Selection(Data):
 
 
 class NewCustomer(Selection):
-    slug: Code
+    slug: str = Field(min_length=1, max_length=63)
     owner: Code
     password: str = Field(min_length=14, max_length=256, repr=False)
     site: Label
+
+    @field_validator("slug")
+    @classmethod
+    def validate_slug(cls, value: str):
+        return address(value)
 
     @model_validator(mode="after")
     def validate_password(self):
@@ -57,7 +64,16 @@ class ChangeCustomer(Selection):
     enabled: bool = Field(strict=True)
 
 
+def check_origin(request: Request):
+    cfg = request.app.state.settings
+    if request.headers.get("origin") != (cfg.platform_origin or cfg.origin):
+        raise HTTPException(403, "운영자 요청 출처를 확인할 수 없습니다.")
+
+
 def pool(request: Request):
+    origin = request.app.state.settings.platform_origin
+    if origin and request.headers.get("host", "").lower() != urlsplit(origin).netloc.lower():
+        raise HTTPException(404, "운영자 서비스 주소를 확인하세요.")
     if request.app.state.control is None:
         raise HTTPException(503, "MVPASS 운영자 서비스가 구성되지 않았습니다.")
     return request.app.state.control
@@ -153,7 +169,7 @@ def login(data: Login, request: Request, response: Response):
                 max_age=LIFETIME,
                 path="/v1/platform",
                 httponly=True,
-                secure=cfg.origin.startswith("https://"),
+                secure=bool(cfg.platform_origin) or cfg.origin.startswith("https://"),
                 samesite="strict",
             )
             return ctx.public()
@@ -177,7 +193,8 @@ def logout(request: Request, response: Response, ctx: Operator = Depends(operato
         path="/v1/platform",
         httponly=True,
         samesite="strict",
-        secure=request.app.state.settings.origin.startswith("https://"),
+        secure=bool(request.app.state.settings.platform_origin)
+        or request.app.state.settings.origin.startswith("https://"),
     )
 
 
@@ -210,6 +227,8 @@ def customers(
 
 @router.post("/organizations", status_code=201)
 def create(data: NewCustomer, ctx: Operator = Depends(operator)):
+    if ctx.conn.execute("SELECT 1 FROM fp.organizations WHERE slug=%s", (data.slug,)).fetchone():
+        raise HTTPException(409, "이미 사용 중인 기관 주소입니다. 다른 주소를 입력하세요.")
     row = ctx.conn.execute(
         """SELECT control.provision(%s,%s,%s,%s,%s,%s,%s) AS id""",
         (

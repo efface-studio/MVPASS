@@ -12,16 +12,12 @@ from psycopg import Connection
 from .db import Scope, bind, connection
 from .features import contract_for
 from .schema import Login
+from .tenants import check_origin, resolve, tenant
 
 router = APIRouter(prefix="/v1/admin", tags=["관리자 세션"])
 passwords = PasswordHasher()
 dummy = passwords.hash(secrets.token_urlsafe(40))
 COOKIE = "fp_session"
-
-
-def check_origin(request: Request):
-    if request.headers.get("origin") != request.app.state.settings.origin:
-        raise HTTPException(403, "요청 출처를 확인할 수 없습니다")
 
 
 def session_hash(value: str) -> bytes:
@@ -58,11 +54,14 @@ class Admin(Scope):
 
 def admin(request: Request, conn: Connection = Depends(connection, scope="function")) -> Admin:
     error = HTTPException(401, "다시 로그인해 주세요")
+    code = tenant(request)
     raw = request.cookies.get(COOKIE, "")
     try:
         org = UUID(raw.split(".", 1)[0])
     except ValueError as e:
         raise error from e
+    if code and resolve(conn, code) != org:
+        raise error
     bind(conn, org)
     policy = contract_for(conn, org)
     row = conn.execute(
@@ -104,10 +103,13 @@ def admin(request: Request, conn: Connection = Depends(connection, scope="functi
 def login(data: Login, request: Request, response: Response):
     check_origin(request)
     cfg = request.app.state.settings
+    code = tenant(request)
+    if code and code != data.organization:
+        raise HTTPException(401, "기관 주소와 로그인 정보를 확인해 주세요.")
     verified = False
     user = None
     with request.app.state.pool.connection() as conn:
-        org = conn.execute("SELECT fp.resolve_org(%s) AS id", (data.organization,)).fetchone()["id"]
+        org = resolve(conn, data.organization)
         if org:
             bind(conn, org)
             policy = contract_for(conn, org)

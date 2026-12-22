@@ -18,6 +18,8 @@ x-api: &api
   networks: [storage]
   environment:
     FP_ORIGIN: https://mvpass.kr
+    FP_PLATFORM_ORIGIN: https://admin.mvpass.kr
+    FP_TENANT_DOMAIN: mvpass.kr
 
 services:
   db:
@@ -74,6 +76,7 @@ services:
     environment:
       FP_DEMO: "0"
       FP_ADMIN_ROOT: "0"
+      FP_TENANT_DOMAIN: mvpass.kr
     healthcheck:
       test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/mvpass.svg').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s

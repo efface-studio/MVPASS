@@ -13,7 +13,7 @@ from psycopg import Connection
 from pydantic import Field, StringConstraints, model_validator
 
 from .admin import page
-from .auth import Admin, admin, check_origin
+from .auth import Admin, admin
 from .db import Scope, bind, connection, needed
 from .device import Terminal, terminal
 from .features import KINDS, contract_for
@@ -29,6 +29,7 @@ from .forms import (
 )
 from .schema import Data, Digest, FormAnswers, Label, SignedReply, Stamp
 from .security import Settings, canonical, epoch
+from .tenants import check_origin, resolve, tenant
 
 router = APIRouter(tags=["대관·행사·대여"])
 Kind = Literal["room", "visitor", "item"]
@@ -135,6 +136,8 @@ def open_portal(request: Request, conn: Connection, link: Portal) -> tuple[Scope
     cfg = request.app.state.settings
     org, site, _ = link.key.split(".")
     org, site = UUID(org), UUID(site)
+    if (slug := tenant(request, allow_main=True)) and resolve(conn, slug) != org:
+        raise HTTPException(404, "이 기관의 신청 링크가 아닙니다.")
     bind(conn, org, site)
     policy = contract_for(conn, org)
     row = conn.execute(

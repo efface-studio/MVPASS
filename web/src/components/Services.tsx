@@ -1,3 +1,4 @@
+import { can } from "@/lib/features";
 import { Picker } from "./Picker";
 import { CalendarField } from "./CalendarField";
 import { useEffect, useState, type FormEvent } from "react";
@@ -116,17 +117,17 @@ export function Visits({ ctx, filter }: { ctx: Context; filter: Filter }) {
         <label className="search"><Search size={16}/><input type="search" name="q" placeholder="이름, 소속, 서비스 검색" aria-label="출석 검색" maxLength={80}/></label>
         <CalendarField name="day" label="기록 날짜" defaultValue={filter.day}/>
         <Picker name="purpose" label="기록 구분" defaultValue={filter.purpose ?? ""}
-          options={[{value:"",label:"모든 기록"},{value:"attendance",label:"출석"},{value:"reservation",label:"예약 이용"}]}/><button className="btn">조회</button>
+          options={[{value:"",label:"모든 기록"},...(can(ctx.session,"manual","qr","face")?[{value:"attendance",label:"출석"}]:[]),...(can(ctx.session,"reservation")?[{value:"reservation",label:"예약 이용"}]:[])]}/><button className="btn">조회</button>
       </form>
       {writer && <div className="actions wrap">
-        <button className="btn" onClick={download} disabled={exporting}><Download/>엑셀</button>
-        <button className="btn primary" onClick={()=> ctx.sites.length ? open(true) : ctx.go("sites")}><UserRoundCheck/>{ctx.sites.length ? "직접 출석 확인" : "사업장 먼저 등록"}</button>
+        {can(ctx.session,"xlsx") && <button className="btn" onClick={download} disabled={exporting}><Download/>엑셀</button>}
+        {can(ctx.session,"manual") && <button className="btn primary" onClick={()=> ctx.sites.length ? open(true) : ctx.go("sites")}><UserRoundCheck/>{ctx.sites.length ? "직접 출석 확인" : "사업장 먼저 등록"}</button>}
       </div>}
     </div>
     {error && <p className="notice error" role="alert">{error}</p>}
     {!data.data ? <Loading error={data.error}/> : <><VisitRows rows={data.data.items}/><Pager total={data.data.total} page={page} set={setPage} size={size}/></>}
     <p className="caption">한국 시간 기준 · 자동 출석과 담당자 확인을 구분해 표시합니다.</p>
-    {add && writer && <ServiceForm ctx={ctx} booking={false} close={()=>open(false)} userId={filter.user_id}/>}
+    {add && writer && can(ctx.session,"manual") && <ServiceForm ctx={ctx} booking={false} close={()=>open(false)} userId={filter.user_id}/>}
   </section>;
 }
 

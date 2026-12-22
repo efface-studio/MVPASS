@@ -1,4 +1,6 @@
 import { connection } from "next/server";
+import { headers } from "next/headers";
+import { OrganizationFinder } from "@/components/OrganizationFinder";
 import { Console } from "@/components/Console";
 import "./font.css";
 import "../requests.css";
@@ -11,5 +13,8 @@ export const metadata = {
 
 export default async function Admin() {
   await connection();
-  return <Console demo={process.env.FP_DEMO === "1"} />;
+  const domain=process.env.FP_TENANT_DOMAIN;
+  const host=(await headers()).get("host")?.toLowerCase();
+  if (domain && (!host || !host.endsWith("."+domain))) return <OrganizationFinder/>;
+  return <Console tenant={!!domain} demo={process.env.FP_DEMO === "1"} />;
 }

@@ -5,6 +5,9 @@ import http.client
 from contextlib import closing
 
 
+PLATFORM = "admin.mvpass.kr"
+
+
 def inspect(host: str, path: str, expected: int, *, local: bool, plain=False):
     if local:
         conn = http.client.HTTPConnection("127.0.0.1", 3418, timeout=10)
@@ -32,21 +35,27 @@ def inspect(host: str, path: str, expected: int, *, local: bool, plain=False):
             "/apply",
         )
         policy = response.getheader("Content-Security-Policy", "")
-        if page and (b"MovePass" not in content or "nonce-" not in policy):
+        brand = b"MVPASS" if host == PLATFORM else b"MovePass"
+        if page and (brand not in content or "nonce-" not in policy):
             raise RuntimeError(f"{host}{path} 문서와 콘텐츠 보안 정책을 확인하세요.")
-        if expected == 200 and path in ("/", "/home", "/pricing", "/guide"):
+        if (
+            host != PLATFORM
+            and expected == 200
+            and path in ("/", "/home", "/pricing", "/guide")
+        ):
             canonical = "" if path in ("/", "/home") else path
             link = f'<link rel="canonical" href="https://mvpass.kr{canonical}"'
             if link.encode() not in content or b"application/ld+json" not in content:
                 raise RuntimeError(f"{host}{path} 대표 URL 또는 구조화 정보 오류")
         if (
-            path in ("/admin", "/apply", "/v1/admin/me")
+            (host == PLATFORM or path in ("/admin", "/apply", "/v1/admin/me"))
             and expected != 308
             and "noindex" not in response.getheader("X-Robots-Tag", "")
         ):
             raise RuntimeError("비공개 경로의 색인 제외를 확인하세요.")
         if (
-            path == "/robots.txt"
+            host != PLATFORM
+            and path == "/robots.txt"
             and b"Sitemap: https://mvpass.kr/sitemap.xml" not in content
         ):
             raise RuntimeError("robots.txt에 사이트맵이 없습니다.")
@@ -87,9 +96,25 @@ def main():
     ):
         inspect(host, path, 200, local=options.local)
     inspect(host, "/pricing", 308, local=options.local, plain=True)
-    inspect(host, "/v1/admin/me", 401, local=options.local)
+    inspect(host, "/v1/admin/me", 404, local=options.local)
+    inspect(host, "/v1/platform/me", 404, local=options.local)
+    inspect(host, "/operator", 404, local=options.local)
+    inspect(PLATFORM, "/", 200, local=options.local)
+    inspect(PLATFORM, "/", 308, local=options.local, plain=True)
+    inspect(PLATFORM, "/v1/platform/me", 401, local=options.local)
+    for path in (
+        "/admin",
+        "/home",
+        "/operator",
+        "/apply",
+        "/v1/admin/me",
+        "/v1/device/sync",
+    ):
+        inspect(PLATFORM, path, 404, local=options.local)
     for path in ("/healthz", "/v1/device/sync"):
         inspect(host, path, 404, local=options.local)
+    for path in ("/", "/admin", "/v1/tenant/info", "/v1/platform/me"):
+        inspect("not-registered-mvpass-qa.mvpass.kr", path, 404, local=options.local)
     if options.local:
         inspect("unconfigured.invalid", "/", 404, local=True)
     if options.www:

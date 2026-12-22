@@ -81,7 +81,13 @@ def create_site(data: Site, ctx: Admin = Depends(admin)):
 def update_site(site_id: UUID, data: Site, ctx: Admin = Depends(admin)):
     ctx.owner()
     old = ctx.workplace(site_id, lock=True)
-    values = site_values(data, ctx)
+    name, location, enabled, duration, model = site_values(data, ctx)
+    # A temporary contract change must not erase a configured model or its lease.
+    if not ctx.contract.has("face"):
+        model = old["model_version"]
+    if not ctx.contract.has("offline"):
+        duration = old["offline_seconds"]
+    values = (name, location, enabled, duration, model)
     if not data.enabled:
         ctx.conn.execute(
             """UPDATE application_portals SET enabled=false,kiosk_enabled=false,key_id=gen_random_uuid()
@@ -91,7 +97,7 @@ def update_site(site_id: UUID, data: Site, ctx: Admin = Depends(admin)):
         ctx.conn.execute(
             "DELETE FROM operator_keys WHERE org_id=%s AND site_id=%s", (ctx.org, site_id)
         )
-    if old["model_version"] != data.model_version:
+    if old["model_version"] != model:
         ctx.conn.execute(
             "DELETE FROM enrollment_tickets WHERE org_id=%s AND site_id=%s", (ctx.org, site_id)
         )

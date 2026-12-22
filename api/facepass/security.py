@@ -85,6 +85,8 @@ class Settings:
     verifier: ec.EllipticCurvePublicKey | None = None
     device_origin: str | None = None
     device_ca: str | None = None
+    platform_origin: str | None = None
+    tenant_domain: str | None = None
 
     @classmethod
     def load(cls):
@@ -109,6 +111,23 @@ class Settings:
             or parts.path
         ):
             raise RuntimeError("FP_ORIGIN에는 HTTPS origin을 지정하세요")
+        platform = os.getenv("FP_PLATFORM_ORIGIN", "").rstrip("/") or None
+        if platform:
+            admin = urlsplit(platform)
+            if (
+                admin.scheme != "https"
+                or not admin.hostname
+                or admin.username is not None
+                or admin.query
+                or admin.fragment
+                or admin.path
+                or admin.port == 0
+                or admin.hostname == parts.hostname
+            ):
+                raise RuntimeError("FP_PLATFORM_ORIGIN에는 별도의 운영자 HTTPS 주소가 필요합니다.")
+        domain = os.getenv("FP_TENANT_DOMAIN")
+        if domain and (origin != f"https://{domain}" or platform != f"https://admin.{domain}"):
+            raise RuntimeError("기관 및 운영자 도메인 설정을 확인하세요.")
         device_origin = os.getenv("FP_DEVICE_ORIGIN")
         ca_path = os.getenv("FP_DEVICE_CA")
         ca = None
@@ -144,6 +163,8 @@ class Settings:
             verifier,
             device_origin,
             ca,
+            platform,
+            domain,
         )
 
     def derive(self, name: str) -> bytes:

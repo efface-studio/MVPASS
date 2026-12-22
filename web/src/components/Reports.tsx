@@ -1,3 +1,4 @@
+import { allowed, can } from "@/lib/features";
 import { Picker } from "./Picker";
 import { applicationKinds, type ApplicationCounts } from "@/lib/applications";
 import { CalendarField } from "./CalendarField";
@@ -75,12 +76,12 @@ function Chart({ data }: { data: Summary }) {
 function ApplicationSummary({ctx}: {ctx:Context}) {
   const counts = useResource<ApplicationCounts[]>("/application-counts"+query({site_id:ctx.site}),ctx.revision,15000);
   if (counts.error) return <Loading error={counts.error}/>;
-  const open = counts.data?.filter(c=>c.pending || c.overdue);
+  const open = counts.data?.filter(c=>c.pending || c.overdue || !allowed(ctx.session,"visits"));
   if (!open?.length) return null;
   return <section className="application-summary" aria-label="확인이 필요한 신청">
     <h2>신청 관리</h2>
     {open.map(c=><div key={c.kind}>
-      <strong>{applicationKinds[c.kind].title}</strong>
+      <button className="link" onClick={()=>ctx.go("applications",{kind:c.kind})}>{applicationKinds[c.kind].title}<ChevronRight/></button>
       {!!c.pending && <button className="link" onClick={()=>ctx.go("applications",{kind:c.kind, requestState:"pending"})}>승인 대기 {c.pending}건</button>}
       {!!c.overdue && <button className="link negative" onClick={()=>ctx.go("applications",{kind:c.kind, requestState:"in_use"})}>
         {c.kind==="item"?"반납 지연":"시간 초과"} {c.overdue}건</button>}
@@ -90,29 +91,33 @@ function ApplicationSummary({ctx}: {ctx:Context}) {
 
 export function Dashboard({ ctx }: { ctx: Context }) {
   const summary = useResource<Summary>("/dashboard"+query({site_id:ctx.site}),ctx.revision,5000);
-  const visits = useResource<Page<Visit>>(summary.data?.date ? "/visits"+query({site_id:ctx.site,limit:7,day:summary.data.date}) : null,ctx.revision,5000);
+  const attendance = can(ctx.session,"manual","qr","face");
+  const usage = allowed(ctx.session,"visits");
+  const reservations = can(ctx.session,"reservation");
+  const kiosk = can(ctx.session,"kiosk");
+  const visits = useResource<Page<Visit>>(usage&&summary.data?.date ? "/visits"+query({site_id:ctx.site,limit:7,day:summary.data.date}) : null,ctx.revision,5000);
   const d = summary.data;
   if (!d) return <Loading error={summary.error}/>;
   if (!d.sites) return <section className="surface start">
     <h2>첫 사업장을 등록하세요</h2>
-    <p>사용자를 등록한 뒤 출석을 기록하고 예약을 관리할 수 있습니다.</p>
+    <p>사업장에서 사용할 기능을 설정하세요.</p>
     {ctx.session.role === "owner" && <button className="btn primary" onClick={() => ctx.go("sites")}>사업장 관리 <ArrowRight /></button>}
   </section>;
   const terminals = ctx.devices.filter(x => x.state !== "wiped");
   return <div className="stack">
-    <section className="metrics" aria-label="운영 요약">
-      <button onClick={()=>ctx.go("visits",{purpose:"attendance",day:d.date})}><span>오늘 출석</span>
-        <strong>{d.attendance.toLocaleString()}<small>건</small></strong><em>활성 사용자 {d.people.toLocaleString()}명</em></button>
-      <button onClick={()=>ctx.go("bookings")}><span>예약 이용</span>
-        <strong>{d.redeemed.toLocaleString()}<small>건</small></strong><em>남은 예약 {d.scheduled.toLocaleString()}건</em></button>
-      <button onClick={()=>ctx.go("devices")}><span>온라인 키오스크</span>
-        <strong>{d.online}<small>/ {d.devices}대</small></strong><em>오프라인 {d.offline}대 · 오류 {d.errors}대</em></button>
-      <button onClick={()=>ctx.go("logs",{result:"denied",day:d.date})}><span>서버 인증 실패</span>
-        <strong className={d.denied ? "negative" : ""}>{d.denied.toLocaleString()}<small>건</small></strong><em>미확인 {d.unconfirmed}건</em></button>
-    </section>
-    <ApplicationSummary ctx={ctx}/>
-    <div className="overview">
-      <div className="desk">
+    {(usage||kiosk) && <section className="metrics" aria-label="운영 요약">
+      {attendance && <button onClick={()=>ctx.go("visits",{purpose:"attendance",day:d.date})}><span>오늘 출석</span>
+        <strong>{d.attendance.toLocaleString()}<small>건</small></strong><em>활성 사용자 {d.people.toLocaleString()}명</em></button>}
+      {reservations && <button onClick={()=>ctx.go("bookings")}><span>예약 이용</span>
+        <strong>{d.redeemed.toLocaleString()}<small>건</small></strong><em>남은 예약 {d.scheduled.toLocaleString()}건</em></button>}
+      {kiosk && <button onClick={()=>ctx.go("devices")}><span>온라인 키오스크</span>
+        <strong>{d.online}<small>/ {d.devices}대</small></strong><em>오프라인 {d.offline}대 · 오류 {d.errors}대</em></button>}
+      {can(ctx.session,"face") && <button onClick={()=>ctx.go("logs",{result:"denied",day:d.date})}><span>서버 인증 실패</span>
+        <strong className={d.denied ? "negative" : ""}>{d.denied.toLocaleString()}<small>건</small></strong><em>미확인 {d.unconfirmed}건</em></button>}
+    </section>}
+    {allowed(ctx.session,"applications") && <ApplicationSummary ctx={ctx}/>}
+    <div className={usage?"overview":"stack"}>
+      {usage && <div className="desk">
         <section className="surface recent">
           <div className="section-head"><h2>최근 출석·이용</h2><button className="link" onClick={()=>ctx.go("visits",{day:d.date})}>전체 보기 <ChevronRight/></button></div>
           {!visits.data ? <Loading error={visits.error}/> : visits.data.items.length ?
@@ -120,28 +125,28 @@ export function Dashboard({ ctx }: { ctx: Context }) {
             <div className="no-visits">
               <UserRoundCheck size={42} strokeWidth={1.55} aria-hidden="true"/>
               <h3>오늘은 아직 출석 기록이 없습니다</h3>
-              <p>키오스크에서 출석하면 이름과 소속, 출석 시각이 표시됩니다.</p>
+              <p>기록이 생기면 이름과 소속, 이용 시각이 표시됩니다.</p>
             </div>}
-          <p className="caption"><span>담당자 확인 {d.manual}건</span>5초마다 갱신</p>
+          <p className="caption">{can(ctx.session,"manual")&&<span>담당자 확인 {d.manual}건</span>}5초마다 갱신</p>
         </section>
-        {d.attendance + d.redeemed > 0 && <section className="surface activity">
+        {attendance && reservations && d.attendance + d.redeemed > 0 && <section className="surface activity">
           <div className="section-head"><h2>시간대별 이용 현황</h2><div className="legend"><span>출석</span><span>예약 이용</span></div></div>
           <Chart data={d}/>
         </section>}
-      </div>
-      <aside className="desk side" aria-label="키오스크와 사업장">
-        <section className="issues"><div className="section-head"><h2>키오스크</h2>
+      </div>}
+      <aside className="desk side" aria-label="운영 정보">
+        {kiosk && <section className="issues"><div className="section-head"><h2>키오스크</h2>
           <button className="link" onClick={() => ctx.go("devices")}>관리 <ChevronRight /></button></div>
           {terminals.length ? <ul>{terminals.slice(0,5).map(d=><li key={d.id}><button onClick={()=>ctx.go("devices",{device_id:d.id})}>
             {d.online || d.state === "new" ? <Tablet/> : <WifiOff/>}
             <span>{d.name}<small>{d.site_name}{d.last_seen && " · "+stamp(Date.parse(d.last_seen)/1000,false)}</small></span>
             <Pill tone={d.state === "new" ? "" : ["연결됨","정상"].includes(deviceStatus(d)) ? "good" : "warn"}>{deviceStatus(d)}</Pill></button></li>)}</ul>
             : <Empty>연결할 키오스크를 등록해 주세요.</Empty>}
-        </section>
+        </section>}
         <div className="scope-count">
           <button onClick={()=>ctx.go("sites")}>사업장 <b>{d.sites}곳</b><ChevronRight/></button>
-          <button onClick={()=>ctx.go("people")}>활성 사용자 <b>{d.people.toLocaleString()}명</b><ChevronRight/></button>
-          <button onClick={()=>ctx.go("bookings")}>남은 예약 <b>{d.scheduled.toLocaleString()}건</b><ChevronRight/></button>
+          {can(ctx.session,"people") && <button onClick={()=>ctx.go("people")}>활성 사용자 <b>{d.people.toLocaleString()}명</b><ChevronRight/></button>}
+          {reservations && <button onClick={()=>ctx.go("bookings")}>남은 예약 <b>{d.scheduled.toLocaleString()}건</b><ChevronRight/></button>}
         </div>
       </aside>
     </div>
@@ -182,7 +187,7 @@ export function HistoryPage({ ctx, filter }: { ctx: Context; filter: Filter }) {
       <Picker name="mode" label="연결 상태" options={[{value:"",label:"모든 연결"},{value:"online",label:"온라인"},{value:"offline",label:"오프라인"}]}/>
       <CalendarField name="from" defaultValue={filter.day} label="조회 시작일"/><CalendarField name="to" defaultValue={filter.day} label="조회 종료일"/>
       <button className="btn primary">조회</button>
-      {ctx.session.role !== "auditor" && <button className="btn" type="button" onClick={download}><Download />엑셀</button>}
+      {ctx.session.role !== "auditor" && can(ctx.session,"xlsx") && <button className="btn" type="button" onClick={download}><Download />엑셀</button>}
     </form>
     {error && <p className="notice error" role="alert">{error}</p>}
     {logs.data ? <><LogRows data={logs.data.items} /><Pager page={page} set={setPage} size={limit} total={logs.data.total}/></> : <Loading error={logs.error}/>}

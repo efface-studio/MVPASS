@@ -19,6 +19,7 @@ from . import (
     operators,
     platform_console,
     reporting,
+    tenants,
     visits,
 )
 from .db import build_pool
@@ -98,6 +99,7 @@ def create_app(settings: Settings | None = None, *, devices_only=False) -> FastA
         local_attendance,
         operators,
         platform_console,
+        tenants,
         visits,
         applications,
     ):

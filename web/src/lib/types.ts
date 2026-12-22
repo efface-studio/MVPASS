@@ -1,6 +1,7 @@
+import type { Entitlements } from "./features";
 import type { Kind, RequestState } from "./applications";
 
-export interface Session {
+export interface Session extends Entitlements {
   login: string;
   role: "owner" | "manager" | "auditor";
   organization: string;

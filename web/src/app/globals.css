@@ -288,3 +288,5 @@ dialog footer { border-top: 1px solid var(--color-line); justify-content: flex-e
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+.sign-panel .tenant-name { color: var(--color-sea); font-size: 18px; margin-bottom: -12px; }
+@media(min-width:900px) { .metrics { grid-template-columns: repeat(auto-fit,minmax(min(100%,max(18%,150px)),1fr)); } }
