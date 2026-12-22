@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Plus } from "lucide-react";
 import { AttendanceScene } from "@/components/home/AttendanceScene";
@@ -10,6 +11,22 @@ import { TabletScene } from "@/components/home/TabletScene";
 import { ServiceIntro } from "@/components/home/ServiceIntro";
 import { SiteHeader } from "@/components/home/SiteHeader";
 import "../home.css";
+
+const title = "MVPASSㅣ두 손 가볍게. Just show up.";
+const description = "QR과 얼굴인식으로 출석하고, 행사 신청부터 장소 대관과 물품 대여까지 한곳에서 관리하세요.";
+const logo = {
+  url: "https://mvpass.kr/product/mvpass-share.png",
+  width: 1200, height: 630, type: "image/png", alt: "MVPASS 로고",
+};
+
+export const metadata: Metadata = {
+  title, description,
+  openGraph: {
+    type: "website", url: "https://mvpass.kr/", siteName: "MVPASS", locale: "ko_KR",
+    title, description, images: [logo],
+  },
+  twitter: {card: "summary_large_image", title, description, images: [logo]},
+};
 
 const questions = [
   ["휴대폰으로 QR 출석은 어떻게 하나요?",
