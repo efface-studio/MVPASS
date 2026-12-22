@@ -93,10 +93,10 @@ test("스크롤 방향에 맞춰 기기와 관리 화면을 바꾸고 iOS에서 
   }
 
   await expect(page.locator(".mp-terminal-checkin > div")).toHaveText(["얼굴인식","QR 출석"]);
-  await expect(page.locator(".mp-opening")).toContainText("웹에 로그인해 QR을 스캔하세요");
+  await expect(page.locator(".mp-opening")).toContainText("웹에서 만든 QR로 출석하세요");
   for (const [p, state, selector] of [
-    [.24,"face",".mp-recognize"],[.42,"matched",".mp-matched"],[.62,"login",".mp-web-demo"],
-    [.76,"scan",".mp-web-scan"],[.97,"result",".mp-done"],[.74,"scan",".mp-web-scan"],[0,"start",".mp-opening"],
+    [.24,"face",".mp-recognize"],[.35,"matched",".mp-matched"],[.51,"login",".mp-web-demo"],[.64,"member",".mp-member-home"],
+    [.83,"scan",".mp-web-scan"],[.97,"result",".mp-done"],[.80,"scan",".mp-web-scan"],[0,"start",".mp-opening"],
   ] as const) {
     await scrollToPosition("start",p);
     await expect(page.locator(".mp-stage")).toHaveAttribute("data-state",state);
@@ -152,7 +152,13 @@ test("스크롤 방향에 맞춰 기기와 관리 화면을 바꾸고 iOS에서 
   await expect(phone.locator(".mp-ios img").last()).toHaveCSS("opacity", "1");
   await expect(page.locator(".mp-phone-stage")).toHaveAttribute("data-state", "checked");
   await expect(page.locator("footer img")).toHaveAttribute("src", "/mvpass.svg");
-  await expect(page.locator("footer")).toContainText("이페이스(efface)가 운영");
+  await expect(page.locator("footer")).not.toContainText("운영하는 서비스입니다");
+  await expect(page.locator("footer address")).toContainText("이페이스 (efface)");
+  expect(await page.locator("footer").evaluate(footer=>{
+    const logo=footer.querySelector("img")!.getBoundingClientRect();
+    const slogan=footer.querySelector(".mp-slogan")!.getBoundingClientRect();
+    return slogan.top>logo.bottom && Math.abs(slogan.left-logo.left)<1;
+  })).toBe(true);
   await expect(page.locator("footer address a")).toHaveAttribute("href","mailto:contact@efface.dev");
   await expect(page.locator(".mp-privacy-notes")).toContainText("얼굴 특징값을 암호화");
   expect(errors).toEqual([]);
@@ -267,4 +273,22 @@ test("대관·방문·대여는 키오스크 신청서와 처리 내역, 관리�
     await modal.getByRole("button",{name:"닫기"}).click();
   }
   expect(calls).toHaveLength(0);
+});
+
+test("회원이 iPhone 웹에서 만든 QR을 키오스크가 읽는 과정을 직접 눌러 볼 수 있다",async ({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/home#member-login");
+  const stage=page.locator(".mp-stage");
+  await expect(stage).toHaveAttribute("data-state","login");
+  await expect(stage.locator(".mp-island")).toBeVisible();
+  await stage.getByRole("button",{name:"회원 로그인 시연"}).click();
+  await expect(stage).toHaveAttribute("data-state","member");
+  await expect(stage.locator(".mp-member-home > div")).toHaveText(["장소 대관","외부 방문","물품 대여"]);
+  await stage.getByRole("button",{name:"QR 코드 생성"}).click();
+  await expect(stage).toHaveAttribute("data-state","scan");
+  await expect(stage.locator(".mp-web-scan img")).toHaveAttribute("src","/product/checkin-example.svg");
+  await expect(stage.locator(".mp-code-reader div")).toHaveCSS("opacity","1");
+  await expect(stage).toHaveAttribute("data-state","result");
+  await expect(stage.locator(".mp-kiosk-complete")).toHaveCSS("opacity","1");
+  await expect(stage.locator(".mp-done")).toHaveCSS("opacity","1");
 });

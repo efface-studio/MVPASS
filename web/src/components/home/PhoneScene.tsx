@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { ramp, useScrollScene } from "./useScrollScene";
 
-function StatusBar() {
+export function StatusBar() {
   return <div className="mp-phone-status" aria-hidden="true">
     <span>1:10</span>
     <span className="mp-island" />

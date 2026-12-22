@@ -10,7 +10,6 @@ export function SiteFooter({ home = "" }: { home?: string }) {
         <Image src="/mvpass.svg" width={128} height={20} alt="MVPASS" unoptimized/>
       </a>
       {slogan}
-      <div className="mp-operator">MovePass는 이페이스(efface)가 운영하는 서비스입니다.</div>
       <address>
         <dl>
           <div><dt>상호</dt><dd>이페이스 (efface)</dd></div>
