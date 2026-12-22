@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { Expand, X } from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
-import { ramp, useScrollScene } from "./useScrollScene";
+import { ramp, sceneSteps, useScrollScene } from "./useScrollScene";
 
 const screens = [
   {
@@ -26,6 +26,8 @@ const screens = [
   },
 ] as const;
 
+const timing = sceneSteps(.38, .69);
+
 function moveConsole(stage: HTMLElement, p: number) {
   const inside = ramp(p, 0, 0.205);
   stage.style.setProperty("--inside", inside.toFixed(4));
@@ -44,9 +46,7 @@ export function ConsoleTour() {
     select(index);
   }
   // Snap the preview, tab, and caption to one index without moving the page.
-  const { scene, seek } = useScrollScene(moveConsole, p => {
-    change(p < .38 ? 0 : p < .69 ? 1 : 2);
-  });
+  const { scene, seek } = useScrollScene(moveConsole, p => change(timing.index(p)), timing);
   function goTo(index: number) {
     change(index);
     seek([0.21, 0.535, 0.87][index] ?? 0);

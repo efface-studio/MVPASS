@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
-import { ramp, useScrollScene } from "./useScrollScene";
+import { ramp, sceneSteps, useScrollScene } from "./useScrollScene";
 
 // Same curved surface and projection as ipad/Lab/IdleFace.swift.
 // This illustration never accesses the visitor’s camera.
@@ -61,11 +61,14 @@ const steps = [
   { label: "오른쪽", start: .74, end: .87 },
 ] as const;
 
+const timing = sceneSteps(.18, ...steps.map(step => step.end));
+const poses = ["photo", "front", "left", "right", "done"] as const;
+
 function enroll(stage: HTMLElement, p: number) {
   const show = ramp(p, .07, .26);
   stage.style.setProperty("--reveal", ramp(p, -.59, .03).toFixed(4));
   stage.style.setProperty("--guide", show.toFixed(4));
-  const state = p < .18 ? "photo" : p < .4 ? "front" : p < .62 ? "left" : p < .87 ? "right" : "done";
+  const state = poses[timing.index(p)] ?? "photo";
   if (stage.dataset.state !== state) stage.dataset.state = state;
   const canvas = stage.querySelector("canvas");
   if (!canvas) return;
@@ -91,7 +94,7 @@ function enroll(stage: HTMLElement, p: number) {
 }
 
 export function EnrollmentScene() {
-  const { scene } = useScrollScene(enroll);
+  const { scene } = useScrollScene(enroll, undefined, timing);
   return <section className="mp-enrollment" id="kiosk" aria-labelledby="kiosk-title" ref={scene}>
     <div className="mp-register" data-pin>
       <div className="mp-frame mp-kiosk grid items-center">

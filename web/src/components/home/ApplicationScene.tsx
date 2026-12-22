@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { ArrowRight, Expand, X } from "lucide-react";
 import { useRef, useState } from "react";
-import { ramp, useScrollScene } from "./useScrollScene";
+import { ramp, sceneSteps, useScrollScene } from "./useScrollScene";
 
 const kioskPreview = "(max-width: 600px) 79vw, (max-width: 800px) 450px, (max-width: 1100px) 38vw, 480px";
 
@@ -37,6 +37,10 @@ const services = [
   },
 ] as const;
 
+// Form and confirmation for each service.
+const timing = sceneSteps(...services.flatMap((_, i) =>
+  [i / services.length, (i + .58) / services.length]).slice(1));
+
 function present(stage: HTMLElement, p: number) {
   stage.style.setProperty("--arrival", ramp(p, -.55, .03).toFixed(4));
 }
@@ -63,11 +67,7 @@ export function ApplicationScene() {
     setStep(next);
   }
 
-  const { scene, seek } = useScrollScene(present, progress => {
-    const at = progress * services.length;
-    const i = Math.min(Math.floor(at), services.length - 1);
-    change(i * 2 + Number(at - i >= .58));
-  });
+  const { scene, seek } = useScrollScene(present, p => change(timing.index(p)), timing);
 
   function select(i: number, done = false) {
     change(i * 2 + Number(done));

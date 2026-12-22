@@ -2,15 +2,18 @@
 
 import Image from "next/image";
 import { Check, ChevronRight, DoorOpen, EyeOff, LockKeyhole, PackageOpen, QrCode, ScanLine, UsersRound } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { gsap } from "gsap";
 import { TerminalBar } from "./TerminalBar";
 import { StatusBar } from "./PhoneScene";
-import { ramp, useScrollScene } from "./useScrollScene";
+import { ramp, sceneSteps, useScrollScene } from "./useScrollScene";
+
+const timing = sceneSteps(.28, .435, .57, .748, .91);
+const phases = ["face", "matched", "login", "member", "scan", "result"] as const;
+const links = [["face-check-in",.167],["member-login",.51],["member-home",.64],["qr-check-in",.834]] as const;
 
 function phase(p: number) {
-  return p < .28 ? "face" : p < .435 ? "matched" :
-    p < .57 ? "login" : p < .748 ? "member" : p < .91 ? "scan" : "result";
+  return phases[timing.index(p)] ?? "face";
 }
 
 function presentKiosk(stage: HTMLElement, p: number) {
@@ -121,7 +124,7 @@ export function AttendanceScene() {
       setState(next);
     }
   }
-  const { scene, seek } = useScrollScene(presentKiosk, update);
+  const { scene, seek } = useScrollScene(presentKiosk, update, timing);
   function go(p: number) {
     manual.current?.kill();
     const stage = scene.current?.querySelector<HTMLElement>("[data-pin]");
@@ -191,9 +194,7 @@ export function AttendanceScene() {
         </div>
       </div>
     </div>
-    <div id="face-check-in" className="mp-auth-anchor" aria-hidden="true"/>
-    <div id="member-login" className="mp-auth-anchor" aria-hidden="true"/>
-    <div id="member-home" className="mp-auth-anchor" aria-hidden="true"/>
-    <div id="qr-check-in" className="mp-auth-anchor" aria-hidden="true"/>
+    {links.map(([id, time]) => <div key={id} id={id} className="mp-auth-anchor" aria-hidden="true"
+      style={{"--time": time, "--mobile-time": timing.position(time)} as CSSProperties}/>)}
   </section>;
 }
