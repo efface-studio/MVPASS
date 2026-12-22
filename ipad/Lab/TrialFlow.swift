@@ -28,44 +28,78 @@ struct TrialStatus: Equatable {
     var people = 0
     var progress = 0
     var holding = false
+    var frontalOnly = false
+    var movement = 0
 }
+
+// Direction only. The nose position is projected onto the eye line to cancel head roll,
+// divided by eye distance to cancel scale, and compared with the person's first pose.
+private struct Pose {
+    let yaw: Double?
+    let offset: Double
+
+    init(_ face: Face) throws {
+        let left = face.marks[0], right = face.marks[1], nose = face.marks[2]
+        let dx = right.x - left.x, dy = right.y - left.y
+        let norm = dx * dx + dy * dy
+        guard dx > 0, norm > 1, norm.isFinite else { throw Retry("landmarks") }
+        offset = ((nose.x - left.x)*dx + (nose.y - left.y)*dy) / norm - 0.5
+        guard offset.isFinite else { throw Retry("landmarks") }
+        yaw = face.yaw.isFinite ? face.yaw : nil
+    }
+
+    func change(from origin: Pose) -> (nose: Double, vision: Double) {
+        let turn: Double
+        if let a = yaw, let b = origin.yaw { turn = a - b } else { turn = 0 }
+        return ((offset - origin.offset)/0.055, turn/7)
+    }
+}
+
 
 struct TrialFlow {
     private(set) var status = TrialStatus()
     private var gallery: [[Vector]] = []
     private var pending: [Vector] = []
-    private var firstSide: Double = 0
+    private var neutral: Pose?
+    private var sidePose: Pose?
     private var heldSince: Int64?
     private var lastFrame: Int64?
     private var after: Int64 = 0
     private var lastPosition: Face?
     private var gapSince: Int64?
-    private var motion: Double = 0
+    private var frontalOnly = false
     private let quality = TrialAlignment()
 
     mutating func start(register: Bool) {
         pending = []
-        firstSide = 0
-        motion = 0
+        neutral = nil
+        sidePose = nil
         after = 0
         lastFrame = nil
         gapSince = nil
         lastPosition = nil
         heldSince = nil
         status = TrialStatus(step: (register && gallery.count < 8) || gallery.isEmpty ? .register : .compare,
-                             people: gallery.count)
+                             people: gallery.count, frontalOnly: frontalOnly)
+    }
+
+    mutating func useFrontOnly() {
+        guard status.step == .register || status.step == .compare else { return }
+        frontalOnly = true
+        start(register: status.step == .register)
     }
 
     mutating func interrupted(_ message: String, now: Int64, reset: Bool = false) {
         heldSince = nil
         lastPosition = nil
         status.holding = false
+        status.movement = 0
         if gapSince == nil { gapSince = now }
         if reset || now - (gapSince ?? now) > 1200 {
             pending = []
             status.progress = 0
-            firstSide = 0
-            motion = 0
+            neutral = nil
+            sidePose = nil
         }
         status.instruction = message
     }
@@ -89,12 +123,9 @@ struct TrialFlow {
             interrupted("눈과 코, 입이 보이게 해 주세요", now: now)
             return
         }
+        let pose = try Pose(face)
         if !face.yaw.isFinite {
-            let a = face.marks[0].x, b = face.marks[1].x
-            guard b > a else { throw Retry("landmarks") }
-            let offset = (face.marks[2].x - (a+b)/2) / (b-a)
-            // Only a direction cue for cameras on which Vision doesn't report yaw.
-            face = Face(center: face.center, width: face.width, yaw: offset*65, marks: face.marks)
+            face = Face(center: face.center, width: face.width, yaw: pose.offset*65, marks: face.marks)
         }
         if let previous = lastPosition, let last = lastFrame,
            now <= last || now - last > 800 ||
@@ -116,20 +147,31 @@ struct TrialFlow {
         gapSince = nil
         lastFrame = now
         lastPosition = face
-        let front = abs(face.yaw) <= 9
-        let side = abs(face.yaw) >= 13 && abs(face.yaw) <= 38
+        let change = pose.change(from: neutral ?? pose)
+        let magnitude = max(abs(change.nose), abs(change.vision))
+        let front = abs(pose.offset) < 0.18 || (pose.yaw.map { abs($0) <= 12 } ?? false)
         var target = front
         var text = "정면을 바라봐 주세요"
-        if status.progress == 1 {
-            text = "고개를 한쪽으로 살짝 돌려 주세요"
-            target = side
-        } else if status.progress == 2 && status.step == .register {
-            text = "반대쪽으로 살짝 돌려 주세요"
-            target = side && face.yaw * firstSide < 0
-        } else if status.progress == 2 {
-            text = "다시 정면을 봐 주세요"
-            target = front && motion != 0
+        var progress = 0.0
+        if !frontalOnly && status.progress == 1 {
+            text = "코가 옆을 향하도록 고개를 돌려 주세요"
+            progress = magnitude
+            target = magnitude >= (status.holding ? 0.72 : 1)
+        } else if !frontalOnly && status.progress == 2, let neutral, let sidePose {
+            let first = sidePose.change(from: neutral)
+            if status.step == .register {
+                text = "정면을 지나 반대쪽을 봐 주세요"
+                let a = abs(first.nose) >= 0.6 ? -change.nose * (first.nose < 0 ? -1 : 1) : 0
+                let b = abs(first.vision) >= 0.6 ? -change.vision * (first.vision < 0 ? -1 : 1) : 0
+                progress = max(a,b)
+                target = progress >= (status.holding ? 0.65 : 0.9)
+            } else {
+                text = "다시 정면을 봐 주세요"
+                progress = max(0, 1 - magnitude/2)
+                target = abs(first.nose) >= 0.6 ? abs(change.nose) <= 0.85 : abs(change.vision) <= 0.85
+            }
         }
+        status.movement = Int(min(1,max(0,progress))*100)
         if !target {
             heldSince = nil
             status.holding = false
@@ -139,12 +181,19 @@ struct TrialFlow {
         if heldSince == nil { heldSince = now }
         status.holding = true
         status.instruction = "그대로 잠시 멈춰 주세요"
-        guard let start = heldSince, now - start >= 360 else { return }
+        let hold: Int64 = frontalOnly || status.progress == 0 ? 360 : 180
+        guard let start = heldSince, now - start >= hold else { return }
+        if status.progress == 0 { neutral = pose }
+        if status.progress == 1 { sidePose = pose }
+        status.movement = 0
+        status.instruction = frontalOnly ? "정면을 계속 바라봐 주세요" :
+            status.progress == 0 ? "코가 옆을 향하도록 고개를 돌려 주세요" :
+            status.step == .register ? "정면을 지나 반대쪽을 봐 주세요" : "다시 정면을 봐 주세요"
+        if frontalOnly { after = now + 250 }
         heldSince = nil
         status.holding = false
         if status.step == .register {
             pending.append(try extract(aligned))
-            if status.progress == 1 { firstSide = face.yaw }
             status.progress += 1
             if pending.count == 3 {
                 gallery.append(pending)
@@ -157,7 +206,6 @@ struct TrialFlow {
                 return
             }
         } else {
-            if status.progress == 1 { motion = face.yaw }
             status.progress += 1
             guard status.progress == 3 else { return }
             let started = ProcessInfo.processInfo.systemUptime

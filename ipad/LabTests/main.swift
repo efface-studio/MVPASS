@@ -9,8 +9,10 @@ var count = 0
 var identity = 0
 var faceCount = 1
 
-func present(_ yaw: Double) throws {
-    let face = Face(center: Point(x: 60, y: 60), width: 80, yaw: yaw, marks: settings.points)
+func present(_ yaw: Double, noseDelta: Double = 0) throws {
+    var marks = settings.points.map { Point(x: $0.x+4, y: $0.y+4) }
+    marks[2] = Point(x: marks[2].x + noseDelta, y: marks[2].y)
+    let face = Face(center: Point(x: 60, y: 60), width: 80, yaw: yaw, marks: marks)
     try bytes.withUnsafeBufferPointer { ptr in
         let frame = RgbFrame(width: 120, height: 120, stride: 480, pixels: ptr)
         for _ in 0..<5 {
@@ -60,3 +62,32 @@ precondition(second.index == 2 && second.score == 1 && second.second == 0)
 flow = TrialFlow()
 precondition(flow.status.people == 0 && flow.status.step == .register)
 print("FacePass Lab 자동 등록·다중 얼굴 중단·재인식·두 후보 비교·초기화 통과")
+
+// A number of front-camera frames report a finite, unchanged yaw. Geometry must
+// still advance the flow in either order, without accepting a repeated pose.
+for direction in [-1.0, 1.0] {
+    flow = TrialFlow()
+    try present(0)
+    try present(0, noseDelta: 0.3)
+    precondition(flow.status.progress == 1)
+    try present(0, noseDelta: direction * 3)
+    try present(0, noseDelta: direction * 4)
+    precondition(flow.status.progress == 2)
+    try present(0, noseDelta: direction * -3)
+    precondition(flow.status.step == .registered)
+    ms += 1800
+    try present(0)
+    try present(0, noseDelta: direction * -3)
+    try present(0)
+    guard case .result = flow.status.step else { fatalError("geometry-only recognition") }
+}
+flow = TrialFlow()
+try present(0)
+flow.useFrontOnly()
+for _ in 0..<5 { try present(0) }
+precondition(flow.status.step == .registered)
+ms += 1800
+for _ in 0..<5 { try present(0) }
+guard case .result = flow.status.step else { fatalError("front-only recognition") }
+precondition(flow.status.frontalOnly)
+print("고정 yaw에서 양방향 등록·재인식과 정면 전용 경로 통과")

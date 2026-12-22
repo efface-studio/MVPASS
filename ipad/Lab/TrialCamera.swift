@@ -122,6 +122,14 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
         publish()
     }
 
+    func frontOnly() {
+        worker.async {
+            guard self.running else { return }
+            self.flow.useFrontOnly()
+            self.publish()
+        }
+    }
+
     func next(register: Bool) {
         worker.async {
             guard case .result = self.flow.status.step, self.current != nil else { return }

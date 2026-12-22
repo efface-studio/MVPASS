@@ -31,7 +31,7 @@ struct LabView: View {
             HStack {
                 Image(systemName: "viewfinder").foregroundStyle(mint)
                 Text("FacePass").fontWeight(.bold)
-                Text("LAB").font(.caption.bold()).foregroundStyle(mint)
+                Text("LAB  0.1.1").font(.caption.bold()).foregroundStyle(mint)
                 Spacer()
                 TimelineView(.periodic(from: .now, by: 1)) { t in
                     Text(t.date, format: .dateTime.hour().minute()).monospacedDigit()
@@ -101,7 +101,7 @@ struct LabView: View {
     }
 
     private var scanner: some View {
-        VStack(spacing: 15) {
+        VStack(spacing: 9) {
             HStack {
                 Text(state.step == .compare ? "재인식" : "얼굴 등록").font(.headline)
                 Spacer()
@@ -126,9 +126,25 @@ struct LabView: View {
                 .frame(minHeight: 56).onChange(of: state.instruction) { text in
                     UIAccessibility.post(notification: .announcement, argument: text)
                 }
-            Text(state.step == .compare ? "정면  ·  옆모습  ·  다시 정면" :
-                    state.step == .registered ? "곧 재인식을 시작합니다" : "정면  ·  한쪽  ·  반대쪽")
-                .font(.subheadline).foregroundStyle(.secondary)
+            if state.step == .registered {
+                Text("곧 재인식을 시작합니다").font(.subheadline)
+            } else if state.frontalOnly {
+                Text("정면 연속 촬영  ·  \(min(3,state.progress+1)) / 3")
+                    .font(.subheadline).foregroundStyle(mint)
+            } else {
+                HStack {
+                    if state.progress > 0 {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(state.progress == 2 && state.step == .compare ? "정면으로 돌아오기" : "회전 감지")
+                                .font(.caption)
+                            ProgressView(value: Double(state.movement),total: 100).tint(mint)
+                        }
+                    } else { Text("정면 → 한쪽 → 반대쪽").font(.caption) }
+                    Spacer()
+                    Button("정면만으로 체험") { camera.frontOnly() }
+                        .font(.subheadline.weight(.semibold)).buttonStyle(.bordered)
+                }.frame(minHeight: 44)
+            }
         }
     }
 
