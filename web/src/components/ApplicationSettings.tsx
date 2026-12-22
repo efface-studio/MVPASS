@@ -46,12 +46,23 @@ function PublicLink({value}: {value:string}) {
 export function PortalManager({ctx,close}:ManagementProps) {
   const sites=enabledSites(ctx);
   const [site,choose] = useState(sites[0]?.id??"");
-  const [confirm,ask] = useState<"issue"|"close"|"kiosk">();
+  const [confirm,ask] = useState<"issue"|"close"|"kiosk"|"listing">();
   const path = "/portals/"+segment(site);
   const link = useResource<Portal>(site ? path : null,ctx.revision);
   const [saved,set] = useState<Portal>();
   const portal = saved ?? link.data;
   const active = portal?.enabled;
+  if (confirm==="listing" && portal) {
+    const enabled=!portal.listed;
+    const action=enabled?"공개":"숨기기";
+    return <Modal title={"기관 홈에서 신청 링크 "+action} close={()=>ask(undefined)} save={action} onSave={async()=>{
+      set(await request<Portal>(path+"/listing","PUT",{enabled},ctx.session.csrf));
+      ask(undefined);ctx.refresh("기관 홈 공개 설정을 저장했습니다.");
+    }}>
+      <strong>{sites.find(s=>s.id===site)?.name}</strong>
+      <p>{enabled?"기관 홈을 방문한 누구나 이 사업장의 신청 화면을 열 수 있습니다.":"기관 홈에서 링크를 숨깁니다. 이미 공유한 링크로는 계속 신청할 수 있습니다."}</p>
+    </Modal>;
+  }
   if (confirm==="kiosk" && portal) {
     const enabled=!portal.kiosk_enabled;
     const title="키오스크 접수 "+(enabled?"시작":"중지");
@@ -74,7 +85,7 @@ export function PortalManager({ctx,close}:ManagementProps) {
         ctx.refresh("신청 링크를 "+action+"했습니다.");
       }}>
       <strong>{name}</strong>
-      <p>{active ? "기존 신청 링크와 신청자가 저장한 확인 주소가 모두 만료됩니다. 이미 접수된 신청은 관리자가 계속 처리할 수 있습니다." :
+      <p>{active ? "기존 신청 링크와 신청자가 저장한 확인 주소가 모두 만료됩니다. 기관 홈 공개도 해제됩니다. 기존 신청은 관리자가 계속 처리할 수 있습니다." :
         "링크를 받은 사람이 로그인 없이 이 사업장의 공개 항목에 신청할 수 있습니다. 행사 신청은 접수와 동시에 확정됩니다."}</p>
     </Modal>;
   }
@@ -87,6 +98,10 @@ export function PortalManager({ctx,close}:ManagementProps) {
     {can(ctx.session,"online")&&<><strong>웹 신청 링크</strong>
     {!portal ? <Loading error={link.error}/> : portal.key ? <>
       <PublicLink key={portal.key} value={portal.key}/>
+      <div className="intake-toggle">
+        <div><strong>기관 홈</strong><Pill tone={portal.listed?"good":""}>{portal.listed?"공개 중":"비공개"}</Pill></div>
+        <button type="button" className="btn" onClick={()=>ask("listing")}>신청 링크 {portal.listed?"숨기기":"공개"}</button>
+      </div>
       <div className="actions wrap request-link-actions">
         <button type="button" className="link" onClick={()=>ask("issue")}>링크 재발급</button>
         <button type="button" className="link negative" onClick={()=>ask("close")}>신청 중지</button>

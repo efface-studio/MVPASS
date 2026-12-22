@@ -24,7 +24,7 @@
 	}
 	@tenantData {
 		method GET POST PUT PATCH DELETE
-		path /v1/admin/* /v1/apply/* /v1/member/* /v1/tenant/info
+		path /v1/admin/* /v1/apply/* /v1/member/* /v1/tenant/info /v1/tenant/home
 	}
 	@tenantAssets {
 		method GET HEAD

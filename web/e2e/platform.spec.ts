@@ -47,6 +47,12 @@ test("운영자가 기관을 개설하고 사용 중인 기관의 기능과 이�
   await expect(page.getByRole("link",{name:"https://"+code+".mvpass.kr/admin"})).toBeVisible();
   await expect(link).toBeVisible();
 
+  const guest=await context.newPage();
+  await guest.setViewportSize({width:360,height:780});
+  await guest.goto("/member?org="+code);
+  await expect(heading(guest,"테스트 교육관")).toBeVisible();
+  await expect(guest.getByText("현재 온라인으로",{exact:false})).toBeVisible();
+  await guest.close();
   const customer=await context.newPage();
   const failed:string[]=[];
   customer.on("response", r=>{if(r.status()===403)failed.push(new URL(r.url()).pathname);});

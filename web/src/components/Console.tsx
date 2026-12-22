@@ -58,7 +58,7 @@ function Login({ demo, done, organization }: { organization?: Institution; demo:
       {organization && <strong className="tenant-name">{organization.name}</strong>}
       <h1>관리자 로그인</h1>
       <p className="muted">{demo ? "테스트 계정에는 가상 정보만 입력하세요." : "출석과 예약, 신청을 관리할 계정으로 로그인하세요."}</p>
-      {!organization&&<label>조직 코드<input name="organization" autoComplete="organization" placeholder="조직 코드" defaultValue={demo?"facepass":""} required maxLength={64}/></label>}
+      {!organization&&<label>조직 코드<input name="organization" autoComplete="organization" placeholder="조직 코드" defaultValue={new URLSearchParams(location.search).get("org")??(demo?"facepass":"")} required maxLength={64}/></label>}
       <label>계정<input name="login" autoComplete="username" placeholder="계정" defaultValue={demo ? "admin" : ""} required maxLength={64}/></label>
       <label>비밀번호<input name="password" type="password" autoComplete="current-password" required maxLength={256} /></label>
       {error && <p className="notice error" role="alert">{error}</p>}

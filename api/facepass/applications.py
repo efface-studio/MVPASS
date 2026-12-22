@@ -29,7 +29,7 @@ from .forms import (
 )
 from .schema import Data, Digest, FormAnswers, Label, SignedReply, Stamp
 from .security import Settings, canonical, epoch
-from .tenants import check_origin, resolve, tenant
+from .tenants import check_origin, registered, resolve, tenant
 
 router = APIRouter(tags=["대관·행사·대여"])
 Kind = Literal["room", "visitor", "item"]
@@ -157,13 +157,35 @@ def open_portal(request: Request, conn: Connection, link: Portal) -> tuple[Scope
     return Scope(conn, cfg, org, row.pop("key_id"), site, contract=policy), row
 
 
+@router.get("/v1/tenant/home")
+def tenant_home(request: Request, conn: Connection = Depends(connection, scope="function")):
+    found = registered(request, conn)
+    if not found:
+        raise HTTPException(404, "기관 주소를 확인해 주세요.")
+    org, policy = found
+    entry = conn.execute("SELECT slug,name FROM organizations WHERE id=%s", (org,)).fetchone()
+    sites = []
+    if policy.has("online"):
+        rows = conn.execute(
+            """SELECT w.id,w.name,w.location,p.key_id FROM workplaces w
+            JOIN application_portals p ON (w.org_id,w.id)=(p.org_id,p.site_id)
+            WHERE w.org_id=%s AND w.enabled AND w.deleted_at IS NULL AND p.enabled AND p.listed
+            ORDER BY w.name,w.id""",
+            (org,),
+        )
+        for row in rows:
+            key = site_key(request.app.state.settings, org, row["id"], row["key_id"])
+            sites.append({"name": row["name"], "location": row["location"], "key": key})
+    return {**entry, "sites": sites}
+
+
 @router.get("/v1/admin/portals/{site_id}")
 def read_portal(site_id: UUID, ctx: Admin = Depends(admin)):
     ctx.contract.require_any("online", "onsite")
     ctx.allow_site(site_id)
     site = ctx.workplace(site_id)
     row = ctx.conn.execute(
-        "SELECT enabled,kiosk_enabled,key_id FROM application_portals WHERE org_id=%s AND site_id=%s",
+        "SELECT enabled,kiosk_enabled,key_id,listed FROM application_portals WHERE org_id=%s AND site_id=%s",
         (ctx.org, site_id),
     ).fetchone()
     active = bool(ctx.contract.has("online") and row and row["enabled"] and site["enabled"])
@@ -175,6 +197,7 @@ def read_portal(site_id: UUID, ctx: Admin = Depends(admin)):
     return {
         "enabled": active,
         "key": key,
+        "listed": bool(active and row["listed"]),
         "kiosk_enabled": bool(
             ctx.contract.has("onsite") and row and row["kiosk_enabled"] and site["enabled"]
         ),
@@ -190,10 +213,27 @@ def change_portal(site_id: UUID, data: PortalChange, ctx: Admin = Depends(admin)
     ctx.conn.execute(
         """INSERT INTO application_portals(org_id,site_id,enabled) VALUES (%s,%s,%s)
            ON CONFLICT(org_id,site_id) DO UPDATE SET enabled=EXCLUDED.enabled,
-           key_id=EXCLUDED.key_id,changed_at=now()""",
+           key_id=EXCLUDED.key_id,listed=false,changed_at=now()""",
         (ctx.org, site_id, data.enabled),
     )
     ctx.audit("portal.issued" if data.enabled else "portal.closed", site_id, site_id)
+    return read_portal(site_id, ctx)
+
+
+@router.put("/v1/admin/portals/{site_id}/listing")
+def change_listing(site_id: UUID, data: PortalChange, ctx: Admin = Depends(admin)):
+    ctx.contract.require("online")
+    ctx.allow_site(site_id)
+    if not ctx.workplace(site_id, lock=True)["enabled"]:
+        raise HTTPException(409, "비활성 사업장입니다.")
+    result = ctx.conn.execute(
+        """UPDATE application_portals SET listed=%s,changed_at=now()
+           WHERE org_id=%s AND site_id=%s AND enabled""",
+        (data.enabled, ctx.org, site_id),
+    )
+    if not result.rowcount:
+        raise HTTPException(409, "웹 신청 링크를 먼저 발급해 주세요.")
+    ctx.audit("portal.listed" if data.enabled else "portal.unlisted", site_id, site_id)
     return read_portal(site_id, ctx)
 
 

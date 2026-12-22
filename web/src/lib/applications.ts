@@ -29,6 +29,7 @@ export interface ManagedAsset extends Asset {
   archived: boolean;
 }
 export interface Portal {
+  listed: boolean;
   kiosk_enabled: boolean;
   enabled: boolean;
   key: string | null;

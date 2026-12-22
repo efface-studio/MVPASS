@@ -1,0 +1,13 @@
+.member-shell { width: min(100%, 600px); margin-inline:auto; padding: 0 clamp(20px,5vw,40px) 72px; }
+.member-bar { display:flex; align-items:center; justify-content:space-between; min-height:80px; gap:16px; }
+.member-bar .brand { display:block; }
+.member-bar .brand img { width:114px; height:auto; }
+.member-shell h1 { margin:clamp(32px,7vh,72px) 0 32px; }
+.member-shell h2 { margin:30px 0 14px; }
+.member-list { border-top: 1px solid var(--color-line); }
+.member-list a { display:flex; align-items:center; gap:16px; padding:22px 4px; border-bottom:1px solid var(--color-line); }
+.member-list a:hover { background:#f5f8fc; }
+.member-list svg { width:20px; color:var(--color-sea); flex-shrink:0; }
+.member-list strong { flex:1; font-size:17px; }
+.member-list small { display:block; margin-top:4px; color:var(--color-muted); }
+.member-missing { color:var(--color-muted); line-height:1.8; }

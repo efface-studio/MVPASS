@@ -65,6 +65,7 @@ def test_portal_consent_idempotency_and_receipt_principle(trial):
     assert t.admin("GET", "/portals/" + t.site) == {
         "enabled": False,
         "key": None,
+        "listed": False,
         "kiosk_enabled": False,
     }
     asset = resource(t)
@@ -316,3 +317,25 @@ def test_resource_pause_archive_restore_and_picture(trial):
     assert t.admin("GET", "/applications")["items"][0]["resource_name"] == "무선 마이크"
     t.admin("PUT", path, {**base, "photo": None})
     assert apply(t, "catalog", {"key": key})["resources"][0]["photo"] is None
+
+
+def test_only_listed_portals_are_public(trial):
+    t = trial
+    headers = {"x-organization": t.slug}
+    path = "/portals/" + t.site + "/listing"
+
+    def listing():
+        return t.http.get("/v1/tenant/home", headers=headers).json()["sites"]
+
+    t.admin("PUT", path, {"enabled": True}, 409)
+    key = portal(t)
+    assert not listing()
+    assert t.admin("PUT", path, {"enabled": True})["listed"]
+    assert [site["key"] for site in listing()] == [key]
+    assert not t.admin("PUT", path, {"enabled": False})["listed"]
+    assert not listing()
+    assert apply(t, "catalog", {"key": key})
+    t.admin("PUT", path, {"enabled": True})
+    portal(t)
+    assert not listing()
+    assert t.http.get("/v1/tenant/home").status_code == 404

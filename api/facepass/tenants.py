@@ -62,6 +62,11 @@ def resolve(conn: Connection, slug: str) -> UUID | None:
 
 def registered(request: Request, conn: Connection):
     slug = tenant(request)
+    if slug is None and not request.app.state.settings.tenant_domain:
+        try:
+            slug = address(request.headers.get("x-organization", ""))
+        except ValueError:
+            return None
     if not slug or not (org := resolve(conn, slug)):
         return None
     bind(conn, org)
