@@ -135,6 +135,7 @@ class Terminal(Scope):
         return bool(
             self.contract.has("face")
             and self.cfg.verifier
+            and d["platform"] != "windows"
             and not d["local_sync"]
             and d["state"] == "paired"
             and w["enabled"]

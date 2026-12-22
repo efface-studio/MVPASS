@@ -52,7 +52,7 @@ export interface Device {
   purpose: "attendance" | "reservation" | "access";
   operator_expires: number | null;
   operator_locked: boolean | null;
-  platform: "android" | "ipados" | "ios";
+  platform: "android" | "ipados" | "ios" | "windows";
   state: "paired" | "new" | "blocked" | "wipe" | "wiped";
   online: boolean;
   last_seen: string | null;

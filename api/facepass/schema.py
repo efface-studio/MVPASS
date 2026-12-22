@@ -86,11 +86,20 @@ class Ticket(DeviceTarget):
     basis_ref: Label
 
 
+DevicePlatform = Literal["android", "ipados", "ios", "windows"]
+
+
 class NewDevice(Data):
     purpose: Literal["attendance", "reservation", "access"] = "attendance"
     name: Label
     site_id: UUID
-    platform: Literal["android", "ipados", "ios"]
+    platform: DevicePlatform
+
+    @model_validator(mode="after")
+    def supported_purpose(self) -> Self:
+        if self.platform == "windows" and self.purpose != "attendance":
+            raise ValueError("Windows 단말은 출석 체크와 현장 접수를 지원합니다.")
+        return self
 
 
 class DeviceCommand(Data):
@@ -179,7 +188,7 @@ class Integrity(Approval):
 class Pair(Data):
     public_key: str = Field(max_length=100)
     code: str = Field(min_length=24, max_length=128)
-    platform: Literal["android", "ipados", "ios"]
+    platform: DevicePlatform
 
 
 class Sync(Data):
