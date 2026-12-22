@@ -156,17 +156,41 @@ struct ManagerView: View {
             }
             Button("지금 동기화",action: camera.refreshLink)
         }
-        if let timing = camera.lastScan, let end = timing.finished {
+        if let timing = camera.recentScans.latest, let end = timing.finished {
             Section("최근 얼굴 확인") {
                 LabeledContent("버튼부터 판정까지",value: "\(end-timing.started) ms")
                 if let first = timing.firstFrame {
                     LabeledContent("첫 카메라 화면까지",value: "\(first-timing.started) ms")
                 }
-                if let first = timing.firstFace {
-                    LabeledContent("얼굴 감지 후 판정까지",value: "\(end-first) ms")
+                if let first = timing.firstFace, let match = timing.matched {
+                    LabeledContent("얼굴 감지부터 일치까지",value: "\(match-first) ms")
+                }
+                if let elapsed = timing.serverWait {
+                    LabeledContent("서버 확인 대기",value: "\(elapsed) ms")
                 }
                 if let issue = timing.frequent { LabeledContent("가장 자주 기다린 단계",value: issue) }
             }
+            scanSummary
+        }
+    }
+
+    private var scanSummary: some View {
+        let recent = camera.recentScans
+        let durations = recent.completedMS
+        let inference = recent.inferenceMS
+        return Section {
+            LabeledContent("1초 안에 완료",value: "\(durations.filter { $0 <= 1000 }.count) / \(recent.entries.count)회")
+            LabeledContent("완료하지 못한 시도",value: "\(recent.entries.count-durations.count)회")
+            if let p95 = RecentScans.percentile95(durations) {
+                LabeledContent("완료 시간 평균",value: "\(durations.reduce(0,+)/Int64(durations.count)) ms")
+                LabeledContent("완료 시간 P95",value: "\(p95) ms")
+            }
+            if let p95 = RecentScans.percentile95(inference) {
+                LabeledContent("특징 추출 1회 P95",value: "\(p95) ms")
+            }
+        } header: { Text("최근 \(recent.entries.count)회 성능") }
+        footer: {
+            Text("완료 시간은 출석 버튼을 누른 뒤 결과가 정해질 때까지입니다. P95는 측정값의 95%가 이 시간 안에 들어온다는 뜻입니다. 최근 20회까지만 집계하고 앱을 벗어나면 지웁니다.")
         }
     }
 

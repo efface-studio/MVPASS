@@ -309,7 +309,7 @@ export function Devices({ ctx, focus }: { ctx: Context; focus?:string }) {
           <dt>단말 ID</dt><dd>{dialog.id}</dd><dt>공개 키 지문</dt><dd>{dialog.public_key_hash ?? "연결 전"}</dd>
           {!dialog.local_sync && <><dt>무결성 승인 만료</dt><dd>{dialog.trusted_until ? stamp(dialog.trusted_until) : "미승인"}</dd></>}
           <dt>기기 상태</dt><dd>{{ok:"정상",thermal:"과열",camera:"카메라 오류",memory:"메모리 부족",none:"미수신"}[dialog.health ?? "none"]}</dd>
-          <dt>가용 메모리</dt><dd>{dialog.memory_mb ? dialog.memory_mb+" MB" : "미수신"}</dd></dl>
+          <dt>가용 메모리</dt><dd>{dialog.memory_mb != null ? dialog.memory_mb+" MB" : "미수신"}</dd></dl>
         {dialog.local_sync && <p>이 단말은 동의한 사용자의 명단과 출석 이력을 동기화합니다. 사진과 얼굴 특징값은 기기에만 보관됩니다.</p>}
         <div className="actions wrap">
           {dialog.purpose !== "access" && <button type="button" className="btn" onClick={() => ctx.go("visits",{device_id:dialog.id,label:dialog.name})}>출석·이용 기록</button>}

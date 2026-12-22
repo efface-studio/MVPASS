@@ -24,6 +24,7 @@ test("서명된 단말 출석과 기기별 이력, 엑셀 및 명단 수정",asy
   await row.getByRole("button",{name:/상세/}).click();
   const dialog = page.getByRole("dialog",{name:"연동 단말"});
   await expect(dialog.getByText("기기에서 관리")).toBeVisible();
+  await expect(dialog.getByText("672 MB",{exact:true})).toBeVisible();
   await expect(dialog.getByText("무결성 승인",{exact:true})).toHaveCount(0);
   await dialog.getByRole("button",{name:"출석·이용 기록"}).click();
   await expect(page.getByText("단말 동기화",{exact:true})).toHaveCount(1);

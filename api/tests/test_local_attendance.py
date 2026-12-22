@@ -335,3 +335,18 @@ def test_online_confirmation_checks_revocation_again(trial):
     answer = d.post("local-sync", {**PING, "confirm": event["confirmation"]})
     assert answer["action"] == "disabled"
     assert t.admin("GET", "/visits")["total"] == 0
+
+
+def test_device_health_uses_actual_last_signed_status(trial):
+    t = trial
+    device = paired(t)
+    for health, free in [("camera", 192), ("thermal", 311), ("memory", 0), ("ok", 1200)]:
+        reply = device.post("local-sync", {**PING, "health": health, "memory_mb": free})
+        assert reply["action"] == "connected"
+        status = next(d for d in t.admin("GET", "/devices") if d["id"] == device.id)
+        assert status["health"] == health and status["memory_mb"] == free and status["online"]
+        assert (
+            status["model_version"] == "SFace INT8" and status["app_version"] == PING["app_version"]
+        )
+    device.post("local-sync", {**PING, "memory_mb": -1}, status=422)
+    device.post("local-sync", {**PING, "memory_mb": "1200"}, status=422)

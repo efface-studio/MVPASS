@@ -510,3 +510,23 @@ precondition(directory.people == [other] && disk.map[file] == nil)
 checkpoint.retired(report.id)
 precondition(checkpoint.offsets.isEmpty)
 print("기기 전용 이전 명단 보호·연동 동의·서명 응답 결과 검사·분할 재전송·서버 수정·오프라인 만료·연동 사용자만 삭제 통과")
+
+var timings = RecentScans()
+precondition(RecentScans.percentile95(timings.completedMS) == nil)
+for item in 1...21 {
+    var diag = ScanTiming(started:1000)
+    diag.observe(face:false,at:1050)
+    diag.observe(face:true,at:1100)
+    diag.observe(face:true,at:1150)
+    precondition(diag.firstFrame == 1050 && diag.firstFace == 1100)
+    diag.inference(Int64(item))
+    diag.finished = 1000+Int64(item*100)
+    diag.confirmed = true
+    timings.append(diag)
+}
+precondition(timings.entries.count == 20 && timings.completedMS.first == 200)
+precondition(RecentScans.percentile95(timings.completedMS) == 2000)
+precondition(RecentScans.percentile95(timings.inferenceMS) == 20)
+timings.append(ScanTiming(started:0,finished:900))
+precondition(timings.completedMS.count == 19 && timings.entries.count == 20)
+print("최근 20회 시간 측정·미완료 분리·P95·카메라와 감지 시점 보존 통과")

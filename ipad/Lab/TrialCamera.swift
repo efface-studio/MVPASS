@@ -1,4 +1,5 @@
 import AVFoundation
+import os
 import SwiftUI
 
 final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchronizerDelegate {
@@ -11,7 +12,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     @Published private(set) var notice: String?
     @Published private(set) var attendance: (greeting: String,time: Date,repeatVisit: Bool)?
     @Published private(set) var server = LinkState()
-    @Published private(set) var lastScan: ScanTiming?
+    @Published private(set) var recentScans = RecentScans()
     @Published private(set) var directory: [TrialMember] = []
     @Published private(set) var loaded = false
     private var directoryID = UUID()
@@ -47,6 +48,8 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     private var scan: AttendanceScan?
     private var scanIDs: [UUID] = []
     private var depthWait: Int64?
+    private var cameraFault = false
+    private var memoryWarningUntil: Int64 = 0
     private var expiryTimer: DispatchWorkItem?
     private var deadline: Date?
     private var expiryGeneration = UUID()
@@ -86,11 +89,15 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         let people = roster.people
         let reports = people.compactMap { LocalReport($0) }
         let live = Set(people.map(\.id))
-        let health = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue ? "thermal" : "ok"
+        let limited = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
+        let access = AVCaptureDevice.authorizationStatus(for:.video)
+        let badCamera = cameraFault || access == .denied || access == .restricted
+        let health = limited ? "thermal" : badCamera ? "camera" : uptime() < memoryWarningUntil ? "memory" : "ok"
+        let memoryMB = Int(os_proc_available_memory()/1048576)
         let kind = platform
         network.async { [weak self] in
             guard let self else { return }
-            let result = self.link.sync(reports,liveIDs: live,platform: kind,health: health)
+            let result = self.link.sync(reports,liveIDs: live,platform:kind,health:health,memoryMB:memoryMB)
             self.worker.async { [weak self] in
                 guard let self else { return }
                 self.syncing = false
@@ -225,6 +232,8 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         worker.async {
             self.roster.releaseGallery()
             if !self.running { self.engine = nil }
+            self.memoryWarningUntil = uptime()+60_000
+            self.synchronize()
         }
     }
 
@@ -279,6 +288,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         loaded = false
         count = 0
         server = LinkState()
+        recentScans = RecentScans()
         worker.async {
             self.hasRoster = false
             self.sessionID = UUID()
@@ -368,6 +378,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         guard active, sequence == id else { return }
         guard granted else {
             finish("설정에서 FacePass Lab의 카메라 접근을 허용해 주세요.")
+            refreshLink()
             return
         }
         worker.async {
@@ -396,12 +407,15 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             } catch let issue as Retry where issue.reason == "model" {
                 self.fail("인식 모델을 열 수 없습니다. 설치 파일을 확인해 주세요.")
             } catch let issue as Retry where issue.reason == "depth" {
-                self.fail("자동 출석에는 TrueDepth 전면 카메라가 필요합니다. 기기와 카메라 상태를 확인하세요.")
-            } catch { self.fail("전면 카메라를 연결하지 못했습니다.") }
+                self.failCamera("자동 출석에는 TrueDepth 전면 카메라가 필요합니다. 기기와 카메라 상태를 확인하세요.")
+            } catch { self.failCamera("전면 카메라를 연결하지 못했습니다.") }
         }
         DispatchQueue.main.asyncAfter(deadline: .now()+90) { [weak self] in
             if let self, self.sequence == id, self.status.step != .registered {
-                self.finish("촬영 시간이 지났습니다. 다시 시도해 주세요.")
+                self.worker.async {
+                    guard self.current == id else { return }
+                    self.fail("촬영 시간이 지났습니다. 다시 시도해 주세요.")
+                }
             }
         }
     }
@@ -469,8 +483,15 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         observer = NotificationCenter.default.addObserver(
             forName: AVCaptureSession.runtimeErrorNotification, object: session, queue: nil
         ) { [weak self] _ in
-            self?.worker.async { [weak self] in self?.fail("카메라가 중단되었습니다. 다시 시작해 주세요.") }
+            self?.worker.async { [weak self] in self?.failCamera("카메라가 중단되었습니다. 다시 시작해 주세요.") }
         }
+    }
+
+    private func failCamera(_ message: String) {
+        cameraFault = true
+        timing.record("camera")
+        fail(message)
+        synchronize()
     }
 
     private func fail(_ message: String) {
@@ -481,7 +502,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         let stats = timing
         DispatchQueue.main.async {
             if self.sequence == id {
-                if isAttendance { self.lastScan = stats }
+                if isAttendance { self.recentScans.append(stats) }
                 self.finish(message)
             }
         }
@@ -500,7 +521,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     private func resume() {
         guard current != nil else { return }
         session.startRunning()
-        guard session.isRunning else { fail("카메라를 시작하지 못했습니다."); return }
+        guard session.isRunning else { failCamera("카메라를 시작하지 못했습니다."); return }
         running = true
         last = 0
         lastTimestamp = .invalid
@@ -547,7 +568,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
               let map = collection.synchronizedData(for: depth) as? AVCaptureSynchronizedDepthData,
               !map.depthDataWasDropped else {
             if let waited = depthWait, now-waited > 4000 {
-                fail("깊이 영상을 받지 못했습니다. 전면 카메라를 확인한 뒤 다시 시도하세요.")
+                failCamera("깊이 영상을 받지 못했습니다. 전면 카메라를 확인한 뒤 다시 시도하세요.")
             } else if depthWait == nil { depthWait = now }
             return
         }
@@ -564,15 +585,23 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         let thermal = ProcessInfo.processInfo.thermalState
         guard thermal != .serious, thermal != .critical else {
             fail("기기가 뜨거워 카메라를 껐습니다. 식은 뒤 다시 시도해 주세요.")
+            synchronize()
             return
         }
+        if cameraFault { cameraFault = false; synchronize() }
+        if scan != nil { timing.observe(face:false,at:now) }
         do {
             var decision: LocalMatch?
             try withVisionFrame(image) { faces, rgb in
                 try withDepthSurface(map.depthData) { surface in
                     if scan != nil {
-                        timing.observe(face: faces.count == 1,at: now)
-                        decision = try scan?.frame(faces,rgb: rgb,surface: surface,now: captured,extract: engine.extract)
+                        timing.observe(face:faces.count == 1,at:uptime())
+                        decision = try scan?.frame(faces,rgb:rgb,surface:surface,now:captured) { image in
+                            let started = uptime()
+                            let vector = try engine.extract(image)
+                            timing.inference(uptime()-started)
+                            return vector
+                        }
                         if let issue = scan?.issue { timing.record(issue) }
                     } else {
                         try flow.frame(faces, rgb: rgb, surface: surface, now: now, extract: engine.extract)
@@ -619,12 +648,13 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         guard decision.reason == .match, let index = decision.index, scanIDs.indices.contains(index),
               let member = roster.people.first(where: { $0.id == scanIDs[index] }) else {
             switch decision.reason {
-            case .ambiguous: fail("비슷한 얼굴을 구분하지 못했습니다. 정면에서 다시 시도해 주세요.")
-            case .changed: fail("같은 분만 화면에 서서 다시 시도해 주세요.")
-            default: fail("등록된 얼굴을 찾지 못했습니다. 정면에서 다시 시도해 주세요.")
+            case .ambiguous: timing.record("ambiguous"); fail("비슷한 얼굴을 구분하지 못했습니다. 정면에서 다시 시도해 주세요.")
+            case .changed: timing.record("changed"); fail("같은 분만 화면에 서서 다시 시도해 주세요.")
+            default: timing.record("unknown"); fail("등록된 얼굴을 찾지 못했습니다. 정면에서 다시 시도해 주세요.")
             }
             return
         }
+        timing.matched = uptime()
         running = false
         scan = nil
         scanIDs = []
@@ -644,19 +674,21 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                 self.status.percent = 100
             }
         }
+        let wait = uptime()
         network.async {
             let answer = self.link.authorize(personID,device: grant.device,face:face)
-            self.complete(personID,id: id,face: face,answer: answer)
+            self.complete(personID,id:id,face:face,answer:answer,wait:uptime()-wait)
         }
     }
 
-    private func complete(_ personID: UUID, id: Int, face: Bool, answer: LocalLink.Authorization?) {
+    private func complete(_ personID: UUID, id: Int, face: Bool, answer: LocalLink.Authorization?, wait: Int64? = nil) {
         // A cancellation, a new user or a background transition during an
         // authorization request must not write a late attendance record.
         DispatchQueue.main.async {
             guard self.sequence == id, !face || self.active, UIApplication.shared.applicationState == .active else { return }
             self.worker.async {
                 guard self.hasRoster, !face || self.current == id else { return }
+                if face { self.timing.serverWait = wait }
                 func failure(_ text: String) {
                     if face { self.fail(text) }
                     else { DispatchQueue.main.async { if self.sequence == id { self.error = text } } }
@@ -697,12 +729,13 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                     }
                     if previous == nil { try self.roster.confirm(personID,now: moment,face: face) }
                     self.timing.finished = uptime()
+                    self.timing.confirmed = true
                     let stats = self.timing
                     let greeting = latest.welcome
                     let original = previous
                     DispatchQueue.main.async {
                         if self.sequence == id {
-                            if face { self.lastScan = stats }
+                            if face { self.recentScans.append(stats) }
                             self.presentAttendance(greeting,at: original ?? moment,repeatVisit: original != nil)
                         }
                     }

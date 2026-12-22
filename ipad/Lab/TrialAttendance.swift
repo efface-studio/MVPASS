@@ -1,17 +1,25 @@
 import Foundation
 
 
-/// One in-memory diagnostic for the operator. No name, image, vector, score or wall time.
+/// Foreground-only diagnostics. No name, image, vector, similarity score or wall time.
 struct ScanTiming {
     var started: Int64 = 0
     var firstFrame: Int64?
     var firstFace: Int64?
+    var matched: Int64?
+    var serverWait: Int64?
     var finished: Int64?
+    var confirmed = false
+    var inferenceMS: [Int64] = []
     var issues: [String:Int] = [:]
 
     mutating func observe(face: Bool, at now: Int64) {
         if firstFrame == nil { firstFrame = now }
         if firstFace == nil && face { firstFace = now }
+    }
+
+    mutating func inference(_ duration: Int64) {
+        if duration >= 0 && inferenceMS.count < 3 { inferenceMS.append(duration) }
     }
 
     mutating func record(_ reason: String) { issues[reason,default: 0] += 1 }
@@ -20,8 +28,34 @@ struct ScanTiming {
         guard let code = issues.max(by: { $0.value < $1.value })?.key else { return nil }
         return ["absent":"얼굴 찾기","multiple":"여러 얼굴","depth":"깊이 누락","plane":"입체감 확인",
                 "format":"센서 형식","motion":"움직임","center":"중앙 정렬","blur":"초점","light":"조명",
-                "closer":"거리가 멂","farther":"거리가 가까움","landmarks":"눈·코·입 찾기"][code]
+                "closer":"거리가 멂","farther":"거리가 가까움","landmarks":"눈·코·입 찾기",
+                "unknown":"등록 정보 불일치","ambiguous":"후보 중복","changed":"대상 변경",
+                "clock":"카메라 시각","camera":"카메라 연결","server":"서버 확인"][code]
     }
+}
+
+struct RecentScans {
+    private(set) var entries: [ScanTiming] = []
+    var latest: ScanTiming? { entries.last }
+    var completedMS: [Int64] {
+        entries.compactMap { scan in
+            guard scan.confirmed, let end = scan.finished else { return nil }
+            return end-scan.started
+        }.sorted()
+    }
+
+    mutating func append(_ scan: ScanTiming) {
+        guard let end = scan.finished, end >= scan.started else { return }
+        if entries.count == 20 { entries.removeFirst() }
+        entries.append(scan)
+    }
+
+    static func percentile95(_ sorted: [Int64]) -> Int64? {
+        guard !sorted.isEmpty else { return nil }
+        return sorted[(sorted.count*95+99)/100-1]
+    }
+
+    var inferenceMS: [Int64] { entries.flatMap(\.inferenceMS).sorted() }
 }
 
 enum DepthEvidence: Equatable { case relief, sparse, flat, format }

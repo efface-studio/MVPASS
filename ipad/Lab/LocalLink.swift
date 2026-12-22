@@ -111,9 +111,10 @@ final class LocalLink {
         }
     }
 
-    func sync(_ reports: [LocalReport], liveIDs: Set<UUID>, platform: String, health: String) -> Result {
+    func sync(_ reports: [LocalReport], liveIDs: Set<UUID>, platform: String, health: String, memoryMB: Int? = nil) -> Result {
         body = ["app_version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown",
                 "health": health]
+        body["memory_mb"] = memoryMB
         do {
             guard try connect(platform: platform), var next = cursor else { return Result(state: LinkState()) }
             let greeting: JSON

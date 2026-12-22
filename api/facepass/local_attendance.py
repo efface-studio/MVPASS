@@ -68,6 +68,7 @@ class Confirmation(CheckIn):
 class LocalSync(Data):
     app_version: Code
     health: Literal["ok", "camera", "memory", "thermal"]
+    memory_mb: int | None = Field(default=None, ge=0, le=1048576, strict=True)
     member: Member | None = None
     retire: UUID | None = None
     propose: CheckIn | None = None
@@ -274,8 +275,8 @@ def local_sync(data: LocalSync, t: Terminal = Depends(terminal)):
     now = epoch()
     t.conn.execute(
         """UPDATE devices SET last_seen=now(),app_version=%s,model_version='SFace INT8',
-       health=%s WHERE org_id=%s AND id=%s""",
-        (data.app_version, data.health, t.org, t.actor),
+       health=%s,memory_mb=%s WHERE org_id=%s AND id=%s""",
+        (data.app_version, data.health, data.memory_mb, t.org, t.actor),
     )
     t.conn.execute(
         """DELETE FROM request_nonces WHERE org_id=%s AND device_id=%s
