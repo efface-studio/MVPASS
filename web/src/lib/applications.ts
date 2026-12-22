@@ -88,7 +88,7 @@ export interface Applicant {
   answers?:Answer[];
   name: string;
   affiliation: string;
-  phone: string;
+  phone?: string;
   host: string;
   purpose: string;
 }
@@ -125,8 +125,7 @@ export function readSubmission(data: FormData, kind: Kind, nonce: string) {
   if (kind !== "visitor" && !resource_id) throw Error(applicationKinds[kind].object + " 항목을 선택해 주세요.");
   if (!Number.isSafeInteger(quantity) || quantity < 1) throw Error(applicationKinds[kind].units + " 항목을 확인해 주세요.");
   if (!(ends > starts) || ends - starts > 30 * 86400) throw Error("종료 시각은 시작 이후 30일 이내로 선택해 주세요.");
-  if (!contact.name) throw Error("신청자 이름을 확인해 주세요.");
-  if (!/^0\d{8,10}$/.test(contact.phone)) throw Error("국내 연락처를 지역번호 또는 010부터 입력해 주세요.");
+  if (contact.phone && !/^0\d{8,10}$/.test(contact.phone)) throw Error("국내 연락처를 지역번호 또는 010부터 입력해 주세요.");
   if (!data.has("agree")) throw Error("개인정보 수집·이용 동의를 확인해 주세요.");
   return { kind, nonce, resource_id, event_id, starts, ends, quantity, contact, form:readAnswers(data), consent: consentVersion };
 }

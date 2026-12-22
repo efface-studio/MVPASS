@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { localDate } from "@/lib/api";
 import { applicationKinds, requestTimes, type Intake, type Kind } from "@/lib/applications";
-import { QuestionFields } from "./QuestionFields";
+import { ContactFields, FormNotice, QuestionFields } from "./QuestionFields";
 import { CatalogPhoto } from "./CatalogPhoto";
 import { Picker } from "./Picker";
 import { CalendarField } from "./CalendarField";
@@ -11,7 +11,7 @@ import { CalendarField } from "./CalendarField";
 interface FieldsProps {
   kind: Kind;
   intake: Intake;
-  applicant?: {name:string;phone:string};
+  applicant?: {name:string;phone?:string};
   organization: string;
   staff?: boolean;
 }
@@ -23,6 +23,12 @@ export function ApplicationFields({kind,intake,organization,staff=false,applican
   const choices = intake.resources.filter(asset=>asset.kind===kind);
   const event=intake.events.find(e=>e.id===resource);
   const form=kind==="visitor"?event:intake.forms[kind];
+  const labels=form?[
+    ...(form.name_rule==="hidden"?[]:["이름"]),
+    ...(form.phone_rule==="hidden"?[]:["연락처"]),
+    ...form.fields.filter(f=>f.visible).map(f=>f.label),
+    "이용 일시", "신청 내역",
+  ]:[];
   return <>
     {kind === "visitor" ? <>
       <CatalogPhoto photo={event?.photo}/>
@@ -46,16 +52,18 @@ export function ApplicationFields({kind,intake,organization,staff=false,applican
     <label>시작 일시 (한국 시간)<CalendarField name="starts" label="시작 일시" defaultValue={localDate(now)} timed required/></label>
     <label>종료 일시 (한국 시간)<CalendarField name="ends" label="종료 일시" defaultValue={localDate(now+3600)} timed required/></label>
     </>}
-    <label>{kind==="visitor"?"참가자 이름":"신청자 이름"}<input defaultValue={applicant?.name} autoComplete={staff?"off":"name"} name="name" maxLength={80} required/></label>
-    <label>연락처<input defaultValue={applicant?.phone} type="tel" autoComplete={staff?"off":"tel-national"} name="phone" maxLength={15} placeholder="숫자로 입력해 주세요" required/></label>
-    <QuestionFields form={form} key={event?.id??kind}/>
+    {form&&<div className="form-responses" key={event?.id??kind}>
+    <FormNotice form={form}/>
+    <ContactFields form={form} participant={kind==="visitor"} staff={staff} applicant={applicant}/>
+    <QuestionFields form={form}/>
     <div className="request-consent">
       <details>
         <summary>개인정보 수집·이용 안내</summary>
-        <p>{organization}에서 신청 확인, 일정 조율과 이용 내역 문의 대응을 위해 이름, 연락처{form?.fields.filter(f=>f.visible).map(f=>", "+f.label).join("")}, 이용 일시와 신청 내역을 수집합니다. 선택 항목은 입력한 경우에만 수집합니다.</p>
+        <p>{organization}에서 신청 확인, 일정 조율과 이용 내역 문의 대응을 위해 {labels.join(", ")}을 수집합니다. 선택 항목은 입력한 경우에만 수집합니다.</p>
         <p>이용 예정 종료 후 30일까지 보관하고, 취소·반려 시에는 신청자 정보를 즉시 삭제합니다. 필수 항목에 대한 동의를 거부할 수 있으며 이 경우 온라인 신청이 어렵습니다.</p>
       </details>
       <label className="check"><input type="checkbox" name="agree" required/>{staff?"신청자의 개인정보 수집·이용 동의를 확인했습니다.":"개인정보 수집·이용에 동의합니다. (필수)"}</label>
     </div>
+    </div>}
   </>;
 }

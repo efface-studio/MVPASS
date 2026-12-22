@@ -1,23 +1,68 @@
-import { useState } from "react";
-import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
-import { cleanQuestions, formLabels, inputKinds, type Answer, type FormDefinition, type FormKind, type Question } from "@/lib/forms";
+import { useId, useState } from "react";
+import { createPortal } from "react-dom";
+import { ArrowDown, ArrowUp, Eye, Plus, Trash2 } from "lucide-react";
+import { formPayload, formLabels, inputKinds, rules, type Answer, type FormDefinition, type FormKind, type Question } from "@/lib/forms";
 import { errorText, request, useResource } from "@/lib/api";
 import type { Context, Person } from "@/lib/types";
 import { enabledSites, SiteChoice, type ManagementProps } from "./ApplicationSettings";
-import { AnswerRows } from "./QuestionFields";
+import { AnswerRows, ContactFields, FormNotice, QuestionFields } from "./QuestionFields";
 import { Loading, Modal } from "./Shared";
 
-const templates=[
-  {label:"거주지",options:[]},
-  {label:"연령",options:["7세 이하","초등","중등","고등","20~24","25세 이상"]},
-  {label:"성별",options:["남","여"]},
+const templates:Pick<Question,"label"|"kind"|"options">[]=[
+  {label:"거주지",kind:"text",options:[]},
+  {label:"연령",kind:"select",options:["7세 이하","초등","중등","고등","20~24","25세 이상"]},
+  {label:"성별",kind:"select",options:["남","여"]},
+  {label:"이메일",kind:"email",options:[]},
+  {label:"학교",kind:"text",options:[]},
+  {label:"보호자 연락처",kind:"phone",options:[]},
+  {label:"연락처",kind:"phone",options:[]},
 ];
 
-export function QuestionEditor({fields,set}:{fields:Question[];set:(value:Question[])=>void}) {
-  function add(label="",options:string[]=[]) {
+type EditorKind=FormKind|"visitor";
+const basics={
+  signup:"사용자 이름은 필수입니다. 웹 가입 시 아이디와 비밀번호를 함께 받습니다.",
+  room:"장소, 이용 인원과 시작·종료 일시는 대관을 위해 꼭 필요합니다.",
+  item:"물품, 대여 수량과 시작·종료 일시는 대여를 위해 꼭 필요합니다.",
+  visitor:"선택한 행사의 일정으로 접수됩니다. 신청서 변경은 이 행사에만 적용됩니다.",
+};
+
+function Preview({kind,form,close}:{kind:EditorKind;form:FormDefinition;close:()=>void}){
+  return createPortal(<Modal title="수집 항목 미리보기" close={close}>
+    <p>입력을 연습해 볼 수 있습니다. 미리보기에서 입력한 내용은 저장되지 않습니다.</p>
+    <FormNotice form={form}/>
+    {kind==="signup"?<label>이름<input placeholder="이름" autoComplete="off" required/></label>:
+      <ContactFields form={form} participant={kind==="visitor"} staff/>}
+    <QuestionFields form={form}/>
+    {kind!=="signup"&&form.name_rule==="hidden"&&form.phone_rule==="hidden"&&!form.fields.some(f=>f.visible)&&
+      <p>신청자에게 별도로 입력받는 정보가 없습니다.</p>}
+  </Modal>,document.body);
+}
+
+function RuleSelect({label,rule="required",update}:{label:string;rule?:FormDefinition["name_rule"];update:(v:keyof typeof rules)=>void}){
+  const id=useId();
+  return <div><label htmlFor={id}>{label}</label>
+    <select id={id} value={rule} onChange={e=>{
+      const value=e.target.value;
+      if(value==="required"||value==="optional"||value==="hidden")update(value);
+    }}>
+      {Object.entries(rules).map(([key,title])=><option value={key} key={key}>{title}</option>)}
+    </select>
+  </div>;
+}
+
+export function QuestionEditor({kind,form,edit}:{kind:EditorKind;form:FormDefinition;edit:(value:FormDefinition)=>void}) {
+  const [preview,show]=useState(false);
+  const [error,fail]=useState("");
+  const fields=form.fields;
+  const set=(value:Question[])=>edit({...form,fields:value});
+  function add(label="",options:string[]=[],kind:Question["kind"]="text") {
     const key="f_"+crypto.randomUUID().replaceAll("-","");
-    set([...fields,{key,label,kind:options.length?"select":"text",options,visible:true,required:false}]);
+    set([...fields,{key,label,kind,options,visible:true,required:false}]);
   }
+  const openPreview=()=>{
+    try{formPayload(form);fail("");show(true);}
+    catch(err){fail(errorText(err));}
+  };
   function move(index:number,by:number) {
     const copy=[...fields];
     const target=copy.splice(index,1)[0];
@@ -25,6 +70,17 @@ export function QuestionEditor({fields,set}:{fields:Question[];set:(value:Questi
     set(copy);
   }
   return <div className="questions">
+    <div className="questions-header">
+      <h3>기본 수집 항목</h3>
+      <button type="button" className="btn" onClick={openPreview}><Eye/>미리보기</button>
+    </div>
+    <p>{basics[kind]}</p>
+    {kind!=="signup"&&<div className="q-rules">
+      <RuleSelect label={kind==="visitor"?"참가자 이름":"신청자 이름"} rule={form.name_rule} update={name_rule=>edit({...form,name_rule})}/>
+      <RuleSelect label="연락처" rule={form.phone_rule} update={phone_rule=>edit({...form,phone_rule})}/>
+    </div>}
+    <label>작성 안내 (선택)<textarea value={form.instructions??""} rows={2} maxLength={400}
+      placeholder="입력할 때 참고할 내용을 적어 주세요." onChange={e=>edit({...form,instructions:e.target.value})}/></label>
     <h3>추가 수집 항목 <span>{fields.length} / 12</span></h3>
     <p>필요한 정보만 추가하세요. 숨긴 항목은 새 신청서에 나오지 않으며 기존 응답은 그대로 유지됩니다.</p>
     {fields.map((field,i)=>{
@@ -38,6 +94,7 @@ export function QuestionEditor({fields,set}:{fields:Question[];set:(value:Questi
             if(kind && kind in inputKinds)update({kind:kind as Question["kind"]});
           }}>{Object.entries(inputKinds).map(([key,text])=><option key={key} value={key}>{text}</option>)}</select></label>
         </div>
+        <label>도움말 (선택)<input value={field.hint??""} maxLength={120} placeholder="예시 또는 입력 방법" onChange={e=>update({hint:e.target.value})}/></label>
         {field.kind==="select"&&<label>선택지 (한 줄에 하나씩)<textarea required rows={3} value={field.options.join("\n")} maxLength={528}
           placeholder={"예시\n오전\n오후"} onChange={e=>update({options:e.target.value.split("\n")})}/></label>}
         <div className="actions wrap">
@@ -51,9 +108,12 @@ export function QuestionEditor({fields,set}:{fields:Question[];set:(value:Questi
     })}
     <div className="actions wrap">
       <button className="btn" type="button" disabled={fields.length>=12} onClick={()=>add()}><Plus/>항목 추가</button>
-      {templates.map(t=><button className="link" key={t.label} type="button"
-        disabled={fields.length>=12||fields.some(f=>f.label===t.label)} onClick={()=>add(t.label,t.options)}><Plus/>{t.label}</button>)}
+      {templates.filter(t=>kind==="signup"||t.label!=="연락처").map(t=><button className="link" key={t.label} type="button"
+        disabled={fields.length>=12||fields.some(f=>f.label===t.label)} onClick={()=>add(t.label,t.options,t.kind)}><Plus/>{t.label}</button>)}
     </div>
+    {fields.length>0&&<button type="button" className="btn" onClick={openPreview}><Eye/>수집 항목 미리보기</button>}
+    {error&&<p role="alert" className="notice error">{error}</p>}
+    {preview&&<Preview form={formPayload(form)} kind={kind} close={()=>show(false)}/>}
   </div>;
 }
 
@@ -62,17 +122,15 @@ export function FormEditor({ctx,kind,close}:ManagementProps & {kind:FormKind}) {
   const [site,choose]=useState(sites[0]?.id??"");
   const path="/forms/"+site+"/"+kind;
   const form=useResource<FormDefinition>(site?path:null,ctx.revision);
-  const [draft,edit]=useState<Question[]>();
-  const [revision,lock]=useState<number>();
+  const [draft,edit]=useState<FormDefinition>();
   const title=formLabels[kind]+" 항목 설정";
   return <Modal title={title} close={close} onSave={!form.data?undefined:async()=>{
     if(!form.data)return;
-    await request(path,"PUT",{revision:revision??form.data.revision,fields:cleanQuestions(draft??form.data.fields)},ctx.session.csrf);
+    await request(path,"PUT",formPayload(draft??form.data),ctx.session.csrf);
     close();ctx.refresh(formLabels[kind]+" 항목을 저장했습니다.");
   }}>
-    <SiteChoice sites={sites} value={site} choose={value=>{if(value!==site){choose(value);edit(undefined);lock(undefined);}}}/>
-    <p>{kind==="signup"?"계정과 이름 등 가입에 필요한 기본 정보":"이름, 연락처와 이용 일정"} 외에 받을 항목을 정하세요.</p>
-    {!form.data?<Loading error={form.error}/>:<QuestionEditor fields={draft??form.data.fields} set={value=>{edit(value);lock(revision??form.data?.revision);}}/>}
+    <SiteChoice sites={sites} value={site} choose={value=>{if(value!==site){choose(value);edit(undefined);}}}/>
+    {!form.data?<Loading error={form.error}/>:<QuestionEditor key={site} kind={kind} form={draft??form.data} edit={edit}/>}
   </Modal>;
 }
 

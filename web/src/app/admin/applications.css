@@ -75,3 +75,31 @@
 .performance th:not(:first-child),.performance td { text-align: right; }
 .performance td strong { color: var(--color-sea); }
 .performance .caption { margin-top: 7px; }
+.questions-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.questions-header .btn { font-size: 13px; padding: 7px 11px; }
+.q-rules { display: grid; gap: 12px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.q-rules select { width: 100%; margin-top: 6px; }
+.questions .actions.wrap .link { display: inline-flex; align-items: center; padding: 5px 4px; gap: 4px; }
+.questions .link svg { width: 15px; height: 15px; }
+.questions .link:disabled { color: var(--color-muted); opacity: .65; }
+.questions .actions.wrap { flex-wrap: wrap; }
+.intake-settings { display: grid; gap: 24px; }
+.intake-settings .toolbar { padding: 0; margin: 0; flex-wrap: wrap; }
+.intake-settings .toolbar label { min-width: min(240px,100%); }
+.intake-settings .surface { min-width: 0; padding: clamp(16px,2.4vw,26px); }
+.intake-settings p { font-size: 14px; color: var(--color-muted); line-height: 1.7; }
+.intake-settings h2 { font-size: 18px; font-weight: 700; }
+.intake-settings .surface > p { margin-top: 8px; }
+.intake-row { display: grid; align-items: center; text-align: left; gap: 10px 22px; grid-template-columns: minmax(120px,24%) minmax(0,1fr) auto; width: 100%; padding: 19px 6px; border-top: 1px solid var(--color-line); overflow-wrap: anywhere; }
+.intake-row:first-of-type { margin-top: 19px; }
+.intake-row:last-child { padding-bottom: 6px; }
+.intake-row:hover, .intake-row:focus-visible { background: var(--color-paper,#f7f9fc); }
+.intake-row strong { font-weight: 650; }
+.intake-row small, .intake-summary { display: grid; gap: 4px; color: var(--color-muted); font-weight: 450; font-size: 14px; }
+.intake-summary span:first-child { color: var(--color-ink); }
+.intake-edit { display: flex; align-items: center; gap: 4px; color: var(--color-sea); font-weight: 600; font-size: 14px; }
+@media(max-width:640px) {
+ .intake-settings .toolbar label { width: 100%; }
+ .intake-row { grid-template-columns: minmax(0,1fr) auto; padding-inline: 0; }
+ .intake-summary { grid-column: 1/-1; grid-row: 2; }
+}
