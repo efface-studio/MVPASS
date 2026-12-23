@@ -1,6 +1,7 @@
 "use client";
 
-import {useCallback,useLayoutEffect,useRef,useState,type FormEvent} from "react";
+import {memberRead} from "@/lib/memberLoad";
+import {useCallback,useEffect,useLayoutEffect,useRef,useState,type FormEvent} from "react";
 import {Plus,X} from "lucide-react";
 import {errorText,localDate,request,textField} from "@/lib/api";
 import {newReceipt,readSubmission,requestTimes,type Asset,type Receipt} from "@/lib/applications";
@@ -30,10 +31,19 @@ export function CenterBooking({room,member,form,done}:Props){
     );
   }
   const [busy,pending]=useState(false);
-  const [error,fail]=useState("");
+  const [error,fail]=useState<{message:string;focus:boolean}>();
+  const problem=useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(()=>{
+    if(error?.focus){
+      problem.current?.focus({preventScroll:true});
+      problem.current?.scrollIntoView({block:"nearest"});
+    }
+  },[error]);
   const load=useCallback<LoadSlots>((data,signal)=>request("/slots","POST",data,member.csrf,signal,"member"),[member.csrf]);
   const nonce=useRef("");
   const formEl=useRef<HTMLFormElement>(null);
+  const checking=useRef<AbortController|null>(null);
+  useEffect(()=>()=>checking.current?.abort(),[]);
   const addButton=useRef<HTMLButtonElement>(null);
   const focusAfterEdit=useRef<string>("");
   useLayoutEffect(()=>{
@@ -58,18 +68,29 @@ export function CenterBooking({room,member,form,done}:Props){
 
   async function verify(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
-    if(busy||review)return;
-    if(focusInvalidControl(event.currentTarget)){fail("필수 항목과 입력 형식을 확인해 주세요.");return;}
+    if(checking.current||review)return;
+    if(focusInvalidControl(event.currentTarget)){
+      fail({message:"필수 항목과 입력 형식을 확인해 주세요.",focus:false});
+      return;
+    }
     const data=new FormData(event.currentTarget);
-    pending(true);fail("");
+    const task=new AbortController();
+    checking.current=task;
+    pending(true);fail(undefined);
     try{
       const companions=ids.map(id=>({name:textField(data,"name-"+id),number:textField(data,"number-"+id)}));
       if(new Set(companions.map(p=>p.number)).size!==companions.length)throw Error("같은 회원이 두 번 들어갔습니다. 동반 회원을 확인해 주세요.");
       nonce.current ||= newReceipt();
       const body={...readSubmission(data,"room",nonce.current),party:{companions}};
-      const checked=await request<Review>("/party","POST",body.party,member.csrf,undefined,"member");
-      confirm({...checked,body});
-    }catch(err){fail(errorText(err));}finally{pending(false);}
+      const checked=await memberRead(task.signal,signal=>request<Review>("/party","POST",body.party,member.csrf,signal,"member"));
+      if(!task.signal.aborted)confirm({...checked,body});
+    }catch(err){
+      if(task.signal.aborted)return;
+      fail({message:errorText(err),focus:true});
+    }finally{
+      checking.current=null;
+      pending(false);
+    }
   }
 
   async function submit(){
@@ -82,15 +103,13 @@ export function CenterBooking({room,member,form,done}:Props){
     }catch(e){
       if(e instanceof TypeError)throw e;
       confirm(undefined);
-      fail(errorText(e));
+      fail({message:errorText(e),focus:true});
       reload(k=>k+1);
-      formEl.current?.scrollIntoView({block:"start"});
     }
   }
 
   return <section className="application-page yc-reserve">
     <form ref={formEl} onSubmit={verify} noValidate>
-      {error&&<p role="alert" className="notice error">{error}</p>}
       <fieldset disabled={busy||!!review}>
         <input type="hidden" name="resource_id" value={room.id}/>
         <input type="hidden" name="quantity" value={ids.length+1}/>
@@ -123,7 +142,8 @@ export function CenterBooking({room,member,form,done}:Props){
           </div>
         </div>
       </fieldset>
-      <button type="submit" className="btn primary" disabled={busy||!!review}>예약 내용 확인</button>
+      {error&&<p ref={problem} role="alert" tabIndex={-1} className="notice error">{error.message}</p>}
+      <button type="submit" className="btn primary" disabled={busy||!!review}>{busy?"이용자 확인 중":"예약 내용 확인"}</button>
     </form>
     {review&&(late(now)?<Modal title="예약 시간이 마감됐어요" close={()=>confirm(undefined)}>
       <p role="status">선택한 시간이 마감됐어요. 다른 이용 시간을 선택해 주세요.</p>

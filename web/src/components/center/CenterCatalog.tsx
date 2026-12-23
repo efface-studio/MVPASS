@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import {useCallback,useEffect,useEffectEvent,useState} from "react";
+import {useCallback,useEffect,useEffectEvent,useLayoutEffect,useRef,useState} from "react";
 import {ArrowLeft,ChevronRight,MapPin} from "lucide-react";
 import {request,useResource} from "@/lib/api";
 import {directoryTabs,hasModule,type DirectoryTab} from "@/lib/servicePolicy";
@@ -23,7 +23,7 @@ export type CenterTab=DirectoryTab;
 
 function ReservationForm({member,asset,info,done}:Pick<Props,"info"|"done">&{member:Member;asset:Intake["resources"][number]}){
   const profile=useResource<{state?:"pending"|"incomplete";area?:string}>("/profile",0,0,"member");
-  if(!profile.data)return <PortalLoading error={profile.error}/>;
+  if(!profile.data)return <PortalLoading error={profile.error} retry={profile.retry}/>;
   if(profile.data.state==="pending")return <p>법정대리인 동의 확인이 끝나면 공간을 예약할 수 있습니다.</p>;
   if(profile.data.state==="incomplete")return <p>내 정보에서 실제 이용자 정보를 등록한 뒤 예약해 주세요.</p>;
   if(profile.data.area!==info.operations?.area)return <p>지점의 거주지 기준이 변경되었습니다. 내 정보에서 거주 여부를 다시 확인해 주세요.</p>;
@@ -70,12 +70,26 @@ export function CenterCatalog({info,site,organization,member,siteKey,tab,enter,d
   function viewDetail(id:string){
     notify("");open(id);
     navigate(id?"detail":"list",!id,false);
-    requestAnimationFrame(()=>{
-      const target=document.querySelector<HTMLElement>(".yc-catalog");
-      target?.scrollIntoView({block:"start"});
-      if(id)target?.querySelector<HTMLElement>(".yc-detail h2")?.focus({preventScroll:true});
-    });
   }
+  const catalog=useRef<HTMLDivElement>(null);
+  const previous=useRef<string|undefined>(undefined);
+  const viewed=asset?.id??event?.id;
+  useLayoutEffect(()=>{
+    // A login redirect may reopen a detail after an asynchronous render.
+    // Focus only the committed view, and return to that row when going back.
+    const root=catalog.current;
+    const last=previous.current;
+    previous.current=viewed;
+    if(!root)return;
+    if(viewed){
+      root.scrollIntoView({block:"start"});
+      root.querySelector<HTMLElement>(".yc-detail h2")?.focus({preventScroll:true});
+    }else if(last){
+      const row=root.querySelector<HTMLButtonElement>(`button[data-choice="${CSS.escape(last)}"]:enabled`);
+      row?.focus({preventScroll:true});
+      row?.scrollIntoView({block:"nearest"});
+    }
+  },[viewed]);
   const restore=useEffectEvent(()=>{
     const choice=currentSelection(pending);
     consumed?.();
@@ -97,7 +111,7 @@ export function CenterCatalog({info,site,organization,member,siteKey,tab,enter,d
     return ()=>cancelAnimationFrame(frame);
   },[pending]);
   if(!tabs.length)return <EmptyResults icon="history" title="현재 신청 가능한 서비스가 없어요" description="이용 방법은 지점에 문의해 주세요."/>;
-  return <div className="yc-catalog">
+  return <div className="yc-catalog" ref={catalog}>
     {!tab&&tabs.length>0&&<nav className="yc-tabs" aria-label="서비스">
       {tabs.map(({key,title})=><button type="button" key={key} onClick={()=>{view(key,false,false);open("");search("");notify("");}} aria-pressed={selected===key}>
         <ServiceIcon service={key==="facilities"?"room":key==="programs"?"visitor":key} size={44}/>{title}</button>)}
@@ -154,7 +168,7 @@ export function CenterCatalog({info,site,organization,member,siteKey,tab,enter,d
           description={!match?"지점에서 접수를 시작하면 여기에 표시됩니다.":undefined}>
           {match&&<button type="button" className="link" onClick={()=>search("")}>{room?"모든 공간 보기":"모든 물품 보기"}</button>}
         </EmptyResults>:<div className="yc-list">
-          {results.map(item=><button className="yc-row" key={item.id} type="button" onClick={()=>viewDetail(item.id)} disabled={item.rental_closed}>
+          {results.map(item=><button className="yc-row" key={item.id} data-choice={item.id} type="button" onClick={()=>viewDetail(item.id)} disabled={item.rental_closed}>
             {item.photo?<CatalogPhoto photo={item.photo} small/>:<ServiceIcon service={kind}/>}
             <span><strong>{item.name}</strong><small>{room? (direct&&item.center?item.center.category+" · 권장 "+item.units+"명 · 최대 "+item.center.max_hours+"시간":"정원 "+item.units+"명"):
               item.rental_closed?"접수 중지":item.rental?(item.rental.mode==="scheduled"?"예약 대여 · 최대 ":"대여 가능 ")+item.rental.available+"개"+(item.rental.members_only?" · 회원 전용":""):"보유 "+item.units+"개"}</small></span>
