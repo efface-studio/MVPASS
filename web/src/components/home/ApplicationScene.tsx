@@ -12,8 +12,8 @@ const services = [
     key: "room", name: "장소 대관",
     title: <>원하는 공간을 <br/>미리 예약하세요.</>,
     body: <>장소와 이용 시간, 인원을 선택해 신청하세요.<br/>원하는 날이 찼다면 다음 가능 시간을 찾아보세요.</>,
-    form: "세미나실 A의 정원과 이용 인원, 시작·종료 일시를 입력하는 대관 신청서",
-    receipt: "세미나실 A의 사용 시작과 종료 시각이 기록된 대관 내역",
+    form: "세미나실 A의 이용 인원과 시간을 확인하고 이름과 이용 목적을 입력하는 대관 신청서",
+    receipt: "세미나실 A의 이용 시간과 인원이 기록된 대관 완료 내역",
     admin: "대관을 승인한 세미나실과 이용 인원, 사용 시작 버튼",
     done: "사용 완료",
   },
@@ -23,15 +23,15 @@ const services = [
     body: <>행사에 맞춰 필요한 질문을 정하세요.<br/>신청이 들어오면 명단과 응답을 모아 볼 수 있어요.</>,
     form: "청소년센터 로봇 만들기 체험 참가자의 이름과 관심 분야를 받는 행사 신청서",
     receipt: "청소년 로봇 만들기 체험 참가 신청 완료와 행사 일시",
-    admin: "로봇 만들기 체험 참가자 명단과 관심 분야별 응답 집계",
+    admin: "로봇 만들기 체험 참가자의 관심 분야와 제작 경험 응답 집계",
     done: "신청 완료",
   },
   {
     key: "item", name: "물품 대여",
     title: <>필요한 수량만큼 <br/>빌리고 반납하세요.</>,
     body: <>빌릴 물품과 수량, 이용 기간을 선택하세요.<br/>담당자는 수령 대기와 반납 지연을 바로 확인해요.</>,
-    form: "무선 마이크의 보유 수량과 대여할 수량, 이용 기간을 입력하는 신청서",
-    receipt: "무선 마이크 2개의 대여와 반납 시각이 기록된 내역",
+    form: "무선 마이크 수량과 대여 시간, 수령 및 반납 장소를 확인하고 대여 목적을 적는 신청서",
+    receipt: "무선 마이크 2개의 이용 기간과 반납 장소가 표시된 완료 내역",
     admin: "대여한 무선 마이크 수량과 대여 중 상태, 반납 처리 버튼",
     done: "반납 완료",
   },
@@ -100,8 +100,8 @@ export function ApplicationScene() {
             aria-haspopup="dialog" onClick={() => expand("kiosk")}>
             <span className="mp-request-glass">
               {services.map(({key,form,receipt},i) => <span key={key} className="mp-request-pages" aria-hidden={index !== i}>
-                <Image src={"/product/apply-"+key+".webp?v=52v"} alt={form} aria-hidden={completed} width={1276} height={1860} sizes={kioskPreview}/>
-                <Image src={"/product/receipt-"+key+".webp?v=52v"} alt={receipt} aria-hidden={!completed} width={1276} height={1860} sizes={kioskPreview}/>
+                <Image src={"/product/apply-"+key+".webp?v=174"} alt={form} aria-hidden={completed} width={1488} height={2168} sizes={kioskPreview}/>
+                <Image src={"/product/receipt-"+key+".webp?v=174"} alt={receipt} aria-hidden={!completed} width={1488} height={2168} sizes={kioskPreview}/>
               </span>)}
             </span>
           </button>
@@ -116,9 +116,9 @@ export function ApplicationScene() {
         <button type="button" aria-label="닫기" onClick={() => dialog.current?.close()}><X/></button>
       </header>
       <div tabIndex={0} role="region" aria-label="신청 화면 확대">
-        {zoom==="admin" && <Image src={"/product/admin-"+item.key+".webp?v=52v"} alt={item.admin} width={1920} height={810} unoptimized/>}
-        {zoom==="kiosk" && <Image src={"/product/"+(completed?"receipt":"apply")+"-"+item.key+".webp?v=52v"}
-          alt={completed ? item.receipt : item.form} width={1276} height={1860} unoptimized/>}
+        {zoom==="admin" && <Image src={"/product/admin-"+item.key+".webp?v=174"} alt={item.admin} width={1995} height={1275} unoptimized/>}
+        {zoom==="kiosk" && <Image src={"/product/"+(completed?"receipt":"apply")+"-"+item.key+".webp?v=174"}
+          alt={completed ? item.receipt : item.form} width={1488} height={2168} unoptimized/>}
       </div>
     </dialog>
   </section>;

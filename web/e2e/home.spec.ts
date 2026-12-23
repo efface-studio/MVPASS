@@ -27,9 +27,8 @@ test("홈페이지는 관리자 API를 호출하지 않고 출석 과정과 관�
   await page.locator("#check-in").evaluate(node => node.scrollIntoView({behavior:"instant"}));
   await expect(page.locator(".mp-stage")).toHaveAttribute("data-state","result");
   await expect(page.locator("#start .mp-verified")).toHaveCSS("opacity","1");
-  await expect(page.locator("#start .mp-verified strong")).toHaveText("인증 완료");
-  await expect(page.locator("#start .mp-verified b")).toHaveText("환영합니다, 홍길동님 (정기 회원)");
-  await expect(page.locator("#start .mp-verified time")).toHaveText("12월 22일 오후 1:10:41");
+  await expect(page.locator("#start .mp-verified")).toHaveAttribute("alt", "인증 완료. 환영합니다, 홍길동님 (정기 회원). 12월 23일 13:10:41");
+  await expect(page.locator("#start .mp-verified")).toHaveJSProperty("naturalWidth",1380);
   await expect(page.locator("#start .mp-camera,#start .mp-web-demo,#start .mp-code-reader")).toHaveCount(0);
   await page.getByRole("button",{name:"주요 기능"}).click();
   await page.getByRole("navigation").getByRole("link",{name:"관리자 기능"}).click();
@@ -168,7 +167,8 @@ test("스크롤 방향에 맞춰 기기와 관리 화면을 바꾸고 iOS에서 
     }, percent);
   }
 
-  await expect(page.locator(".mp-terminal-checkin > div")).toHaveText(["얼굴인식","QR 출석"]);
+  await expect(page.locator(".mp-terminal-menu")).toHaveAttribute("alt",/얼굴 인증, QR 출석, 회원 로그인.*동아리/);
+  await expect(page.locator(".mp-terminal-menu")).toHaveJSProperty("naturalWidth",1380);
   await expect(page.locator(".mp-opening")).toHaveText("두 손 가볍게. Just show up.");
   await scrollToPosition("start",.35);
   await expect(page.locator(".mp-face-touch")).toHaveCSS("opacity","1");
@@ -203,6 +203,11 @@ test("스크롤 방향에 맞춰 기기와 관리 화면을 바꾸고 iOS에서 
   await scrollToPosition("kiosk", .56);
   const guide = page.locator(".mp-register");
   await expect(guide).toHaveAttribute("data-state","left");
+  await expect(guide.locator(".mp-extraction strong")).toHaveText("98.3%");
+  await expect(guide.locator(".mp-extraction small")).toHaveText("내부 테스트 결과 · 얼굴 폭 132px 기준 (177/180회)");
+  await guide.getByRole("button",{name:"얼굴 특징 추출률 측정 방법"}).click();
+  await expect(page.getByRole("dialog",{name:"얼굴 특징 추출률 측정 방법"})).toContainText("실제 사용자의 등록이나 본인 인증 성공률");
+  await page.keyboard.press("Escape");
   await expect(guide.locator(".mp-meter").first().locator("b")).toHaveText("100%");
   await scrollToPosition("kiosk", .99);
   await expect(guide.locator(".mp-meter.complete")).toHaveCount(3);
@@ -247,7 +252,7 @@ test("스크롤 방향에 맞춰 기기와 관리 화면을 바꾸고 iOS에서 
 });
 
 test("관리자 소개 제목과 탭, 미리보기가 낮은 화면에서도 한 화면에 남는다",async ({page})=>{
-  for (const [width,height] of [[1495,980],[1366,768],[390,844],[320,568],[844,390]] as const) {
+  for (const [width,height] of [[1495,980],[1366,768],[390,844],[320,568],[844,390],[768,1024]] as const) {
     await page.setViewportSize({width,height});
     await page.goto("/home#console");
     const title=page.locator("#tour-title");
@@ -260,11 +265,32 @@ test("관리자 소개 제목과 탭, 미리보기가 낮은 화면에서도 한
         const box=(selector:string)=>document.querySelector(selector)!.getBoundingClientRect();
         const rect=heading.getBoundingClientRect();
         const preview=box(".mp-window");
+        const active=document.querySelector<HTMLImageElement>('.mp-slide[aria-hidden="false"] img');
+        if (!active?.naturalWidth) return false;
+        const image=active.getBoundingClientRect();
         return rect.top>=box(".mp-header").bottom-1 && rect.bottom<=box(".mp-tabs").top+1
-          && preview.top>=box(".mp-caption").bottom-1 && preview.height>=innerHeight*.32
+          && preview.top>=box(".mp-caption").bottom-1 && preview.height>=Math.min(innerHeight*.32,innerWidth*.54)
+          && Math.abs(image.width*active.naturalHeight/active.naturalWidth-image.height)<=1.5
+          && getComputedStyle(document.querySelector(".mp-view")!).clipPath==="none"
+          && image.left>=0 && image.right<=innerWidth+1
+          && Math.abs(image.left-preview.left)<1.5 && Math.abs(image.right-preview.right)<1.5
+          && Math.abs(image.top-preview.top)<1.5 && Math.abs(image.bottom-preview.bottom)<1.5
           && box(".mp-tour small").bottom<=innerHeight+1 && document.documentElement.scrollWidth<=innerWidth;
       }),{message:width+"×"+height+" "+label}).toBe(true);
     }
+  }
+});
+
+test("작은 화면에서 얼굴 특징 추출률과 측정 조건을 함께 표시한다", async ({page}) => {
+  for (const [width,height] of [[320,568],[390,844],[844,390]] as const) {
+    await page.setViewportSize({width,height});
+    await page.goto("/home#kiosk");
+    const stat = page.locator(".mp-extraction");
+    await expect(stat).toBeInViewport({ratio:.99});
+    await expect(stat.locator("small")).toBeInViewport({ratio:.99});
+    await expect(stat.locator("strong")).toHaveCSS("color","rgb(21, 78, 214)");
+    expect(await stat.evaluate(node=>parseFloat(getComputedStyle(node.querySelector("strong")!).fontSize) >
+      parseFloat(getComputedStyle(node).fontSize))).toBe(true);
   }
 });
 
@@ -367,14 +393,14 @@ test("대관·행사·대여는 키오스크 신청서와 처리 내역, 관리�
     const enlarge=section.getByRole("button",{name:label==="행사 신청"?"행사 신청서 크게 보기":label+" 신청서 크게 보기"});
     await enlarge.press("Enter");
     const modal=page.getByRole("dialog");
-    await expect(modal.getByRole("img")).toHaveJSProperty("naturalWidth",1276);
+    await expect(modal.getByRole("img")).toHaveJSProperty("naturalWidth",1488);
     await page.keyboard.press("Escape");
     await expect(enlarge).toBeFocused();
     await section.getByRole("button",{name:done+" 화면 보기"}).click();
     await expect(section.getByRole("button",{name:label==="행사 신청"?"행사 신청 완료 크게 보기":label+" 처리 결과 크게 보기"})).toBeVisible();
     await section.getByRole("button",{name:"관리자 화면 보기"}).click();
     await expect(modal).toHaveAccessibleName(label+" 관리자 화면");
-    await expect(modal.getByRole("img")).toHaveJSProperty("naturalWidth",1920);
+    await expect(modal.getByRole("img")).toHaveJSProperty("naturalWidth",1995);
     await modal.getByRole("button",{name:"닫기"}).click();
   }
   expect(calls).toHaveLength(0);
@@ -388,17 +414,18 @@ test("회원이 iPhone 웹에서 만든 QR을 키오스크가 읽는 과정을 �
   await expect(stage.locator(".mp-island")).toBeVisible();
   await stage.getByRole("button",{name:"회원 로그인 시연"}).click();
   await expect(stage).toHaveAttribute("data-state","member");
-  await expect(stage.locator(".mp-member-home > div")).toHaveText(["장소 대관","행사 신청","물품 대여"]);
+  await expect(stage.locator(".mp-member-home img")).toHaveAttribute("alt",/장소 대관, 행사 신청, 물품 대여와 동아리/);
   await stage.getByRole("button",{name:"QR 코드 생성"}).click();
   await expect(stage).toHaveAttribute("data-state","scan");
-  await expect(stage.locator(".mp-web-scan img")).toHaveAttribute("src","/product/checkin-example.svg");
+  await expect(stage.locator(".mp-web-scan img")).toHaveJSProperty("naturalWidth",780);
+  await expect(stage.locator(".mp-code-reader img")).toHaveAttribute("src","/product/checkin-example.svg");
   await expect(stage.locator(".mp-web-scan")).toBeVisible();
   await expect(stage.locator(".mp-code-reader div")).toBeVisible();
   await expect(stage).toHaveAttribute("data-state","result");
   await expect(stage.locator(".mp-kiosk-complete")).toHaveCSS("opacity","1");
   await expect(stage.locator(".mp-done")).toBeVisible();
   await expect(stage.locator(".mp-code-reader i")).toBeHidden();
-  await expect(stage.locator(".mp-code .mp-terminal-bar span")).toHaveText("출석 완료");
+  await expect(stage.locator(".mp-kiosk-complete")).toHaveAttribute("alt",/13:12:00 출석 완료/);
 });
 
 
@@ -421,7 +448,7 @@ test("QR 발급과 판독 사이에서 멈추거나 되돌려도 기기마다 �
       window.scrollBy({top:face + (home-face)*(p-.167)/(.64-.167),behavior:"instant"});
     }, time);
     await expect(stage.locator(screen)).toBeVisible();
-    await expect(stage.locator(".mp-member-screen > div:not(.mp-web-brand,.mp-web-address):visible")).toHaveCount(1);
+    await expect(stage.locator(".mp-member-screen > div:visible")).toHaveCount(1);
     await expect(stage.locator(".mp-code-reader i:visible")).toHaveCount(reading ? 1 : 0);
     await expect(stage.locator(".mp-kiosk-complete:visible")).toHaveCount(screen === ".mp-done" ? 1 : 0);
   }

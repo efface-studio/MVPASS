@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { ArrowLeft, ArrowRight, Check } from "lucide-react";
+import { useRef } from "react";
+import { ArrowLeft, ArrowRight, Check, Info, X } from "lucide-react";
 import { ramp, sceneSteps, useScrollScene } from "./useScrollScene";
 
 // Same curved surface and projection as ipad/Lab/IdleFace.swift.
@@ -95,6 +96,7 @@ function enroll(stage: HTMLElement, p: number) {
 
 export function EnrollmentScene() {
   const { scene } = useScrollScene(enroll, undefined, timing);
+  const method = useRef<HTMLDialogElement>(null);
   return <section className="mp-enrollment" id="kiosk" aria-labelledby="kiosk-title" ref={scene}>
     <div className="mp-register" data-pin>
       <div className="mp-frame mp-kiosk grid items-center">
@@ -114,11 +116,24 @@ export function EnrollmentScene() {
         </div>
         <div className="mp-in-person">
           <h2 id="kiosk-title">처음 한 번만<br/>등록해 두세요.</h2>
-          <p>이름과 소속을 입력하고, 화면 안내에 따라<br className="mp-break"/> 정면과 양옆을 차례로 보여 주세요.</p>
-          <p>다음 방문부터는 출석하기를 누르고<br className="mp-break"/> 카메라를 바라보면 돼요.</p>
+          <p>안내에 따라 정면과 양옆을 차례로 보여 주세요.<br className="mp-break"/> 다음 방문부터는 얼굴인식으로 출석할 수 있어요.</p>
+          <div className="mp-extraction">
+            <span>얼굴 특징 추출률 <strong>98.3%</strong></span>
+            <button type="button" aria-label="얼굴 특징 추출률 측정 방법" aria-haspopup="dialog"
+              onClick={() => method.current?.showModal()}><Info size={17} aria-hidden/></button>
+            <small>내부 테스트 결과 · 얼굴 폭 132px 기준 (177/180회)</small>
+          </div>
           <a href="#privacy">얼굴 정보는 어디에 보관하나요?</a>
         </div>
       </div>
     </div>
+    <dialog ref={method} className="mp-extraction-method" aria-labelledby="mp-method-heading">
+      <header>
+        <h3 id="mp-method-heading">얼굴 특징 추출률 측정 방법</h3>
+        <button type="button" aria-label="닫기" onClick={() => method.current?.close()}><X size={21}/></button>
+      </header>
+      <p>Mac에서 예시 사진 한 장과 좌우 반전본의 얼굴 폭을 132px로 맞추고, 위치를 바꿔 가며 각각 90회씩 처리했어요. 총 180회 중 177회 얼굴 특징을 추출했어요.</p>
+      <p>이 수치는 특징 추출 단계만 측정한 결과예요. 실제 사용자의 등록이나 본인 인증 성공률은 이번 시험에서 측정하지 않았어요.</p>
+    </dialog>
   </section>;
 }

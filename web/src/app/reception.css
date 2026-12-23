@@ -24,11 +24,32 @@
 /* The physical shell is a separate layer. All of the data, form controls,
    tab stops and the accessible zoom button stay live over the display. */
 .mp-workstation { position: relative; min-width: 0; min-height: 0; isolation: isolate; }
-.mp-theater .mp-workstation { display: grid; grid-template-rows: minmax(0,1fr); }
+/* Keep the whole screenshot inside the space left after the heading and tabs.
+   The laptop bezel adds 15.1% of the display width to its height. */
+.mp-monitor-fit {
+  --screen-ratio: calc(1275 / 1995);
+  --screen-width: 100cqw;
+  container-type: size;
+  contain-intrinsic-block-size: calc(var(--screen-width) * var(--screen-ratio));
+  display: grid;
+  grid-template: minmax(0,1fr) / minmax(0,1fr);
+  place-items: center;
+  min-height: 0;
+}
+.mp-theater .mp-workstation {
+  display: grid;
+  width: min(var(--screen-width), 100cqh / var(--screen-ratio));
+  aspect-ratio: 1 / var(--screen-ratio);
+  grid-template-rows: minmax(0,1fr);
+  margin: 0;
+}
 @media (min-width: 801px) and (min-height: 610px) {
   .mp-intro .mp-report { width: min(82%, (var(--intro-h) - 282px) * 1.48, 1000px); }
   .mp-report-controls { margin-bottom: clamp(10px,1.3svh,19px); }
-  .mp-theater .mp-workstation { width: min(82%, (var(--tour-h) - 267px) * 1.52, 1030px); margin-inline: auto; }
+  .mp-monitor-fit {
+    --screen-width: min(82cqw, 1030px);
+    --screen-ratio: calc(1275 / 1995 + .151);
+  }
   .mp-workstation { padding: 6.6% 0 8.5%; }
   .mp-theater .mp-workstation { padding: 0; container-type: inline-size; }
   .mp-theater .mp-window { width: 100%; height: calc(100% - 15.1cqw); margin: 6.6cqw 0 8.5cqw; }
@@ -42,17 +63,15 @@
   }
   .mp-workstation :is(.mp-dossier, .mp-window) { border: 0; border-radius: 2px; }
   .mp-workstation .mp-dossier { box-shadow: none; }
-  .mp-theater .mp-view { clip-path: inset(0); }
 }
 @media (min-width: 801px) and (min-height:610px) and (max-height:800px) {
   .mp-intro .mp-report { width: min(82%, (var(--intro-h) - 214px) * 1.46, 900px); }
-  .mp-theater .mp-workstation { width: min(82%, (var(--tour-h) - 223px) * 1.52, 990px); }
 }
 @media (max-width: 800px), (max-height:609px) {
   .mp-workstation :is(.mp-window, .mp-dossier) {
     border-radius: 12px; border: 0; outline: 6px solid #242629; outline-offset: -1px;
   }
-  .mp-workstation { margin: 6px 0; }
+  .mp-workstation, .mp-monitor-fit { margin: 6px 0; }
   .mp-intro .mp-customize { max-width: 100%; }
   .mp-foyer img { object-position: 53% center; }
   .mp-foyer::after { background: linear-gradient(#fafafa99, #fafafa68 46%, #fafafa24 87%, #fafafa70); }
@@ -105,14 +124,32 @@
   .mp-register .mp-face canvas { min-width: 0; }
   .mp-register .mp-meters { max-width: 535px; }
 }
-@media (max-width: 800px) and (prefers-reduced-motion:no-preference) {
+@media (max-width: 800px) and (orientation: portrait) and (prefers-reduced-motion:no-preference) {
+  .mp-enrollment { --registration-h: max(450px, 100svh - var(--nav-h)); }
   .mp-register .mp-portrait {
+    max-height: calc(var(--registration-h) - 338px);
     width: 100vw; margin-inline: calc(-1 * var(--page-pad)); border-radius: 0; background: transparent;
     mask-image: linear-gradient(transparent, #000 10%, #000 84%, transparent);
   }
   .mp-register .mp-kiosk { grid-template-columns: minmax(0,1fr); }
   .mp-register .mp-portrait img { object-position: 54% 27%; }
   .mp-register .mp-guide { padding-block: 8%; }
+}
+@media (orientation: landscape) and (max-height: 549px) and (prefers-reduced-motion:no-preference) {
+  .mp-enrollment { --registration-h: max(245px, 100svh - var(--nav-h)); }
+  .mp-register .mp-kiosk { grid-template-columns: minmax(0,1fr) minmax(0,1.15fr); gap: 4vw; }
+  .mp-register .mp-portrait { width: min(100%, var(--registration-h) * .98); aspect-ratio: 1.08; }
+  .mp-register .mp-in-person { text-align: left; }
+  .mp-site .mp-register h2 { font-size: clamp(20px,6.5svh,30px); margin-bottom: 8px; }
+  .mp-register .mp-in-person p { font-size: 14px; line-height: 1.5; margin: 0; max-width: 26em; }
+  .mp-register .mp-extraction { font-size: 17px; margin-top: 6px; }
+  .mp-register .mp-in-person a { font-size: 14px; margin-top: 7px; }
+}
+@media (max-width: 800px) and (max-height: 741px) and (orientation: portrait) {
+  .mp-register .mp-portrait img { object-position: 54% 35%; }
+  .mp-register .mp-guide { padding-block: 0; }
+  .mp-register .mp-in-person p { font-size: 15px; line-height: 1.55; }
+  .mp-register .mp-in-person a { margin-top: 12px; }
 }
 .mp-register .mp-in-person { position: relative; isolation: isolate; }
 .mp-register .mp-in-person::before {

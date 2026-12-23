@@ -23,7 +23,7 @@ export function IPhoneScreen() {
   return <div className="mp-phone-glass">
     <StatusBar/>
     <div className="mp-ios">
-      <Image src="/product/ios-checked.webp?v=52v" alt="" width={1206} height={2334} sizes="(max-width: 1100px) 16vw, 172px" />
+      <Image src="/product/ios-checked.webp?v=174" alt="" width={1206} height={2334} sizes="(max-width: 1100px) 16vw, 172px" />
     </div>
   </div>;
 }

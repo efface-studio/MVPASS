@@ -22,10 +22,10 @@ export function TabletScene() {
       <div className="mp-frame">
         <h2 id="tablet-title">굳이 키오스크를 <br/>구매할 필요 없습니다.</h2>
         <p>아이폰과 갤럭시 폰부터<br/> 태블릿, Windows PC까지<br/> 가지고 있는 기기로 출석을 받으세요.</p>
-        <div className="mp-devices" role="img" aria-label="MovePass 출석 화면이 표시된 아이패드와 아이폰, 갤럭시 탭과 갤럭시 폰">
+        <div className="mp-devices" role="img" aria-label="MovePass의 언어 선택과 시작 화면이 표시된 아이패드, 출석을 마친 아이폰, 갤럭시 탭과 갤럭시 폰">
           <div className="mp-tab-back"><span /></div>
           <div className="mp-tablet">
-            <Image src="/product/ipad-ready.webp?v=52v" alt="" width={1004} height={1437} sizes="(max-width: 1100px) 36vw, 385px" />
+            <Image src="/product/ipad-ready.webp?v=174" alt="" width={1536} height={2198} sizes="(max-width: 1100px) 36vw, 385px" />
           </div>
           <div className="mp-galaxy"><i/><i/><i/></div>
           <div className="mp-phone"><IPhoneScreen/></div>

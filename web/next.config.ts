@@ -8,6 +8,7 @@ const config: NextConfig = {
     localPatterns: [
       { pathname: "**", search: "" },
       { pathname: "/product/*.webp", search: "?v=52v" },
+      { pathname: "/product/*.webp", search: "?v=174" },
     ],
   },
   async rewrites() {
