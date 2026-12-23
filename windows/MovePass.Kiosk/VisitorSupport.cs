@@ -89,10 +89,9 @@ public partial class MainWindow
         if (services == null) staffStatus = "idle";
     }
 
-    private UniformGrid LanguagesRow()
+    private UniformGrid LanguagesRow(int columns)
     {
-        preferenceEnd = Languages[language].Code != Edition.Language || largeText != Edition.Large ? Environment.TickCount64 + 60000 : 0;
-        var choices = new UniformGrid { Columns = ActualWidth < (largeText ? 850 : 735) ? 2 : 4, Margin = new Thickness(-5, 12, -5, 14) };
+        var choices = new UniformGrid { Columns = columns, Margin = new Thickness(-5, 12, -5, 14) };
         for (int n = 0; n < Languages.Length; n++)
         {
             int position = n;
@@ -180,14 +179,14 @@ public partial class MainWindow
         }
         HelpOverlay.Visibility = Visibility.Collapsed;
         HelpBody.Children.Clear();
-        Scroller.IsEnabled = AssistBar.IsEnabled = SettingsButton.IsEnabled = PreviousButton.IsEnabled = HomeButton.IsEnabled = true;
+        ContentArea.IsEnabled = AssistBar.IsEnabled = SettingsButton.IsEnabled = PreviousButton.IsEnabled = HomeButton.IsEnabled = true;
     }
 
     private void ShowSupport(bool call)
     {
         CloseSupport();
         if (visit == null) preferenceEnd = Environment.TickCount64 + 60000;
-        Scroller.IsEnabled = AssistBar.IsEnabled = SettingsButton.IsEnabled = PreviousButton.IsEnabled = HomeButton.IsEnabled = false;
+        ContentArea.IsEnabled = AssistBar.IsEnabled = SettingsButton.IsEnabled = PreviousButton.IsEnabled = HomeButton.IsEnabled = false;
         var title = new TextBlock
         {
             Text = T(call ? "직원을 부를까요?" : "이용 안내"), FontSize = largeText ? 36 : 31,

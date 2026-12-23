@@ -58,6 +58,8 @@
         </Border>
         <DockPanel Grid.Row="1" x:Name="ContentArea">
             <StackPanel DockPanel.Dock="Bottom" x:Name="FormKeys" MaxWidth="880" Margin="14,6" Visibility="Collapsed"/>
+            <StackPanel DockPanel.Dock="Bottom" x:Name="WelcomeActions" MaxWidth="900"
+                        Margin="24,0,24,12" Visibility="Collapsed"/>
             <ScrollViewer x:Name="Scroller" PanningMode="VerticalOnly" VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled" Focusable="False" Padding="24,20">
                 <StackPanel x:Name="Body" MaxWidth="660" VerticalAlignment="Center" Margin="0,8"/>

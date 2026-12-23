@@ -75,8 +75,8 @@ internal class VisitorSupport(
         private set
     val language get() = copy.language
     private var defaults=WelcomeEdition()
-    val customized get() = large != defaults.large || language.code != defaults.language
-    val idle get() = !customized && dialog?.isShowing!=true && call!="sending"
+    val customized get() = large != defaults.large || language.code != defaults.language || dialog?.isShowing == true
+    val idle get() = !customized && call!="sending"
     private val ink = 0xFF171D26.toInt()
     private val size get() = if (ui.wide) 20f else 16f
     private fun dp(value: Int) = ui.dp(value)
@@ -128,6 +128,8 @@ internal class VisitorSupport(
             room >= 270 * config.fontScale -> 2
             else -> 1
         }
+        val rows = VisitorLanguage.entries.size / columns
+        val pinLanguages = config.screenHeightDp >= 370 + rows * 78
         for (options in VisitorLanguage.entries.chunked(columns)) {
             val row = row()
             for (option in options) {
@@ -160,7 +162,7 @@ internal class VisitorSupport(
                 }
                 row.addView(item,weight(if (row.childCount > 0) 10 else 0))
             }
-            ui.add(row,9)
+            ui.add(row,9,pinned=pinLanguages)
         }
     }
 
@@ -201,6 +203,8 @@ internal class VisitorSupport(
             setOnDismissListener { voice?.stop() }
             show()
         }
+        // The button is pressed before the dialog exists. Start an idle timeout now.
+        ui.touch()
     }
 
     private fun guide() {

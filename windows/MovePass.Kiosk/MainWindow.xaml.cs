@@ -33,9 +33,11 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         timer.Tick += Tick;
-        PreviewKeyDown += (_,_) => lastInteraction = Environment.TickCount64;
-        PreviewTouchDown += (_,_) => lastInteraction = Environment.TickCount64;
-        PreviewMouseDown += (_,_) => lastInteraction = Environment.TickCount64;
+        SizeChanged += (_, _) => LayoutWelcome();
+        PreviewKeyDown += (_, _) => NoteInteraction();
+        PreviewTouchDown += (_, _) => NoteInteraction();
+        PreviewMouseDown += (_, _) => NoteInteraction();
+        PreviewMouseWheel += (_, _) => NoteInteraction();
         Loaded += OnLoaded;
         PreviewKeyDown += (_, e) =>
         {
@@ -50,7 +52,7 @@ public partial class MainWindow : Window
         PreviewMouseWheel += (_, _) => visit?.Touch();
         Deactivated += (_, _) =>
         {
-            if (visit != null || (services != null && !welcoming)) Home();
+            if (visit != null || (services != null && (!welcoming || preferenceEnd != 0 || HelpOverlay.IsVisible))) Home();
             else if (vault == null && !connecting) Connect();
         };
         Closed += (_, _) =>
@@ -64,6 +66,13 @@ public partial class MainWindow : Window
             http.Dispose();
             lifetime.Dispose();
         };
+    }
+
+    private void NoteInteraction()
+    {
+        lastInteraction = Environment.TickCount64;
+        if (visit == null && preferenceEnd > lastInteraction)
+            preferenceEnd = lastInteraction + 60000;
     }
 
     private static string TimeText(long epoch, string pattern) =>

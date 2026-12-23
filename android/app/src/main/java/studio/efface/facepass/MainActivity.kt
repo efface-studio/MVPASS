@@ -57,6 +57,7 @@ class MainActivity: ComponentActivity() {
     override fun onUserInteraction() {
         super.onUserInteraction()
         lastTouch=SystemClock.elapsedRealtime()
+        if (::home.isInitialized) home.onInteraction()
     }
 
     private fun canRefresh() = visible && !isDestroyed && installation==null &&
