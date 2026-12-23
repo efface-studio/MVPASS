@@ -2,6 +2,41 @@ import XCTest
 @testable import FacePassCore
 
 final class MemberPadTests: XCTestCase {
+    func testKioskAccountFormsAndClearing() {
+        var pad = MemberPad(connecting:true)
+        "youth".forEach { pad.press(String($0)) }
+        XCTAssertFalse(pad.ready)
+        ".front_2".forEach { pad.press(String($0)) }
+        XCTAssertTrue(pad.ready)
+        pad.advance()
+        for _ in 0..<7 { pad.press("a") }
+        XCTAssertFalse(pad.ready)
+        XCTAssertNil(pad.response)
+        pad.back()
+        XCTAssertEqual(pad.display,"youth.front_2")
+        pad.advance()
+        for _ in 0..<8 { pad.press("b") }
+        XCTAssertEqual(pad.display,String(repeating:"•",count:8))
+        var sent = false
+        pad.consume { id, secret in
+            XCTAssertEqual(id,"youth.front_2")
+            XCTAssertEqual(secret.count,8)
+            sent = true
+        }
+        XCTAssertTrue(sent)
+        XCTAssertEqual(pad.display,"")
+        XCTAssertFalse(pad.secret)
+        XCTAssertFalse(pad.ready)
+        for id in ["unit","org.a",".front","org._a","org.a.b","org."+String(repeating:"b",count:33)] {
+            var check = MemberPad(connecting:true)
+            id.forEach { check.press(String($0)) }
+            XCTAssertFalse(check.ready)
+        }
+        let full = String(repeating:"a",count:63) + "." + String(repeating:"b",count:32)
+        full.forEach { pad.press(String($0)) }
+        XCTAssertTrue(pad.ready)
+    }
+
     func testApplicationFieldsAreSeparateFromLogin() {
         var name = MemberPad(field:"text",initial:"",korean:true)
         XCTAssertEqual(name.layout,.hangul)

@@ -175,7 +175,7 @@ test("상단 검색, 새 등록 창 재열기와 기기 알림, 메뉴 전환", 
   await expect(page.getByRole("table").getByText("연결 대상")).toBeVisible();
   await expect(page.getByRole("table").getByText("연동 검증")).toHaveCount(0);
   for (const [option, name] of [["사용자 등록","사용자 등록"],["사용자 등록","사용자 등록"],
-    ["키오스크 등록","단말 등록"],["예약 등록","예약 등록"]] as const) {
+    ["키오스크 등록","키오스크 계정 만들기"],["예약 등록","예약 등록"]] as const) {
     await button(page,"빠른 등록").click();
     await page.getByRole("dialog",{name:"빠른 등록"}).getByRole("button",{name:option,exact:true}).click();
     await expect(page.getByRole("dialog",{name,exact:true})).toBeVisible();
@@ -205,9 +205,44 @@ test("기관 최고 관리자는 로고와 강조색을 바꿀 수 없다",async
   await expect(page.getByLabel("로고 파일")).toHaveCount(0);
 });
 
+test("관리자는 키오스크별 아이디를 만들고 비밀번호를 재설정할 수 있다", async ({page})=>{
+  await page.getByRole("link",{name:/^키오스크/}).click();
+  await button(page,"계정 만들기").click();
+  const create = page.getByRole("dialog",{name:"키오스크 계정 만들기"});
+  await create.getByLabel("단말 이름").fill("안내데스크");
+  await create.getByLabel("키오스크 아이디").fill("Lobby-01");
+  await expect(create).toContainText(process.env.FP_TEST_ORGANIZATION+".");
+  const password = crypto.randomUUID();
+  await create.getByLabel("비밀번호",{exact:true}).fill(password);
+  await create.getByLabel("비밀번호 확인").fill(crypto.randomUUID());
+  await create.getByRole("button",{name:"계정 만들기"}).click();
+  await expect(create.getByRole("alert")).toContainText("비밀번호가 일치하지 않습니다");
+  await create.getByLabel("비밀번호 확인").fill(password);
+  await create.getByRole("button",{name:"계정 만들기"}).click();
+  const saved = page.getByRole("dialog",{name:"키오스크 계정 저장 완료"});
+  const login = process.env.FP_TEST_ORGANIZATION+".lobby-01";
+  await expect(saved.getByLabel("키오스크 아이디")).toHaveValue(login);
+  await expect(saved.locator("input[type=password]")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  const row = page.getByRole("row").filter({hasText:login});
+  await expect(row).toContainText("연결 대기");
+  await row.getByRole("button",{name:/상세/}).click();
+  const detail = page.getByRole("dialog",{name:"안내데스크"});
+  await expect(detail).toContainText(login);
+  await expect(detail.getByRole("button",{name:"연결 정보 재발급"})).toHaveCount(0);
+  await detail.getByRole("button",{name:"비밀번호 재설정"}).click();
+  const reset = page.getByRole("dialog",{name:"키오스크 계정 설정"});
+  const changed = crypto.randomUUID();
+  await reset.getByLabel("새 비밀번호").fill(changed);
+  await reset.getByLabel("비밀번호 확인").fill(changed);
+  await reset.getByRole("button",{name:"키오스크 계정 설정"}).click();
+  await expect(saved.getByLabel("키오스크 아이디")).toHaveValue(login);
+});
+
 test("Windows 단말은 출석 전용으로 연결 정보를 발급하고 생체인식 메뉴를 숨긴다",async ({page})=>{
   await page.getByRole("link",{name:/^키오스크/}).click();
-  await button(page,"단말 등록").click();
+  await button(page,"계정 만들기").click();
+  await button(page,"이전 앱용 연결 정보로 등록").click();
   const form=page.getByRole("dialog",{name:"단말 등록"});
   await form.getByLabel("단말 이름").fill("윈도우 접수대");
   await form.getByRole("button",{name:"운영체제"}).click();

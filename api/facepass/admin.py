@@ -7,19 +7,23 @@ from . import branding
 from .auth import Admin, admin
 from .db import needed
 from .forms import check_answers, site_form, store_signup
+from .kiosk_accounts import pairing, require_new_password, require_purpose, save_account
 from .schema import (
     HELP_LIFETIME,
     DeviceCommand,
     DeviceTarget,
     HelpUpdate,
+    KioskAccount,
+    KioskReplacement,
     NewDevice,
+    NewKiosk,
     NewPerson,
     Permission,
     Person,
     Site,
     Ticket,
 )
-from .security import b64, epoch, public_bytes
+from .security import epoch
 
 router = APIRouter(prefix="/v1/admin", tags=["사업장·사용자·단말"])
 
@@ -423,6 +427,7 @@ def devices(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
     return ctx.conn.execute(
         """SELECT d.id,d.name,d.platform,d.purpose,d.local_sync,d.site_id,w.name AS site_name,d.app_version,d.model_version,
             d.state,d.health,d.memory_mb,d.last_seen,coalesce(d.last_seen>now()-interval '135 seconds',false) AS online,
+            o.slug || '.' || a.login AS kiosk_login,
             k.expires_at AS operator_expires,k.failures>=5 AS operator_locked,d.intake_paused,
             CASE WHEN d.help_at>%s AND w.enabled AND d.state='paired'
               THEN jsonb_build_object('id',d.help_id,'requested_at',d.help_at,
@@ -430,6 +435,8 @@ def devices(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
             c.trusted_until,encode(sha256(c.public_key),'hex') AS public_key_hash,c.approved_model
         FROM devices d JOIN workplaces w ON (w.org_id,w.id)=(d.org_id,d.site_id)
         JOIN device_credentials c ON (c.org_id,c.device_id)=(d.org_id,d.id)
+        JOIN organizations o ON o.id=d.org_id
+        LEFT JOIN kiosk_accounts a ON (a.org_id,a.device_id)=(d.org_id,d.id)
         LEFT JOIN operator_keys k ON (k.org_id,k.device_id)=(d.org_id,d.id)
         WHERE d.org_id=%s AND (%s::uuid IS NULL OR d.site_id=%s) AND w.deleted_at IS NULL
         ORDER BY w.name,d.name""",
@@ -468,31 +475,8 @@ def handle_help(device_id: UUID, data: HelpUpdate, ctx: Admin = Depends(admin)):
     ctx.audit("device.help_" + data.action, device_id, site)
 
 
-def pairing(ctx: Admin, site: UUID, device: UUID):
-    code = secrets.token_urlsafe(32)
-    ctx.conn.execute(
-        """INSERT INTO device_credentials(org_id,site_id,device_id,pairing_hash,pairing_until)
-        VALUES (%s,%s,%s,%s,now()+interval '10 minutes') ON CONFLICT(org_id,device_id) DO UPDATE SET
-        pairing_hash=excluded.pairing_hash,pairing_until=excluded.pairing_until""",
-        (ctx.org, site, device, ctx.cfg.mac("pair", code.encode())),
-    )
-    return {
-        "org_id": ctx.org,
-        "device_id": device,
-        "code": code,
-        "url": ctx.cfg.device_origin or ctx.cfg.origin,
-        **({"tls_ca": ctx.cfg.device_ca} if ctx.cfg.device_ca else {}),
-        "server_key": b64(public_bytes(ctx.cfg.signer.public_key())),
-    }
-
-
-@router.post("/devices", status_code=201)
-def new_device(data: NewDevice, ctx: Admin = Depends(admin)):
-    ctx.contract.require("kiosk")
-    if data.purpose == "reservation":
-        ctx.contract.require("reservation")
-    if data.purpose == "access":
-        ctx.contract.require("face")
+def create_device(ctx: Admin, data: NewDevice):
+    require_purpose(ctx.contract, data.purpose)
     ctx.allow_site(data.site_id)
     ctx.workplace(data.site_id, lock=True)
     device = ctx.conn.execute(
@@ -501,7 +485,71 @@ def new_device(data: NewDevice, ctx: Admin = Depends(admin)):
         (ctx.org, data.site_id, data.name, data.platform, data.purpose),
     ).fetchone()["id"]
     ctx.audit("device.created", device, data.site_id)
-    return pairing(ctx, data.site_id, device)
+    return device
+
+
+@router.post("/devices", status_code=201)
+def new_device(data: NewDevice, ctx: Admin = Depends(admin)):
+    return pairing(ctx, data.site_id, create_device(ctx, data))
+
+
+@router.post("/devices/accounts", status_code=201)
+def new_account(data: NewKiosk, ctx: Admin = Depends(admin)):
+    device = create_device(ctx, data)
+    ctx.audit("device.account_created", device, data.site_id)
+    return save_account(ctx, data.site_id, device, data.account)
+
+
+def account_target(ctx: Admin, device_id: UUID):
+    ctx.contract.require("kiosk")
+    site = needed(
+        ctx.conn.execute(
+            "SELECT site_id FROM devices WHERE org_id=%s AND id=%s", (ctx.org, device_id)
+        ).fetchone()
+    )["site_id"]
+    ctx.allow_site(site)
+    ctx.workplace(site, lock=True)
+    row = needed(
+        ctx.conn.execute(
+            """SELECT d.*,a.login,a.password_hash FROM devices d LEFT JOIN kiosk_accounts a
+           ON (d.org_id,d.id)=(a.org_id,a.device_id)
+           WHERE d.org_id=%s AND d.id=%s FOR UPDATE OF d""",
+            (ctx.org, device_id),
+        ).fetchone()
+    )
+    if row["state"] not in ("new", "paired", "blocked") or row["local_sync"]:
+        raise HTTPException(409, "이 단말은 키오스크 계정을 변경할 수 없습니다.")
+    require_purpose(ctx.contract, row["purpose"])
+    return row
+
+
+@router.put("/devices/{device_id}/account")
+def set_account(device_id: UUID, data: KioskAccount, ctx: Admin = Depends(admin)):
+    row = account_target(ctx, device_id)
+    if row["login"] and row["login"] != data.login:
+        raise HTTPException(409, "등록된 키오스크 아이디를 확인해 주세요.")
+    action = "device.account_reset" if row["login"] else "device.account_created"
+    ctx.audit(action, device_id, row["site_id"])
+    return save_account(ctx, row["site_id"], device_id, data)
+
+
+@router.post("/devices/{device_id}/replace", status_code=201)
+def replace_device(device_id: UUID, data: KioskReplacement, ctx: Admin = Depends(admin)):
+    row = account_target(ctx, device_id)
+    if row["login"] != data.login or row["state"] not in ("paired", "blocked"):
+        raise HTTPException(409, "교체할 키오스크와 계정을 다시 확인해 주세요.")
+    if data.platform == "windows" and row["purpose"] != "attendance":
+        raise HTTPException(422, "Windows 키오스크는 출석 체크만 지원합니다.")
+    require_new_password(row["password_hash"], data.password)
+    # Retire the old identity and any grants before exposing the new login.
+    # Both changes, including the forced wipe, roll back if creation fails.
+    command(device_id, DeviceCommand(command="wipe"), ctx)
+    replacement = NewDevice(
+        name=row["name"], site_id=row["site_id"], purpose=row["purpose"], platform=data.platform
+    )
+    device = create_device(ctx, replacement)
+    ctx.audit("device.account_replaced", device, row["site_id"])
+    return save_account(ctx, row["site_id"], device, data)
 
 
 @router.post("/devices/{device_id}/command")
@@ -516,6 +564,11 @@ def command(device_id: UUID, data: DeviceCommand, ctx: Admin = Depends(admin)):
     state = row["state"]
     ctx.audit("device." + data.command, device_id, site)
     if data.command == "reissue" and state == "new":
+        if ctx.conn.execute(
+            "SELECT 1 FROM kiosk_accounts WHERE org_id=%s AND device_id=%s",
+            (ctx.org, device_id),
+        ).fetchone():
+            raise HTTPException(409, "키오스크 계정의 비밀번호를 재설정해 주세요.")
         return pairing(ctx, site, device_id)
     target = {
         ("block", "paired"): "blocked",
@@ -543,4 +596,9 @@ def command(device_id: UUID, data: DeviceCommand, ctx: Admin = Depends(admin)):
     ctx.conn.execute(
         "DELETE FROM operator_keys WHERE org_id=%s AND device_id=%s", (ctx.org, device_id)
     )
+    if data.command == "wipe":
+        ctx.conn.execute(
+            "UPDATE kiosk_accounts SET password_hash=NULL WHERE org_id=%s AND device_id=%s",
+            (ctx.org, device_id),
+        )
     return {"state": target}

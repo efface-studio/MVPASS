@@ -8,12 +8,12 @@ namespace MovePass.Kiosk;
 
 public partial class MainWindow
 {
-    private void Login(bool service)
+    private void Login(bool service, bool kiosk = false)
     {
         visit ??= new Visit(TimeProvider.System);
         Screen("");
         Body.MaxWidth = 860;
-        var pad = new MemberPad();
+        var pad = new MemberPad(kiosk);
         var context = (TextBlock)Body.Children[0];
         context.FontSize = 21;
         context.Foreground = (Brush)FindResource("Accent");
@@ -48,6 +48,7 @@ public partial class MainWindow
         BindPress(previous, () =>
         {
             if (pad.Secret) { pad.Back(); Draw(); }
+            else if (kiosk) Connect();
             else if (service) Intake(intakeEntry);
             else ShowMenu();
         });
@@ -58,12 +59,13 @@ public partial class MainWindow
             pad.Consume((id, password) =>
             {
                 Draw();
-                _ = Run(async ct => await Result(await station!.LoginAsync(id, password, service, ct), service, false, ct),service ? LoadingLayout.List : LoadingLayout.Result);
+                if (kiosk) _ = LinkDevice(ct => DeviceClient.LoginKioskAsync(http, id, password, ct), true);
+                else _ = Run(async ct => await Result(await station!.LoginAsync(id, password, service, ct), service, false, ct),service ? LoadingLayout.List : LoadingLayout.Result);
             });
         });
         Grid.SetColumn(next, 1);
         next.MinHeight = 84;
-        if (services!.Qr) Choice("QR 코드로 확인", () => Qr(service));
+        if (!kiosk && services?.Qr == true) Choice("QR 코드로 확인", () => Qr(service));
         cleanups.Add(() => { pad.Reset(); display.Text = ""; });
         Draw();
 
@@ -79,17 +81,18 @@ public partial class MainWindow
             var field = T(pad.Secret ? "비밀번호" : "아이디");
             var value = pad.Display;
             int visible = Math.Max(8, (int)((Math.Min(ActualWidth - 48, Body.MaxWidth) - 140) / 27));
-            display.Text = value.Length == 0 ? field : value.Length <= visible ? value : "…" + value[^visible..];
+            var placeholder = kiosk && !pad.Secret ? "예) youth.lobby" : field;
+            display.Text = value.Length == 0 ? placeholder : value.Length <= visible ? value : "…" + value[^visible..];
             AutomationProperties.SetName(display, pad.Secret || value.Length == 0 ? field : value);
             display.Foreground = (Brush)FindResource(value.Length == 0 ? "Secondary" : "Ink");
             next.IsEnabled = pad.Ready;
         }
         void Draw()
         {
-            context.Text = T(service ? intakeEntry ?? "현장 접수" : "출석 체크") + (pad.Secret ? "   2 / 2" : "   1 / 2");
-            prompt.Text = T(pad.Secret ? "비밀번호를 입력해 주세요" : "아이디를 입력해 주세요");
+            context.Text = T(kiosk ? "키오스크 로그인" : service ? intakeEntry ?? "현장 접수" : "출석 체크") + (pad.Secret ? "   2 / 2" : "   1 / 2");
+            prompt.Text = T(pad.Secret ? "비밀번호를 입력해 주세요" : kiosk ? "키오스크 아이디를 입력해 주세요" : "아이디를 입력해 주세요");
             instruction = pad.Secret ? "비밀번호를 입력한 뒤 로그인 버튼을 누르세요." : "화면의 키보드로 아이디를 입력한 뒤 다음을 누르세요.";
-            string label = T(!pad.Secret ? "다음" : service ? "로그인하고 계속" : "로그인하고 출석");
+            string label = T(!pad.Secret ? "다음" : kiosk ? "키오스크 연결" : service ? "로그인하고 계속" : "로그인하고 출석");
             ((TextBlock)((StackPanel)next.Content).Children[0]).Text = label;
             AutomationProperties.SetName(next, label);
             DrawKeys();

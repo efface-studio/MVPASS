@@ -29,6 +29,7 @@ class Admin(Scope):
     role: str
     login: str
     organization: str
+    slug: str
     token: str
 
     def public(self):
@@ -36,6 +37,7 @@ class Admin(Scope):
             **self.contract.public(),
             "login": self.login,
             "organization": self.organization,
+            "slug": self.slug,
             "org_id": self.org,
             "role": self.role,
             "site_id": self.site,
@@ -65,7 +67,7 @@ def admin(request: Request, conn: Connection = Depends(connection, scope="functi
     bind(conn, org)
     policy = contract_for(conn, org)
     row = conn.execute(
-        """SELECT a.id,a.role,a.login,a.site_id,o.name
+        """SELECT a.id,a.role,a.login,a.site_id,o.name,o.slug
         FROM sessions s JOIN admins a ON a.org_id=s.org_id AND a.id=s.admin_id
         JOIN organizations o ON o.id=s.org_id
         WHERE s.org_id=%s AND s.digest=%s AND s.expires_at>now() AND a.enabled AND o.enabled AND s.login_epoch=o.login_epoch
@@ -85,6 +87,7 @@ def admin(request: Request, conn: Connection = Depends(connection, scope="functi
         row["role"],
         row["login"],
         row["name"],
+        row["slug"],
         raw,
         contract=policy,
     )
@@ -97,6 +100,21 @@ def admin(request: Request, conn: Connection = Depends(connection, scope="functi
         if ctx.role == "auditor" and request.url.path != "/v1/admin/logout":
             raise HTTPException(403, "조회 전용 계정입니다")
     return ctx
+
+
+def throttle_login(conn: Connection, org: UUID, bucket: bytes):
+    conn.execute("DELETE FROM login_limits WHERE org_id=%s AND reset_at<=now()", (org,))
+    attempts = conn.execute(
+        """INSERT INTO login_limits(org_id,bucket,attempts,reset_at)
+        VALUES (%s,%s,1,now()+interval '10 minutes')
+        ON CONFLICT(org_id,bucket) DO UPDATE SET
+        attempts=CASE WHEN login_limits.reset_at<=now() THEN 1 ELSE login_limits.attempts+1 END,
+        reset_at=CASE WHEN login_limits.reset_at<=now() THEN EXCLUDED.reset_at ELSE login_limits.reset_at END
+        RETURNING attempts""",
+        (org, bucket),
+    ).fetchone()["attempts"]
+    if attempts > 8:
+        raise HTTPException(429, "로그인 시도가 많습니다. 잠시 후 다시 시도해 주세요")
 
 
 @router.post("/login")
@@ -115,21 +133,10 @@ def login(data: Login, request: Request, response: Response):
             policy = contract_for(conn, org)
             if code and resolve(conn, code) != org:
                 raise HTTPException(401, "기관 주소와 로그인 정보를 확인해 주세요.")
-            conn.execute("DELETE FROM login_limits WHERE org_id=%s AND reset_at<=now()", (org,))
             bucket = cfg.mac("login", f"{org}/{data.login}".encode())
-            attempts = conn.execute(
-                """INSERT INTO login_limits(org_id,bucket,attempts,reset_at)
-                VALUES (%s,%s,1,now()+interval '10 minutes')
-                ON CONFLICT(org_id,bucket) DO UPDATE SET
-                attempts=CASE WHEN login_limits.reset_at<=now() THEN 1 ELSE login_limits.attempts+1 END,
-                reset_at=CASE WHEN login_limits.reset_at<=now() THEN EXCLUDED.reset_at ELSE login_limits.reset_at END
-                RETURNING attempts""",
-                (org, bucket),
-            ).fetchone()["attempts"]
-            if attempts > 8:
-                raise HTTPException(429, "로그인 시도가 많습니다. 잠시 후 다시 시도해 주세요")
+            throttle_login(conn, org, bucket)
             user = conn.execute(
-                """SELECT a.*,o.name,o.login_epoch FROM admins a JOIN organizations o ON a.org_id=o.id
+                """SELECT a.*,o.name,o.slug,o.login_epoch FROM admins a JOIN organizations o ON a.org_id=o.id
                               WHERE a.org_id=%s AND a.login=%s AND a.enabled AND o.enabled
         AND (a.site_id IS NULL OR EXISTS (SELECT 1 FROM workplaces w
             WHERE w.org_id=a.org_id AND w.id=a.site_id AND w.deleted_at IS NULL))""",
@@ -157,6 +164,7 @@ def login(data: Login, request: Request, response: Response):
                 user["role"],
                 user["login"],
                 user["name"],
+                user["slug"],
                 raw,
                 contract=policy,
             )

@@ -1,3 +1,5 @@
+import Foundation
+
 /// A per-visit keyboard. Only masked characters are exposed for the password step.
 struct MemberPad {
     enum Layout { case letters, digits, symbols, hangul }
@@ -14,7 +16,8 @@ struct MemberPad {
     // Never expose the contents of a login or password step to the form renderer.
     var response: String? { field == nil ? nil : value }
 
-    init() {}
+    private var connecting = false
+    init(connecting: Bool = false) { self.connecting = connecting }
 
     init(field: String, initial: String, korean: Bool) {
         self.field = field
@@ -30,17 +33,25 @@ struct MemberPad {
         case "secret": return 12
         case "invite": return 16384
         case "long": return 500
-        case nil: return secret ? 256 : 64
+        case nil: return secret ? 256 : (connecting ? 96 : 64)
         default: return 80
         }
     }
     var display: String { secret || field == "secret" || field == "invite" ? String(repeating:"•",count:value.count) : value }
-    var ready: Bool { field == nil && (secret ? (1...256).contains(value.unicodeScalars.count) : AttendanceOptions.validLogin(value)) }
+    var ready: Bool {
+        guard field == nil else { return false }
+        if secret { return ((connecting ? 8 : 1)...256).contains(value.unicodeScalars.count) }
+        if connecting {
+            return value.range(of: #"^[a-zA-Z0-9-]{1,63}\.[a-zA-Z0-9][a-zA-Z0-9_-]{1,31}$"#,
+                               options:.regularExpression) != nil
+        }
+        return AttendanceOptions.validLogin(value)
+    }
 
     mutating func advance() {
         guard !secret, ready else { return }
         let id = value
-        self = MemberPad()
+        self = MemberPad(connecting:connecting)
         account = id
         secret = true
     }
@@ -48,7 +59,7 @@ struct MemberPad {
     mutating func back() {
         guard secret else { return }
         let id = account
-        self = MemberPad()
+        self = MemberPad(connecting:connecting)
         raw = id
         value = id
     }
@@ -56,7 +67,7 @@ struct MemberPad {
     mutating func consume(_ send: (String, String) -> Void) {
         guard secret, ready else { return }
         let id = account, password = value
-        self = MemberPad()
+        self = MemberPad(connecting:connecting)
         send(id,password)
     }
 

@@ -19,10 +19,11 @@ internal class MemberKeyboard(
     private val service: Boolean,
     private val title: String,
     private val exit: () -> Unit,
+    private val kiosk: Boolean = false,
     private val submit: (String, String) -> Unit
 ) {
     private val host = ui.host
-    private val pad = MemberPad()
+    private val pad = MemberPad(kiosk=kiosk)
     private val wide = ui.wide
     private val compact = host.resources.configuration.screenHeightDp < 830
     private val ink = 0xFF151D2B.toInt()
@@ -87,8 +88,17 @@ internal class MemberKeyboard(
     private fun render() {
         ui.support.password = pad.secret
         context.text = ui.t(title) + if (pad.secret) "   2 / 2" else "   1 / 2"
-        prompt.text = ui.t(if (pad.secret) "비밀번호를 입력해 주세요" else "아이디를 입력해 주세요")
-        next.text = ui.t(if (!pad.secret) "다음" else if (service) "로그인하고 계속" else "로그인하고 출석")
+        prompt.text = ui.t(when {
+            pad.secret -> "비밀번호를 입력해 주세요"
+            kiosk -> "키오스크 아이디를 입력해 주세요"
+            else -> "아이디를 입력해 주세요"
+        })
+        next.text = ui.t(when {
+            !pad.secret -> "다음"
+            kiosk -> "키오스크 연결"
+            service -> "로그인하고 계속"
+            else -> "로그인하고 출석"
+        })
         board.buildKeys()
         refresh()
         prompt.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED)
@@ -97,7 +107,7 @@ internal class MemberKeyboard(
     private fun refresh() {
         ui.touch()
         val field = ui.t(if (pad.secret) "비밀번호" else "아이디")
-        entryLabel.text = pad.display.ifEmpty { field }
+        entryLabel.text = pad.display.ifEmpty { if (kiosk && !pad.secret) "예) youth.lobby" else field }
         entryLabel.contentDescription = if (pad.secret) field else entryLabel.text
         entryLabel.setTextColor(if (pad.display.isEmpty()) 0xFF97A2B1.toInt() else ink)
         next.isEnabled = pad.ready

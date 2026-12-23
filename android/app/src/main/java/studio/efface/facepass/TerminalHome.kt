@@ -479,11 +479,18 @@ class TerminalHome(
 
     fun update(value: Screen, color: Int): Boolean {
         val previous = screen
+        if (!value.paired) {
+            accent = color
+            screen = value
+            if (previous?.paired != false || step == CheckIn.SENDING || previous.message != value.message)
+                select(CheckIn.HOME)
+            return true
+        }
         if (!value.hasMenu) {
             if (previous != null) close()
             return false
         }
-        val refresh = previous == null || previous.options != value.options || previous.purpose != value.purpose ||
+        val refresh = previous == null || !previous.paired || previous.options != value.options || previous.purpose != value.purpose ||
             (previous.state != value.state && step != CheckIn.FACE) || previous.online != value.online || accent != color
         accent = color
         screen = value.copy(greeting=null)
@@ -502,8 +509,60 @@ class TerminalHome(
         return true
     }
 
+    private fun setupStep(next: CheckIn, current: Screen) {
+        id++
+        step = next
+        scan = null
+        camera(false)
+        clearFields()
+        clearDesk()
+        support.close()
+        support.reset(WelcomeEdition())
+        back.isEnabled = step == CheckIn.LOGIN
+        surface.background = null
+        inner.gravity = Gravity.CENTER
+        panel.visibility = View.VISIBLE
+        listOf(heading,setting,frame,message,hint,guide,animation,bottom,previousButton).forEach {
+            it.visibility = View.GONE
+        }
+        touch()
+        when (step) {
+            CheckIn.LOGIN -> keyboard = MemberKeyboard(this,false,"키오스크 로그인",{
+                select(CheckIn.HOME)
+            },kiosk=true) { account, password ->
+                select(CheckIn.SENDING)
+                worker.execute { station.loginKiosk(account,password) }
+            }
+            CheckIn.SENDING -> add(KioskSkeleton(host).display(LoadingLayout.STARTUP,::t),0,dp(280))
+            else -> {
+                label("키오스크를 연결해 주세요",if (wide) 38f else 26f,bold=true)
+                    .isAccessibilityHeading = true
+                label("기관 관리자가 이 키오스크에 발급한\n아이디와 비밀번호로 로그인하세요.",
+                    if (wide) 21f else 17f,0xFF505E73.toInt())
+                val reason = when (current.message) {
+                    "unpaired" -> null
+                    "wiped" -> "이 기기의 연결이 해제됐습니다."
+                    "hardware_key" -> "보안 키를 지원하는 기기에서 연결해 주세요."
+                    "account_storage" -> "저장된 연결 정보를 확인할 수 없습니다. 기기를 잠금 해제하고 다시 시도해 주세요."
+                    "account_invalid" -> "키오스크 아이디와 비밀번호를 확인해 주세요."
+                    "account_disabled" -> "관리자에게 키오스크 사용 권한을 확인해 주세요."
+                    "account_in_use" -> "연결되었거나 중지된 계정입니다. 새 기기는 관리자 페이지에서 교체해 주세요."
+                    "account_platform" -> "이 계정의 운영체제가 Android인지 확인해 주세요."
+                    "account_wait" -> "로그인 시도가 많습니다. 잠시 후 다시 시도해 주세요."
+                    "account_network" -> "연결을 확인할 수 없습니다. 네트워크를 확인하고 다시 시도해 주세요."
+                    else -> "연결 정보를 확인하고 다시 시도해 주세요."
+                }
+                if (reason != null) label(reason,if (wide) 19f else 16f,0xFFA52A26.toInt())
+                    .accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+                button("키오스크 로그인") { select(CheckIn.LOGIN) }
+                button("일회용 연결 정보로 연결",main=false) { host.setup() }
+            }
+        }
+    }
+
     private fun select(next: CheckIn, result: CheckInResult? = null, keepPreferences: Boolean = false) {
         val current = screen ?: return
+        if (!current.paired) return setupStep(next,current)
         if (next == CheckIn.HOME && !keepPreferences) {
             edition=station.updates.enter()
             support.reset(edition)

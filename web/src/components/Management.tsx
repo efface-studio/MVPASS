@@ -1,3 +1,4 @@
+import { AccountFields, AccountSaved, readAccount, type KioskReceipt } from "./KioskAccount";
 import { AppDownloads } from "./AppDownloads";
 import { Memberships } from "./Memberships";
 import { FormEditor, SignupAnswers } from "./QuestionEditor";
@@ -265,9 +266,9 @@ export function People({ ctx, initial = "", add }: { ctx: Context; initial?:stri
   </section>;
 }
 
-type Command = "issue" | "revoke" | "block" | "resume" | "wipe" | "reissue" | "integrity";
+type Command = "issue" | "revoke" | "block" | "resume" | "wipe" | "reissue" | "integrity" | "account" | "replace";
 const purposes: Record<Device["purpose"], string> = { attendance:"출석 체크",reservation:"예약 확인",access:"출입 통제" };
-const commands: Record<Command,string> = {issue:"관리자 키 발급",revoke:"관리자 키 회수",block:"사용 중지",resume:"사용 재개",wipe:"원격 데이터 폐기",reissue:"연결 정보 재발급",integrity:"무결성 승인"};
+const commands: Record<Command,string> = {account:"키오스크 계정 설정",replace:"기기 교체",issue:"관리자 키 발급",revoke:"관리자 키 회수",block:"사용 중지",resume:"사용 재개",wipe:"원격 데이터 폐기",reissue:"연결 정보 재발급",integrity:"무결성 승인"};
 
 const devicePlatforms: Record<Device["platform"],string> = {
   android:"Android", ipados:"iPadOS", ios:"iOS", windows:"Windows",
@@ -294,41 +295,71 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
   const [target,set] = useState<"add" | Device | undefined>(()=>add && ctx.session.role !== "auditor" ? "add" : ctx.devices.find(d=>d.id===focus));
   const dialog = target && target !== "add" ? ctx.devices.find(d=>d.id===target.id) ?? target : target;
   const [cmd,command] = useState<Command>();
+  const [legacy, setLegacy] = useState(false);
+  const [saved, setSaved] = useState<{login:string;connected:boolean}>();
   const [connection,show] = useState("");
   const [issued, showKey] = useState<{key:string;expires_at:number;valid_until:number}>();
   const [now] = useState(()=> Date.now()/1000);
   const writer = ctx.session.role !== "auditor";
-  function close() { set(undefined); command(undefined); show(""); showKey(undefined); }
+  function close() { set(undefined); command(undefined); show(""); showKey(undefined); setSaved(undefined); setLegacy(false); }
+  function accountSaved(receipt: KioskReceipt, connected = false) {
+    setSaved({login:receipt.kiosk_login,connected});
+    ctx.refresh("키오스크 계정을 저장했습니다.");
+  }
   function present(data: unknown) { show(JSON.stringify(data)); ctx.refresh("연결 정보를 발급했습니다."); }
   return <section className="surface">
     <div className="toolbar"><span>키오스크 {ctx.devices.length}대</span>{writer &&
       <div className="actions wrap">
         <AppDownloads csrf={ctx.session.csrf}/>
-        <button className="btn primary" onClick={() => ctx.sites.length ? set("add") : ctx.go("sites")}><Plus/>{ctx.sites.length ? "단말 등록" : "사업장 먼저 등록"}</button>
+        <button className="btn primary" onClick={() => ctx.sites.length ? set("add") : ctx.go("sites")}><Plus/>{ctx.sites.length ? "계정 만들기" : "사업장 먼저 등록"}</button>
       </div>}</div>
-    {ctx.devices.length === 0 ? <Empty>사업장에 설치한 키오스크를 등록하세요.</Empty> :
+    {ctx.devices.length === 0 ? <Empty>연결할 키오스크마다 계정을 한 개씩 만들어 주세요.</Empty> :
       <div className="table-scroll" role="region" tabIndex={0} aria-label="키오스크 표"><table><thead><tr><th>단말</th><th>용도</th><th>사업장</th>
         <th>상태</th><th>마지막 통신</th>{can(ctx.session,"face") && <th>모델</th>}<th>앱 버전</th><th>관리</th>
       </tr></thead><tbody>{ctx.devices.map(d => <tr key={d.id}>
-        <td><b>{d.name}</b><small>{devicePlatforms[d.platform]}</small></td><td>{purposes[d.purpose]}{can(ctx.session,"face")&&d.local_sync && <small>기기 내 인식</small>}</td><td>{d.site_name}</td>
+        <td><b>{d.name}</b>{d.kiosk_login && <small className="kiosk-device-login">{d.kiosk_login}</small>}<small>{devicePlatforms[d.platform]}</small></td><td>{purposes[d.purpose]}{can(ctx.session,"face")&&d.local_sync && <small>기기 내 인식</small>}</td><td>{d.site_name}</td>
         <td><Pill tone={deviceTone(d)}>{deviceStatus(d)}</Pill>{d.intake_paused && <small>현장 접수 일시 정지</small>}</td>
         <td className="nums">{d.last_seen ? stamp(Date.parse(d.last_seen)/1000) : "—"}</td>{can(ctx.session,"face") && <td>{d.platform==="windows"?"해당 없음":d.model_version ?? "미지정"}</td>}<td>{d.app_version ?? "—"}</td>
         <td><button className="link" onClick={() => set(d)}>상세 <ChevronRight size={14}/></button></td>
       </tr>)}</tbody></table></div>}
-    {issued ? <Modal key="issued" title="관리자 키 발급 완료" close={close}>
+    {saved ? <AccountSaved login={saved.login} connected={saved.connected} close={close}/> :
+    issued ? <Modal key="issued" title="관리자 키 발급 완료" close={close}>
       <p>지정한 키오스크에서만 쓸 수 있습니다. 키를 전달한 뒤 이 창을 닫아 주세요.</p>
       <output className="operator-digits" aria-label="발급한 관리자 키">{issued.key}</output>
       <dl className="details"><dt>키 만료</dt><dd>{stamp(issued.expires_at)}</dd>
         {typeof dialog === "object" && dialog?.purpose !== "access" && <><dt>신규 사용자 이용 종료</dt><dd>{localDate(issued.valid_until).replace("T"," ")}</dd></>}</dl>
     </Modal> : connection ? <Modal key="connect" title="일회용 단말 연결 정보" close={close}>
       <p>{ctx.demo ? "로컬 테스트용입니다. 실제 키오스크는 HTTPS 환경에서만 연결할 수 있습니다." : "10분 이내에 관리 중인 단말에서만 입력하세요. 이 창을 닫으면 다시 볼 수 없습니다."}</p><Secret value={connection}/>
-    </Modal> : dialog === "add" ? <Modal title="단말 등록" close={close} save="연결 정보 발급" onSave={async f => {
-      present(await request("/devices","POST",{name:checked(f,"name"),site_id:textField(f,"site_id"),platform:textField(f,"platform"),purpose:textField(f,"purpose")},ctx.session.csrf));
-    }}><label>단말 이름<input name="name" maxLength={80} required/></label><SiteInput ctx={ctx}/>
-      <DeviceOptions ctx={ctx}/></Modal> :
-    dialog && <Modal key={cmd ?? "detail"} title={cmd ? commands[cmd] : dialog.name} close={close} save={cmd && commands[cmd]} danger={cmd === "wipe" || cmd === "block" || cmd === "revoke"}
+    </Modal> : dialog === "add" ? <Modal key={legacy ? "invite" : "create"} title={legacy ? "단말 등록" : "키오스크 계정 만들기"}
+      close={close} save={legacy ? "연결 정보 발급" : "계정 만들기"} onSave={async f => {
+        const fields = {name:checked(f,"name"),site_id:textField(f,"site_id"),platform:textField(f,"platform"),purpose:textField(f,"purpose")};
+        if (legacy) present(await request("/devices","POST",fields,ctx.session.csrf));
+        else accountSaved(await request<KioskReceipt>("/devices/accounts","POST",
+          {...fields,account:readAccount(f,ctx.session.slug)},ctx.session.csrf));
+      }}>
+      <label>단말 이름<input name="name" placeholder="예시  1층 안내데스크" maxLength={80} required/></label>
+      <SiteInput ctx={ctx}/>
+      <div className="kiosk-options"><DeviceOptions ctx={ctx}/></div>
+      {!legacy && <AccountFields slug={ctx.session.slug}/>}
+      <div className="kiosk-setup">
+        <p>{legacy ? "이전 버전 앱은 일회용 연결 정보로 등록할 수 있어요." : "앱에서 처음 로그인한 기기 한 대가 이 계정에 연결됩니다."}</p>
+        <button type="button" className="link" onClick={()=>setLegacy(!legacy)}>
+          {legacy ? "계정으로 등록" : "이전 앱용 연결 정보로 등록"}
+        </button>
+      </div>
+    </Modal> :
+    dialog && <Modal key={cmd ?? "detail"} title={cmd ? commands[cmd] : dialog.name} close={close} save={cmd && commands[cmd]} danger={cmd === "wipe" || cmd === "block" || cmd === "revoke" || cmd === "replace"}
       onSave={!cmd ? undefined : async f => {
-        const operator = "/devices/"+segment(dialog.id)+"/operator-key";
+        const base = "/devices/"+segment(dialog.id);
+        if (cmd === "account" || cmd === "replace") {
+          const account = readAccount(f,ctx.session.slug,dialog.kiosk_login);
+          const replacing = cmd === "replace";
+          const receipt = await request<KioskReceipt>(base+"/"+cmd, replacing ? "POST" : "PUT",
+            replacing ? {...account,platform:textField(f,"platform")} : account,ctx.session.csrf);
+          accountSaved(receipt,!replacing && dialog.state!=="new");
+          return;
+        }
+        const operator = base+"/operator-key";
         if (cmd === "issue") {
           const key = textField(f,"operator");
           if (key && !/^[0-9]{6}$/.test(key)) throw new Error("관리자 키는 숫자 6자리입니다.");
@@ -347,7 +378,9 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
       }}>
       <p>{dialog.site_name} · {dialog.name} · {deviceStatus(dialog)}</p>
       {!cmd ? <>
-        <dl className="details"><dt>운영체제</dt><dd>{devicePlatforms[dialog.platform]}</dd>
+        <dl className="details">
+          {dialog.kiosk_login && <><dt>키오스크 아이디</dt><dd>{dialog.kiosk_login}</dd></>}
+          <dt>운영체제</dt><dd>{devicePlatforms[dialog.platform]}</dd>
           <dt>용도</dt><dd>{purposes[dialog.purpose]}</dd>
           {can(ctx.session,"face")&&dialog.local_sync && <><dt>인식 위치</dt><dd>기기 내 얼굴인식</dd><dt>관리자 키</dt><dd>기기에서 관리</dd></>}
           {can(ctx.session,"people")&&!dialog.local_sync && <><dt>관리자 키</dt><dd>{dialog.operator_locked ? "잠김" :
@@ -360,14 +393,29 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
         <div className="actions wrap">
           {allowed(ctx.session,"visits")&&dialog.purpose !== "access" && <button type="button" className="btn" onClick={() => ctx.go("visits",{device_id:dialog.id,label:dialog.name})}>출석·이용 기록</button>}
           {can(ctx.session,"face")&&dialog.platform!=="windows"&&!dialog.local_sync && <button type="button" className="btn" onClick={() => ctx.go("logs",{device_id:dialog.id,label:dialog.name})}>인증 기록</button>}
+          {writer && !dialog.local_sync && !["wipe","wiped"].includes(dialog.state) && <>
+            <button type="button" className="btn" onClick={()=>command("account")}>
+              {dialog.kiosk_login ? "비밀번호 재설정" : "계정 만들기"}
+            </button>
+            {dialog.kiosk_login && dialog.state !== "new" && <button type="button" className="btn" onClick={()=>command("replace")}>기기 교체</button>}
+          </>}
           {writer && can(ctx.session,"people") && !dialog.local_sync && dialog.state === "paired" && dialog.public_key_hash && <>
             <button type="button" className="btn primary" onClick={()=>command("issue")}>{commands.issue}</button>
             {dialog.operator_expires && <button type="button" className="btn negative" onClick={()=>command("revoke")}>{commands.revoke}</button>}
           </>}
           {writer && (["block","resume","reissue","integrity","wipe"] as const).filter(c =>
             c === "integrity" ? can(ctx.session,"face")&&dialog.platform!=="windows"&&!dialog.local_sync && dialog.state === "paired" : c === "block" ? dialog.state === "paired" : c === "resume" ? dialog.state === "blocked" :
-            c === "reissue" ? dialog.state === "new" : !["wipe","wiped"].includes(dialog.state)
+            c === "reissue" ? dialog.state === "new" && !dialog.kiosk_login : !["wipe","wiped"].includes(dialog.state)
           ).map(c => <button key={c} type="button" className={"btn " + (c === "wipe" ? "negative" : "")} onClick={() => command(c)}>{commands[c]}</button>)}</div>
+      </> : cmd === "account" || cmd === "replace" ? <>
+        {cmd === "replace" && <label>새 기기 운영체제<Picker label="새 기기 운영체제" name="platform" required defaultValue={dialog.platform}
+          options={Object.entries(devicePlatforms).filter(([value])=>value!=="windows"||dialog.purpose==="attendance").map(([value,label])=>({value,label}))}/></label>}
+        <AccountFields slug={ctx.session.slug} current={dialog.kiosk_login}/>
+        {cmd === "replace" ? <>
+          <p className="notice">기존 단말의 서버 연결을 해제합니다. 다음 통신 때 기존 단말에 남은 명단과 미전송 기록이 삭제됩니다. 서버에 저장된 기록은 유지됩니다.</p>
+          <label className="check"><input type="checkbox" required/>기존 단말의 전송 상태와 교체 대상을 확인했습니다.</label>
+        </> : <p>{dialog.state==="new" ? "이전에 발급한 연결 정보와 비밀번호는 만료됩니다." :
+          "현재 기기의 연결 상태는 유지됩니다. 새 단말로 옮길 때는 기기 교체를 선택하세요."}</p>}
       </> : cmd === "issue" ? <>
         <label>관리자 키<input name="operator" type="password" autoComplete="new-password" pattern="[0-9]{6}" inputMode="numeric" maxLength={6} placeholder="숫자 6자리 · 비우면 자동 발급"/></label>
         <label>키 유효 시간<Picker name="duration" label="키 유효 시간" defaultValue="60" options={[
