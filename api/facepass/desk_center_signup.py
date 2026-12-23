@@ -28,7 +28,7 @@ def unseal(s: Session, value: str, context: str):
 
 def setup(s: Session):
     t = s.t
-    t.contract.require(members.CENTER, "member", "kiosk")
+    t.contract.require("kiosk_join", members.CENTER, "member", "kiosk")
     if s.member or not t.workplace_row["signup_open"]:
         raise HTTPException(409, "현재 이 지점에서 신규 가입을 받지 않습니다.")
     return membership.open_form(t, t.site)
@@ -46,7 +46,7 @@ def birth_value(value: str):
 def signup(s: Session):
     setup(s)
     return page(
-        "회원가입",
+        s.t.contract.operations.signup_title,
         [s.action("다음", "center_signup_info", submit=True)],
         "휴대전화 없이 가입할 수 있어요. 보호자가 아닌 실제 이용자의 생년월일을 입력해 주세요.",
         [field("center_birth", "생년월일", "number", hint="예시 20110409 · 숫자 8자리")],
@@ -56,14 +56,15 @@ def signup(s: Session):
 def info(s: Session):
     form = setup(s)
     birth = birth_value(s.values.get("center_birth", ""))
-    child = members.age(birth, members.today(epoch())) < 14
+    rules = s.t.contract.operations
+    child = members.age(birth, members.today(epoch())) < rules.guardian_age
     payload = seal(
         s, {"birth": birth.isoformat(), "child": child, "revision": form["revision"]}, "signup"
     )
     fields = [
         field("center_name", "실제 이용자 이름"),
         field("center_gender", "성별", "select", options=["남", "여"]),
-        field("center_resident", "중구에 거주하시나요?", "select", options=["예", "아니요"]),
+        field("center_resident", f"{rules.area} 거주 여부", "select", options=["예", "아니요"]),
         *questions(s, {**form, "name_rule": "hidden", "phone_rule": "hidden"}),
         field("center_login", "아이디", hint="영문, 숫자, 마침표, 하이픈, 밑줄"),
         field(
@@ -74,14 +75,14 @@ def info(s: Session):
         ),
         field("center_repeat", "비밀번호 확인", "secret"),
     ]
-    note = "회원 확인과 시설 이용 실적을 위해 이름·생년월일·성별·중구 거주 여부와 계정 정보를 탈퇴 시까지 처리합니다. 동의를 거부하면 가입이 제한됩니다."
+    note = f"회원 확인과 시설 이용 실적을 위해 이름·생년월일·성별·{rules.area} 거주 여부와 계정 정보를 탈퇴 시까지 처리합니다. 동의를 거부하면 가입이 제한됩니다."
     if child:
         fields += [
             field("guardian_name", "법정대리인 이름"),
             field("guardian_relation", "이용자와의 관계"),
             field("agreed", "법정대리인으로서 개인정보 수집·이용에 동의합니다.", "check"),
         ]
-        note += "\n법정대리인이 직접 입력해 주세요. 보호자 이름·관계·동의 이력을 함께 보관합니다. 30일 이내에 담당자에게 동의 증빙을 제출해 주세요."
+        note += f"\n법정대리인이 직접 입력해 주세요. 보호자 이름·관계·동의 이력을 함께 보관합니다. {rules.pending_days}일 안에 증빙을 확인하지 못하면 신청 정보가 삭제됩니다."
     else:
         fields.append(field("agreed", "본인의 개인정보 수집·이용에 동의합니다.", "check"))
     return page(
@@ -108,7 +109,7 @@ def save(s: Session, payload: str):
     if v.get("center_password") != v.get("center_repeat"):
         raise HTTPException(422, "비밀번호가 일치하지 않습니다.")
     if v.get("center_resident") not in ("예", "아니요"):
-        raise HTTPException(422, "중구 거주 여부를 선택해 주세요.")
+        raise HTTPException(422, f"{s.t.contract.operations.area} 거주 여부를 선택해 주세요.")
     guardian = None
     if args["child"]:
         guardian = members.Guardian(
@@ -118,6 +119,8 @@ def save(s: Session, payload: str):
         )
     profile = members.Profile(
         birth=args["birth"],
+        area=s.t.contract.operations.area,
+        pending_days=s.t.contract.operations.pending_days,
         gender=v.get("center_gender", ""),
         resident=v["center_resident"] == "예",
         consent="guardian" if guardian else "self",
@@ -147,7 +150,7 @@ def save(s: Session, payload: str):
     return {
         **finished(
             "회원가입 완료",
-            f"회원번호 {result['number']}\n휴대전화 없이 이 번호로 공간을 이용할 수 있어요. 회원 웹의 내 정보에서도 확인할 수 있습니다.",
+            f"회원번호 {result['number']}\n회원 웹의 내 정보에서도 확인할 수 있습니다.",
         ),
         "stage": "center-enrolled",
     }

@@ -77,7 +77,14 @@ def choices(request: Request, conn: Connection = Depends(connection, scope="func
     ).fetchall()
     if ctx.contract.has(center_members.CENTER):
         for row in sites:
-            row.update(youth_center=True, today=center_members.today(epoch()).isoformat())
+            rules = ctx.contract.operations
+            row.update(
+                member_profile=True,
+                area=rules.area,
+                guardian_age=rules.guardian_age,
+                pending_days=rules.pending_days,
+                today=center_members.today(epoch()).isoformat(),
+            )
     return sites
 
 
@@ -96,10 +103,15 @@ def read_pending(ctx: Scope, row: dict) -> dict:
 
 
 def purge_pending(ctx: Scope, site: UUID):
+    now = epoch()
+    ctx.conn.execute(
+        "DELETE FROM center_pending WHERE org_id=%s AND site_id=%s AND expires_at<=%s",
+        (ctx.org, site, now),
+    )
     return ctx.conn.execute(
         """DELETE FROM web_members WHERE org_id=%s AND site_id=%s AND user_id IS NULL
-            AND requested_at<=%s""",
-        (ctx.org, site, epoch() - PENDING_SECONDS),
+            AND requested_at+pending_days*86400<=%s""",
+        (ctx.org, site, now),
     )
 
 
@@ -124,8 +136,8 @@ def register(ctx: Scope, data: Signup, channel: Literal["web", "kiosk"]):
             name = center_members.person_name(data.name)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
-        pending_review = data.center.requires_review(now)
-        details = {"center": data.center.model_dump(), "agreed_at": now, "channel": channel}
+        details = center_members.consent(ctx, data.center, now, channel)
+        pending_review = data.center.requires_review(now, details["guardian_age"])
     else:
         name = data.name
     login = data.login.lower()
@@ -139,15 +151,68 @@ def register(ctx: Scope, data: Signup, channel: Literal["web", "kiosk"]):
     packet = canonical(info)
     box = salt + box_key(ctx, data.site_id).encrypt(salt, packet, account.bytes)
     inserted = conn.execute(
-        """INSERT INTO web_members(org_id,site_id,id,login,password_hash,request_box,requested_at)
-           VALUES(%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id""",
-        (ctx.org, data.site_id, account, login, passwords.hash(data.password), box, epoch()),
+        """INSERT INTO web_members(org_id,site_id,id,login,password_hash,request_box,requested_at,pending_days)
+           VALUES(%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id""",
+        (
+            ctx.org,
+            data.site_id,
+            account,
+            login,
+            passwords.hash(data.password),
+            box,
+            now,
+            data.center.pending_days if data.center else PENDING_SECONDS // 86400,
+        ),
     ).fetchone()
     if not inserted:
         raise HTTPException(409, "이 아이디는 사용할 수 없습니다. 다른 아이디로 신청해 주세요.")
     if not pending_review:
         result = center_members.activate(ctx, data.site_id, account, info)
         return {"state": result["state"], "number": result["number"]}
+    return {"state": "pending"}
+
+
+def enrich(ctx: Scope, account: UUID, name: str, profile: center_members.Profile):
+    """Attach optional membership data without replacing an existing login."""
+    ctx.contract.require(center_members.CENTER)
+    site, now = ctx.site, epoch()
+    consent = center_members.consent(ctx, profile, now, "existing")
+    review = profile.requires_review(now, consent["guardian_age"])
+    needed(
+        ctx.conn.execute(
+            """SELECT id FROM web_members WHERE org_id=%s AND site_id=%s AND id=%s AND user_id=%s FOR UPDATE""",
+            (ctx.org, site, account, ctx.actor),
+        ).fetchone()
+    )
+    if ctx.conn.execute(
+        "SELECT 1 FROM center_profiles WHERE org_id=%s AND site_id=%s AND user_id=%s",
+        (ctx.org, site, ctx.actor),
+    ).fetchone():
+        raise HTTPException(409, "이미 등록된 회원입니다.")
+    purge_pending(ctx, site)
+    if ctx.conn.execute(
+        "SELECT 1 FROM center_pending WHERE org_id=%s AND site_id=%s AND account_id=%s",
+        (ctx.org, site, account),
+    ).fetchone():
+        raise HTTPException(409, "이미 동의 확인을 기다리고 있습니다.")
+    try:
+        center_members.person_name(name)
+    except ValueError as exc:
+        raise HTTPException(
+            422, "등록된 이름을 확인할 수 없습니다. 담당자에게 이름 수정을 요청해 주세요."
+        ) from exc
+    info = {"name": name, "answers": [], "consent": "web-members-v1", **consent}
+    if not review:
+        result = center_members.activate(ctx, site, account, info)
+        return {"state": "active", "number": result["number"]}
+    nonce = os.urandom(12)
+    box = nonce + box_key(ctx, site).encrypt(nonce, canonical(info), account.bytes)
+    ctx.conn.execute(
+        """INSERT INTO center_pending(org_id,site_id,account_id,request_box,requested_at,expires_at)
+                       VALUES(%s,%s,%s,%s,%s,%s)""",
+        (ctx.org, site, account, box, now, now + 86400 * profile.pending_days),
+    )
+    ctx.audit("center.profile_requested", ctx.actor, site)
     return {"state": "pending"}
 
 
@@ -167,18 +232,32 @@ def accounts(
     manage(ctx, site)
     w = ctx.workplace(site)
     rows = ctx.conn.execute(
-        """SELECT m.id,m.login,m.site_id,m.request_box,m.requested_at,u.name,u.employee_no,
+        """SELECT m.id,m.login,m.site_id,coalesce(m.request_box,p.request_box) AS request_box,
+           CASE WHEN %(pending)s AND p.account_id IS NOT NULL THEN p.requested_at ELSE m.requested_at END AS requested_at,
+           u.name,u.employee_no,c.number AS member_number,c.linked,
            count(*) OVER() AS total FROM web_members m
            LEFT JOIN users u ON (u.org_id,u.id)=(m.org_id,m.user_id)
-           WHERE m.org_id=%s AND m.site_id=%s AND (m.user_id IS NULL)=%s
-           AND (m.user_id IS NOT NULL OR m.requested_at>%s)
-           ORDER BY m.requested_at DESC, m.id LIMIT 20 OFFSET %s""",
-        (ctx.org, site, pending, epoch() - PENDING_SECONDS, offset),
+           LEFT JOIN center_profiles c ON (m.org_id,m.site_id,m.id)=(c.org_id,c.site_id,c.account_id)
+           LEFT JOIN center_pending p ON (m.org_id,m.site_id,m.id)=(p.org_id,p.site_id,p.account_id)
+           AND p.expires_at>%(now)s
+           WHERE m.org_id=%(org)s AND m.site_id=%(site)s AND
+           CASE WHEN %(pending)s THEN ((m.user_id IS NULL AND m.requested_at+m.pending_days*86400>%(now)s)
+                    OR p.account_id IS NOT NULL) ELSE m.user_id IS NOT NULL END
+           ORDER BY requested_at DESC, m.id LIMIT 20 OFFSET %(offset)s""",
+        {"org": ctx.org, "site": site, "pending": pending, "now": epoch(), "offset": offset},
     ).fetchall()
     total = rows[0]["total"] if rows else 0
     for row in rows:
         if pending:
-            row["name"] = read_pending(ctx, row)["name"]
+            info = read_pending(ctx, row)
+            row["name"] = info["name"]
+            if info.get("center"):
+                row["guardian"] = True
+                row["linked"] = info["channel"] == "existing"
+        if not row["member_number"]:
+            del row["member_number"]
+        if row["linked"] is None:
+            del row["linked"]
         for col in ("site_id", "request_box", "total"):
             row.pop(col)
     return {
@@ -207,9 +286,13 @@ def configure(site: UUID, data: Access, ctx: Admin = Depends(admin)):
 def pending(ctx: Admin, site: UUID, ref: UUID):
     return needed(
         ctx.conn.execute(
-            """SELECT id,login,site_id,request_box FROM web_members
-           WHERE org_id=%s AND site_id=%s AND id=%s AND user_id IS NULL AND requested_at>%s FOR UPDATE""",
-            (ctx.org, site, ref, epoch() - PENDING_SECONDS),
+            """SELECT m.id,m.login,m.site_id,coalesce(m.request_box,p.request_box) AS request_box
+           FROM web_members m LEFT JOIN center_pending p ON
+           (m.org_id,m.site_id,m.id)=(p.org_id,p.site_id,p.account_id) AND p.expires_at>%s
+           WHERE m.org_id=%s AND m.site_id=%s AND m.id=%s AND
+           ((m.user_id IS NULL AND m.requested_at+m.pending_days*86400>%s) OR p.account_id IS NOT NULL)
+           FOR UPDATE OF m""",
+            (epoch(), ctx.org, site, ref, epoch()),
         ).fetchone()
     )
 
@@ -229,7 +312,7 @@ def approve(site: UUID, ref: UUID, data: Approval, ctx: Admin = Depends(admin)):
         raise HTTPException(409, "운영 중인 사업장에서만 가입을 승인할 수 있습니다.")
     row = pending(ctx, site, ref)
     info = read_pending(ctx, row)
-    if ctx.contract.has(center_members.CENTER) or info.get("center"):
+    if info.get("center"):
         raise HTTPException(409, "법정대리인 동의 증빙을 확인하는 절차로 승인해 주세요.")
     now = epoch()
     if data.existing:
@@ -283,7 +366,22 @@ def guardian(site: UUID, ref: UUID, data: center_members.Evidence, ctx: Admin = 
 @router.delete("/v1/admin/members/{site}/{ref}", status_code=204)
 def remove(site: UUID, ref: UUID, pending: bool, ctx: Admin = Depends(admin)):
     manage(ctx, site)
-    if not pending and ctx.contract.has(center_members.CENTER):
+    if pending:
+        # Rejecting supplementary data must not revoke the pre-existing login.
+        row = ctx.conn.execute(
+            "SELECT id FROM web_members WHERE org_id=%s AND site_id=%s AND id=%s FOR UPDATE",
+            (ctx.org, site, ref),
+        ).fetchone()
+        if (
+            row
+            and ctx.conn.execute(
+                "DELETE FROM center_pending WHERE org_id=%s AND site_id=%s AND account_id=%s",
+                (ctx.org, site, ref),
+            ).rowcount
+        ):
+            ctx.audit("membership.declined", ref, site)
+            return
+    else:
         row = ctx.conn.execute(
             "SELECT user_id FROM center_profiles WHERE org_id=%s AND site_id=%s AND account_id=%s",
             (ctx.org, site, ref),

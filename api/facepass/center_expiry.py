@@ -8,7 +8,6 @@ from psycopg_pool import PoolTimeout
 
 from .center_usage import close_elapsed
 from .db import bind
-from .membership import PENDING_SECONDS
 from .security import epoch
 
 logger = logging.getLogger(__name__)
@@ -17,9 +16,7 @@ logger = logging.getLogger(__name__)
 def expire(pool, control):
     # Control may enumerate contracts, but has no access to member records.
     with control.connection() as conn:
-        orgs = conn.execute(
-            "SELECT id FROM fp.organizations WHERE 'youth_center'=ANY(features)"
-        ).fetchall()
+        orgs = conn.execute("SELECT id FROM fp.organizations").fetchall()
     removed = 0
     for row in orgs:
         with pool.connection() as conn:
@@ -33,8 +30,11 @@ def expire(pool, control):
                 "DELETE FROM desk_results WHERE org_id=%s AND expires<=%s", (row["id"], now)
             )
             removed += conn.execute(
-                """DELETE FROM web_members WHERE org_id=%s AND user_id IS NULL AND requested_at<=%s""",
-                (row["id"], epoch() - PENDING_SECONDS),
+                "DELETE FROM center_pending WHERE org_id=%s AND expires_at<=%s", (row["id"], now)
+            ).rowcount
+            removed += conn.execute(
+                """DELETE FROM web_members WHERE org_id=%s AND user_id IS NULL AND requested_at+pending_days*86400<=%s""",
+                (row["id"], now),
             ).rowcount
     return removed
 

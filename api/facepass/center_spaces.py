@@ -1,4 +1,4 @@
-"""Fixed center operating rules, planned participants and actual attendance."""
+"""Organization operating rules, planned participants and actual attendance."""
 
 from datetime import date
 from uuid import UUID
@@ -11,20 +11,15 @@ from .center_members import CENTER, age, today
 from .db import Scope
 from .member_access import ACTIVE
 from .schema import Data, Label
+from .service_policy import DEFAULT_LIMITS
 
-NO_SHOW = 10
-EARLY = 30
 DEFAULT_HOURS = 3
-DAYS_AHEAD = 30
-OPEN = 9
-LAST_WEEKDAY = 21
-LAST_SATURDAY = 18
 
 
 class SpaceSettings(Data):
     category: Label
     program: Label | None = None
-    max_hours: int = Field(strict=True, ge=1, le=LAST_WEEKDAY - OPEN)
+    max_hours: int = Field(strict=True, ge=1, le=12)
 
 
 class Companion(Data):
@@ -50,7 +45,7 @@ def max_hours(row: dict):
 
 
 def space_values(ctx: Scope, kind: str, config: SpaceSettings | None):
-    intended = kind == "room" and ctx.contract.has(CENTER)
+    intended = kind == "room" and ctx.contract.has("facility_visit")
     if intended != bool(config):
         raise HTTPException(422, "공간 분류와 최대 이용시간을 확인해 주세요.")
     return (config.category, config.max_hours) if config else (None, None)
@@ -60,17 +55,11 @@ def mask(name: str):
     return name[0] + ("*" if len(name) < 3 else "*" * (len(name) - 2) + name[-1])
 
 
-def band(birth: date, on: date):
+def band(birth: date, on: date, limits=DEFAULT_LIMITS):
     years = age(birth, on)
     if years < 0:
         raise HTTPException(422, "이용일의 회원 생년월일을 확인해 주세요.")
-    for bound, group in (
-        (7, "infant"),
-        (13, "primary"),
-        (16, "middle"),
-        (19, "high"),
-        (24, "youth"),
-    ):
+    for bound, group in zip(limits, ("infant", "primary", "middle", "high", "youth"), strict=True):
         if years <= bound:
             return group
     return "adult"
@@ -111,6 +100,9 @@ def people(
 
 def by_numbers(ctx: Scope, site: UUID, now: int, leader: UUID, party: Party):
     values = party.companions
+    if values:
+        ctx.contract.require("facility_party")
+    ensure_size(ctx, len(values) + 1)
     numbers = [v.number for v in values]
     rows = people(ctx, site, now, user=leader, numbers=numbers)
     first = next((r for r in rows if r["user_id"] == leader), None)
@@ -120,6 +112,12 @@ def by_numbers(ctx: Scope, site: UUID, now: int, leader: UUID, party: Party):
     ):
         raise HTTPException(409, "가입이 확정된 이용자의 이름과 회원번호를 다시 확인해 주세요.")
     return ordered(first, [matches[n] for n in numbers])
+
+
+def ensure_size(ctx: Scope, total: int):
+    limit = ctx.contract.operations.party_limit if ctx.contract.has("facility_party") else 1
+    if not 1 <= total <= limit:
+        raise HTTPException(422, f"대표자를 포함해 최대 {limit}명까지 등록할 수 있습니다.")
 
 
 def by_subjects(ctx: Scope, site: UUID, now: int, ids: list[UUID]):
@@ -186,16 +184,35 @@ def check_period(
         raise HTTPException(409, "같은 시간에 다른 공간을 예약하거나 이용 중인 회원이 있습니다.")
 
 
-def record(ctx: Scope, site: UUID, ref: UUID, rows: list[dict], *, at: int | None = None):
+def record(
+    ctx: Scope,
+    site: UUID,
+    ref: UUID,
+    rows: list[dict],
+    *,
+    at: int | None = None,
+    limits=None,
+    area: str | None = None,
+    previous_residents: dict[UUID, bool] | None = None,
+):
     actual = at is not None
     values = []
     for index, row in enumerate(rows):
         group = gender = resident = None
         if actual:
             details = center_members.unpack(ctx, row)
-            group = band(date.fromisoformat(details["birth"]), today(at))
+            retained = (previous_residents or {}).get(row["subject"])
+            if retained is None and details["area"] != (area or ctx.contract.operations.area):
+                raise HTTPException(
+                    409, "거주 지역 기준이 변경되었습니다. 회원 웹의 내 정보에서 확인해 주세요."
+                )
+            group = band(
+                date.fromisoformat(details["birth"]),
+                today(at),
+                limits or ctx.contract.operations.age_limits,
+            )
             gender = details["gender"]
-            resident = details["resident"]
+            resident = retained if retained is not None else details["resident"]
         values.append(
             (ctx.org, site, ref, row["subject"], actual, index == 0, group, gender, resident)
         )

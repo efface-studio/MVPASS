@@ -80,11 +80,12 @@ class Correction(Data):
 
 
 def read_visit(ctx: Admin, site: UUID, ref: UUID, *, lock=False):
+    ctx.contract.require("facility_correct")
     ctx.owner()
     branch(ctx, site)
     row = needed(
         ctx.conn.execute(
-            """SELECT v.resource_id,v.room,v.category,v.program,v.voided,
+            """SELECT v.resource_id,v.room,v.category,v.program,v.voided,v.area,v.age_limits,
         a.started_at,a.finished_at,a.state,a.version
         FROM applications a JOIN center_visits v
         ON (a.org_id,a.site_id,a.id)=(v.org_id,v.site_id,v.application_id)
@@ -152,7 +153,7 @@ def validate_time(ctx: Admin, site: UUID, ref: UUID, data: Correction, room: dic
     if start >= end or end > now or end > 4102444800:
         raise HTTPException(422, "실제 이용을 마친 시각까지 입력하세요.")
     day = center_members.today(start)
-    hours, _ = booking_rules.center_rules(room).hours(day)
+    hours, _ = booking_rules.center_rules(ctx, room).hours(day)
     base = midnight(day)
     if (
         not hours
@@ -274,7 +275,16 @@ def correct(site: UUID, ref: UUID, data: Correction, ctx: Admin = Depends(admin)
         (ctx.org, site, ref),
     )
     if people:
-        center_spaces.record(ctx, site, ref, people, at=start)
+        center_spaces.record(
+            ctx,
+            site,
+            ref,
+            people,
+            at=start,
+            limits=row["age_limits"],
+            area=row["area"],
+            previous_residents={r["subject"]: r["resident"] for r in old},
+        )
     ctx.conn.execute(
         """UPDATE center_visits SET resource_id=%s,room=%s,category=%s,program=%s,voided=%s
              WHERE org_id=%s AND site_id=%s AND application_id=%s""",

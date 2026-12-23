@@ -27,29 +27,40 @@ def clear(s: Session):
 
 def identify(s: Session):
     t = s.t
-    t.contract.require(members.CENTER, "member", "room")
+    t.contract.require("facility_visit", members.CENTER, "member", "room")
     clear(s)
     if s.member:
         return confirm(s, spaces.people(t, t.site, epoch(), user=s.member))
-    options = [
-        s.action("회원번호", "center_search", "회원번호 8자리로 확인합니다.", method="number"),
-        s.action(
-            "이름과 생년월일",
-            "center_search",
-            "회원번호가 기억나지 않을 때 이용하세요.",
-            method="name",
-        ),
-    ]
-    if t.workplace_row["signup_open"]:
+    rules = t.contract.operations
+    options = []
+    if rules.number_lookup:
+        options.append(
+            s.action("회원번호", "center_search", "회원번호 8자리로 확인합니다.", method="number")
+        )
+    if rules.birth_lookup:
+        options.append(
+            s.action(
+                "이름과 생년월일",
+                "center_search",
+                "가입한 이름과 생년월일로 확인합니다.",
+                method="name",
+            )
+        )
+    if t.contract.has("kiosk_join") and t.workplace_row["signup_open"]:
         options.append(s.action("회원가입", "center_signup", "휴대전화 없이 가입할 수 있어요."))
-    return page(
-        "공간 이용",
-        options,
-        "예약을 확인하거나 비어 있는 공간을 이용합니다. 앱 회원 QR은 이전 화면에서 선택해 주세요.",
-    )
+    if not options:
+        return finished("회원 확인이 필요합니다", "이전 화면에서 회원 확인 후 다시 선택해 주세요.")
+    return page(rules.room_title, options, "예약을 확인하거나 이용을 시작할 수 있습니다.")
+
+
+def check_method(s: Session, method: str):
+    rules = s.t.contract.operations
+    if not {"number": rules.number_lookup, "name": rules.birth_lookup}.get(method):
+        raise HTTPException(403, "현재 사용할 수 없는 확인 방식입니다.")
 
 
 def search(s: Session, method: str):
+    check_method(s, method)
     fields = (
         [field("center_number", "회원번호", "number", hint="숫자 8자리")]
         if method == "number"
@@ -77,7 +88,8 @@ def number(value: str):
 
 def match(s: Session, method: str):
     t = s.t
-    t.contract.require(members.CENTER, "room", "member")
+    t.contract.require("facility_visit", members.CENTER, "room", "member")
+    check_method(s, method)
     if s.member:
         return identify(s)
     v = s.values
@@ -175,7 +187,7 @@ def rooms(s: Session, subject: str, offset: int = 0):
         "이용할 공간을 선택하세요" if assets else "현재 이용할 공간이 없어요",
         opts,
         t.workplace_row["name"]
-        + " · 예약 시작 10분 후에도 이용하지 않으면 다른 회원에게 열립니다.",
+        + f" · 예약 시작 {t.contract.operations.release_minutes}분 안에 방문을 확인해 주세요.",
         stage="catalog",
         kind="room",
     )
@@ -255,6 +267,12 @@ def args(row: dict):
 def roster(s: Session, row: dict, offset: int = 0):
     t = s.t
     picked = spaces.by_subjects(t, t.site, epoch(), row["subjects"])
+    if not t.contract.has("facility_party"):
+        return page(
+            "이용자 확인",
+            [s.action("이용 시각 확인", "center_summary", **args(row))],
+            f"{spaces.mask(picked[0]['name'])} 님 · 1명",
+        )
     planned = use.expected(t, t.site, row["booking_id"]) if row["booking_id"] else []
     visitors = {r["subject"]: r for r in planned if not r["leader"] and r["name"]}
     visitors.update({r["subject"]: r for r in picked[1:]})
@@ -277,10 +295,9 @@ def roster(s: Session, row: dict, offset: int = 0):
         actions.append(s.action("이전 명단", "center_people", offset=offset - PAGE, **args(row)))
     if len(people) > offset + PAGE:
         actions.append(s.action("다음 명단", "center_people", offset=offset + PAGE, **args(row)))
-    actions += [
-        s.action("동반 회원 추가", "center_add", **args(row)),
-        s.action(f"실제 이용자 {len(picked)}명 확인", "center_summary", **args(row)),
-    ]
+    if len(picked) < t.contract.operations.party_limit:
+        actions.append(s.action("동반 회원 추가", "center_add", **args(row)))
+    actions.append(s.action(f"실제 이용자 {len(picked)}명 확인", "center_summary", **args(row)))
     lead = spaces.mask(picked[0]["name"])
     title = "예약 방문" if planned else "현장 이용"
     note = (
@@ -295,6 +312,7 @@ def roster(s: Session, row: dict, offset: int = 0):
 
 def update(s: Session, row: dict, subjects: list[UUID], offset: int = 0):
     t = s.t
+    spaces.ensure_size(t, len(subjects))
     spaces.by_subjects(t, t.site, epoch(), subjects)
     result = needed(
         t.conn.execute(

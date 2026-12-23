@@ -106,7 +106,7 @@ def aggregate(ctx: Admin, site: UUID | None, year: int, quarter: int):
         )
     if ctx.contract.has("visitor"):
         notes.append("행사 참석자는 참석 확인을 마친 인원을 행사 시작일에 합산합니다.")
-    if ctx.contract.has("youth_center"):
+    if ctx.contract.has("facility_visit"):
         notes.append(
             "공간 이용은 실제 시작일 기준으로 한 건씩, 물품 대여는 예정 시작일 기준으로 집계합니다."
         )

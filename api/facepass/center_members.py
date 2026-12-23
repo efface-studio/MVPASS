@@ -19,7 +19,7 @@ from .resource_policy import KST
 from .schema import Data, Label
 from .security import canonical, epoch
 
-CENTER = "youth_center"
+CENTER = "member_profile"
 NOTICE = "center-members-v1"
 # Access remains service-only until withdrawal/revocation. This is the upper
 # bound used by Stamp, not a retention period or biometric consent.
@@ -76,6 +76,8 @@ class Profile(Data):
     birth: str
     gender: Literal["남", "여"]
     resident: bool = Field(strict=True)
+    area: Label
+    pending_days: int = Field(strict=True, ge=1, le=30)
     consent: Literal["self", "guardian"]
     notice: Literal["center-members-v1"]
     guardian: Guardian | None = None
@@ -85,14 +87,16 @@ class Profile(Data):
     def valid_birth(cls, value: str):
         return birthday(value).isoformat()
 
-    def requires_review(self, now: int) -> bool:
-        child = age(birthday(self.birth), today(now)) < 14
+    def requires_review(self, now: int, guardian_age: int = 14) -> bool:
+        child = age(birthday(self.birth), today(now)) < guardian_age
         if child:
             if self.consent != "guardian" or not self.guardian or not self.guardian.agreed:
-                raise HTTPException(422, "만 14세 미만은 법정대리인의 동의가 필요합니다.")
+                raise HTTPException(
+                    422, f"만 {guardian_age}세 미만은 법정대리인의 동의가 필요합니다."
+                )
         elif self.consent != "self" or self.guardian is not None:
             raise HTTPException(
-                422, "만 14세 이상은 이용자 본인이 개인정보 수집·이용에 동의해 주세요."
+                422, f"만 {guardian_age}세 이상은 이용자 본인이 개인정보 수집·이용에 동의해 주세요."
             )
         return child
 
@@ -125,7 +129,7 @@ def unpack(ctx: Scope, row: dict):
     return json.loads(cipher(ctx, row["site_id"]).decrypt(box[:12], box[12:], row["user_id"].bytes))
 
 
-def allocate(ctx: Scope, site: UUID, person: UUID, name: str, now: int):
+def allocate(ctx: Scope, site: UUID, person: UUID, name: str, now: int, *, linked=False):
     # Match the scoped registration policy used by kiosk registration. Never
     # relax the active tenant or let a caller provide a user ID or permissions.
     suffix = f"{today(now).year % 1000:03d}"
@@ -137,6 +141,12 @@ def allocate(ctx: Scope, site: UUID, person: UUID, name: str, now: int):
         ).rowcount:
             continue
         number = prefix + suffix
+        if linked:
+            if not ctx.conn.execute(
+                "SELECT 1 FROM users WHERE org_id=%s AND employee_no=%s", (ctx.org, number)
+            ).fetchone():
+                return number
+            continue
         ctx.conn.execute("SELECT set_config('fp.registration',%s,true)", (str(person),))
         created = ctx.conn.execute(
             """INSERT INTO users(org_id,id,name,employee_no) VALUES (%s,%s,%s,%s)
@@ -154,6 +164,18 @@ def allocate(ctx: Scope, site: UUID, person: UUID, name: str, now: int):
     raise HTTPException(409, "회원번호를 발급하지 못했습니다. 다시 시도해 주세요.")
 
 
+def consent(ctx: Scope, profile: Profile, now: int, channel: str):
+    rules = ctx.contract.operations
+    if profile.area != rules.area or profile.pending_days != rules.pending_days:
+        raise HTTPException(409, "수집 항목이 변경되었습니다. 회원가입 화면을 다시 열어 주세요.")
+    return {
+        "center": profile.model_dump(),
+        "agreed_at": now,
+        "channel": channel,
+        "guardian_age": rules.guardian_age,
+    }
+
+
 def activate(
     ctx: Scope, site: UUID, account: UUID, info: dict, *, evidence: Evidence | None = None
 ):
@@ -162,25 +184,56 @@ def activate(
     if not info.get("center") or not info.get("agreed_at"):
         raise HTTPException(409, "연령별 동의가 포함된 가입 신청이 필요합니다.")
     profile = Profile.model_validate(info["center"])
-    child = profile.requires_review(info["agreed_at"])
+    child = profile.requires_review(info["agreed_at"], info["guardian_age"])
     if child != (evidence is not None) or (evidence and not evidence.verified):
         raise HTTPException(422, "법정대리인 동의 증빙을 확인해 주세요.")
-    person = uuid4()
-    number = allocate(ctx, site, person, info["name"], now)
-    if not ctx.conn.execute(
-        """UPDATE web_members SET user_id=%s, request_box=NULL
+    linked = info.get("channel") == "existing"
+    if linked:
+        source = needed(
+            ctx.conn.execute(
+                """SELECT m.user_id,u.name FROM web_members m JOIN users u ON (m.org_id,m.user_id)=(u.org_id,u.id)
+            WHERE m.org_id=%s AND m.site_id=%s AND m.id=%s AND u.enabled FOR UPDATE OF m,u""",
+                (ctx.org, site, account),
+            ).fetchone()
+        )
+        if (
+            source["name"] != info["name"]
+            or ctx.conn.execute(
+                "SELECT 1 FROM center_profiles WHERE org_id=%s AND account_id=%s",
+                (ctx.org, account),
+            ).fetchone()
+        ):
+            raise HTTPException(409, "회원 정보가 변경되었습니다. 다시 확인해 주세요.")
+        person = source["user_id"]
+        ctx.conn.execute(
+            "DELETE FROM center_pending WHERE org_id=%s AND site_id=%s AND account_id=%s",
+            (ctx.org, site, account),
+        )
+    else:
+        person = uuid4()
+    number = allocate(ctx, site, person, info["name"], now, linked=linked)
+    if (
+        not linked
+        and not ctx.conn.execute(
+            """UPDATE web_members SET user_id=%s, request_box=NULL
         WHERE org_id=%s AND site_id=%s AND id=%s AND user_id IS NULL""",
-        (person, ctx.org, site, account),
-    ).rowcount:
+            (person, ctx.org, site, account),
+        ).rowcount
+    ):
         raise HTTPException(409, "이미 처리된 가입입니다.")
-    details = {**info["center"], "agreed_at": info["agreed_at"], "channel": info["channel"]}
+    details = {
+        **info["center"],
+        "agreed_at": info["agreed_at"],
+        "channel": info["channel"],
+        "guardian_age": info["guardian_age"],
+    }
     if evidence:
         details.update(evidence=evidence.model_dump(), verified_by=str(ctx.actor), verified_at=now)
     nonce = os.urandom(12)
     box = nonce + cipher(ctx, site).encrypt(nonce, canonical(details), person.bytes)
     ctx.conn.execute(
-        """INSERT INTO center_profiles(org_id,site_id,user_id,account_id,number,lookup,detail_box,joined_at)
-           VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
+        """INSERT INTO center_profiles(org_id,site_id,user_id,account_id,number,lookup,detail_box,joined_at,linked)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
         (
             ctx.org,
             site,
@@ -190,9 +243,11 @@ def activate(
             lookup_key(ctx, site, info["name"], profile.birth),
             box,
             now,
+            linked,
         ),
     )
-    store_signup(ctx, site, person, info["answers"])
+    if not linked:
+        store_signup(ctx, site, person, info["answers"])
     ctx.audit("center.guardian_verified" if evidence else "center.member_joined", person, site)
     return {"id": person, "number": number, "state": "active"}
 
@@ -207,11 +262,25 @@ def profile_row(ctx: Scope, site: UUID, person: UUID):
 
 
 def for_member(ctx: Scope):
-    row = profile_row(ctx, ctx.site, ctx.actor)
+    row = ctx.conn.execute(
+        "SELECT * FROM center_profiles WHERE org_id=%s AND site_id=%s AND user_id=%s",
+        (ctx.org, ctx.site, ctx.actor),
+    ).fetchone()
+    if not row:
+        pending = ctx.conn.execute(
+            "SELECT 1 FROM center_pending WHERE org_id=%s AND site_id=%s AND account_id=%s AND expires_at>%s",
+            (ctx.org, ctx.site, ctx.account, epoch()),
+        ).fetchone()
+        return {
+            "state": "pending" if pending else "incomplete",
+            "today": today(epoch()).isoformat(),
+        }
     details = unpack(ctx, row)
     return {
         "number": row["number"],
         "joined_at": row["joined_at"],
+        "area": details["area"],
+        "linked": row["linked"],
         **{
             k: details[k]
             for k in ("birth", "gender", "resident", "consent", "agreed_at", "notice", "channel")
@@ -220,13 +289,41 @@ def for_member(ctx: Scope):
     }
 
 
+class Residency(Data):
+    area: Label
+    resident: bool = Field(strict=True)
+    agree: bool = Field(strict=True)
+
+
+def update_residency(ctx: Scope, data: Residency):
+    ctx.contract.require(CENTER)
+    if not data.agree or data.area != ctx.contract.operations.area:
+        raise HTTPException(422, "현재 거주지 기준과 동의를 다시 확인해 주세요.")
+    row = needed(
+        ctx.conn.execute(
+            "SELECT * FROM center_profiles WHERE org_id=%s AND site_id=%s AND user_id=%s FOR UPDATE",
+            (ctx.org, ctx.site, ctx.actor),
+        ).fetchone()
+    )
+    details = unpack(ctx, row)
+    details.update(area=data.area, resident=data.resident, residence_updated=epoch())
+    nonce = os.urandom(12)
+    box = nonce + cipher(ctx, ctx.site).encrypt(nonce, canonical(details), ctx.actor.bytes)
+    ctx.conn.execute(
+        "UPDATE center_profiles SET detail_box=%s WHERE org_id=%s AND site_id=%s AND user_id=%s",
+        (box, ctx.org, ctx.site, ctx.actor),
+    )
+    ctx.audit("center.residency_updated", ctx.actor, ctx.site)
+    return for_member(ctx)
+
+
 def protect_update(ctx: Scope, person: UUID, name: str, number: str):
     row = ctx.conn.execute(
         "SELECT * FROM center_profiles WHERE org_id=%s AND user_id=%s FOR UPDATE", (ctx.org, person)
     ).fetchone()
     if not row:
         return
-    if number != row["number"]:
+    if not row["linked"] and number != row["number"]:
         raise HTTPException(409, "가입할 때 발급된 회원번호는 바꿀 수 없습니다.")
     try:
         key = lookup_key(ctx, row["site_id"], name, unpack(ctx, row)["birth"])
@@ -240,7 +337,7 @@ def protect_update(ctx: Scope, person: UUID, name: str, number: str):
 
 def withdraw(ctx: Scope, site: UUID, person: UUID):
     # Only profiles created by this enrollment path own their underlying user.
-    profile_row(ctx, site, person)
+    profile = profile_row(ctx, site, person)
     now = epoch()
     ctx.conn.execute(
         """UPDATE applications SET state='canceled', updated_at=%s, contact_box=NULL
@@ -248,6 +345,15 @@ def withdraw(ctx: Scope, site: UUID, person: UUID):
            AND state IN ('pending','approved') AND ends>%s""",
         (now, ctx.org, site, person, now),
     )
+    if profile["linked"]:
+        # Signing out and removing the member login must never delete an
+        # existing staff-managed identity or unrelated site permissions.
+        ctx.conn.execute(
+            "DELETE FROM web_members WHERE org_id=%s AND site_id=%s AND id=%s",
+            (ctx.org, site, profile["account_id"]),
+        )
+        ctx.audit("center.withdrawn", person, site)
+        return
     ctx.conn.execute(
         "UPDATE local_members SET retired=true WHERE org_id=%s AND user_id=%s", (ctx.org, person)
     )

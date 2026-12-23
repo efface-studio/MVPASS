@@ -17,12 +17,13 @@ from .auth import dummy, passwords, session_hash
 from .db import bind, needed
 from .features import ALL, FEATURES, PLANS, Plan, extras, lock_org, selected
 from .schema import MIN_PASSWORD_LENGTH, Code, Data, Label, valid_password
+from .service_policy import YOUTH_PRESET, Operations
 from .tenants import address
 
 router = APIRouter(prefix="/v1/platform", tags=["MVPASS 운영"])
 COOKIE = "mvpass_platform"
 LIFETIME = 7200
-COLUMNS = "id,slug,name,plan,features,enabled,revision,created_at,updated_at,admin_hours,member_hours,qr_seconds,advance_days"
+COLUMNS = "id,slug,name,plan,features,enabled,revision,created_at,updated_at,admin_hours,member_hours,qr_seconds,advance_days,operations"
 
 
 class Login(Data):
@@ -32,6 +33,7 @@ class Login(Data):
 
 class Selection(Data):
     name: Label
+    operations: Operations | None = None
     plan: Plan
     features: list[Code] = Field(min_length=1, max_length=len(ALL))
     confirmed_extras: list[Code] = Field(default_factory=list, max_length=len(ALL))
@@ -39,6 +41,16 @@ class Selection(Data):
     @model_validator(mode="after")
     def validate_features(self):
         self.features = selected(self.plan, self.features, self.confirmed_extras)
+        if (
+            "facility_visit" in self.features
+            and self.operations
+            and not (
+                self.operations.birth_lookup
+                or self.operations.number_lookup
+                or set(self.features).intersection({"qr", "kiosk_login"})
+            )
+        ):
+            raise ValueError("현장 회원 확인 수단을 하나 이상 선택하세요.")
         return self
 
 
@@ -93,7 +105,14 @@ class Operator:
     csrf: str
 
     def public(self):
-        return {"login": self.login, "csrf": self.csrf, "plans": PLANS, "options": FEATURES}
+        return {
+            "login": self.login,
+            "csrf": self.csrf,
+            "plans": PLANS,
+            "options": FEATURES,
+            "operation_defaults": Operations(),
+            "operation_presets": {"youth": YOUTH_PRESET},
+        }
 
     def audit(self, action: str, row: dict | None = None, *, subject: str | None = None):
         # Only store the contract. Credentials and customer data never enter this log.
@@ -106,6 +125,8 @@ class Operator:
             state["extras"] = extras(state["plan"], state["features"])
             for key in ("slug", "admin_hours", "member_hours", "qr_seconds", "advance_days"):
                 state[key] = row[key]
+            if row.get("operations"):
+                state["operations"] = row["operations"]
             if subject:
                 state["subject"] = subject
         self.conn.execute(
@@ -268,6 +289,11 @@ def create(data: NewCustomer, ctx: Operator = Depends(operator)):
             passwords.hash(data.password),
         ),
     ).fetchone()
+    if data.operations is not None:
+        ctx.conn.execute(
+            "UPDATE fp.organizations SET operations=%s WHERE id=%s",
+            (Jsonb(data.operations.model_dump(mode="json")), row["id"]),
+        )
     org = ctx.conn.execute(
         "SELECT " + COLUMNS + " FROM fp.organizations WHERE id=%s", (row["id"],)
     ).fetchone()
@@ -307,12 +333,24 @@ def lock_customer(ctx: Operator, org_id: UUID, revision: int):
 @router.put("/organizations/{org_id}")
 def update(org_id: UUID, data: ChangeCustomer, ctx: Operator = Depends(operator)):
     old = lock_customer(ctx, org_id, data.revision)
-    if ("youth_center" in data.features) != ("youth_center" in old["features"]):
+    settings = (
+        data.operations.model_dump(mode="json")
+        if data.operations is not None
+        else old["operations"]
+    )
+    ops = Operations.model_validate(settings)
+    if "facility_visit" in data.features and not (
+        ops.birth_lookup
+        or ops.number_lookup
+        or set(data.features).intersection({"qr", "kiosk_login"})
+    ):
+        raise HTTPException(422, "현장 회원 확인 수단을 하나 이상 선택하세요.")
+    if "facility_visit" not in data.features and "facility_visit" in old["features"]:
         bind(ctx.conn, org_id)
         if not ctx.conn.execute("SELECT control.can_change_center() AS ready").fetchone()["ready"]:
             raise HTTPException(
                 409,
-                "기존 가입 계정이나 공간 데이터가 있어 운영 방식 전환 전에 데이터 이관이 필요합니다.",
+                "예약 확정 또는 이용 중인 회원 공간이 있습니다. 해당 이용 종료나 취소 후 방문 확인을 해제하세요.",
             )
     if "multi" not in data.features and "multi" in old["features"]:
         bind(ctx.conn, org_id)
@@ -324,14 +362,16 @@ def update(org_id: UUID, data: ChangeCustomer, ctx: Operator = Depends(operator)
             raise HTTPException(
                 409, "사업장이 두 곳 이상입니다. 여러 사업장 관리 기능을 유지해 주세요."
             )
-    if all(old[k] == getattr(data, k) for k in ("name", "enabled", "features", "plan")):
+    if settings == old["operations"] and all(
+        old[k] == getattr(data, k) for k in ("name", "enabled", "features", "plan")
+    ):
         return old
     suspend = old["enabled"] and not data.enabled
     row = ctx.conn.execute(
-        """UPDATE fp.organizations SET name=%s,plan=%s,features=%s,enabled=%s,
+        """UPDATE fp.organizations SET name=%s,plan=%s,features=%s,enabled=%s,operations=%s,
         login_epoch=login_epoch+%s,revision=revision+1,updated_at=now() WHERE id=%s RETURNING """
         + COLUMNS,
-        (data.name, data.plan, data.features, data.enabled, int(suspend), org_id),
+        (data.name, data.plan, data.features, data.enabled, Jsonb(settings), int(suspend), org_id),
     ).fetchone()
     action = (
         "paused" if suspend else "resumed" if not old["enabled"] and data.enabled else "updated"

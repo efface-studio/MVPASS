@@ -238,9 +238,7 @@ def extend(ctx: Scope, row: dict, *, customer: bool):
 
 def adjust(ctx: Scope, row: dict, data: Adjustment, source: resource_policy.Source):
     ctx.contract.require(row["kind"])
-    if row["kind"] == "room" and (
-        ctx.contract.has("youth_center") or (row.get("conditions") or {}).get("center")
-    ):
+    if row["kind"] == "room" and ((row.get("conditions") or {}).get("center")):
         raise HTTPException(
             409, "센터 공간은 현장에서 이용자를 확인합니다. 예약 시간은 취소 후 다시 선택해 주세요."
         )

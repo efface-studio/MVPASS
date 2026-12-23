@@ -5,9 +5,12 @@ from datetime import date, timedelta
 
 import psycopg
 import pytest
+from psycopg.types.json import Jsonb
 
 from facepass import center_expiry, center_members, membership
+from facepass.features import MODULES
 from facepass.security import epoch
+from facepass.service_policy import YOUTH_PRESET
 from tests.test_web_members import Browser, options
 
 
@@ -18,9 +21,9 @@ def db():
 def enable(t):
     with db() as conn:
         conn.execute(
-            """UPDATE fp.organizations SET features=array_append(features,'youth_center'),
-            revision=revision+1 WHERE id=%s AND NOT 'youth_center'=ANY(features)""",
-            (t.org,),
+            """UPDATE fp.organizations SET features=features||%s::text[],operations=%s,
+            revision=revision+1 WHERE id=%s AND NOT 'member_profile'=ANY(features)""",
+            (list(MODULES), Jsonb(YOUTH_PRESET.model_dump(mode="json")), t.org),
         )
     options(t)
 
@@ -32,6 +35,8 @@ def profile(years=18, *, days=0):
         birth=birth.isoformat(),
         gender="여",
         resident=True,
+        area=YOUTH_PRESET.area,
+        pending_days=YOUTH_PRESET.pending_days,
         consent="self",
         notice="center-members-v1",
     )
@@ -67,9 +72,9 @@ def test_boundary_without_social_prefill_and_no_implicit_opt_in(trial):
     options(t)
     b = account(t)
     b.send("POST", "signup", b.profile, 422)
-    assert "youth_center" not in b.send("GET", "signup")[0]
+    assert "member_profile" not in b.send("GET", "signup")[0]
     enable(t)
-    assert b.send("GET", "signup")[0]["youth_center"]
+    assert b.send("GET", "signup")[0]["member_profile"]
     default = Browser(t)
     b.send("POST", "signup", default.profile, 422)
     for detail in [
@@ -140,7 +145,7 @@ def test_withdrawal_deletes_session_grants_and_profile(trial):
     assert b.send("POST", "qr")["id"]
     b.send("POST", "withdraw", {**b.auth, "agree": False}, 422)
     b.send("POST", "withdraw", {**b.auth, "agree": True, "password": "not-the-password"}, 403)
-    assert b.send("GET", "me")["youth_center"]
+    assert "member_profile" in b.send("GET", "me")["modules"]
     b.send("POST", "withdraw", {**b.auth, "agree": True}, 204)
     assert b.send("GET", "session") is None
     b.send("POST", "login", b.auth, 401)

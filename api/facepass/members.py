@@ -15,7 +15,7 @@ from . import applications, booking_rules, center_members, center_spaces
 from .auth import dummy, passwords, session_hash
 from .db import Scope, bind, connection, needed
 from .member_access import ACTIVE
-from .membership import PENDING_SECONDS, resolve_scope
+from .membership import enrich, resolve_scope
 from .schema import Code, Data
 from .security import epoch
 from .tenants import check_origin
@@ -41,11 +41,8 @@ class Member(Scope):
     def summary(self):
         return {
             "name": self.name,
-            **(
-                {"youth_center": True, "site_id": self.site}
-                if self.contract.has(center_members.CENTER)
-                else {}
-            ),
+            **self.contract.portal(),
+            **({"site_id": self.site} if self.contract.portal() else {}),
             "site": self.site_name,
             "csrf": self.cfg.mac("member-csrf", self.digest).hex(),
             "qr": self.contract.has("qr"),
@@ -133,7 +130,7 @@ def login(data: Credentials, request: Request, response: Response):
         bucket = ctx.cfg.mac("member-login", ctx.org.bytes + key.encode())
         throttle(ctx, bucket)
         account = conn.execute(
-            """SELECT id,password_hash,user_id,requested_at FROM web_members
+            """SELECT id,password_hash,user_id,requested_at,pending_days FROM web_members
                WHERE org_id=%s AND login=%s""",
             (ctx.org, key),
         ).fetchone()
@@ -147,7 +144,10 @@ def login(data: Credentials, request: Request, response: Response):
             conn.execute(
                 "DELETE FROM login_limits WHERE org_id=%s AND bucket=%s", (ctx.org, bucket)
             )
-            if not account["user_id"] and account["requested_at"] > now - PENDING_SECONDS:
+            if (
+                not account["user_id"]
+                and account["requested_at"] > now - account["pending_days"] * 86400
+            ):
                 raise HTTPException(
                     403, "관리자가 가입 신청을 확인하고 있습니다. 승인 후 로그인해 주세요."
                 )
@@ -226,6 +226,16 @@ def profile(ctx: Member = Depends(member)):
     return center_members.for_member(ctx)
 
 
+@router.post("/profile")
+def complete_profile(data: center_members.Profile, ctx: Member = Depends(member)):
+    return enrich(ctx, ctx.account, ctx.name, data)
+
+
+@router.post("/residency")
+def residency(data: center_members.Residency, ctx: Member = Depends(member)):
+    return center_members.update_residency(ctx, data)
+
+
 class Withdrawal(Credentials):
     agree: bool = Field(strict=True)
 
@@ -294,7 +304,7 @@ def slots(data: booking_rules.Schedule, ctx: Member = Depends(online)):
 
 @router.post("/party")
 def confirm_party(data: center_spaces.Party, ctx: Member = Depends(online)):
-    ctx.contract.require("youth_center", "room")
+    ctx.contract.require("facility_visit", "room")
     applications.public_limit(ctx, ctx.site)
     try:
         rows = center_spaces.by_numbers(ctx, ctx.site, epoch(), ctx.actor, data)
@@ -308,7 +318,7 @@ def confirm_party(data: center_spaces.Party, ctx: Member = Depends(online)):
 def apply(data: applications.Submission, ctx: Member = Depends(online)):
     if data.contact.name and data.contact.name != ctx.name:
         raise HTTPException(422, "회원 본인 이름으로 신청해 주세요.")
-    if data.kind == "room" and ctx.contract.has("youth_center"):
+    if data.kind == "room" and ctx.contract.has("facility_visit"):
         # Keep the failed lookup quota, never a partial booking.
         try:
             with ctx.conn.transaction():

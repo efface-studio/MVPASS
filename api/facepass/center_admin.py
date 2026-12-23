@@ -8,7 +8,6 @@ from pydantic import model_validator
 
 from . import applications, occupancy
 from .auth import Admin, admin
-from .center_members import CENTER
 from .db import needed
 from .forms import active_site
 from .schema import Data, Label, Stamp
@@ -32,13 +31,14 @@ class Block(Data):
 
 
 def branch(ctx: Admin, site: UUID):
-    ctx.contract.require(CENTER, "room", "room_rules")
+    ctx.contract.require("facility_visit", "room", "room_rules")
     ctx.allow_site(site)
     active_site(ctx, site)
 
 
 @router.get("/{site}/blocks")
 def blocks(site: UUID, ctx: Admin = Depends(admin)):
+    ctx.contract.require("facility_blocks")
     branch(ctx, site)
     return ctx.conn.execute(
         """SELECT b.id,b.resource_id,r.name,b.starts,b.ends,b.reason,b.detail
@@ -51,6 +51,7 @@ def blocks(site: UUID, ctx: Admin = Depends(admin)):
 
 @router.post("/{site}/blocks", status_code=201)
 def add_block(site: UUID, data: Block, ctx: Admin = Depends(admin)):
+    ctx.contract.require("facility_blocks")
     branch(ctx, site)
     asset = applications.resource_lock(ctx, site, data.resource_id)
     now = epoch()
@@ -70,6 +71,7 @@ def add_block(site: UUID, data: Block, ctx: Admin = Depends(admin)):
 
 @router.delete("/{site}/blocks/{ref}", status_code=204)
 def unblock(site: UUID, ref: UUID, ctx: Admin = Depends(admin)):
+    ctx.contract.require("facility_blocks")
     branch(ctx, site)
     row = needed(
         ctx.conn.execute(

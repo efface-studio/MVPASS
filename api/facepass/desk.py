@@ -61,7 +61,7 @@ def home(s: Session):
                     graphic="guest",
                 )
             )
-    center = t.contract.has("youth_center")
+    center = t.contract.has("facility_visit")
     if center:
         desk_center.clear(s)
         opts.append(
@@ -72,10 +72,10 @@ def home(s: Session):
                 graphic="room",
             )
         )
-        if t.workplace_row["signup_open"] and not s.member:
-            opts.append(
-                s.action("회원가입", "center_signup", "휴대전화 없이 가입합니다.", graphic="guest")
-            )
+    if t.contract.has("kiosk_join") and t.workplace_row["signup_open"] and not s.member:
+        opts.append(
+            s.action("회원가입", "center_signup", "휴대전화 없이 가입합니다.", graphic="guest")
+        )
     opts.extend(
         s.action(intake.NAMES[k], "list", SERVICE_NOTES.get(k, ""), graphic=k, kind=k)
         for k in t.contract.kinds
@@ -436,8 +436,12 @@ def dispatch(t: Terminal, data: Request):
     if data.grant:
         s.account = terminal_members.identity(t, data.grant)
     route, args = s.read()
-    if route in desk_center.ROUTES:
-        t.contract.require("youth_center", "member", "room")
+    if route in desk_center.signup.ROUTES:
+        t.contract.require("kiosk_join", "member")
+    elif route in desk_center.ROUTES:
+        t.contract.require("facility_visit", "member", "room")
+        if route in {"center_add", "center_add_save", "center_toggle"}:
+            t.contract.require("facility_party")
     output = ROUTES[route](s, **args)
     if output["finished"]:
         if data.grant:

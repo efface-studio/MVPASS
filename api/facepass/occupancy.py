@@ -31,7 +31,7 @@ def occupied(
     if not by_id:
         return result
     rooms = [key for key, item in by_id.items() if item["kind"] == "room"]
-    if rooms and ctx.contract.has("youth_center"):
+    if rooms and ctx.contract.has("facility_visit"):
         for block in ctx.conn.execute(
             """SELECT resource_id,starts,ends FROM center_blocks
                 WHERE org_id=%s AND site_id=%s AND resource_id=ANY(%s) AND starts<%s AND ends>%s""",

@@ -215,8 +215,18 @@ class Terminal(Scope):
             ),
             "kinds": self.contract.kinds if onsite else [],
             **(
-                {"youth_center": True, "center_signup": self.workplace_row["signup_open"]}
-                if onsite and attendance and self.contract.has("youth_center")
+                {
+                    "facility_visit": self.contract.has("facility_visit"),
+                    "center_lookup": self.contract.operations.birth_lookup
+                    or self.contract.operations.number_lookup,
+                    "center_signup": self.contract.has("kiosk_join")
+                    and self.workplace_row["signup_open"],
+                    "titles": {
+                        key: getattr(self.contract.operations, key + "_title")
+                        for key in ("room", "program", "equipment", "signup")
+                    },
+                }
+                if onsite and self.contract.portal()
                 else {}
             ),
             "frontdesk": bool(onsite and self.contract.has("frontdesk")),

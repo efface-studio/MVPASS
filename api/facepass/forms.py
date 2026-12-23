@@ -142,13 +142,13 @@ def site_form(ctx: Scope, site: UUID, kind: FormKind, *, internal=False) -> dict
             "fields": [],
             **(
                 {"phone_rule": "hidden"}
-                if kind == "room" and ctx.contract.has("youth_center")
+                if kind == "room" and ctx.contract.has("facility_visit")
                 else {}
             ),
             **({key: row[key] for key in ("name_rule", "phone_rule")} if row else {}),
         }
     if row is None:
-        if kind == "room" and ctx.contract.has("youth_center"):
+        if kind == "room" and ctx.contract.has("facility_visit"):
             return {"revision": 0, "fields": [], "name_rule": "required", "phone_rule": "hidden"}
         fields = (
             []

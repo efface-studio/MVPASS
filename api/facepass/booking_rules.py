@@ -52,36 +52,34 @@ def room(ctx: Scope, site: UUID, ref: UUID, *, enabled=False):
     )
 
 
-def center_rules(asset: dict):
-    def hours(closing: int):
-        return {"start": center.OPEN * 60, "end": closing * 60}
-
+def center_rules(ctx: Scope, asset: dict):
+    policy = ctx.contract.operations
     return Rules(
-        weekly=[hours(center.LAST_WEEKDAY)] * 5 + [hours(center.LAST_SATURDAY), None],
+        weekly=[shift.model_dump() if shift else None for shift in policy.weekly],
         blocks=[],
-        interval=60,
+        interval=policy.interval,
         maximum=center.max_hours(asset) * 60,
-        advance_days=center.DAYS_AHEAD,
-        same_day=True,
-        cutoff=1440,
-        notice=0,
-        cancel_notice=0,
+        advance_days=min(policy.advance_days, ctx.contract.advance_days),
+        same_day=policy.same_day,
+        cutoff=policy.cutoff,
+        notice=policy.notice,
+        cancel_notice=policy.cancel_notice,
         automatic=True,
         conditions=Conditions(
             channels=["member", "kiosk"],
             audience="members",
-            arrive_after=center.NO_SHOW,
+            arrive_after=policy.release_minutes,
             require_valid_until_end=True,
             review_changes=False,
-            instructions="예약 후 현장에서 실제 이용자를 확인합니다. 시작 10분 후에는 미이용 공간이 개방됩니다.",
+            instructions=f"키오스크에서 실제 방문을 등록하세요. 시작 {policy.release_minutes}분 후 미이용 예약은 만료됩니다.",
         ),
     )
 
 
 def rules_at(ctx: Scope, site: UUID, resource: UUID | None):
-    if ctx.contract.has(center.CENTER):
+    if ctx.contract.has("facility_visit"):
         asset = room(ctx, site, resource) if resource else {}
-        return {"revision": 0, "settings": center_rules(asset).model_dump(mode="json")}
+        return {"revision": 0, "settings": center_rules(ctx, asset).model_dump(mode="json")}
     row = ctx.conn.execute(
         """SELECT revision,settings FROM booking_rules WHERE org_id=%s AND site_id=%s
            AND resource_id IS NOT DISTINCT FROM %s::uuid""",
@@ -128,7 +126,7 @@ def validate_settings(ctx: Scope, site: UUID, resource_id: UUID | None, rules: R
 def update(site: UUID, data: Edit, resource_id: UUID | None = None, ctx: Admin = Depends(admin)):
     ctx.contract.require("room", "room_rules")
     ctx.allow_site(site)
-    if ctx.contract.has(center.CENTER):
+    if ctx.contract.has("facility_visit"):
         raise HTTPException(
             403,
             "센터 공통 규정은 변경할 수 없습니다. 공간별 최대 이용시간과 이용불가 일정을 설정하세요.",
@@ -162,9 +160,9 @@ def update(site: UUID, data: Edit, resource_id: UUID | None = None, ctx: Admin =
 
 
 def effective(ctx: Scope, site: UUID, ref: UUID) -> Rules | None:
-    if ctx.contract.has(center.CENTER):
+    if ctx.contract.has("facility_visit"):
         ctx.contract.require("room", "room_rules")
-        return center_rules(room(ctx, site, ref, enabled=True))
+        return center_rules(ctx, room(ctx, site, ref, enabled=True))
     row = ctx.conn.execute(
         """SELECT settings FROM booking_rules WHERE org_id=%s AND site_id=%s AND settings IS NOT NULL
         AND (resource_id IS NULL OR resource_id=%s) ORDER BY resource_id NULLS LAST LIMIT 1""",
@@ -180,10 +178,10 @@ def describe(ctx: Scope, site: UUID, resources: list[dict]):
     ids = [r["id"] for r in resources if r["kind"] == "room"]
     if not ids or not ctx.contract.has("room"):
         return
-    if ctx.contract.has(center.CENTER):
+    if ctx.contract.has("facility_visit"):
         for asset in resources:
             if asset["kind"] == "room":
-                rules = center_rules(asset)
+                rules = center_rules(ctx, asset)
                 asset.update(
                     booking=rules.public(ctx.contract.advance_days),
                     conditions=rules.conditions.public(),
@@ -361,7 +359,7 @@ def scheduled_resources(
             if linked_count > extra.max_quantity or extra.calendar.interval != rules.interval:
                 raise HTTPException(409, "연계 물품의 대여 수량이나 시간 단위가 맞지 않습니다.")
     controls.check_entry(source, verified, members_only)
-    if query.kind != "room" or not ctx.contract.has(center.CENTER):
+    if query.kind != "room" or not ctx.contract.has("facility_visit"):
         controls.check_quantity(query.quantity, asset["units"])
     if query.minutes and (query.minutes > rules.maximum or query.minutes % rules.interval):
         raise HTTPException(422, "이용 시간과 신청 단위를 확인해 주세요.")

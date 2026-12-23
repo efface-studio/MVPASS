@@ -15,11 +15,6 @@ from .resource_policy import KST
 from .security import canonical, epoch
 from .timetable import midnight
 
-# The prior center kiosk counts the next full slots towards the daily quota.
-# One single, current-slot walk-in does not consume a reserved slot.
-DAILY_HOURS = 2
-DAILY_FREE = 1
-
 
 @dataclass
 class Choice:
@@ -45,20 +40,21 @@ def live(ctx: Scope, site: UUID, ref: UUID, now: int):
 
 
 def location(ctx: Scope, site: UUID, asset: dict, user: dict, now: int) -> Choice:
-    ctx.contract.require("youth_center", "room", "onsite")
+    ctx.contract.require("facility_visit", "room", "onsite")
     if asset["kind"] != "room" or asset["archived"]:
         raise HTTPException(409, "이용할 수 없는 공간입니다.")
     ref = asset["id"]
     schedule = live(ctx, site, ref, now)
     for row in schedule:
         if row["state"] == "in_use":
-            if row["member_user"] == user["user_id"]:
+            if (row["conditions"] or {}).get("center") and row["member_user"] == user["user_id"]:
                 return Choice("finish", "이용 중 · 종료하기", row["id"], row["ends"])
             return Choice("closed", f"이용 중 · {hm(row['ends'])}까지")
     if not asset["enabled"]:
         return Choice("closed", "이용 중지")
     day = center_members.today(now)
-    rules = booking_rules.center_rules(asset)
+    policy = ctx.contract.operations
+    rules = booking_rules.center_rules(ctx, asset)
     window, reason = rules.hours(day)
     if not window:
         return Choice("closed", reason)
@@ -79,8 +75,11 @@ def location(ctx: Scope, site: UUID, asset: dict, user: dict, now: int) -> Choic
     if schedule:
         first = schedule[0]
         if (
-            first["member_user"] == user["user_id"]
-            and first["starts"] - spaces.EARLY * 60 <= now
+            (first["conditions"] or {}).get("center")
+            and first["member_user"] == user["user_id"]
+            and first["starts"]
+            - first["conditions"].get("early_minutes", policy.early_minutes) * 60
+            <= now
             and first["ends"] <= until
         ):
             return Choice(
@@ -92,9 +91,14 @@ def location(ctx: Scope, site: UUID, asset: dict, user: dict, now: int) -> Choic
         if first["starts"] <= now:
             return Choice("closed", f"예약 대기 · {hm(first['deadline'] or first['ends'])}까지")
         until = min(until, first["starts"])
+    if not ctx.contract.has("facility_walkin"):
+        return Choice("closed", "예약한 회원만 이용할 수 있습니다.")
     birth = date.fromisoformat(center_members.unpack(ctx, user)["birth"])
-    if not 9 <= center_members.age(birth, day) <= 24:
-        return Choice("closed", "빈 공간 현장 신청은 만 9~24세 회원만 가능합니다.")
+    if not policy.walk_min <= center_members.age(birth, day) <= policy.walk_max:
+        return Choice(
+            "closed",
+            f"빈 공간 현장 신청은 만 {policy.walk_min}~{policy.walk_max}세 회원만 가능합니다.",
+        )
     remaining, free = allowance(ctx, site, ref, user["user_id"], now)
     choices = []
     boundary = (now // 3600 + 1) * 3600
@@ -129,7 +133,9 @@ def allowance(ctx: Scope, site: UUID, ref: UUID, user: UUID, now: int):
         info = row["conditions"] or {}
         spent += info.get("charged_hours", (row["ends"] - row["starts"]) // 3600)
         singles += bool(info.get("free_single"))
-    return max(0, DAILY_HOURS - spent), singles < DAILY_FREE
+    return max(
+        0, ctx.contract.operations.walk_hours - spent
+    ), singles < ctx.contract.operations.free_current
 
 
 def expected(ctx: Scope, site: UUID, ref: UUID):
@@ -146,7 +152,8 @@ def expected(ctx: Scope, site: UUID, ref: UUID):
 def register(
     t: Terminal, resource: UUID, booking: UUID | None, until: int, subjects: list[UUID], nonce: str
 ):
-    t.contract.require("youth_center", "room", "onsite")
+    t.contract.require("facility_visit", "room", "onsite")
+    spaces.ensure_size(t, len(subjects))
     asset = applications.resource_lock(t, t.site, resource)
     ref = uuid4()
     if booking:
@@ -219,8 +226,8 @@ def register(
             ),
         )
     t.conn.execute(
-        """INSERT INTO center_visits(org_id,site_id,application_id,resource_id,room,category,program)
-           VALUES (%s,%s,%s,%s,%s,%s,%s)""",
+        """INSERT INTO center_visits(org_id,site_id,application_id,resource_id,room,category,program,area,age_limits)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
         (
             t.org,
             t.site,
@@ -229,6 +236,8 @@ def register(
             asset["name"],
             spaces.category(asset),
             asset["center_program"] or spaces.category(asset),
+            t.contract.operations.area,
+            list(t.contract.operations.age_limits),
         ),
     )
     spaces.record(t, t.site, ref, roster, at=now)
@@ -237,7 +246,7 @@ def register(
 
 
 def finish(ctx: Scope, site: UUID, ref: UUID, *, subject: UUID | None = None):
-    ctx.contract.require("youth_center", "room")
+    ctx.contract.require("facility_visit", "room")
     row = needed(
         ctx.conn.execute(
             """SELECT id,resource_name,starts,ends,started_at,member_user,state FROM applications

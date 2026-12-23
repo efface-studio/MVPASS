@@ -88,7 +88,7 @@ def issue(
         ),
     )
     name = row["name"]
-    if t.contract.has("youth_center") and not face_only:
+    if t.contract.has("facility_visit") and not face_only:
         from .center_spaces import mask
 
         name = mask(name)

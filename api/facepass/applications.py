@@ -211,14 +211,14 @@ def tenant_home(request: Request, conn: Connection = Depends(connection, scope="
                     "name": row["name"],
                     "location": row["location"],
                     "key": key,
-                    **({"id": row["id"]} if policy.has("youth_center") else {}),
+                    **({"id": row["id"]} if policy.portal() else {}),
                 }
             )
     return {
         **entry,
         "sites": sites,
         **({"member": True} if policy.has("member") else {}),
-        **({"youth_center": True} if policy.has("youth_center") else {}),
+        **policy.portal(),
         **branding.public_brand(conn, org),
     }
 
@@ -425,7 +425,7 @@ def resources(
         (ctx.org, site, site, ctx.contract.kinds, include_archived),
     ).fetchall()
     for row in rows:
-        if ctx.contract.has("youth_center") and row["kind"] == "room":
+        if ctx.contract.has("facility_visit") and row["kind"] == "room":
             row["center"] = {
                 "category": center_spaces.category(row),
                 "max_hours": center_spaces.max_hours(row),
@@ -484,7 +484,7 @@ def change_resource(resource_id: UUID, data: ResourceChange, ctx: Admin = Depend
     if old["archived"] != (action == "restore"):
         raise HTTPException(409, "목록을 새로고침하고 다시 시도해 주세요")
     if action == "archive" or (
-        action == "pause" and old["kind"] == "room" and ctx.contract.has("youth_center")
+        action == "pause" and old["kind"] == "room" and ctx.contract.has("facility_visit")
     ):
         ensure_idle(ctx, data.site_id, resource_id)
     # Restoring is deliberately separate from reopening the public listing.
@@ -546,7 +546,7 @@ def update_resource(resource_id: UUID, data: Resource, ctx: Admin = Depends(admi
             photo,
             category,
             hours,
-            data.center.program if data.center else None,
+            data.center.program if data.center else old["center_program"],
             ctx.org,
             data.site_id,
             resource_id,
@@ -588,7 +588,7 @@ def available(ctx: Scope):
         row.pop("center_category")
         row.pop("center_max_hours")
     return {
-        **({"youth_center": True} if ctx.contract.has("youth_center") else {}),
+        **ctx.contract.portal(),
         "kinds": ctx.contract.kinds,
         "resources": [r for r in rows if ctx.contract.has(r["kind"])],
         "events": events(ctx, ctx.site) if ctx.contract.has("visitor") else [],
@@ -691,7 +691,7 @@ def submit(
     walk_in: bool = False,
 ):
     ctx.contract.require(data.kind)
-    center_room = ctx.contract.has("youth_center") and data.kind == "room"
+    center_room = ctx.contract.has("facility_visit") and data.kind == "room"
     if center_room:
         if source != "member" or not member:
             raise HTTPException(
@@ -815,7 +815,14 @@ def submit(
         if center_room:
             if not automatic or not conditions:
                 raise HTTPException(409, "센터 공통 규정을 확인해 주세요.")
-            conditions.update(center=True, category=center_spaces.category(resource))
+            conditions.update(
+                center=True,
+                category=center_spaces.category(resource),
+                early_minutes=ctx.contract.operations.early_minutes,
+                party_limit=ctx.contract.operations.party_limit
+                if ctx.contract.has("facility_party")
+                else 1,
+            )
         resource_name = resource["name"]
     else:
         # An old receipt stays readable after switching to events. Only a
@@ -974,9 +981,7 @@ TRANSITIONS = {
 def transition(ctx: Scope, row: dict, action: str, *, public=False):
     ctx.contract.require(row["kind"])
     site = row["site_id"]
-    if row["kind"] == "room" and (
-        ctx.contract.has("youth_center") or (row.get("conditions") or {}).get("center")
-    ):
+    if row["kind"] == "room" and ((row.get("conditions") or {}).get("center")):
         if action != "cancel":
             raise HTTPException(
                 409,
