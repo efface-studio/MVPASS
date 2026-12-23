@@ -92,7 +92,7 @@ export function Layer({trigger, label, id, role, close, children}: LayerProps) {
     role={role} id={id} aria-label={label}>{children}</div>,trigger.closest("dialog") ?? document.body);
 }
 
-type Choice = {value:string;label:string;disabled?:boolean};
+type Choice = {value:string;label:string;disabled?:boolean;icon?:ReactNode};
 type PickerProps = {
   options: Choice[];
   label:string;
@@ -134,7 +134,7 @@ export function Picker({name, options, label, value, defaultValue, required, pla
   }
   return <>
     {name && <input type="hidden" name={name} value={item?.value ?? ""}/>}
-    <button type="button" className={"pick-trigger "+className} aria-label={label}
+    <button type="button" className={"pick-trigger "+className} aria-label={item?.icon?label+" · "+item.label:label}
       aria-haspopup="listbox" aria-expanded={!!trigger} aria-controls={trigger ? id : undefined}
       data-empty={required && !item?.value || undefined}
       onKeyDown={e=>{ if(["ArrowDown","ArrowUp"].includes(e.key)){e.preventDefault();open(e.currentTarget);} }}
@@ -146,7 +146,7 @@ export function Picker({name, options, label, value, defaultValue, required, pla
       {options.map(o=><button key={o.value} type="button" role="option" aria-selected={o.value===selected}
         data-focus={o===item || undefined} disabled={o.disabled} onKeyDown={keys} onClick={()=>{
           open(null); trigger.focus({preventScroll:true}); choose(o.value); onChange?.(o.value);
-        }}><span>{o.label}</span>{o.value===selected && <Check size={16}/>}</button>)}
+        }}>{o.icon}<span>{o.label}</span>{o.value===selected && <Check size={16}/>}</button>)}
       {!options.length && <p className="muted">선택할 항목이 없습니다.</p>}
     </Layer>}
   </>;

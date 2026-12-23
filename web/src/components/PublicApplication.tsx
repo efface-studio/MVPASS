@@ -7,7 +7,10 @@ import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, RefreshCw } from "lucide-react";
 import { ReceiptActions } from "./ReceiptActions";
 import { ApplyForm, ReceiptFacts } from "./ApplicationForm";
-import { Brand, Loading, Modal } from "./Shared";
+import { Brand, Modal } from "./Shared";
+import { PortalLoading } from "./member/Portal";
+import { Campus } from "./member/Campus";
+import { ScheduleActions } from "./member/ScheduleActions";
 import { errorText } from "@/lib/api";
 import {
   applicationKinds, consentVersion, applicationStatus,
@@ -18,7 +21,7 @@ import {post} from "@/lib/portal";
 import {usesDirectory} from "@/lib/servicePolicy";
 import {CenterCatalog} from "./center/CenterCatalog";
 
-function ReceiptView({siteKey,nonce,initial}: {siteKey:string;nonce:string;initial?:Receipt}) {
+function ReceiptView({siteKey,site,nonce,initial}: {siteKey:string;site:string;nonce:string;initial?:Receipt}) {
   const [now,updateTime]=useState(()=>Date.now()/1000);
   const [entry, show] = useState(initial);
   const [confirm, ask] = useState(false);
@@ -37,7 +40,7 @@ function ReceiptView({siteKey,nonce,initial}: {siteKey:string;nonce:string;initi
     const id=window.setTimeout(()=>updateTime(Date.now()/1000),Math.max(100,Math.min(3600000,entry.cancel_until*1000-Date.now())));
     return ()=>window.clearTimeout(id);
   },[entry?.cancel_until,now]);
-  if (!entry) return <Loading error={error}/>;
+  if (!entry) return <PortalLoading error={error}/>;
   const type = applicationKinds[entry.kind];
   const expired=entry.cancel_until!==undefined&&entry.cancel_until<=now;
   const cancelable = entry.state==="waiting" || entry.state==="pending" || entry.state==="approved";
@@ -49,6 +52,7 @@ function ReceiptView({siteKey,nonce,initial}: {siteKey:string;nonce:string;initi
     {entry.state==="pending" && <p>신청이 접수되었습니다. 담당자가 승인하면 이용할 수 있습니다.</p>}
     {entry.state==="approved" && <p>{entry.rental?"수령 기한 안에 물품을 받아 주세요. 기한이 지나면 신청이 자동으로 만료됩니다.":entry.event_id?"행사 신청이 완료되었습니다. 행사 시간에 맞춰 참여해 주세요.":"신청이 승인되었습니다. 이용 시간에 맞춰 방문해 주세요."}</p>}
     <ReceiptFacts entry={entry}/>
+    <ScheduleActions entry={entry} site={site}/>
     <ReceiptActions entry={entry} key={entry.version} load={(data,signal)=>post("change-slots",{...data,key:siteKey,nonce},signal)}
       send={body=>post("adjust",{...body,key:siteKey,nonce})} done={next=>{show(next);fail("");reload(n=>n+1);}}/>
     {error && <p role="alert" className="notice error">{error}</p>}
@@ -82,7 +86,7 @@ function PublishedPortal({siteKey,code,update}: { siteKey:string; code?:string; 
     },err=>{if(!abort.signal.aborted) fail(errorText(err));});
     return ()=>abort.abort();
   },[siteKey]);
-  if (!info) return <Loading error={error}/>;
+  if (!info) return <PortalLoading error={error}/>;
   function showReceipt(row:Receipt,secret:string){
     const hash=siteKey+"/"+secret;
     history.replaceState(history.state,"","/apply#"+hash);
@@ -90,11 +94,15 @@ function PublishedPortal({siteKey,code,update}: { siteKey:string; code?:string; 
   }
   return <OrganizationBrand name={info.organization} branding={info.branding}>
     <Link href="/" prefetch={false} aria-label="홈으로"><Brand/></Link>
-    <div className="portal-site">
-      <h1>{info.name}</h1>
-      {info.location && <p>{info.location}</p>}
+    <div className="portal-site portal-welcome">
+      <div className="portal-caption">
+        {info.organization!==info.name&&<p>{info.organization}</p>}
+        <h1>{info.name}</h1>
+        {info.location&&<span>{info.location}</span>}
+      </div>
+      <Campus/>
     </div>
-    {code ? <ReceiptView key={code} siteKey={siteKey} nonce={code} initial={receipt?.nonce===code ? receipt.row : undefined}/> :
+    {code ? <ReceiptView key={code} site={info.name} siteKey={siteKey} nonce={code} initial={receipt?.nonce===code ? receipt.row : undefined}/> :
       usesDirectory(info)?<CenterCatalog siteKey={siteKey} site={info.name} info={info} organization={info.organization} done={showReceipt}/>:
       <ApplyForm info={info} organization={info.organization} loadSlots={loadSlots} send={body=>post<Receipt>("submit",{...body,key:siteKey})} done={showReceipt}/>}
   </OrganizationBrand>;
@@ -109,9 +117,9 @@ export function PublicApplication() {
     return ()=>window.removeEventListener("hashchange",changed);
   },[]);
   const match = fragment?.match(/^([a-f0-9]{32}\.[a-f0-9]{32}\.[a-f0-9]{64})(?:\/([a-f0-9]{64}))?$/);
-  return <main className="application-page">
+  return <main className="application-page public-application">
     {!match?.[1]&&<Link href="/" prefetch={false} aria-label="홈으로"><Brand/></Link>}
-    {fragment===undefined ? <Loading/> : match?.[1] ?
+    {fragment===undefined ? <PortalLoading/> : match?.[1] ?
       <PublishedPortal key={match[1]} siteKey={match[1]} code={match[2]} update={set}/> :
       <div className="portal-site"><h1>사업장 신청 링크가 필요합니다</h1><p>방문할 사업장에서 받은 주소로 접속해 주세요.</p></div>}
   </main>;

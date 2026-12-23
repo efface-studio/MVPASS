@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { localDate } from "@/lib/api";
 import { applicationKinds, requestTimes, type Intake, type Kind } from "@/lib/applications";
 import { ContactFields, FormNotice, QuestionFields } from "./QuestionFields";
@@ -12,10 +12,13 @@ import type { Asset } from "@/lib/applications";
 import { RentalFields } from "./RentalFields";
 import { BookingSlots } from "./BookingSlots";
 import { CalendarField } from "./CalendarField";
+import { ServiceIcon } from "./member/Portal";
 
 interface FieldsProps {
   kind: Kind;
   selected?:string;
+  children?:ReactNode;
+  onChoose?:()=>void;
   intake: Intake;
   applicant?: {name:string;phone?:string};
   organization: string;
@@ -37,7 +40,7 @@ function RoomFields({asset,load}:{asset:Asset;load:LoadSlots}){
   </>;
 }
 
-export function ApplicationFields({kind,selected,intake,organization,staff=false,applicant,loadSlots,member=false}: FieldsProps) {
+export function ApplicationFields({kind,selected,children,onChoose,intake,organization,staff=false,applicant,loadSlots,member=false}: FieldsProps) {
   const [now] = useState(() => Math.floor(Date.now()/1000));
   const [resource,choose]=useState(selected??"");
   const type = applicationKinds[kind];
@@ -46,7 +49,15 @@ export function ApplicationFields({kind,selected,intake,organization,staff=false
   const event=intake.events.find(e=>e.id===resource);
   const channel=staff?"admin":member?"member":"public";
   const blocked=asset?unavailable(asset,member,channel):"";
-  const form=blocked?undefined:kind==="visitor"?event:intake.forms[kind];
+  const closed=event&&event.registered>=event.units&&event.waiting>=event.wait_limit;
+  const started=staff||!!event||!!asset;
+  const canFill=started&&!blocked&&(staff||!closed);
+  function pick(id:string){choose(id);onChoose?.();}
+  function icon(item:Asset|Intake["events"][number]){
+    if(staff)return;
+    return item.photo?<CatalogPhoto photo={item.photo} small/>:<ServiceIcon service={kind} size={36}/>;
+  }
+  const form=!canFill?undefined:kind==="visitor"?event:intake.forms[kind];
   const labels=form?[
     ...(form.name_rule==="hidden"?[]:["이름"]),
     ...(form.phone_rule==="hidden"?[]:["연락처"]),
@@ -57,8 +68,8 @@ export function ApplicationFields({kind,selected,intake,organization,staff=false
     {kind === "visitor" ? <>
       <CatalogPhoto photo={event?.photo}/>
       {selected&&event?<input type="hidden" name="event_id" value={event.id}/>:<label>참여 행사
-        <Picker label="참여 행사" name="event_id" value={resource} onChange={choose} required placeholder="참여할 행사 선택"
-          options={intake.events.map(e=>({value:e.id,label:e.name+" · "+(e.registered>=e.units?(e.waiting<e.wait_limit?"대기 접수":"마감"):(e.units-e.registered)+"자리 남음")}))}/>
+        <Picker label="참여 행사" name="event_id" value={resource} onChange={pick} required placeholder="참여할 행사 선택"
+          options={intake.events.map(e=>({value:e.id,icon:icon(e),label:e.name+" · "+(e.registered>=e.units?(e.waiting<e.wait_limit?"대기 접수":"마감"):(e.units-e.registered)+"자리 남음")}))}/>
       </label>}
       {event&&<>
         <p>{event.location} · {requestTimes(event)}</p>
@@ -73,11 +84,11 @@ export function ApplicationFields({kind,selected,intake,organization,staff=false
     </> : <>
       <CatalogPhoto photo={asset?.photo}/>
       {selected&&asset?<input type="hidden" name="resource_id" value={asset.id}/>:<label>{type.object}
-        <Picker label={type.object} name="resource_id" value={resource} onChange={choose} required placeholder={type.object+" 선택"}
-          options={choices.map(r => ({ value:r.id, disabled:r.rental_closed,label:r.name+" · "+
+        <Picker label={type.object} name="resource_id" value={resource} onChange={pick} required placeholder={type.object+" 선택"}
+          options={choices.map(r => ({ value:r.id, icon:icon(r), disabled:r.rental_closed,label:r.name+" · "+
             (r.rental_closed?"접수 중지":r.rental?((r.rental.mode==="scheduled"?"예약 대여 · 최대 ":"현재 ")+r.rental.available+"개"+(r.rental.members_only?" · 회원 전용":"")):(kind==="room"?(r.center?"권장 ":"정원 "):"보유 ")+r.units+type.unit) }))}/>
       </label>}
-      {blocked?<><p className="notice" role="status">{blocked}</p><input type="hidden" name="unavailable" value={blocked}/></>:
+      {!started?null:blocked?<><p className="notice" role="status">{blocked}</p><input type="hidden" name="unavailable" value={blocked}/></>:
         asset?.rental?<RentalFields key={asset.id} asset={asset} items={choices} member={member} channel={channel} load={loadSlots}/>:
         asset?.booking?<RoomFields key={resource} asset={asset} load={loadSlots}/>:<>
       <label>{type.units}<input type="text" inputMode="numeric" defaultValue="1" name="quantity" pattern="[1-9][0-9]{0,5}" maxLength={6} required/></label>
@@ -86,7 +97,8 @@ export function ApplicationFields({kind,selected,intake,organization,staff=false
     </>}
     {!blocked&&asset&&<ResourceNotice key={"terms-"+asset.id} asset={asset}/>}
     </>}
-    {form&&<div className="form-responses" key={event?.id??kind}>
+    {form&&<div className="form-responses" key={event?.id??asset?.id??kind}>
+    {!staff&&<h3 className="apply-subhead">{labels.length>2?(kind==="visitor"?"참가자 정보":"신청자 정보"):"신청 확인"}</h3>}
     <FormNotice form={form}/>
     <ContactFields form={form} participant={kind==="visitor"} staff={staff} applicant={applicant}/>
     <QuestionFields form={form}/>
@@ -99,5 +111,6 @@ export function ApplicationFields({kind,selected,intake,organization,staff=false
       <label className="check"><input type="checkbox" name="agree" required/>{staff?"신청자의 개인정보 수집·이용 동의를 확인했습니다.":"개인정보 수집·이용에 동의합니다. (필수)"}</label>
     </div>
     </div>}
+    {canFill&&children}
   </>;
 }

@@ -35,14 +35,15 @@ interface FieldProps { name:string; label:string; defaultValue?:string; onChange
 export function CalendarField({name,label,defaultValue="",onChange,timed=false,required=false}:FieldProps){
   const id = useId();
   const [value, set] = useState(defaultValue);
+  const display=value?readable(value.slice(0,10))+(timed?" "+value.slice(11):""):timed?"날짜와 시간 선택":label;
   const [trigger,open] = useState<HTMLButtonElement|null>(null);
   return <>
     <input type="hidden" name={name} value={value}/>
-    <button type="button" className="pick-trigger calendar-trigger" aria-label={label}
+    <button type="button" className="pick-trigger calendar-trigger" aria-label={display===label?label:label+" · "+display}
       aria-haspopup="dialog" aria-expanded={!!trigger} aria-controls={trigger ? id : undefined}
       data-empty={required && !value || undefined} onClick={e=>open(trigger ? null : e.currentTarget)}>
       <CalendarDays size={17} aria-hidden="true"/>
-      <span className={!value ? "placeholder" : ""}>{value ? readable(value.slice(0,10))+(timed ? "  "+value.slice(11) : "") : timed ? "날짜와 시간 선택" : label}</span>
+      <span className={!value ? "placeholder" : ""}>{display}</span>
       <ChevronDown size={15} aria-hidden="true"/>
     </button>
     {trigger && <Layer id={id} label={label} trigger={trigger} role="dialog" close={()=>open(null)}>

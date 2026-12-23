@@ -5,6 +5,7 @@ import "../requests.css";
 import "../apply/apply.css";
 import "./member.css";
 import "../../components/center/center.css";
+import "./portal.css";
 
 export const metadata = {
   title:"MVPASS · 기관 홈",
