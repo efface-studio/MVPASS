@@ -251,6 +251,15 @@ public partial class MainWindow : Window
 
     private void Connect()
     {
+        ResetVisit();
+        Screen("키오스크를 연결해 주세요", "기관 관리자가 이 키오스크에 발급한 아이디와 비밀번호로 로그인하세요.");
+        Choice("키오스크 로그인", () => Login(false, kiosk: true), primary: true);
+        Choice("일회용 연결 정보로 연결", ConnectByCode);
+    }
+
+    private void ConnectByCode()
+    {
+        visit = new Visit(TimeProvider.System);
         Screen("키오스크 연결", "기관 관리자 화면의 키오스크에서 Windows 단말을 추가한 뒤 일회용 연결 정보를 붙여 넣으세요.");
         Line("단말 연결 정보", 22, true);
         var invite = Input("단말 연결 정보",kind:"invite");
@@ -270,39 +279,62 @@ public partial class MainWindow : Window
             DismissPad();
             var text = invite.Text;
             invite.Text = "";
-            connecting = true;
-            SetBusy(true,LoadingLayout.Startup);
-            var cancel = lifetime.Token;
-            try
+            await LinkDevice(_ =>
             {
-                var (identity, code) = DeviceIdentity.ParseInvite(text);
+                var parsed = DeviceIdentity.ParseInvite(text);
                 try { if (Clipboard.ContainsText() && Clipboard.GetText() == text) Clipboard.Clear(); }
                 catch (ExternalException) { /* A locked clipboard does not prevent enrollment. */ }
-                var device = DeviceVault.Begin(identity);
-                vault = device;
-                var client = device.Client(http);
-                await client.PairAsync(code, cancel);
-                cancel.ThrowIfCancellationRequested();
-                device.Save(EnrollmentState.Active);
-            }
-            catch (Exception e) when (CanReport(e))
-            {
-                if (!cancel.IsCancellationRequested && vault == null) ShowError("연결 정보와 기기 설정을 확인해 주세요.");
-            }
-            finally
-            {
-                connecting = false;
-                if (!cancel.IsCancellationRequested) SetBusy(false);
-            }
-            // A pairing reply may have been lost. Check the pending key before asking for another code.
-            if (!cancel.IsCancellationRequested && vault != null)
-            {
-                station = new Station(vault.Client(http));
-                Screen("연결 확인 중", "등록한 단말과 기관 정보를 확인합니다.");
-                await Refresh();
-                if (vault == null) ShowError("연결할 수 없습니다. Windows용 연결 정보를 다시 발급해 주세요.");
-            }
+                return Task.FromResult(parsed);
+            }, false);
         }, primary: true);
+        Choice("이전",Connect);
+    }
+
+    private async Task LinkDevice(Func<CancellationToken, Task<(DeviceIdentity Identity, string Code)>> fetch,
+        bool byAccount)
+    {
+        if (connecting || vault != null) return;
+        connecting = true;
+        ResetVisit();
+        Screen("연결 확인 중");
+        SetBusy(true,LoadingLayout.Startup);
+        var cancel = lifetime.Token;
+        string message = byAccount ? "네트워크 연결과 기기 설정을 확인해 주세요." : "연결 정보와 기기 설정을 확인해 주세요.";
+        try
+        {
+            var (identity, code) = await fetch(cancel);
+            cancel.ThrowIfCancellationRequested();
+            var device = DeviceVault.Begin(identity);
+            vault = device;
+            await device.Client(http).PairAsync(code, cancel);
+            cancel.ThrowIfCancellationRequested();
+            device.Save(EnrollmentState.Active);
+        }
+        catch (Exception e) when (CanReport(e))
+        {
+            if (byAccount && e is HttpRequestException httpError)
+                message = httpError.StatusCode switch
+                {
+                    HttpStatusCode.Unauthorized or HttpStatusCode.UnprocessableEntity => "키오스크 아이디와 비밀번호를 확인해 주세요.",
+                    HttpStatusCode.Forbidden => "관리자에게 키오스크 사용 권한을 확인해 주세요.",
+                    HttpStatusCode.Conflict => "연결되었거나 중지된 계정입니다. 새 기기는 관리자 페이지에서 교체해 주세요.",
+                    HttpStatusCode.PreconditionFailed => "관리자 페이지에서 이 계정의 운영체제가 Windows인지 확인해 주세요.",
+                    HttpStatusCode.TooManyRequests => "로그인 시도가 많습니다. 잠시 후 다시 시도해 주세요.",
+                    _ => message
+                };
+        }
+        finally
+        {
+            connecting = false;
+            if (!cancel.IsCancellationRequested) SetBusy(false);
+        }
+        if (cancel.IsCancellationRequested) return;
+        if (vault == null) { Connect(); ShowError(message); return; }
+        // If the pair reply was lost, the pending key can still finish a signed sync.
+        station = new Station(vault.Client(http));
+        Screen("연결 확인 중", "등록한 단말과 기관 정보를 확인합니다.");
+        await Refresh();
+        if (vault == null) ShowError("연결을 확인할 수 없습니다. 관리자 페이지에서 기기 상태를 확인해 주세요.");
     }
 
     [StructLayout(LayoutKind.Sequential)]

@@ -2,7 +2,8 @@ package studio.efface.facepass
 
 /** A per-visit buffer. Only the current field's display string reaches a view. */
 internal class MemberPad(
-    private val fieldType: String? = null, initial: String = "", korean: Boolean = true
+    private val fieldType: String? = null, initial: String = "", korean: Boolean = true,
+    private val kiosk: Boolean = false
 ) {
     private val numeric = fieldType in setOf("phone","secret","integer","number")
     private val full get() = secret || fieldType != null
@@ -12,7 +13,7 @@ internal class MemberPad(
         "secret" -> 12
         "invite" -> 16384
         "long" -> 500
-        null -> if (secret) 256 else 64
+        null -> if (secret) 256 else if (kiosk) 96 else 64
         else -> 80
     }
     val response: String? get() = if (fieldType != null) value else null
@@ -31,7 +32,11 @@ internal class MemberPad(
     private var raw = initial
     private var value = initial
     val display get() = if (secret || fieldType == "secret" || fieldType == "invite") "•".repeat(value.length) else value
-    val ready get() = fieldType == null && if (secret) value.length in 1..256 else AttendanceOptions.validLogin(value)
+    val ready get() = fieldType == null && when {
+        secret -> value.length in (if (kiosk) 8 else 1)..256
+        kiosk -> KioskAccount.validLogin(value)
+        else -> AttendanceOptions.validLogin(value)
+    }
 
     fun advance(): Boolean {
         if (!ready || secret) return false

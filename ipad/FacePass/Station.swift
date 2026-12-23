@@ -209,7 +209,7 @@ final class Station {
     func provisionIfNeeded() {
         guard client == nil, online else { return }
         do {
-            guard try store.read("config") == nil,
+            guard try store.read("config") == nil, try store.read("pending-link") == nil,
                   let dir = FileManager.default.urls(for: .documentDirectory,in: .userDomainMask).first else { return }
             let file = dir.appendingPathComponent("FacePass-setup.json")
             if FileManager.default.fileExists(atPath: file.path) {
@@ -232,6 +232,30 @@ final class Station {
         show(setupMessage)
     }
 
+    // Do not overwrite an existing identity if device storage is still locked.
+    private func canConnect() -> Bool {
+        do { if try store.read("config") == nil { return true } }
+        catch { /* An unreadable identity must also block setup. */ }
+        setupMessage = "account_storage"
+        show(setupMessage)
+        return false
+    }
+
+    func loginKiosk(_ id: String, _ password: String) {
+        guard client == nil else { sync(); return }
+        guard canConnect() else { return }
+        lastScreen = nil
+        do {
+            guard online else { throw Retry("account_network") }
+            let invite = try DeviceAPI.kioskLogin(id,password:password,platform:platform)
+            try link(invite,byAccount:true)
+        } catch {
+            let issue = (error as? Retry)?.reason ?? "account_network"
+            setupMessage = issue.hasPrefix("account_") || issue == "hardware_key" ? issue : "pair_error"
+            show(setupMessage)
+        }
+    }
+
     func connect(_ raw: String) {
         if client != nil {
             guard editing, grant != nil, uptime() < grantDeadline,
@@ -244,22 +268,35 @@ final class Station {
             show("front")
             return
         }
+        guard canConnect() else { return }
         do {
             guard raw.utf8.count <= 32768 else { throw Retry("pair_error") }
-            let invite = try object(Data(raw.utf8))
-            guard let code = invite["code"] as? String, code.utf8.count == 43,
-                  code.range(of: "^[A-Za-z0-9_-]{43}$", options: .regularExpression) != nil
-            else { throw Retry("pair_error") }
-            let config = invite.filter { ["url","device_id","org_id","server_key","tls_ca"].contains($0.key) }
-            let api = try DeviceAPI(config, store: store)
-            let res = try api.post("pair", ["code":code, "public_key":try store.provision(), "platform":platform])
-            guard res["action"] as? String == "paired" else { throw Retry("pair_error") }
-            try store.write("config",bytes: encode(config))
-            client = api
-            setupMessage = "unpaired"
-            purpose = res["purpose"] as? String ?? "attendance"
-            sync()
+            try link(object(Data(raw.utf8)),byAccount:false)
         } catch { pairingFailure(error) }
+    }
+
+    private func link(_ invite: JSON, byAccount: Bool) throws {
+        guard let code = invite["code"] as? String, code.utf8.count == 43,
+              code.range(of: "^[A-Za-z0-9_-]{43}$", options: .regularExpression) != nil
+        else { throw Retry("pair_error") }
+        let config = invite.filter { ["url","device_id","org_id","server_key","tls_ca"].contains($0.key) }
+        let api = try DeviceAPI(config,store:store)
+        let publicKey = try store.provision()
+        // The encrypted draft lets a signed sync recover from a lost pair response.
+        if byAccount { try store.write("pending-link",bytes:encode(config)) }
+        let res = try api.post("pair", ["code":code, "public_key":publicKey, "platform":platform])
+        guard res["action"] as? String == "paired", !byAccount || res["local_sync"] as? Bool != true
+        else { throw Retry("pair_error") }
+        try activate(config,api:api)
+        purpose = res["purpose"] as? String ?? "attendance"
+        sync()
+    }
+
+    private func activate(_ config: JSON, api: DeviceAPI) throws {
+        try store.write("config",bytes:encode(config))
+        try? store.remove("pending-link")
+        client = api
+        setupMessage = "unpaired"
     }
 
     func resetCapture() {
@@ -404,10 +441,17 @@ final class Station {
 
     func sync() {
         do {
+            var draft: JSON?
             if client == nil {
-                guard let bytes = try store.read("config") else { show(setupMessage); return }
-                client = try DeviceAPI(object(bytes),store: store)
-                if let cached = try? store.read("ota"), let fields = try? object(cached),
+                if let bytes = try store.read("config") {
+                    client = try DeviceAPI(object(bytes),store: store)
+                } else if online, let bytes = try store.read("pending-link") {
+                    let data = try object(bytes)
+                    guard data["url"] as? String == DeviceAPI.kioskOrigin, data["tls_ca"] == nil
+                    else { throw Retry("pair_error") }
+                    draft = data
+                } else { show(setupMessage); return }
+                if client != nil, let cached = try? store.read("ota"), let fields = try? object(cached),
                    let edition = WelcomeEdition(fields) {
                     applied = edition
                     offered = edition
@@ -416,7 +460,10 @@ final class Station {
             #if MVPASS_FACE_TRIAL
             if services.pilot?.valid == false { try store.remove(PilotContext.file) }
             #endif
-            guard let api = client, online else { show("offline"); return }
+            let api: DeviceAPI
+            if let draft { api = try DeviceAPI(draft,store:store) }
+            else if let client, online { api = client }
+            else { show("offline"); return }
             var cache: JSON?
             if gallery == nil, let bytes = try store.read("roster") { cache = try object(bytes) }
             let previous = (cache?["revision"] as? Int64) ?? revision
@@ -428,6 +475,7 @@ final class Station {
             let res = try api.post("sync",request)
             guard let action = res["action"] as? String, let service = res["purpose"] as? String,
                   ["attendance","reservation","access"].contains(service) else { throw Retry("format") }
+            if let draft { try activate(draft,api:api) }
             purpose = service
             let hasFace = service == "attendance" && (res["features"] as? [String])?.contains("face") == true
             services = AttendanceOptions(res["services"] as? JSON ?? [:], includesFace:hasFace)
@@ -471,7 +519,14 @@ final class Station {
             try flush(api)
             checkUpdates(api, sync:res)
             if uptime() >= nextFrame { show("absent") }
-        } catch { invalidate("sync_error"); show("sync_error") }
+        } catch {
+            if client == nil && status == "unpaired" {
+                if canConnect() { show(setupMessage) }
+                return
+            }
+            invalidate("sync_error")
+            show("sync_error")
+        }
     }
 
     private func now() throws -> Int64 {

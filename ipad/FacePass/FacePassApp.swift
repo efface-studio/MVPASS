@@ -9,7 +9,14 @@ struct FacePassApp: App {
 }
 
 private let instructions = [
-    "unpaired":"단말을 연결해 주세요", "paired":"단말이 연결되었습니다",
+    "unpaired":"키오스크를 연결해 주세요", "paired":"단말이 연결되었습니다",
+    "account_storage":"저장된 연결 정보를 확인할 수 없습니다. 기기를 잠금 해제하고 다시 시도해 주세요.",
+    "account_invalid":"키오스크 아이디와 비밀번호를 확인해 주세요.",
+    "account_in_use":"연결되었거나 중지된 계정입니다. 새 기기는 관리자 페이지에서 교체해 주세요.",
+    "account_disabled":"관리자에게 키오스크 사용 권한을 확인해 주세요.",
+    "account_platform":"관리자 페이지에서 이 계정의 운영체제가 현재 기기와 일치하는지 확인해 주세요.",
+    "account_wait":"로그인 시도가 많습니다. 잠시 후 다시 시도해 주세요.",
+    "account_network":"네트워크 연결을 확인하고 다시 시도해 주세요.",
     "blocked":"사용이 중지된 단말입니다", "pending":"얼굴 인증을 준비하고 있습니다",
     "wiped":"단말 데이터를 폐기했습니다", "allow":"출입이 승인되었습니다",
     "attended":"출석을 기록했습니다", "redeemed":"예약 확인이 끝났습니다",
@@ -43,6 +50,31 @@ struct StationView: View {
     private var screen: Screen { kiosk.screen }
 
     private var welcoming: Bool { screen.hasMenu && kiosk.step == .home }
+
+    private var connection: some View {
+        GeometryReader { bounds in
+            ScrollView {
+                VStack(spacing:22) {
+                    Text("키오스크를 연결해 주세요")
+                        .font(widthClass == .regular ? .largeTitle.bold() : .title2.bold())
+                        .accessibilityAddTraits(.isHeader)
+                    Text("기관 관리자가 이 키오스크에 발급한\n아이디와 비밀번호로 로그인하세요.")
+                        .font(.title3).foregroundStyle(Palette.muted)
+                    if reason != "unpaired", let message = instructions[reason] {
+                        Text(message).font(.headline).foregroundStyle(Palette.ink)
+                    }
+                    Button("키오스크 로그인") { kiosk.choose(.login) }.buttonStyle(MainAction())
+                    Button("일회용 연결 정보로 연결") {
+                        kiosk.beginEditing()
+                        configuring = true
+                    }.font(.headline).frame(minHeight:52)
+                }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth:600)
+                .frame(maxWidth:.infinity,minHeight:bounds.size.height)
+            }
+        }
+    }
 
     private var reason: String {
         if ["pair_error","hardware_key","wiped","unpaired","registered","blocked"].contains(screen.message) {
@@ -91,6 +123,13 @@ struct StationView: View {
             .disabled(kiosk.linking || kiosk.step == .sending || (screen.services.pilotEnabled && kiosk.step == .face))
             if kiosk.linking || reason == "starting" || reason == "loading" {
                 KioskSkeleton(.startup)
+            } else if !screen.paired {
+                if kiosk.step == .login {
+                    MemberLogin(confirm:kiosk.loginKiosk, cancel:{ kiosk.choose(.home) },
+                                kiosk:kiosk,connecting:true)
+                } else {
+                    connection
+                }
             } else if screen.hasMenu && (kiosk.step != .face || screen.services.pilotEnabled) {
                 TerminalHome(kiosk: kiosk)
             } else if kiosk.step == .face || screen.enrolling {
@@ -102,9 +141,6 @@ struct StationView: View {
                 Spacer()
                 Text(instructions[reason] ?? "기기 연결을 확인해 주세요").font(.title.bold())
                 Text(hint).font(.title3).foregroundStyle(Palette.muted)
-                if !screen.paired {
-                    Button("단말 연결") { kiosk.beginEditing(); configuring = true }.buttonStyle(MainAction())
-                }
                 Spacer()
             }
             if screen.hasMenu && !kiosk.linking { AssistanceBar(kiosk:kiosk) }

@@ -9,10 +9,11 @@ public sealed class MemberPad
     private bool replacing;
     private bool Numeric => fieldKind is "phone" or "secret" or "integer" or "number";
     private bool Full => Secret || fieldKind != null;
-    private int Limit => fieldKind switch { "phone" => 11, "secret" => 12, "invite" => 8192, "long" => 500, null => Secret ? 256 : 64, _ => 80 };
+    private int Limit => fieldKind switch { "phone" => 11, "secret" => 12, "invite" => 8192, "long" => 500, null => Secret ? 256 : kiosk ? 96 : 64, _ => 80 };
     public string? Response => fieldKind == null ? null : value;
 
-    public MemberPad() { }
+    private readonly bool kiosk;
+    public MemberPad(bool kiosk = false) { this.kiosk = kiosk; }
     public MemberPad(string kind, string initial, bool korean)
     {
         fieldKind = kind;
@@ -27,7 +28,9 @@ public sealed class MemberPad
     public bool Secret { get; private set; }
     private string account = "", raw = "", value = "";
     public string Display => Secret || fieldKind is "secret" or "invite" ? new string('•', value.Length) : value;
-    public bool Ready => fieldKind == null && (Secret ? MemberReader.IsLogin(account, value) : MemberReader.IsAccount(value));
+    public bool Ready => fieldKind == null && (kiosk
+        ? Secret ? value.EnumerateRunes().Count() is >= 8 and <= 256 : DeviceClient.IsKioskLogin(value)
+        : Secret ? MemberReader.IsLogin(account, value) : MemberReader.IsAccount(value));
 
     public void Reset()
     {
