@@ -640,7 +640,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
               let image = CMSampleBufferGetImageBuffer(buffer) else { return }
         lastFrame = time
         do {
-            try withVisionFrame(image) { faces, rgb in
+            try withVisionFrame(image,rules:station.cameraProfile) { faces, rgb in
                 guard uptime()-time <= 1500 else { station.resetCapture(); return }
                 station.frame(faces, rgb: rgb, timestamp: time)
             }

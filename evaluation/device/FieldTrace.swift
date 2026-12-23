@@ -6,6 +6,15 @@ struct FieldLens: Encodable {
     var videoFPS, depthFPS, analysisFPS: Double?
     var facePixels, eyePixels, depthEyePixels: Double?
     var videoDrops, depthDrops: Int?
+    var checks: FieldChecks?
+}
+
+// Aggregate counts only. A missing record means the version did not measure
+// these stages, not that it saw zero holds.
+struct FieldChecks: Encodable {
+    var recovered = 0, unresolved = 0, conflicts = 0
+    var depthSmall = 0, depthSparse = 0, depthFlat = 0, depthFormat = 0
+    var depthWaiting = 0, depthUncertain = 0, depthReady = 0
 }
 
 // Measure each delivered stream separately, before the recognition throttle.
@@ -106,6 +115,29 @@ struct FieldTrace {
         guard d.pixels.indices.contains(index), (0.1...4).contains(d.pixels[index]) else { return }
         observed.append(d.pixels[index])
     }
+
+    #if !BEFORE
+    mutating func checks(_ detail: DetailOutcome, depth: DepthEvidence?) {
+        var values = reading.capture.checks ?? FieldChecks()
+        switch detail {
+        case .primary: break
+        case .recovered: values.recovered += 1
+        case .unresolved: values.unresolved += 1
+        case .conflict: values.conflicts += 1
+        }
+        switch depth {
+        case .none: break
+        case .tooSmall: values.depthSmall += 1
+        case .sparse: values.depthSparse += 1
+        case .flat: values.depthFlat += 1
+        case .format: values.depthFormat += 1
+        case .subtle: values.depthWaiting += 1
+        case .uncertain: values.depthUncertain += 1
+        case .relief: values.depthReady += 1
+        }
+        reading.capture.checks = values
+    }
+    #endif
 
     mutating func add(_ sample: Vector, at time: Int64) {
         if firstUsable == nil { firstUsable = time }

@@ -35,7 +35,7 @@ private fun com.google.mlkit.vision.face.Face.toFace(): Face {
     val mouth = listOfNotNull(landmark(FaceLandmark.MOUTH_LEFT),landmark(FaceLandmark.MOUTH_RIGHT)).sortedBy { it.x }
     val marks = eyes + listOfNotNull(landmark(FaceLandmark.NOSE_BASE)) + mouth
     return Face(Point(boundingBox.exactCenterX().toDouble(),boundingBox.exactCenterY().toDouble()),
-        boundingBox.width().toDouble(),subjectYaw(headEulerAngleY.toDouble()),marks)
+        boundingBox.width().toDouble(),subjectYaw(headEulerAngleY.toDouble()),marks,boundingBox.height().toDouble())
 }
 
 @SuppressLint("SetTextI18n")
@@ -271,21 +271,33 @@ class MainActivity: ComponentActivity() {
             // color bitmap while the lobby is empty or multiple faces are present.
             val image = proxy.image ?: return
             val input = InputImage.fromMediaImage(image,rotation)
-            val faces = Tasks.await(detector.process(input)).map { it.toFace() }
-            meter.analyzed(proxy.width,proxy.height,SystemClock.elapsedRealtimeNanos(),
-                if (BuildConfig.DEBUG && visible && epoch == cameraEpoch) faces.singleOrNull() else null)
-            if (!visible || SystemClock.elapsedRealtime()-time > 1500) { station.resetCapture(); return }
-            // No fake zero-sized frames. Absent/multiple faces and skipped
-            // samples reset or defer the capture before any colour conversion.
+            val primary = Tasks.await(detector.process(input)).map { it.toFace() }
+            fun stale() = !visible || epoch != cameraEpoch || SystemClock.elapsedRealtime()-time > 1500
+            if (stale()) { station.resetCapture(); return }
+            // Both the optional detail pass and the final alignment borrow the
+            // same buffer. No active geometry or no face means no conversion.
+            fun bitmap() = source ?: proxy.toBitmap().also { source = it }
             val rgb = RgbFrame.sensor(proxy.width,proxy.height,rotation) { x,y,w,h ->
-                val bitmap = proxy.toBitmap()
-                source = bitmap
                 used = w*h
                 if (pixels.size < used) pixels = IntArray(used)
-                bitmap.getPixels(pixels,0,w,x,y,w,h)
+                bitmap().getPixels(pixels,0,w,x,y,w,h)
                 pixels
             }
-            if (visible && epoch == cameraEpoch) station.frame(faces,rgb,time)
+            var outcome = DetailOutcome.PRIMARY
+            val faces = FaceWindow.refine(primary,rgb,rotation,station.cameraProfile,{ outcome = it }) { window ->
+                val raw = bitmap()
+                val tile = Bitmap.createBitmap(raw,window.sensorX,window.sensorY,window.side,window.side)
+                try {
+                    Tasks.await(detector.process(InputImage.fromBitmap(tile,rotation))).map { it.toFace() }
+                } finally {
+                    if (tile !== raw) tile.recycle()
+                }
+            }
+            if (stale()) { station.resetCapture(); return }
+            meter.analyzed(proxy.width,proxy.height,SystemClock.elapsedRealtimeNanos(),
+                if (BuildConfig.DEBUG && visible && epoch == cameraEpoch) faces.singleOrNull() else null,outcome)
+            if (stale()) { meter.forgetScale(); station.resetCapture(); return }
+            station.frame(faces,rgb,time)
         } catch (_: Exception) {
             if (visible) runOnUiThread { if (visible && epoch == cameraEpoch) cameraFailure() }
         } finally {

@@ -44,6 +44,19 @@ python3 -m pytest -q evaluation
 
 집계기는 중복·누락·비정상 값·대조군 후보 반환을 검사한다. `ablation.csv`가 있으면 재검출 비교도 검증한다. 다른 빌드와 합치지 않도록 시험별 폴더를 구분한다. 실시간 시험은 첫 유효 입력 처리부터 후보 반환까지와 첫 입력부터의 전체 시간을 구분한다. 처리 중 놓친 시점의 영상을 뒤늦게 처리하지 않는다.
 
+## iOS 카메라 정렬 변경의 Mac 비교
+
+앞의 준비를 마친 뒤 같은 원본 픽셀로 변경 전후 23조건을 비교할 수 있다. 일반 `apple.sh` 출력과 별도 파일을 쓴다. `detail`은 기존 Vision 반전 복구 경로와 원본 재검출·방향별 화질 검사를 적용한 경로를 번갈아 실행한다. SFace 추출 직후 결과를 집계하며 카메라·깊이·출석 기능은 실행하지 않는다. [기록된 결과와 한계](../../docs/results/camera-179.md)를 함께 확인한다.
+
+```bash
+set -euo pipefail
+umask 077
+out="$PWD/.local/range/mac-results"
+mkdir -p "$out"
+bash evaluation/range/apple.sh 180 detail > "$out/paired.csv"
+python3 evaluation/range_report.py --detail "$out/paired.csv" --trials 180 > "$out/paired.json"
+```
+
 ## Android arm64 및 x86_64
 
 NDK r28c의 루트를 `ANDROID_NDK_ROOT`에 설정하고 `adb`로 확인한 시험용 단말 하나의 일련번호를 `SERIAL`에 지정한다. 아래 예시는 arm64-v8a용이다. x86_64에서는 `abi`만 바꾼다. APK를 설치하지 않고 디버그 셸의 임시 폴더에서 실행한다.

@@ -29,6 +29,13 @@ STREAM = ("shift", "still", "missing", "ambiguous", "multiple")
 TARGETS = (50, 55, 60)
 RUNTIMES = {"macos", "android_emulator", "android", "windows"}
 RGB = "width,height,px,sample,count,reason,ms"
+NATIVE = RGB + ",scene,path,detail"
+NATIVE_CASES = (
+    [(w, px, "standard") for w in FRAMES for px in FRAMES[w]]
+    + [(1080, px, "standard") for px in (100, 160)]
+    + [(1080, 92, s) for s in ("dim", "glare", "walk")]
+    + [(1080, 132, s) for s in ("two", "empty", "blur", "dark", "occluded", "clipped")]
+)
 RANGE = (
     RGB
     + ",scene,box,eyes,confidence,quality,passive,similarity,detect,refine,pad,extract"
@@ -74,7 +81,9 @@ def rows(path, schema):
                 raise ValueError("입력 행을 확인하세요.")
             parsed = {}
             for key, value in row.items():
-                if key in {"reason", "result", "overview", "refined"}:
+                if key in {"reason", "result", "overview", "refined"} or (
+                    schema == NATIVE and key in {"scene", "path", "detail"}
+                ):
                     parsed[key] = value
                 elif key in {
                     "width",
@@ -120,6 +129,77 @@ def frame_summary(records, reference):
             values = [r[key] for r in usable]
             stats[f"{key}_median_px"] = round(median(values), 3) if values else None
     return stats
+
+
+def native_detail(path, count):
+    """Match the two Vision paths by source frame, never by row order."""
+    if not 1 <= count <= 180:
+        raise ValueError("반복 횟수를 확인하세요.")
+    captures = {"base": {}, "detail": {}}
+    reasons = {
+        "usable",
+        "absent",
+        "multiple",
+        "light",
+        "blur",
+        "closer",
+        "farther",
+        "center",
+        "landmarks",
+    }
+    for row in rows(path, NATIVE):
+        width, px, scene = row["width"], row["px"], row["scene"]
+        key = (width, px, scene, row["sample"])
+        mode, stage = row["path"], row["detail"]
+        if (
+            (width, px, scene) not in NATIVE_CASES
+            or row["height"] != width * 16 // 9
+            or row["sample"] not in range(count)
+            or mode not in captures
+            or key in captures[mode]
+            or stage not in ("primary", "recovered", "unresolved", "conflict")
+            or (mode == "base" and stage != "primary")
+            or row["ms"] <= 0
+            or row["reason"] not in reasons
+            or row["count"] < 0
+            or (row["reason"] == "absent") != (row["count"] == 0)
+            or (row["reason"] == "multiple") != (row["count"] > 1)
+        ):
+            raise ValueError("영상 조건, 경로 또는 중복 측정값을 확인하세요.")
+        captures[mode][key] = row
+    if any(len(items) != len(NATIVE_CASES) * count for items in captures.values()):
+        raise ValueError("비교에 필요한 같은 영상의 측정값이 빠졌습니다.")
+
+    base, detail = captures["base"], captures["detail"]
+    changed = Counter()
+    for key, old in base.items():
+        new = detail[key]
+        if old["reason"] != new["reason"]:
+            changed[f"{old['reason']} -> {new['reason']}"] += 1
+    return {
+        "setup": "macos_vision_paired_demo_frames",
+        "participants": 0,
+        "camera_sessions": 0,
+        "pairs": len(base),
+        "changed": dict(changed),
+        "detail_stages": dict(Counter(r["detail"] for r in detail.values())),
+        "frame_ms": {
+            mode: duration(r["ms"] for r in data.values())
+            for mode, data in captures.items()
+        },
+        "retried_frame_ms": duration(
+            r["ms"] for r in detail.values() if r["detail"] != "primary"
+        ),
+        "cases": {
+            f"{w}/{px}/{scene}": {
+                mode: frame_summary(
+                    [data[(w, px, scene, i)] for i in range(count)], reference=True
+                )
+                for mode, data in captures.items()
+            }
+            for w, px, scene in NATIVE_CASES
+        },
+    }
 
 
 def frames(path, count, *, reference=False, controls=False):
@@ -399,11 +479,14 @@ if __name__ == "__main__":
         "--run", action="append", nargs=2, metavar=("PLATFORM", "FOLDER"), default=[]
     )
     mode.add_argument("--ios-export", type=Path)
+    mode.add_argument("--detail", type=Path)
     parser.add_argument("--trials", type=int, default=30)
     options = parser.parse_args()
     print(
         json.dumps(
-            report(
+            native_detail(options.detail, options.trials)
+            if options.detail
+            else report(
                 options.reference,
                 options.run,
                 options.trials,

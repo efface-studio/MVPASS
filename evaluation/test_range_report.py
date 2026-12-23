@@ -3,7 +3,19 @@
 import json
 
 import pytest
-from range_report import FLOW, FRAMES, RANGE, RGB, ablation, frames, report, sequences
+from range_report import (
+    FLOW,
+    FRAMES,
+    NATIVE,
+    NATIVE_CASES,
+    RANGE,
+    RGB,
+    ablation,
+    frames,
+    native_detail,
+    report,
+    sequences,
+)
 
 
 def dump(path, header, lines):
@@ -171,3 +183,29 @@ def test_landmark_comparison_retains_negative_controls(tmp_path):
     for bad in (data[1:], data + [data[0]], data[:-1] + ["132,0,8,usable,usable"]):
         with pytest.raises(ValueError):
             ablation(dump(path, header, bad), 1)
+
+
+def test_native_detail_compares_same_input_and_rejects_invalid_rows(tmp_path):
+    path = tmp_path / "detail.csv"
+    records = [
+        f"{w},{w * 16 // 9},{p},0,1,{reason},12.0,{scene},{mode},{stage}"
+        for mode, reason, stage in [
+            ("base", "landmarks", "primary"),
+            ("detail", "usable", "recovered"),
+        ]
+        for w, p, scene in NATIVE_CASES
+    ]
+    result = native_detail(dump(path, NATIVE, records[::-1]), 1)
+    assert result["pairs"] == len(NATIVE_CASES)
+    assert result["changed"] == {"landmarks -> usable": len(NATIVE_CASES)}
+    assert result["cases"]["1080/92/walk"]["base"]["usable"] == 0
+    assert result["cases"]["720/92/standard"]["detail"]["usable"] == 1
+    for bad in [
+        records[:-1],
+        records + records[:1],
+        [records[0].replace("primary", "recovered"), *records[1:]],
+        [records[0].replace("landmarks", "multiple"), *records[1:]],
+        [records[0].replace("12.0", "nan"), *records[1:]],
+    ]:
+        with pytest.raises(ValueError):
+            native_detail(dump(path, NATIVE, bad), 1)

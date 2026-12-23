@@ -34,6 +34,9 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     private var onClear: (() -> Void)?
     private var expiresAt: Int64?
     private var running = false
+    #if !BEFORE
+    private var detail: DetailOutcome = .primary
+    #endif
     private var callback: ((Result<PilotCapture,Error>) -> Void)?
     private var observer: NSObjectProtocol?
 
@@ -119,10 +122,31 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     }
 
     private func update() {
+        #if BEFORE
         let value = scan?.status ?? flow.status
+        #else
+        var value = scan?.status ?? flow.status
+        if scan == nil {
+            switch detail {
+            case .primary: break
+            case .recovered:
+                if value.captureCheck == nil { value.captureCheck = "원본 재정렬" }
+            case .unresolved: value.captureCheck = "재검출 보류"
+            case .conflict: value.captureCheck = "얼굴 위치 충돌"
+            }
+        }
+        #endif
         DispatchQueue.main.async {
             if self.callback != nil && self.status != value { self.status = value }
         }
+    }
+
+    private func analyze(_ image: CVPixelBuffer, _ body: ([Face],RgbFrame) throws -> Void) throws {
+        #if BEFORE
+        try withTrialFrame(image,enrollment:scan == nil,body)
+        #else
+        try withTrialFrame(image,enrollment:scan == nil,detail:{ self.detail = $0 },body)
+        #endif
     }
 
     func dataOutputSynchronizer(_ synchronizer: AVCaptureDataOutputSynchronizer,
@@ -162,7 +186,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         let captured = CMTimeConvertScale(stamp,timescale:1000,method:.roundTowardZero).value
         do {
             var result: LocalMatch?
-            try withTrialFrame(image,enrollment:scan == nil) { faces, rgb in
+            try analyze(image) { faces, rgb in
                 // Keep full speed when tracking. On an empty welcome screen
                 // avoid repeated full-resolution Vision work between visitors.
                 idle = automatic && faces.isEmpty
@@ -185,6 +209,9 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                             field.add(vector,at:now)
                             return vector
                         }
+                        #if !BEFORE
+                        field.checks(detail,depth:scan?.depthCheck)
+                        #endif
                         field.complete(result,scan:scan,at:uptime())
                         #else
                         result = try scan?.frame(faces,rgb:rgb,surface:surface,now:captured,extract:engine.extract)

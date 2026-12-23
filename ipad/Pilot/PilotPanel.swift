@@ -115,7 +115,8 @@ struct PilotPanel: View {
                     .aspectRatio(camera.captureSize.map { $0.width / $0.height } ?? 3.0/4.0,contentMode:.fit)
                     .overlay(alignment:.bottomTrailing) {
                         if task == .enrollment, let size = camera.captureSize {
-                            Text(verbatim:"TrueDepth  \(Int(size.width)) × \(Int(size.height))")
+                            let check = camera.status.captureCheck.map { " · " + t($0) } ?? ""
+                            Text(verbatim:"TrueDepth  \(Int(size.width)) × \(Int(size.height))\(check)")
                                 .font(.caption.monospacedDigit()).foregroundStyle(.white)
                                 .lineLimit(1).minimumScaleFactor(0.72)
                                 .padding(.horizontal,9).padding(.vertical,5)

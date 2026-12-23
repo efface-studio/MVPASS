@@ -62,6 +62,8 @@ struct Face {
     let marks: [Point]
     var height: Double? = nil
     var pitch: Double? = nil
+    var confidence: Float? = nil
+    var originalEyeSpan: Double? = nil
 
     // Recover only missing or geometrically unusable landmarks. A second
     // view of the same pixels must agree in both location and direction.
@@ -72,14 +74,17 @@ struct Face {
         if let first = direct.first, first.noseOffset != nil, !retryGeometry(first,imageWidth) { return direct }
         let retry = try mirrored()
         guard retry.count == 1, let face = retry.first else { return retry.isEmpty ? direct : retry }
-        guard face.noseOffset != nil else { return direct.isEmpty ? retry : direct }
         // Vision points use normalized image edges, not zero-based pixel
         // indices. Restore eye and mouth order before sampling the raw depth.
         func restore(_ point: Point) -> Point {
             Point(x: Double(imageWidth)-point.x, y: point.y)
         }
+        let complete = face.noseOffset != nil
+        let marks = complete ? [1,0,2,4,3].map { restore(face.marks[$0]) } : face.marks.map(restore)
         let recovered = Face(center: restore(face.center), width: face.width, yaw: -face.yaw,
-                             marks: [1,0,2,4,3].map { restore(face.marks[$0]) }, height: face.height, pitch: face.pitch)
+                             marks: marks, height: face.height, pitch: face.pitch, confidence: face.confidence,
+                             originalEyeSpan: direct.first?.originalEyeSpan ?? face.originalEyeSpan)
+        guard complete else { return direct.isEmpty ? [recovered] : direct }
         if let first = direct.first {
             let distance = hypot(first.center.x-recovered.center.x,first.center.y-recovered.center.y)
             let scale = min(first.width,recovered.width)
@@ -104,6 +109,104 @@ struct Face {
         guard dx > 0, norm > 1, norm.isFinite else { return nil }
         let value = ((nose.x-a.x)*dx + (nose.y-a.y)*dy)/norm - 0.5
         return value.isFinite ? value : nil
+    }
+}
+
+enum DetailOutcome { case primary, recovered, unresolved, conflict }
+
+/// A second measurement of the same sensor samples. No tracking across frames,
+/// resized coordinates, score-based retries or synthetic samples.
+struct FaceWindow {
+    let left, top, side: Int
+
+    init?(_ face: Face, width: Int, height: Int, rules: any AlignmentRules) {
+        let w = face.width, h = face.height ?? w, c = face.center
+        guard (64...280).contains(w), h.isFinite, h > 0, h <= 320,
+              c.x >= w/2, c.y >= h/2, c.x <= Double(width)-w/2, c.y <= Double(height)-h/2,
+              abs(c.x/Double(width)-0.5) <= rules.maxOffset, abs(c.y/Double(height)-0.5) <= rules.maxOffset,
+              rules.distance(face,width:width) == nil,
+              (2...5).contains(face.marks.count),
+              face.marks.allSatisfy({ $0.x >= 0 && $0.y >= 0 && $0.x < Double(width) && $0.y < Double(height) }),
+              face.marks.count < 5 || (face.noseOffset != nil && (try? RgbFrame.transform(face,rules)) == nil)
+        else { return nil }
+        let n = max(260,Int(ceil(max(w,h)*2.2)))
+        guard n <= min(width,height) else { return nil }
+        left = max(0,min(width-n,Int(c.x)-n/2))
+        top = max(0,min(height-n,Int(c.y)-n/2))
+        side = n
+    }
+
+    func restoring(_ face: Face) -> Face {
+        func shift(_ p: Point) -> Point { Point(x:p.x+Double(left),y:p.y+Double(top)) }
+        return Face(center:shift(face.center),width:face.width,yaw:face.yaw,marks:face.marks.map(shift),
+                    height:face.height,pitch:face.pitch,confidence:face.confidence)
+    }
+
+    // Compare direction in the eye-line coordinate system, including a nod.
+    private static func agrees(_ a: Face, _ b: Face, scale: Double) -> Bool {
+        func near(_ p: Point, _ q: Point) -> Bool { hypot(p.x-q.x,p.y-q.y) <= 0.12*scale }
+        guard let offset = b.noseOffset, b.marks[3].x < b.marks[4].x else { return false }
+        if a.yaw.isFinite, b.yaw.isFinite, abs(a.yaw) >= 12, abs(b.yaw) >= 12, a.yaw*b.yaw < 0 {
+            return false
+        }
+        if a.marks.count < 5 {
+            // Vision omits absent regions. Preserve each available anchor
+            // without assuming which of the five regions was missing.
+            var remaining = b.marks
+            for p in a.marks {
+                guard let index = remaining.firstIndex(where:{ near(p,$0) }) else { return false }
+                remaining.remove(at:index)
+            }
+            return true
+        }
+        func vertical(_ f: Face) -> Double {
+            let m = f.marks, dx = m[1].x-m[0].x, dy = m[1].y-m[0].y
+            func d(_ i: Int) -> Double { (m[i].y-m[0].y)*dx-(m[i].x-m[0].x)*dy }
+            return 2*d(2)/(d(3)+d(4))
+        }
+        guard let original = a.noseOffset, abs(offset-original) <= 0.10,
+              offset*original >= 0 || max(abs(offset),abs(original)) < 0.08,
+              abs(vertical(a)-vertical(b)) <= 0.075 else { return false }
+        return zip(a.marks,b.marks).allSatisfy { near($0.0,$0.1) }
+    }
+
+    static func refine(_ faces: [Face], width: Int, height: Int, rules: any AlignmentRules,
+                       report: (DetailOutcome) -> Void = { _ in },
+                       detect: (FaceWindow) throws -> [Face]) rethrows -> [Face] {
+        guard faces.count == 1, let first = faces.first,
+              let window = FaceWindow(first,width:width,height:height,rules:rules)
+        else { report(.primary); return faces }
+        let local = try detect(window)
+        let found = local.map(window.restoring)
+        guard let other = found.first else { report(.unresolved); return faces }
+        let scale = min(first.width,other.width)
+        let h1 = first.height ?? first.width, h2 = other.height ?? other.width
+        guard found.count == 1, scale > 0,
+              hypot(first.center.x-other.center.x,first.center.y-other.center.y) <= 0.15*scale,
+              abs(first.width-other.width) <= 0.20*scale,
+              abs(h1-h2) <= 0.20*min(h1,h2) else {
+            report(.conflict)
+            return faces + found
+        }
+        guard local[0].marks.allSatisfy({ (0..<Double(window.side)).contains($0.x) &&
+                                          (0..<Double(window.side)).contains($0.y) }),
+              first.confidence.map({ (other.confidence ?? -1) >= $0 }) ?? true,
+              abs(other.center.x/Double(width)-0.5) <= rules.maxOffset,
+              abs(other.center.y/Double(height)-0.5) <= rules.maxOffset,
+              agrees(first,other,scale:scale), rules.distance(other,width:width) == nil,
+              (try? RgbFrame.transform(other,rules)) != nil
+        else { report(.unresolved); return faces }
+        let span = first.marks.count == 5 ? hypot(first.marks[1].x-first.marks[0].x,
+                                                   first.marks[1].y-first.marks[0].y) : nil
+        // Keep the primary pose, framing and distance. Only the five marks
+        // change. Depth must also cover the original eye separation.
+        let corrected = Face(center:first.center,width:first.width,yaw:first.yaw,marks:other.marks,
+                             height:first.height,pitch:first.pitch,confidence:first.confidence,
+                             originalEyeSpan:first.originalEyeSpan ?? span)
+        guard rules.distance(corrected,width:width) == nil,
+              (try? RgbFrame.transform(corrected,rules)) != nil else { report(.unresolved); return faces }
+        report(.recovered)
+        return [corrected]
     }
 }
 

@@ -145,6 +145,76 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(Face.recoveringLandmarks([partial],imageWidth:320) { [one] }.count,2)
     }
 
+    func testNativeRecoveryRestoresEdgesWithoutChangingPoseOrDistance() throws {
+        let rules = try fixture().model
+        for x in [130.0,190.0] {
+            for y in [180.0,300.0] {
+                let points = rules.points.map { Point(x:$0.x+x-56,y:$0.y+y-56) }
+                let center = Point(x:x,y:y)
+                let first = Face(center:center,width:80,yaw:-20,marks:Array(points.prefix(4)),
+                                 height:96,pitch:5,confidence:0.8)
+                var calls = 0, stage = DetailOutcome.primary
+                let recovered = FaceWindow.refine([first],width:320,height:480,rules:rules,report:{ stage = $0 }) { region in
+                    calls += 1
+                    XCTAssertEqual(region.side,260)
+                    XCTAssertEqual(region.left,Int(x)-130)
+                    XCTAssertEqual(region.top,Int(y)-130)
+                    func local(_ p: Point) -> Point {
+                        Point(x:p.x-Double(region.left),y:p.y-Double(region.top))
+                    }
+                    return [Face(center:local(center),width:83,yaw:-25,marks:points.map(local),
+                                 height:94,pitch:3,confidence:0.9)]
+                }
+                let face = try XCTUnwrap(recovered.first)
+                XCTAssertEqual(calls,1)
+                XCTAssertEqual(stage,.recovered)
+                XCTAssertEqual(face.marks.map(\.x),points.map(\.x))
+                XCTAssertEqual(face.marks.map(\.y),points.map(\.y))
+                XCTAssertEqual(face.width,80)
+                XCTAssertEqual(face.height,96)
+                XCTAssertEqual(face.yaw,-20)
+                XCTAssertEqual(face.pitch,5)
+                XCTAssertNoThrow(try RgbFrame.transform(face,rules))
+                for good in [[face],[first,face],[]] {
+                    let skipped = FaceWindow.refine(good,width:320,height:480,rules:rules) { _ in
+                        XCTFail("Unexpected second look")
+                        return []
+                    }
+                    XCTAssertEqual(skipped.count,good.count)
+                }
+            }
+        }
+    }
+
+    func testNativeDetailRejectsConflictsAndInvalidGeometry() throws {
+        let rules = try fixture().model
+        let marks = rules.points.map { Point(x:$0.x+74,y:$0.y+74) }
+        let first = Face(center:Point(x:130,y:130),width:80,yaw:20,marks:Array(marks.prefix(4)),confidence:1)
+        var second = Face(center:first.center,width:80,yaw:20,marks:marks,confidence:1)
+        func check(_ candidates: [Face]) -> DetailOutcome {
+            var stage = DetailOutcome.primary
+            let result = FaceWindow.refine([first],width:320,height:320,rules:rules,report:{ stage = $0 }) { _ in candidates }
+            if stage == .conflict { XCTAssertGreaterThan(result.count,1) }
+            else { XCTAssertNil(result.first?.noseOffset) }
+            return stage
+        }
+        XCTAssertEqual(check([]),.unresolved)
+        XCTAssertEqual(check([second,second]),.conflict)
+        XCTAssertEqual(check([Face(center:Point(x:168,y:130),width:80,yaw:20,marks:marks)]),.conflict)
+        second.confidence = 0.5
+        XCTAssertEqual(check([second]),.unresolved)
+        second.confidence = 1
+        second.yaw = -25
+        XCTAssertEqual(check([second]),.unresolved)
+        XCTAssertNil(FaceWindow(first,width:450,height:320,rules:rules))
+        let outside = Face(center:Point(x:12,y:130),width:80,yaw:20,marks:first.marks)
+        XCTAssertNil(FaceWindow(outside,width:320,height:320,rules:rules))
+        let partial = Face.recoveringLandmarks([],imageWidth:320) { [first] }
+        XCTAssertEqual(partial.first?.center.x,190)
+        XCTAssertEqual(partial.first?.yaw,-20)
+        XCTAssertNil(partial.first?.noseOffset)
+    }
+
     func testEnrollment() throws {
         let p = try fixture().model
         let flow = Enrollment(p)

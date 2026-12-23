@@ -1,0 +1,668 @@
+{
+  "setup": "macos_vision_paired_demo_frames",
+  "participants": 0,
+  "camera_sessions": 0,
+  "pairs": 4140,
+  "changed": {
+    "usable -> blur": 180,
+    "landmarks -> usable": 12
+  },
+  "detail_stages": {
+    "primary": 4108,
+    "recovered": 12,
+    "unresolved": 20
+  },
+  "frame_ms": {
+    "base": {
+      "n": 4140,
+      "mean": 11.434,
+      "p95": 20.578
+    },
+    "detail": {
+      "n": 4140,
+      "mean": 11.023,
+      "p95": 20.343
+    }
+  },
+  "retried_frame_ms": {
+    "n": 32,
+    "mean": 23.532,
+    "p95": 33.961
+  },
+  "cases": {
+    "1080/50/standard": {
+      "base": {
+        "n": 180,
+        "single": 135,
+        "usable": 0,
+        "rejected": {
+          "absent": 45,
+          "closer": 135
+        },
+        "usable_ms": {
+          "n": 0,
+          "mean": null,
+          "p95": null
+        }
+      },
+      "detail": {
+        "n": 180,
+        "single": 135,
+        "usable": 0,
+        "rejected": {
+          "absent": 45,
+          "closer": 135
+        },
+        "usable_ms": {
+          "n": 0,
+          "mean": null,
+          "p95": null
+        }
+      }
+    },
+    "1080/55/standard": {
+      "base": {
+        "n": 180,
+        "single": 156,
+        "usable": 0,
+        "rejected": {
+          "closer": 156,
+          "absent": 24
+        },
+        "usable_ms": {
+          "n": 0,
+          "mean": null,
+          "p95": null
+        }
+      },
+      "detail": {
+        "n": 180,
+        "single": 156,
+        "usable": 0,
+        "rejected": {
+          "closer": 156,
+          "absent": 24
+        },
+        "usable_ms": {
+          "n": 0,
+          "mean": null,
+          "p95": null
+        }
+      }
+    },
+    "1080/60/standard": {
+      "base": {
+        "n": 180,
+        "single": 165,
+        "usable": 0,
+        "rejected": {
+          "closer": 165,
+          "absent": 15
+        },
+        "usable_ms": {
+          "n": 0,
+          "mean": null,
+          "p95": null
+        }
+      },
+      "detail": {
+        "n": 180,
+        "single": 165,
+        "usable": 0,
+        "rejected": {
+          "closer": 165,
+          "absent": 15
+        },
+        "usable_ms": {
+          "n": 0,
+          "mean": null,
+          "p95": null
+        }
+      }
+    },
+    "1080/75/standard": {
+      "base": {
+        "n": 180,
+        "single": 180,
+        "usable": 0,
+        "rejected": {
+          "closer": 180
+        },
+        "usable_ms": {
+          "n": 0,
+          "mean": null,
+          "p95": null
+        }
+      },
+      "detail": {
+        "n": 180,
+        "single": 180,
+        "usable": 0,
+        "rejected": {
+          "closer": 180
+        },
+        "usable_ms": {
+          "n": 0,
+          "mean": null,
+          "p95": null
+        }
+      }
+    },
+    "1080/92/standard": {
+      "base": {
+        "n": 180,
+        "single": 180,
+        "usable": 180,
+        "rejected": {},
+        "usable_ms": {
+          "n": 180,
+          "mean": 15.037,
+          "p95": 20.732
+        }
+      },
+      "detail": {
+        "n": 180,
+        "single": 180,
+        "usable": 180,
+        "rejected": {},
+        "usable_ms": {
+          "n": 180,
+          "mean": 15.113,
+          "p95": 21.836
+        }
+      }
+    },
+    "1080/132/standard": {
+      "base": {
+        "n": 180,
+        "single": 180,
+        "usable": 176,
+        "rejected": {
+          "landmarks": 4
+        },
+        "usable_ms": {
+          "n": 176,
+          "mean": 16.905,
+          "p95": 25.749
+        }
+      },
+      "detail": {
+        "n": 180,
+        "single": 180,
+        "usable": 179,
+        "rejected": {
+          "landmarks": 1
+        },
+        "usable_ms": {
+          "n": 179,
+          "mean": 16.868,
+          "p95": 26.129
+        }
+      }
+    },
+    "1080/200/standard": {
+      "base": {
+        "n": 180,
+        "single": 180,
+        "usable": 180,
+        "rejected": {},
+        "usable_ms": {
+          "n": 180,
+          "mean": 16.724,
+          "p95": 24.425
+        }
+      },
+      "detail": {
+        "n": 180,
+        "single": 180,
+        "usable": 180,
+        "rejected": {},
+        "usable_ms": {
+          "n": 180,
+          "mean": 15.59,
+          "p95": 23.894
+        }
+      }
+    },
+    "720/33/standard": {
+      "base": {
+        "n": 180,
+        "single": 154,
+        "usable": 0,
+        "rejected": {
+          "closer": 154,
+          "absent": 26
+        },
+        "usable_ms": {
+          "n": 0,
+          "mean": null,
+          "p95": null
+        }
+      },
+      "detail": {
+        "n": 180,
+        "single": 154,
+        "usable": 0,
+        "rejected": {
+          "closer": 154,
+          "absent": 26
+        },
+        "usable_ms": {
+          "n": 0,
+          "mean": null,
+          "p95": null
+        }
+      }
+    },
+    "720/37/standard": {
+      "base": {
+        "n": 180,
+        "single": 166,
+        "usable": 0,
+        "rejected": {
+          "closer": 166,
+          "absent": 14
+        },
+        "usable_ms": {
+          "n": 0,
+          "mean": null,
+          "p95": null
+        }
+      },
+      "detail": {
+        "n": 180,
+        "single": 166,
+        "usable": 0,
+        "rejected": {
+          "closer": 166,
+          "absent": 14
+        },
+        "usable_ms": {
+          "n": 0,
+          "mean": null,
+          "p95": null
+        }
+      }
+    },
+    "720/40/standard": {
+      "base": {
+        "n": 180,
+        "single": 175,
+        "usable": 0,
+        "rejected": {
+          "closer": 175,
+          "absent": 5
+        },
+        "usable_ms": {
+          "n": 0,
+          "mean": null,
+          "p95": null
+        }
+      },
+      "detail": {
+        "n": 180,
+        "single": 175,
+        "usable": 0,
+        "rejected": {
+          "closer": 175,
+          "absent": 5
+        },
+        "usable_ms": {
+          "n": 0,
+          "mean": null,
+          "p95": null
+        }
+      }
+    },
+    "720/55/standard": {
+      "base": {
+        "n": 180,
+        "single": 180,
+        "usable": 0,
+        "rejected": {
+          "closer": 180
+        },
+        "usable_ms": {
+          "n": 0,
+          "mean": null,
+          "p95": null
+        }
+      },
+      "detail": {
+        "n": 180,
+        "single": 180,
+        "usable": 0,
+        "rejected": {
+          "closer": 180
+        },
+        "usable_ms": {
+          "n": 0,
+          "mean": null,
+          "p95": null
+        }
+      }
+    },
+    "720/92/standard": {
+      "base": {
+        "n": 180,
+        "single": 180,
+        "usable": 155,
+        "rejected": {
+          "landmarks": 25
+        },
+        "usable_ms": {
+          "n": 155,
+          "mean": 14.478,
+          "p95": 21.241
+        }
+      },
+      "detail": {
+        "n": 180,
+        "single": 180,
+        "usable": 163,
+        "rejected": {
+          "landmarks": 17
+        },
+        "usable_ms": {
+          "n": 163,
+          "mean": 14.955,
+          "p95": 24.251
+        }
+      }
+    },
+    "1080/100/standard": {
+      "base": {
+        "n": 180,
+        "single": 180,
+        "usable": 180,
+        "rejected": {},
+        "usable_ms": {
+          "n": 180,
+          "mean": 15.923,
+          "p95": 26.673
+        }
+      },
+      "detail": {
+        "n": 180,
+        "single": 180,
+        "usable": 180,
+        "rejected": {},
+        "usable_ms": {
+          "n": 180,
+          "mean": 15.2,
+          "p95": 21.728
+        }
+      }
+    },
+    "1080/160/standard": {
+      "base": {
+        "n": 180,
+        "single": 180,
+        "usable": 180,
+        "rejected": {},
+        "usable_ms": {
+          "n": 180,
+          "mean": 15.782,
+          "p95": 24.097
+        }
+      },
+      "detail": {
+        "n": 180,
+        "single": 180,
+        "usable": 180,
+        "rejected": {},
+        "usable_ms": {
+          "n": 180,
+          "mean": 15.066,
+          "p95": 21.881
+        }
+      }
+    },
+    "1080/92/dim": {
+      "base": {
+        "n": 180,
+        "single": 180,
+        "usable": 180,
+        "rejected": {},
+        "usable_ms": {
+          "n": 180,
+          "mean": 16.471,
+          "p95": 27.89
+        }
+      },
+      "detail": {
+        "n": 180,
+        "single": 180,
+        "usable": 180,
+        "rejected": {},
+        "usable_ms": {
+          "n": 180,
+          "mean": 16.643,
+          "p95": 23.583
+        }
+      }
+    },
+    "1080/92/glare": {
+      "base": {
+        "n": 180,
+        "single": 180,
+        "usable": 180,
+        "rejected": {},
+        "usable_ms": {
+          "n": 180,
+          "mean": 16.981,
+          "p95": 26.004
+        }
+      },
+      "detail": {
+        "n": 180,
+        "single": 180,
+        "usable": 180,
+        "rejected": {},
+        "usable_ms": {
+          "n": 180,
+          "mean": 15.24,
+          "p95": 24.542
+        }
+      }
+    },
+    "1080/92/walk": {
+      "base": {
+        "n": 180,
+        "single": 180,
+        "usable": 179,
+        "rejected": {
+          "landmarks": 1
+        },
+        "usable_ms": {
+          "n": 179,
+          "mean": 15.894,
+          "p95": 24.574
+        }
+      },
+      "detail": {
+        "n": 180,
+        "single": 180,
+        "usable": 180,
+        "rejected": {},
+        "usable_ms": {
+          "n": 180,
+          "mean": 16.308,
+          "p95": 33.961
+        }
+      }
+    },
+    "1080/132/two": {
+      "base": {
+        "n": 180,
+        "single": 0,
+        "usable": 0,
+        "rejected": {
+          "multiple": 180
+        },
+        "usable_ms": {
+          "n": 0,
+          "mean": null,
+          "p95": null
+        }
+      },
+      "detail": {
+        "n": 180,
+        "single": 0,
+        "usable": 0,
+        "rejected": {
+          "multiple": 180
+        },
+        "usable_ms": {
+          "n": 0,
+          "mean": null,
+          "p95": null
+        }
+      }
+    },
+    "1080/132/empty": {
+      "base": {
+        "n": 180,
+        "single": 0,
+        "usable": 0,
+        "rejected": {
+          "absent": 180
+        },
+        "usable_ms": {
+          "n": 0,
+          "mean": null,
+          "p95": null
+        }
+      },
+      "detail": {
+        "n": 180,
+        "single": 0,
+        "usable": 0,
+        "rejected": {
+          "absent": 180
+        },
+        "usable_ms": {
+          "n": 0,
+          "mean": null,
+          "p95": null
+        }
+      }
+    },
+    "1080/132/blur": {
+      "base": {
+        "n": 180,
+        "single": 180,
+        "usable": 180,
+        "rejected": {},
+        "usable_ms": {
+          "n": 180,
+          "mean": 14.838,
+          "p95": 20.671
+        }
+      },
+      "detail": {
+        "n": 180,
+        "single": 180,
+        "usable": 0,
+        "rejected": {
+          "blur": 180
+        },
+        "usable_ms": {
+          "n": 0,
+          "mean": null,
+          "p95": null
+        }
+      }
+    },
+    "1080/132/dark": {
+      "base": {
+        "n": 180,
+        "single": 0,
+        "usable": 0,
+        "rejected": {
+          "absent": 180
+        },
+        "usable_ms": {
+          "n": 0,
+          "mean": null,
+          "p95": null
+        }
+      },
+      "detail": {
+        "n": 180,
+        "single": 0,
+        "usable": 0,
+        "rejected": {
+          "absent": 180
+        },
+        "usable_ms": {
+          "n": 0,
+          "mean": null,
+          "p95": null
+        }
+      }
+    },
+    "1080/132/occluded": {
+      "base": {
+        "n": 180,
+        "single": 44,
+        "usable": 0,
+        "rejected": {
+          "absent": 136,
+          "landmarks": 44
+        },
+        "usable_ms": {
+          "n": 0,
+          "mean": null,
+          "p95": null
+        }
+      },
+      "detail": {
+        "n": 180,
+        "single": 44,
+        "usable": 0,
+        "rejected": {
+          "absent": 136,
+          "landmarks": 44
+        },
+        "usable_ms": {
+          "n": 0,
+          "mean": null,
+          "p95": null
+        }
+      }
+    },
+    "1080/132/clipped": {
+      "base": {
+        "n": 180,
+        "single": 144,
+        "usable": 0,
+        "rejected": {
+          "landmarks": 90,
+          "center": 54,
+          "absent": 36
+        },
+        "usable_ms": {
+          "n": 0,
+          "mean": null,
+          "p95": null
+        }
+      },
+      "detail": {
+        "n": 180,
+        "single": 144,
+        "usable": 0,
+        "rejected": {
+          "landmarks": 90,
+          "center": 54,
+          "absent": 36
+        },
+        "usable_ms": {
+          "n": 0,
+          "mean": null,
+          "p95": null
+        }
+      }
+    }
+  }
+}
