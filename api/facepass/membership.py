@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from psycopg import Connection
 from pydantic import Field
 
+from . import center_members
 from .admin import grant
 from .applications import public_limit
 from .auth import Admin, admin, passwords
@@ -30,6 +31,7 @@ class Signup(Data):
     password: str = Field(min_length=8, max_length=256, repr=False)
     form: FormAnswers = Field(default_factory=FormAnswers)
     consent: Literal["web-members-v1"]
+    center: center_members.Profile | None = None
 
 
 class Access(Data):
@@ -68,11 +70,15 @@ def open_form(ctx: Scope, site: UUID):
 @router.get("/v1/member/signup")
 def choices(request: Request, conn: Connection = Depends(connection, scope="function")):
     ctx = resolve_scope(request, conn)
-    return conn.execute(
+    sites = conn.execute(
         """SELECT id,name,location FROM workplaces WHERE org_id=%s AND enabled AND signup_open
            AND deleted_at IS NULL ORDER BY name,id""",
         (ctx.org,),
     ).fetchall()
+    if ctx.contract.has(center_members.CENTER):
+        for row in sites:
+            row.update(youth_center=True, today=center_members.today(epoch()).isoformat())
+    return sites
 
 
 @router.get("/v1/member/signup/{site}")
@@ -84,13 +90,13 @@ def box_key(ctx: Scope, site: UUID) -> AESGCM:
     return AESGCM(ctx.cfg.derive(f"membership/v1/{ctx.org}/{site}"))
 
 
-def read_pending(ctx: Admin, row: dict) -> dict:
+def read_pending(ctx: Scope, row: dict) -> dict:
     box = row["request_box"]
     return json.loads(box_key(ctx, row["site_id"]).decrypt(box[:12], box[12:], row["id"].bytes))
 
 
 def purge_pending(ctx: Scope, site: UUID):
-    ctx.conn.execute(
+    return ctx.conn.execute(
         """DELETE FROM web_members WHERE org_id=%s AND site_id=%s AND user_id IS NULL
             AND requested_at<=%s""",
         (ctx.org, site, epoch() - PENDING_SECONDS),
@@ -102,7 +108,26 @@ def signup(
     data: Signup, request: Request, conn: Connection = Depends(connection, scope="function")
 ):
     check_origin(request)
-    ctx = resolve_scope(request, conn)
+    return register(resolve_scope(request, conn), data, "web")
+
+
+def register(ctx: Scope, data: Signup, channel: Literal["web", "kiosk"]):
+    conn = ctx.conn
+    now = epoch()
+    center = ctx.contract.has(center_members.CENTER)
+    if center != bool(data.center):
+        raise HTTPException(422, "기관의 회원가입 화면을 다시 열고 필수 정보를 확인해 주세요.")
+    details = {}
+    pending_review = True
+    if data.center:
+        try:
+            name = center_members.person_name(data.name)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        pending_review = data.center.requires_review(now)
+        details = {"center": data.center.model_dump(), "agreed_at": now, "channel": channel}
+    else:
+        name = data.name
     login = data.login.lower()
     if not valid_password(login, data.password) or data.login == data.password:
         raise HTTPException(422, "비밀번호는 아이디와 다르게 8자 이상 입력해 주세요.")
@@ -110,7 +135,8 @@ def signup(
     public_limit(ctx, data.site_id)
     purge_pending(ctx, data.site_id)
     account, salt = uuid4(), os.urandom(12)
-    packet = canonical({"name": data.name, "answers": answers, "consent": data.consent})
+    info = {"name": name, "answers": answers, "consent": data.consent, **details}
+    packet = canonical(info)
     box = salt + box_key(ctx, data.site_id).encrypt(salt, packet, account.bytes)
     inserted = conn.execute(
         """INSERT INTO web_members(org_id,site_id,id,login,password_hash,request_box,requested_at)
@@ -119,6 +145,9 @@ def signup(
     ).fetchone()
     if not inserted:
         raise HTTPException(409, "이 아이디는 사용할 수 없습니다. 다른 아이디로 신청해 주세요.")
+    if not pending_review:
+        result = center_members.activate(ctx, data.site_id, account, info)
+        return {"state": result["state"], "number": result["number"]}
     return {"state": "pending"}
 
 
@@ -200,6 +229,8 @@ def approve(site: UUID, ref: UUID, data: Approval, ctx: Admin = Depends(admin)):
         raise HTTPException(409, "운영 중인 사업장에서만 가입을 승인할 수 있습니다.")
     row = pending(ctx, site, ref)
     info = read_pending(ctx, row)
+    if ctx.contract.has(center_members.CENTER) or info.get("center"):
+        raise HTTPException(409, "법정대리인 동의 증빙을 확인하는 절차로 승인해 주세요.")
     now = epoch()
     if data.existing:
         # Never match an unverified public request to an existing person by name alone.
@@ -239,9 +270,28 @@ def approve(site: UUID, ref: UUID, data: Approval, ctx: Admin = Depends(admin)):
     return {"id": user["id"]}
 
 
+@router.post("/v1/admin/members/{site}/{ref}/guardian")
+def guardian(site: UUID, ref: UUID, data: center_members.Evidence, ctx: Admin = Depends(admin)):
+    manage(ctx, site)
+    ctx.contract.require(center_members.CENTER)
+    if not ctx.workplace(site, lock=True)["enabled"]:
+        raise HTTPException(409, "운영 중인 지점에서만 승인할 수 있습니다.")
+    row = pending(ctx, site, ref)
+    return center_members.activate(ctx, site, ref, read_pending(ctx, row), evidence=data)
+
+
 @router.delete("/v1/admin/members/{site}/{ref}", status_code=204)
 def remove(site: UUID, ref: UUID, pending: bool, ctx: Admin = Depends(admin)):
     manage(ctx, site)
+    if not pending and ctx.contract.has(center_members.CENTER):
+        row = ctx.conn.execute(
+            "SELECT user_id FROM center_profiles WHERE org_id=%s AND site_id=%s AND account_id=%s",
+            (ctx.org, site, ref),
+        ).fetchone()
+        if row:
+            center_members.withdraw(ctx, site, row["user_id"])
+            ctx.audit("membership.revoked", ref, site)
+            return
     needed(
         ctx.conn.execute(
             """DELETE FROM web_members WHERE org_id=%s AND site_id=%s AND id=%s

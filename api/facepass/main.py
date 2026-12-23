@@ -1,5 +1,6 @@
+import asyncio
 import os
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from cryptography.exceptions import InvalidTag
 from fastapi import FastAPI, Request
@@ -15,6 +16,10 @@ from . import (
     approvals,
     auth,
     booking_rules,
+    center_admin,
+    center_expiry,
+    center_review,
+    center_stats,
     club_attendance,
     club_management,
     clubs,
@@ -54,11 +59,19 @@ def create_app(settings: Settings | None = None, *, devices_only=False) -> FastA
         application.state.settings = settings or Settings.load()
         application.state.pool = build_pool(application.state.settings)
         application.state.control = None
+        expiry = None
         try:
             if not devices_only and (url := os.getenv("FP_CONTROL_URL")):
                 application.state.control = build_pool(application.state.settings, url)
+                expiry = asyncio.create_task(
+                    center_expiry.run(application.state.pool, application.state.control)
+                )
             yield
         finally:
+            if expiry:
+                expiry.cancel()
+                with suppress(asyncio.CancelledError):
+                    await expiry
             if application.state.control:
                 application.state.control.close()
             application.state.pool.close()
@@ -130,6 +143,9 @@ def create_app(settings: Settings | None = None, *, devices_only=False) -> FastA
     for module in (
         auth,
         admin,
+        center_admin,
+        center_review,
+        center_stats,
         approvals,
         rentals,
         reporting,

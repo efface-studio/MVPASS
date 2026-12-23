@@ -7,10 +7,11 @@ from uuid import UUID
 
 from argon2.exceptions import VerificationError
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.responses import JSONResponse
 from psycopg import Connection
 from pydantic import Field
 
-from . import applications, booking_rules
+from . import applications, booking_rules, center_members, center_spaces
 from .auth import dummy, passwords, session_hash
 from .db import Scope, bind, connection, needed
 from .member_access import ACTIVE
@@ -40,6 +41,11 @@ class Member(Scope):
     def summary(self):
         return {
             "name": self.name,
+            **(
+                {"youth_center": True, "site_id": self.site}
+                if self.contract.has(center_members.CENTER)
+                else {}
+            ),
             "site": self.site_name,
             "csrf": self.cfg.mac("member-csrf", self.digest).hex(),
             "qr": self.contract.has("qr"),
@@ -214,12 +220,44 @@ def me(ctx: Member = Depends(member)):
     return ctx.summary()
 
 
-@router.post("/logout", status_code=204)
-def logout(response: Response, ctx: Member = Depends(member)):
-    ctx.conn.execute(
-        "DELETE FROM member_sessions WHERE org_id=%s AND digest=%s", (ctx.org, ctx.digest)
+@router.get("/profile")
+def profile(ctx: Member = Depends(member)):
+    ctx.contract.require(center_members.CENTER)
+    return center_members.for_member(ctx)
+
+
+class Withdrawal(Credentials):
+    agree: bool = Field(strict=True)
+
+
+@router.post("/withdraw", status_code=204)
+def withdraw(data: Withdrawal, response: Response, ctx: Member = Depends(member)):
+    ctx.contract.require(center_members.CENTER)
+    if not data.agree:
+        raise HTTPException(422, "회원 탈퇴 및 정보 처리 안내를 확인해 주세요.")
+    bucket = ctx.cfg.mac("withdraw-check", ctx.org.bytes + ctx.account.bytes)
+    throttle(ctx, bucket)
+    account = needed(
+        ctx.conn.execute(
+            """SELECT login,password_hash FROM web_members
+           WHERE org_id=%s AND site_id=%s AND id=%s AND user_id=%s FOR UPDATE""",
+            (ctx.org, ctx.site, ctx.account, ctx.actor),
+        ).fetchone()
     )
-    ctx.audit("member.logout", ctx.actor)
+    try:
+        verified = passwords.verify(account["password_hash"], data.password)
+    except VerificationError:
+        verified = False
+    if not verified or account["login"] != data.login.lower():
+        # Return normally so the failed attempt is counted when the scope commits.
+        return JSONResponse(
+            {"detail": "본인 계정의 아이디와 비밀번호를 확인해 주세요."}, status_code=403
+        )
+    center_members.withdraw(ctx, ctx.site, ctx.actor)
+    clear_cookie(ctx, response)
+
+
+def clear_cookie(ctx: Member, response: Response):
     response.delete_cookie(
         COOKIE,
         path="/v1/member",
@@ -227,6 +265,15 @@ def logout(response: Response, ctx: Member = Depends(member)):
         httponly=True,
         samesite="strict",
     )
+
+
+@router.post("/logout", status_code=204)
+def logout(response: Response, ctx: Member = Depends(member)):
+    ctx.conn.execute(
+        "DELETE FROM member_sessions WHERE org_id=%s AND digest=%s", (ctx.org, ctx.digest)
+    )
+    ctx.audit("member.logout", ctx.actor)
+    clear_cookie(ctx, response)
 
 
 def online(ctx: Member = Depends(member)):
@@ -245,10 +292,30 @@ def slots(data: booking_rules.Schedule, ctx: Member = Depends(online)):
     return booking_rules.schedule(ctx, ctx.site, data, source="member", verified=True)
 
 
+@router.post("/party")
+def confirm_party(data: center_spaces.Party, ctx: Member = Depends(online)):
+    ctx.contract.require("youth_center", "room")
+    applications.public_limit(ctx, ctx.site)
+    try:
+        rows = center_spaces.by_numbers(ctx, ctx.site, epoch(), ctx.actor, data)
+    except HTTPException as exc:
+        # Record a failed exact-match attempt; no account enumeration.
+        return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
+    return {"attendees": center_spaces.public_list(rows)}
+
+
 @router.post("/applications", status_code=201)
 def apply(data: applications.Submission, ctx: Member = Depends(online)):
     if data.contact.name and data.contact.name != ctx.name:
         raise HTTPException(422, "회원 본인 이름으로 신청해 주세요.")
+    if data.kind == "room" and ctx.contract.has("youth_center"):
+        # Keep the failed lookup quota, never a partial booking.
+        try:
+            with ctx.conn.transaction():
+                return applications.submit(ctx, ctx.site, data, "member", member=ctx.actor)
+        except HTTPException as exc:
+            applications.public_limit(ctx, ctx.site)
+            return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
     return applications.submit(ctx, ctx.site, data, "member", member=ctx.actor)
 
 

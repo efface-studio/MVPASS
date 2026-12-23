@@ -13,7 +13,15 @@ from psycopg import Connection
 from psycopg.types.json import Jsonb
 from pydantic import Field, StringConstraints, model_validator
 
-from . import booking_rules, branding, event_queue, rentals, resource_plan, resource_policy
+from . import (
+    booking_rules,
+    branding,
+    center_spaces,
+    event_queue,
+    rentals,
+    resource_plan,
+    resource_policy,
+)
 from .admin import page
 from .auth import Admin, admin
 from .db import Scope, bind, connection, needed
@@ -52,6 +60,7 @@ class PortalChange(Data):
 
 class Resource(Data):
     site_id: UUID
+    center: center_spaces.SpaceSettings | None = None
     kind: Literal["room", "item"]
     name: Label
     units: Units
@@ -73,6 +82,7 @@ class Contact(Data):
 
 
 class Submission(Data):
+    party: center_spaces.Party | None = None
     wait: bool = Field(default=False, strict=True)
     nonce: Digest
     kind: Kind
@@ -196,11 +206,19 @@ def tenant_home(request: Request, conn: Connection = Depends(connection, scope="
         )
         for row in rows:
             key = site_key(request.app.state.settings, org, row["id"], row["key_id"])
-            sites.append({"name": row["name"], "location": row["location"], "key": key})
+            sites.append(
+                {
+                    "name": row["name"],
+                    "location": row["location"],
+                    "key": key,
+                    **({"id": row["id"]} if policy.has("youth_center") else {}),
+                }
+            )
     return {
         **entry,
         "sites": sites,
         **({"member": True} if policy.has("member") else {}),
+        **({"youth_center": True} if policy.has("youth_center") else {}),
         **branding.public_brand(conn, org),
     }
 
@@ -382,7 +400,7 @@ def kiosk_intake(data: Intake, t: Terminal = Depends(terminal)):
 def resource_lock(ctx: Scope, site: UUID, resource: UUID):
     return needed(
         ctx.conn.execute(
-            """SELECT id,name,units,enabled,kind,archived,photo FROM resources
+            """SELECT id,name,units,enabled,kind,archived,photo,center_category,center_max_hours,center_program FROM resources
            WHERE org_id=%s AND site_id=%s AND id=%s FOR UPDATE""",
             (ctx.org, site, resource),
         ).fetchone()
@@ -395,9 +413,10 @@ def resources(
 ):
     ctx.contract.require_any("item", "room")
     site = ctx.allow_site(site_id)
-    return ctx.conn.execute(
+    rows = ctx.conn.execute(
         """SELECT r.id,r.name,r.kind,r.units,r.enabled,r.archived,r.photo,r.site_id,w.name AS site_name,
-             coalesce((SELECT sum(CASE WHEN a.linked_id=r.id THEN coalesce((a.conditions->>'linked_count')::int,1) ELSE a.quantity END) FROM applications a
+           r.center_category,r.center_max_hours,r.center_program,
+             coalesce((SELECT sum(CASE WHEN a.kind='room' AND a.conditions->>'center'='true' THEN (SELECT count(*) FROM center_participants p WHERE (p.org_id,p.site_id,p.application_id)=(a.org_id,a.site_id,a.id) AND p.actual) WHEN a.linked_id=r.id THEN coalesce((a.conditions->>'linked_count')::int,1) ELSE a.quantity END) FROM applications a
                  WHERE (a.org_id,a.site_id)=(r.org_id,r.site_id) AND r.id IN(a.resource_id,a.linked_id)
                  AND a.state='in_use'),0) AS in_use
              FROM resources r JOIN workplaces w ON (w.org_id,w.id)=(r.org_id,r.site_id)
@@ -405,6 +424,18 @@ def resources(
              AND r.kind=ANY(%s) AND (%s OR NOT r.archived) ORDER BY w.name,r.kind,r.name,r.id""",
         (ctx.org, site, site, ctx.contract.kinds, include_archived),
     ).fetchall()
+    for row in rows:
+        if ctx.contract.has("youth_center") and row["kind"] == "room":
+            row["center"] = {
+                "category": center_spaces.category(row),
+                "max_hours": center_spaces.max_hours(row),
+            }
+            if row["center_program"]:
+                row["center"]["program"] = row["center_program"]
+        row.pop("center_category")
+        row.pop("center_max_hours")
+        row.pop("center_program")
+    return rows
 
 
 @router.post("/v1/admin/resources", status_code=201)
@@ -412,10 +443,22 @@ def create_resource(data: Resource, ctx: Admin = Depends(admin)):
     ctx.contract.require(data.kind)
     ctx.allow_site(data.site_id)
     active_site(ctx, data.site_id)
+    category, hours = center_spaces.space_values(ctx, data.kind, data.center)
     row = ctx.conn.execute(
-        """INSERT INTO resources(org_id,site_id,kind,name,units,enabled,photo)
-           VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-        (ctx.org, data.site_id, data.kind, data.name, data.units, data.enabled, data.photo),
+        """INSERT INTO resources(org_id,site_id,kind,name,units,enabled,photo,center_category,center_max_hours,center_program)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+        (
+            ctx.org,
+            data.site_id,
+            data.kind,
+            data.name,
+            data.units,
+            data.enabled,
+            data.photo,
+            category,
+            hours,
+            data.center.program if data.center else None,
+        ),
     ).fetchone()
     ctx.audit("resource.created", row["id"], data.site_id)
     return row
@@ -440,7 +483,9 @@ def change_resource(resource_id: UUID, data: ResourceChange, ctx: Admin = Depend
     action = data.action
     if old["archived"] != (action == "restore"):
         raise HTTPException(409, "목록을 새로고침하고 다시 시도해 주세요")
-    if action == "archive":
+    if action == "archive" or (
+        action == "pause" and old["kind"] == "room" and ctx.contract.has("youth_center")
+    ):
         ensure_idle(ctx, data.site_id, resource_id)
     # Restoring is deliberately separate from reopening the public listing.
     ctx.conn.execute(
@@ -463,7 +508,20 @@ def update_resource(resource_id: UUID, data: Resource, ctx: Admin = Depends(admi
         raise HTTPException(409, "보관 중인 장소·물품은 복구한 뒤 수정해 주세요")
     if old["kind"] != data.kind:
         raise HTTPException(409, "등록된 자원의 종류는 변경할 수 없습니다")
-    if old["units"] > data.units:
+    category, hours = center_spaces.space_values(ctx, data.kind, data.center)
+    if data.center and old["enabled"] and not data.enabled:
+        ensure_idle(ctx, data.site_id, resource_id)
+    if (
+        data.center
+        and hours < center_spaces.max_hours(old)
+        and ctx.conn.execute(
+            """SELECT 1 FROM applications WHERE org_id=%s AND site_id=%s AND resource_id=%s
+           AND ends-starts>%s AND (state='in_use' OR (state='approved' AND coalesce(deadline,ends)>%s)) LIMIT 1""",
+            (ctx.org, data.site_id, resource_id, hours * 3600, epoch()),
+        ).fetchone()
+    ):
+        raise HTTPException(409, "이용시간이 더 긴 기존 예약이나 이용 내역을 먼저 확인해 주세요.")
+    if old["units"] > data.units and not data.center:
         ensure_idle(ctx, data.site_id, resource_id)
         if old["kind"] == "room":
             room_controls = booking_rules.rules_at(ctx, data.site_id, resource_id)["settings"]
@@ -479,9 +537,20 @@ def update_resource(resource_id: UUID, data: Resource, ctx: Admin = Depends(admi
                 raise HTTPException(409, "보유 수량에 맞게 물품별 대여 한도를 먼저 낮춰 주세요.")
     photo = data.photo if "photo" in data.model_fields_set else old["photo"]
     ctx.conn.execute(
-        """UPDATE resources SET name=%s,units=%s,enabled=%s,photo=%s
+        """UPDATE resources SET name=%s,units=%s,enabled=%s,photo=%s,center_category=%s,center_max_hours=%s,center_program=%s
            WHERE org_id=%s AND site_id=%s AND id=%s""",
-        (data.name, data.units, data.enabled, photo, ctx.org, data.site_id, resource_id),
+        (
+            data.name,
+            data.units,
+            data.enabled,
+            photo,
+            category,
+            hours,
+            data.center.program if data.center else None,
+            ctx.org,
+            data.site_id,
+            resource_id,
+        ),
     )
     ctx.audit("resource.updated", resource_id, data.site_id)
     return {"id": resource_id}
@@ -509,13 +578,17 @@ def public_slots(
 
 def available(ctx: Scope):
     rows = ctx.conn.execute(
-        """SELECT id,kind,name,units,photo FROM resources
-           WHERE org_id=%s AND site_id=%s AND enabled ORDER BY kind,name,id""",
+        """SELECT id,kind,name,units,photo,center_category,center_max_hours FROM resources
+           WHERE org_id=%s AND site_id=%s AND enabled AND NOT archived ORDER BY kind,name,id""",
         (ctx.org, ctx.site),
     ).fetchall()
     booking_rules.describe(ctx, ctx.site, rows)
     rentals.describe(ctx, ctx.site, rows)
+    for row in rows:
+        row.pop("center_category")
+        row.pop("center_max_hours")
     return {
+        **({"youth_center": True} if ctx.contract.has("youth_center") else {}),
         "kinds": ctx.contract.kinds,
         "resources": [r for r in rows if ctx.contract.has(r["kind"])],
         "events": events(ctx, ctx.site) if ctx.contract.has("visitor") else [],
@@ -618,10 +691,20 @@ def submit(
     walk_in: bool = False,
 ):
     ctx.contract.require(data.kind)
+    center_room = ctx.contract.has("youth_center") and data.kind == "room"
+    if center_room:
+        if source != "member" or not member:
+            raise HTTPException(
+                403, "가입이 확정된 대표자 본인만 회원 화면에서 예약할 수 있습니다."
+            )
+        if not data.party or data.quantity != len(data.party.companions) + 1:
+            raise HTTPException(422, "대표자와 실제 동반 회원을 확인해 주세요.")
+    elif data.party:
+        raise HTTPException(422, "이 신청에서는 동반 회원을 입력하지 않습니다.")
     digest = receipt_hash(ctx, site, data.nonce)
     body = data.model_dump(mode="json", exclude={"key"})
     # A replay of a request from before the form migration must keep its hash.
-    for key in ("agreement", "linked_agreement", "member_id", "wait"):
+    for key in ("agreement", "linked_agreement", "member_id", "wait", "party"):
         if not body.get(key):
             body.pop(key, None)
     if walk_in:
@@ -667,6 +750,7 @@ def submit(
         )
     if source in ("public", "kiosk", "member"):
         public_limit(ctx, site)
+    participants = []
     resource_name = None
     conditions = deadline = None
     rental = pickup_until = linked_id = started_at = None
@@ -703,13 +787,18 @@ def submit(
         else:
             resource = resource_lock(ctx, site, data.resource_id)
         now = epoch()
+        if center_room:
+            if starts < now:
+                raise HTTPException(422, "이미 지난 시간은 예약할 수 없습니다.")
+            participants = center_spaces.by_numbers(ctx, site, now, member, data.party)
+            center_spaces.check_period(ctx, site, participants, starts, ends, now)
         decision = resource_plan.evaluate(
             ctx,
             site,
             resource,
             source=source,
             member=member,
-            quantity=data.quantity,
+            quantity=1 if center_room else data.quantity,
             starts=starts,
             ends=ends,
             loan=data.rental,
@@ -723,6 +812,10 @@ def submit(
         rental, pickup_until, started_at = decision.rental, decision.pickup, decision.started
         starts, ends, automatic = decision.starts, decision.ends, decision.approved
         cancel_until, conditions, deadline = decision.cancel, decision.snapshot, decision.deadline
+        if center_room:
+            if not automatic or not conditions:
+                raise HTTPException(409, "센터 공통 규정을 확인해 주세요.")
+            conditions.update(center=True, category=center_spaces.category(resource))
         resource_name = resource["name"]
     else:
         # An old receipt stays readable after switching to events. Only a
@@ -787,6 +880,8 @@ def submit(
             queued,
         ),
     ).fetchone()
+    if center_room:
+        center_spaces.record(ctx, site, ref, participants)
     ctx.audit(
         {
             "public": "application.received",
@@ -879,6 +974,14 @@ TRANSITIONS = {
 def transition(ctx: Scope, row: dict, action: str, *, public=False):
     ctx.contract.require(row["kind"])
     site = row["site_id"]
+    if row["kind"] == "room" and (
+        ctx.contract.has("youth_center") or (row.get("conditions") or {}).get("center")
+    ):
+        if action != "cancel":
+            raise HTTPException(
+                409,
+                "공간은 별도 심사 없이 확정됩니다. 시설 이용 화면에서 실제 방문과 종료를 확인하세요.",
+            )
     expected, target = TRANSITIONS[action]
     resource = linked = None
     if action in ("approve", "start") and row["resource_id"]:

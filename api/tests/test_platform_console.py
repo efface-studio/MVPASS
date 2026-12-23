@@ -6,7 +6,7 @@ import secrets
 import psycopg
 import pytest
 
-from facepass.features import ALL
+from facepass.features import DEFAULTS
 from facepass.manage import create_admin, create_operator
 from tests.support import ADMIN, SYNC
 from tests.test_applications import (
@@ -222,7 +222,8 @@ def test_downgrade_and_signed_terminal(trial):
     key = portal(t)
     url = BASE + "/organizations/" + t.org
     org = t.http.get(url).json()["organization"]
-    assert set(org["features"]) == set(ALL)
+    assert set(org["features"]) == set(DEFAULTS)
+    assert "youth_center" not in org["features"]
     t.admin("POST", "/sites", {"name": "두 번째"}, 201)
     assert t.http.put(url, json=change(org, features=["visitor"]), headers=head).status_code == 409
     assert (
@@ -469,3 +470,28 @@ def test_confirmed_extras_keep_the_original_plan(trial):
     assert t.http.put(path, json=disabled, headers=headers).status_code == 200
     assert t.admin("GET", "/me")["features"] == ["people", "room"]
     t.admin("GET", "/devices", status=403)
+
+
+def test_center_conversion_requires_empty_site_and_explicit_per_org_selection(trial):
+    from tests.test_center_members import join
+    from tests.test_web_members import options
+
+    t = trial
+    headers = staff(t)
+    url = BASE + "/organizations/" + str(t.org)
+    before = t.http.get(url, headers=headers).json()["organization"]
+    assert "youth_center" not in before["features"]
+    edit = change(before, features=[*before["features"], "youth_center"], plan="institution")
+    changed = t.http.put(url, json=edit, headers=headers)
+    assert changed.status_code == 200
+    after = changed.json()
+    assert "youth_center" in after["features"]
+    options(t)
+    join(t)
+    assert (
+        t.http.put(
+            url, json=change(after, features=before["features"]), headers=headers
+        ).status_code
+        == 409
+    )
+    assert "youth_center" in t.admin("GET", "/me")["features"]

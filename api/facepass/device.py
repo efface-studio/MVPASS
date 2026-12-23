@@ -214,6 +214,11 @@ class Terminal(Scope):
                 and (self.contract.has("qr") or self.contract.has("kiosk_login"))
             ),
             "kinds": self.contract.kinds if onsite else [],
+            **(
+                {"youth_center": True, "center_signup": self.workplace_row["signup_open"]}
+                if onsite and attendance and self.contract.has("youth_center")
+                else {}
+            ),
             "frontdesk": bool(onsite and self.contract.has("frontdesk")),
         }
 

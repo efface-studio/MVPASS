@@ -307,6 +307,13 @@ def lock_customer(ctx: Operator, org_id: UUID, revision: int):
 @router.put("/organizations/{org_id}")
 def update(org_id: UUID, data: ChangeCustomer, ctx: Operator = Depends(operator)):
     old = lock_customer(ctx, org_id, data.revision)
+    if ("youth_center" in data.features) != ("youth_center" in old["features"]):
+        bind(ctx.conn, org_id)
+        if not ctx.conn.execute("SELECT control.can_change_center() AS ready").fetchone()["ready"]:
+            raise HTTPException(
+                409,
+                "기존 가입 계정이나 공간 데이터가 있어 운영 방식 전환 전에 데이터 이관이 필요합니다.",
+            )
     if "multi" not in data.features and "multi" in old["features"]:
         bind(ctx.conn, org_id)
         n = ctx.conn.execute(

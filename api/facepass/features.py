@@ -67,8 +67,17 @@ FEATURES = (
         any_of=("manual", "kiosk_login", "qr", "reservation", "face", *KINDS),
     ),
     Feature("audit", "감사 기록 조회", "기록과 보고서"),
+    Feature(
+        "youth_center",
+        "청소년센터 회원·시설 운영",
+        "기관별 운영 방식",
+        "standard",
+        ("member", "qr", "kiosk_login", "room_rules", "item", "visitor", "onsite", "online"),
+    ),
 )
 ALL = tuple(f.key for f in FEATURES)
+# This is an explicit change of operating policy, never an automatic tier upgrade.
+DEFAULTS = tuple(key for key in ALL if key != "youth_center")
 RANK = {key: i for i, key in enumerate(PLANS)}
 
 
