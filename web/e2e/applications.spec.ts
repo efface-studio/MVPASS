@@ -655,8 +655,7 @@ test("수집 항목 미리보기와 미수집 연락처가 실제 모바일 대�
   await expect(page.getByRole("dialog")).not.toContainText("preview@example.org");
 });
 
-async function approvedMember(page:Page,browser:Browser){
-  const login="reader"+Date.now();
+async function approvedMember(page:Page,browser:Browser,login="reader"+Date.now()){
   const password=crypto.randomUUID();
   await page.getByRole("link",{name:"사용자",exact:true}).click();
   // Also exercise the required field when running this test without the editor suite.
@@ -903,5 +902,78 @@ test("동아리 가입 심사, 회원 전용 소식과 활동 출석 코드",asy
   }
   await button(page,"출석부 새로고침").click();
   await expect(page.locator(".club-area")).toContainText("회원 입력");
+  await web.close();
+});
+
+test("회원 계정 찾기와 비밀번호 변경, 선택한 아이디만 저장",async({page,browser})=>{
+  test.setTimeout(65000);
+  const login="access"+Date.now();
+  const active=await approvedMember(page,browser,login);
+  const web=await browser.newPage({viewport:{width:390,height:844}});
+  const address="/member?org="+process.env.FP_TEST_ORGANIZATION;
+  await web.goto(address);
+  const username=web.getByLabel("아이디",{exact:true});
+  await expect(username).toHaveValue("");
+  await button(page,"회원 웹 관리").click();
+  await button(page,"승인된 회원").click();
+  const row=dialog(page,"회원 웹 관리").getByRole("listitem").filter({hasText:login});
+
+  async function issue(title:string){
+    await button(row,"계정 찾기").click();
+    const step=dialog(page,"회원 계정 찾기");
+    await step.getByLabel(title,{exact:true}).check();
+    await button(step,"코드 발급").click();
+    await expect(step.getByRole("alert")).toBeVisible();
+    await step.getByRole("checkbox").check();
+    await button(step,"코드 발급").click();
+    const issued=dialog(page,title+" 코드");
+    const code=await issued.getByLabel("발급 정보").inputValue();
+    await page.keyboard.press("Escape");
+    await expect(issued).toHaveCount(0);
+    return code;
+  }
+
+  const first=await issue("아이디 찾기");
+  await button(web,"아이디 찾기").press("Enter");
+  await web.getByLabel("일회용 코드").fill(first.toLowerCase().replaceAll("-",""));
+  await button(web,"아이디 확인").click();
+  await expect(web.getByRole("status")).toContainText(login);
+  await button(web,"이 아이디로 로그인").click();
+  await expect(username).toHaveValue(login);
+  await expect(web.getByLabel("아이디 저장")).not.toBeChecked();
+  const second=await issue("비밀번호 재설정");
+  const next=crypto.randomUUID();
+  await button(web,"비밀번호 재설정").click();
+  await web.getByLabel("일회용 코드").fill(second);
+  await web.getByLabel("새 비밀번호",{exact:true}).fill(next);
+  const confirm=web.getByLabel("새 비밀번호 확인",{exact:true});
+  await confirm.fill(crypto.randomUUID());
+  await button(web,"비밀번호 변경").click();
+  await expect(web.getByRole("main").getByRole("alert")).toContainText("서로 다릅니다");
+  await expect(confirm).toBeFocused();
+  await confirm.fill(next);
+  await button(web,"비밀번호 변경").click();
+  await expect(web.getByRole("status")).toContainText("비밀번호가 변경되었습니다");
+  await active.reload();
+  await expect(button(active,"로그인")).toBeVisible();
+  await expect(active.getByText("홍길동님")).toHaveCount(0);
+  await expect(username).toHaveValue(login);
+  await web.getByLabel("비밀번호",{exact:true}).fill(next);
+  await web.getByLabel("아이디 저장").check();
+  await button(web,"로그인").click();
+  await button(web,"로그아웃").click();
+  await button(dialog(web,"로그아웃할까요?"),"로그아웃").click();
+  await expect(username).toHaveValue(login);
+  expect(await web.evaluate(()=>Object.values(localStorage).length)).toBe(1);
+  await expect(web.getByLabel("비밀번호",{exact:true})).toHaveValue("");
+  await web.getByLabel("아이디 저장").uncheck();
+  await web.reload();
+  await expect(username).toHaveValue("");
+  await expect(web.getByLabel("아이디 저장")).not.toBeChecked();
+  for(const width of [1440,768,390,320]){
+    await web.setViewportSize({width,height:844});
+    expect(await web.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  }
+  await active.close();
   await web.close();
 });

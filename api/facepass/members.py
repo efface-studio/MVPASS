@@ -145,11 +145,19 @@ def login(data: Credentials, request: Request, response: Response):
                 raise HTTPException(
                     403, "관리자가 가입 신청을 확인하고 있습니다. 승인 후 로그인해 주세요."
                 )
+            # The hash may have changed during verification. Don't create a
+            # session from a credential superseded by a concurrent reset.
             current = conn.execute(
                 "SELECT m.site_id,o.login_epoch FROM web_members m "
                 + ACTIVE
-                + " AND m.id=%(account)s FOR SHARE OF w,p,u,m",
-                {"org": ctx.org, "now": now, "account": account["id"]},
+                + """ AND m.id=%(account)s AND m.password_hash=%(verified)s
+                    FOR SHARE OF w,p,u,m""",
+                {
+                    "org": ctx.org,
+                    "now": now,
+                    "account": account["id"],
+                    "verified": account["password_hash"],
+                },
             ).fetchone()
             if current:
                 raw = secrets.token_urlsafe(32)

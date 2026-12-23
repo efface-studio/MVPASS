@@ -1,7 +1,9 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { ArrowLeft, Check, Eye, EyeOff } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight } from "lucide-react";
+import PasswordField from "./PasswordField";
+import { Recovery, type RecoveryMode } from "./Recovery";
 import { errorText, request, textField, useResource } from "@/lib/api";
 import type { Kind } from "@/lib/applications";
 import { focusInvalidControl, readAnswers, type FormDefinition } from "@/lib/forms";
@@ -21,20 +23,12 @@ export interface Member {
 
 type Choice={id:string;name:string;location:string};
 
-function Credentials({signup=false}:{signup?:boolean}) {
-  const [visible,toggle]=useState(false);
+function Credentials({signup=false,initial=""}:{signup?:boolean;initial?:string}) {
   return <>
     <label>아이디<input name="login" autoComplete="username" autoCapitalize="none" spellCheck={false}
-      placeholder={signup?"영문, 숫자, 마침표, 밑줄, 하이픈":"아이디 입력"} pattern="[a-zA-Z0-9._\-]+" maxLength={64} required/></label>
-    <label>비밀번호
-      <span className="member-password">
-        <input name="password" autoComplete={signup?"new-password":"current-password"} type={visible?"text":"password"}
-          minLength={signup?8:1} required maxLength={256} placeholder={signup?"8자 이상":"비밀번호 입력"}/>
-        <button className="icon" type="button" aria-label={visible?"비밀번호 숨기기":"비밀번호 보기"} onClick={()=>toggle(!visible)}>
-          {visible?<EyeOff/>:<Eye/>}
-        </button>
-      </span>
-    </label>
+      defaultValue={initial} placeholder={signup?"영문, 숫자, 마침표, 밑줄, 하이픈":"아이디 입력"}
+      pattern="[a-zA-Z0-9._\-]+" maxLength={64} required/></label>
+    <PasswordField create={signup}/>
   </>;
 }
 
@@ -57,9 +51,10 @@ function Signup({organization,back,complete}:{organization:string;back:()=>void;
       complete();
     } catch(err){fail(errorText(err));}finally{wait(false);}
   }
-  return <section>
-    <button type="button" className="link" onClick={back} disabled={busy}><ArrowLeft/>로그인으로</button>
+  return <section className="member-access member-signup">
+    <button type="button" className="link member-back" onClick={back} disabled={busy}><ArrowLeft size={18}/>로그인으로</button>
     <h2>회원가입 신청</h2>
+    {sites.data&&sites.data.length>0&&<p className="access-intro">가입할 사업장을 선택하고 정보를 입력하세요. 담당자가 승인하면 로그인할 수 있어요.</p>}
     {!sites.data?<Loading error={sites.error}/>:!sites.data.length?<p className="member-missing">현재 가입 신청을 받는 사업장이 없습니다. 기관에 문의해 주세요.</p>:
       <form className="member-form" onSubmit={submit} noValidate>
         <fieldset disabled={busy}>
@@ -85,28 +80,81 @@ function Signup({organization,back,complete}:{organization:string;back:()=>void;
   </section>;
 }
 
-export function Account({organization,enter}:{organization:string;enter:(m:Member)=>void}) {
-  const [mode,show]=useState<"login"|"signup"|"sent">("login");
+type Mode = "login"|"signup"|"sent"|"changed"|RecoveryMode;
+type AccountProps = {organization:string; slug:string; enter:(m:Member)=>void};
+
+function savedId(key:string){
+  try{
+    const value=window.localStorage.getItem(key)??"";
+    return /^[a-zA-Z0-9._-]{1,64}$/.test(value)?value:"";
+  }catch{return "";}
+}
+
+function remember(key:string,value:string){
+  try{
+    if(value)window.localStorage.setItem(key,value);
+    else window.localStorage.removeItem(key);
+  }catch{
+    // Private browsing may prohibit storage. Authentication still works.
+  }
+}
+
+export function Account({organization,slug,enter}:AccountProps) {
+  const key="mvpass.member."+slug+".login";
+  const [initial,prefill]=useState(()=>savedId(key));
+  const [save,toggle]=useState(!!initial);
+  const [mode,show]=useState<Mode>("login");
   const [error,fail]=useState("");
   const [busy,wait]=useState(false);
+
+  function open(next:Mode){
+    show(next);fail("");
+    window.scrollTo({top:0});
+  }
   async function login(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
     if(busy)return;
     const data=new FormData(e.currentTarget);
+    const id=textField(data,"login");
     wait(true);fail("");
     try{
-      enter(await request<Member>("/login","POST",{login:textField(data,"login"),password:data.get("password")},undefined,undefined,"member"));
+      const person=await request<Member>("/login","POST",{login:id,password:data.get("password")},undefined,undefined,"member");
+      remember(key,save?id:"");
+      enter(person);
     }catch(err){fail(errorText(err));}finally{wait(false);}
   }
-  if(mode==="signup")return <Signup organization={organization} back={()=>show("login")} complete={()=>{show("sent");window.scrollTo({top:0});}}/>;
-  return <section className="member-access">
+
+  if(mode==="signup")return <Signup organization={organization} back={()=>open("login")} complete={()=>open("sent")}/>;
+  if(mode==="lookup"||mode==="reset")return <Recovery mode={mode} organization={organization} back={()=>open("login")}
+    complete={found=>{
+      if(found){prefill(found);toggle(found===savedId(key));}
+      open(found?"login":"changed");
+    }}/>;
+
+  return <section className="member-access member-signin">
     <h2>회원 로그인</h2>
     {mode==="sent"&&<p className="notice" role="status"><Check aria-hidden size={16}/> 가입 신청을 받았습니다. 관리자가 승인하면 로그인할 수 있습니다.</p>}
+    {mode==="changed"&&<p className="notice" role="status"><Check aria-hidden size={16}/> 비밀번호가 변경되었습니다. 새 비밀번호로 로그인하세요.</p>}
     <form className="member-form" onSubmit={login}>
-      <fieldset disabled={busy}><Credentials/></fieldset>
+      <fieldset disabled={busy}>
+        <Credentials initial={initial}/>
+        <label className="check remember-id">
+          <input type="checkbox" checked={save} onChange={e=>{
+            toggle(e.target.checked);
+            if(!e.target.checked){remember(key,"");prefill("");}
+          }}/>아이디 저장
+        </label>
+      </fieldset>
       {error&&<p className="notice error" role="alert">{error}</p>}
       <button type="submit" className="btn primary" disabled={busy}>{busy?"로그인 중":"로그인"}</button>
-      <button type="button" className="btn" disabled={busy} onClick={()=>{show("signup");fail("");}}>회원가입</button>
     </form>
+    <div className="member-recovery">
+      <button type="button" disabled={busy} onClick={()=>open("lookup")}>아이디 찾기</button>
+      <button type="button" disabled={busy} onClick={()=>open("reset")}>비밀번호 재설정</button>
+    </div>
+    <div className="member-join">
+      <span>처음 이용하시나요?</span>
+      <button type="button" className="link" disabled={busy} onClick={()=>open("signup")}>회원가입<ChevronRight size={16} aria-hidden/></button>
+    </div>
   </section>;
 }
