@@ -7,6 +7,9 @@ export async function memberRead<T>(parent:AbortSignal,read:(signal:AbortSignal)
   else parent.addEventListener("abort",cancel,{once:true});
   const timer=window.setTimeout(cancel,12000);
   try{
+    // A screen can unmount in the same turn, before its first request goes out.
+    await Promise.resolve();
+    if(task.signal.aborted)throw new DOMException("Aborted","AbortError");
     const result=await read(task.signal);
     if(task.signal.aborted)throw new DOMException("Aborted","AbortError");
     return result;

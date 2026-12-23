@@ -97,7 +97,7 @@ test("두 번째 지점 목록을 불러오지 못해도 같은 지점에서 다
   await retry(page).click();
   await expect(page.getByText("별관 연습실")).toBeVisible({timeout:2700});
   await expect(page.getByRole("button",{name:"이용 지점 · 별관"})).toBeVisible();
-  expect(branches.slice(-2)).toEqual([annex.key,annex.key]);
+  expect(branches).toEqual([site.key,annex.key,annex.key]);
 });
 
 test("가입 지점 조회에 실패해도 로그인으로 되돌리지 않고 가입 화면에서 다시 조회한다",async({page})=>{
