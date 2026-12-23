@@ -27,7 +27,7 @@ struct ScanTiming {
     var frequent: String? {
         guard let code = issues.max(by: { $0.value < $1.value })?.key else { return nil }
         return ["absent":"얼굴 찾기","multiple":"여러 얼굴","depth":"깊이 누락","plane":"입체감 확인",
-                "format":"센서 형식","motion":"움직임","center":"중앙 정렬","blur":"초점","light":"조명",
+                "format":"센서 형식","motion":"움직임","center":"얼굴 잘림","blur":"초점","light":"조명",
                 "closer":"거리가 멂","farther":"거리가 가까움","landmarks":"눈·코·입 찾기",
                 "unknown":"등록 정보 불일치","ambiguous":"후보 중복","changed":"대상 변경",
                 "clock":"카메라 시각","camera":"카메라 연결","server":"서버 확인"][code]
@@ -199,7 +199,7 @@ struct AttendanceScan {
                         now: Int64, extract: ([Float]) throws -> Vector) throws -> LocalMatch? {
         issue = nil
         guard faces.count == 1, var face = faces.first else {
-            if faces.isEmpty { reject("absent","얼굴을 화면에 맞춰 주세요") }
+            if faces.isEmpty { reject("absent","카메라를 바라봐 주세요") }
             else { reject("multiple","한 분만 화면에 서 주세요") }
             return nil
         }
@@ -214,16 +214,17 @@ struct AttendanceScan {
             reject("motion","잠시 움직이지 말아 주세요")
             return nil
         }
-        if let problem = quality.position(face, width: rgb.width, height: rgb.height) {
+        if let problem = quality.distance(face, width: rgb.width) {
             reject(problem,quality.hint(problem))
             return nil
         }
-        guard face.noseOffset != nil else {
+        guard let offset = face.noseOffset else {
             reject("landmarks","두 눈과 코가 보이도록 해 주세요",preserve: true)
             return nil
         }
         if !face.yaw.isFinite { face.yaw = 0 }
-        let depth = surface?.evidence(face,videoWidth: rgb.width,videoHeight: rgb.height) ?? .sparse
+        let depth = surface?.evidence(face,videoWidth: rgb.width,videoHeight: rgb.height,
+                                      sideView: abs(offset) >= 0.055) ?? .sparse
         guard depth == .relief else {
             switch depth {
             case .sparse: reject("depth","전면 카메라를 가리지 말아 주세요",preserve: true)

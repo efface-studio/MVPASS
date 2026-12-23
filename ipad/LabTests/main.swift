@@ -64,10 +64,16 @@ precondition(flow.status.holding && (1...99).contains(flow.status.percentages[1]
 try present(0,frames: 1)
 precondition(!flow.status.holding && flow.status.percentages == [100,0,0])
 try present(14,noseDelta: 3)
-precondition(flow.status.direction == .right && flow.status.instruction.contains("오른쪽"))
+precondition(flow.status.returningToCenter && flow.status.direction == nil && flow.status.instruction.contains("정면"))
 try present(14,noseDelta: 3)
+try present(-14,noseDelta: -3)
 precondition(flow.status.percentages == [100,100,0])
-try present(0)
+try present(0,frames: 1)
+try present(0,frames: 1,missingDepth: true)
+try present(0,frames: 1)
+precondition(flow.status.returningToCenter && count == 3)
+try present(0,frames: 1)
+precondition(flow.status.direction == .right && flow.status.instruction.contains("오른쪽") && count == 3)
 try present(-14,noseDelta: -3)
 precondition(flow.status.step == .registered && flow.samples.count == 3 && count == 4)
 precondition(flow.status.percentages == [100,100,100] && flow.status.direction == nil)
@@ -75,6 +81,39 @@ ms += 1800
 try present(0)
 precondition(flow.status.step == .registered && count == 4)
 print("정면 → 본인 왼쪽 → 본인 오른쪽 순서·반대 방향 거부·진행률·다중 얼굴 중단 통과")
+
+// The last accepted frontal observation must not decide which side is reachable.
+for outlier in [-2.7,0,2.7] {
+    flow = TrialFlow()
+    try present(0,frames:6)
+    try present(0,noseDelta:outlier,frames:1)
+    try present(14,noseDelta:3)
+    try present(0,frames:2)
+    try present(-14,noseDelta:-3)
+    precondition(flow.status.step == .registered)
+}
+
+// A return from the left that remains on the left is not a right turn,
+// even after genuine frontal frames and even with a large relative change.
+flow = TrialFlow()
+try present(0,noseDelta:2.7)
+try present(14,noseDelta:6)
+var alternate = flow
+alternate.useFrontOnly()
+precondition(!alternate.status.returningToCenter && alternate.status.frontalOnly)
+try present(10,noseDelta:0.6)
+precondition(flow.status.percentages == [100,100,0])
+try present(0,frames:2)
+precondition(flow.status.direction == .right)
+try present(10,noseDelta:0.6)
+precondition(flow.status.percentages == [100,100,0] && !flow.status.holding)
+try present(-14,noseDelta:-3,frames:4)
+precondition(flow.status.holding)
+try present(10,noseDelta:0.6,frames:1)
+precondition(flow.status.percentages == [100,100,0])
+try present(-14,noseDelta:-3)
+precondition(flow.status.step == .registered)
+print("정면 마지막 프레임 쏠림·왼쪽에서 미세 복귀 오판 방지·실제 오른쪽 전환 통과")
 
 // The mirrored preview is separate from the unmirrored image used here.
 for yaw in [0.0,Double.nan] {
@@ -85,6 +124,7 @@ for yaw in [0.0,Double.nan] {
     try present(yaw,noseDelta: -2.0,roll: -0.16)
     precondition(flow.status.instruction.contains("왼쪽") && flow.status.percentages == [100,0,0])
     try present(yaw,noseDelta: 4.0,roll: 0.16)
+    try present(yaw,noseDelta: 1.0,frames: 2)
     precondition(flow.status.direction == .right)
     try present(yaw,noseDelta: 4.0,roll: -0.16)
     precondition(!flow.status.holding && flow.status.direction == .right)
@@ -94,6 +134,7 @@ for yaw in [0.0,Double.nan] {
 flow = TrialFlow()
 try present(0)
 try present(-12,noseDelta: 1.3)
+try present(0,frames: 2)
 precondition(flow.status.direction == .right)
 faceCount = 0
 try present(0,frames: 2)
@@ -130,7 +171,9 @@ precondition(flow.status.holding && flow.status.percent == frozen)
 try present(12,noseDelta: 3,frames: 3)
 precondition(flow.status.percentages == [100,100,0])
 ms += 2600
+try present(0,frames: 2)
 try present(-12,noseDelta: -3,identity: 1)
+precondition(flow.status.interrupted && flow.status.instruction.contains("처음 촬영한 분"))
 precondition(flow.samples.count == 2 && flow.status.percentages == [100,100,0])
 ms += 1000
 try present(-12,noseDelta: -3)
@@ -330,6 +373,66 @@ precondition(LocalMatch.identify([template,unknown,template],gallery: [samples,s
 precondition(LocalMatch.identify([template],gallery: [samples]).index == nil)
 precondition(!LocalMatch.consistent([template,template,unknown]))
 let marks = settings.points.map { Point(x: $0.x+4, y: $0.y+4) }
+// There is no central target. A complete face in any quadrant should
+// register and match at the same quality, with the same number of probes.
+func offCenterTest() throws {
+    let width = 320, height = 384
+    let colors = Array(repeating:[UInt8](arrayLiteral:0,0,255,255,255,255,0,255),count:width*height/2).flatMap { $0 }
+    for x in [60.0,260.0] {
+        for y in [60.0,324.0] {
+            var enrollment = TrialFlow()
+            var time: Int64 = 0
+            var extracted = 0
+            var scan = AttendanceScan(gallery:[stranger,samples])
+            for delta in [0.0,3,0,-3] {
+                var points = marks.map { Point(x:$0.x+x-60,y:$0.y+y-60) }
+                points[2] = Point(x:points[2].x+delta,y:points[2].y)
+                let direct = Face(center:Point(x:x,y:y),width:80,yaw:delta*5,marks:points,height:96)
+                let detected: [Face]
+                if delta == -3 {
+                    let flipped = [1,0,2,4,3].map { i in Point(x:Double(width)-points[i].x,y:points[i].y) }
+                    let reversed = Face(center:Point(x:Double(width)-x,y:y),width:80,yaw:15,marks:flipped,height:96)
+                    let lost = Face(center:direct.center,width:80,yaw:.nan,marks:[],height:96)
+                    detected = Face.recoveringLandmarks(x < 160 ? [] : [lost],imageWidth:width) { [reversed] }
+                    precondition(detected.count == 1 && (detected[0].noseOffset ?? 0) < -0.055)
+                } else {
+                    detected = Face.recoveringLandmarks([direct],imageWidth:width) { fatalError() }
+                }
+                let z: [Float] = (0..<(width*height)).map { i in
+                    let d = hypot(Double(i%width)-points[2].x,Double(i/width)-points[2].y)
+                    return Float(0.42-0.035*exp(-d*d/120))
+                }
+                try z.withUnsafeBufferPointer { data in
+                    let surface = DepthSurface(width:width,height:height,stride:width,pixels:data)
+                    try colors.withUnsafeBufferPointer { pixels in
+                        let rgb = RgbFrame(width:width,height:height,stride:width*4,pixels:pixels)
+                        for _ in 0..<8 {
+                            time += 100
+                            try enrollment.frame(detected,rgb:rgb,surface:surface,now:time) { _ in
+                                extracted += 1
+                                return template
+                            }
+                        }
+                        if delta == -3 {
+                            var match: LocalMatch?
+                            for now: Int64 in [0,200,400] {
+                                match = try scan.frame(detected,rgb:rgb,surface:surface,now:now) { _ in
+                                    extracted += 1
+                                    return template
+                                }
+                            }
+                            precondition(match?.index == 1)
+                        }
+                    }
+                }
+            }
+            precondition(enrollment.status.step == .registered && extracted == 6)
+        }
+    }
+}
+try offCenterTest()
+print("네 모서리 등록·출석, 반전 재검출 좌표 복원·다중 얼굴 및 위치 충돌 거부 통과")
+
 let tracked = Face(center: Point(x: 60,y: 60),width: 80,yaw: 0,marks: marks)
 let plane = [Float](repeating: 0.4,count: 120*120)
 let tilt: [Float] = (0..<(120*120)).map { i in 1 / (2 + Float(i%120)/240) }
@@ -383,11 +486,24 @@ for direction in [-1.0,1.0] {
             let bump = shape == "profile" ? 0.25*exp(-(x*x+y*y)/75) : 0
             return Float(1.0 / (plane+bump))
         }
-        depth.withUnsafeBufferPointer { data in
+        try depth.withUnsafeBufferPointer { data in
             let surface = DepthSurface(width: 120,height: 120,stride: 120,pixels: data)
             precondition(!surface.supports(face,videoWidth: 120,videoHeight: 120))
             let admitted = surface.supports(face,videoWidth: 120,videoHeight: 120,sideView: true)
             precondition(admitted == (shape == "profile"))
+            try bytes.withUnsafeBufferPointer { colors in
+                let rgb = RgbFrame(width:120,height:120,stride:480,pixels:colors)
+                var scan = AttendanceScan(gallery:[stranger,samples])
+                var match: LocalMatch?
+                var extracted = 0
+                for now: Int64 in [0,200,400] {
+                    match = try scan.frame([face],rgb:rgb,surface:surface,now:now) { _ in
+                        extracted += 1
+                        return template
+                    }
+                }
+                precondition(admitted ? match?.index == 1 && extracted == 3 : match == nil && extracted == 0)
+            }
         }
     }
 }
