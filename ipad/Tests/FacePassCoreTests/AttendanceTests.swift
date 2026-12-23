@@ -2,6 +2,22 @@ import XCTest
 @testable import FacePassCore
 
 final class AttendanceTests: XCTestCase {
+    func testContractAloneCannotAuthorizeCameraAccess() {
+        for mask in 0..<8 {
+            let contracted = mask & 4 != 0
+            let fields = ["qr":mask & 1 != 0, "login":mask & 2 != 0, "face":false]
+            let legacy = AttendanceOptions(fields, includesFace:contracted)
+            XCTAssertEqual(legacy.showsFace, contracted)
+            XCTAssertEqual(legacy.available, mask != 0)
+            XCTAssertFalse(legacy.face)
+        }
+        let pending = AttendanceOptions(["face_status":"model", "face":false])
+        XCTAssertTrue(pending.showsFace && !pending.face)
+        XCTAssertTrue(pending.faceNotice.contains("설정"))
+        let approved = AttendanceOptions(["face_status":"ready","face":true])
+        XCTAssertTrue(approved.showsFace && approved.face)
+    }
+
     func testClubCombinationsRequireAMember() {
         for mask in 0..<16 {
             let login = mask & 1 != 0, qr = mask & 2 != 0

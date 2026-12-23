@@ -34,6 +34,7 @@ enum EntryMethod: Hashable { case login, qr, guest }
 struct AttendanceOptions: Equatable {
     let organization, site: String
     let qr, login, face: Bool
+    let faceStatus: String?
     let kinds: [String]
     let frontdesk: Bool
     var guestDesk: Bool { frontdesk || shortcuts.contains { $0 != .clubs } }
@@ -50,11 +51,21 @@ struct AttendanceOptions: Equatable {
         if qr { methods.append(.qr) }
         return guestDesk ? methods + [.guest] : methods
     }
-    var available: Bool { face || qr || login || !shortcuts.isEmpty || frontdesk }
+    var showsFace: Bool { face || faceStatus != nil }
+    var faceNotice: String {
+        switch faceStatus {
+        case "model": return "이곳은 아직 얼굴 인증 설정이 끝나지 않았어요."
+        case "device": return "이 기기는 얼굴 인증 승인을 기다리고 있어요."
+        case "unsupported": return "이 기기는 얼굴 인증을 지원하지 않아요."
+        default: return "지금은 이 기기에서 얼굴 인증을 할 수 없어요."
+        }
+    }
+    var available: Bool { showsFace || qr || login || !shortcuts.isEmpty || frontdesk }
     var heading: String { organization == site || site.isEmpty ? organization : [organization,site].joined(separator: " · ") }
     var welcomeName: String { !organization.isEmpty ? organization : site.isEmpty ? "MovePass" : site }
 
-    init(_ data: [String:Any] = [:]) {
+    init(_ data: [String:Any] = [:], includesFace: Bool = false) {
+        faceStatus = data["face_status"] as? String ?? (includesFace ? "unavailable" : nil)
         organization = data["organization"] as? String ?? ""
         site = data["site"] as? String ?? ""
         face = data["face"] as? Bool == true

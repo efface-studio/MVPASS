@@ -10,6 +10,9 @@ public enum IntakeKind { None = 0, Room = 1, Event = 2, Item = 4, Desk = 8, Club
 
 public sealed record Services(string Organization, string Site, bool Login, bool Qr, IntakeKind Kinds, bool Operator)
 {
+    // Windows has no approved local face engine. A contracted method offers guidance only.
+    public bool ShowFaceInfo { get; init; }
+    public int MethodCount => (Login ? 1 : 0) + (Qr ? 1 : 0) + (ShowFaceInfo ? 1 : 0);
     public bool Onsite => Kinds != IntakeKind.None;
     public bool GuestDesk => (Kinds & ~IntakeKind.Clubs) != IntakeKind.None;
     public IEnumerable<string> Shortcuts()
@@ -44,7 +47,10 @@ public sealed record Services(string Organization, string Site, bool Login, bool
         var features = sync.GetProperty("features").EnumerateArray();
         return new Services(options.Text("organization"), options.Text("site"),
             options.GetProperty("login").GetBoolean(), options.GetProperty("qr").GetBoolean(),
-            kinds, features.Any(k => k.GetString() == "people"));
+            kinds, features.Any(k => k.GetString() == "people"))
+        {
+            ShowFaceInfo = features.Any(k => k.GetString() == "face")
+        };
     }
 }
 

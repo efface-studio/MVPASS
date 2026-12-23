@@ -343,7 +343,11 @@ class OperatorPanel(
         }
         if (session.purpose != Purpose.ACCESS) link("사용자 등록") { register(session) }
         if (session.biometric) link("기존 사용자 얼굴 등록") { unlock(session) }
-        else if (state?.face == true) text("기기와 얼굴인식 모델 검증이 끝나면 얼굴 등록을 이용할 수 있습니다.",16)
+        else if (state?.face == true) text(when (station.faceSetup) {
+            "model" -> "이 지점에 승인된 얼굴 인식 모델이 필요합니다. 모델을 설정한 뒤 단말 승인을 확인해 주세요."
+            "device" -> "단말의 얼굴 인증 승인이 필요합니다. 앱 버전과 기기 승인 상태를 확인해 주세요."
+            else -> "기기와 얼굴 인식 모델 검증이 끝나면 얼굴 등록을 이용할 수 있습니다."
+        },16)
         link("잠그고 나가기",true,::close)
     }
 

@@ -37,6 +37,7 @@ def test_windows_online_attendance_desk_and_lifecycle(trial, monkeypatch):
     assert state["action"] == "pending" and "people" not in state
     assert state["services"]["login"] and state["services"]["qr"]
     assert not state["services"]["face"] and not state["services"]["kinds"]
+    assert state["services"]["face_status"] == "unsupported"
     assert d.post("member-login", member.auth)["action"] == "attended"
     raw = codes(monkeypatch)
     member.send("POST", "qr")

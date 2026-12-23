@@ -5,6 +5,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AttendanceTest {
+    @Test fun contractShowsFaceWithoutGrantingCameraAccess() {
+        for (mask in 0 until 8) {
+            val contracted = mask and 4 != 0
+            val data = org.json.JSONObject().put("face",false)
+                .put("qr",mask and 1 != 0).put("login",mask and 2 != 0)
+            val legacy = AttendanceOptions.read(data,contracted)
+            assertEquals(mask != 0, legacy.available)
+            assertEquals(contracted, legacy.showsFace)
+            assertFalse(legacy.face)
+            if (!contracted) continue
+            val pending = AttendanceOptions.read(data.put("face_status","model"))
+            assertTrue(pending.showsFace && !pending.face)
+            assertTrue(pending.faceNotice.contains("설정"))
+            val approved = AttendanceOptions.read(data.put("face_status","ready").put("face",true))
+            assertTrue(approved.showsFace && approved.face)
+        }
+    }
+
     @Test fun clubEntryRequiresIdentification() {
         for (mask in 0 until 16) {
             val login = mask and 1 != 0

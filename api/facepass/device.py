@@ -136,8 +136,23 @@ class Terminal(Scope):
             return "idle"
         return "accepted" if self.row["help_accepted"] else "requested"
 
+    def face_status(self) -> str | None:
+        # The menu can describe a contracted method, but this never grants a
+        # camera lease, downloads a model or authorizes attendance.
+        d, w = self.row, self.workplace_row
+        if d["purpose"] != "attendance" or not self.contract.has("face"):
+            return None
+        if d["platform"] == "windows" or d["local_sync"]:
+            return "unsupported"
+        if not w["profile"] or w["disabled"] or w["approved_until"] <= epoch():
+            return "model"
+        if not self.model_authorized():
+            return "device"
+        return "ready" if d["health"] in ("ok", "camera") else "unavailable"
+
     def services(self):
         attendance = self.row["purpose"] == "attendance"
+        face_status = self.face_status()
         info = self.conn.execute(
             """SELECT o.name,p.kiosk_enabled FROM organizations o LEFT JOIN application_portals p
                ON p.org_id=o.id AND p.site_id=%s WHERE o.id=%s""",
@@ -152,10 +167,9 @@ class Terminal(Scope):
         return {
             "organization": info["name"],
             "site": self.workplace_row["name"],
-            # Expose the button only. Camera health is still mandatory for a lease or a decision.
-            "face": attendance
-            and self.row["health"] in ("ok", "camera")
-            and self.model_authorized(),
+            # Keep the old boolean strictly tied to authorization for earlier apps.
+            "face": face_status == "ready",
+            **({"face_status": face_status} if face_status else {}),
             "qr": attendance and self.contract.has("qr"),
             "login": attendance and self.contract.has("kiosk_login"),
             "clubs": bool(

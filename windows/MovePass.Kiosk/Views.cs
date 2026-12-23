@@ -287,16 +287,25 @@ public partial class MainWindow
     {
         ResetVisit();
         if (services == null) return;
-        bool any = services.Login || services.Qr || services.Onsite;
+        bool any = services.MethodCount > 0 || services.Onsite;
         Screen(any ? "이용할 서비스를 선택하세요" : "이용 준비 중",
             any ? "" : "기관 담당자에게 문의해 주세요.", "이용을 마치면 화면이 자동으로 닫힙니다.");
         Body.MaxWidth = 900;
         preferenceEnd = Environment.TickCount64 + 60000;
         if (largeText) Line("원하는 메뉴를 누르면 다음 단계가 표시돼요.", 20, false, "Secondary");
-        if (services.Qr || services.Login)
+        if (services.MethodCount > 0)
         {
             if (services.Onsite) Line("출석 체크", 20, true, "Secondary");
-            var attendance = MenuRow(services.Qr && services.Login ? 2 : 1);
+            var attendance = MenuRow(services.MethodCount);
+            if (services.ShowFaceInfo)
+            {
+                var note = Line("이 기기는 얼굴 인증을 지원하지 않아요.", 19, false, "Secondary");
+                note.Text += " " + T(services.Qr || services.Login ? "다른 출석 방법을 선택해 주세요." : "기관 담당자에게 문의해 주세요.");
+                note.Visibility = Visibility.Collapsed;
+                MenuButton(attendance, "얼굴 인증", () =>
+                    note.Visibility = note.IsVisible ? Visibility.Collapsed : Visibility.Visible,
+                    "face", true, "지원 안 됨");
+            }
             if (services.Qr) MenuButton(attendance, "QR 출석", () => Qr(false), QrIcon, true);
             if (services.Login) MenuButton(attendance, "회원 로그인", () => Login(false), LoginIcon, true);
         }
@@ -305,7 +314,7 @@ public partial class MainWindow
             var labels = services.Shortcuts().Where(s => s != "신청 내역").ToArray();
             if (labels.Length != 0)
             {
-                if (services.Qr || services.Login) MenuDivider();
+                if (services.MethodCount > 0) MenuDivider();
                 Line("이용 신청", 19, true, "Secondary");
                 var applications = MenuRow(labels.Length > 3 ? 2 : labels.Length);
                 foreach (var label in labels)
@@ -341,7 +350,8 @@ public partial class MainWindow
         return row;
     }
 
-    private void MenuButton(UniformGrid row, string caption, Action action, string icon, bool attendance = false)
+    private void MenuButton(UniformGrid row, string caption, Action action, string icon,
+        bool attendance = false, string? note = null)
     {
         var button = Choice(caption, action, container: row);
         button.Tag = "WelcomeAction";
@@ -369,6 +379,18 @@ public partial class MainWindow
                 Foreground = (Brush)FindResource("Secondary"), VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(arrow, Dock.Right);
             content.Children.Add(arrow);
+        }
+        if (note != null)
+        {
+            var label = new TextBlock
+            {
+                Text = T(note), FontSize = 17, FontWeight = FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center,
+                Foreground = (Brush)FindResource("Secondary"), Margin = new Thickness(0,5,0,0)
+            };
+            DockPanel.SetDock(label, Dock.Bottom);
+            content.Children.Add(label);
+            System.Windows.Automation.AutomationProperties.SetHelpText(button,T(note));
         }
         content.Children.Add(new TextBlock
         {

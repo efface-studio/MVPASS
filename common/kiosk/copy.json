@@ -1,4 +1,12 @@
 {
+  "얼굴 인증": ["Face scan","人脸认证","顔認証"],
+  "준비 중": ["Not ready","准备中","準備中"],
+  "지원 안 됨": ["Unavailable","不支持","非対応"],
+  "이 기기는 얼굴 인증을 지원하지 않아요.": ["Face check-in is not supported on this device.","此设备不支持人脸认证。","この端末では顔認証を利用できません。"],
+  "이곳은 아직 얼굴 인증 설정이 끝나지 않았어요.": ["Face check-in has not been set up here yet.","这里尚未完成人脸认证设置。","この施設では顔認証の設定が完了していません。"],
+  "이 기기는 얼굴 인증 승인을 기다리고 있어요.": ["This device has not been approved for face check-in yet.","此设备正在等待人脸认证授权。","この端末では顔認証の承認を待っています。"],
+  "지금은 이 기기에서 얼굴 인증을 할 수 없어요.": ["Face check-in is temporarily unavailable on this device.","此设备暂时无法进行人脸认证。","この端末では現在、顔認証を利用できません。"],
+  "다른 출석 방법을 선택해 주세요.": ["Choose another way to check in.","请选择其他签到方式。","別の方法でチェックインしてください。"],
   "기기 정보를 확인하고 있습니다": ["Checking device details","正在确认设备信息","端末情報を確認中です"],
   "화면을 불러오고 있습니다": ["Loading the screen","正在加载页面","画面を読み込んでいます"],
   "예약 시간을 확인하고 있습니다": ["Checking available times","正在查询可预约时间","予約可能な時間を確認中です"],

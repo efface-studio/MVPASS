@@ -45,7 +45,8 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
     private var setupMessage = "unpaired"
     private var purpose = Purpose.ATTENDANCE
     private var editing = false
-    private var options = AttendanceOptions()
+    @Volatile private var options = AttendanceOptions()
+    val faceSetup get() = options.faceStatus
     private var assistance = "idle"
     var choseFace = false
     fun terminalPost(action: String, data: JSONObject): JSONObject {
@@ -278,7 +279,10 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
             val began = uptime()
             val res = api.post("sync",req)
             purpose = Purpose.from(res.getString("purpose"))
-            options = AttendanceOptions.read(res.optJSONObject("services"))
+            val features = res.optJSONArray("features")
+            val includesFace = purpose == Purpose.ATTENDANCE && features != null &&
+                (0 until features.length()).any { features.optString(it) == "face" }
+            options = AttendanceOptions.read(res.optJSONObject("services"),includesFace)
             assistance = res.optString("assistance","idle")
             if (purpose == Purpose.ATTENDANCE && !options.face && res.getString("action") == "pending") choseFace = false
             when (val action = res.getString("action")) {

@@ -2,8 +2,8 @@
   <PropertyGroup>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.5.1</Version>
-    <MovePassPackageBuild>7</MovePassPackageBuild>
+    <Version>0.5.2</Version>
+    <MovePassPackageBuild>8</MovePassPackageBuild>
     <Product>MVPASS</Product>
     <Company>efface</Company>
     <Deterministic>true</Deterministic>

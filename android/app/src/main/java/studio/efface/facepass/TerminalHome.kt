@@ -177,7 +177,7 @@ class TerminalHome(
         add(this,16)
     }
 
-    private data class MenuItem(val title: String, val icon: Int, val available: Boolean, val action: () -> Unit)
+    private data class MenuItem(val title: String, val icon: Int, val available: Boolean, val note: String? = null, val action: () -> Unit)
 
     private val illustrations = mutableMapOf<Int,android.graphics.Bitmap>()
     internal fun illustration(resource: Int) = illustrations.getOrPut(resource) {
@@ -199,10 +199,12 @@ class TerminalHome(
         if (entries.isEmpty()) return
         val config = host.resources.configuration
         val space = (config.screenWidthDp - sideInset*2) / entries.size
+        val compact = attendance && entries.size == 3 && space < 180
         val inline = !attendance && space >= (if (support.large) 338 else 272)
         val rowLayout = inline || (entries.size == 1 && space >= 320) || (landscape && attendance && space > 270)
         val tall = wide && config.screenHeightDp >= 930
         val size = when {
+            compact -> 54
             landscape -> if (attendance) 56 else 47
             attendance -> if (tall) 110 else if (wide) 86 else 68
             inline -> if (tall) 74 else 58
@@ -224,9 +226,9 @@ class TerminalHome(
                     else -> if (tall) 150 else if (wide) 118 else 100
                 })
                 val pad = dp(if (landscape || (!wide && !attendance)) 6 else if (attendance && tall) 18 else 10)
-                setPadding(dp(if (inline) 4 else 8),pad,dp(8),pad)
+                setPadding(dp(if (inline || compact) 4 else 8),pad,dp(if (compact) 4 else 8),pad)
                 isSaveEnabled = false
-                contentDescription = t(entry.title)
+                contentDescription = t(entry.title) + (entry.note?.let { ", " + t(it) } ?: "")
                 isFocusable = true
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
                 background = RippleDrawable(ColorStateList.valueOf(0x1F121923),GradientDrawable().apply {
@@ -243,6 +245,7 @@ class TerminalHome(
                     text = t(entry.title)
                     includeFontPadding = false
                     textSize = scale(when {
+                        compact -> if (space < 125) 16f else 19f
                         landscape -> if (attendance) 22f else 18f
                         attendance -> if (wide) 28f else 20f
                         else -> if (wide) 23f else 17f
@@ -255,6 +258,16 @@ class TerminalHome(
                     if (inline) weight = 1f
                     if (rowLayout) marginStart = gap else topMargin = gap
                 })
+                entry.note?.let { notice ->
+                    addView(TextView(host).apply {
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        text = t(notice)
+                        textSize = scale(if (compact) 13f else 16f)
+                        setTextColor(0xFF52647D.toInt())
+                        setPadding(if (rowLayout) dp(12) else 0,if (rowLayout) 0 else dp(4),0,0)
+                        gravity = Gravity.CENTER
+                    })
+                }
                 if (inline) {
                     addView(TextView(host).apply {
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -328,17 +341,38 @@ class TerminalHome(
             if (wide && !landscape) 34f else 25f,bold=true,center=false,gap=if (landscape) 1 else 8).isAccessibilityHeading = true
         if (support.large && !landscape) label("원하는 메뉴를 누르면 다음 단계가 표시돼요.",if(wide) 19f else 16f,
             muted,center=false,gap=12)
+        val canScan = current.state == "ready" || opts.face
+        var notice: TextView? = null
         val attendance = buildList {
-            if (current.state == "ready" || opts.face)
-                add(MenuItem("얼굴인식",R.drawable.menu_face,true) { select(CheckIn.FACE) })
+            if (canScan || opts.showsFace) {
+                val status = if (canScan) null else if (opts.faceStatus == "unsupported") "지원 안 됨" else "준비 중"
+                add(MenuItem("얼굴 인증",R.drawable.menu_face,true,status) {
+                    if (canScan) select(CheckIn.FACE)
+                    else notice?.let { it.visibility = if (it.visibility == View.GONE) View.VISIBLE else View.GONE }
+                })
+            }
             if (opts.qr) add(MenuItem("QR 출석",R.drawable.menu_qr,current.online) { select(CheckIn.QR) })
             if (opts.login) add(MenuItem("회원 로그인",R.drawable.menu_login,current.online) { select(CheckIn.LOGIN) })
         }
         if (!landscape && attendance.isNotEmpty() && opts.shortcuts.isNotEmpty()) {
             label("출석 체크",if (wide) 20f else 16f,muted,true,false,24).isAccessibilityHeading = true
         }
-        val columns = if (wide && (!support.large || host.resources.configuration.screenWidthDp >= 760)) 3 else 2
-        attendance.chunked(columns).forEach { menuRow(it,attendance=true) }
+        val width = host.resources.configuration.screenWidthDp - sideInset * 2
+        val methodColumns = when {
+            support.large && width < 550 -> 1
+            width >= 310 -> 3
+            else -> 2
+        }
+        attendance.chunked(methodColumns).forEach { menuRow(it,attendance=true) }
+        if (opts.showsFace && !canScan) {
+            val next = if (current.online && (opts.login || opts.qr)) "다른 출석 방법을 선택해 주세요."
+                else "기관 담당자에게 문의해 주세요."
+            notice = label("",if (wide) 19f else 16f,muted,center=false).apply {
+                visibility = View.GONE
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+                text = t(opts.faceNotice) + " " + t(next)
+            }
+        }
         if (opts.shortcuts.isNotEmpty()) {
             if (!landscape) label("이용 신청",if (wide) 20f else 16f,muted,true,false,if (wide) 22 else 14).isAccessibilityHeading = true
             val shortcuts = opts.shortcuts.map { entry ->
@@ -351,6 +385,7 @@ class TerminalHome(
                 }
                 MenuItem(entry.title,icon,current.online) { shortcut=entry; select(CheckIn.SERVICE) }
             }
+            val columns = if (wide && (!support.large || host.resources.configuration.screenWidthDp >= 760)) 3 else 2
             shortcuts.chunked(if (landscape && host.resources.configuration.screenWidthDp >= 800) 4 else if (shortcuts.size > columns) 2 else columns).forEach { menuRow(it) }
         }
         if (opts.guestDesk) {

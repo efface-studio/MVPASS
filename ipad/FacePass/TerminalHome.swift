@@ -92,6 +92,7 @@ struct TerminalHome: View {
     @ObservedObject var kiosk: Kiosk
     private var screen: Screen { kiosk.screen }
     private var options: AttendanceOptions { screen.services }
+    @State private var showFaceNotice = false
 
     var body: some View {
         switch kiosk.step {
@@ -110,26 +111,12 @@ struct TerminalHome: View {
                                 Text(t("원하는 메뉴를 누르면 다음 단계가 표시돼요.")).foregroundStyle(Palette.muted)
                             }
                         }
-                        if screen.state == "ready" || options.face || options.qr || options.login {
+                        if screen.state == "ready" || options.showsFace || options.qr || options.login {
                             VStack(alignment:.leading, spacing:12) {
                                 if !options.shortcuts.isEmpty { sectionTitle("출석 체크") }
-                                HStack(spacing:12) {
-                                    if screen.state == "ready" || options.face {
-                                        method("얼굴인식","faceid",.face,wide)
-                                    }
-                                    if options.qr {
-                                        method("QR 출석","qrcode.viewfinder",.qr,wide).disabled(!screen.online)
-                                    }
-                                    if options.login && (wide || (!options.qr && !options.face && screen.state != "ready")) {
-                                        method("회원 로그인","person.crop.circle",.login,wide).disabled(!screen.online)
-                                    }
-                                }
-                                if !wide && options.login && (options.qr || options.face || screen.state == "ready") {
-                                    Button { kiosk.choose(.login) } label: {
-                                        Label(t("회원 아이디로 로그인"),systemImage:"person.crop.circle")
-                                    }.buttonStyle(MainAction()).disabled(!screen.online)
-                                }
+                                methods(width:proxy.size.width, wide:wide)
                             }
+                            .onDisappear { showFaceNotice = false }
                         }
                         if !options.shortcuts.isEmpty {
                             VStack(alignment:.leading, spacing:12) {
@@ -214,10 +201,43 @@ struct TerminalHome: View {
         Text(t(text)).font(.title3.weight(.semibold)).foregroundStyle(Palette.muted).accessibilityAddTraits(.isHeader)
     }
 
-    private func method(_ title: String, _ image: String, _ step: AttendanceStep, _ wide: Bool) -> some View {
-        Button { kiosk.choose(step) } label: {
-            KioskTile(title:title,icon:image,wide:wide,large:true)
+    @ViewBuilder
+    private func methods(width: CGFloat, wide: Bool) -> some View {
+        let canScan = screen.state == "ready" || options.face
+        let showFace = canScan || options.showsFace
+        let compact = !wide && showFace && options.qr && options.login
+        let vertical = width < 305 || (!wide && kiosk.largeText)
+        let layout = vertical ? AnyLayout(VStackLayout(spacing:10)) : AnyLayout(HStackLayout(spacing:wide ? 12 : 8))
+        layout {
+            if showFace {
+                let note = canScan ? nil : (options.faceStatus == "unsupported" ? "지원 안 됨" : "준비 중")
+                method("얼굴 인증","faceid",.face,wide,vertical,compact,note)
+            }
+            if options.qr {
+                method("QR 출석","qrcode.viewfinder",.qr,wide,vertical,compact).disabled(!screen.online)
+            }
+            if options.login {
+                method("회원 로그인","person.crop.circle",.login,wide,vertical,compact).disabled(!screen.online)
+            }
+        }
+        if showFaceNotice && showFace && !canScan {
+            let next = screen.online && (options.qr || options.login) ? "다른 출석 방법을 선택해 주세요." : "기관 담당자에게 문의해 주세요."
+            Label(t(options.faceNotice) + " " + t(next),systemImage:"info.circle")
+                .font(.body.weight(.medium)).foregroundStyle(Palette.muted)
+                .fixedSize(horizontal:false,vertical:true)
+        }
+    }
+
+    private func method(_ title: String, _ image: String, _ step: AttendanceStep, _ wide: Bool,
+                        _ row: Bool, _ compact: Bool, _ note: String? = nil) -> some View {
+        Button {
+            if note != nil { showFaceNotice.toggle() }
+            else { showFaceNotice = false; kiosk.choose(step) }
+        } label: {
+            KioskTile(title:title,icon:image,wide:wide,large:true,horizontal:row,compact:compact && !row,note:note)
         }.buttonStyle(KioskMenuStyle()).accessibilityLabel(t(step == .login ? "회원 아이디로 로그인" : title))
+            .accessibilityValue(note.map { t($0) } ?? "")
+            .accessibilityHint(note == nil ? "" : t(options.faceNotice))
     }
 
     private func service(_ entry: DeskShortcut, wide: Bool, inline: Bool) -> some View {
@@ -240,6 +260,8 @@ struct KioskTile: View {
     let wide: Bool
     var large = false
     var horizontal = false
+    var compact = false
+    var note: String? = nil
     @ScaledMetric(relativeTo:.title2) private var tileSize: CGFloat = 23
     static let illustrations: [String:UIImage] = {
         let entries = ["door.left.hand.open":"room","calendar.badge.plus":"event","shippingbox":"item",
@@ -254,8 +276,8 @@ struct KioskTile: View {
     var body: some View {
         let row = horizontal && (large || wide)
         let layout = row ? AnyLayout(HStackLayout(spacing:wide ? 16 : 10)) : AnyLayout(VStackLayout(spacing:wide ? 14 : 9))
-        let iconSize: CGFloat = wide ? (large && !row ? 110 : 74) : (large && !row ? 68 : 54)
-        let fontSize = wide ? min(tileSize + (large ? 5 : 0),38) : min(tileSize * (large ? 0.85 : 0.75),28)
+        let iconSize: CGFloat = compact ? 54 : wide ? (large && !row ? 110 : 74) : (large && !row ? 68 : 54)
+        let fontSize = compact ? min(tileSize * 0.72, 18) : wide ? min(tileSize + (large ? 5 : 0),38) : min(tileSize * (large ? 0.85 : 0.75),28)
         layout {
             Group {
                 if let artwork = Self.illustrations[icon] {
@@ -264,16 +286,24 @@ struct KioskTile: View {
                     Image(systemName:icon).resizable().scaledToFit()
                 }
             }.frame(width:iconSize,height:iconSize).accessibilityHidden(true)
-            Text(t(title)).font(.system(size:fontSize,weight:.bold))
-                .multilineTextAlignment(row ? .leading : .center)
-                .fixedSize(horizontal:false,vertical:true).layoutPriority(1)
+            VStack(alignment:row ? .leading : .center, spacing:4) {
+                Text(t(title)).font(.system(size:fontSize,weight:.bold))
+                    .multilineTextAlignment(row ? .leading : .center)
+                    .minimumScaleFactor(compact ? 0.88 : 1)
+                    .fixedSize(horizontal:false,vertical:true).layoutPriority(1)
+                if let note {
+                    Text(t(note)).font(compact ? .caption.bold() : .subheadline.bold())
+                        .foregroundStyle(Palette.muted)
+                }
+            }
             if row && !large {
                 Spacer(minLength:0)
                 Image(systemName:"chevron.right").font(.headline).foregroundStyle(Palette.muted).accessibilityHidden(true)
             }
         }
-        .padding(.vertical,large && wide ? 18 : 10).padding(.horizontal,8)
-        .frame(maxWidth:.infinity,minHeight:wide ? (row ? 114 : large ? 222 : 150) : (row ? 96 : 132))
+        .padding(.vertical,large && wide ? 18 : 10).padding(.horizontal,compact ? 4 : 8)
+        .frame(maxWidth:.infinity,minHeight:wide ? (row ? 114 : large ? 222 : 150) : (row ? 96 : 132),
+               alignment:row ? .leading : .center)
         .background(large ? Color(red:244/255,green:245/255,blue:247/255) : Color.clear,
                     in:RoundedRectangle(cornerRadius:wide ? 26 : 20,style:.continuous))
         .contentShape(Rectangle())

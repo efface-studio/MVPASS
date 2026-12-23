@@ -86,6 +86,7 @@ def test_camera_permissions_do_not_govern_member_access(trial):
     t.admin("POST", "/devices/" + d.id + "/integrity", t.integrity(d))
     empty = d.post("sync", missing)
     assert empty["services"]["face"] and empty["action"] == "pending" and "people" not in empty
+    assert empty["services"]["face_status"] == "ready"
     assert d.post("sync", SYNC)["action"] == "ready"
     t.admin("POST", "/devices/" + d.id + "/command", {"command": "block"})
     assert "services" not in d.post("sync", SYNC)
