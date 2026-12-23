@@ -25,15 +25,16 @@ public partial class MainWindow
         var content = new Grid { MinHeight = Math.Max(310, ActualHeight - 265) };
         content.RowDefinitions.Add(new RowDefinition());
         content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var size = Math.Clamp((ActualWidth - 65) / 10.8, 28, ActualHeight < 800 ? 47 : 64) * (largeText ? 1.22 : 1);
+        var size = Math.Clamp((ActualWidth - 65) / 11.9, 25, ActualHeight < 800 ? 47 : 64) * (largeText ? 1.22 : 1);
         var heading = new TextBlock
         {
-            Text = Edition.Greeting(Languages[language].Code,services.WelcomeName,T("{기관명}에\n방문하신 걸 환영합니다!")),
+            Text = Edition.Greeting(Languages[language].Code,services.WelcomeName,T("{기관명}에\n방문하신 것을 환영합니다!")),
             FontSize = size, FontWeight = FontWeights.Bold, LineHeight = size * 1.34,
             TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(0, Math.Clamp((ActualHeight - 660) / 7, 8, 120), 0, 22)
         };
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
+        AutomationProperties.SetAutomationId(heading, "visit.greeting");
         content.Children.Add(heading);
         var choices = new StackPanel();
         Grid.SetRow(choices, 1);
@@ -66,6 +67,7 @@ public partial class MainWindow
         };
         BindPress(start, ShowMenu);
         AutomationProperties.SetName(start, T("시작하기"));
+        AutomationProperties.SetAutomationId(start, "visit.begin");
         return start;
     }
 }

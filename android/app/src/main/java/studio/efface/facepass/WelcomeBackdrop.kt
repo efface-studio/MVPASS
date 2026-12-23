@@ -8,7 +8,7 @@ import android.graphics.drawable.Drawable
 internal class WelcomeBackdrop(context: Context) : Drawable() {
     // Decode at reduced resolution for a soft background without a per-frame blur on older tablets.
     private val photo = context.assets.open("lobby.jpg").use {
-        BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 4 })
+        BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 2 })
     }
     var light=false
         set(value) { field=value; invalidateSelf() }
@@ -26,8 +26,8 @@ internal class WelcomeBackdrop(context: Context) : Drawable() {
             transform.postTranslate(bounds.left+(width-it.width*scale)/2, bounds.top+(height-it.height*scale)/2)
         }
         wash.shader = LinearGradient(0f,0f,0f,height,
-            intArrayOf(0xDEFFFFFF.toInt(),0x94FFFFFF.toInt(),0x0AFFFFFF,0x2DFFFFFF,0xFAFFFFFF.toInt()),
-            floatArrayOf(0f,.36f,.63f,.78f,1f),Shader.TileMode.CLAMP)
+            intArrayOf(0xCCFFFFFF.toInt(),0xA8FFFFFF.toInt(),0x08FFFFFF,0x17FFFFFF,0xD4FFFFFF.toInt(),0xFAFFFFFF.toInt()),
+            floatArrayOf(0f,.34f,.56f,.70f,.90f,1f),Shader.TileMode.CLAMP)
     }
 
     override fun draw(canvas: Canvas) {

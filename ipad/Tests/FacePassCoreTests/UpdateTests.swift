@@ -17,6 +17,13 @@ final class UpdateTests:XCTestCase {
         }
     }
 
+    func testFirstScreenShowsInstitutionOnLobbyPhoto() {
+        let display = WelcomeEdition()
+        XCTAssertEqual(display.background, "lobby")
+        XCTAssertEqual(display.greeting("ko",name:"문화원",fallback:"{기관명}에\n방문하신 것을 환영합니다!"),
+                       "문화원에\n방문하신 것을 환영합니다!")
+    }
+
     func testLocalizedDefaultAndPersonalization() throws {
         var fields = WelcomeEdition().fields
         fields["revision"] = Int64(3)

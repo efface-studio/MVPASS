@@ -297,8 +297,8 @@ class TerminalHome(
         val config = host.resources.configuration
         val tall = config.screenHeightDp >= 810
         val room = config.screenWidthDp - sideInset*2
-        val title = edition.title(support.language.code,t("{기관명}에\n방문하신 걸 환영합니다!"),current.options.welcomeName)
-        val points = (room / 10.7f).coerceIn(26f, if(tall) 64f else if (landscape) 36f else 48f)
+        val title = edition.title(support.language.code,t("{기관명}에\n방문하신 것을 환영합니다!"),current.options.welcomeName)
+        val points = (room / 11.65f).coerceIn(25f, if(tall) 64f else if (landscape) 36f else 48f)
         val top = if (tall) (config.screenHeightDp * .085).roundToInt() else if (landscape) 4 else 16
         label("",points,0xFF151B27.toInt(),true,false,top).apply {
             text = title
@@ -306,7 +306,7 @@ class TerminalHome(
             letterSpacing = -.038f
             setLineSpacing(0f,1.13f)
         }
-        inner.addView(Space(host),LinearLayout.LayoutParams(1,dp(if (tall) 72 else if (landscape) 12 else 26),1f))
+        inner.addView(Space(host),LinearLayout.LayoutParams(1,dp(if (tall) 60 else if (landscape) 12 else 20),1f))
         support.languages()
         val dedicated = current.purpose != Purpose.ATTENDANCE
         if (!dedicated && !current.options.available && current.state != "ready") {
@@ -318,7 +318,6 @@ class TerminalHome(
             textSize = scale(if (wide) 32f else 25f)
             setTypeface(typeface,Typeface.BOLD)
             minHeight = dp(if (wide && tall) 98 else if (landscape) 64 else 76)
-            setPadding(dp(14),dp(12),dp(14),dp(12))
             setCompoundDrawablesRelativeWithIntrinsicBounds(0,0,R.drawable.start_arrow,0)
             compoundDrawablePadding = dp(8)
             setPaddingRelative(dp(48),dp(8),dp(14),dp(8))

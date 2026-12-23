@@ -11,7 +11,7 @@ export type Display = Record<Language,string> & {
 };
 export const defaults:Display = { ko:"", en:"", zh:"", ja:"", language:"ko", background:"lobby", large:false };
 export const greetings = {
-  ko:"{기관명}에\n방문하신 걸 환영합니다!", en:"Welcome to\n{기관명}!",
+  ko:"{기관명}에\n방문하신 것을 환영합니다!", en:"Welcome to\n{기관명}!",
   zh:"欢迎来到\n{기관명}！", ja:"{기관명}へ\nようこそ！",
 };
 export type Kind="display"|"app";

@@ -112,6 +112,14 @@ internal class VisitorSupport(
         setOnClickListener { ui.touch(); onTap() }
     }
 
+    private fun tool(name: String, icon: Int, onTap: () -> Unit) = control(name,onTap).apply {
+        if (phase == CheckIn.HOME && !ui.landscape) {
+            setCompoundDrawablesRelativeWithIntrinsicBounds(0,icon,0,0)
+            compoundDrawablePadding = dp(5)
+            compoundDrawableTintList = textColors
+        }
+    }
+
     fun languages() {
         val config = host.resources.configuration
         val room = config.screenWidthDp - 2 * ui.sideInset
@@ -249,6 +257,7 @@ internal class VisitorSupport(
             })
             isEnabled = online && call == "idle"
             setTextColor(if (!online) 0xFF697382.toInt() else if (call == "idle") ink else ui.accent)
+            compoundDrawableTintList = textColors
         }
     }
     fun show(step: CheckIn, connected: Boolean) {
@@ -261,17 +270,17 @@ internal class VisitorSupport(
         bar.visibility = if (step in listOf(CheckIn.SENDING, CheckIn.RECEIPT, CheckIn.TICKET, CheckIn.DONE)) View.GONE else View.VISIBLE
         val inset = dp((ui.sideInset-20).coerceAtLeast(0))
         bar.setPadding(inset,0,inset,0)
-        if (phase == CheckIn.HOME) bar.addView(control(if (large) "기본 크기" else "크게 보기") {
+        if (phase == CheckIn.HOME) bar.addView(tool(if (large) "기본 크기" else "크게 보기",R.drawable.welcome_size) {
             large = !large
             redraw()
         },weight())
         if (phase == CheckIn.MENU) bar.addView(control("처음으로",ui::restart),weight())
-        bar.addView(control("이용 안내",::guide),weight())
+        bar.addView(tool("이용 안내",R.drawable.welcome_help,::guide),weight())
         waiting = KioskSkeleton(host).display(LoadingLayout.CALL,::text).also {
             it.minimumHeight = dp(62)
             bar.addView(it,weight())
         }
-        callButton = control("직원 호출",::callStaff).also {
+        callButton = tool("직원 호출",R.drawable.welcome_bell,::callStaff).also {
             it.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             bar.addView(it,weight())
         }

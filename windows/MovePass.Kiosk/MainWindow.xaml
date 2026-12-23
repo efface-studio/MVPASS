@@ -5,6 +5,11 @@
     FontSize="18" WindowStyle="None" ResizeMode="NoResize" WindowState="Maximized"
     TextOptions.TextFormattingMode="Display" UseLayoutRounding="True"
     Background="White" Foreground="{StaticResource Ink}">
+    <Window.Resources>
+        <Geometry x:Key="WelcomeSize">M2,18 L6,8 L10,18 M3.5,15 H8.5 M11,18 L16.5,4 L22,18 M12.7,14 H20.3</Geometry>
+        <Geometry x:Key="WelcomeGuide">M22,12 A10,10 0 1 1 2,12 A10,10 0 1 1 22,12 M9.2,9 C9.4,5.4 15.1,5.6 15.1,9 C15.1,11.6 12,11.4 12,13.7 M12,17.1 V17.3</Geometry>
+        <Geometry x:Key="WelcomeCall">M5.5,10 C5.5,1 18.5,1 18.5,10 C18.5,15 21,15 21,17 Q21,18 20,18 H4 Q3,18 3,17 C3,15 5.5,15 5.5,10 M12,2 V3.4 M9.7,21 Q12,23.4 14.3,21</Geometry>
+    </Window.Resources>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -14,15 +19,16 @@
         </Grid.RowDefinitions>
         <Grid x:Name="WelcomeBackdrop" Grid.RowSpan="4" Visibility="Collapsed" IsHitTestVisible="False" ClipToBounds="True">
             <Image Source="kiosk/lobby.jpg" Stretch="UniformToFill" Margin="-12">
-                <Image.Effect><BlurEffect Radius="6"/></Image.Effect>
+                <Image.Effect><BlurEffect Radius="4"/></Image.Effect>
             </Image>
             <Rectangle>
                 <Rectangle.Fill>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                        <GradientStop Color="#DEFFFFFF" Offset="0"/>
-                        <GradientStop Color="#94FFFFFF" Offset="0.36"/>
-                        <GradientStop Color="#0AFFFFFF" Offset="0.63"/>
-                        <GradientStop Color="#2DFFFFFF" Offset="0.78"/>
+                        <GradientStop Color="#CCFFFFFF" Offset="0"/>
+                        <GradientStop Color="#A8FFFFFF" Offset="0.34"/>
+                        <GradientStop Color="#08FFFFFF" Offset="0.56"/>
+                        <GradientStop Color="#17FFFFFF" Offset="0.70"/>
+                        <GradientStop Color="#D4FFFFFF" Offset="0.90"/>
                         <GradientStop Color="#FAFFFFFF" Offset="1"/>
                     </LinearGradientBrush>
                 </Rectangle.Fill>
