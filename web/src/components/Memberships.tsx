@@ -10,11 +10,12 @@ import { enabledSites, SiteChoice } from "./ApplicationSettings";
 import { CalendarField } from "./CalendarField";
 import { AnswerRows } from "./QuestionFields";
 import { Empty, Loading, Modal, Pager, Pill } from "./Shared";
+import { MembershipRecovery } from "./MembershipRecovery";
 
 type Account={id:string;name:string;login:string;requested_at:number;employee_no?:string};
 type Review={login:string;name:string;answers:Answer[]};
 type Config={signup_open:boolean;member_intake:boolean};
-type Action={kind:"review";account:Account;details:Review}|{kind:"remove";account:Account}|{kind:"settings";data:Config};
+type Action={kind:"recovery";account:Account}|{kind:"review";account:Account;details:Review}|{kind:"remove";account:Account}|{kind:"settings";data:Config};
 
 export function Memberships({ctx,close}:{ctx:Context;close:()=>void}){
   const sites=enabledSites(ctx);
@@ -33,6 +34,7 @@ export function Memberships({ctx,close}:{ctx:Context;close:()=>void}){
   const csrf=ctx.session.csrf;
   function back(){show(undefined);fail("");link(false);}
   function done(msg:string){back();move(0);ctx.refresh(msg);}
+  if(action?.kind==="recovery")return <MembershipRecovery path={path} account={action.account} csrf={csrf} close={back}/>;
   if(action?.kind==="settings"){
     const {data:settings}=action;
     return <Modal key="settings" title="회원 웹 설정" close={back} save="설정 저장" onSave={async form=>{
@@ -96,6 +98,7 @@ export function Memberships({ctx,close}:{ctx:Context;close:()=>void}){
       {data.items.length===0?<Empty>{pending?"승인을 기다리는 신청이 없습니다.":"연결된 웹 계정이 없습니다."}</Empty>:
         <ul className="member-requests">{data.items.map(a=><li key={a.id}>
           <strong>{a.name} · {a.login}<small>{pending?stamp(a.requested_at)+" 신청":"사용자 번호 "+a.employee_no}</small></strong>
+          {!pending&&<button type="button" className="btn" disabled={busy} onClick={()=>show({kind:"recovery",account:a})}>계정 찾기</button>}
           <button type="button" className="link" disabled={busy} onClick={()=>show({kind:"remove",account:a})}>{pending?"반려":"연결 해제"}</button>
           {pending&&<button type="button" className="btn" disabled={busy} onClick={async()=>{
             wait(true);fail("");

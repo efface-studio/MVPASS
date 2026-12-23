@@ -186,6 +186,8 @@ const actions: Record<string,string> = {
   "branding.updated":"기관 로고·강조색 변경",
   "member.login":"회원 로그인","member.logout":"회원 로그아웃","application.member":"회원 신청 접수",
   "membership.settings":"회원 웹 설정 변경","membership.review":"가입 신청 조회","membership.approved":"회원 가입 승인",
+  "membership.issue_login":"아이디 찾기 코드 발급","membership.issue_password":"비밀번호 재설정 코드 발급",
+  "member.login_lookup":"회원 아이디 확인","member.password_reset":"회원 비밀번호 재설정",
   "membership.revoked":"웹 계정 해제","membership.declined":"회원 가입 반려",
   "signup.viewed":"가입 응답 조회","event.created":"행사 등록","event.updated":"행사 수정","event.results":"행사 응답 집계",
   "portal.kiosk_opened":"키오스크 접수 시작","portal.kiosk_closed":"키오스크 접수 중지","application.kiosk":"키오스크 신청 접수",

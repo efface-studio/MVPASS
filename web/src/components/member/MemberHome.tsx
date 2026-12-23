@@ -18,6 +18,26 @@ type Home = {
   sites:{name:string;location:string;key:string}[];
 };
 
+function MemberBadge(){
+  return <svg className="member-badge" viewBox="0 0 154 114" aria-hidden="true" fill="none">
+    <g transform="rotate(8 90 52)">
+      <rect x="30" y="10" width="110" height="78" rx="13" fill="currentColor" opacity=".13"/>
+      <path d="M30 27h110v11H30z" fill="currentColor" opacity=".18"/>
+    </g>
+    <g transform="rotate(-7 66 62)">
+      <rect x="9" y="24" width="114" height="78" rx="13" fill="currentColor"/>
+      <rect x="20" y="36" width="38" height="43" rx="8" fill="white" fillOpacity=".2"/>
+      <circle cx="39" cy="50" r="7" fill="white"/>
+      <path d="M26 71a13 12 0 0 1 26 0" fill="white"/>
+      <path d="M71 43h34 M71 56h21" stroke="white" strokeWidth="5" strokeLinecap="round"/>
+      <path d="M23 90h55" stroke="white" strokeWidth="4" strokeLinecap="round" strokeDasharray="3 8" opacity=".5"/>
+    </g>
+    <circle cx="124" cy="83" r="22" fill="white"/>
+    <circle cx="124" cy="83" r="18" fill="currentColor"/>
+    <path d="m116 83 5 5 11-11" stroke="white" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>
+  </svg>;
+}
+
 function GuestSites({home}:{home:Home}) {
   if(!home.sites.length)return <p className="member-missing">현재 온라인으로 접수 중인 신청이 없습니다.<br/>이용 방법은 기관에 문의해 주세요.</p>;
   return <section aria-labelledby="member-sites">
@@ -55,7 +75,7 @@ function MemberArea({home}:{home:Home}){
   if(user===undefined)return <Loading error={error}/>;
   if(user)return <Workspace key={user.csrf} member={user} organization={home.name} exit={()=>set(null)}/>;
   return <>
-    <Account organization={home.name} enter={person=>{set(person);window.scrollTo({top:0});}}/>
+    <Account slug={home.slug} organization={home.name} enter={person=>{set(person);window.scrollTo({top:0});}}/>
     {home.sites.length>0&&<GuestSites home={home}/>}
   </>;
 }
@@ -78,7 +98,7 @@ export function MemberHome() {
   return <OrganizationBrand name={home?.name??""} branding={home?.branding}><main className="member-shell">
     <header className="member-bar"><a href={origin} aria-label="MVPASS 서비스 소개"><Brand/></a></header>
     {!home?<Loading error={error}/>:<>
-      <h1>{home.name}</h1>
+      <div className="member-identity"><h1>{home.name}</h1>{home.member&&<MemberBadge/>}</div>
       {home.member?<MemberArea home={home}/>:<GuestSites home={home}/>}
     </>}
   </main></OrganizationBrand>;
