@@ -17,7 +17,7 @@ from .auth import dummy, passwords, session_hash
 from .db import Scope, bind, connection, needed
 from .member_access import ACTIVE
 from .membership import enrich, resolve_scope
-from .schema import Code, Data
+from .schema import Code, Data, valid_password
 from .security import epoch
 from .tenants import check_origin
 
@@ -70,13 +70,17 @@ LIVE = (
 )
 
 
-def session(ctx: Scope, digest: bytes) -> Member:
+def session(ctx: Scope, digest: bytes, *, change_password: bool = False) -> Member:
+    # Take the write lock up front so two password changes cannot both hold
+    # share locks and block each other trying to upgrade them.
+    account_lock = " FOR UPDATE OF m" if change_password else ",m"
     row = ctx.conn.execute(
         """SELECT u.id,u.name,m.id AS account,w.id AS site_id,w.name AS site_name,w.member_intake,
               least(s.expires_at,s.issued_at+o.member_hours*3600,p.ends) AS expires
            FROM web_members m """
         + LIVE
-        + """ AND s.digest=%(digest)s FOR SHARE OF w,p,u,m""",
+        + " AND s.digest=%(digest)s FOR SHARE OF w,p,u"
+        + account_lock,
         {"org": ctx.org, "now": epoch(), "digest": digest},
     ).fetchone()
     if not row:
@@ -99,11 +103,15 @@ def session(ctx: Scope, digest: bytes) -> Member:
 
 
 def member(request: Request, conn: Connection = Depends(connection, scope="function")):
+    return _signed_in(request, conn)
+
+
+def _signed_in(request: Request, conn: Connection, *, change_password: bool = False) -> Member:
     ctx = resolve_scope(request, conn)
     raw = request.cookies.get(COOKIE, "")
     if not raw:
         raise HTTPException(401, "회원 로그인이 필요합니다.")
-    current = session(ctx, session_hash(raw))
+    current = session(ctx, session_hash(raw), change_password=change_password)
     if request.method not in ("HEAD", "GET"):
         check_origin(request)
         if not hmac.compare_digest(
@@ -301,6 +309,74 @@ def clear_cookie(ctx: Member, response: Response):
         httponly=True,
         samesite="strict",
     )
+
+
+class PasswordChange(Data):
+    current: str = Field(min_length=1, max_length=256, repr=False)
+    password: str = Field(min_length=8, max_length=256, repr=False)
+
+
+@router.put("/password", status_code=204)
+def change_password(
+    data: PasswordChange,
+    request: Request,
+    response: Response,
+    conn: Connection = Depends(connection, scope="function"),
+):
+    ctx = _signed_in(request, conn, change_password=True)
+    # Re-read the issuing session after the account lock. Another change may
+    # have revoked it while this request waited for that same account.
+    account = conn.execute(
+        """SELECT m.login,m.password_hash FROM web_members m """
+        + LIVE
+        + """ AND m.site_id=%(site)s AND m.id=%(account)s AND m.user_id=%(actor)s
+             AND s.digest=%(digest)s""",
+        {
+            "org": ctx.org,
+            "site": ctx.site,
+            "account": ctx.account,
+            "actor": ctx.actor,
+            "digest": ctx.digest,
+            "now": epoch(),
+        },
+    ).fetchone()
+    if not account:
+        raise HTTPException(401, "회원으로 다시 로그인해 주세요.")
+    login = account["login"]
+    if (
+        not valid_password(login, data.password)
+        or data.password.lower() == login
+        or data.current == data.password
+    ):
+        raise HTTPException(422, "아이디와 현재 비밀번호를 제외한 8자 이상을 입력해 주세요.")
+    bucket = ctx.cfg.mac("member-password", ctx.org.bytes + ctx.account.bytes)
+    throttle(ctx, bucket)
+    try:
+        passwords.verify(account["password_hash"], data.current)
+    except VerificationError:
+        # Return normally so the failed attempt counter is committed.
+        return JSONResponse({"detail": "현재 비밀번호를 확인해 주세요."}, status_code=403)
+    updated = passwords.hash(data.password)
+    now = epoch()
+    if (
+        now >= ctx.expires
+        or not conn.execute(
+            """DELETE FROM member_sessions WHERE org_id=%s AND site_id=%s AND account_id=%s
+           AND digest=%s AND expires_at>%s RETURNING account_id""",
+            (ctx.org, ctx.site, ctx.account, ctx.digest, now),
+        ).fetchone()
+    ):
+        raise HTTPException(401, "회원으로 다시 로그인해 주세요.")
+    # The same database trigger as assisted recovery invalidates all remaining
+    # web sessions, QR passes, kiosk member grants and unused recovery codes.
+    conn.execute(
+        """UPDATE web_members SET password_hash=%s
+           WHERE org_id=%s AND site_id=%s AND id=%s AND user_id=%s""",
+        (updated, ctx.org, ctx.site, ctx.account, ctx.actor),
+    )
+    conn.execute("DELETE FROM login_limits WHERE org_id=%s AND bucket=%s", (ctx.org, bucket))
+    ctx.audit("member.password_changed", ctx.actor, ctx.site)
+    clear_cookie(ctx, response)
 
 
 @router.post("/logout", status_code=204)
