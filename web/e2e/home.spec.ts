@@ -217,6 +217,8 @@ test("스크롤 방향에 맞춰 기기와 관리 화면을 바꾸고 iOS에서 
   for (const [p, label] of [[.375,"운영 현황"],[.39,"출석·이용 기록"],[.7,"예약 관리"],[.675,"출석·이용 기록"],[.36,"운영 현황"]] as const) {
     await scrollToPosition("console", p);
     await expect(page.getByRole("tab",{selected:true})).toHaveText(label);
+    await expect(hero.locator("#tour-title")).toHaveCSS("opacity","1");
+    await expect(hero.locator("#tour-title")).toBeInViewport({ratio:1});
     await expect(page.getByRole("tabpanel")).toHaveAccessibleName(label);
     // Stop just before and after a boundary, including on reverse scroll.
     await expect.poll(() => hero.evaluate(root => {
@@ -242,6 +244,28 @@ test("스크롤 방향에 맞춰 기기와 관리 화면을 바꾸고 iOS에서 
   await expect(page.locator("footer address a")).toHaveAttribute("href","mailto:contact@efface.dev");
   await expect(page.locator("#privacy")).toContainText("얼굴 특징값은 서버에서 사용자 정보와 분리해 암호화");
   expect(errors).toEqual([]);
+});
+
+test("관리자 소개 제목과 탭, 미리보기가 낮은 화면에서도 한 화면에 남는다",async ({page})=>{
+  for (const [width,height] of [[1495,980],[1366,768],[390,844],[320,568],[844,390]] as const) {
+    await page.setViewportSize({width,height});
+    await page.goto("/home#console");
+    const title=page.locator("#tour-title");
+    await expect(page.locator(".mp-tour-stage")).toHaveCSS("opacity","1");
+    for (const label of ["운영 현황","출석·이용 기록","예약 관리"]) {
+      await page.getByRole("tab",{name:label}).click();
+      await expect(page.getByRole("tab",{selected:true})).toHaveText(label);
+      await expect(title).toHaveCSS("opacity","1");
+      await expect.poll(()=>title.evaluate(heading=>{
+        const box=(selector:string)=>document.querySelector(selector)!.getBoundingClientRect();
+        const rect=heading.getBoundingClientRect();
+        const preview=box(".mp-window");
+        return rect.top>=box(".mp-header").bottom-1 && rect.bottom<=box(".mp-tabs").top+1
+          && preview.top>=box(".mp-caption").bottom-1 && preview.height>=innerHeight*.32
+          && box(".mp-tour small").bottom<=innerHeight+1 && document.documentElement.scrollWidth<=innerWidth;
+      }),{message:width+"×"+height+" "+label}).toBe(true);
+    }
+  }
 });
 
 test("작은 화면에서 동작 줄이기를 켜도 수동 탭과 확대를 지원한다", async ({page}) => {

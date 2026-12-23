@@ -80,7 +80,7 @@ export function ConsoleTour() {
   return <section ref={scene} className="mp-tour" id="console" aria-labelledby="tour-title">
     <div className="mp-tour-stage" data-pin>
       <div className="mp-frame mp-theater" data-index={selected}>
-        <h2 id="tour-title">여러 지점의 출석과 예약을<br/>한 화면에서 관리하세요.</h2>
+        <h2 id="tour-title">여러 지점의 출석과 예약을 <br/>한 화면에서 관리하세요.</h2>
         <div ref={tabs} role="tablist" aria-label="관리자 화면 선택" className="mp-tabs" onKeyDown={arrows}>
           {screens.map(({label}, i) => <button key={label} role="tab" id={"tour-tab-"+i}
             type="button" aria-selected={selected === i} aria-controls="tour-panel" tabIndex={selected === i ? 0 : -1}
