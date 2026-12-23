@@ -16,4 +16,4 @@ swiftc -O -D MVPASS_DEVICE_BENCH -import-objc-header "$out/bridge.h" \
     ipad/Sources/FacePassCore/Engine.swift ipad/Lab/{TrialAttendance,TrialFlow,Embedder}.swift \
     "$out/Vision.swift" "$here/Apple.swift" "$out/embed.o" "$out/fixture.o" \
     "$out/libonnxruntime.1.dylib" -lc++ -Xlinker -rpath -Xlinker "$out" -o "$out/bench"
-"$out/bench" "$root/assets/sample.bgra" "${1:-60}"
+"$out/bench" "$root/assets/sample.bgra" "${1:-60}" "${2:-range}"
