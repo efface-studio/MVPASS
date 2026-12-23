@@ -455,6 +455,10 @@ test("동작을 줄인 환경에서도 출석 단계 링크가 올바른 화면�
   await page.goto("/home#qr-check-in");
   await expect(stage.locator(".mp-web-scan")).toBeVisible();
   await expect(stage).toHaveAttribute("data-reading","");
+  await page.goto("/home#attendance");
+  await expect(stage).toHaveAttribute("data-state","face");
+  await page.goto("/home#member-login");
+  await expect(stage.locator(".mp-web-login")).toBeVisible();
   await page.goto("/home#face-check-in");
   await expect(stage.locator(".mp-recognize")).toBeVisible();
   await expect(stage.locator(".mp-web-demo")).toBeHidden();
@@ -629,6 +633,65 @@ test("짧은 화면에서도 권장 사양과 설치 안내까지 스크롤할 �
     await expect(platforms).toContainText("MVPASS.exe");
     await expect(page.locator("#check-in")).toContainText("USB QR 스캐너");
   }
+});
+
+test.describe("모바일 출석 안내", () => {
+  test.use({ viewport: { width:390, height:720 }, hasTouch:true, isMobile:true });
+
+  test("화면이 길어져도 관리자 소개에서 바로 얼굴인식으로 이어진다", async ({page}) => {
+    await page.goto("/home");
+    await expect(page.locator(".mp-stage")).toHaveAttribute("data-state","start");
+    await page.evaluate(() => window.scrollTo({top:innerHeight * 2, behavior:"instant"}));
+    await page.setViewportSize({width:390,height:844});
+    const scene = page.locator("#attendance");
+    const stage = scene.locator("[data-pin]");
+    const {end,start} = await scene.evaluate(node => {
+      const tour = document.querySelector<HTMLElement>("#console")!;
+      const pin = tour.querySelector<HTMLElement>("[data-pin]")!;
+      const end = tour.getBoundingClientRect().bottom + scrollY + parseFloat(getComputedStyle(tour).marginBottom)
+        - pin.offsetHeight - parseFloat(getComputedStyle(pin).top);
+      const start = node.getBoundingClientRect().top + scrollY - parseFloat(getComputedStyle(node).scrollMarginTop);
+      window.scrollTo({top:end-60,behavior:"instant"});
+      return {end,start};
+    });
+    await expect(page.getByRole("tab",{selected:true})).toHaveText("예약 관리");
+    await expect(page.locator(".mp-theater")).toHaveCSS("opacity","1");
+    expect(start-end).toBeLessThanOrEqual(844);
+    await page.evaluate(y => window.scrollTo({top:y,behavior:"instant"}),start);
+    await expect(stage).toHaveCSS("opacity","1");
+    await expect(stage).toHaveAttribute("data-state","face");
+    await expect(stage.locator(".mp-recognize")).toBeInViewport();
+    await expect(stage.locator(".mp-web-demo")).toBeHidden();
+    await page.setViewportSize({width:390,height:720});
+    await expect(stage.locator(".mp-camera")).toBeInViewport();
+    await expect(stage).toHaveAttribute("data-state","face");
+    await stage.getByRole("button",{name:"출석 결과 보기"}).tap();
+    await expect(stage).toHaveAttribute("data-state","matched");
+    await stage.getByRole("button",{name:"QR 출석 보기"}).tap();
+    await expect(stage).toHaveAttribute("data-state","login");
+  });
+
+  test("출석 방법 메뉴는 즉시 얼굴인식으로 이동하고 QR 바로가기는 해당 단계를 연다", async ({page}) => {
+    await page.goto("/home");
+    const stage = page.locator(".mp-attendance-stage");
+    const nav = page.getByRole("navigation");
+    await expect(page.locator(".mp-stage")).toHaveAttribute("data-state","start");
+    await page.setViewportSize({width:390,height:844});
+    for(const id of ["","member-login","qr-check-in"]){
+      if(id){
+        await page.evaluate(hash => { location.hash=hash; },id);
+        await expect(stage).toHaveAttribute("data-state",id==="member-login" ? "login" : "scan");
+      }
+      await page.getByRole("button",{name:"메뉴 열기"}).tap();
+      await nav.getByRole("button",{name:"주요 기능"}).tap();
+      await nav.getByRole("link",{name:"출석 방법"}).tap();
+      await expect(page).toHaveURL(/#attendance$/);
+      await expect(page.locator("html")).toHaveCSS("scroll-behavior","auto");
+      await expect(stage).toHaveAttribute("data-state","face");
+      await expect(stage.getByRole("button",{name:"얼굴인식",exact:true})).toHaveAttribute("aria-pressed","true");
+      await expect(stage.locator(".mp-camera")).toBeInViewport();
+    }
+  });
 });
 
 test("모바일 각 단계가 같은 거리를 쓰고 앞뒤 스크롤과 바로가기가 같은 화면에 도착한다",async ({browser})=>{
