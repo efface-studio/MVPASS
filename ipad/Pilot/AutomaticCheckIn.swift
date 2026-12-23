@@ -1,0 +1,85 @@
+import AVFoundation
+import SwiftUI
+
+/// One foreground visit at a time. The operator opts in for this app session,
+/// never by a remote display change or a persisted user preference.
+struct AutomaticCheckIn: View {
+    @ObservedObject var kiosk: Kiosk
+    let permit: PilotPermit
+    @Environment(\.visitor) private var t
+    @Environment(\.scenePhase) private var phase
+    @State private var camera: PilotCamera?
+    @State private var generation = UUID()
+    @State private var active = false
+    @State private var prompt = "자동 출석 준비 중"
+
+    private var allowed: Bool {
+        active && phase == .active && kiosk.step == .home && !kiosk.editing && !UIScreen.main.isCaptured
+            && kiosk.helpOverlay == nil && kiosk.automaticPermit == permit && permit.valid
+            && kiosk.screen.online && kiosk.screen.services.pilot == permit
+            && AVCaptureDevice.authorizationStatus(for:.video) == .authorized
+    }
+
+    var body: some View {
+        Label(t(prompt),systemImage:"faceid").font(.headline)
+            .frame(maxWidth:.infinity,alignment:.leading)
+            .accessibilityIdentifier("pilot.automatic.status")
+            .onAppear { active = true; prepare() }
+            .onDisappear {
+                active = false
+                kiosk.needsClearCamera = true
+                generation = UUID()
+                camera?.cancel()
+                camera = nil
+            }
+    }
+
+    private func prepare() {
+        guard allowed else { return }
+        let current = UUID()
+        generation = current
+        kiosk.pilot(permit,admin:false,operation:{ try $0.gallery() }) { response in
+            guard allowed, current == generation else { return }
+            guard case let .success(gallery) = response, !gallery.refs.isEmpty,
+                  (0...10).contains(epoch()-gallery.checked) else {
+                kiosk.automaticAttendance(false)
+                return
+            }
+            let monitor = PilotCamera()
+            camera = monitor
+            let clearing = kiosk.needsClearCamera
+            prompt = clearing ? "카메라 앞을 잠시 비워 주세요" : "자동 출석 중 · 카메라를 바라봐 주세요"
+            let rearm: () -> Void = {
+                guard allowed, current == generation else { return }
+                kiosk.needsClearCamera = false
+                prompt = "자동 출석 중 · 카메라를 바라봐 주세요"
+            }
+            monitor.start(templates:gallery.templates,deadline:gallery.deadline(permit),automatic:true,
+                          afterDeparture:clearing ? rearm : nil) { result in
+                guard allowed, current == generation else { return }
+                camera = nil
+                switch result {
+                case .success(.matched(let index)):
+                    kiosk.needsClearCamera = true
+                    prompt = "출석을 기록하고 있습니다"
+                    kiosk.pilot(permit,admin:false,operation:{ try $0.attend(index,gallery:gallery) }) { reply in
+                        guard allowed, current == generation else { return }
+                        guard case let .success(check) = reply else { kiosk.automaticAttendance(false); return }
+                        kiosk.choose(.done(check.repeated ? "오늘 이미 출석했습니다" : "출석 완료",
+                                          check.greeting,Int64(check.moment.timeIntervalSince1970)))
+                    }
+                case .failure(let error) where (error as? Retry)?.reason == "timeout":
+                    // Refresh membership and get new short-lived tickets.
+                    prepare()
+                case .failure(let error) where ["ambiguous","unknown"].contains((error as? Retry)?.reason ?? ""):
+                    kiosk.needsClearCamera = true
+                    prompt = "확인하지 못했어요. 다른 출석 방법을 선택해 주세요."
+                    DispatchQueue.main.asyncAfter(deadline:.now()+3) {
+                        if allowed, current == generation { prepare() }
+                    }
+                default: kiosk.automaticAttendance(false)
+                }
+            }
+        }
+    }
+}

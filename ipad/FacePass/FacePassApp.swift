@@ -1,4 +1,7 @@
 import SwiftUI
+#if MVPASS_FACE_TRIAL
+import AVFoundation
+#endif
 
 @main
 struct FacePassApp: App {
@@ -282,6 +285,14 @@ private struct OperatorPanel: View {
             } else if grant.panel?.face == true {
                 #if MVPASS_FACE_TRIAL
                 if kiosk.screen.services.pilotEnabled {
+                    Toggle("환영 화면에서 자동 출석",isOn:Binding(
+                        get:{ kiosk.automaticPermit != nil },set:kiosk.automaticAttendance
+                    ))
+                    .disabled(!kiosk.screen.online || (kiosk.automaticPermit == nil &&
+                        AVCaptureDevice.authorizationStatus(for:.video) != .authorized))
+                    .accessibilityIdentifier("pilot.automatic")
+                    Text("얼굴 등록 후 켤 수 있습니다. 카메라가 비면 다음 분의 얼굴을 확인합니다. 앱을 닫거나 연결이 끊기면 꺼집니다.")
+                        .font(.footnote).foregroundStyle(Palette.muted)
                     Button { pilotTask = .enrollment } label: {
                         Label("회원 얼굴 등록",systemImage:"faceid").font(.title3.weight(.semibold)).frame(maxWidth:.infinity,minHeight:58,alignment:.leading)
                     }

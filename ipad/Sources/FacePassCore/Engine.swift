@@ -53,7 +53,7 @@ struct Match {
 }
 
 struct Point: Codable { let x, y: Double }
-enum HeadTurn: String { case left, right }
+enum HeadTurn: String { case left, right, up, down }
 
 struct Face {
     let center: Point
@@ -61,12 +61,15 @@ struct Face {
     var yaw: Double
     let marks: [Point]
     var height: Double? = nil
+    var pitch: Double? = nil
 
-    // Retry only missing detections or missing landmarks. Never replace a
-    // tracked face on the basis of pose, depth, quality or identity scores.
+    // Recover only missing or geometrically unusable landmarks. A second
+    // view of the same pixels must agree in both location and direction.
     static func recoveringLandmarks(_ direct: [Face], imageWidth: Int,
+                                    retryGeometry: (Face,Int) -> Bool = { _,_ in false },
                                     mirrored: () throws -> [Face]) rethrows -> [Face] {
-        guard direct.isEmpty || (direct.count == 1 && direct[0].noseOffset == nil) else { return direct }
+        guard direct.count <= 1 else { return direct }
+        if let first = direct.first, first.noseOffset != nil, !retryGeometry(first,imageWidth) { return direct }
         let retry = try mirrored()
         guard retry.count == 1, let face = retry.first else { return retry.isEmpty ? direct : retry }
         guard face.noseOffset != nil else { return direct.isEmpty ? retry : direct }
@@ -76,10 +79,17 @@ struct Face {
             Point(x: Double(imageWidth)-point.x, y: point.y)
         }
         let recovered = Face(center: restore(face.center), width: face.width, yaw: -face.yaw,
-                             marks: [1,0,2,4,3].map { restore(face.marks[$0]) }, height: face.height)
+                             marks: [1,0,2,4,3].map { restore(face.marks[$0]) }, height: face.height, pitch: face.pitch)
         if let first = direct.first {
             let distance = hypot(first.center.x-recovered.center.x,first.center.y-recovered.center.y)
-            guard distance <= min(first.width,recovered.width)*0.45 else { return [first,recovered] }
+            let scale = min(first.width,recovered.width)
+            guard distance <= scale*0.45 else { return [first,recovered] }
+            if let original = first.noseOffset {
+                guard let offset = recovered.noseOffset, distance <= scale*0.15,
+                      abs(first.width-recovered.width) <= scale*0.20, abs(offset-original) <= 0.12,
+                      original*offset >= 0, let height = first.height, let other = recovered.height,
+                      abs(height-other) <= min(height,other)*0.2 else { return direct }
+            }
         }
         return [recovered]
     }
@@ -204,13 +214,11 @@ struct RgbFrame {
 
     enum Border { case reject, sfaceContext }
 
-    func align(_ face: Face, _ p: some AlignmentRules, border: Border = .reject) throws -> [Float] {
-        guard p.points.count == 5 else { throw Retry("profile") }
-        guard width > 1, height > 1, stride >= width*4, pixels.count >= stride*height else { throw Retry("camera") }
-        if let reason = p.distance(face,width:width) { throw Retry(reason) }
-        guard abs(face.center.x/Double(width)-0.5) <= p.maxOffset,
-              abs(face.center.y/Double(height)-0.5) <= p.maxOffset else { throw Retry("center") }
-        guard face.yaw.isFinite, face.marks.count == 5 else { throw Retry("landmarks") }
+    // Fit the same five-point transform for geometry validation and sampling.
+    // This step has no access to pixels, recognition scores or depth.
+    static func transform(_ face: Face, _ p: some AlignmentRules) throws
+        -> (Double, Double, Double, Double) {
+        guard p.points.count == 5, face.marks.count == 5, face.width > 0 else { throw Retry("landmarks") }
         func center(_ points: [Point]) -> Point {
             Point(x: points.reduce(0) { $0+$1.x }/5, y: points.reduce(0) { $0+$1.y }/5)
         }
@@ -232,6 +240,17 @@ struct RgbFrame {
             let dv = b*point.x+a*point.y+ty-mark.y
             guard hypot(du,dv)/face.width <= p.maxResidual else { throw Retry("landmarks") }
         }
+        return (a,b,tx,ty)
+    }
+
+    func align(_ face: Face, _ p: some AlignmentRules, border: Border = .reject) throws -> [Float] {
+        guard p.points.count == 5 else { throw Retry("profile") }
+        guard width > 1, height > 1, stride >= width*4, pixels.count >= stride*height else { throw Retry("camera") }
+        if let reason = p.distance(face,width:width) { throw Retry(reason) }
+        guard abs(face.center.x/Double(width)-0.5) <= p.maxOffset,
+              abs(face.center.y/Double(height)-0.5) <= p.maxOffset else { throw Retry("center") }
+        guard face.yaw.isFinite, face.marks.count == 5 else { throw Retry("landmarks") }
+        let (a,b,tx,ty) = try Self.transform(face,p)
         // A similarity transform is affine: checking all four corners is
         // sufficient to prove the whole rectangle can be sampled bilinearly.
         let last = Double(side-1)

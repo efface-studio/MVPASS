@@ -22,21 +22,40 @@ extension VNFaceObservation {
         if let nose = points(landmarks?.noseCrest).max(by: { $0.y < $1.y }) { marks.append(nose) }
         if let left = lips.first, let right = lips.last, left.x < right.x { marks += [left,right] }
         return Face(center: Point(x: rect.midX,y: Double(height)-rect.midY),width: rect.width,
-                    yaw: (yaw?.doubleValue ?? .nan) * 180 / Double.pi, marks: marks, height: rect.height)
+                    yaw: (yaw?.doubleValue ?? .nan) * 180 / Double.pi, marks: marks, height: rect.height,
+                    pitch: pitch.map { $0.doubleValue * 180 / Double.pi })
     }
 }
 
 // Borrow pixels only while the underlying buffer is locked.
 func withVisionFrame(_ image: CVPixelBuffer, retryMirrored: Bool = false,
+                     enrollment: Bool = false, retryGeometry: (Face,Int) -> Bool = { _,_ in false },
                      _ body: ([Face], RgbFrame) throws -> Void) throws {
     let w = CVPixelBufferGetWidth(image), h = CVPixelBufferGetHeight(image)
     func detect(_ orientation: CGImagePropertyOrientation) throws -> [Face] {
         let detection = VNDetectFaceLandmarksRequest()
-        try VNImageRequestHandler(cvPixelBuffer: image, orientation: orientation).perform([detection])
-        return (detection.results ?? []).map { $0.measurements(width: w,height: h) }
+        let handler = VNImageRequestHandler(cvPixelBuffer: image, orientation: orientation)
+        try handler.perform([detection])
+        let found = (detection.results ?? []).map { $0.measurements(width:w,height:h) }
+        // Landmark geometry is the primary measurement. A continuous pose
+        // request can fill the missing nod angle on enrollment only. It must
+        // neither discard a second face nor replace the original landmarks.
+        guard enrollment, found.count == 1, var face = found.first, face.pitch == nil,
+              face.noseOffset != nil else { return found }
+        let rectangles = VNDetectFaceRectanglesRequest()
+        rectangles.revision = VNDetectFaceRectanglesRequestRevision3
+        try handler.perform([rectangles])
+        let extra = (rectangles.results ?? []).map { $0.measurements(width:w,height:h) }
+        guard let pose = extra.first else { return found }
+        guard extra.count == 1,
+              hypot(pose.center.x-face.center.x,pose.center.y-face.center.y) <= min(face.width,pose.width)*0.25
+        else { return found + extra }
+        face.pitch = pose.pitch
+        if pose.yaw.isFinite { face.yaw = pose.yaw }
+        return [face]
     }
     let direct = try detect(.up)
-    let faces = retryMirrored ? try Face.recoveringLandmarks(direct,imageWidth:w) {
+    let faces = retryMirrored ? try Face.recoveringLandmarks(direct,imageWidth:w,retryGeometry:retryGeometry) {
         try detect(.upMirrored)
     } : direct
     guard CVPixelBufferLockBaseAddress(image,.readOnly) == kCVReturnSuccess else { throw Retry("camera") }

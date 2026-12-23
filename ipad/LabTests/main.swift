@@ -10,17 +10,17 @@ var faceCount = 1
 
 let paddedImage = Array(repeating: [UInt8](arrayLiteral: 0,0,255,255,255,255,0,255), count: 10368).flatMap { $0 }
 
-func present(_ yaw: Double, noseDelta: Double = 0, roll: Double = 0, frames: Int = 8,
+func present(_ yaw: Double, noseDelta: Double = 0, lift: Double = 0, roll: Double = 0, frames: Int = 8,
              missingDepth: Bool = false, identity: Int = 0) throws {
     var marks = settings.points.map { Point(x: $0.x+16, y: $0.y+16) }
-    marks[2] = Point(x: marks[2].x + noseDelta, y: marks[2].y)
+    marks[2] = Point(x: marks[2].x + noseDelta, y: marks[2].y + lift)
     if roll != 0 {
         marks = marks.map { mark in
             let x = mark.x - 72, y = mark.y - 72
             return Point(x: 72 + x*cos(roll) - y*sin(roll), y: 72 + x*sin(roll) + y*cos(roll))
         }
     }
-    let face = Face(center: Point(x: 72, y: 72), width: 80, yaw: yaw, marks: marks)
+    let face = Face(center: Point(x: 72, y: 72), width: 80, yaw: yaw, marks: marks, pitch: lift*3)
     let depths: [Float] = (0..<(144*144)).map { i in
         let distance = hypot(Double(i%144)-marks[2].x,Double(i/144)-marks[2].y)
         return Float(0.42 - 0.035*exp(-distance*distance/120.0))
@@ -44,42 +44,59 @@ func present(_ yaw: Double, noseDelta: Double = 0, roll: Double = 0, frames: Int
     }
 }
 
-precondition(flow.status.steps == ["정면","왼쪽","오른쪽"] && flow.status.direction == nil)
+func finishVertical() throws {
+    precondition(flow.status.returningToCenter && flow.samples.count == 3)
+    try present(0,frames:2)
+    precondition(flow.status.direction == .up)
+    try present(0,lift:4)
+    precondition(!flow.status.holding && flow.samples.count == 3)
+    try present(0,lift:-4)
+    precondition(flow.status.returningToCenter && flow.samples.count == 4)
+    try present(0,frames:2)
+    precondition(flow.status.direction == .down)
+    try present(0,lift:-4)
+    precondition(!flow.status.holding && flow.samples.count == 4)
+    try present(0,lift:4)
+    precondition(flow.status.step == .registered && flow.samples.count == 5)
+}
+
+precondition(flow.status.steps == ["정면","왼쪽","오른쪽","위","아래"] && flow.status.direction == nil)
 precondition(TrialStatus(step:.compare, progress:1).direction == nil)
 try present(0, frames: 3)
 precondition((1...99).contains(flow.status.percentages[0]))
 try present(0, frames: 5)
-precondition(flow.status.percentages == [100,0,0] && flow.status.direction == .left)
+precondition(flow.status.percentages == [100,0,0,0,0] && flow.status.direction == .left)
 faceCount = 2
 try present(10)
-precondition(flow.status.percentages == [0,0,0] && count == 1 && flow.samples.isEmpty)
+precondition(flow.status.percentages == [0,0,0,0,0] && count == 4 && flow.samples.isEmpty)
 faceCount = 1
 try present(0)
-try present(-20,noseDelta: -3)
-precondition(flow.status.direction == .left && !flow.status.holding && count == 2)
+try present(-30,noseDelta:-8)
+precondition(flow.status.direction == .left && !flow.status.holding && count == 8)
 try present(20)
-precondition(flow.status.percentages == [100,0,0])
-try present(14,noseDelta: 3,frames: 4)
+precondition(flow.status.percentages == [100,0,0,0,0])
+try present(30,noseDelta:8,frames: 4)
 precondition(flow.status.holding && (1...99).contains(flow.status.percentages[1]))
 try present(0,frames: 1)
-precondition(!flow.status.holding && flow.status.percentages == [100,0,0])
-try present(14,noseDelta: 3)
+precondition(!flow.status.holding && flow.status.percentages == [100,0,0,0,0])
+try present(30,noseDelta:8)
 precondition(flow.status.returningToCenter && flow.status.direction == nil && flow.status.instruction.contains("정면"))
-try present(14,noseDelta: 3)
-try present(-14,noseDelta: -3)
-precondition(flow.status.percentages == [100,100,0])
+try present(30,noseDelta:8)
+try present(-30,noseDelta:-8)
+precondition(flow.status.percentages == [100,100,0,0,0])
 try present(0,frames: 1)
 try present(0,frames: 1,missingDepth: true)
 try present(0,frames: 1)
-precondition(flow.status.returningToCenter && count == 3)
+precondition(flow.status.returningToCenter && count == 14)
 try present(0,frames: 1)
-precondition(flow.status.direction == .right && flow.status.instruction.contains("오른쪽") && count == 3)
-try present(-14,noseDelta: -3)
-precondition(flow.status.step == .registered && flow.samples.count == 3 && count == 4)
-precondition(flow.status.percentages == [100,100,100] && flow.status.direction == nil)
+precondition(flow.status.direction == .right && flow.status.instruction.contains("오른쪽") && count == 14)
+try present(-30,noseDelta:-8)
+try finishVertical()
+precondition(flow.status.step == .registered && flow.samples.count == 5 && count == 26)
+precondition(flow.status.percentages == [100,100,100,100,100] && flow.status.direction == nil)
 ms += 1800
 try present(0)
-precondition(flow.status.step == .registered && count == 4)
+precondition(flow.status.step == .registered && count == 26)
 print("정면 → 본인 왼쪽 → 본인 오른쪽 순서·반대 방향 거부·진행률·다중 얼굴 중단 통과")
 
 // The last accepted frontal observation must not decide which side is reachable.
@@ -87,9 +104,10 @@ for outlier in [-2.7,0,2.7] {
     flow = TrialFlow()
     try present(0,frames:6)
     try present(0,noseDelta:outlier,frames:1)
-    try present(14,noseDelta:3)
+    try present(30,noseDelta:8)
     try present(0,frames:2)
-    try present(-14,noseDelta:-3)
+    try present(-30,noseDelta:-8)
+    try finishVertical()
     precondition(flow.status.step == .registered)
 }
 
@@ -97,21 +115,22 @@ for outlier in [-2.7,0,2.7] {
 // even after genuine frontal frames and even with a large relative change.
 flow = TrialFlow()
 try present(0,noseDelta:2.7)
-try present(14,noseDelta:6)
+try present(30,noseDelta:8)
 var alternate = flow
 alternate.useFrontOnly()
 precondition(!alternate.status.returningToCenter && alternate.status.frontalOnly)
 try present(10,noseDelta:0.6)
-precondition(flow.status.percentages == [100,100,0])
+precondition(flow.status.percentages == [100,100,0,0,0])
 try present(0,frames:2)
 precondition(flow.status.direction == .right)
 try present(10,noseDelta:0.6)
-precondition(flow.status.percentages == [100,100,0] && !flow.status.holding)
-try present(-14,noseDelta:-3,frames:4)
+precondition(flow.status.percentages == [100,100,0,0,0] && !flow.status.holding)
+try present(-30,noseDelta:-8,frames:4)
 precondition(flow.status.holding)
 try present(10,noseDelta:0.6,frames:1)
-precondition(flow.status.percentages == [100,100,0])
-try present(-14,noseDelta:-3)
+precondition(flow.status.percentages == [100,100,0,0,0])
+try present(-30,noseDelta:-8)
+try finishVertical()
 precondition(flow.status.step == .registered)
 print("정면 마지막 프레임 쏠림·왼쪽에서 미세 복귀 오판 방지·실제 오른쪽 전환 통과")
 
@@ -121,19 +140,22 @@ for yaw in [0.0,Double.nan] {
     try present(yaw,noseDelta: 1.0)
     try present(yaw,noseDelta: 1.3,roll: 0.16)
     precondition(flow.status.direction == .left && !flow.status.holding)
-    try present(yaw,noseDelta: -2.0,roll: -0.16)
-    precondition(flow.status.instruction.contains("왼쪽") && flow.status.percentages == [100,0,0])
-    try present(yaw,noseDelta: 4.0,roll: 0.16)
+    try present(yaw,noseDelta: -8.0,roll: -0.16)
+    precondition(flow.status.instruction.contains("왼쪽") && flow.status.percentages == [100,0,0,0,0])
+    try present(yaw,noseDelta: 8.0,roll: 0.16)
     try present(yaw,noseDelta: 1.0,frames: 2)
     precondition(flow.status.direction == .right)
-    try present(yaw,noseDelta: 4.0,roll: -0.16)
+    try present(yaw,noseDelta: 8.0,roll: -0.16)
     precondition(!flow.status.holding && flow.status.direction == .right)
-    try present(yaw,noseDelta: -2.0,roll: -0.16)
+    try present(yaw,noseDelta: -8.0,roll: -0.16)
+    try finishVertical()
     precondition(flow.status.step == .registered)
 }
 flow = TrialFlow()
 try present(0)
 try present(-12,noseDelta: 1.3)
+precondition(flow.status.direction == .left)
+try present(-30,noseDelta: 8)
 try present(0,frames: 2)
 precondition(flow.status.direction == .right)
 faceCount = 0
@@ -159,25 +181,26 @@ print("고정·누락 yaw, 기울기, 눈·코 기준 보정, 얼굴 이탈, 정
 
 flow = TrialFlow()
 try present(0)
-try present(12,noseDelta: 3,frames: 28,missingDepth: true)
-precondition(flow.status.percentages == [100,0,0] && flow.samples.count == 1)
-try present(12,noseDelta: 3,frames: 4)
+try present(30,noseDelta:8,frames: 28,missingDepth: true)
+precondition(flow.status.percentages == [100,0,0,0,0] && flow.samples.count == 1)
+try present(30,noseDelta:8,frames: 4)
 let frozen = flow.status.percent
 precondition(frozen > 0 && frozen < 99)
-try present(12,noseDelta: 3,frames: 2,missingDepth: true)
+try present(30,noseDelta:8,frames: 2,missingDepth: true)
 precondition(!flow.status.holding && flow.status.percent == frozen)
-try present(12,noseDelta: 3,frames: 1)
+try present(30,noseDelta:8,frames: 1)
 precondition(flow.status.holding && flow.status.percent == frozen)
-try present(12,noseDelta: 3,frames: 3)
-precondition(flow.status.percentages == [100,100,0])
+try present(30,noseDelta:8,frames: 3)
+precondition(flow.status.percentages == [100,100,0,0,0])
 ms += 2600
 try present(0,frames: 2)
-try present(-12,noseDelta: -3,identity: 1)
+try present(-30,noseDelta:-8,identity: 1)
 precondition(flow.status.interrupted && flow.status.instruction.contains("처음 촬영한 분"))
-precondition(flow.samples.count == 2 && flow.status.percentages == [100,100,0])
+precondition(flow.samples.count == 2 && flow.status.percentages == [100,100,0,0,0])
 ms += 1000
-try present(-12,noseDelta: -3)
-precondition(flow.status.step == .registered && flow.samples.count == 3)
+try present(-30,noseDelta:-8)
+try finishVertical()
+precondition(flow.status.step == .registered && flow.samples.count == 5)
 print("깊이 누락 2.8초·짧은 일시 정지·정면 보존·사용자 변경 거부·같은 사람 이어찍기 통과")
 
 import CryptoKit
@@ -372,6 +395,83 @@ precondition(LocalMatch.identify(samples,gallery: [samples,samples]).reason == .
 precondition(LocalMatch.identify([template,unknown,template],gallery: [samples,stranger]).index == nil)
 precondition(LocalMatch.identify([template],gallery: [samples]).index == nil)
 precondition(!LocalMatch.consistent([template,template,unknown]))
+// Independent winners, minority agreement and cross-member ties must not
+// reach the attendance API. Both gallery versions may coexist.
+func sampleAt(_ cosine: Double) throws -> Vector {
+    try Vector([Float(cosine),Float(sqrt(1-cosine*cosine))]+Array(repeating:0,count:dim-2))
+}
+let five = Array(repeating:template,count:5)
+let below = try sampleAt(0.35), borderline = try sampleAt(0.38)
+precondition(LocalMatch.identify(samples,gallery:[stranger,five]).index == 1)
+precondition(LocalMatch.identify(stranger,gallery:[five,samples]).reason == .unknown)
+precondition(LocalMatch.identify(samples,gallery:[[template,template,unknown,unknown,unknown]]).index == nil)
+precondition(LocalMatch.identify(samples,gallery:[[template,template,template,unknown,unknown]]).index == 0)
+precondition(LocalMatch.identify(samples,gallery:[Array(repeating:borderline,count:5),
+                                                Array(repeating:below,count:3)]).reason == .ambiguous)
+precondition(LocalMatch.identify(samples,gallery:[five,Array(repeating:unknown,count:4)]).index == nil)
+precondition(LocalMatch.identify(samples,gallery:[five,[unknown,unknown,unknown,unknown,template]]).index == nil)
+precondition(LocalMatch.overlaps([unknown,unknown,unknown,unknown,template],gallery:[samples]))
+precondition(!LocalMatch.overlaps(five,gallery:[stranger]))
+precondition(!LocalMatch.consistent([template,template,template,template,unknown]))
+let isolatedViews: [Vector] = try (1...4).map { index in
+    var v = [Float](repeating:0,count:dim)
+    v[0] = 0.4
+    v[index] = sqrt(0.84)
+    return try Vector(v)
+}
+precondition(!LocalMatch.consistent([template]+isolatedViews))
+precondition(LocalMatch.consistent(five))
+let mixedScores = try [-1.0, -0.5, 0.0, 0.35, 0.363, 0.78, 1.0].map(sampleAt)
+for size in [3,5] {
+    for i in 0..<300 {
+        let views = (0..<size).map { j in mixedScores[(i*i+j*(i+2)+i/7+j*j)%mixedScores.count] }
+        let values = views.map { template.similarity($0) }.sorted()
+        let actual = LocalMatch.support(template,against:views)
+        precondition(actual.majority == values[size/2] && actual.peak == values[size-1])
+    }
+}
+let upgraded = TrialRoster(Files())
+try upgraded.add(retained,vectors:five,now:start)
+let decoded = try upgraded.list(at:start)
+precondition(decoded.first?.count == 5)
+print("5방향 암호화 저장과 3방향 호환, 소수 지지·마지막 각도 충돌·근접 후보·미등록자 거부 통과")
+
+var take = TrialTake()
+let qualityValues = [0.4,0.98,0.15,0.1]
+let atEnd = try sampleAt(0.97)
+for (i,quality) in qualityValues.enumerated() {
+    let accepted = try take.consider([],quality:quality,time:Int64(i*200),anchor:template) { _ in
+        i == 3 ? atEnd : template
+    }
+    precondition(accepted)
+    if i < 2 { precondition(take.selected() == nil) }
+}
+precondition(take.selected()?.similarity(template) == 1)
+let switched = try take.consider([],quality:1,time:900,anchor:nil) { _ in unknown }
+precondition(!switched)
+var blank = Array(repeating:Float.zero,count:pixelCount)
+mustFail { _ = try TrialQuality.score(blank) }
+mustFail { _ = try TrialQuality.score(Array(repeating:1,count:pixelCount)) }
+mustFail { _ = try TrialQuality.score(Array(repeating:-1,count:pixelCount)) }
+for i in 0..<side*side {
+    let x = i%side, y = i/side
+    let cover = (28...48).contains(x) && (44...60).contains(y)
+    for c in 0...2 { blank[i*3+c] = cover ? 0 : x%2 == 0 ? 0.6 : -0.6 }
+}
+mustFail { _ = try TrialQuality.score(blank) }
+print("고품질 실측 프레임 선별과 혼합·눈 가림·초점·과다 및 부족 노출 거부 통과")
+
+var departure = EmptyScene()
+for i in 0..<5 {
+    precondition(!departure.observe(faces:0,at:Int64(i*110)))
+}
+precondition(!departure.observe(faces:1,at:500))
+for i in 0..<5 { precondition(!departure.observe(faces:0,at:600+Int64(i*200))) }
+precondition(departure.observe(faces:0,at:1600))
+precondition(!departure.observe(faces:0,at:2300))
+precondition(!departure.observe(faces:2,at:2400))
+print("자동 출석 재시작 전 빈 화면 확인과 검출 누락·중복 방지 통과")
+
 let marks = settings.points.map { Point(x: $0.x+4, y: $0.y+4) }
 // There is no central target. A complete face in any quadrant should
 // register and match at the same quality, with the same number of probes.
@@ -384,14 +484,14 @@ func offCenterTest() throws {
             var time: Int64 = 0
             var extracted = 0
             var scan = AttendanceScan(gallery:[stranger,samples])
-            for delta in [0.0,3,0,-3] {
+            for (delta,lift) in [(0.0,0.0),(6,0),(0,0),(-6,0),(0,0),(0,-4),(0,0),(0,4)] {
                 var points = marks.map { Point(x:$0.x+x-60,y:$0.y+y-60) }
-                points[2] = Point(x:points[2].x+delta,y:points[2].y)
+                points[2] = Point(x:points[2].x+delta,y:points[2].y+lift)
                 let direct = Face(center:Point(x:x,y:y),width:80,yaw:delta*5,marks:points,height:96)
                 let detected: [Face]
-                if delta == -3 {
+                if delta == -6 {
                     let flipped = [1,0,2,4,3].map { i in Point(x:Double(width)-points[i].x,y:points[i].y) }
-                    let reversed = Face(center:Point(x:Double(width)-x,y:y),width:80,yaw:15,marks:flipped,height:96)
+                    let reversed = Face(center:Point(x:Double(width)-x,y:y),width:80,yaw:30,marks:flipped,height:96)
                     let lost = Face(center:direct.center,width:80,yaw:.nan,marks:[],height:96)
                     detected = Face.recoveringLandmarks(x < 160 ? [] : [lost],imageWidth:width) { [reversed] }
                     precondition(detected.count == 1 && (detected[0].noseOffset ?? 0) < -0.055)
@@ -413,7 +513,7 @@ func offCenterTest() throws {
                                 return template
                             }
                         }
-                        if delta == -3 {
+                        if delta == -6 {
                             var match: LocalMatch?
                             for now: Int64 in [0,200,400] {
                                 match = try scan.frame(detected,rgb:rgb,surface:surface,now:now) { _ in
@@ -426,11 +526,49 @@ func offCenterTest() throws {
                     }
                 }
             }
-            precondition(enrollment.status.step == .registered && extracted == 6)
+            precondition(enrollment.status.step == .registered && extracted == 23)
         }
     }
 }
 try offCenterTest()
+
+// A large residual on the turned nose may be recoverable, but a turn in
+// the opposite direction, a changed location or a second face is not.
+func retryGeometryTest() {
+    func sideFace(_ shift: Double, x: Double = 60, width: Double = 80) -> Face {
+        var points = marks
+        points[2] = Point(x:points[2].x + shift,y:points[2].y)
+        return Face(center: Point(x:x,y:60),width:width,yaw:shift > 0 ? 35 : -35,
+                    marks:points,height:96,pitch:2)
+    }
+    func mirror(_ face: Face) -> Face {
+        let points = [1,0,2,4,3].map { Point(x:120-face.marks[$0].x,y:face.marks[$0].y) }
+        return Face(center: Point(x:120-face.center.x,y:60),width:face.width,yaw:-face.yaw,
+                    marks:points,height:face.height,pitch:face.pitch)
+    }
+    for sign in [-1.0,1.0] {
+        let invalid = sideFace(16*sign), good = sideFace(13*sign)
+        precondition(settings.retryGeometry(invalid,width:120))
+        precondition(!settings.retryGeometry(good,width:120))
+        precondition(!settings.retryGeometry(sideFace(16*sign,width:54),width:120))
+        func recover(_ retry: [Face]) -> [Face] {
+            Face.recoveringLandmarks([invalid],imageWidth:120,retryGeometry:settings.retryGeometry) {
+                retry.map(mirror)
+            }
+        }
+        let restored = recover([good])
+        precondition(restored.count == 1 && restored.first?.pitch == 2)
+        precondition(abs(restored[0].noseOffset! - good.noseOffset!) < 1e-5)
+        precondition(recover([good,good]).count == 2)
+        precondition(recover([sideFace(-13*sign)]).first?.noseOffset == invalid.noseOffset)
+        precondition(recover([sideFace(13*sign,x:79)]).first?.noseOffset == invalid.noseOffset)
+        precondition(recover([sideFace(13*sign,width:105)]).first?.noseOffset == invalid.noseOffset)
+        _ = Face.recoveringLandmarks([good],imageWidth:120,retryGeometry:settings.retryGeometry) {
+            fatalError("unexpected retry of alignable face")
+        }
+    }
+}
+retryGeometryTest()
 print("네 모서리 등록·출석, 반전 재검출 좌표 복원·다중 얼굴 및 위치 충돌 거부 통과")
 
 let tracked = Face(center: Point(x: 60,y: 60),width: 80,yaw: 0,marks: marks)
@@ -515,6 +653,46 @@ precondition(directory.people.first?.faceConfirmations == [start])
 mustFail { try directory.confirm(retained.id,now:start,face:true) }
 print("합성 깊이 평면·기울기·누락 차단, 연속 세 프레임 일치, 후보 충돌 거부, 자동 출석·중복 차단 통과")
 
+// Move by more than a face width overall, but in small steps between
+// frames. Keep the same raw depth footprint relative to the moving nose.
+func walkTest() throws {
+    let w = 320, h = 144
+    let pattern = Array(repeating:[UInt8](arrayLiteral:0,0,255,255,255,255,0,255),count:w*h/2).flatMap { $0 }
+    var scan = AttendanceScan(gallery:[stranger,five])
+    func at(_ position: Int, _ now: Int64, _ probe: Vector) throws -> LocalMatch? {
+        let moved = marks.map { Point(x:$0.x+Double(position),y:$0.y+12) }
+        let subject = Face(center:Point(x:60+Double(position),y:72),width:80,yaw:0,marks:moved,height:96)
+        var depth = [Float](repeating:0.42,count:w*h)
+        for y in 0..<120 {
+            let start = (y+12)*w+position
+            depth.replaceSubrange(start..<(start+120),with:curved[(y*120)..<(y*120+120)])
+        }
+        return try pattern.withUnsafeBufferPointer { bgra in
+            try depth.withUnsafeBufferPointer { z in
+                try scan.frame([subject],rgb:RgbFrame(width:w,height:h,stride:w*4,pixels:bgra),
+                               surface:DepthSurface(width:w,height:h,stride:w,pixels:z),now:now) { _ in probe }
+            }
+        }
+    }
+    for sign in [1,-1] {
+        let x = sign > 0 ? 24 : 174
+        var results: [LocalMatch] = []
+        for i in 0...4 {
+            if let match = try at(x+sign*21*i,Int64(100*i),template) { results.append(match) }
+        }
+        precondition(results.count == 1 && results[0].index == 1)
+    }
+    _ = try at(12,600,template)
+    _ = try at(84,800,template)
+    precondition(scan.issue == "motion" && scan.status.percent == 0)
+    _ = try at(84,1000,template)
+    _ = try at(85,1200,unknown)
+    let switched = try at(86,1400,template)
+    precondition(switched?.reason == .changed && switched?.index == nil)
+}
+try walkTest()
+print("좌우 이동을 연속 추적하고 급격한 위치 변경과 촬영 중 사람 바뀜을 거부")
+
 // Independent observations separated by a temporary loss of IR or image quality.
 try curved.withUnsafeBufferPointer { good in
     try plane.withUnsafeBufferPointer { flat in
@@ -580,11 +758,11 @@ func distanceTest(width: Int, height: Int, pixels: Double, divisor: Int) throws 
     var signup = TrialFlow()
     var time: Int64 = 0
     var compare = AttendanceScan(gallery:[samples])
-    for turn in [0.0,1,0,-1] {
+    for (turn,lift) in [(0.0,0.0),(1,0),(0,0),(-1,0),(0,0),(0,-4),(0,0),(0,4)] {
         let scale = pixels/80
         var points = settings.points.map { Point(x:x+($0.x-56)*scale,y:y+($0.y-56)*scale) }
-        points[2] = Point(x:points[2].x+turn*3*scale,y:points[2].y)
-        let f = Face(center:Point(x:x,y:y),width:pixels,yaw:turn*14,marks:points,height:pixels*1.2)
+        points[2] = Point(x:points[2].x+turn*6*scale,y:points[2].y+lift*scale)
+        let f = Face(center:Point(x:x,y:y),width:pixels,yaw:turn*30,marks:points,height:pixels*1.2)
         let sx = points[2].x / Double(divisor), sy = points[2].y / Double(divisor)
         let sigma = 11*scale / Double(divisor)
         for shape in ["plane","slanted","empty","relief"] {
@@ -603,17 +781,17 @@ func distanceTest(width: Int, height: Int, pixels: Double, divisor: Int) throws 
                 let d = DepthSurface(width:dw,height:dh,stride:dw,pixels:map)
                 let result = d.evidence(f,videoWidth:width,videoHeight:height,sideView:turn != 0)
                 let expected: DepthEvidence = shape == "relief" ? .relief : shape == "empty" ? .sparse : .flat
-                precondition(result == expected,"\(width) \(pixels) \(turn) \(shape) \(result)")
+                let needsTrack = expected == .relief && result == .subtle
+                precondition(result == expected || needsTrack,"\(width) \(pixels) \(turn) \(shape) \(result)")
                 try colors.withUnsafeBufferPointer { rgba in
                     let rgb = RgbFrame(width:width,height:height,stride:width*4,pixels:rgba)
-                    if result == .relief {
-                        for _ in 0..<8 {
+                    if expected == .relief {
+                        for _ in 0..<(needsTrack ? 10 : 8) {
                             time += 100
                             try signup.frame([f],rgb:rgb,surface:d,now:time) { _ in template }
                         }
                     }
-                    if turn != 0 { return }
-                    if result != .relief {
+                    if expected != .relief {
                         var blocked = TrialFlow()
                         for tick: Int64 in [0,200,400,600,800,1000] {
                             try blocked.frame([f],rgb:rgb,surface:d,now:tick) { _ in fatalError("flat registration") }
@@ -622,17 +800,18 @@ func distanceTest(width: Int, height: Int, pixels: Double, divisor: Int) throws 
                         }
                         time += 1200
                     } else {
-                        let match = try [Int64(0),200,400].compactMap { t in
+                        let times: [Int64] = needsTrack ? [0,100,200,400,600] : [0,200,400]
+                        let match = try times.compactMap { t in
                             try compare.frame([f],rgb:rgb,surface:d,now:time+t) { _ in template }
                         }
                         precondition(match.count == 1 && match.first?.index == 0)
-                        time += 600
+                        time += 800
                     }
                 }
             }
         }
     }
-    precondition(signup.samples.count == 3 && signup.status.step == .registered)
+    precondition(signup.samples.count == 5 && signup.status.step == .registered)
 }
 
 let vga = TrialResolution(videoWidth:640,videoHeight:480,depthWidth:640,depthHeight:480)
@@ -646,13 +825,20 @@ try distanceTest(width:960,height:1280,pixels:80,divisor:2)
 try distanceTest(width:1280,height:960,pixels:96,divisor:2)
 try distanceTest(width:1080,height:1920,pixels:112,divisor:3)
 try distanceTest(width:1440,height:1920,pixels:144,divisor:3)
+var narrow = hd
+narrow.horizontalFOV = 65
+var wide = full
+wide.horizontalFOV = 90
+precondition(narrow.preferred(over:wide) && !wide.preferred(over:narrow))
+try distanceTest(width:1440,height:1920,pixels:80,divisor:3)
 let tiny = Face(center:tracked.center,width:42,yaw:0,marks:marks)
 precondition(settings.distance(tiny,width:640) == "closer")
 let shortEyes = Face(center:tracked.center,width:82,yaw:0,marks:marks.map { Point(x:$0.x/2,y:$0.y) })
 precondition(settings.distance(shortEyes,width:640) == "closer")
 try plane.withUnsafeBufferPointer { buffer in
     let d = DepthSurface(width:120,height:120,stride:120,pixels:buffer)
-    precondition(d.evidence(tracked,videoWidth:360,videoHeight:360) == .tooSmall)
+    precondition(d.evidence(tracked,videoWidth:480,videoHeight:480) == .tooSmall)
+    precondition(d.evidence(tracked,videoWidth:360,videoHeight:360) == .flat)
     try bytes.withUnsafeBufferPointer { colors in
         let rgb = RgbFrame(width:120,height:120,stride:480,pixels:colors)
         do { _ = try rgb.align(tiny,settings); preconditionFailure("undersampled face") }
