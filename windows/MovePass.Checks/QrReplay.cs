@@ -17,10 +17,14 @@ internal static class QrReplay
             Options = new DecodingOptions { PossibleFormats = [BarcodeFormat.QR_CODE], TryInverted = true }
         };
         string[] entries = File.ReadAllLines(Path.Combine(directory, "cases.tsv"));
-        foreach (var (mode, width, height) in new[] { ("old",1280,720), ("current",1280,720), ("current",1920,1080) })
+        var modes = entries[0].Split('\t').Length == 3
+            ? new[] { ("current",1920,1080) }
+            : new[] { ("old",1280,720), ("current",1280,720), ("current",1920,1080) };
+        foreach (var (mode, width, height) in modes)
         {
             var plane = new byte[width * height];
             var bgra = new byte[plane.Length * 4];
+            var confirmation = new QrConfirmation();
             foreach (var entry in entries)
             {
                 var fields = entry.Split('\t');
@@ -42,7 +46,15 @@ internal static class QrReplay
                 if (value != null && !MemberReader.IsQr(value)) value = null;
                 long time = (long)Stopwatch.GetElapsedTime(start).TotalMicroseconds;
                 var status = value == null ? "none" : value == fields[1] ? "read" : "wrong";
-                Console.WriteLine($"{fields[0]}\t{(mode == "old" ? "old" : width)}\t{status}\t{time}");
+                var row = $"{fields[0]}\t{(mode == "old" ? "old" : width)}\t{status}\t{time}";
+                if (fields.Length == 3)
+                {
+                    int number = int.Parse(fields[0].Split('-')[^1]);
+                    if (number == 0) confirmation = new QrConfirmation();
+                    var confirmed = confirmation.Confirm(value, number * 400 / 3);
+                    row += "\t" + (confirmed == null ? "none" : confirmed == fields[1] ? "read" : "wrong");
+                }
+                Console.WriteLine(row);
             }
         }
     }

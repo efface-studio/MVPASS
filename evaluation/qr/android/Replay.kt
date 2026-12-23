@@ -19,15 +19,19 @@ class Replay : Instrumentation() {
         val directory = File(targetContext.filesDir,"qr")
         val report = File(targetContext.filesDir,"report.tsv")
         val cases = File(directory,"cases.tsv").readLines()
+        val motion = cases.first().count { it == '\t' } == 2
+        val modes = if (motion) listOf(Triple(1920,1080,true))
+            else listOf(Triple(640,480,false),Triple(640,480,true),Triple(1280,720,true),Triple(1920,1080,true))
         report.bufferedWriter().use { output ->
             MemberScanner().use { reader ->
-                for ((width,height,retry) in listOf(Triple(640,480,false),Triple(640,480,true),
-                    Triple(1280,720,true),Triple(1920,1080,true))) {
-                    val mode = if (retry) width.toString() else "old"
+                for ((width,height,retry) in modes) {
                     val pixels = width*height
                     val yuv = ByteArray(pixels*3/2) { 128.toByte() }
+                    var confirmation = QrConfirmation()
                     for (line in cases) {
-                        val (key,target) = line.split('\t')
+                        val fields = line.split('\t')
+                        val (key,target) = fields
+                        val mode = if (motion) fields[2] else if (retry) width.toString() else "old"
                         GZIPInputStream(File(directory,"$key-$width.y.gz").inputStream()).use { input ->
                             var offset = 0
                             while (offset < pixels) {
@@ -38,15 +42,27 @@ class Replay : Instrumentation() {
                             require(input.read() == -1)
                         }
                         val image = InputImage.fromByteArray(yuv,width,height,0,InputImage.IMAGE_FORMAT_NV21)
+                        if (motion && key.endsWith("-0")) confirmation = QrConfirmation()
+                        val usePlane = retry && (mode != "raw" || confirmation.retryNext)
                         val began = System.nanoTime()
-                        val code = reader.read(image, if (retry) ByteBuffer.wrap(yuv) else null, width)
+                        val code = reader.read(image, if (usePlane) ByteBuffer.wrap(yuv) else null, width)
                         val elapsed = (System.nanoTime()-began)/1000
                         val outcome = when (code) {
                             null -> "none"
                             target -> "read"
                             else -> "wrong"
                         }
-                        output.appendLine("$key\t$mode\t$outcome\t$elapsed")
+                        output.append("$key\t$mode\t$outcome\t$elapsed")
+                        if (motion) {
+                            val number = key.substringAfterLast('-').toLong()
+                            val decision = confirmation.confirm(code,1,number*400/3,mode == "retry")
+                            output.append(when (decision) {
+                                null -> "\tnone"
+                                target -> "\tread"
+                                else -> "\twrong"
+                            })
+                        }
+                        output.appendLine()
                     }
                     output.flush()
                 }
