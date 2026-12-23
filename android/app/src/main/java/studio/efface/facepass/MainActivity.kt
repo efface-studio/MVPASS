@@ -108,6 +108,7 @@ class MainActivity: ComponentActivity() {
     private var observed: CameraInfo? = null
     private var faceMeter: FaceStreamMeter? = null
     private var lastFrame = 0L
+    private var lastQrRetry = 0L
     private var cameraError = false
     @Volatile private var visible = false
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -257,8 +258,14 @@ class MainActivity: ComponentActivity() {
             if (visit != null) {
                 if (time-lastFrame < 120) return
                 lastFrame = time
-                val qr = InputImage.fromMediaImage(proxy.image ?: return,proxy.imageInfo.rotationDegrees)
-                val code = scanner.read(qr) ?: return
+                val image = proxy.image ?: return
+                val y = if (time-lastQrRetry >= 360 && image.format == ImageFormat.YUV_420_888) {
+                    lastQrRetry = time
+                    image.planes.firstOrNull()?.takeIf { it.pixelStride == 1 }
+                } else null
+                val plane = y?.buffer?.duplicate()
+                val qr = InputImage.fromMediaImage(image,proxy.imageInfo.rotationDegrees)
+                val code = scanner.read(qr,plane,y?.rowStride ?: 0) ?: return
                 runOnUiThread {
                     if (visible && epoch == cameraEpoch) home.scanned(visit,code)
                 }
