@@ -18,9 +18,15 @@ sed '/^final class FeedView/,$d' ipad/FacePass/VisionFrame.swift > "$out/Vision.
 clang++ -O3 -std=c++17 -I"$assets/onnxruntime.xcframework/ios-arm64/onnxruntime.framework/Headers" \
     -c ipad/Lab/SFace.cpp -o "$out/embed.o"
 args=()
+[[ $# -le 5 ]] || exit 2
 case "${4:-}" in
   "") ;;
   smoke|even|odd) args=(-D MVPASS_SEQUENCE_BENCH "$here/Sequences.swift");;
+  *) exit 2;;
+esac
+case "${5:-}" in
+  "") ;;
+  fhd) [[ -n "$4" ]] || exit 2; args+=(-D MVPASS_FHD_SEQUENCE);;
   *) exit 2;;
 esac
 swiftc -O -D "$mode" ${args[@]+"${args[@]}"} -D MVPASS_DEVICE_BENCH -import-objc-header ipad/Lab/SFace.h \
