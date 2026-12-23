@@ -1,4 +1,4 @@
-#if os(macOS) && MVPASS_SEQUENCE_BENCH
+#if MVPASS_SEQUENCE_BENCH
 import AVFoundation
 
 // Isolated synthetic workload. No device, attendance or enrollment interfaces.
@@ -61,6 +61,9 @@ private func playback(_ frames: [Rendered], gallery: [[Vector]], engine: Embedde
     // Target 10 Hz. Use measured monotonic time, never a synthetic frame
     // counter or the sum of per-stage latencies, to time the decision.
     while delivered < 20 {
+        #if os(iOS)
+        try Task.checkCancellation()
+        #endif
         let delay = due-tick()
         if delay > 0 { Thread.sleep(forTimeInterval:delay/1000) }
         let frame = frames[delivered % frames.count]
@@ -107,16 +110,20 @@ private func playback(_ frames: [Rendered], gallery: [[Vector]], engine: Embedde
         row["first_usable_ms"] = firstUsable-start
         if result != nil { row["decision_ms"] = finish-firstUsable }
     }
+    if (control == "flat" || control == "missing") && samples != 0 { throw Retry("evidence") }
     if let index = result?.index, index != 31 || control != "target" {
         throw Retry("unexpected match in control")
     }
     return row
 }
 
-func measureSequences() throws -> [String:Any] {
-    guard let batch = CommandLine.arguments.last, ["smoke","even","odd"].contains(batch)
-    else { throw Retry("batch") }
+func measureSequences(_ batch: String, progress: (Int) -> Void = { _ in }) throws -> [String:Any] {
+    guard ["smoke","even","odd"].contains(batch) else { throw Retry("batch") }
     let (photo,source) = try fixture()
+    // An invalid source would build a misplaced synthetic surface. Never
+    // count that failure as a real measurement, even on the simulator.
+    guard source.noseOffset != nil, source.marks.allSatisfy({ $0.x.isFinite && $0.y.isFinite }),
+          TrialAlignment().distance(source,width:photo.width) == nil else { throw Retry("reference") }
     let engine = try Embedder()
     let example = try reference(photo,source,engine:engine)
     let count = variant == "before" ? 3 : 5
@@ -127,7 +134,10 @@ func measureSequences() throws -> [String:Any] {
     }
     var rows: [[String:Any]] = []
     func attempt(_ control: String, width: Int, index: Int, flip: Bool) throws -> [String:Any] {
-        try autoreleasepool {
+        #if os(iOS)
+        try Task.checkCancellation()
+        #endif
+        return try autoreleasepool {
             var gallery = basis
             if control != "absent" { gallery[31] = Array(repeating:example,count:count) }
             if control == "tie" { gallery[30] = gallery[31] }
@@ -148,15 +158,22 @@ func measureSequences() throws -> [String:Any] {
         for size in [160,108,92] {
             for flip in [false,true] {
                 rows.append(try attempt("target",width:size,index:i,flip:flip))
+                progress(rows.count)
             }
         }
     }
     for control in ["absent","tie","flat","missing"] {
         for flip in [false,true] {
             rows.append(try attempt(control,width:160,index:0,flip:flip))
+            progress(rows.count)
         }
     }
-    return ["variant":variant, "kind":"mac-synthetic-sequence-v1", "batch":batch, "rows":rows,
+    #if os(iOS)
+    let kind = "ios-synthetic-sequence-v1"
+    #else
+    let kind = "mac-synthetic-sequence-v1"
+    #endif
+    return ["variant":variant, "kind":kind, "batch":batch, "rows":rows,
             "thermal":[begin,ProcessInfo.processInfo.thermalState.rawValue]]
 }
 #endif

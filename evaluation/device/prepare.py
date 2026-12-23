@@ -92,7 +92,8 @@ def prepare(root: Path, variant: str, field: bool):
         )
         sources["files"].remove(selected["VisionFrame.swift"])
         add(copy, "sourcecode.swift", sources)
-        add(HERE / "Bench.swift", "sourcecode.swift", sources)
+        for name in ("Bench.swift", "BenchApp.swift", "Sequences.swift"):
+            add(HERE / name, "sourcecode.swift", sources)
         add(SOURCE / "web/public/product/check-in.webp", "file", resources)
     for node in nodes.values():
         bs = node.get("buildSettings", {})
@@ -114,6 +115,9 @@ def prepare(root: Path, variant: str, field: bool):
                 INFOPLIST_KEY_NSCameraUsageDescription="동의한 참여자의 얼굴 등록과 기기 내 성능 측정에만 사용합니다.",
             )
             bs["SWIFT_ACTIVE_COMPILATION_CONDITIONS"] += " MVPASS_FIELD_TEST"
+        else:
+            bs["CURRENT_PROJECT_VERSION"] = "11"
+            bs["SWIFT_ACTIVE_COMPILATION_CONDITIONS"] += " MVPASS_SEQUENCE_BENCH"
     out.mkdir(exist_ok=True)
     (out / "project.pbxproj").write_bytes(plistlib.dumps(tree))
     scheme = Path("xcshareddata/xcschemes/FacePassLab.xcscheme")

@@ -29,51 +29,12 @@ let variant = "after"
 
 // The development benchmark is a separate executable. It has no client,
 // device keys, member data, camera permission or attendance API.
-#if os(iOS)
-@main
-struct BenchApp: App {
-    var body: some Scene { WindowGroup { BenchView() } }
-}
-
-struct BenchView: View {
-    @State private var state = "준비 중"
-    @State private var started = false
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text("MovePass").font(.headline).foregroundStyle(.secondary)
-            Text("기기 성능 측정").font(.largeTitle.bold())
-            Text("안내 페이지에 쓰인 예시 이미지로 얼굴 검출과 비교 시간을 측정합니다. 카메라는 켜지지 않습니다.")
-            Text(state).font(.title3.weight(.semibold)).foregroundStyle(.blue)
-        }
-        .padding(28)
-        .task {
-            guard !started else { return }
-            started = true
-            UIApplication.shared.isIdleTimerDisabled = true
-            defer { UIApplication.shared.isIdleTimerDisabled = false }
-            state = "측정 중입니다"
-            state = await Task.detached(priority:.userInitiated) {
-                do {
-                    let result = try measure()
-                    let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(variant).json")
-                    try JSONSerialization.data(withJSONObject:result,options:[.sortedKeys])
-                        .write(to:url,options:[.atomic,.completeFileProtection])
-                    return "측정을 마쳤습니다"
-                } catch {
-                    let code = (error as? Retry)?.reason ?? "\((error as NSError).domain) \((error as NSError).code)"
-                    return "측정 실패 · \(code)"
-                }
-            }.value
-        }
-    }
-}
-
-#else
+#if os(macOS)
 @main
 struct BenchCLI {
     static func main() throws {
         #if MVPASS_SEQUENCE_BENCH
-        let result = try measureSequences()
+        let result = try measureSequences(CommandLine.arguments.last ?? "")
         #else
         let result = try measure()
         #endif
@@ -145,7 +106,7 @@ func fixture() throws -> (CGImage, Face) {
     return (photo, results[0].measurements(width:photo.width,height:photo.height))
 }
 
-private func measure() throws -> [String:Any] {
+func measure(progress: (Int) -> Void = { _ in }) throws -> [String:Any] {
     let (photo,face) = try fixture()
     let start = tick()
     let engine = try Embedder()
@@ -176,11 +137,17 @@ private func measure() throws -> [String:Any] {
     var forward: [Double] = []
     let texture: [Float] = (0..<pixelCount).map { Float(($0*7)%251)/125-1 }
     for i in 0..<105 {
+        #if os(iOS)
+        try Task.checkCancellation()
+        #endif
         let begin = tick()
         _ = try engine.extract(texture)
         if i >= 5 { forward.append(tick()-begin) }
     }
     for position in -4..<60 {
+        #if os(iOS)
+        try Task.checkCancellation()
+        #endif
         let i = position >> 1
         let mirrored = !position.isMultiple(of:2)
         for width in [260,160,132,108,92,75,55] {
@@ -225,6 +192,9 @@ private func measure() throws -> [String:Any] {
                 if i >= 0 { rows.append(row) }
             }
         }
+        #if os(iOS)
+        if position >= 0 { progress(rows.count) }
+        #endif
     }
     return ["variant":variant,"sensor":formats,"load":load,"rows":rows,"embed":forward,
             "search":searches,"thermal":[thermal,ProcessInfo.processInfo.thermalState.rawValue]]
