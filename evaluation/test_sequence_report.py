@@ -1,5 +1,5 @@
 import pytest
-from sequence_report import KIND, compare, expected
+from sequence_report import IOS_KIND, KIND, compare, expected
 
 
 def sample(variant):
@@ -99,5 +99,28 @@ def test_unsafe_control_or_missing_workload_rejected():
         compare(a, b)
     b = sample("after")
     b[1]["rows"][1] = b[1]["rows"][0]
+    with pytest.raises(ValueError):
+        compare(a, b)
+
+
+def test_ios_and_mac_sequence_results_are_separate():
+    a, b = sample("before"), sample("after")
+    sim = {"platform": "ios-simulator", "os": "27.3.0", "model": "simulator"}
+    phone = {"platform": "ios-device", "os": "27.3.0", "model": "iPhone18,1"}
+    for r in a + b:
+        r["kind"] = IOS_KIND
+    with pytest.raises(ValueError):
+        compare(a, b)
+    for r in a + b:
+        r["runtime"] = sim
+    assert compare(a, b)["runtime"] == sim
+    a[0]["runtime"] = phone
+    with pytest.raises(ValueError):
+        compare(a, b)
+    for r in a + b:
+        r["runtime"] = phone
+    combined = compare(a, b)
+    assert combined["runtime"] == phone and combined["kind"] == IOS_KIND
+    b[1]["kind"] = KIND
     with pytest.raises(ValueError):
         compare(a, b)

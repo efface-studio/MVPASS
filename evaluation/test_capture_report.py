@@ -46,3 +46,43 @@ def test_rejects_missing_or_duplicate_positions():
     b["rows"][-1] = b["rows"][0]
     with pytest.raises(ValueError):
         compare([a], [b])
+
+
+def test_iphone_rgb_does_not_mix_models_or_legacy_runs():
+    a, b = fixture("before"), fixture("after")
+    device = {"platform": "ios-device", "os": "27.2.0", "model": "iPhone18,1"}
+    a["runtime"] = device
+    with pytest.raises(ValueError):
+        compare([a], [b])
+    b["runtime"] = device.copy()
+    assert compare([a], [b])["runtime"] == device
+    for change in (
+        {"os": "27.2.1"},
+        {"model": "iPad12,1"},
+        {"platform": "ios-simulator"},
+    ):
+        b["runtime"] = {**device, **change}
+        with pytest.raises(ValueError):
+            compare([a], [b])
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"platform": "ios-simulator"},
+        {"model": "unexpected"},
+        {"os": "27.2.1 extra"},
+        {"serial": "extra"},
+        {"model": None},
+    ],
+)
+def test_invalid_metadata_cannot_reach_output(change):
+    a, b = fixture("before"), fixture("after")
+    a["runtime"] = b["runtime"] = {
+        "platform": "ios-device",
+        "os": "27.2.1",
+        "model": "iPhone18,1",
+        **change,
+    }
+    with pytest.raises(ValueError):
+        compare([a], [b])

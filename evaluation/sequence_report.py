@@ -6,9 +6,10 @@ import math
 from collections import Counter
 from pathlib import Path
 
-from capture_report import timings
+from capture_report import paired_runtime, timings
 
 KIND = "mac-synthetic-sequence-v1"
+IOS_KIND = "ios-synthetic-sequence-v1"
 WIDTHS = (160, 108, 92)
 CONTROLS = ("absent", "tie", "flat", "missing")
 OUTCOMES = {"match", "unknown", "ambiguous", "changed", "incomplete"}
@@ -78,12 +79,12 @@ def check(row):
         raise ValueError("연속 판정의 경과 시간이 잘못됐습니다.")
 
 
-def load_runs(runs, variant):
+def load_runs(runs, variant, kind):
     if len(runs) != 2 or {d["batch"] for d in runs} != {"even", "odd"}:
         raise ValueError("짝수 위치와 홀수 위치를 각각 한 번씩 측정하세요.")
     rows = []
     for run in runs:
-        if run["kind"] != KIND or run["variant"] != variant:
+        if run["kind"] != kind or run["variant"] != variant:
             raise ValueError("시험 종류와 비교 버전을 확인하세요.")
         planned = expected(run["batch"])
         actual = run["rows"]
@@ -143,12 +144,15 @@ def aggregate(runs, rows):
 
 
 def compare(before, after):
-    a = load_runs(before, "before")
-    b = load_runs(after, "after")
+    runtime = paired_runtime([*before, *after])
+    kind = IOS_KIND if runtime else KIND
+    a = load_runs(before, "before", kind)
+    b = load_runs(after, "after", kind)
     selected = [{key(r) for r in rows if r["outcome"] == "match"} for rows in (a, b)]
     common = selected[0] & selected[1]
     return {
-        "kind": KIND,
+        "kind": kind,
+        **({"runtime": runtime} if runtime else {}),
         "scope": "Fixed image and mathematical depth only. No camera or real identity trials.",
         "before": aggregate(before, a),
         "after": aggregate(after, b),
