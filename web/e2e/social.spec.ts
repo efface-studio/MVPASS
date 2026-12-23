@@ -93,3 +93,92 @@ test("운영자 키 입력은 공통 설정 한 곳에만 있고 기관별 기�
   await expect(google).not.toBeChecked();
   await expect(naver).not.toBeChecked();
 });
+
+test("시설 회원가입은 지점별 질문과 동의 단계를 마친 뒤에만 간편 로그인 연결을 신청한다",async({page})=>{
+  await page.setViewportSize({width:320,height:700});
+  const ticket=randomBytes(32).toString("base64url"),proof=randomBytes(32).toString("base64url");
+  const password=randomBytes(10).toString("hex");
+  const sites=["본관","분관"].map((name,i)=>({
+    id:"site"+i,name,location:"",member_profile:true,area:"중구",
+    pending_days:7,guardian_age:14,today:"2026-12-24"
+  }));
+  const posts:string[]=[];
+  await page.route("**/v1/tenant/home",route=>route.fulfill({json:{member:true,signup:true,name:"청소년센터",slug:"test",sites:[]}}));
+  await page.route("**/v1/member/**",async route=>{
+    const request=route.request();
+    const path=new URL(request.url()).pathname.slice("/v1/member/".length);
+    const ok=(json:unknown)=>route.fulfill({json});
+    if(path==="session")return ok(null);
+    if(path==="oauth")return ok({enabled:["kakao"],linked:[]});
+    if(path==="oauth/complete")return ok({state:"connect",ticket:proof,provider:"kakao",signed_in:false});
+    if(request.method()==="POST")posts.push(path);
+    if(path==="signup")return ok(sites);
+    if(path.startsWith("signup/"))return ok({revision:3,fields:[{
+      key:"f_interest",kind:"text",label:path==="signup/site0"?"가입 경로":"관심 분야",visible:true,required:true,options:[]
+    }]});
+    if(path==="oauth/register"){
+      const value=request.postDataJSON(),data=value.signup;
+      expect(value.ticket===proof && value.consent==="member-social-v1" && data.password===password).toBe(true);
+      expect(data.site_id).toBe("site1");
+      expect(data.form).toEqual({revision:3,answers:{f_interest:"음악"}});
+      expect(data.center).toMatchObject({birth:"2012-12-25",consent:"guardian",guardian:{name:"보호자",relationship:"부모",agreed:true}});
+      return ok({state:"pending"});
+    }
+    return route.fallback();
+  });
+  await page.goto("/member?org=test#oauth="+ticket);
+  await expect(page.getByRole("heading",{name:"카카오 계정 연결"})).toBeVisible();
+  await byName(page,"회원가입").click();
+  const input=(name:string)=>page.locator("input[name="+name+"]");
+  const next=byName(page,"다음");
+  await input("login").fill(password.toUpperCase());
+  await input("password").fill(password);
+  await input("repeat").fill(password);
+  await next.click();
+  await expect(input("password")).toBeFocused();
+  await input("login").fill("member");
+  await input("password").fill(password);
+  await input("repeat").fill(password);
+  await next.click();
+  await page.getByLabel("가입 경로").fill("친구 추천");
+  await byName(page,"이전").click();
+  await byName(page,"가입 지점 · 본관").click();
+  await page.getByRole("option",{name:"분관"}).click();
+  await expect(byName(page,"가입 지점 · 분관")).toBeVisible();
+  await next.click();
+  await expect(page.getByLabel("관심 분야")).toHaveValue("");
+  await input("name").fill("이용자");
+  await input("birth").fill("20121224");
+  await expect(page.getByText(/본인이 동의하면/)).toBeVisible();
+  await input("birth").fill("20121225");
+  await page.locator("input[name=gender]").first().check();
+  await page.locator("input[name=resident]").first().check();
+  await next.click();
+  await expect(page.getByLabel("관심 분야")).toBeFocused();
+  await page.getByLabel("관심 분야").fill("음악");
+  await input("name").fill("1234");
+  await next.click();
+  await expect(input("name")).toBeFocused();
+  await input("name").fill("이용자");
+  await next.click();
+  await input("guardian").fill("123");
+  await input("relation").fill("부모1");
+  await input("agreed").check();
+  const account=page.getByRole("checkbox",{name:/카카오 계정 연결/});
+  await account.check();
+  await byName(page,"동의하고 가입하기").click();
+  await expect(input("guardian")).toBeFocused();
+  await input("guardian").fill("보호자");
+  await byName(page,"동의하고 가입하기").click();
+  await expect(input("relation")).toBeFocused();
+  await input("relation").fill("부모");
+  await account.uncheck();
+  await byName(page,"동의하고 가입하기").click();
+  await expect(account).toBeFocused();
+  expect(posts).toEqual([]);
+  await account.check();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await byName(page,"동의하고 가입하기").click();
+  await expect(page.getByText(/7일 이내에/)).toBeVisible();
+  expect(posts).toEqual(["oauth/register"]);
+});
