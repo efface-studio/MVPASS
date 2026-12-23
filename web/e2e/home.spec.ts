@@ -52,8 +52,15 @@ test("홈페이지는 관리자 API를 호출하지 않고 출석 과정과 관�
   await page.getByRole("banner").getByRole("link",{name:"관리자 로그인"}).click();
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByRole("heading",{name:"관리자 로그인"})).toBeVisible();
-  await page.getByRole("link",{name:"MovePass 서비스 소개"}).click();
-  await expect(page).toHaveURL(/\/home$/);
+  if (await page.getByRole("heading",{name:"기관 관리자 로그인",exact:true}).isVisible()) {
+    // The public host asks for an organization first and links back to /.
+    await expect(page.getByRole("textbox",{name:"기관 주소"})).toBeVisible();
+    await page.getByRole("link",{name:"MVPASS 홈"}).click();
+    await expect(page).toHaveURL("/");
+  } else {
+    await page.getByRole("link",{name:"MovePass 서비스 소개"}).click();
+    await expect(page).toHaveURL(/\/home$/);
+  }
   await expect(page.getByRole("heading",{level:1})).toContainText("두 손 가볍게.");
 });
 
@@ -206,8 +213,13 @@ test("스크롤 방향에 맞춰 기기와 관리 화면을 바꾸고 iOS에서 
   await expect(guide.locator(".mp-extraction strong")).toHaveText("98.3%");
   await expect(guide.locator(".mp-extraction small")).toHaveText("내부 테스트 결과 · 얼굴 폭 132px 기준 (177/180회)");
   await guide.getByRole("button",{name:"얼굴 특징 추출률 측정 방법"}).click();
-  await expect(page.getByRole("dialog",{name:"얼굴 특징 추출률 측정 방법"})).toContainText("실제 사용자의 등록이나 본인 인증 성공률");
+  const method = page.getByRole("dialog",{name:"얼굴 특징 추출률 측정 방법"});
+  await expect(method).toContainText("실제 사용자의 등록이나 본인 인증 성공률");
+  await method.getByRole("button",{name:"닫기"}).click();
+  await expect(method).toBeHidden();
+  await guide.getByRole("button",{name:"얼굴 특징 추출률 측정 방법"}).click();
   await page.keyboard.press("Escape");
+  await expect(method).toBeHidden();
   await expect(guide.locator(".mp-meter").first().locator("b")).toHaveText("100%");
   await scrollToPosition("kiosk", .99);
   await expect(guide.locator(".mp-meter.complete")).toHaveCount(3);
@@ -255,6 +267,7 @@ test("관리자 소개 제목과 탭, 미리보기가 낮은 화면에서도 한
   for (const [width,height] of [[1495,980],[1366,768],[390,844],[320,568],[844,390],[768,1024]] as const) {
     await page.setViewportSize({width,height});
     await page.goto("/home#console");
+    await expect(page.locator("html")).toHaveCSS("scroll-behavior","auto");
     const title=page.locator("#tour-title");
     await expect(page.locator(".mp-tour-stage")).toHaveCSS("opacity","1");
     for (const label of ["운영 현황","출석·이용 기록","예약 관리"]) {
@@ -285,12 +298,20 @@ test("작은 화면에서 얼굴 특징 추출률과 측정 조건을 함께 표
   for (const [width,height] of [[320,568],[390,844],[844,390]] as const) {
     await page.setViewportSize({width,height});
     await page.goto("/home#kiosk");
+    await expect(page.locator("html")).toHaveCSS("scroll-behavior","auto");
     const stat = page.locator(".mp-extraction");
     await expect(stat).toBeInViewport({ratio:.99});
     await expect(stat.locator("small")).toBeInViewport({ratio:.99});
     await expect(stat.locator("strong")).toHaveCSS("color","rgb(21, 78, 214)");
     expect(await stat.evaluate(node=>parseFloat(getComputedStyle(node.querySelector("strong")!).fontSize) >
       parseFloat(getComputedStyle(node).fontSize))).toBe(true);
+    await stat.getByRole("button",{name:"얼굴 특징 추출률 측정 방법"}).click();
+    const method = page.getByRole("dialog",{name:"얼굴 특징 추출률 측정 방법"});
+    const close = method.getByRole("button",{name:"닫기"});
+    await expect(close).toBeInViewport({ratio:.99});
+    await close.click();
+    await expect(method).toBeHidden();
+    await expect(stat).toBeInViewport({ratio:.99});
   }
 });
 
@@ -799,7 +820,7 @@ test("첫 화면에는 글꼴만 미리 준비하고 관리자 미리보기와 �
   await page.setViewportSize({width:390,height:844});
   await page.goto("/home");
   await expect(page.locator(".mp-stage")).toHaveAttribute("data-state","start");
-  await expect(page.locator('link[rel=preload][as=font][href="/fonts/MovePassHome.woff2"]')).toHaveCount(1);
+  await expect(page.locator('link[rel=preload][as=font][href="/fonts/MovePassHome.woff2?v=177"]')).toHaveCount(1);
   expect(captures).toHaveLength(0);
   await page.locator("#console").evaluate(node=>node.scrollIntoView({behavior:"instant"}));
   const slides=page.locator(".mp-slide img");
