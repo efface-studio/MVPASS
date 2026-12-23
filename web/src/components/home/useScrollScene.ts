@@ -57,7 +57,8 @@ export function useScrollScene(
     if (!root || !stage) return;
     gsap.registerPlugin(ScrollTrigger);
     const media = gsap.matchMedia(root);
-    media.add("(prefers-reduced-motion: no-preference)", () => {
+    const motion = window.matchMedia("(prefers-reduced-motion: no-preference)");
+    media.add(motion.media, () => {
       let distance = 1, entrance = 0, departure = 0, height = 0;
       let viewport = window.innerHeight, width = window.innerWidth;
       let mobileSteps: typeof steps;
@@ -83,6 +84,9 @@ export function useScrollScene(
       // anchor jumps. Both pins must paint from the same actual scroll offset.
       let previous = NaN, lastEnter = NaN, lastLeave = NaN;
       const update = (self: ScrollTrigger) => {
+        // The shorter static layout can dispatch a final scroll before GSAP
+        // detaches this trigger. Keep the visitor's current tab in that case.
+        if (!motion.matches) return;
         // WebKit can clamp scrollY to a shorter page before delivering the
         // resize. Don't interpret that offset using the old scene geometry.
         if (ScrollTrigger.isTouch && viewport !== window.innerHeight) {

@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -24,7 +25,30 @@ LABELS = {
 }
 
 
+CAPTURE = (
+    "videoFPS",
+    "depthFPS",
+    "analysisFPS",
+    "facePixels",
+    "eyePixels",
+    "depthEyePixels",
+)
+
+
 def check(row):
+    capture = row.get("capture", {})
+    if not isinstance(capture, dict):
+        raise TypeError("영상 측정값을 확인하세요.")
+    for name in CAPTURE:
+        n = capture.get(name)
+        if n is not None and (
+            type(n) not in (float, int) or not 0 < n <= 32768 or not math.isfinite(n)
+        ):
+            raise ValueError("영상 측정값을 확인하세요.")
+    for name in ("videoDrops", "depthDrops"):
+        n = capture.get(name, 0)
+        if type(n) is not int or n < 0:
+            raise ValueError("누락 프레임 수를 확인하세요.")
     test = row["test"]
     if any(test[key] not in options for key, options in LABELS.items()):
         raise ValueError("지원하지 않는 현장 조건입니다.")
@@ -161,6 +185,10 @@ def metrics(rows):
         "first_usable_ms": summary(r.get("firstUsableMS") for r in rows),
         "camera_to_result_ms": summary(r.get("elapsedMS") for r in rows),
         "observed_cm": summary(r.get("observedCM") for r in rows),
+        "capture": {
+            key: summary(r.get("capture", {}).get(key) for r in rows)
+            for key in (*CAPTURE, "videoDrops", "depthDrops")
+        },
     }
 
 

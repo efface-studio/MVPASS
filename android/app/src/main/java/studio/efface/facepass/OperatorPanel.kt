@@ -38,6 +38,7 @@ class OperatorPanel(
     private val worker: Executor,
     private val station: Station,
     private val blue: Int,
+    private val cameraSummary: (Boolean) -> String?,
 ) {
     private val dp = owner.resources.displayMetrics.density
     private val ink = "#101D35".toColorInt()
@@ -277,6 +278,7 @@ class OperatorPanel(
         section("관리자 메뉴",session.expires-epoch())
         val state = session.panel
         text("MVPASS "+BuildConfig.VERSION_NAME+" · 빌드 "+BuildConfig.VERSION_CODE,15)
+        cameraSummary(session.biometric)?.let { text(it,15) }
         station.updates.summary?.let { summary ->
             val note=text("설치 권한을 변경한 뒤 관리자 메뉴를 다시 열어 주세요. 전용 홈으로 설정하지 않은 기기는 업데이트 후 앱을 다시 열어 주세요.",15)
             link(summary) {

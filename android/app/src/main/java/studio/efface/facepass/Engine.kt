@@ -99,17 +99,25 @@ class Gallery(val workplace: String, val profile: Profile, private val people: L
 
 class Retry(val reason: String) : Exception(reason)
 
-class RgbFrame(val width: Int, val height: Int, val pixels: IntArray) {
-    init { require(width > 1 && height > 1 && pixels.size == width * height) }
-    private fun sample(x: Double, y: Double, shift: Int): Double {
-        val u = x.toInt()
-        val v = y.toInt()
-        val i = v * width + u
-        val dx = x - u
-        val dy = y - v
-        fun channel(k: Int) = (pixels[k] ushr shift) and 255
-        return (1 - dy) * ((1 - dx) * channel(i) + dx * channel(i + 1)) +
-            dy * ((1 - dx) * channel(i + width) + dx * channel(i + width + 1))
+class RgbFrame private constructor(
+    val width: Int, val height: Int,
+    private val acquire: (Double,Double,Double,Double) -> SensorPixels
+) {
+    init { require(width > 1 && height > 1) }
+    constructor(width: Int, height: Int, pixels: IntArray) :
+        this(width,height,{ _,_,_,_ -> SensorPixels.upright(pixels,width) }) {
+        require(pixels.size.toLong() == width.toLong() * height)
+    }
+
+    companion object {
+        fun sensor(w: Int, h: Int, rotation: Int, read: (Int,Int,Int,Int) -> IntArray): RgbFrame {
+            require(w in 2..8192 && h in 2..8192 && rotation in 0..270 && rotation % 90 == 0)
+            val width = if (rotation % 180 == 0) w else h
+            val height = if (rotation % 180 == 0) h else w
+            return RgbFrame(width,height) { a,b,tx,ty ->
+                SensorPixels.window(width,height,rotation,a,b,tx,ty,read)
+            }
+        }
     }
 
     // Fit the inverse similarity transform once. The input is upright and never mirrored.
@@ -117,7 +125,7 @@ class RgbFrame(val width: Int, val height: Int, val pixels: IntArray) {
         val size = face.width / width
         if (!size.isFinite() || size < p.minFace) throw Retry("closer")
         if (size > p.maxFace) throw Retry("farther")
-        if (abs(face.center.x / width - 0.5) > p.maxOffset ||
+        if (!face.center.x.isFinite() || !face.center.y.isFinite() || abs(face.center.x / width - 0.5) > p.maxOffset ||
             abs(face.center.y / height - 0.5) > p.maxOffset) throw Retry("center")
         if (!face.yaw.isFinite() || face.marks.size != 5) throw Retry("landmarks")
         fun center(points: List<Point>) = Point(points.sumOf { it.x } / 5, points.sumOf { it.y } / 5)
@@ -146,6 +154,8 @@ class RgbFrame(val width: Int, val height: Int, val pixels: IntArray) {
             if (hypot(a*x - b*y + tx - u, b*x + a*y + ty - v) / face.width > p.maxResidual)
                 throw Retry("landmarks")
         }
+        if (!tx.isFinite() || !ty.isFinite()) throw Retry("landmarks")
+        val region = acquire(a,b,tx,ty)
         val output = FloatArray(PIXELS)
         val gray = DoubleArray(SIDE * SIDE)
         for (y in 0 until SIDE) for (x in 0 until SIDE) {
@@ -153,9 +163,9 @@ class RgbFrame(val width: Int, val height: Int, val pixels: IntArray) {
             val v = b*x + a*y + ty
             if (u < 0 || v < 0 || u >= width-1 || v >= height-1) throw Retry("center")
             val index = y * SIDE + x
-            val r = sample(u, v, 16)
-            val g = sample(u, v, 8)
-            val blue = sample(u, v, 0)
+            val r = region.sample(u, v, 16)
+            val g = region.sample(u, v, 8)
+            val blue = region.sample(u, v, 0)
             output[index*3] = (r / 127.5 - 1).toFloat()
             output[index*3+1] = (g / 127.5 - 1).toFloat()
             output[index*3+2] = (blue / 127.5 - 1).toFloat()
