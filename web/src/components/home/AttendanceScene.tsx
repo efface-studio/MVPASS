@@ -126,13 +126,28 @@ export function AttendanceScene() {
   useEffect(() => {
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const stop = () => cancelAnimationFrame(manual.current);
-    // With motion off there is no scroll timeline to select the linked frame.
-    const linked = () => {
+    const navigation = "navigation" in window && window.navigation instanceof EventTarget ? window.navigation : null;
+    let traversing = false;
+    const navigate = (event:Event) => {
+      traversing = "navigationType" in event && event.navigationType === "traverse";
+    };
+    const linked = (event?:Event) => {
       stop();
-      if (motion.matches) openStaticFrame();
+      if (motion.matches) return openStaticFrame();
+      // Preserve the browser's reading position on back/forward and on load.
+      if (!(event instanceof HashChangeEvent) || traversing || event.newURL !== location.href) return;
+      const anchor = document.getElementById(location.hash.slice(1));
+      if (!anchor?.classList.contains("mp-auth-anchor")) return;
+      // A previous smooth scroll may finish after the fragment jump, especially
+      // on rotation. Reconcile once, unless the visitor has already moved on.
+      manual.current = requestAnimationFrame(() => {
+        if (location.href === event.newURL && Math.abs(anchor.getBoundingClientRect().top) > 2)
+          anchor.scrollIntoView({behavior:"instant"});
+      });
     };
     linked();
     motion.addEventListener("change", linked);
+    navigation?.addEventListener("navigate", navigate);
     window.addEventListener("hashchange", linked);
     window.addEventListener("wheel", stop, {passive:true});
     window.addEventListener("touchstart", stop, {passive:true});
@@ -140,6 +155,7 @@ export function AttendanceScene() {
     return () => {
       stop();
       motion.removeEventListener("change", linked);
+      navigation?.removeEventListener("navigate", navigate);
       window.removeEventListener("hashchange", linked);
       window.removeEventListener("wheel", stop);
       window.removeEventListener("touchstart", stop);
