@@ -14,6 +14,9 @@ internal static class UpdateChecks
             !UpdateReport.IsCurrent(JsonSerializer.SerializeToElement(new {
                 ota_current = new { build = UpdateReport.Build - 1, display = 3 }
             }), 3), "동기화된 앱과 화면 일치 시에만 중복 요청 생략");
+        check(WelcomeEdition.Default.Background == "lobby" &&
+            WelcomeEdition.Default.Greeting("ko","문화원","{기관명}에\n방문하신 것을 환영합니다!") == "문화원에\n방문하신 것을 환영합니다!",
+            "로비 배경과 기관명으로 첫 화면 표시");
         var display = new { revision = 3, language = "en", large = true, background = "light",
             en = "Welcome to\n{기관명}", ko = "", zh = "", ja = "" };
         var next = WelcomeEdition.Read(JsonSerializer.SerializeToElement(display));

@@ -212,6 +212,9 @@ test("운영자가 기관을 개설하고 사용 중인 기관의 기능과 이�
   await expect(button(page,"발행 전 확인")).toBeDisabled();
   await button(page,"환영 화면").click();
   const greeting=page.locator(".ota textarea").first();
+  const preview=page.locator(".ota-preview.lobby");
+  await expect(preview.locator("b")).toHaveText("테스트 교육관에 방문하신 것을 환영합니다!");
+  await expect(preview).toHaveCSS("background-image",/welcome\.[a-z0-9]+\.webp/);
   await greeting.fill("잘못된 형식");
   await expect(button(page,"발행 전 확인")).toBeDisabled();
   await greeting.fill("{기관명} 여름 행사에 오신 걸 환영해요!");

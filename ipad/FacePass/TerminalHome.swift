@@ -13,12 +13,13 @@ struct WelcomeBackground: View {
             else if let photo = Self.photo {
                 Image(uiImage:photo).resizable().scaledToFill()
                     .frame(width:frame.size.width,height:frame.size.height)
-                    .scaleEffect(1.028).blur(radius:2.4).clipped()
+                    .scaleEffect(1.02).blur(radius:1.65).clipped()
                 LinearGradient(stops:[
-                    .init(color:.white.opacity(0.86),location:0),
-                    .init(color:.white.opacity(0.58),location:0.36),
-                    .init(color:.white.opacity(0.04),location:0.63),
-                    .init(color:.white.opacity(0.18),location:0.78),
+                    .init(color:.white.opacity(0.80),location:0),
+                    .init(color:.white.opacity(0.66),location:0.34),
+                    .init(color:.white.opacity(0.03),location:0.56),
+                    .init(color:.white.opacity(0.09),location:0.70),
+                    .init(color:.white.opacity(0.83),location:0.90),
                     .init(color:.white.opacity(0.98),location:1)
                 ],startPoint:.top,endPoint:.bottom)
                 if style == "light" { Color.white.opacity(0.65) }
@@ -41,7 +42,7 @@ private struct WelcomePage: View {
     }
     private var greeting: String {
         kiosk.welcome.greeting(t.rawValue,name:kiosk.screen.services.welcomeName,
-                               fallback:t("{기관명}에\n방문하신 걸 환영합니다!"))
+                               fallback:t("{기관명}에\n방문하신 것을 환영합니다!"))
     }
 
     var body: some View {
@@ -49,7 +50,7 @@ private struct WelcomePage: View {
             let width = proxy.size.width
             let tall = proxy.size.height > 660
             let wide = width >= 540
-            let fontSize = max(27,min(width / 10.7,tall ? 64 : 48)) * min(scale,1.30)
+            let fontSize = max(25,min(width / 11.4,tall ? 64 : 48)) * min(scale,1.30)
             ScrollView {
                 VStack(alignment:.leading,spacing:0) {
                     Text(greeting)
@@ -58,8 +59,9 @@ private struct WelcomePage: View {
                         .fixedSize(horizontal:false,vertical:true)
                         .frame(maxWidth:.infinity,alignment:.leading)
                         .accessibilityAddTraits(.isHeader)
-                        .padding(.top,tall ? proxy.size.height * 0.10 : 12)
-                    Spacer(minLength:tall ? 76 : 32)
+                        .padding(.top,tall ? proxy.size.height * 0.09 : 12)
+                        .accessibilityIdentifier("visit.greeting")
+                    Spacer(minLength:tall ? 60 : 20)
                     LanguageBar(kiosk:kiosk,width:width)
                     if kiosk.screen.purpose == "attendance" && !kiosk.screen.services.available && kiosk.screen.state != "ready" {
                         Text(t("이용 준비 중")).font(.title.bold()).padding(.top,24)

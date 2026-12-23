@@ -70,11 +70,11 @@ public partial class MainWindow
             {
                 largeText = !largeText;
                 ShowWelcome();
-            });
+            }, "WelcomeSize");
         }
         else if (visit == null) Tool("처음으로", Home);
-        Tool("이용 안내", () => ShowSupport(false));
-        staffButton = Tool("직원 호출", () => ShowSupport(true));
+        Tool("이용 안내", () => ShowSupport(false), "WelcomeGuide");
+        staffButton = Tool("직원 호출", () => ShowSupport(true), "WelcomeCall");
         AutomationProperties.SetLiveSetting(staffButton, AutomationLiveSetting.Polite);
         AssistBar.Columns = AssistBar.Children.Count;
         SetStaffStatus(staffStatus);
@@ -121,14 +121,33 @@ public partial class MainWindow
         return choices;
     }
 
-    private Button Tool(string title, Action run)
+    private FrameworkElement ToolLabel(string label, string? icon)
+    {
+        var text = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
+        if (!welcoming || icon == null || ActualHeight < 700) return text;
+
+        var content = new DockPanel { HorizontalAlignment = HorizontalAlignment.Center };
+        var mark = new System.Windows.Shapes.Path
+        {
+            Width = 24, Height = 24, Data = (Geometry)FindResource(icon),
+            Stroke = (Brush)FindResource("Ink"), StrokeThickness = 1.9, StrokeLineJoin = PenLineJoin.Round,
+            StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+            Margin = new Thickness(0, 0, 9, 0), IsHitTestVisible = false
+        };
+        content.Children.Add(mark);
+        content.Children.Add(text);
+        return content;
+    }
+
+    private Button Tool(string title, Action run, string? icon = null)
     {
         var button = new Button
         {
-            Content = new TextBlock { Text = T(title), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center },
+            Content = ToolLabel(T(title), icon),
             FontSize = largeText ? 25 : 20, Padding = new Thickness(5, 9, 5, 9),
             BorderBrush = Brushes.Transparent, Margin = new Thickness(4, 0, 4, 0)
         };
+        AutomationProperties.SetName(button, T(title));
         if (welcoming) button.Background = Brushes.Transparent;
         BindPress(button, run);
         AssistBar.Children.Add(button);
@@ -146,7 +165,7 @@ public partial class MainWindow
         staffButton.Content = state == "sending"
             ? (object)new Border { Width = 104, Height = 21, CornerRadius = new CornerRadius(10),
                 Background = new SolidColorBrush(Color.FromRgb(214,221,232)) }
-            : new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
+            : ToolLabel(label, "WelcomeCall");
         AutomationProperties.SetName(staffButton, label);
         staffButton.IsEnabled = state == "idle";
     }
