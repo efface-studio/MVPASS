@@ -407,15 +407,28 @@ public partial class MainWindow
         catch (Exception e) when (CanReport(e)) { /* Expiry and the next sign-in also invalidate the grant. */ }
     }
 
-    private void Receipt(string title, string detail, string ticket = "", int seconds = 5)
+    private void Receipt(string title, string detail, string ticket = "", int seconds = 5, bool success = true)
     {
         ResetVisit(ticket.Length > 0 ? 25 : seconds);
         Screen(title, detail);
+        foreach (var text in Body.Children.OfType<TextBlock>())
+        {
+            text.TextAlignment = TextAlignment.Center;
+            text.FontSize = Math.Max(22,text.FontSize);
+        }
+        Body.Children.Insert(0,new Border
+        {
+            Width = 96, Height = 96, Margin = new Thickness(0,12,0,24), CornerRadius = new CornerRadius(48),
+            Background = new SolidColorBrush(success ? Color.FromRgb(8,117,77) : Color.FromRgb(179,52,44)),
+            Child = new TextBlock { Text = success ? "✓" : "!", FontSize = 54, FontWeight = FontWeights.Bold,
+                VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
+                Foreground = Brushes.White }
+        });
         if (ticket.Length > 0)
         {
-            Line("접수번호", 19, true, "Secondary");
-            Line(string.Join("  ", ticket.Chunk(4).Select(group => new string(group))), 36, true);
-            Line("조회와 이용 확인에 필요합니다. 접수번호를 따로 적어 두세요.", 18, false, "Secondary");
+            Line("접수번호", 21, true, "Secondary").TextAlignment = TextAlignment.Center;
+            Line(string.Join("  ", ticket.Chunk(4).Select(group => new string(group))), 40, true).TextAlignment = TextAlignment.Center;
+            Line("조회와 이용 확인에 필요합니다. 접수번호를 따로 적어 두세요.", 19, false, "Secondary").TextAlignment = TextAlignment.Center;
         }
         Choice("확인", Home, true);
     }
@@ -431,7 +444,7 @@ public partial class MainWindow
         catch (Exception e) when (CanReport(e))
         {
             if (!cancel.IsCancellationRequested)
-                Receipt("결과를 확인할 수 없습니다", "다시 신청하기 전에 내역을 확인하거나 담당자에게 문의해 주세요.", seconds: 8);
+                Receipt("결과를 확인할 수 없습니다", "다시 신청하기 전에 내역을 확인하거나 담당자에게 문의해 주세요.", seconds: 8, success:false);
         }
         finally { if (!cancel.IsCancellationRequested) SetBusy(false); }
     }

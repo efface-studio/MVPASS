@@ -57,7 +57,8 @@ public sealed record Question(string Key, string Label, string Kind, bool Requir
 }
 
 public sealed record Step(string Caption, string Detail, string Command, bool Submit,
-    string? Photo = null, string? Availability = null);
+    string? Photo = null, string? Availability = null, string? Graphic = null,
+    string? Summary = null, string? Location = null);
 
 public sealed class DeskPage
 {
@@ -93,7 +94,8 @@ public sealed class DeskPage
         Actions = page.GetProperty("actions").EnumerateArray()
             .Select(row => new Step(row.Text("label"), row.Text("detail"),
                 row.Text("command"), row.GetProperty("submit").GetBoolean(),
-                row.Optional("photo"), row.Optional("availability"))).ToArray();
+                row.Optional("photo"), row.Optional("availability"), row.Optional("graphic"),
+                row.Optional("summary"), row.Optional("location"))).ToArray();
         if (Title.Length == 0 || Actions.Length > 24 || Actions.Any(a => a.Command.Length is < 1 or > 4000)
             || (Finished && (Actions.Length != 0 || Fields.Length != 0))
             || (Ticket.Length > 0 && (!Finished || !Regex.IsMatch(Ticket, @"\A[0-9]{12}\z"))))
@@ -120,7 +122,7 @@ public sealed class DeskTrail
     public bool Available => pages.Count > 0;
     public void Push(DeskPage screen, Dictionary<string, string> values)
     {
-        if (screen.Finished || screen.Stage is not ("catalog" or "schedule" or "slots")) { Clear(); return; }
+        if (screen.Finished || screen.Stage is not ("catalog" or "schedule" or "slots" or "intake" or "clubs")) { Clear(); return; }
         if (pages.Count == 12) pages.RemoveAt(0);
         pages.Add((screen, values.Where(kv => screen.Stage == "schedule"
             && kv.Key is "quantity" or "minutes" or "linked" or "day" or "time").ToDictionary()));

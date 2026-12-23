@@ -267,16 +267,16 @@ private struct OperatorPanel: View {
                 if let checks = state.checks { LabeledContent("오늘 출석",value:"\(checks)건") }
                 if let requests = state.requests { LabeledContent("오늘 현장 접수",value:"\(requests)건") }
                 Button { kiosk.manage(.inspect) } label: {
-                    Label("기기 동기화", systemImage:"arrow.triangle.2.circlepath").frame(minHeight:46)
+                    Label("기기 동기화", systemImage:"arrow.triangle.2.circlepath").font(.title3.weight(.semibold)).frame(maxWidth:.infinity,minHeight:64,alignment:.leading)
                 }
             }
-        } header: { Text("이 기기의 운영 현황") }
+        } header: { Text("이 기기의 운영 현황").font(.headline) }
         if let state = grant.panel, state.requests != nil {
             Section {
                 if state.siteEnabled {
                     Button { kiosk.manage(state.paused ? .resume : .pause) } label: {
                         Label(state.paused ? "이 기기 현장 접수 재개" : "이 기기 현장 접수 중지",
-                              systemImage:state.paused ? "play.circle" : "pause.circle").frame(minHeight:46)
+                              systemImage:state.paused ? "play.circle" : "pause.circle").font(.title3.weight(.semibold)).frame(maxWidth:.infinity,minHeight:64,alignment:.leading)
                     }
                 } else { Text("사업장에서 현장 접수가 꺼져 있습니다.") }
             } footer: { Text("현장 접수를 중지해도 출석과 다른 기기의 접수는 유지됩니다.") }
@@ -284,12 +284,12 @@ private struct OperatorPanel: View {
         Section {
             if grant.purpose != "access" {
                 Button { page = .signup } label: {
-                    Label("사용자 등록", systemImage:"person.badge.plus").frame(minHeight:46)
+                    Label("사용자 등록", systemImage:"person.badge.plus").font(.title3.weight(.semibold)).frame(maxWidth:.infinity,minHeight:64,alignment:.leading)
                 }
             }
             if grant.biometric {
                 Button { page = .ticket } label: {
-                    Label("기존 사용자 얼굴 등록",systemImage:"faceid").frame(minHeight:46)
+                    Label("기존 사용자 얼굴 등록",systemImage:"faceid").font(.title3.weight(.semibold)).frame(maxWidth:.infinity,minHeight:64,alignment:.leading)
                 }
             } else if grant.panel?.face == true {
                 Label("기기와 얼굴인식 모델 검증이 끝나면 얼굴 등록을 이용할 수 있습니다.",
@@ -301,7 +301,9 @@ private struct OperatorPanel: View {
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
-                form.followField(focus,proxy:proxy)
+                form.font(.title3)
+                    .environment(\.defaultMinListRowHeight,58)
+                    .followField(focus,proxy:proxy)
             }
             .safeAreaInset(edge:.bottom,spacing:0) {
                 if let key = focus, !kiosk.screen.paired {

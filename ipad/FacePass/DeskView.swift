@@ -20,6 +20,9 @@ struct DeskView: View {
     @Environment(\.horizontalSizeClass) private var size
     private var wide: Bool { size == .regular }
     private var selecting: Bool { page.stage == "catalog" }
+    private var clubList: Bool { page.stage == "clubs" }
+    private var intake: Bool { page.stage == "intake" }
+    private var hasHistory: Bool { page.actions.contains { $0.graphic == "history" } }
     private var flow: DeskShortcut? { page.kind.flatMap(DeskShortcut.init(rawValue:)) }
 
     private var inputs: [FormEntry] {
@@ -50,9 +53,15 @@ struct DeskView: View {
                             DeskControl(field:item.field,value:item.value,focus:$focus)
                                 .id(item.id)
                         }
-                        VStack(spacing:0) {
+                        VStack(alignment:.leading,spacing:0) {
+                            if intake && page.actions.contains(where:{ $0.graphic != "history" }) {
+                                section("새로 신청하기")
+                            }
                             ForEach(page.actions.indices,id:\.self) { index in
                                 let action = page.actions[index]
+                                if intake && hasHistory && action.graphic == "history" {
+                                    section("신청·이용 내역").padding(.top,index == 0 ? 0 : 22)
+                                }
                                 actionButton(action,proxy:proxy)
                             }
                         }
@@ -72,8 +81,13 @@ struct DeskView: View {
             .onDisappear { focus = nil; values.removeAll(); warning = "" }
     }
 
+    private func section(_ key:String) -> some View {
+        Text(t(key)).font(wide ? .title3.bold() : .headline)
+            .foregroundStyle(Palette.muted).padding(.bottom,10).accessibilityAddTraits(.isHeader)
+    }
+
     @ViewBuilder private var heading: some View {
-        if let flow, let stage = page.stage {
+        if let flow, let stage = page.stage, ["catalog","schedule","slots","apply"].contains(stage) {
             DeskProgress(flow:flow,stage:stage,wide:wide)
         }
         HStack(alignment:.center,spacing:20) {
@@ -89,8 +103,10 @@ struct DeskView: View {
                         .lineSpacing(5).fixedSize(horizontal:false,vertical:true)
                 }
             }.frame(maxWidth:.infinity,alignment:.leading)
-            if wide, let name = page.photo {
-                DeskPhoto(key:name,icon:flow?.icon ?? "photo",width:174)
+            if wide, let name = page.photo, !name.isEmpty {
+                DeskPhoto(key:name,icon:flow?.icon ?? "photo",width:page.stage == "club" ? 220 : 174)
+            } else if let flow, page.stage == "lookup" || page.actions.isEmpty && page.fields.isEmpty && page.calendar == nil {
+                DeskGraphic(key:flow.rawValue,side:wide ? 98 : 60)
             }
         }
         if !page.fields.isEmpty { Divider() }
@@ -119,13 +135,19 @@ struct DeskView: View {
                     if !action.detail.isEmpty { Text(t(action.detail)).font(.body) }
                 }.padding(12)
             }.buttonStyle(MainAction()).padding(.bottom,14)
+        } else if page.stage == "club" && action.label == "가입 신청" || page.stage == "confirm" && action.command == page.actions.first?.command {
+            Button { kiosk.openDesk(command:action.command) } label: {
+                Text(t(action.label)).font(.title2.bold()).padding(.vertical,12)
+            }.buttonStyle(MainAction()).padding(.vertical,14)
         } else {
             Divider()
             Button { kiosk.openDesk(command:action.command) } label: {
-                if selecting, action.availability != nil, let flow {
+                if clubList && action.availability != nil {
+                    ClubListing(action:action,wide:wide)
+                } else if selecting, action.availability != nil, let flow {
                     DeskListing(action:action,flow:flow,wide:wide)
                 } else {
-                    DeskLine(title:action.label,note:action.detail,wide:wide)
+                    DeskLine(title:action.label,note:action.detail,wide:wide,graphic:action.graphic)
                 }
             }.buttonStyle(KioskMenuStyle())
         }
@@ -239,21 +261,71 @@ private struct DeskListing: View {
     }
 }
 
+private struct DeskGraphic: View {
+    let key:String
+    let side:CGFloat
+    var body: some View {
+        let icon = DeskShortcut(rawValue:key)?.icon ?? "person"
+        if let image = KioskTile.illustrations[icon] {
+            Image(uiImage:image).resizable().scaledToFit().frame(width:side,height:side)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+private struct ClubListing: View {
+    @Environment(\.visitor) private var t
+    @Environment(\.kioskBrand) private var brand
+    @Environment(\.dynamicTypeSize) private var textSize
+    let action:DeskPage.Action
+    let wide:Bool
+    var body: some View {
+        let compact = !wide || textSize.isAccessibilitySize
+        let layout = compact ? AnyLayout(VStackLayout(alignment:.leading,spacing:12)) :
+            AnyLayout(HStackLayout(spacing:24))
+        HStack(spacing:12) {
+            layout {
+                if let image = action.photo, !image.isEmpty {
+                    DeskPhoto(key:image,icon:DeskShortcut.clubs.icon,width:compact ? 156 : 202)
+                } else {
+                    DeskGraphic(key:"clubs",side:compact ? 68 : 100)
+                }
+                VStack(alignment:.leading,spacing:8) {
+                    Text(t(action.detail)).font(.headline)
+                        .foregroundStyle(action.availability == "모집 마감" ? Palette.muted : brand.ink)
+                    Text(action.label).font(.title.bold()).tracking(-0.6)
+                    if let summary = action.summary, !summary.isEmpty {
+                        Text(summary).font(wide ? .title3 : .body).foregroundStyle(Palette.ink)
+                    }
+                    if let meeting = action.location, !meeting.isEmpty {
+                        Label(meeting,systemImage:"calendar").font(.body.weight(.medium)).foregroundStyle(Palette.muted)
+                    }
+                }.frame(maxWidth:.infinity,alignment:.leading).fixedSize(horizontal:false,vertical:true)
+            }
+            Image(systemName:"chevron.right").font(.title3.weight(.medium))
+                .foregroundStyle(Palette.muted).accessibilityHidden(true)
+        }.padding(.vertical,wide ? 22 : 18).padding(.trailing,6)
+            .multilineTextAlignment(.leading).contentShape(Rectangle())
+    }
+}
+
 private struct DeskLine: View {
     @Environment(\.visitor) private var t
     let title, note: String
     let wide: Bool
+    let graphic: String?
     var body: some View {
         HStack(spacing:wide ? 24 : 14) {
+            if let graphic { DeskGraphic(key:graphic,side:wide ? 84 : 58) }
             VStack(alignment:.leading,spacing:8) {
-                Text(t(title)).font(wide ? .title2.bold() : .headline)
+                Text(t(title)).font(wide ? .title.bold() : .title3.bold())
                 if !note.isEmpty {
                     Text(t(note)).foregroundStyle(Palette.muted).font(wide ? .title3 : .callout)
                 }
             }.frame(maxWidth:.infinity,alignment:.leading)
             Image(systemName:"chevron.right").font(.headline).foregroundStyle(Palette.muted).accessibilityHidden(true)
-        }.padding(.vertical,wide ? 26 : 20).padding(.trailing,8)
-            .frame(minHeight:wide ? 94 : 72)
+        }.padding(.vertical,wide ? 20 : 16).padding(.trailing,8)
+            .frame(minHeight:wide ? 106 : 84)
             .multilineTextAlignment(.leading).contentShape(Rectangle())
     }
 }

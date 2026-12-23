@@ -236,7 +236,7 @@ struct KioskTile: View {
     var large = false
     var horizontal = false
     @ScaledMetric(relativeTo:.title2) private var tileSize: CGFloat = 23
-    private static let illustrations: [String:UIImage] = {
+    static let illustrations: [String:UIImage] = {
         let entries = ["door.left.hand.open":"room","calendar.badge.plus":"event","shippingbox":"item",
                        "person.3":"clubs","faceid":"face","qrcode.viewfinder":"qr","qrcode":"qr",
                        "person.crop.circle":"login","doc.text.magnifyingglass":"history","person":"guest"]

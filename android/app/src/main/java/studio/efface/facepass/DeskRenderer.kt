@@ -161,26 +161,41 @@ class DeskRenderer(private val ui: TerminalHome) {
         accent={ ui.accent },
         touch={ ui.touch() },translate=ui::t,scale=ui::scale)
 
-    fun link(title:String, description:String, icon:Int?, photo:String = "", action:()->Unit) {
+    private fun link(item:DeskAction,kind:String) {
         val context = ui.host
         val wide = ui.wide
-        val edge = if (wide) 24 else 14
+        val edge = if (wide) 22 else 14
+        val club = item.graphic == "clubs" && item.availability.isNotEmpty()
+        val icon = when (item.graphic.ifEmpty { if (item.availability.isEmpty()) "" else kind }) {
+            "room" -> R.drawable.menu_room
+            "visitor" -> R.drawable.menu_event
+            "item" -> R.drawable.menu_item
+            "clubs" -> R.drawable.menu_clubs
+            "guest" -> R.drawable.menu_desk
+            "history" -> R.drawable.menu_history
+            else -> null
+        }
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0,ui.dp(edge),ui.dp(4),ui.dp(edge))
             background = RippleDrawable(ColorStateList.valueOf(0x20121A24),null,ColorDrawable(Color.WHITE))
             isFocusable = true
-            contentDescription = listOf(ui.t(title),ui.t(description)).filter { it.isNotEmpty() }.joinToString(", ")
-            setOnClickListener { action() }
-            minimumHeight = ui.dp(if (wide) 94 else 76)
+            contentDescription = listOf(item.label,item.detail,item.summary,item.location)
+                .filter { it.isNotBlank() }.joinToString(", ") { ui.t(it) }
+            setOnClickListener { ui.openDesk(item.command) }
+            minimumHeight = ui.dp(if (wide) 108 else 88)
         }
         if (icon!=null) {
-            val image = if (photo.matches(Regex("[a-z][a-z0-9-]{0,48}"))) runCatching {
-                context.assets.open("${photo}.jpg").use { BitmapFactory.decodeStream(it) }
+            val image = if (item.photo.matches(Regex("[a-z][a-z0-9-]{0,48}"))) runCatching {
+                context.assets.open("${item.photo}.jpg").use { BitmapFactory.decodeStream(it) }
             }.getOrNull() else null
-            val width = ui.dp(if (image != null) (if (wide) 212 else 100) else (if (wide) 62 else 40))
+            val space = context.resources.configuration.screenWidthDp-2*ui.sideInset
+            val width = ui.dp(if (image != null) {
+                minOf(if (ui.support.large) space/4 else space/3,212)
+            } else if (wide) 82 else 58)
             val mark = ImageView(context).apply {
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 if (image!=null) {
                     setImageBitmap(image)
                     scaleType = ImageView.ScaleType.CENTER_CROP
@@ -189,28 +204,42 @@ class DeskRenderer(private val ui: TerminalHome) {
                         cornerRadius = ui.dp(12).toFloat()
                     }
                     clipToOutline = true
-                } else setImageResource(icon)
+                } else setImageBitmap(ui.illustration(icon))
             }
             row.addView(mark,LinearLayout.LayoutParams(width,if (image!=null) width*2/3 else width).apply {
                 marginEnd=ui.dp(edge)
             })
         }
-        val lines = LinearLayout(context).apply { orientation=LinearLayout.VERTICAL }
-        lines.addView(TextView(context).apply {
-            text=ui.t(title)
-            textSize=ui.scale(if (wide) 27f else 19f)
-            setTextColor(0xFF151D2B.toInt())
-            setTypeface(typeface,Typeface.BOLD)
-        })
-        if (description.isNotBlank()) lines.addView(TextView(context).apply {
-            text=ui.t(description)
-            textSize=ui.scale(if (wide) 20f else 16f)
-            setTextColor(0xFF536175.toInt())
-            setPadding(0,ui.dp(9),ui.dp(5),0)
-        })
+        val lines = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
+        val muted = 0xFF536175.toInt()
+        val ink = 0xFF151D2B.toInt()
+        fun line(copy:String, size:Float, color:Int, bold:Boolean=false) {
+            if (copy.isBlank()) return
+            lines.addView(TextView(context).apply {
+                text = ui.t(copy)
+                textSize = ui.scale(size)
+                setTextColor(color)
+                if (bold) setTypeface(typeface,Typeface.BOLD)
+                setPadding(0,if (lines.childCount == 0) 0 else ui.dp(6),ui.dp(5),0)
+            })
+        }
+        if (club) line(item.detail,if (wide) 18f else 16f,if (item.availability == "모집 마감") muted else ui.accent,true)
+        line(item.label,if (wide) 28f else 22f,ink,true)
+        if (club) {
+            line(item.summary,if (wide) 20f else 17f,ink)
+            line(item.location,if (wide) 18f else 16f,muted)
+        } else line(item.detail,if (wide) 20f else 17f,muted)
         row.addView(lines,LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1f))
-        row.addView(TextView(context).apply { text="›"; textSize=32f; setTextColor(0xFF526177.toInt()) })
-        ui.divider(if (icon==null) 4 else 10)
+        row.addView(TextView(context).apply {
+            text="›"
+            textSize=32f
+            setTextColor(muted)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        })
+        ui.divider(4)
         ui.add(row,0)
     }
 
@@ -262,11 +291,12 @@ class DeskRenderer(private val ui: TerminalHome) {
             else -> ""
         }
         if (stage.isNotEmpty()) ui.label(stage,17f,0xFF526177.toInt(),true,false)
+        if (page.finished) ui.resultMark(true)
         ui.label(page.title,if(ui.wide) 34f else 26f,bold=true,center=page.finished).isAccessibilityHeading=true
         if (page.detail.isNotEmpty()) ui.label(page.detail,if(ui.wide) 21f else 17f,center=page.finished)
         if (page.ticket.isNotEmpty()) {
-            ui.label("비회원 접수번호",17f,bold=true)
-            ui.label(page.ticket.chunked(4).joinToString(" "),29f,bold=true)
+            ui.label("비회원 접수번호",if (ui.wide) 22f else 19f,bold=true)
+            ui.label(page.ticket.chunked(4).joinToString(" "),if (ui.wide) 40f else 30f,bold=true)
             ui.label("조회와 이용 처리에 필요합니다. 따로 기록하고 다른 사람에게 보여 주지 마세요.",15f)
         }
         if (warning.isNotEmpty()) ui.label(warning,17f,0xFFA52A26.toInt(),true)
@@ -282,15 +312,16 @@ class DeskRenderer(private val ui: TerminalHome) {
         page.fields.singleOrNull()?.takeIf { it.type == "secret" }?.let { field ->
             ui.formDock.focus(field.label)
         }
-        page.actions.forEach { action ->
+        page.actions.forEachIndexed { index, action ->
+            if (page.stage == "intake" && (index == 0 || action.graphic == "history")) {
+                ui.label(if (action.graphic == "history") "신청·이용 내역" else "새로 신청하기",
+                    if (ui.wide) 20f else 17f,0xFF536175.toInt(),true,false,24).isAccessibilityHeading = true
+            }
             if (!action.submit) {
-                val icon = if (action.availability.isEmpty()) null else when (page.kind) {
-                    "room" -> R.drawable.menu_room
-                    "visitor" -> R.drawable.menu_event
-                    else -> R.drawable.menu_item
-                }
-                link(action.label,action.detail,icon,action.photo) { ui.openDesk(action.command) }
-                return@forEach
+                if ((page.stage == "club" && action.label == "가입 신청") || (page.stage == "confirm" && index == 0))
+                    ui.button(action.label,true) { ui.openDesk(action.command) }
+                else link(action,page.kind)
+                return@forEachIndexed
             }
             ui.button(action.label + if (action.detail.isEmpty()) "" else "\n"+action.detail,action.submit) {
                 val body = if(action.submit) fields.mapValues { it.value() } else emptyMap()
@@ -302,6 +333,6 @@ class DeskRenderer(private val ui: TerminalHome) {
                 } else ui.openDesk(action.command,body)
             }
         }
-        if (!page.finished) ui.label("입력이 없으면 60초 후 화면이 초기화됩니다.",14f)
+        if (!page.finished) ui.label("입력이 없으면 60초 후 화면이 초기화됩니다.",if (ui.wide) 17f else 15f,0xFF536175.toInt(),gap=24)
     }
 }

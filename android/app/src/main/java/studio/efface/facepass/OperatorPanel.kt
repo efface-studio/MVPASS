@@ -41,7 +41,6 @@ class OperatorPanel(
     private val dp = owner.resources.displayMetrics.density
     private val ink = "#101D35".toColorInt()
     private val muted = "#52647D".toColorInt()
-    private val pale = "#F0F4FA".toColorInt()
     private val dialog = Dialog(owner)
     private val scroll = ScrollView(owner)
     private val body = LinearLayout(owner)
@@ -108,7 +107,7 @@ class OperatorPanel(
         clear()
         body.postDelayed(expire,seconds.coerceIn(1,180)*1000)
         scroll.scrollTo(0,0)
-        text(title,27,ink).setTypeface(null,Typeface.BOLD)
+        text(title,32,ink).setTypeface(null,Typeface.BOLD)
     }
 
     private fun text(value: String, size: Int = 17, tint: Int = muted) = TextView(owner).apply {
@@ -121,7 +120,7 @@ class OperatorPanel(
     }
 
     private fun field(label: String, kind: Int, limit: Int): EditText {
-        val title=text(label,14,ink)
+        val title=text(label,19,ink)
         return EditText(owner).apply {
             id=View.generateViewId()
             title.labelFor=id
@@ -131,10 +130,10 @@ class OperatorPanel(
             imeOptions=EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or EditorInfo.IME_ACTION_DONE
             filters=arrayOf(InputFilter.LengthFilter(limit))
             setPadding(dp(14),dp(6),dp(14),dp(6))
-            background=shape(pale,12)
+            background=shape(Color.WHITE,12).apply { setStroke(dp(1),0xFFB9C2CE.toInt()) }
             setTextColor(ink)
-            textSize=17f
-            minHeight=dp(50)
+            textSize=21f
+            minHeight=dp(68)
             body.addView(this,align())
         }
     }
@@ -143,11 +142,13 @@ class OperatorPanel(
         Button(owner).apply {
             isAllCaps=false
             text=label
-            textSize=if (digit) 29f else 19f
+            textSize=if (digit) 31f else 21f
             setTextColor(if(primary) Color.WHITE else if(digit) ink else blue)
             background=RippleDrawable(ColorStateList.valueOf(0x243568DA),
-                shape(if(primary) blue else if(digit) pale else Color.WHITE,if(digit) 42 else 13),null)
-            minHeight=dp(60)
+                shape(if(primary) blue else if(digit) 0xFFF2F4F6.toInt() else Color.WHITE,if(digit) 42 else 13).apply {
+                    if (!digit && !primary) setStroke(dp(1),0xFFD8DFE9.toInt())
+                },null)
+            minHeight=dp(if (digit) 66 else 72)
             minWidth=0
             setPadding(0,0,0,0)
             setOnClickListener { if (!busy) action() }
@@ -300,7 +301,7 @@ class OperatorPanel(
         dock.attach(affiliation,"소속")
         if(grant.form.instructions.isNotEmpty()) text(grant.form.instructions)
         val controls=QuestionInputs(owner,dock=dock,add={ body.addView(it,align()) },
-            titleFor={ text(it,14,ink) },makeEditor={ label,_ -> field(label,kind,80) },hint={ text(it,14) })
+            titleFor={ text(it,18,ink) },makeEditor={ label,_ -> field(label,kind,80) },hint={ text(it,16) })
         val inputs=grant.form.fields.associate { it.key to controls.input(it,"") }
         dock.boundary()
         val personal=CheckBox(owner).apply {

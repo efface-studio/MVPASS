@@ -15,6 +15,20 @@ JOIN_STATE = {
 }
 
 
+def illustration(field: str) -> str:
+    # Locally bundled illustrations only. No photos or names of members.
+    category = field.casefold().strip()
+    for key, words in (
+        ("music", ("음악", "밴드", "합주", "보컬", "music", "band")),
+        ("dance", ("댄스", "무용", "춤", "dance")),
+        ("photo", ("사진", "카메라", "photo", "photography")),
+        ("art", ("미술", "그림", "회화", "드로잉", "art", "drawing")),
+    ):
+        if category in words:
+            return "club-" + key
+    return ""
+
+
 def member(s: Session):
     s.t.contract.require("clubs", "member")
     if not s.member:
@@ -37,7 +51,19 @@ def listing(s: Session, offset: int = 0):
             else "모집 마감"
         )
         options.append(
-            s.action(row["name"], "club_detail", status + " · " + row["field"], ref=row["id"])
+            {
+                **s.action(
+                    row["name"],
+                    "club_detail",
+                    status + " · " + row["field"],
+                    graphic="clubs",
+                    ref=row["id"],
+                ),
+                "photo": illustration(row["field"]),
+                "summary": row["summary"],
+                "location": row["meeting_info"],
+                "availability": status,
+            }
         )
     if len(rows) > 6:
         options.append(s.action("다음 동아리", "clubs", offset=offset + 6))
@@ -47,6 +73,8 @@ def listing(s: Session, offset: int = 0):
         "동아리",
         options,
         "활동할 동아리를 선택해 주세요." if rows else "현재 운영 중인 동아리가 없습니다.",
+        stage="clubs",
+        kind="clubs",
     )
 
 
@@ -88,7 +116,14 @@ def detail(s: Session, ref: str):
             lines.append("모집 마감")
     if not options:
         options.append(s.action("다른 동아리 보기", "clubs"))
-    return page(row["name"], options, "\n".join(filter(None, lines)))
+    return page(
+        row["name"],
+        options,
+        "\n".join(filter(None, lines)),
+        stage="club",
+        kind="clubs",
+        photo=illustration(row["field"]),
+    )
 
 
 def joining(s: Session, ref: str):

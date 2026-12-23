@@ -169,8 +169,16 @@ def test_club_kiosk_and_feature_gates(trial):
     a, c = club(t)
     assert "동아리" not in [x["label"] for x in Desk(d).page["actions"]]
     desk = Desk(d, b)
-    desk.go("동아리")
-    desk.go(BASE_FIELDS["name"])
+    assert desk.page["stage"] == "intake"
+    assert all(a["graphic"] for a in desk.page["actions"])
+    listing = desk.go("동아리")
+    assert listing["stage"] == "clubs"
+    row = listing["actions"][0]
+    assert row["graphic"] == "clubs" and row["photo"] == "club-music"
+    assert row["location"] == BASE_FIELDS["meeting_info"]
+    assert row["summary"] == BASE_FIELDS["summary"] and row["availability"] == "모집 중"
+    assert "description" not in row and "member_count" not in row
+    assert desk.go(BASE_FIELDS["name"])["photo"] == row["photo"]
     desk.go("가입 신청")
     result = desk.go("신청하기", motivation=REASON["motivation"], consent="확인")
     assert result["finished"]
