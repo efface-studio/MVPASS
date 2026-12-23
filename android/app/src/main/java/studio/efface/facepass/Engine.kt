@@ -47,7 +47,8 @@ data class Match(val reason: String, val person: Person? = null, val best: Doubl
 data class Point(val x: Double, val y: Double)
 // ML Kit uses the unmirrored image axis, the API uses the person's own left (-).
 fun subjectYaw(imageYaw: Double) = -imageYaw
-data class Face(val center: Point, val width: Double, val yaw: Double, val marks: List<Point>)
+data class Face(val center: Point, val width: Double, val yaw: Double, val marks: List<Point>,
+                val height: Double = width)
 
 data class Profile(
     val version: String, val embeddingHash: String, val padHash: String,
@@ -121,7 +122,10 @@ class RgbFrame private constructor(
     }
 
     // Fit the inverse similarity transform once. The input is upright and never mirrored.
-    fun align(face: Face, p: Profile): FloatArray {
+    internal data class Transform(val a: Double, val b: Double, val tx: Double, val ty: Double)
+
+    // Geometry is checked before any pixel sampling, quality or PAD decision.
+    internal fun transform(face: Face, p: Profile): Transform {
         val size = face.width / width
         if (!size.isFinite() || size < p.minFace) throw Retry("closer")
         if (size > p.maxFace) throw Retry("farther")
@@ -155,6 +159,11 @@ class RgbFrame private constructor(
                 throw Retry("landmarks")
         }
         if (!tx.isFinite() || !ty.isFinite()) throw Retry("landmarks")
+        return Transform(a,b,tx,ty)
+    }
+
+    fun align(face: Face, p: Profile): FloatArray {
+        val (a,b,tx,ty) = transform(face,p)
         val region = acquire(a,b,tx,ty)
         val output = FloatArray(PIXELS)
         val gray = DoubleArray(SIDE * SIDE)

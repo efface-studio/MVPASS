@@ -59,6 +59,7 @@ internal class FaceStreamMeter {
     private class Scale {
         private val width = IntArray(31)
         private val eyes = IntArray(width.size)
+        private val details = arrayOfNulls<DetailOutcome>(width.size)
         private var last = -1L
         private var n = 0
         private var cursor = 0
@@ -67,12 +68,13 @@ internal class FaceStreamMeter {
             if (n == 0) return
             width.fill(0)
             eyes.fill(0)
+            details.fill(null)
             n = 0
             cursor = 0
             last = -1L
         }
 
-        fun mark(face: Face?, ns: Long, limit: Int) {
+        fun mark(face: Face?, ns: Long, limit: Int, outcome: DetailOutcome) {
             if (face == null || ns < 0 || face.width !in 1.0..limit.toDouble()) {
                 clear()
                 return
@@ -81,6 +83,7 @@ internal class FaceStreamMeter {
             val marks = face.marks
             val span = if (marks.size != 5) 0.0 else
                 hypot(marks[1].x - marks[0].x, marks[1].y - marks[0].y)
+            details[cursor] = outcome
             width[cursor] = face.width.roundToInt()
             eyes[cursor] = if (span in 1.0..face.width) span.roundToInt() else 0
             cursor = (cursor + 1) % width.size
@@ -101,8 +104,11 @@ internal class FaceStreamMeter {
                 return "${center}px"
             }
             val text = "최근 ${n}장 중앙값 · 얼굴 폭 ${median(width)} · 양눈 간격 ${median(eyes)}"
+            val recovered = details.count { it == DetailOutcome.RECOVERED }
+            val unresolved = details.count { it == DetailOutcome.UNRESOLVED }
             clear()
-            return text
+            return if (recovered + unresolved == 0) text
+                else "$text\n원본 재검출 · 정렬 복구 ${recovered}장 · 보류 ${unresolved}장"
         }
     }
 
@@ -113,10 +119,11 @@ internal class FaceStreamMeter {
     private var height = 0
 
     @Synchronized fun captured(timestampNs: Long) = camera.mark(timestampNs)
-    @Synchronized fun analyzed(w: Int, h: Int, completedNs: Long, sample: Face? = null) {
+    @Synchronized fun analyzed(w: Int, h: Int, completedNs: Long, sample: Face? = null,
+                               outcome: DetailOutcome = DetailOutcome.PRIMARY) {
         if (width != w || height != h) scale?.clear()
         if (sample != null && scale == null) scale = Scale()
-        scale?.mark(sample,completedNs,maxOf(w,h))
+        scale?.mark(sample,completedNs,maxOf(w,h),outcome)
         width = w
         height = h
         detector.mark(completedNs)
