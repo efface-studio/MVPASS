@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Security.Cryptography;
 using System.Windows;
@@ -33,23 +34,7 @@ internal sealed class Camera : IAsyncDisposable
             MemoryPreference = MediaCaptureMemoryPreference.Cpu,
             SharingMode = MediaCaptureSharingMode.SharedReadOnly
         }).AsTask(cancel);
-        var source = capture.FrameSources.Values
-            .Where(x => x.Info.SourceKind == MediaFrameSourceKind.Color &&
-                x.Info.MediaStreamType is MediaStreamType.VideoPreview or MediaStreamType.VideoRecord)
-            .OrderByDescending(x => x.Info.MediaStreamType == MediaStreamType.VideoPreview)
-            .FirstOrDefault() ?? throw new InvalidOperationException();
-        cancel.ThrowIfCancellationRequested();
-        var size = source.CurrentFormat?.VideoFormat;
-        if (size is { Width: > 0, Height: > 0 } && Math.Max(size.Width, size.Height) > 1280)
-        {
-            var ratio = 1280.0 / Math.Max(size.Width, size.Height);
-            var target = new BitmapSize { Width = (uint)(size.Width * ratio) & ~1u, Height = (uint)(size.Height * ratio) & ~1u };
-            frames = await capture.CreateFrameReaderAsync(source, MediaEncodingSubtypes.Bgra8, target).AsTask(cancel);
-        }
-        else frames = await capture.CreateFrameReaderAsync(source, MediaEncodingSubtypes.Bgra8).AsTask(cancel);
-        frames.AcquisitionMode = MediaFrameReaderAcquisitionMode.Realtime;
-        if (await frames.StartAsync().AsTask(cancel) != MediaFrameReaderStartStatus.Success)
-            throw new InvalidOperationException();
+        frames = await StartReaderAsync(cancel);
         byte[] data = [];
         long last = Environment.TickCount64;
         while (!cancel.IsCancellationRequested)
@@ -81,6 +66,56 @@ internal sealed class Camera : IAsyncDisposable
             }
             finally { CryptographicOperations.ZeroMemory(data); }
         }
+    }
+
+    private async Task<MediaFrameReader> StartReaderAsync(CancellationToken cancel)
+    {
+        var sources = capture.FrameSources.Values
+            .Where(x => x.Info.SourceKind == MediaFrameSourceKind.Color &&
+                x.Info.MediaStreamType is MediaStreamType.VideoPreview or MediaStreamType.VideoRecord)
+            // Keep shared camera mode. Prefer a real HD color feed to an upscaled preview.
+            .OrderByDescending(x => x.CurrentFormat?.VideoFormat is { } size
+                ? Math.Min(1920u, Math.Max(size.Width, size.Height)) * Math.Min(1080u, Math.Min(size.Width, size.Height))
+                : 0u)
+            .ThenByDescending(x => x.Info.MediaStreamType == MediaStreamType.VideoPreview);
+        foreach (var source in sources)
+        {
+            var format = source.CurrentFormat?.VideoFormat;
+            uint longest = format == null ? 0 : Math.Max(format.Width, format.Height);
+            // A shared driver may advertise an HD record stream but only allow
+            // preview, or refuse full-size BGRA. Try the old limit before giving up.
+            foreach (uint limit in new uint[] { 1920, 1280 })
+            {
+                if (limit == 1280 && longest <= limit) continue;
+                cancel.ThrowIfCancellationRequested();
+                MediaFrameReader? candidate = null;
+                try
+                {
+                    if (format is { Width: > 0, Height: > 0 } && longest > limit)
+                    {
+                        double ratio = (double)limit / longest;
+                        var target = new BitmapSize
+                        {
+                            Width = (uint)(format.Width * ratio) & ~1u,
+                            Height = (uint)(format.Height * ratio) & ~1u
+                        };
+                        candidate = await capture.CreateFrameReaderAsync(source, MediaEncodingSubtypes.Bgra8, target).AsTask(cancel);
+                    }
+                    else candidate = await capture.CreateFrameReaderAsync(source, MediaEncodingSubtypes.Bgra8).AsTask(cancel);
+                    candidate.AcquisitionMode = MediaFrameReaderAcquisitionMode.Realtime;
+                    if (await candidate.StartAsync().AsTask(cancel) != MediaFrameReaderStartStatus.Success) continue;
+                    var active = candidate;
+                    candidate = null;
+                    return active;
+                }
+                catch (Exception e) when (e is COMException or ArgumentException or InvalidOperationException or NotSupportedException)
+                {
+                    cancel.ThrowIfCancellationRequested();
+                }
+                finally { candidate?.Dispose(); }
+            }
+        }
+        throw new InvalidOperationException();
     }
 
     public async ValueTask DisposeAsync()
