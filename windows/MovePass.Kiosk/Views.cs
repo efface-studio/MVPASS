@@ -155,15 +155,9 @@ public partial class MainWindow
             return new(q, hidden, () => hidden.Text);
         }
         Line(title, 22, true).Margin = new Thickness(0, 10, 0, 1);
-        var example = q.Kind switch
-        {
-            "date" => "연-월-일 (예시 2026-12-24)",
-            "time" => "24시간 표기 (예시 14:30)",
-            _ => ""
-        };
-        var hint = string.Join(" · ", new[] { q.Hint, example }.Where(x => x.Length > 0));
+        var hint = q.Hint is "YYYY-MM-DD" or "24시간 기준 HH:MM" ? "" : q.Hint;
         if (hint != "") Line(hint, 16, false, "Secondary").Margin = new Thickness(0, 2, 0, 0);
-        if (q.Kind is "date" or "select" or "check") fields.Add(null);
+        if (q.Kind is "date" or "time" or "select" or "check") fields.Add(null);
         if (q.Kind == "check")
         {
             var check = new CheckBox
@@ -219,14 +213,7 @@ public partial class MainWindow
             Update(selected);
             return new(q, buttons[0], () => selected);
         }
-        if (q.Kind == "date")
-        {
-            var picker = new DatePicker { MinHeight = 62, FontSize = 23, VerticalContentAlignment = VerticalAlignment.Center };
-            if (DateTime.TryParseExact(q.Initial, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
-                System.Globalization.DateTimeStyles.None, out var selected)) picker.SelectedDate = selected;
-            AddInput(picker, title);
-            return new(q, picker, () => picker.SelectedDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) ?? "");
-        }
+        if (q.Kind is "date" or "time") return CalendarEditor(q,title);
         var kind = q.Kind == "number" && !q.Key.StartsWith("f_", StringComparison.Ordinal) ? "integer" : q.Kind;
         var box = Input(title, q.Initial, kind);
         if (q.Kind == "number" && q.Increment > 0 && q.Maximum >= q.Minimum)

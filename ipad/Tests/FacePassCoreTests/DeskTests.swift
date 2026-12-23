@@ -2,6 +2,32 @@ import XCTest
 @testable import FacePassCore
 
 final class DeskTests: XCTestCase {
+    func testTouchCalendar() {
+        var page: [String:Any] = ["title":"Hall","detail":"","stage":"schedule","finished":false,
+            "fields":[["key":"day","label":"Date","type":"date","hint":"","initial":"","options":[],"required":true] as [String:Any]],
+            "actions":[["label":"book","detail":"","command":"choose","submit":true] as [String:Any]]]
+        func read() -> DeskPage? { DeskPage.read(["action":"desk","page":page]) }
+        XCTAssertEqual(read()?.fields.count,1)
+        page["picker"] = "month"
+        XCTAssertEqual(read()?.fields.count,0)
+        XCTAssertEqual(read()?.actions.first?.command,"month")
+        page["picker"] = nil
+        page["stage"] = "slots"
+        page["fields"] = []
+        page["actions"] = []
+        var data: [String:Any] = ["year":2026,"month":12,"weekday":2,"today":1,"quantity":1,
+            "minutes":60,"interval":30,"previous":"","next":"next","refresh":"refresh","confirm":"yes",
+            "offsets":Array(repeating:690,count:31),"slots":Array(repeating:"01",count:31)]
+        page["calendar"] = data
+        let times = read()?.calendar?.times(1)
+        XCTAssertEqual(times?.first?.enabled,false)
+        XCTAssertEqual(times?.last?.title,"12:00")
+        XCTAssertEqual(times?.last?.period,1)
+        data["slots"] = Array(repeating:"001X",count:31)
+        page["calendar"] = data
+        XCTAssertNil(read())
+    }
+
     func testShortcutsUseOnlyOfferedNavigation() {
         let options = AttendanceOptions(["kinds":["item","unknown","visitor","item","room"]])
         XCTAssertEqual(options.shortcuts,[.room,.visitor,.item])

@@ -125,7 +125,7 @@ public partial class MainWindow
             Receipt(screen.Title, screen.Detail, screen.Ticket, 8);
             return;
         }
-        if (lastDesk != null) deskTrail.Push(lastDesk, values);
+        if (lastDesk != null && (lastDesk.Calendar == null || screen.Calendar == null)) deskTrail.Push(lastDesk, values);
         ShowDesk(screen, new());
     }
 
@@ -133,6 +133,7 @@ public partial class MainWindow
     {
         lastDesk = screen;
         Screen(screen.Title, screen.Detail, "표시된 일시는 한국 시간 기준입니다.");
+        if (screen.Calendar != null) ShowCalendar(screen.Calendar);
         var entries = screen.Fields.Select(field => Editor(previous.TryGetValue(field.Key, out var saved)
             ? field with { Initial = saved } : field)).ToList();
         foreach (var step in screen.Actions)

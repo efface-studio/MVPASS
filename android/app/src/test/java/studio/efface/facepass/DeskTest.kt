@@ -6,6 +6,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DeskTest {
+    @Test fun calendarUsesServerIntervalsAndRejectsInvalidMasks() {
+        val page = JSONObject("""{"action":"desk","purpose":"attendance","page":{"stage":"slots",
+            "title":"Room","detail":"","fields":[],"actions":[],"finished":false,
+            "calendar":{"year":2026,"month":12,"weekday":2,"today":1,"interval":30,
+            "previous":"","next":"next","confirm":"confirm","refresh":"refresh"}}}""")
+        val month = page.getJSONObject("page").getJSONObject("calendar")
+        month.put("slots",JSONArray(List(31) { "01" })).put("offsets",JSONArray(List(31) { 690 }))
+        val times = checkNotNull(DeskPage.read(page)?.calendar).times(1)
+        assertFalse(times.first().enabled)
+        assertEquals("12:00",times.last().title)
+        assertEquals(1,times.last().period)
+        month.put("slots",JSONArray(List(31) { "xx" }))
+        assertNull(DeskPage.read(page))
+    }
+
     @Test fun backRetainsOnlyScheduleOptions() {
         val page = DeskPage("세미나실","",emptyList(),emptyList(),false,"","schedule","room","seminar-room")
         val trail = DeskTrail()

@@ -41,6 +41,11 @@ struct DeskView: View {
                             Label(t(warning),systemImage:"exclamationmark.circle")
                                 .font(.headline).foregroundStyle(Palette.warning)
                         }
+                        if let month = page.calendar {
+                            DeskCalendar(kiosk:kiosk,month:month,wide:wide) {
+                                proxy.scrollTo("heading",anchor:.top)
+                            }
+                        }
                         ForEach(fields) { item in
                             DeskControl(field:item.field,value:item.value,focus:$focus)
                                 .id(item.id)
@@ -511,7 +516,7 @@ struct DeskControl: View {
                             .allowsHitTesting(false)
                     }
                 } else if field.type == "date" || field.type == "time" {
-                    DeskDate(field:field,value:$value)
+                    DeskDate(focus:$focus,field:field,value:$value)
                         .modifier(KioskInput(wide:wide,active:false))
                 } else {
                     FormTarget(field:field,value:value,focus:$focus)
@@ -592,7 +597,131 @@ private struct DeskOptions: View {
     }
 }
 
+private struct DeskCalendar: View {
+    @Environment(\.visitor) private var t
+    @Environment(\.kioskBrand) private var brand
+    @ObservedObject var kiosk: Kiosk
+    let month: ReservationCalendar
+    let wide: Bool
+    let scrollUp: () -> Void
+    @State private var day = 0
+    @State private var period = 0
+
+    private let week = ["일","월","화","수","목","금","토"]
+    private let parts = ["오전","오후","저녁"]
+    private var title: String { String(format:"%04d. %02d",month.year,month.month) }
+    private var size: CGFloat { wide ? 60 : 48 }
+
+    var body: some View {
+        VStack(spacing:16) {
+            if day == 0 {
+                dates
+            } else {
+                times
+            }
+            HStack(spacing:8) {
+                Text(t(day == 0 && !month.slots.contains { $0.contains("1") }
+                       ? "이번 달에는 예약할 수 있는 날짜가 없어요."
+                       : "회색으로 표시된 날짜와 시간은 예약할 수 없어요."))
+                    .font(.callout).foregroundStyle(Palette.muted)
+                Spacer(minLength:0)
+                Button { kiosk.openDesk(command:month.refresh) } label: {
+                    Label(t("다시 조회"),systemImage:"arrow.clockwise")
+                        .font(.headline).foregroundStyle(brand.ink).frame(minHeight:48)
+                }
+            }
+        }
+    }
+
+    private func arrow(_ command: String, forward: Bool) -> some View {
+        Button { kiosk.openDesk(command:command) } label: {
+            Image(systemName:forward ? "chevron.right" : "chevron.left")
+                .frame(width:size,height:size)
+                .foregroundStyle(command.isEmpty ? Palette.muted.opacity(0.45) : Palette.ink)
+        }.disabled(command.isEmpty).accessibilityLabel(t(forward ? "다음 달" : "이전 달"))
+    }
+
+    private var dates: some View {
+        let columns = Array(repeating:GridItem(.flexible(minimum:0),spacing:wide ? 10 : 3),count:7)
+        return VStack(spacing:10) {
+            HStack {
+                arrow(month.previous,forward:false)
+                Spacer()
+                Text(title).font(.title.bold()).monospacedDigit().accessibilityAddTraits(.isHeader)
+                Spacer()
+                arrow(month.next,forward:true)
+            }.font(.title2.bold())
+            LazyVGrid(columns:columns,spacing:wide ? 10 : 6) {
+                ForEach(week,id:\.self) { text in
+                    Text(t(text)).foregroundStyle(Palette.muted).font(.headline)
+                        .padding(.bottom,6).accessibilityHidden(true)
+                }
+                ForEach((-month.weekday)..<0,id:\.self) { _ in Color.clear.accessibilityHidden(true) }
+                ForEach(month.slots.indices,id:\.self) { i in
+                    let available = month.slots[i].contains("1")
+                    let current = month.today == i+1
+                    Button {
+                        kiosk.touch()
+                        day = i+1
+                        period = month.times(i+1).first { $0.enabled }?.period ?? 0
+                        scrollUp()
+                    } label: {
+                        VStack(spacing:1) {
+                            Text(String(i+1)).font(wide ? .title2.bold() : .title3.bold())
+                            if current { Text(t("오늘")).font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.65) }
+                        }.frame(maxWidth:.infinity,minHeight:size)
+                            .foregroundStyle(available ? (current ? brand.ink : Palette.ink) : Palette.muted.opacity(0.62))
+                            .background(available ? Color.white : Palette.line.opacity(0.24),in:RoundedRectangle(cornerRadius:12))
+                            .overlay { RoundedRectangle(cornerRadius:12).strokeBorder(current && available ? brand.ink : (available ? Palette.line : Color.clear),lineWidth:current ? 2 : 1) }
+                    }.buttonStyle(.plain).disabled(!available)
+                        .accessibilityLabel(title + ". \(i+1) " + t(week[(month.weekday+i)%7]) + (current ? " " + t("오늘") : ""))
+                }
+            }
+        }
+    }
+
+    private var times: some View {
+        let rows = month.times(day)
+        return VStack(spacing:16) {
+            HStack {
+                Text(title + String(format:". %02d",day)).font(wide ? .title.bold() : .title3.bold())
+                    .monospacedDigit().accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button(t("날짜 변경")) { kiosk.touch(); day = 0; scrollUp() }
+                    .font(.headline).foregroundStyle(brand.ink).frame(minHeight:48)
+            }
+            HStack(spacing:0) {
+                ForEach(parts.indices,id:\.self) { i in
+                    let available = rows.contains { $0.period == i && $0.enabled }
+                    Button { kiosk.touch(); period = i } label: {
+                        Text(t(parts[i])).font(.headline).frame(maxWidth:.infinity,minHeight:size)
+                            .foregroundStyle(period == i ? brand.ink : Palette.muted.opacity(available ? 1 : 0.5))
+                            .overlay(alignment:.bottom) { Rectangle().fill(period == i ? brand.ink : Palette.line).frame(height:period == i ? 3 : 1) }
+                    }.buttonStyle(.plain).disabled(!available)
+                        .accessibilityAddTraits(period == i ? .isSelected : [])
+                }
+            }
+            LazyVGrid(columns:[GridItem(.adaptive(minimum:wide ? 124 : 94),spacing:10)],spacing:10) {
+                ForEach(rows.filter { $0.period == period }) { time in
+                    Button {
+                        kiosk.openDesk(command:month.confirm,values:["day":String(day),"minute":String(time.id)])
+                    } label: {
+                        Text(time.title).font(wide ? .title2.bold() : .title3.bold()).monospacedDigit()
+                            .strikethrough(!time.enabled).frame(maxWidth:.infinity,minHeight:size)
+                            .foregroundStyle(time.enabled ? Palette.ink : Palette.muted.opacity(0.62))
+                            .background(time.enabled ? Color.white : Palette.line.opacity(0.24),in:RoundedRectangle(cornerRadius:12))
+                            .overlay { RoundedRectangle(cornerRadius:12).strokeBorder(time.enabled ? Palette.line : Color.clear) }
+                    }.buttonStyle(.plain).disabled(!time.enabled)
+                }
+            }
+        }
+    }
+}
+
 private struct DeskDate: View {
+    @Binding var focus: String?
+    @State private var showing = false
+    @State private var chosen = Date()
     @Environment(\.visitor) private var t
     let field: DeskPage.Field
     @Binding var value: String
@@ -606,23 +735,56 @@ private struct DeskDate: View {
         return fmt
     }
     var body: some View {
-        HStack(spacing:12) {
-            Image(systemName:dateOnly ? "calendar" : "clock").accessibilityHidden(true)
-            if value.isEmpty {
-                Button(t(dateOnly ? "날짜 선택" : "시간 선택")) { value = format.string(from:Date()) }
-                    .frame(minHeight:44)
-            } else {
-                DatePicker(t(field.label),selection:Binding(
-                    get:{ format.date(from:value) ?? Date() },
-                    set:{ value = format.string(from:$0) }
-                ),displayedComponents:dateOnly ? .date : .hourAndMinute)
-                    .labelsHidden().datePickerStyle(.compact)
-                    .environment(\.locale,Locale(identifier:t.locale)).environment(\.timeZone,zone)
-                if !field.required {
-                    Spacer()
-                    Button(t("지우기")) { value = "" }.frame(minHeight:44)
+        VStack(spacing:12) {
+            HStack {
+                Button {
+                    focus = nil
+                    chosen = format.date(from:value) ?? Date()
+                    showing.toggle()
+                } label: {
+                    HStack {
+                        Image(systemName:dateOnly ? "calendar" : "clock").accessibilityHidden(true)
+                        Text(value.isEmpty ? t(dateOnly ? "날짜 선택" : "시간 선택") : value).monospacedDigit()
+                        Spacer()
+                        Image(systemName:showing ? "chevron.up" : "chevron.down").font(.headline)
+                    }.frame(maxWidth:.infinity,minHeight:54).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                if !field.required && !value.isEmpty {
+                    Button(t("지우기")) { value = ""; showing = false }.frame(minHeight:54)
                 }
             }
-        }
+            if showing {
+                if dateOnly {
+                    DatePicker(t(field.label),selection:$chosen,displayedComponents:.date)
+                        .labelsHidden().datePickerStyle(.graphical)
+                        .environment(\.locale,Locale(identifier:t.locale)).environment(\.timeZone,zone)
+                } else {
+                    HStack(spacing:8) {
+                        dial(.hour,24,"시")
+                        Text(":")
+                        dial(.minute,60,"분")
+                    }
+                }
+                Button(t("확인")) {
+                    value = format.string(from:chosen)
+                    showing = false
+                }.buttonStyle(MainAction())
+            }
+        }.onChange(of:focus) { key in if key != nil { showing = false } }
+    }
+
+    private func dial(_ part: Calendar.Component, _ limit: Int, _ title: String) -> some View {
+        var calendar = Calendar(identifier:.gregorian)
+        calendar.timeZone = zone
+        let local = calendar
+        let binding = Binding<Int>(
+            get:{ local.component(part,from:chosen) },
+            set:{ chosen = local.date(bySetting:part,value:$0,of:chosen) ?? chosen }
+        )
+        return Picker(t(title),selection:binding) {
+            ForEach(0..<limit,id:\.self) { n in
+                Text(String(format:"%02d",n)).font(.title2.bold()).tag(n)
+            }
+        }.pickerStyle(.wheel).frame(maxWidth:.infinity).clipped()
     }
 }

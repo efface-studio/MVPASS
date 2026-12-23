@@ -232,30 +232,17 @@ def member_lock(ctx: Scope, site: UUID, member: UUID):
     )
 
 
-def check_quota(
+def quota_history(
     ctx: Scope,
     site: UUID,
-    asset: dict,
     person: UUID,
     policy: Quotas,
-    quantity: int,
-    start: int,
-    end: int,
+    first: datetime,
+    last: datetime,
     now: int,
     exclude: UUID | None = None,
-    *,
-    combined_units: int | None = None,
-    reserved_end: int | None = None,
 ):
-    if not policy.enabled:
-        return
-    day = datetime.fromtimestamp(start, KST).replace(hour=0, minute=0, second=0, microsecond=0)
-    week = day - timedelta(days=day.weekday())
-    month = day.replace(day=1)
-    following = (month + timedelta(days=32)).replace(day=1)
-    first = min(week, month)
-    last = max(week + timedelta(days=7), following)
-    rows = ctx.conn.execute(
+    return ctx.conn.execute(
         """SELECT kind,resource_id,linked_id,starts,ends,state,quantity,finished_at,conditions,rental
            FROM applications WHERE org_id=%s AND site_id=%s AND member_user=%s
            AND kind IN ('room','item') AND state NOT IN ('declined','canceled')
@@ -273,6 +260,37 @@ def check_quota(
             now - policy.cooldown * 60,
         ),
     ).fetchall()
+
+
+def check_quota(
+    ctx: Scope,
+    site: UUID,
+    asset: dict,
+    person: UUID,
+    policy: Quotas,
+    quantity: int,
+    start: int,
+    end: int,
+    now: int,
+    exclude: UUID | None = None,
+    *,
+    combined_units: int | None = None,
+    reserved_end: int | None = None,
+    history: list[dict] | None = None,
+):
+    if not policy.enabled:
+        return
+    day = datetime.fromtimestamp(start, KST).replace(hour=0, minute=0, second=0, microsecond=0)
+    week = day - timedelta(days=day.weekday())
+    month = day.replace(day=1)
+    following = (month + timedelta(days=32)).replace(day=1)
+    first = min(week, month)
+    last = max(week + timedelta(days=7), following)
+    rows = (
+        history
+        if history is not None
+        else quota_history(ctx, site, person, policy, first, last, now, exclude)
+    )
     used = {
         "daily": 0,
         "weekly": 0,

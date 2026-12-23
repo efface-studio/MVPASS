@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from . import (
     applications,
     booking_rules,
+    desk_calendar,
     event_queue,
     forms,
     rentals,
@@ -279,12 +280,18 @@ def prepare(s: Session, kind: str, ref: str):
         minutes.update(
             minimum=calendar.minimum_minutes, maximum=calendar.maximum, increment=calendar.interval
         )
-    return {
+    elif not loan:
+        fields[-1].update(minimum=1, maximum=43200, increment=1)
+    result = {
         **page(row["name"], actions, "\n".join(filter(None, details)), fields),
         "stage": "schedule",
         "kind": kind,
         "photo": row["photo"],
     }
+    if calendar or not loan:
+        # Older terminals still receive the previous date/time fields and commands.
+        result["picker"] = s.action("날짜와 시간 선택", "choose", picker=True, **args)["command"]
+    return result
 
 
 def read_date(value: str):
@@ -293,7 +300,9 @@ def read_date(value: str):
     return date.fromisoformat(value)
 
 
-def choose(s: Session, kind: str, ref: str, options: list[str] | None = None, walk=False):
+def choose(
+    s: Session, kind: str, ref: str, options: list[str] | None = None, walk=False, picker=False
+):
     values = s.values
     row, c, calendar, loan, _ = asset(s, kind, ref)
     qty = number(values.get("quantity", ""), "인원 또는 수량")
@@ -311,6 +320,8 @@ def choose(s: Session, kind: str, ref: str, options: list[str] | None = None, wa
     )
     if calendar and (minutes < calendar.minimum_minutes or minutes % calendar.interval):
         raise HTTPException(422, "최소 이용 시간과 시간 단위를 확인해 주세요.")
+    if picker:
+        return calendar_page(s, **args, minutes=minutes)
     day = read_date(values["day"]) if values.get("day") else None
     if walk:
         s.t.contract.require("frontdesk")
@@ -332,6 +343,38 @@ def choose(s: Session, kind: str, ref: str, options: list[str] | None = None, wa
         .timestamp()
     )
     return form(s, **args, starts=starts, minutes=minutes)
+
+
+def calendar_page(
+    s: Session,
+    kind: str,
+    ref: str,
+    quantity: int,
+    linked: str | None,
+    minutes: int,
+    month: str | None = None,
+    selecting=False,
+):
+    row, c, calendar, loan, _ = asset(s, kind, ref)
+    c.check_quantity(quantity, row["units"])
+    if (loan and not calendar) or (
+        calendar and not calendar.minimum_minutes <= minutes <= calendar.maximum
+    ):
+        raise HTTPException(409, "이용 조건이 바뀌었습니다. 날짜를 다시 선택해 주세요.")
+    args = dict(kind=kind, ref=ref, quantity=quantity, linked=linked, minutes=minutes)
+    result = desk_calendar.month_view(
+        s,
+        row=row,
+        controls=c,
+        calendar=calendar,
+        request=args,
+        now=epoch(),
+        month=month,
+        selecting=selecting,
+    )
+    if selecting:
+        return form(s, **args, starts=result)
+    return result
 
 
 def slots(
