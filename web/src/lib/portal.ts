@@ -1,3 +1,5 @@
+import {syncSessionClock} from "./session";
+
 export async function post<T>(path: "slots"|"adjust"|"change-slots"|"catalog"|"submit"|"cancel"|"receipt", data: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch("/v1/apply/"+path, {
     method:"POST", credentials:"omit", headers:{"Content-Type":"application/json"},
@@ -7,5 +9,6 @@ export async function post<T>(path: "slots"|"adjust"|"change-slots"|"catalog"|"s
     const error = await response.json().catch(()=>null);
     throw new Error(typeof error?.detail === "string" ? error.detail : "신청 정보를 불러오지 못했습니다.");
   }
+  if(path==="catalog"&&!signal?.aborted)syncSessionClock(response);
   return response.json();
 }

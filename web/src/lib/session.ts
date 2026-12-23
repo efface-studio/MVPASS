@@ -33,10 +33,14 @@ export function listenForSessionChange(area:ProtectedArea,close:()=>void,check:(
   };
 }
 
-// Date is used only for local display expiry. The API enforces the real session deadline.
+// Adjust the displayed time from same-origin API responses. The API enforces each deadline.
+export const clockChange="fp:clock";
 let serverOffset=0;
 export function syncSessionClock(response:Response){
   const time=Date.parse(response.headers.get("date")??"");
-  if(Number.isFinite(time))serverOffset=time-Date.now();
+  if(!Number.isFinite(time))return;
+  const previous=serverOffset;
+  serverOffset=time-Date.now();
+  if(Math.abs(previous-serverOffset)>1000)window.dispatchEvent(new Event(clockChange));
 }
 export const sessionTime=()=>Date.now()+serverOffset;

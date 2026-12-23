@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ChevronDown, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { localDate, request, useResource } from "@/lib/api";
-import { applicationStatus, type Receipt } from "@/lib/applications";
+import type { Receipt } from "@/lib/applications";
 import { ScheduleActions } from "./ScheduleActions";
-import { ReceiptActions } from "../ReceiptActions";
+import { receiptAt, useReceiptClock } from "../useReceiptClock";
+import { CancelReceipt, ReceiptActions } from "../ReceiptActions";
 import { ReceiptFacts } from "../ApplicationForm";
-import { Modal, Pager, Pill } from "../Shared";
+import { Pager, Pill } from "../Shared";
 import { Picker } from "../Picker";
 import type { Member } from "./Account";
 import { EmptyResults, PortalLoading, SearchBox, serviceName, useDirectorySearch } from "./Portal";
@@ -32,14 +33,7 @@ export function History({member,revision,refresh}:{member:Member;revision:number
   if(query)params.set("search",query);
   const path="/applications?"+params;
   const {data,error}=useResource<{items:Receipt[];total:number}>(path,revision,0,"member");
-  const [now,tick]=useState(()=>Date.now()/1000);
-  useEffect(()=>{
-    if(!data)return;
-    const next=Math.min(...data.items.map(row=>row.cancel_until??Infinity).filter(time=>time>now));
-    if(!Number.isFinite(next))return;
-    const timeout=setTimeout(()=>tick(Date.now()/1000),Math.max(100,Math.min(next*1000-Date.now(),3600000)));
-    return ()=>clearTimeout(timeout);
-  },[data,now]);
+  const now=useReceiptClock(data?.items??[]);
   const filtered=!!value||!!kind||period!=="all";
   function clear(){
     change("");select("");choose("all");move(0);
@@ -68,29 +62,31 @@ export function History({member,revision,refresh}:{member:Member;revision:number
         description={filtered?undefined:"회원으로 신청하면 여기에서 진행 상황을 확인할 수 있어요."}>
         {(filtered||offset>0)&&<button type="button" className="link" onClick={clear}>전체 내역 보기</button>}
       </EmptyResults>:
-      data.items.map(entry=><details key={entry.id} className="history-entry">
-        <summary>
-          <span><small>{serviceName(entry.kind,member)} · {localDate(entry.starts).replace("T"," ")}</small>
-            <strong>{entry.resource_name||entry.event_name||"행사 신청"}</strong></span>
-          <Pill tone={entry.state==="approved"||entry.state==="in_use"?"good":""}>{applicationStatus(entry)}</Pill>
-          <ChevronDown size={16} aria-hidden/>
-        </summary>
-        <div className="history-body">
-          <ReceiptFacts entry={entry}/>
-          <ScheduleActions entry={entry} site={member.site}/>
-          <ReceiptActions entry={entry} key={entry.version}
-            load={(data,signal)=>request("/applications/"+entry.id+"/slots","POST",data,member.csrf,signal,"member")}
-            send={body=>request("/applications/"+entry.id+"/adjust","POST",body,member.csrf,undefined,"member")}
-            done={refresh}/>
-          {(entry.state==="waiting"||entry.state==="pending"||entry.state==="approved")&&entry.cancel_allowed!==false&&(
-            entry.cancel_until!==undefined&&entry.cancel_until<=now?<p className="muted">취소 마감이 지났습니다. 담당자에게 문의해 주세요.</p>:
-            <button type="button" className="btn" onClick={()=>cancel(entry)}>신청 취소</button>)}
-        </div>
-      </details>)}
+      data.items.map(row=>{
+        const {entry,status,eventEnded,canCancel,cancelClosed,reason}=receiptAt(row,now);
+        return <details key={entry.id} className="history-entry">
+          <summary>
+            <span><small>{serviceName(entry.kind,member)} · {localDate(entry.starts).replace("T"," ")}</small>
+              <strong>{entry.resource_name||entry.event_name||"행사 신청"}</strong></span>
+            <Pill tone={!eventEnded&&(entry.state==="approved"||entry.state==="in_use")?"good":""}>{status}</Pill>
+            <ChevronDown size={16} aria-hidden/>
+          </summary>
+          <div className="history-body">
+            <ReceiptFacts entry={entry}/>
+            {!eventEnded&&<ScheduleActions entry={entry} site={member.site}/>}
+            <ReceiptActions entry={entry} now={now} key={entry.version}
+              load={(data,signal)=>request("/applications/"+entry.id+"/slots","POST",data,member.csrf,signal,"member")}
+              send={body=>request("/applications/"+entry.id+"/adjust","POST",body,member.csrf,undefined,"member")}
+              done={refresh}/>
+            {cancelClosed&&<p className="muted">{reason}</p>}
+            {canCancel&&<button type="button" className="btn" onClick={()=>cancel(entry)}>신청 취소</button>}
+          </div>
+        </details>;
+      })}
     {data&&data.total>20&&<Pager total={data.total} page={offset/20} size={20} set={page=>move(page*20)}/>}
-    {selected&&<Modal title="신청을 취소할까요?" close={()=>cancel(undefined)} danger save="신청 취소" onSave={async()=>{
+    {selected&&<CancelReceipt row={selected} now={now} close={()=>cancel(undefined)} submit={async()=>{
       await request("/applications/"+selected.id+"/cancel","POST",{},member.csrf,undefined,"member");
       cancel(undefined);refresh();
-    }}><ReceiptFacts entry={selected}/></Modal>}
+    }}><ReceiptFacts entry={selected}/></CancelReceipt>}
   </section>;
 }

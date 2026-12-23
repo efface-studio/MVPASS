@@ -2,10 +2,11 @@
 
 import {useCallback,useLayoutEffect,useRef,useState,type FormEvent} from "react";
 import {Plus,X} from "lucide-react";
-import {errorText,request,textField} from "@/lib/api";
+import {errorText,localDate,request,textField} from "@/lib/api";
 import {newReceipt,readSubmission,requestTimes,type Asset,type Receipt} from "@/lib/applications";
 import {focusInvalidControl,type FormDefinition} from "@/lib/forms";
-import type {LoadSlots} from "@/lib/booking";
+import {bookingDateAvailable,type LoadSlots} from "@/lib/booking";
+import {serviceSeconds,useServiceTime} from "../useServiceTime";
 import {BookingSlots} from "../BookingSlots";
 import {Modal} from "../Shared";
 import {ContactFields,FormNotice,QuestionFields} from "../QuestionFields";
@@ -21,6 +22,13 @@ export function CenterBooking({room,member,form,done}:Props){
   const serial=useRef(0);
   const [version,reload]=useState(0);
   const [review,confirm]=useState<(Review&{body:Body})>();
+  const cutoff=review?review.body.starts-(room.booking?.notice??0)*60:undefined;
+  const now=useServiceTime(cutoff===undefined?[]:[cutoff+1],!!review);
+  function late(at:number){
+    return review!==undefined&&cutoff!==undefined&&(
+      at>cutoff||!bookingDateAvailable(localDate(review.body.starts).slice(0,10),localDate(at),room.booking)
+    );
+  }
   const [busy,pending]=useState(false);
   const [error,fail]=useState("");
   const load=useCallback<LoadSlots>((data,signal)=>request("/slots","POST",data,member.csrf,signal,"member"),[member.csrf]);
@@ -66,6 +74,7 @@ export function CenterBooking({room,member,form,done}:Props){
 
   async function submit(){
     if(!review)return;
+    if(late(serviceSeconds()))throw Error("선택한 시간이 마감됐어요. 다시 선택해 주세요.");
     try{
       const row=await request<Receipt>("/applications","POST",review.body,member.csrf,undefined,"member");
       confirm(undefined);
@@ -85,7 +94,7 @@ export function CenterBooking({room,member,form,done}:Props){
       <fieldset disabled={busy||!!review}>
         <input type="hidden" name="resource_id" value={room.id}/>
         <input type="hidden" name="quantity" value={ids.length+1}/>
-        <BookingSlots memberView key={version} resource={room.id} policy={room.booking} load={load}/>
+        <BookingSlots channel="member" key={version} resource={room.id} policy={room.booking} load={load}/>
         <div className="yc-party">
           <div className="party-overview">
             <div><h3>이용자 {ids.length+1}명</h3><p>대표자 {member.name} 님</p></div>
@@ -116,7 +125,9 @@ export function CenterBooking({room,member,form,done}:Props){
       </fieldset>
       <button type="submit" className="btn primary" disabled={busy||!!review}>예약 내용 확인</button>
     </form>
-    {review&&<Modal title="공간 예약을 확정할까요?" close={()=>confirm(undefined)} onSave={submit} save="예약 확정">
+    {review&&(late(now)?<Modal title="예약 시간이 마감됐어요" close={()=>confirm(undefined)}>
+      <p role="status">선택한 시간이 마감됐어요. 다른 이용 시간을 선택해 주세요.</p>
+    </Modal>:<Modal title="공간 예약을 확정할까요?" close={()=>confirm(undefined)} onSave={submit} save="예약 확정">
       <dl className="application-details">
         <div><dt>공간</dt><dd>{member.site} · {room.name}</dd></div>
         <div><dt>일시</dt><dd>{requestTimes(review.body)}</dd></div>
@@ -125,6 +136,6 @@ export function CenterBooking({room,member,form,done}:Props){
         <div><dt>필수 동의</dt><dd>동의함</dd></div>
       </dl>
       <p>예약은 바로 확정됩니다. 예약 시작 후 {member.operations?.release_minutes}분이 지나기 전에 지점 키오스크에서 실제 이용자를 등록하세요. 미등록 시 다른 회원이 이용할 수 있습니다.</p>
-    </Modal>}
+    </Modal>)}
   </section>;
 }

@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, type ReactNode } from "react";
+import { receiptAt } from "./useReceiptClock";
+import { serviceSeconds } from "./useServiceTime";
 import { createPortal } from "react-dom";
 import { koreanTime, localDate, textField } from "@/lib/api";
 import { applicationKinds, requestTimes, type Receipt } from "@/lib/applications";
@@ -12,7 +14,7 @@ import { Modal } from "./Shared";
 type Action="change"|"extend"|"start"|"finish";
 type Adjustment={version:number;action:Action;quantity?:number;starts?:number;ends?:number};
 interface Props {
-  entry:Receipt;staff?:boolean;
+  entry:Receipt;staff?:boolean;now:number;
   load:LoadSlots;
   send:(data:Adjustment)=>Promise<Receipt>;
   done:(row:Receipt)=>void;
@@ -37,11 +39,26 @@ export function ReceiptPolicy({row}:{row:Receipt}){
   </>;
 }
 
-function AdjustmentDialog({entry:r,action,title,load,send,done,close}:Props&{action:Action;title:string;close:()=>void}){
+export function CancelReceipt({row,now,close,submit,children}:{
+  row:Receipt;now:number;close:()=>void;submit:()=>Promise<void>;children:ReactNode;
+}){
+  const {canCancel,reason}=receiptAt(row,now);
+  return <Modal title={canCancel?"신청을 취소할까요?":"취소 기한이 지났어요"} close={close}
+    danger save="신청 취소" onSave={canCancel?async()=>{
+      const current=receiptAt(row,serviceSeconds());
+      if(!current.canCancel)throw Error(current.reason);
+      await submit();
+    }:undefined}>
+    {canCancel?children:<p role="status">{reason}</p>}
+  </Modal>;
+}
+
+function AdjustmentDialog({entry:r,staff,action,title,load,send,done,close}:Props&{action:Action;title:string;close:()=>void}){
   const [quantity,change]=useState(r.quantity);
   const [time,setTime]=useState(!!r.change_time&&!r.change_quantity);
   const type=applicationKinds[r.kind];
   return <Modal title={title} save={title} close={close} onSave={async form=>{
+    if(!available(r,serviceSeconds(),staff).includes(action))throw Error("이용 기한이 지났습니다. 신청 상태를 다시 확인해 주세요.");
     if(!r.version)throw Error("신청을 다시 불러와 주세요.");
     const body:Adjustment={version:r.version,action};
     if(action==="change"){
@@ -60,7 +77,7 @@ function AdjustmentDialog({entry:r,action,title,load,send,done,close}:Props&{act
         defaultValue={quantity} onChange={e=>change(Number(e.target.value))}/></label>}
       {r.change_time&&r.change_quantity&&<label className="check"><input type="checkbox" checked={time}
         onChange={e=>setTime(e.target.checked)}/>이용 시간도 변경</label>}
-      {time&&r.resource_id&&r.kind!=="visitor"&&<BookingSlots key={quantity} resource={r.resource_id} kind={r.kind} quantity={quantity} load={load} linked={r.linked_id??undefined}/>}
+      {time&&r.resource_id&&r.kind!=="visitor"&&<BookingSlots channel={staff?"admin":"public"} key={quantity} resource={r.resource_id} kind={r.kind} quantity={quantity} load={load} linked={r.linked_id??undefined}/>}
       <p>변경하면 현재 이용 조건에 따라 예상 요금과 가능 수량을 다시 확인합니다.{r.review_changes&&" 담당자가 승인해야 확정됩니다."}</p>
     </>}
     {action==="extend"&&<p>{r.extension_minutes}분 연장하면 종료 시각은 {stamp(r.ends+(r.extension_minutes??0)*60)}입니다. 시간에 따른 요금이 추가될 수 있습니다.</p>}
@@ -69,29 +86,31 @@ function AdjustmentDialog({entry:r,action,title,load,send,done,close}:Props&{act
   </Modal>;
 }
 
-export function ReceiptActions(props:Props){
-  const {entry:r,staff=false}=props;
-  const [action,open]=useState<Action>();
-  const [now,tick]=useState(()=>Date.now()/1000);
+function available(r:Receipt,now:number,staff=false){
   const start=r.start_from??r.starts;
   const extend=r.ends-(r.extension_window??0)*60;
   const before=Math.min(r.change_until??r.starts,r.cancel_until??r.starts);
-  const next=Math.min(...[start,before,extend,r.deadline??r.ends,r.ends].filter(t=>t>now));
-  useEffect(()=>{
-    if(!Number.isFinite(next)||!r.resource_id)return;
-    const timer=window.setTimeout(()=>tick(Date.now()/1000),Math.min(3600000,Math.max(100,next*1000-Date.now())));
-    return ()=>window.clearTimeout(timer);
-  },[next,now,r.resource_id]);
-  if(!r.resource_id||r.event_id||!r.version)return null;
-  const labels={change:"예약 변경",extend:"이용 연장",start:r.kind==="room"?"입실 확인":"수령 확인",finish:r.kind==="room"?"퇴실 확인":"반납 확인"};
+  if(receiptAt(r,now).entry.state==="expired")return [];
   const options:Action[]=[];
   if((r.change_time||r.change_quantity)&&before>now)options.push("change");
   if(r.extensions_left&&(staff||r.self_extend)&&now<r.ends&&(!r.extension_window||now>=extend))options.push("extend");
   if(!staff&&r.self_start&&now>=start&&now<(r.deadline??r.ends))options.push("start");
   if(!staff&&r.self_finish)options.push("finish");
+  return options;
+}
+
+export function ReceiptActions(props:Props){
+  const {entry:r,staff,now}=props;
+  const [action,open]=useState<Action>();
+  if(!r.resource_id||r.event_id||!r.version)return null;
+  const labels={change:"예약 변경",extend:"이용 연장",start:r.kind==="room"?"입실 확인":"수령 확인",finish:r.kind==="room"?"퇴실 확인":"반납 확인"};
+  const options=available(r,now,staff);
   if(!options.length&&!action)return null;
   return <div className="actions wrap">
     {options.map(key=><button type="button" className="btn" key={key} onClick={()=>open(key)}>{labels[key]}</button>)}
-    {action&&createPortal(<AdjustmentDialog {...props} action={action} title={labels[action]} close={()=>open(undefined)}/>,document.body)}
+    {action&&createPortal(options.includes(action)?
+      <AdjustmentDialog {...props} action={action} title={labels[action]} close={()=>open(undefined)}/>:
+      <Modal title={labels[action]} close={()=>open(undefined)}><p role="status">이용 기한이 지났습니다. 신청 상태를 다시 확인해 주세요.</p></Modal>,
+      document.body)}
   </div>;
 }

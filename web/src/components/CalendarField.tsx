@@ -1,5 +1,6 @@
 "use client";
 
+import {sessionTime} from "@/lib/session";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock3 } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { localDate } from "@/lib/api";
@@ -82,7 +83,7 @@ function Calendar({initial,timed,required,finish,available}:{
   available?:Availability;
   initial:string;timed:boolean;required:boolean;finish:(value?:string)=>void
 }) {
-  const [now] = useState(()=>localDate(Date.now()/1000));
+  const [now] = useState(()=>localDate(sessionTime()/1000));
   const today=now.slice(0,10);
   const [day,setDay]=useState(initial.slice(0,10) || today);
   const [cursor,move]=useState(day);

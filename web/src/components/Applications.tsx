@@ -6,6 +6,7 @@ import { FacilityReport } from "./center-admin/FacilityReport";
 import "./center-admin/admin.css";
 import { RentalSettings } from "./RentalSettings";
 import { FrontDesk } from "./FrontDesk";
+import { useReceiptClock } from "./useReceiptClock";
 import { ReceiptActions, ReceiptPolicy } from "./ReceiptActions";
 import { RentalDetails } from "./RentalFields";
 import { BookingSettings } from "./BookingSettings";
@@ -98,13 +99,14 @@ function ApplicationDetails({row}: {row:Application}) {
 }
 
 export function RequestDetails({ctx,row,close}: ManagementProps & {row:Application}) {
+  const now=useReceiptClock([row]);
   const [contact,set] = useState<Applicant>();
   const [error,fail] = useState("");
   const [loading,busy] = useState(false);
   const type=applicationKinds[row.kind];
   return <Modal title={type.title+" · "+applicationStatus(row)} close={close}>
     <ApplicationDetails row={row}/>
-    {ctx.session.role!=="auditor"&&<ReceiptActions entry={row} staff
+    {ctx.session.role!=="auditor"&&<ReceiptActions entry={row} staff now={now}
       load={(data,signal)=>request(endpoint(row)+"/slots","POST",data,ctx.session.csrf,signal)}
       send={body=>request(endpoint(row)+"/adjust","POST",body,ctx.session.csrf)}
       done={()=>{close();ctx.refresh("변경된 이용 조건을 저장했습니다.");}}/>}
