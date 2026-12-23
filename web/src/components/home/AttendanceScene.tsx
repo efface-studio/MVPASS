@@ -4,12 +4,13 @@ import Image from "next/image";
 import { ChevronRight, Scan, Smartphone } from "lucide-react";
 import { type CSSProperties, useEffect, useEffectEvent, useRef, useState } from "react";
 import { TerminalBar } from "./TerminalBar";
+import { useInteractive } from "./useInteractive";
 import { StatusBar } from "./PhoneScene";
 import { ramp, sceneSteps, useScrollScene } from "./useScrollScene";
 
 const timing = sceneSteps(.28, .435, .57, .748, .91);
 const phases = ["face", "matched", "login", "member", "scan", "result"] as const;
-const links = [["face-check-in",.167],["member-login",.51],["member-home",.64],["qr-check-in",.834]] as const;
+const links = [["face-check-in",.167],["face-result",.35],["member-login",.51],["member-home",.64],["qr-check-in",.834]] as const;
 
 function phase(p: number) {
   return phases[timing.index(p)] ?? "face";
@@ -91,6 +92,7 @@ function WebCheckIn({state,login,generate}: {state:Phase;login:()=>void;generate
 
 export function AttendanceScene() {
   const [state, setState] = useState<Phase>("face");
+  const interactive = useInteractive();
   const active = useRef<Phase>("face");
   const position = useRef(0);
   const manual = useRef(0);
@@ -167,8 +169,14 @@ export function AttendanceScene() {
       <div className="mp-frame mp-requests">
         <div className="mp-request-text">
           <div className="mp-request-kinds" role="group" aria-label="출석 방법 선택">
-            <button type="button" aria-pressed={!qr} onClick={() => go(.16)}>얼굴인식</button>
-            <button type="button" aria-pressed={qr} onClick={() => go(.51)}>QR 출석</button>
+            {/* Fragment navigation also works while the script is still loading. */}
+            {interactive ? <>
+              <button type="button" aria-pressed={!qr} onClick={() => go(.16)}>얼굴인식</button>
+              <button type="button" aria-pressed={qr} onClick={() => go(.51)}>QR 출석</button>
+            </> : <>
+              <a href="#face-check-in" aria-current="location">얼굴인식</a>
+              <a href="#member-login">QR 출석</a>
+            </>}
           </div>
           <div className="mp-request-content" key={String(qr)}>
             {qr ? <>
@@ -180,7 +188,9 @@ export function AttendanceScene() {
             </>}
           </div>
           <div className="mp-request-actions">
-            {state==="face" && <button type="button" onClick={()=>go(.35)}>출석 결과 보기<ChevronRight size={17} aria-hidden/></button>}
+            {state==="face" && (interactive
+              ? <button type="button" onClick={()=>go(.35)}>출석 결과 보기<ChevronRight size={17} aria-hidden/></button>
+              : <a href="#face-result">출석 결과 보기<ChevronRight size={17} aria-hidden/></a>)}
             {state==="matched" && <button type="button" onClick={()=>go(.51)}>QR 출석 보기<ChevronRight size={17} aria-hidden/></button>}
             {state==="login" && <button type="button" onClick={()=>go(.64)}>로그인 후 화면 보기<ChevronRight size={17} aria-hidden/></button>}
             {state==="member" && <button type="button" onClick={generate}>QR 생성 시연<ChevronRight size={17} aria-hidden/></button>}
