@@ -265,3 +265,54 @@ def test_invalid_or_inconsistent_measured_sizes(dims):
                 "rows": [row() | {"resolution": dims}],
             }
         )
+
+
+def test_width_uses_every_detection_and_keeps_timeouts():
+    def trial(peak, final, outcome="correct"):
+        return row(pose="left", result=outcome) | {
+            "firstFaceMS": 200,
+            "elapsedMS": 2060,
+            "capture": {
+                "facePixels": 91,
+                "maxFacePixels": peak,
+                "decisionMaxFacePixels": final,
+            },
+        }
+
+    timeout = trial(93, None, "reject") | {"probes": 1, "decisionMS": None}
+    rows = [
+        trial(93, 93),
+        timeout,
+        trial(93.1, 90),
+        row(result="reject", ms=None),
+        row() | {"capture": {"facePixels": 90}},
+    ]
+    series = {"variant": "after", "genuine": {}, "impostor": {}, "rows": rows}
+    result = evaluate(series)
+    bins = result["by_max_face_pixels"]
+    assert sum(v["trials"] for v in bins.values()) == 5
+    assert bins["unknown"]["trials"] == 2
+    assert bins["through_96"]["trials"] == 1
+    narrow = result["max93_by_pose"]["left"]
+    assert narrow == bins["through_93"]
+    assert narrow["tar"]["rate"] == 0.5
+    assert narrow["tar_within_2s"]["rate"] == 0.5
+    assert narrow["tar_from_start_within_2s"]["rate"] == 0
+    assert narrow["correct_from_face_ms"]["p95"] == 1860
+    with pytest.raises(ValueError):
+        compare(
+            series | {"variant": "before"},
+            series | {"comparison": "five-view-small-v1"},
+        )
+    for bad in (
+        trial(90, 90),
+        trial(93, 94),
+        trial(93, 90) | {"multiple": True},
+        trial(93, 90) | {"resolution": [90, 120, 30, 40]},
+        trial(93, 90, "reject") | {"decisionMS": None},
+        trial(93, 90, "reject") | {"probes": 1},
+        trial(93, float("nan")),
+        trial(None, 93),
+    ):
+        with pytest.raises(ValueError):
+            evaluate(series | {"rows": [bad]})

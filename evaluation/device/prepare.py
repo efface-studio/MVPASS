@@ -14,7 +14,15 @@ LAB = "FacePassLab.xcodeproj"
 BUNDLE = "studio.efface.facepass.benchmark"
 
 
-def prepare(root: Path, variant: str, field: bool, rgb_range: bool = False):
+def prepare(
+    root: Path,
+    variant: str,
+    field: bool,
+    rgb_range: bool = False,
+    small: bool = False,
+):
+    if small and rgb_range:
+        raise ValueError("작은 얼굴 시험은 RGB 거리 시험과 함께 실행할 수 없습니다.")
     if rgb_range and (field or variant != "after" or root != SOURCE):
         raise ValueError("RGB 측정은 현재 트리에서 after --range로 실행하세요.")
     rgb = HERE.parent / "range"
@@ -132,6 +140,13 @@ def prepare(root: Path, variant: str, field: bool, rgb_range: bool = False):
             INFOPLIST_KEY_CFBundleDisplayName="MVPASS 측정",
             SWIFT_ACTIVE_COMPILATION_CONDITIONS="$(inherited) " + variant.upper(),
         )
+        if small:
+            # The baseline already uses five views, the full camera pipeline
+            # and synchronized depth. BEFORE selects the legacy three-view API.
+            flags = "$(inherited) AFTER MVPASS_FHD_SEQUENCE MVPASS_SMALL_SEQUENCE"
+            if variant == "before":
+                flags += " MVPASS_SMALL_BASELINE"
+            bs["SWIFT_ACTIVE_COMPILATION_CONDITIONS"] = flags
         if field:
             bs.update(
                 PRODUCT_BUNDLE_IDENTIFIER="studio.efface.facepass.field",
@@ -166,5 +181,10 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--field", action="store_true")
     mode.add_argument("--range", action="store_true")
+    parser.add_argument(
+        "--small", action="store_true", help="5방향 공통 기준으로 93px 시험"
+    )
     args = parser.parse_args()
-    prepare(args.source.resolve(), args.variant, args.field, args.range)
+    if args.small and args.range:
+        parser.error("--small과 --range를 동시에 사용할 수 없습니다.")
+    prepare(args.source.resolve(), args.variant, args.field, args.range, args.small)

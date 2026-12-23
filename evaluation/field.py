@@ -30,6 +30,8 @@ CAPTURE = (
     "depthFPS",
     "analysisFPS",
     "facePixels",
+    "maxFacePixels",
+    "decisionMaxFacePixels",
     "eyePixels",
     "depthEyePixels",
 )
@@ -135,6 +137,24 @@ def check(row):
         or type(row["multiple"]) is not bool
     ):
         raise ValueError("프레임 수와 검출 결과를 확인하세요.")
+    peak = capture.get("maxFacePixels")
+    median = capture.get("facePixels")
+    probes = capture.get("decisionMaxFacePixels")
+    if peak is not None and (
+        not row["detected"]
+        or row["multiple"]
+        or median is None
+        or median > peak
+        or ("resolution" in row and peak > row["resolution"][0])
+    ):
+        raise ValueError("관측한 최대 얼굴 폭을 확인하세요.")
+    if probes is not None and (
+        peak is None
+        or probes > peak
+        or row.get("decisionMS") is None
+        or row["probes"] < 3
+    ):
+        raise ValueError("최종 판정에 사용한 얼굴 폭을 확인하세요.")
     if "checks" in capture:
         checks = capture["checks"]
         if (
@@ -196,6 +216,13 @@ def metrics(rows):
     unknown = [r for r in rows if r["test"]["truth"] == "unknown"]
     correct = [r for r in known if r["result"] == "correct"]
     live = known + unknown
+    # Preserve failures in every accuracy denominator. Duration samples
+    # are only available for completed comparisons with a recorded start.
+    from_face = [
+        r["elapsedMS"] - r["firstFaceMS"]
+        for r in correct
+        if r.get("firstFaceMS") is not None
+    ]
     return {
         "trials": len(rows),
         "no_frames": sum(r["frames"] == 0 for r in rows),
@@ -228,6 +255,10 @@ def metrics(rows):
         "tar_within_2s": rate(
             sum(r["decisionMS"] <= 2000 for r in correct), len(known)
         ),
+        "correct_from_face_ms": summary(from_face),
+        "tar_from_start_within_2s": rate(
+            sum(r["elapsedMS"] <= 2000 for r in correct), len(known)
+        ),
         "first_face_ms": summary(r.get("firstFaceMS") for r in rows),
         "first_usable_ms": summary(r.get("firstUsableMS") for r in rows),
         "camera_to_result_ms": summary(r.get("elapsedMS") for r in rows),
@@ -243,20 +274,44 @@ def metrics(rows):
     }
 
 
+def width_group(row):
+    # One bin per attempt, independent of whether it was accepted. A median
+    # or the final probes alone would hide people moving closer for a retry.
+    width = row.get("capture", {}).get("maxFacePixels")
+    if width is None:
+        return "unknown"
+    for limit in (93, 96, 108, 132):
+        if width <= limit:
+            return f"through_{limit}"
+    return "above_132"
+
+
 def evaluate(data):
     variant = data["variant"]
     if variant not in ("before", "after"):
         raise ValueError("비교 버전을 확인하세요.")
+    comparison = data.get("comparison", "legacy")
+    if comparison not in ("legacy", "five-view-small-v1"):
+        raise ValueError("비교 시험 종류를 확인하세요.")
     groups = {
         key: defaultdict(list)
-        for key in (*LABELS, "participant", "condition", "by_resolution")
+        for key in (
+            *LABELS,
+            "participant",
+            "condition",
+            "by_resolution",
+            "by_max_face_pixels",
+            "max93_by_pose",
+        )
     }
     rows = data["rows"]
     if len({r["gallery"] for r in rows}) > 1:
         raise ValueError("같은 명단으로 측정한 파일만 사용하세요.")
     for r in rows:
-        check(r)
         video, depth = resolution(r)
+        check(r)
+        band = width_group(r)
+        groups["by_max_face_pixels"][band].append(r)
         groups["by_resolution"][f"{video or 'unknown'}/{depth or 'unknown'}"].append(r)
         t = r["test"]
         groups["truth"][t["truth"]].append(r)
@@ -264,6 +319,8 @@ def evaluate(data):
             for field in ("pose", "distance", "light"):
                 groups[field][t[field]].append(r)
             groups["participant"][t["subject"]].append(r)
+            if band == "through_93":
+                groups["max93_by_pose"][t["pose"]].append(r)
             key = f"{t['distance']}cm/{t['pose']}/{t['light']}"
             groups["condition"][key].append(r)
     overall = metrics(rows)
@@ -280,6 +337,7 @@ def evaluate(data):
             record["tar_relative_drop"] = 1 - tar / ref if ref else None
     return {
         "variant": variant,
+        "comparison": comparison,
         "overall": overall,
         "gallery": rows[0]["gallery"] if rows else None,
         **tables,
@@ -295,6 +353,9 @@ def compare(before, after):
     a, b = evaluate(before), evaluate(after)
     if a["variant"] != "before" or b["variant"] != "after":
         raise ValueError("변경 전과 변경 후 파일 순서를 확인하세요.")
+
+    if a["comparison"] != b["comparison"]:
+        raise ValueError("시험 버전의 등록 방향과 비교 기준이 다릅니다.")
 
     def condition(row):
         return (row["gallery"], *(row["test"][k] for k in (*LABELS, "subject")))
@@ -332,6 +393,7 @@ def compare(before, after):
                 "wrong_registered",
                 "unknown_far",
                 "tar_within_2s",
+                "tar_from_start_within_2s",
                 "accepted",
             )
         }

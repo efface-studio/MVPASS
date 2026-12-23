@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 func epoch() -> Int64 { Int64(Date().timeIntervalSince1970) }
 func uptime() -> Int64 { Int64(ProcessInfo.processInfo.systemUptime*1000) }
-#if BEFORE
+#if BEFORE || MVPASS_SMALL_BASELINE
 private let variant = "before"
 #else
 private let variant = "after"
@@ -52,7 +52,11 @@ private struct FieldView: View {
         NavigationStack {
             Form {
                 Section {
+                    #if MVPASS_SMALL_SEQUENCE
+                    Text(variant == "before" ? "변경 전 · 5방향 · 93px" : "변경 후 · 5방향 · 93px").font(.headline)
+                    #else
                     Text(variant == "before" ? "변경 전 · 3방향" : "변경 후 · 5방향").font(.headline)
+                    #endif
                     Text("출석 기록과 연결되지 않는 시험입니다. 촬영 영상은 저장하지 않습니다. 특징값은 이 화면이 열린 동안만 기기 메모리에서 사용합니다.")
                     Toggle("참여자가 시험과 특징값 처리에 동의했습니다",isOn:$participantAgrees)
                 } header: { Text("기기 내 시험") }
@@ -75,6 +79,12 @@ private struct FieldView: View {
                             LabeledContent("인증 가능 프레임부터",value:last.decisionMS.map { "\($0) ms" }
                                            ?? (last.firstUsableMS == nil ? "미도달" : "판정 미완료"))
                             LabeledContent("관측 거리",value:last.observedCM.map { "\($0) cm" } ?? "미측정")
+                            LabeledContent("관측한 최대 얼굴 폭",value:last.capture.maxFacePixels.map {
+                                String(format:"%.1f px",$0)
+                            } ?? "미측정")
+                            if let peak = last.capture.decisionMaxFacePixels {
+                                LabeledContent("판정에 쓴 3장의 최대 폭",value:String(format:"%.1f px",peak))
+                            }
                         }
                     } footer: {
                         Text("여러 명 조건 외에는 한 명씩 측정하세요. 검출 실패와 시간 초과도 시험 횟수에 포함됩니다.")

@@ -27,6 +27,14 @@ esac
 case "${5:-}" in
   "") ;;
   fhd) [[ -n "$4" ]] || exit 2; args+=(-D MVPASS_FHD_SEQUENCE);;
+  small)
+    [[ -n "$4" ]] || exit 2
+    # Both sources already have the five-pose path and withTrialFrame.
+    # Never substitute the legacy three-pose path in this comparison.
+    if [[ "$mode" == BEFORE ]]; then args+=(-D MVPASS_SMALL_BASELINE); fi
+    mode=AFTER
+    args+=(-D MVPASS_FHD_SEQUENCE -D MVPASS_SMALL_SEQUENCE)
+    ;;
   *) exit 2;;
 esac
 swiftc -O -D "$mode" ${args[@]+"${args[@]}"} -D MVPASS_DEVICE_BENCH -import-objc-header ipad/Lab/SFace.h \
