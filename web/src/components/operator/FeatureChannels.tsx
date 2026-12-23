@@ -12,6 +12,7 @@ type Screen=keyof typeof screens;
 const channels:Screen[]=["kiosk","web","admin"];
 
 const usage:Record<Feature,{on:Screen[];text:string}>={
+  youth_center:{on:["kiosk","web","admin"],text:"연령별 가입·법정대리인 증빙 확인, 회원 전용 공간 예약, 현장 이용과 실적 집계를 적용합니다. 별도 선택 항목입니다."},
   people:{on:["admin"],text:"회원 정보와 사업장별 이용 권한을 관리합니다."},
   member:{on:["web","admin"],text:"회원이 가입·로그인하고 관리자가 가입을 승인합니다."},
   kiosk:{on:["kiosk","admin"],text:"기기를 연결하고 사용 상태를 관리합니다."},

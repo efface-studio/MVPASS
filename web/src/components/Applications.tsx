@@ -1,6 +1,9 @@
 "use client";
 
 import type { LoadSlots } from "@/lib/booking";
+import { SpaceBoard } from "./center-admin/SpaceBoard";
+import { FacilityReport } from "./center-admin/FacilityReport";
+import "./center-admin/admin.css";
 import { RentalSettings } from "./RentalSettings";
 import { FrontDesk } from "./FrontDesk";
 import { ReceiptActions, ReceiptPolicy } from "./ReceiptActions";
@@ -223,31 +226,33 @@ function RequestList({ctx,kind,filter,add,event,clearEvent}: {ctx:Context; kind:
 
 export function Applications({ctx,filter}: {ctx:Context;filter:Filter}) {
   const kinds=kindOrder.filter(k=>can(ctx.session,k));
-  const [tab,change]=useState<Kind|"resources"|"events"|"desk">(filter.kind&&kinds.includes(filter.kind)?filter.kind:kinds[0]??"visitor");
+  const center=can(ctx.session,"youth_center");
+  const [tab,change]=useState<Kind|"resources"|"events"|"desk"|"facilities">(filter.kind&&kinds.includes(filter.kind)?filter.kind:kinds[0]??"visitor");
   const [event,focus]=useState<ManagedEvent>();
   const enabled=ctx.session.role!=="auditor" && enabledSites(ctx).length>0;
   const [modal,show] = useState<"links"|"new"|"form"|"booking"|"rental"|undefined>(enabled && filter.add?"new":undefined);
   const close=()=>show(undefined);
   const inventory=can(ctx.session,"room","item");
-  const resources=can(ctx.session,"room")&&can(ctx.session,"item")?"장소·물품 관리":can(ctx.session,"room")?"장소 관리":"물품 관리";
+  const resources=center?"시설 관리":can(ctx.session,"room")&&can(ctx.session,"item")?"장소·물품 관리":can(ctx.session,"room")?"장소 관리":"물품 관리";
   const select=(next:typeof tab)=>{change(next);focus(undefined);};
-  return <div className="applications">
+  return <div className={center?"applications yc-apps":"applications"}>
     <div className="application-nav">
       <div className="apply-kinds" role="group" aria-label="신청 관리 구분">
-        {kinds.map(k=><button key={k} aria-pressed={k===tab} onClick={()=>select(k)}>{applicationKinds[k].title}</button>)}
-        {can(ctx.session,"visitor")&&<button aria-pressed={tab==="events"} onClick={()=>select("events")}>행사 관리</button>}
+        {kinds.map(k=><button key={k} aria-pressed={k===tab} onClick={()=>select(k)}>{center&&k==="room"?"공간 이용":center&&k==="visitor"?"프로그램 신청":applicationKinds[k].title}</button>)}
+        {center&&<button aria-pressed={tab==="facilities"} onClick={()=>select("facilities")}>시설 실적</button>}
+        {can(ctx.session,"visitor")&&<button aria-pressed={tab==="events"} onClick={()=>select("events")}>{center?"프로그램 관리":"행사 관리"}</button>}
         {can(ctx.session,"frontdesk")&&<button aria-pressed={tab==="desk"} onClick={()=>select("desk")}>현장 입퇴장</button>}
         {inventory&&<button aria-pressed={tab==="resources"} onClick={()=>select("resources")}>{resources}</button>}
       </div>
       {enabled&&<div className="actions">
         {tab==="item"&&can(ctx.session,"item_rules")&&<button className="btn" onClick={()=>show("rental")}>물품별 대여·수령 설정</button>}
-        {tab==="room"&&can(ctx.session,"room_rules")&&<button className="btn" onClick={()=>show("booking")}>예약 시간·제한 설정</button>}
+        {tab==="room"&&!center&&can(ctx.session,"room_rules")&&<button className="btn" onClick={()=>show("booking")}>예약 시간·제한 설정</button>}
         {(tab==="room"||tab==="item")&&can(ctx.session,"forms")&&<button className="btn" onClick={()=>show("form")}>신청 항목 설정</button>}
         {can(ctx.session,"online","onsite")&&<button className="btn" onClick={()=>show("links")}><Link2/>접수 설정</button>}
       </div>}
     </div>
     {ctx.session.role!=="auditor" && !enabled && <p className="notice">활성 사업장을 선택하거나 등록하면 신청을 접수할 수 있습니다.</p>}
-    {tab==="desk"?<FrontDesk ctx={ctx} key={ctx.site}/>:tab==="events"?<Events ctx={ctx} select={row=>{change("visitor");focus(row);}}/>:tab==="resources" ? <ResourceList ctx={ctx}/> : <>
+    {center&&tab==="room"?<SpaceBoard key={ctx.site} ctx={ctx}/>:tab==="facilities"?<FacilityReport key={ctx.site} ctx={ctx}/>:tab==="desk"?<FrontDesk ctx={ctx} key={ctx.site}/>:tab==="events"?<Events ctx={ctx} select={row=>{change("visitor");focus(row);}}/>:tab==="resources" ? <ResourceList ctx={ctx}/> : <>
       <RequestList ctx={ctx} kind={tab} key={event?.id??tab} filter={filter.kind===tab?filter:{}} event={event} clearEvent={()=>focus(undefined)} add={()=>show("new")}/>
       {modal==="new" && <StaffForm ctx={ctx} kind={tab} close={close} manage={()=>{select(tab==="visitor"?"events":"resources");close();}}/>}
     </>}

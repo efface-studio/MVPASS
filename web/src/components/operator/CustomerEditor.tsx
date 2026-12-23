@@ -57,6 +57,11 @@ export function CustomerEditor({user,details,saved,reload}:Props){
   const proposed=extra?toggleOption(options,first?toggleOption(options,features,first):features,extra):[];
   const added=proposed.filter(key=>!features.includes(key));
   const closeExtra=()=>{askExtra(undefined); selectPrerequisite(undefined);};
+  function defaults(tier:typeof plan){
+    const selected=preset(options,tier);
+    const center=options.find(option=>option.key==="youth_center");
+    return center&&features.includes(center.key)?toggleOption(options,selected,center):selected;
+  }
   function toggle(o:Option) {
     if(!features.includes(o.key)&&(!rankAllows(plan,o)||(o.any_of.length&&!o.any_of.some(k=>features.includes(k))))) {
       askExtra(o);
@@ -114,17 +119,19 @@ export function CustomerEditor({user,details,saved,reload}:Props){
           <p>등급을 바꾸면 해당 등급의 기본 기능이 선택됩니다. 다른 등급의 기능도 개별적으로 추가할 수 있습니다.</p>
           <div className="op-tiers" role="group" aria-label="이용 등급">
             {tiers.map(t=><button type="button" key={t} aria-pressed={t===plan} onClick={()=>{
-              if(plan!==t){choose(t);set(preset(options,t));announce("");}
+              if(plan!==t){choose(t);set(defaults(t));announce("");}
             }}>{t===plan&&<Check aria-hidden size={16}/>}{user.plans[t]}</button>)}
           </div>
         </section>
         <section className="op-block">
           <div className="op-setting-title">
             <h2>사용 기능 <span>{features.length}개</span></h2>
-            <div className="actions"><button type="button" className="link" onClick={()=>apply(preset(options,plan))}>기본값</button>
+            <div className="actions"><button type="button" className="link" onClick={()=>apply(defaults(plan))}>기본값</button>
             <button type="button" className="link" onClick={()=>{set([]);announce("");}}>전체 해제</button></div>
           </div>
           <p>연결이 필요한 기능은 함께 선택되거나 해제됩니다.</p>
+          {(features.includes("youth_center")||org?.features.includes("youth_center"))&&
+            <p className="op-hint">청소년센터 전용 운영은 회원가입, 공간 이용과 실적 집계 방식을 함께 바꿉니다. 가입·신청·시설 기록이 생긴 기관은 전용 운영을 켜거나 끌 수 없습니다.</p>}
           <FeatureChannels user={user} plan={plan} selected={features} toggle={toggle}/>
           <p role="status" className="op-feedback">{features.length?note:"사용할 기능을 하나 이상 선택하세요."}</p>
         </section>

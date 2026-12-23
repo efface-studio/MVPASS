@@ -65,7 +65,7 @@ export function extras(options:Option[],plan:Plan,keys:Feature[]) {
 }
 
 export function preset(options:Option[], plan:Plan) {
-  return options.filter(option=>rankAllows(plan,option)).map(o=>o.key);
+  return options.filter(option=>option.key!=="youth_center" && rankAllows(plan,option)).map(o=>o.key);
 }
 
 export function toggleOption(options:Option[], selected:Feature[], option:Option) {
