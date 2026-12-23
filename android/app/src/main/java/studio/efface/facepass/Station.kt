@@ -374,6 +374,8 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
 
     fun resetCapture() = cancelEnrollment()
 
+    val cameraProfile: Profile? get() = gallery?.profile
+
     fun needsFrame(): Boolean {
         if (cameraCheck != CameraCheck.READY || editing || uptime() < nextFrame) return false
         if (enrollment == null && !choseFace) return false

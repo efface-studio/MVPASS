@@ -3,7 +3,7 @@
 import json
 
 import pytest
-from field import compare, evaluate, roc
+from field import DEPTH, DETAIL, compare, evaluate, roc
 
 
 def row(
@@ -150,4 +150,28 @@ def test_delivered_frames_and_pixels_by_distance():
     ]:
         far["capture"] = bad
         with pytest.raises((TypeError, ValueError)):
+            evaluate(data)
+
+
+def test_camera_checks_use_only_measured_rows_and_respect_frame_count():
+    current = row(distance=200, pose="right")
+    checks = dict.fromkeys(DETAIL + DEPTH, 0)
+    checks.update(recovered=2, unresolved=1, depthReady=3, depthSmall=2)
+    current["capture"] = {"checks": checks}
+    data = {"variant": "after", "genuine": {}, "impostor": {}, "rows": [row(), current]}
+    report = evaluate(data)
+    assert report["distance"][100]["checks"]["depthSmall"]["n"] == 0
+    assert report["overall"]["checks"]["recovered"]["mean"] == 2
+    assert report["pose"]["right"]["checks"]["depthReady"]["mean"] == 3
+    for bad in [
+        None,
+        {"recovered": 1},
+        dict(checks, unknown=1),
+        dict(checks, depthSmall=-1),
+        dict(checks, depthFlat=4),
+        dict(checks, conflicts=6),
+        dict(checks, recovered=True),
+    ]:
+        current["capture"] = {"checks": bad}
+        with pytest.raises(ValueError):
             evaluate(data)

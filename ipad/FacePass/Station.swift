@@ -534,6 +534,8 @@ final class Station {
         return try lease.now(wall: epoch(),monotonic: uptime(),online: online)
     }
 
+    var cameraProfile: Profile? { gallery?.profile }
+
     func needsFrame() -> Bool {
         if editing || uptime() < nextFrame { return false }
         if overheating || memoryPressure {

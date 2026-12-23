@@ -3,12 +3,24 @@ import Foundation
 // Run on a Mac without opening a camera. These vectors are synthetic.
 let settings = TrialAlignment()
 var flow = TrialFlow()
-let bytes = Array(repeating: [UInt8](arrayLiteral: 0,0,255,255,255,255,0,255), count: 7200).flatMap { $0 }
+// A reproducible, two-dimensional texture. Repeating vertical stripes are
+// intentionally rejected as unresolved along one principal direction.
+func textured(_ width: Int, _ height: Int) -> [UInt8] {
+    var state: UInt32 = 179
+    var rgba = [UInt8](repeating:128,count:width*height*4)
+    for i in stride(from:0,to:rgba.count,by:4) {
+        state = state &* 1664525 &+ 1013904223
+        rgba[i+1] = state >> 31 == 0 ? 228 : 28
+        rgba[i+3] = 255
+    }
+    return rgba
+}
+let bytes = textured(120,120)
 var ms: Int64 = 0
 var count = 0
 var faceCount = 1
 
-let paddedImage = Array(repeating: [UInt8](arrayLiteral: 0,0,255,255,255,255,0,255), count: 10368).flatMap { $0 }
+let paddedImage = textured(144,144)
 
 func present(_ yaw: Double, noseDelta: Double = 0, lift: Double = 0, roll: Double = 0, frames: Int = 8,
              missingDepth: Bool = false, identity: Int = 0) throws {
@@ -459,7 +471,16 @@ for i in 0..<side*side {
     for c in 0...2 { blank[i*3+c] = cover ? 0 : x%2 == 0 ? 0.6 : -0.6 }
 }
 mustFail { _ = try TrialQuality.score(blank) }
-print("고품질 실측 프레임 선별과 혼합·눈 가림·초점·과다 및 부족 노출 거부 통과")
+for (dx,dy) in [(1,0),(0,1),(1,1),(1,-1)] {
+    for i in 0..<(side*side) {
+        let wave = ((i%side)*dx+(i/side)*dy+side) % 4 < 2
+        for c in 0...2 { blank[i*3+c] = wave ? 0.6 : -0.6 }
+    }
+    let oneAxis = try TrialQuality.inspect(blank)
+    precondition(!oneAxis.resolved)
+    mustFail { _ = try TrialQuality.score(blank) }
+}
+print("고품질 실측 프레임 선별과 혼합·눈 가림·단방향 흐림·초점·과다 및 부족 노출 거부 통과")
 
 var departure = EmptyScene()
 for i in 0..<5 {
@@ -477,7 +498,7 @@ let marks = settings.points.map { Point(x: $0.x+4, y: $0.y+4) }
 // register and match at the same quality, with the same number of probes.
 func offCenterTest() throws {
     let width = 320, height = 384
-    let colors = Array(repeating:[UInt8](arrayLiteral:0,0,255,255,255,255,0,255),count:width*height/2).flatMap { $0 }
+    let colors = textured(width,height)
     for x in [60.0,260.0] {
         for y in [60.0,324.0] {
             var enrollment = TrialFlow()
@@ -657,7 +678,7 @@ print("합성 깊이 평면·기울기·누락 차단, 연속 세 프레임 일�
 // frames. Keep the same raw depth footprint relative to the moving nose.
 func walkTest() throws {
     let w = 320, h = 144
-    let pattern = Array(repeating:[UInt8](arrayLiteral:0,0,255,255,255,255,0,255),count:w*h/2).flatMap { $0 }
+    let pattern = textured(w,h)
     var scan = AttendanceScan(gallery:[stranger,five])
     func at(_ position: Int, _ now: Int64, _ probe: Vector) throws -> LocalMatch? {
         let moved = marks.map { Point(x:$0.x+Double(position),y:$0.y+12) }
@@ -750,11 +771,7 @@ print("센서 일시 누락·시간 간격·근접 안내·평면 재시작·단
 func distanceTest(width: Int, height: Int, pixels: Double, divisor: Int) throws {
     let dw = width/divisor, dh = height/divisor
     let x = Double(width)*0.64, y = Double(height)*0.4
-    let channels = Array(repeating: UInt8(128),count:width*height*4)
-    var colors = channels
-    for i in stride(from:0,to:colors.count,by:4) {
-        colors[i+1] = (i/4 % 4 < 2 ? 228 : 28)
-    }
+    let colors = textured(width,height)
     var signup = TrialFlow()
     var time: Int64 = 0
     var compare = AttendanceScan(gallery:[samples])
@@ -876,6 +893,15 @@ func distantDepthTest() throws {
     try weak.withUnsafeBufferPointer { pixels in
         let surface = DepthSurface(width:120,height:120,stride:120,pixels:pixels)
         precondition(surface.evidence(tracked,videoWidth:120,videoHeight:120) == .subtle)
+        var refined = tracked
+        refined.originalEyeSpan = 9.9
+        precondition(surface.evidence(refined,videoWidth:120,videoHeight:120) == .tooSmall)
+        refined.originalEyeSpan = 13
+        precondition(surface.evidence(refined,videoWidth:120,videoHeight:120) == .uncertain)
+        refined.originalEyeSpan = 25.9
+        precondition(settings.distance(refined,width:120) == "closer")
+        refined.originalEyeSpan = 26
+        precondition(settings.distance(refined,width:120) == nil)
         try bytes.withUnsafeBufferPointer { image in
             let rgb = RgbFrame(width:120,height:120,stride:480,pixels:image)
             var flow = TrialFlow(), scan = AttendanceScan(gallery:[samples])

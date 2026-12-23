@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreImage
 import SwiftUI
 import Vision
 import ImageIO
@@ -71,26 +72,27 @@ extension VNFaceObservation {
         var marks = eyes
         if let nose = points(landmarks?.noseCrest).max(by: { $0.y < $1.y }) { marks.append(nose) }
         if let left = lips.first, let right = lips.last, left.x < right.x { marks += [left,right] }
+        let span = eyes.count == 2 && marks.count < 5 ? hypot(eyes[1].x-eyes[0].x,eyes[1].y-eyes[0].y) : nil
         return Face(center: Point(x: rect.midX,y: Double(height)-rect.midY),width: rect.width,
                     yaw: (yaw?.doubleValue ?? .nan) * 180 / Double.pi, marks: marks, height: rect.height,
-                    pitch: pitch.map { $0.doubleValue * 180 / Double.pi })
+                    pitch: pitch.map { $0.doubleValue * 180 / Double.pi }, confidence: confidence, originalEyeSpan: span)
     }
 }
 
 // Borrow pixels only while the underlying buffer is locked.
 func withVisionFrame(_ image: CVPixelBuffer, retryMirrored: Bool = false,
                      enrollment: Bool = false, retryGeometry: (Face,Int) -> Bool = { _,_ in false },
+                     rules: (any AlignmentRules)? = nil, detail: (DetailOutcome) -> Void = { _ in },
                      _ body: ([Face], RgbFrame) throws -> Void) throws {
     let w = CVPixelBufferGetWidth(image), h = CVPixelBufferGetHeight(image)
-    func detect(_ orientation: CGImagePropertyOrientation) throws -> [Face] {
+    func detect(_ handler: VNImageRequestHandler, _ w: Int, _ h: Int, pose: Bool) throws -> [Face] {
         let detection = VNDetectFaceLandmarksRequest()
-        let handler = VNImageRequestHandler(cvPixelBuffer: image, orientation: orientation)
         try handler.perform([detection])
         let found = (detection.results ?? []).map { $0.measurements(width:w,height:h) }
         // Landmark geometry is the primary measurement. A continuous pose
         // request can fill the missing nod angle on enrollment only. It must
         // neither discard a second face nor replace the original landmarks.
-        guard enrollment, found.count == 1, var face = found.first, face.pitch == nil,
+        guard pose, found.count == 1, var face = found.first, face.pitch == nil,
               face.noseOffset != nil else { return found }
         let rectangles = VNDetectFaceRectanglesRequest()
         rectangles.revision = VNDetectFaceRectanglesRequestRevision3
@@ -104,10 +106,24 @@ func withVisionFrame(_ image: CVPixelBuffer, retryMirrored: Bool = false,
         if pose.yaw.isFinite { face.yaw = pose.yaw }
         return [face]
     }
-    let direct = try detect(.up)
-    let faces = retryMirrored ? try Face.recoveringLandmarks(direct,imageWidth:w,retryGeometry:retryGeometry) {
-        try detect(.upMirrored)
+    func full(_ orientation: CGImagePropertyOrientation) throws -> [Face] {
+        try detect(VNImageRequestHandler(cvPixelBuffer:image,orientation:orientation),w,h,pose:enrollment)
+    }
+    let direct = try full(.up)
+    var faces = retryMirrored ? try Face.recoveringLandmarks(direct,imageWidth:w,retryGeometry:retryGeometry) {
+        try full(.upMirrored)
     } : direct
+    if let rules {
+        faces = try FaceWindow.refine(faces,width:w,height:h,rules:rules,report:detail) { window in
+            // Core Image's origin is bottom-left. Keep the original pixels
+            // upright and unscaled, and reset the extent before Vision.
+            let n = window.side, bottom = h-window.top-n
+            let tile = CIImage(cvPixelBuffer:image)
+                .cropped(to:CGRect(x:window.left,y:bottom,width:n,height:n))
+                .transformed(by:CGAffineTransform(translationX:-CGFloat(window.left),y:-CGFloat(bottom)))
+            return try detect(VNImageRequestHandler(ciImage:tile,orientation:.up),n,n,pose:false)
+        }
+    }
     guard CVPixelBufferLockBaseAddress(image,.readOnly) == kCVReturnSuccess else { throw Retry("camera") }
     defer { CVPixelBufferUnlockBaseAddress(image,.readOnly) }
     guard let base = CVPixelBufferGetBaseAddress(image) else { throw Retry("camera") }
