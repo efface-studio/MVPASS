@@ -1,4 +1,4 @@
-import { test, expect, type Browser, type Locator, type Page } from "@playwright/test";
+import { test, expect, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
 const button = (root: Page|Locator, name:string) => root.getByRole("button",{name,exact:true});
 const dialog = (page:Page, name:string) => page.getByRole("dialog",{name,exact:true});
@@ -655,8 +655,7 @@ test("수집 항목 미리보기와 미수집 연락처가 실제 모바일 대�
   await expect(page.getByRole("dialog")).not.toContainText("preview@example.org");
 });
 
-async function approvedMember(page:Page,browser:Browser,login="reader"+Date.now()){
-  const password=crypto.randomUUID();
+async function approvedMember(page:Page,browser:Browser|BrowserContext,login="reader"+Date.now(),password=crypto.randomUUID()){
   await page.getByRole("link",{name:"사용자",exact:true}).click();
   // Also exercise the required field when running this test without the editor suite.
   await button(page,"회원가입 항목 설정").click();
@@ -673,7 +672,8 @@ async function approvedMember(page:Page,browser:Browser,login="reader"+Date.now(
   await button(page,"설정 저장").click();
   await expect(page.getByText("가입 접수 중",{exact:true})).toBeVisible();
   await page.keyboard.press("Escape");
-  const web=await browser.newPage({viewport:{width:360,height:780}});
+  const web=await browser.newPage();
+  await web.setViewportSize({width:360,height:780});
   const url="/member?org="+process.env.FP_TEST_ORGANIZATION;
   await web.goto(url);
   await button(web,"회원가입").click();
@@ -1001,4 +1001,78 @@ test("회원 계정 찾기와 비밀번호 변경, 선택한 아이디만 저장
   }
   await active.close();
   await web.close();
+});
+
+test("회원 비밀번호 직접 변경은 본인 확인 후 모든 탭을 로그아웃시키고 QR을 숨긴다",async({page,browser})=>{
+  test.setTimeout(60000);
+  const login="change"+Date.now(),current=crypto.randomUUID(),next=crypto.randomUUID();
+  const context=await browser.newContext();
+  const web=await approvedMember(page,context,login,current);
+  await web.setViewportSize({width:320,height:568});
+  const second=await context.newPage();
+  await second.goto("/member?org="+process.env.FP_TEST_ORGANIZATION);
+  await button(second,"QR 생성").click();
+  const qr=dialog(second,"회원 QR");
+  await expect(qr.getByRole("img")).toBeVisible();
+  await web.bringToFront();
+  const requests:string[][]=[];
+  web.on("request",req=>{
+    if(new URL(req.url()).pathname==="/v1/member/password"){
+      requests.push([req.method(),...Object.keys(req.postDataJSON()).sort()]);
+    }
+  });
+  const settings=web.getByRole("group",{name:"로그인 설정"});
+  const open=button(settings,"비밀번호 변경");
+  await open.press("Enter");
+  const panel=dialog(web,"비밀번호 변경");
+  const before=panel.getByLabel("현재 비밀번호",{exact:true});
+  const password=panel.getByLabel("새 비밀번호",{exact:true});
+  const confirm=panel.getByLabel("새 비밀번호 확인",{exact:true});
+  const apply=button(panel,"변경 후 로그아웃");
+  await before.fill(current);
+  await button(panel,"현재 비밀번호 보기").click();
+  await expect(before).toHaveAttribute("type","text");
+  await web.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await open.click();
+  await expect(before).toHaveValue("");
+  await expect(before).toHaveAttribute("type","password");
+  await before.fill(current);
+  await password.fill(current);
+  await confirm.fill(current);
+  await apply.click();
+  await expect(password).toBeFocused();
+  await expect(panel.getByRole("alert")).toContainText("현재와 다른");
+  await password.fill(next);
+  await apply.click();
+  await expect(confirm).toBeFocused();
+  await expect(panel.getByRole("alert")).toContainText("서로 다릅니다");
+  await expect(panel.getByRole("alert")).toBeInViewport({ratio:0.99});
+  expect(requests).toEqual([]);
+  await confirm.fill(next);
+  await before.fill(crypto.randomUUID());
+  await apply.click();
+  await expect(panel.getByRole("alert")).toContainText("현재 비밀번호를 확인");
+  await expect(before).toBeFocused();
+  const alert=await panel.getByRole("alert").boundingBox();
+  const footer=await panel.locator("footer").boundingBox();
+  expect(alert&&footer&&alert.y+alert.height<=footer.y).toBe(true);
+  await before.fill(current);
+  await apply.click();
+  await expect(web.getByRole("status")).toContainText("비밀번호를 변경했습니다");
+  await expect(qr).toHaveCount(0);
+  await expect(button(second,"로그인")).toBeVisible();
+  expect(requests).toEqual([["PUT","current","password"],["PUT","current","password"]]);
+  const state=await web.evaluate(()=>JSON.stringify([location.href,history.state,localStorage,sessionStorage]));
+  expect([current,next].some(secret=>state.includes(secret))).toBe(false);
+  await web.getByLabel("아이디",{exact:true}).fill(login);
+  const pass=web.getByLabel("비밀번호",{exact:true});
+  await expect(pass).toHaveValue("");
+  await pass.fill(current);
+  await button(web,"로그인").click();
+  await expect(web.getByRole("alert").filter({hasText:"아이디와 비밀번호"})).toBeVisible();
+  await pass.fill(next);
+  await button(web,"로그인").click();
+  await expect(web.getByText("홍길동님",{exact:true})).toBeVisible();
+  await context.close();
 });

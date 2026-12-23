@@ -181,6 +181,37 @@ def test_first_connection_login_and_revocation(trial, monkeypatch, p):
     assert f.complete(p)["state"] == "connect"
 
 
+@pytest.mark.parametrize("provider", PROVIDERS)
+def test_password_change_after_social_login_keeps_the_link(trial, monkeypatch, provider):
+    f = Flow(trial, monkeypatch)
+    f.setup(provider)
+    pending = f.complete(provider)
+    f.member = f.post(
+        "connect", {**f.web.auth, "ticket": pending["ticket"], "consent": "member-social-v1"}
+    )
+    f.logout()
+    f.member = f.complete(provider)["member"]
+    new = secrets.token_urlsafe(24)
+
+    def change(current):
+        response = f.http.put(
+            "/v1/member/password",
+            headers={"x-csrf": f.member["csrf"]},
+            json={"current": current, "password": new},
+        )
+        return response.status_code
+
+    assert change(secrets.token_urlsafe(24)) == 403
+    assert change(f.web.auth["password"]) == 204
+    assert f.http.get("/v1/member/session").json() is None
+    f.member = None
+    f.member = f.complete(provider)["member"]
+    assert f.http.get(ROOT).json()["linked"] == [provider]
+    f.post(provider + "/remove", {"password": f.web.auth["password"]}, 400)
+    f.post(provider + "/remove", {"password": new})
+    assert f.http.get(ROOT).json()["linked"] == []
+
+
 def test_consent_and_linked_membership(trial, monkeypatch):
     enable(trial)
     f = Flow(trial, monkeypatch, existing=False)

@@ -3,17 +3,17 @@
 import {hasModule,usesDirectory} from "@/lib/servicePolicy";
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { ChevronRight, MapPin } from "lucide-react";
+import { CheckCircle2, ChevronRight, MapPin } from "lucide-react";
 import { AccessLayout, PortalHeader, PortalLoading, PortalWelcome, EmptyResults, type PortalHome as Home } from "./Portal";
 import { errorText, request } from "@/lib/api";
 import type { SocialConnection } from "@/lib/social";
 import {currentSelection,takeAfterRedirect,type MemberSelection} from "@/lib/memberSelection";
-import { SocialSettings } from "./SocialSignIn";
 import { Account, type Member } from "./Account";
 import { SessionBoundary } from "../SessionBoundary";
 import { announceSessionChange } from "@/lib/session";
 import { OrganizationBrand } from "../OrganizationBrand";
 
+const LoginSettings=dynamic(()=>import("./LoginSettings"));
 const Workspace=dynamic(()=>import("./Workspace").then(m=>m.Workspace),{loading:()=> <PortalLoading/>});
 const CenterHome=dynamic(()=>import("../center/CenterHome").then(m=>m.CenterHome),{loading:()=> <PortalLoading/>});
 const CenterWorkspace=dynamic(()=>import("../center/CenterHome").then(m=>m.CenterWorkspace),{loading:()=> <PortalLoading/>});
@@ -36,7 +36,7 @@ function MemberArea({home}:{home:Home}){
   const [error,fail]=useState("");
   const [link,connect]=useState<SocialConnection>();
   const [selection,resumeAt]=useState<MemberSelection>();
-  const [message,notice]=useState("");
+  const [message,notice]=useState<{text:string;success?:boolean}>();
   type Result = SocialConnection | {state:"active";member:Member};
   const pending=useRef<Promise<Result>|null>(null);
   useEffect(()=>{
@@ -54,7 +54,7 @@ function MemberArea({home}:{home:Home}){
           history.replaceState(history.state,"",location.pathname+location.search);
           if(/^[\w-]{43}$/.test(ticket)){
             pending.current=request<Result>("/oauth/complete","POST",{ticket},person?.csrf,undefined,"member");
-          }else notice(ticket==="cancelled"?"간편 로그인을 취소했습니다.":"간편 로그인에 실패했습니다. 다시 시도해 주세요.");
+          }else notice({text:ticket==="cancelled"?"간편 로그인을 취소했습니다.":"간편 로그인에 실패했습니다. 다시 시도해 주세요."});
         }
         const completion=pending.current;
         if(completion){
@@ -66,7 +66,7 @@ function MemberArea({home}:{home:Home}){
             connect(result);
           }catch(err){
             if(signal.aborted)return;
-            notice(errorText(err));
+            notice({text:errorText(err)});
           }finally{
             if(!signal.aborted)pending.current=null;
           }
@@ -80,7 +80,7 @@ function MemberArea({home}:{home:Home}){
   if(user===undefined)return <PortalLoading error={error}/>;
   function enter(person:Member,choice?:MemberSelection){
     resumeAt(currentSelection(choice));
-    connect(undefined);notice("");set(person);window.scrollTo({top:0});
+    connect(undefined);notice(undefined);set(person);window.scrollTo({top:0});
   }
   const linking=link&&<AccessLayout home={home}>
     <Account slug={home.slug} organization={home.name} link={link} csrf={user?.csrf}
@@ -90,11 +90,17 @@ function MemberArea({home}:{home:Home}){
   const center=usesDirectory(home)||hasModule(home,"member_profile");
   const Work=center?CenterWorkspace:Workspace;
   return <>
-    {message&&<p className="notice" role="status">{message}</p>}
+    {message&&<p className="notice member-message" role="status" data-success={message.success}>
+      {message.success&&<CheckCircle2 aria-hidden size={19}/>}{message.text}
+    </p>}
     {user?<SessionBoundary area="member" session={user} update={person=>{if(!person)connect(undefined);if(person?.csrf!==user.csrf)resumeAt(undefined);set(person);}}>
       {linking||<section key={user.csrf}>
       <Work member={user} organization={home.name} selection={selection} exit={()=>{resumeAt(undefined);set(null);}}/>
-      <SocialSettings member={user} refresh={enter}/>
+      <LoginSettings member={user} refresh={enter} changed={()=>{
+        resumeAt(undefined);connect(undefined);set(null);
+        notice({text:"비밀번호를 변경했습니다. 새 비밀번호로 다시 로그인해 주세요.",success:true});
+        window.scrollTo({top:0});
+      }}/>
     </section>}
     </SessionBoundary>:linking?linking:center?<CenterHome home={home} login={enter}/>:<AccessLayout home={home}>
       <Account slug={home.slug} organization={home.name} signup={home.signup} enter={enter}/>
