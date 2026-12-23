@@ -25,7 +25,7 @@ export function programClosed(event:EventItem,now:number){
 function Schedule({slots,open}:{slots:Slot[];open:Open}){
   return <div className="yc-list">{slots.map(({event,closed})=>{
     const seats=event.units-event.registered;
-    return <button key={event.id} type="button" className="yc-row" onClick={()=>open(event.id)}>
+    return <button key={event.id} data-choice={event.id} type="button" className="yc-row" onClick={()=>open(event.id)}>
       {event.photo?<CatalogPhoto photo={event.photo} small/>:<ServiceIcon service="visitor"/>}
       <span><small className="yc-availability" data-closed={closed}>{closed?"접수 마감":seats>0?seats+"자리 남음":"대기 접수"}</small>
         <strong>{event.name}</strong><small>{requestTimes(event)}</small>

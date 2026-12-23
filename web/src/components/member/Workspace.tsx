@@ -21,7 +21,7 @@ function MemberApply({kind,member,organization,revision,done}:{
   kind:Kind;member:Member;organization:string;revision:number;done:(row:Receipt)=>void;
 }){
   const catalog=useResource<Intake>("/catalog",revision,0,"member");
-  if(!catalog.data)return <PortalLoading error={catalog.error}/>;
+  if(!catalog.data)return <PortalLoading error={catalog.error} retry={catalog.retry}/>;
   if(!catalog.data.kinds.includes(kind))return <EmptyResults icon={kind} title={serviceName(kind,member)+" 접수가 종료됐어요"} description="지점에서 다시 접수를 시작하면 여기에 표시됩니다."/>;
   return <Directory tab={kind==="visitor"?"programs":kind} site={member.site} info={catalog.data}
     organization={organization} member={member} done={entry=>done(entry)}/>;

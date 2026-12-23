@@ -58,7 +58,7 @@ function MemberDetail({path,csrf,back}:{path:string;csrf:string;back:()=>void}){
   const result=useResource<MyClub>(path+"?offset="+offset,revision,0,"member");
   const data=result.data;
   if(manage)return <ClubControl area="member" path={path} csrf={csrf} back={()=>{managing(false);refresh();}}/>;
-  if(!data)return <><button className="link" type="button" onClick={back}>동아리 목록</button><PortalLoading error={result.error}/></>;
+  if(!data)return <><button className="link" type="button" onClick={back}>동아리 목록</button><PortalLoading error={result.error} retry={result.retry}/></>;
   const {club,role,applications}=data;
   const pending=applications.find(a=>a.state==="pending");
   return <>

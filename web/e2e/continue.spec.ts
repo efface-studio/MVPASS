@@ -80,7 +80,9 @@ test("공간 선택을 이어가되 보호자 확인 전에는 예약하지 못�
   await expect(page.getByText(/법정대리인 동의 확인이 끝나면/)).toBeVisible();
   await expect(button(page,"시작 시간")).toHaveCount(0);
   await page.goBack();
-  await expect(page.getByRole("button",{name:/음악 연습실/})).toBeVisible();
+  const roomButton=page.getByRole("button",{name:/음악 연습실/});
+  await expect(roomButton).toBeFocused();
+  await expect(roomButton).toBeInViewport();
   expect(errors).toEqual([]);
 });
 

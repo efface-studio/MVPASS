@@ -7,6 +7,7 @@ import {ArrowLeft, MapPin,UserRound} from "lucide-react";
 import {errorText,useResource} from "@/lib/api";
 import {applicationStatus,consentVersion,type Asset,type Catalog,type Receipt} from "@/lib/applications";
 import {post} from "@/lib/portal";
+import {memberRead} from "@/lib/memberLoad";
 import {selectForLogin,type MemberSelection} from "@/lib/memberSelection";
 import {Account,type Member} from "../member/Account";
 import {History} from "../member/History";
@@ -30,17 +31,19 @@ const labels={history:"신청 내역",clubs:"동아리",info:"내 정보"};
 function BranchDirectory({site,center,enter}:{site:Site;center:Center;enter?:BeginLogin}){
   const router=useRouter();
   const [catalog,show]=useState<Catalog>();
-  const [error,fail]=useState("");
+  const [issue,fail]=useState<{message:string;reload?:boolean}>();
+  const [revision,update]=useState(0);
+  function retry(){fail(undefined);update(n=>n+1);}
   useEffect(()=>{
     const abort=new AbortController();
-    post<Catalog>("catalog",{key:site.key},abort.signal).then(data=>{
+    memberRead(abort.signal,signal=>post<Catalog>("catalog",{key:site.key},signal)).then(data=>{
       if(abort.signal.aborted)return;
-      if(!data.modules?.length||data.consent!==consentVersion||data.retention_days!==30)fail("서비스 설정이 변경되었습니다. 페이지를 다시 열어 주세요.");
+      if(!data?.modules?.length||data.consent!==consentVersion||data.retention_days!==30)fail({message:"서비스 설정이 변경되었습니다. 페이지를 다시 열어 주세요.",reload:true});
       else show(data);
-    },e=>{if(!abort.signal.aborted)fail(errorText(e));});
+    },e=>{if(!abort.signal.aborted)fail({message:errorText(e)});});
     return ()=>abort.abort();
-  },[site.key]);
-  if(!catalog)return <PortalLoading error={error}/>;
+  },[site.key,revision]);
+  if(!catalog)return <PortalLoading error={issue?.message} retry={issue?.reload?undefined:retry}/>;
   return <CenterCatalog info={catalog} signup={center.signup} site={site.name} organization={center.name} siteKey={site.key} enter={enter}
     done={(_,secret)=>router.push("/apply#"+site.key+"/"+secret)}/>;
 }
@@ -93,8 +96,8 @@ function MemberCatalog({member,organization,tab,pending,consumed,done}:{
   member:Member;organization:string;tab:CenterTab;pending?:MemberSelection;
   consumed:()=>void;done:(row:Receipt)=>void;
 }){
-  const {data,error}=useResource<Catalog>("/catalog",0,0,"member");
-  if(!data)return <PortalLoading error={error}/>;
+  const {data,error,retry}=useResource<Catalog>("/catalog",0,0,"member");
+  if(!data)return <PortalLoading error={error} retry={retry}/>;
   return <CenterCatalog key={tab} tab={tab} pending={pending} consumed={consumed}
     info={data} site={member.site} organization={organization} member={member} done={done}/>;
 }

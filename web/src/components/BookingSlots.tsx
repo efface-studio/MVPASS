@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { memberRead } from "@/lib/memberLoad";
 import type { Channel } from "@/lib/conditions";
 import { useServiceTime } from "./useServiceTime";
 import { localDate, errorText } from "@/lib/api";
@@ -23,16 +24,19 @@ export function BookingSlots({resource,policy,load,quantity=1,kind="room",linked
   const [selectedMinutes,remember]=useState(0);
   function duration(minutes:number){remember(minutes);onMinutes?.(minutes);}
   const [error,fail]=useState("");
+  const availability=useCallback<LoadSlots>((query,signal)=>channel==="admin"
+    ?load(query,signal)
+    :memberRead(signal,s=>load(query,s)),[channel,load]);
   useEffect(()=>{
     if(!Number.isInteger(quantity)||quantity<=0)return;
     const controller=new AbortController();
     const delay=window.setTimeout(()=>{
-      load({resource_id:resource,kind,quantity,linked_id:linked||undefined,day:day||undefined},controller.signal).then(data=>{
+      availability({resource_id:resource,kind,quantity,linked_id:linked||undefined,day:day||undefined},controller.signal).then(data=>{
         if(!controller.signal.aborted)set(data);
       },err=>{if(!controller.signal.aborted)fail(errorText(err));});
     },100);
     return ()=>{window.clearTimeout(delay);controller.abort();};
-  },[resource,day,load,version,quantity,kind,linked]);
+  },[resource,day,availability,version,quantity,kind,linked]);
   function refresh(next:string){
     selectDay(next);set(undefined);select("");fail("");reload(n=>n+1);duration(0);
   }
@@ -70,7 +74,7 @@ export function BookingSlots({resource,policy,load,quantity=1,kind="room",linked
   const actions=<>
     {policy&&policy.advance_days>0&&result&&<AlternateTime key={[result.day,start,selectedMinutes].join(".")} day={result.day}
       query={{resource_id:resource,kind,quantity,linked_id:linked||undefined}} minutes={selectedMinutes}
-      policy={policy} load={load} choose={data=>{
+      policy={policy} load={availability} choose={data=>{
         const first=data.slots[0];if(!first)return;
         set(data);select(localDate(first[0]));duration(data.minimum||data.interval||policy.interval);
       }}/>}
