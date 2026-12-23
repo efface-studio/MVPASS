@@ -22,7 +22,10 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
-    sourceSets { test.resources.srcDirs += '../../common' }
+    sourceSets {
+        main.assets.srcDirs += '../../common/catalog'
+        test.resources.srcDirs += '../../common'
+    }
     lint { abortOnError true }
     buildTypes {
         release {

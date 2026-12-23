@@ -6,6 +6,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DeskTest {
+    @Test fun backRetainsOnlyScheduleOptions() {
+        val page = DeskPage("세미나실","",emptyList(),emptyList(),false,"","schedule","room","seminar-room")
+        val trail = DeskTrail()
+        trail.push(page,mapOf("quantity" to "3","ticket" to "private","name" to "회원"))
+        assertEquals(page to mapOf("quantity" to "3"),trail.back())
+        assertFalse(trail.available)
+        trail.push(page,emptyMap())
+        trail.clear()
+        assertNull(trail.back())
+    }
+
     @Test fun offeredShortcutsOnly() {
         val features = AttendanceOptions(kinds=listOf("visitor","room","room","other"))
         assertEquals(listOf(DeskShortcut.ROOM,DeskShortcut.EVENT),features.shortcuts)

@@ -62,6 +62,20 @@ Check(navigation.Shortcut("장소 대관", false) == "link0" && navigation.Short
     && Menu(("행사 신청", false), ("행사 신청", false)).Shortcut("행사 신청", false) == null,
     "회원과 비회원의 내역을 구분하고 제출 및 중복 버튼 자동 실행 방지");
 
+var booking = new DeskPage(JsonSerializer.SerializeToElement(new {
+    action = "desk",
+    page = new { title = "세미나실", stage = "schedule", kind = "room", detail = "",
+        finished = false, fields = Array.Empty<object>(), actions = Array.Empty<object>() }
+}));
+var history = new DeskTrail();
+history.Push(booking, new() { ["quantity"] = "2", ["name"] = "회원", ["ticket"] = "private" });
+var previous = history.Back();
+Check(previous.Page.Kind == "room" && previous.Answers.Count == 1
+    && previous.Answers["quantity"] == "2" && !history.Available, "이전 단계에서 수량만 복원");
+history.Push(booking, new());
+history.Clear();
+Check(!history.Available, "초기화 뒤 신청 단계 폐기");
+
 var scanner = new MemberReader();
 string? Scan(string payload)
 {

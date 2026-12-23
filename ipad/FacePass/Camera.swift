@@ -12,10 +12,14 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     @Published private(set) var registered = false
     @Published private(set) var step = AttendanceStep.home
     @Published private(set) var deskPage: DeskPage?
+    private(set) var deskVersion = 0
     @Published private(set) var deskMessage = ""
     @Published private(set) var serviceIntent = false
     private(set) var shortcut: DeskShortcut?
     private var serviceGrant: String?
+    private var trail = DeskTrail()
+    private var entry: DeskShortcut?
+    var canGoBack: Bool { trail.available || entry != nil && (screen.services.login || screen.services.qr) }
     private(set) var responses: [String:String] = [:]
     private var visitID = 0
     private var idle: DispatchWorkItem?
@@ -170,6 +174,8 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
             queue.async { _ = try? self.station.terminalPost("member-end",["grant":grant]) }
         }
         serviceGrant = nil
+        trail.clear()
+        entry = nil
         shortcut = nil
         deskPage = nil
         responses.removeAll()
@@ -182,8 +188,24 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         guard step == .home, screen.online, !options.kinds.isEmpty else { return }
         if let destination, destination != .history, !options.shortcuts.contains(destination) { return }
         shortcut = destination
+        entry = destination
         if options.qr || options.login { choose(.service) }
         else { openDesk() }
+    }
+
+    func deskBack() {
+        guard step == .desk, screen.online else { choose(.home); return }
+        if let last = trail.back() {
+            deskVersion += 1
+            deskPage = last.page
+            responses = last.page.defaults.merging(last.choices) { _, choice in choice }
+            deskMessage = ""
+            choose(.desk)
+        } else {
+            let original = entry
+            choose(.home)
+            if let original { startService(original) }
+        }
     }
 
     func openDesk(command: String = "", values: [String:String] = [:]) {
@@ -233,6 +255,13 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
                     return
                 }
             }
+            if page.finished {
+                trail.clear()
+                entry = nil
+            } else if let previous = deskPage {
+                trail.push(previous,values:responses)
+            }
+            deskVersion += 1
             deskPage = page
             responses = page.defaults
             deskMessage = ""

@@ -1,11 +1,25 @@
 package studio.efface.facepass
 
 import android.annotation.SuppressLint
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.content.DialogInterface
+import android.content.res.ColorStateList
+import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.text.InputFilter
 import android.text.InputType
 import android.view.View
+import android.view.Gravity
 import android.widget.*
+import androidx.core.widget.doAfterTextChanged
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 
 @SuppressLint("SetTextI18n")
 internal class QuestionInputs(
@@ -23,7 +37,8 @@ internal class QuestionInputs(
             "check" -> {
                 val check = CheckBox(context).apply {
                     text = label
-                    textSize = 17f
+                    textSize = 19f
+                    minHeight = (60 * resources.displayMetrics.density).toInt()
                     setTextColor(Color.BLACK)
                     isSaveEnabled = false
                     isChecked = value == "확인"
@@ -82,9 +97,155 @@ class DeskRenderer(private val ui: TerminalHome) {
         hint={ ui.label(it,14f,0xFF52647D.toInt(),center=false,gap=3) },
         touch={ ui.touch() })
 
+    private var dialog: android.app.Dialog? = null
+
+    fun dismiss() {
+        dialog?.dismiss()
+        dialog = null
+    }
+
+    fun link(title:String, description:String, icon:Int?, photo:String = "", action:()->Unit) {
+        val context = ui.host
+        val wide = ui.wide
+        val edge = if (wide) 24 else 14
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0,ui.dp(edge),ui.dp(4),ui.dp(edge))
+            background = RippleDrawable(ColorStateList.valueOf(0x20121A24),null,ColorDrawable(Color.WHITE))
+            isFocusable = true
+            contentDescription = listOf(title,description).filter { it.isNotEmpty() }.joinToString(", ")
+            setOnClickListener { action() }
+            minimumHeight = ui.dp(if (wide) 94 else 76)
+        }
+        if (icon!=null) {
+            val image = if (photo.matches(Regex("[a-z][a-z0-9-]{0,48}"))) runCatching {
+                context.assets.open("${photo}.jpg").use { BitmapFactory.decodeStream(it) }
+            }.getOrNull() else null
+            val width = ui.dp(if (image != null) (if (wide) 212 else 100) else (if (wide) 62 else 40))
+            val mark = ImageView(context).apply {
+                if (image!=null) {
+                    setImageBitmap(image)
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    background = GradientDrawable().apply {
+                        setColor(Color.WHITE)
+                        cornerRadius = ui.dp(12).toFloat()
+                    }
+                    clipToOutline = true
+                } else setImageResource(icon)
+            }
+            row.addView(mark,LinearLayout.LayoutParams(width,if (image!=null) width*2/3 else width).apply {
+                marginEnd=ui.dp(edge)
+            })
+        }
+        val lines = LinearLayout(context).apply { orientation=LinearLayout.VERTICAL }
+        lines.addView(TextView(context).apply {
+            text=title
+            textSize=if (wide) 27f else 19f
+            setTextColor(0xFF151D2B.toInt())
+            setTypeface(typeface,Typeface.BOLD)
+        })
+        if (description.isNotBlank()) lines.addView(TextView(context).apply {
+            text=description
+            textSize=if (wide) 20f else 16f
+            setTextColor(0xFF536175.toInt())
+            setPadding(0,ui.dp(9),ui.dp(5),0)
+        })
+        row.addView(lines,LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1f))
+        row.addView(TextView(context).apply { text="›"; textSize=32f; setTextColor(0xFF526177.toInt()) })
+        ui.add(View(context).apply { minimumHeight=ui.dp(1);setBackgroundColor(0xFFDFE3E9.toInt()) },if (icon==null) 4 else 10)
+        ui.add(row,0)
+    }
+
+    private fun dateTime(field:DeskField, value:String):()->String {
+        var text=value
+        val day=field.type=="date"
+        ui.label(field.label + if(field.required) "" else " (선택)",if(ui.wide) 20f else 17f,bold=true,center=false)
+        val choice=Button(ui.host).apply {
+            textSize=21f
+            isAllCaps=false
+            setTextColor(Color.BLACK)
+            minHeight=ui.dp(if(ui.wide) 72 else 60)
+            background=RippleDrawable(ColorStateList.valueOf(0x20000000),GradientDrawable().apply {
+                setColor(Color.WHITE)
+                setStroke(ui.dp(1),0xFFD3D9E1.toInt())
+                cornerRadius=ui.dp(10).toFloat()
+            },null)
+        }
+        fun update(selected:String) {
+            text=selected
+            choice.text=selected.ifEmpty { if(day) "날짜 선택" else "시간 선택" }
+            choice.contentDescription=field.label+" "+choice.text
+            ui.touch()
+        }
+        update(value)
+        choice.setOnClickListener {
+            ui.touch()
+            val zone=ZoneId.of("Asia/Seoul")
+            val picker = if (day) {
+                val d=runCatching { LocalDate.parse(text) }.getOrElse { LocalDate.now(zone) }
+                DatePickerDialog(ui.host,{ _,y,m,n -> update(LocalDate.of(y,m+1,n).toString()) },d.year,d.monthValue-1,d.dayOfMonth)
+            } else {
+                val t=runCatching { LocalTime.parse(text) }.getOrElse { LocalTime.now(zone) }
+                TimePickerDialog(ui.host,{ _,h,m -> update(LocalTime.of(h,m).toString()) },t.hour,t.minute,true)
+            }
+            if (!field.required) picker.setButton(DialogInterface.BUTTON_NEUTRAL,"지우기") { _,_ -> update("") }
+            dialog=picker
+            picker.show()
+        }
+        ui.add(choice,4)
+        if (!field.required && field.hint.isNotEmpty()) ui.label(field.hint,15f,center=false)
+        return { text }
+    }
+
+    private fun quantity(field:DeskField, value:String):()->String {
+        ui.label(field.label,if (ui.wide) 20f else 17f,bold=true,center=false)
+        val row=LinearLayout(ui.host)
+        var count=value.toIntOrNull()?.coerceIn(field.minimum,field.maximum) ?: field.minimum
+        val display=EditText(ui.host).apply {
+            isSaveEnabled=false
+            contentDescription=field.label
+            inputType=InputType.TYPE_CLASS_NUMBER
+            filters=arrayOf(InputFilter.LengthFilter(6))
+            textSize=23f
+            setTextColor(Color.BLACK)
+            gravity=Gravity.CENTER
+            setText(count.toString())
+            doAfterTextChanged { ui.touch() }
+        }
+        fun button(icon:String,label:String,delta:Int)=Button(ui.host).apply {
+            text=icon
+            textSize=26f
+            minHeight=ui.dp(68)
+            minWidth=ui.dp(68)
+            contentDescription=field.label+" "+label
+            setTextColor(Color.BLACK)
+            background=RippleDrawable(ColorStateList.valueOf(0x20121A24),null,ColorDrawable(Color.WHITE))
+            setOnClickListener {
+                count=(display.text.toString().toIntOrNull() ?: count).coerceIn(field.minimum,field.maximum)
+                val next=count.toLong()+delta
+                if (next in field.minimum.toLong()..field.maximum.toLong()) display.setText(next.toString())
+                ui.touch()
+            }
+        }
+        row.addView(button("−","줄이기",-field.increment))
+        row.addView(display,LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.MATCH_PARENT,1f))
+        row.addView(button("+","늘리기",field.increment))
+        ui.add(row,4)
+        if (field.hint.isNotEmpty()) ui.label(field.hint,15f,center=false)
+        return { display.text.toString() }
+    }
+
     fun show(page:DeskPage, values:Map<String,String>, warning:String) {
-        ui.label(page.title,24f,bold=true)
-        if (page.detail.isNotEmpty()) ui.label(page.detail,17f,center=page.finished)
+        val stage = when (page.stage) {
+            "catalog" -> if (page.kind=="visitor") "행사 선택    ›    참가 정보" else if (page.kind=="item") "물품 선택    ›    대여 조건    ›    신청 정보" else "장소 선택    ›    인원·시간    ›    신청 정보"
+            "schedule","slots" -> "이용 조건 선택"
+            "apply" -> "신청 정보"
+            else -> ""
+        }
+        if (stage.isNotEmpty()) ui.label(stage,17f,0xFF526177.toInt(),true,false)
+        ui.label(page.title,if(ui.wide) 34f else 26f,bold=true,center=page.finished).isAccessibilityHeading=true
+        if (page.detail.isNotEmpty()) ui.label(page.detail,if(ui.wide) 21f else 17f,center=page.finished)
         if (page.ticket.isNotEmpty()) {
             ui.label("비회원 접수번호",17f,bold=true)
             ui.label(page.ticket.chunked(4).joinToString(" "),29f,bold=true)
@@ -92,8 +253,24 @@ class DeskRenderer(private val ui: TerminalHome) {
         }
         if (warning.isNotEmpty()) ui.label(warning,17f,0xFFA52A26.toInt(),true)
             .accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        val fields = page.fields.associate { it.key to controls.input(it,values[it.key].orEmpty()) }
+        val fields = page.fields.associate {
+            val value=values[it.key].orEmpty()
+            it.key to when {
+                it.type=="number" && it.increment>0 && it.maximum>=it.minimum -> quantity(it,value)
+                it.type=="date" || it.type=="time" -> dateTime(it,value)
+                else -> controls.input(it,value)
+            }
+        }
         page.actions.forEach { action ->
+            if (!action.submit) {
+                val icon = if (action.availability.isEmpty()) null else when (page.kind) {
+                    "room" -> R.drawable.menu_room
+                    "visitor" -> R.drawable.menu_event
+                    else -> R.drawable.menu_item
+                }
+                link(action.label,action.detail,icon,action.photo) { ui.openDesk(action.command) }
+                return@forEach
+            }
             ui.button(action.label + if (action.detail.isEmpty()) "" else "\n"+action.detail,action.submit) {
                 val body = if(action.submit) fields.mapValues { it.value() } else emptyMap()
                 val missing = if(action.submit) page.missing(body) else null

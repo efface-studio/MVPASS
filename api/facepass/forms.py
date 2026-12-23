@@ -21,7 +21,17 @@ from .security import canonical, epoch
 
 router = APIRouter(prefix="/v1/admin", tags=["양식과 행사"])
 FormKind = Literal["signup", "room", "item"]
-Photo = Literal["seminar-room", "robot-workshop", "wireless-mic"]
+Photo = Literal[
+    "seminar-room",
+    "robot-workshop",
+    "wireless-mic",
+    "meeting-room",
+    "dance-studio",
+    "beam-projector",
+    "speaker",
+    "open-day",
+    "video-workshop",
+]
 Choice = Annotated[
     str,
     StringConstraints(

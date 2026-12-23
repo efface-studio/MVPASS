@@ -4,7 +4,8 @@ using System.Text.RegularExpressions;
 
 namespace MovePass.Terminal;
 
-public sealed record Question(string Key, string Label, string Kind, bool Required, string Hint, string Initial, string[] Choices)
+public sealed record Question(string Key, string Label, string Kind, bool Required, string Hint, string Initial, string[] Choices,
+    int Minimum = 0, int Maximum = 0, int Increment = 0)
 {
     public static Question[] Parse(JsonElement obj, bool enrollment)
     {
@@ -27,7 +28,10 @@ public sealed record Question(string Key, string Label, string Kind, bool Requir
             if (options.Length > 30 || (kind == "select" && options.Length == 0) ||
                 options.Distinct().Count() != options.Length) throw new InvalidDataException();
             questions.Add(new(key, label, kind, row.GetProperty("required").GetBoolean(),
-                hint, enrollment ? "" : row.Text("initial"), options));
+                hint, enrollment ? "" : row.Text("initial"), options,
+                row.TryGetProperty("minimum", out var min) ? min.GetInt32() : 0,
+                row.TryGetProperty("maximum", out var max) ? max.GetInt32() : 0,
+                row.TryGetProperty("increment", out var inc) ? inc.GetInt32() : 0));
         }
         return questions.ToArray();
     }
@@ -52,7 +56,8 @@ public sealed record Question(string Key, string Label, string Kind, bool Requir
     }
 }
 
-public sealed record Step(string Caption, string Detail, string Command, bool Submit);
+public sealed record Step(string Caption, string Detail, string Command, bool Submit,
+    string? Photo = null, string? Availability = null);
 
 public sealed class DeskPage
 {
@@ -62,6 +67,8 @@ public sealed class DeskPage
     public bool Finished { get; }
     public Question[] Fields { get; }
     public Step[] Actions { get; }
+    public string? Stage { get; }
+    public string? Kind { get; }
 
     public string? Shortcut(string label, bool member)
     {
@@ -75,6 +82,8 @@ public sealed class DeskPage
     {
         if (reply.Text("action") != "desk") throw new InvalidDataException();
         var page = reply.GetProperty("page");
+        Stage = page.Optional("stage");
+        Kind = page.Optional("kind");
         Title = page.Text("title");
         Detail = page.Text("detail");
         Ticket = page.Optional("ticket") ?? "";
@@ -82,12 +91,33 @@ public sealed class DeskPage
         Fields = Question.Parse(page, false);
         Actions = page.GetProperty("actions").EnumerateArray()
             .Select(row => new Step(row.Text("label"), row.Text("detail"),
-                row.Text("command"), row.GetProperty("submit").GetBoolean())).ToArray();
+                row.Text("command"), row.GetProperty("submit").GetBoolean(),
+                row.Optional("photo"), row.Optional("availability"))).ToArray();
         if (Title.Length == 0 || Actions.Length > 24 || Actions.Any(a => a.Command.Length is < 1 or > 4000)
             || (Finished && (Actions.Length != 0 || Fields.Length != 0))
             || (Ticket.Length > 0 && (!Finished || !Regex.IsMatch(Ticket, @"\A[0-9]{12}\z"))))
             throw new InvalidDataException();
     }
+}
+
+public sealed class DeskTrail
+{
+    private readonly List<(DeskPage Page, Dictionary<string, string> Answers)> pages = [];
+    public bool Available => pages.Count > 0;
+    public void Push(DeskPage screen, Dictionary<string, string> values)
+    {
+        if (screen.Finished || screen.Stage is not ("catalog" or "schedule" or "slots")) { Clear(); return; }
+        if (pages.Count == 12) pages.RemoveAt(0);
+        pages.Add((screen, values.Where(kv => screen.Stage == "schedule"
+            && kv.Key is "quantity" or "minutes" or "linked" or "day" or "time").ToDictionary()));
+    }
+    public (DeskPage Page, Dictionary<string, string> Answers) Back()
+    {
+        var last = pages[^1];
+        pages.RemoveAt(pages.Count - 1);
+        return last;
+    }
+    public void Clear() => pages.Clear();
 }
 
 public sealed class Registration(JsonElement reply)
