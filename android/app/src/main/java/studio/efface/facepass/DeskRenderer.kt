@@ -2,6 +2,7 @@ package studio.efface.facepass
 
 import android.annotation.SuppressLint
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
@@ -10,6 +11,7 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.text.InputFilter
 import android.text.InputType
+import android.util.LruCache
 import android.view.View
 import android.view.Gravity
 import android.widget.*
@@ -156,6 +158,28 @@ internal class QuestionInputs(
 
 @SuppressLint("SetTextI18n")
 class DeskRenderer(private val ui: TerminalHome) {
+    // Only bundled catalogue images are shared across rows. Never retain an
+    // application, its views, or frames from the camera in this cache.
+    private val photoName = Regex("[a-z][a-z0-9-]{0,48}")
+    private val thumbnails = object : LruCache<String,Bitmap>(minOf(4*1024*1024L,Runtime.getRuntime().maxMemory()/32).toInt()) {
+        override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
+    }
+    fun clearPhotos() = thumbnails.evictAll()
+
+    private fun photo(name: String, width: Int): Bitmap? {
+        if (!photoName.matches(name)) return null
+        // The bundled JPEGs are at least 600px wide. Keep full detail on high-density displays.
+        val sample = if (width <= 300) 2 else 1
+        val key = name + "/" + sample
+        thumbnails.get(key)?.let { return it }
+        return try {
+            ui.host.assets.open(name + ".jpg").use { stream ->
+                val options = BitmapFactory.Options().apply { inSampleSize = sample }
+                BitmapFactory.decodeStream(stream,null,options)?.also { thumbnails.put(key,it) }
+            }
+        } catch (_: java.io.IOException) { null }
+    }
+
     private val controls=QuestionInputs(ui.host,
         add={ ui.add(it) },
         titleFor={ ui.label(it,if (ui.wide) 22f else 18f,bold=true,center=false,gap=20) },
@@ -184,20 +208,18 @@ class DeskRenderer(private val ui: TerminalHome) {
             setPadding(0,ui.dp(edge),ui.dp(4),ui.dp(edge))
             background = RippleDrawable(ColorStateList.valueOf(0x20121A24),null,ColorDrawable(Color.WHITE))
             isFocusable = true
-            contentDescription = listOf(item.label,item.availability,item.detail,item.summary,item.location)
-                .filter { it.isNotBlank() }.joinToString(", ") { ui.t(it) }
+            val spoken = if (club) listOf(item.label,item.detail,item.summary,item.location)
+                else listOf(item.label,item.availability,item.detail)
+            contentDescription = spoken.filter { it.isNotBlank() }.distinct().joinToString(", ") { ui.t(it) }
             isEnabled = !item.unavailable
             if (item.unavailable) alpha = 0.64f else setOnClickListener { ui.openDesk(item.command) }
             minimumHeight = ui.dp(if (wide) 108 else 88)
         }
         if (icon!=null) {
-            val image = if (item.photo.matches(Regex("[a-z][a-z0-9-]{0,48}"))) runCatching {
-                context.assets.open("${item.photo}.jpg").use { BitmapFactory.decodeStream(it) }
-            }.getOrNull() else null
             val space = context.resources.configuration.screenWidthDp-2*ui.sideInset
-            val width = ui.dp(if (image != null) {
-                minOf(if (ui.support.large) space/4 else space/3,212)
-            } else if (wide) 82 else 58)
+            val target = ui.dp(minOf(if (ui.support.large) space/4 else space/3,212))
+            val image = photo(item.photo,target)
+            val width = if (image != null) target else ui.dp(if (wide) 82 else 58)
             val mark = ImageView(context).apply {
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 if (image!=null) {
@@ -236,7 +258,7 @@ class DeskRenderer(private val ui: TerminalHome) {
         if (club) {
             line(item.summary,if (wide) 20f else 17f,ink)
             line(item.location,if (wide) 18f else 16f,muted)
-        } else line(item.detail,if (wide) 20f else 17f,muted)
+        } else if (item.detail != item.availability) line(item.detail,if (wide) 20f else 17f,muted)
         row.addView(lines,LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1f))
         row.addView(TextView(context).apply {
             text=if (item.unavailable) "" else "›"

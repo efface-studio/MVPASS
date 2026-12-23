@@ -256,17 +256,12 @@ private struct DeskListing: View {
     let wide: Bool
     @Environment(\.kioskBrand) private var brand
 
+    private static let schedules = Dictionary(uniqueKeysWithValues:
+        VisitorLanguage.allCases.map { ($0,KioskTime.Schedule(locale:$0.locale)) })
+
     private var schedule: String? {
         guard let start = action.starts, let end = action.ends else { return nil }
-        let from = Date(timeIntervalSince1970:TimeInterval(start)), to = Date(timeIntervalSince1970:TimeInterval(end))
-        let format = DateFormatter()
-        format.locale = Locale(identifier:t.locale)
-        format.timeZone = TimeZone(identifier:"Asia/Seoul")
-        format.dateFormat = "M.d (E)"
-        let date = format.string(from:from)
-        if date != format.string(from:to) { return date + " – " + format.string(from:to) }
-        format.dateFormat = "HH:mm"
-        return date + "  " + format.string(from:from) + " – " + format.string(from:to)
+        return Self.schedules[t]?.label(start:start,end:end)
     }
 
     var body: some View {

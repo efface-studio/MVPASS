@@ -9,6 +9,7 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.InputFilter
 import android.text.InputType
 import android.view.Gravity
@@ -63,10 +64,10 @@ class TerminalHome(
     private var step = CheckIn.HOME
     private var loading = LoadingLayout.STARTUP
     private var screen: Screen? = null
-    private var id = 0L
+    @Volatile private var id = 0L
     private var service = false
     private var shortcut: DeskShortcut? = null
-    private var grant: String? = null
+    private var grant: DeskGrant? = null
     private var page: DeskPage? = null
     private var answers: Map<String,String> = emptyMap()
     private var warning = ""
@@ -466,7 +467,7 @@ class TerminalHome(
     internal fun touch(seconds: Long = step.seconds) {
         handler.removeCallbacks(reset)
         val timeout = if (step == CheckIn.HOME && support.customized) 60L else seconds
-        if (timeout > 0) handler.postDelayed(reset,timeout*1000)
+        if (timeout > 0) handler.postDelayed(reset,minOf(timeout*1000, authorizationLeft()))
     }
 
     private fun clearFields() {
@@ -487,11 +488,17 @@ class TerminalHome(
         panel.scrollTo(0,0)
     }
 
-    private fun clearDesk() {
-        val previous = grant
-        if (previous!=null && !worker.isShutdown) worker.execute {
-            runCatching { station.terminalPost("member-end",JSONObject().put("grant",previous)) }
+    private fun authorizationLeft() =
+        grant?.remaining(SystemClock.elapsedRealtime(),System.currentTimeMillis()) ?: Long.MAX_VALUE
+
+    private fun endGrant(token: String?) {
+        if (token!=null && !worker.isShutdown) worker.execute {
+            runCatching { station.terminalPost("member-end",JSONObject().put("grant",token)) }
         }
+    }
+
+    private fun clearDesk() {
+        endGrant(grant?.value)
         grant=null
         service=false
         shortcut=null
@@ -502,14 +509,16 @@ class TerminalHome(
         warning=""
     }
 
-    fun leavePrivateStep() {
-        // A camera permission sheet pauses the activity before the first scan.
-        if (step == CheckIn.FACE || step == CheckIn.QR) return
+    fun leavePrivateStep(requestingCamera: Boolean) {
+        // Only the system permission sheet may keep a pending camera step.
+        if (requestingCamera && (step == CheckIn.FACE || step == CheckIn.QR)) return
         if (step != CheckIn.HOME || support.customized) select(CheckIn.HOME)
     }
 
     fun close() {
         support.close()
+        desk.clearPhotos()
+        illustrations.clear()
         surface.background = null
         clearDesk()
         id++
@@ -798,7 +807,7 @@ class TerminalHome(
         answers=page?.retained(values).orEmpty()
         val fields=JSONObject().put("request_id",java.util.UUID.randomUUID().toString())
             .put("command",command).put("values",JSONObject(values))
-        grant?.let { fields.put("grant",it) }
+        grant?.let { fields.put("grant",it.value) }
         submit("desk",fields)
     }
 
@@ -830,19 +839,33 @@ class TerminalHome(
     }
 
     private fun submit(operation: String, fields: JSONObject) {
+        if (authorizationLeft() == 0L) { select(CheckIn.HOME); return }
+        val current = grant
         if(service && operation!="desk") fields.put("intent","service")
         loading = LoadingLayout.destination(service,shortcut,page,fields.optString("command"))
         select(CheckIn.SENDING)
         val generation = id
         worker.execute {
-            fun post()=runCatching { station.terminalPost(operation,fields) }.getOrNull()
+            val sent = SystemClock.elapsedRealtime()
+            fun post(): JSONObject? {
+                if (id != generation || current?.remaining(SystemClock.elapsedRealtime(),System.currentTimeMillis()) == 0L) return null
+                return runCatching { station.terminalPost(operation,fields) }.getOrNull()
+            }
             val data=post() ?: if(operation=="desk") post() else null
+            val token = if (operation != "desk") DeskGrant.verified(data) else null
             host.runOnUiThread {
-                if(id!=generation || screen==null) return@runOnUiThread
-                if(operation=="desk") receiveDesk(data)
-                else if(service && data?.optString("action")=="verified" && data.optString("grant").length==64) {
-                    grant=data.getString("grant")
-                    openDesk()
+                if(id!=generation || screen==null) {
+                    endGrant(token)
+                    return@runOnUiThread
+                }
+                if(authorizationLeft() == 0L) select(CheckIn.HOME)
+                else if(operation=="desk") receiveDesk(data)
+                else if(token != null) {
+                    grant=if (service) DeskGrant.read(data,sent,SystemClock.elapsedRealtime(),System.currentTimeMillis()) else null
+                    if (grant == null) {
+                        endGrant(token)
+                        select(CheckIn.HOME)
+                    } else openDesk()
                 } else {
                     val result=CheckInResult.read(data,operation=="member-qr")
                     select(if(result.name==null) CheckIn.ERROR else CheckIn.DONE,result)

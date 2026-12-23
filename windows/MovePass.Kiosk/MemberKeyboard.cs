@@ -60,7 +60,7 @@ public partial class MainWindow
             {
                 Draw();
                 if (kiosk) _ = LinkDevice(ct => DeviceClient.LoginKioskAsync(http, id, password, ct), true);
-                else _ = Run(async ct => await Result(await station!.LoginAsync(id, password, service, ct), service, false, ct),service ? LoadingLayout.List : LoadingLayout.Result);
+                else _ = Run(ct => Result(device => device.LoginAsync(id, password, service, ct), service, false, ct),service ? LoadingLayout.List : LoadingLayout.Result);
             });
         });
         Grid.SetColumn(next, 1);
