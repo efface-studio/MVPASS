@@ -4,12 +4,18 @@ import Foundation
 struct TrialAlignment: AlignmentRules {
     // Use the entire camera image. align checks the observed face, landmarks
     // and sampled crop against the image edges independently of placement.
-    let minFace = 0.22, maxFace = 0.88, maxOffset = 0.5
+    let maxFace = 0.88, maxOffset = 0.5
     let minLuma = 32.0, maxLuma = 235.0, minSharpness = 10.0, maxResidual = 0.15
     func distance(_ face: Face, width: Int) -> String? {
-        let size = face.width / Double(width)
-        if !size.isFinite || size < minFace { return "closer" }
-        if size > maxFace { return "farther" }
+        // Count native samples before alignment. A wider frame must not make a
+        // previously usable face too small. The target eyes are 35 px apart.
+        guard width > 0, face.width.isFinite, face.width >= 64 else { return "closer" }
+        if face.width > Double(width) * maxFace { return "farther" }
+        if face.marks.count == 5 {
+            let a = face.marks[0], b = face.marks[1]
+            let span = hypot(b.x - a.x,b.y - a.y)
+            guard span.isFinite, span >= 26 else { return "closer" }
+        }
         return nil
     }
 
@@ -112,9 +118,11 @@ struct TrialFlow {
     private var lastFrame: Int64?
     private var after: Int64 = 0
     private var lastPosition: Face?
+    private var depthTrack = DepthTrack()
     private let quality = TrialAlignment()
 
     private mutating func clearHold() {
+        depthTrack = DepthTrack()
         frontPoses.removeAll(keepingCapacity: true)
         centeredFrames = 0
         lastAccepted = nil
@@ -134,6 +142,7 @@ struct TrialFlow {
     }
 
     mutating func interrupted(_ message: String, now: Int64, reset: Bool = false) {
+        depthTrack = DepthTrack()
         // Only the active take is affected by missing landmarks, low quality or depth.
         // The camera owns the 90 s session and disposes the whole flow on cancellation.
         if reset {
@@ -197,12 +206,20 @@ struct TrialFlow {
             status.instruction = status.prompt
             return
         }
-        let depth = surface?.evidence(face,videoWidth: rgb.width,videoHeight: rgb.height,
-                                      sideView: turn != nil) ?? .sparse
+        let sampleDepth = surface?.evidence(face,videoWidth: rgb.width,videoHeight: rgb.height,
+                                            sideView: turn != nil) ?? .sparse
+        let depth = depthTrack.confirm(sampleDepth,face:face,now:now)
+        if depth == .subtle {
+            // Waiting frames must not contribute to the registration hold.
+            status.holding = false
+            status.instruction = depth.hint
+            centeredFrames = 0
+            return
+        }
         guard depth == .relief else {
             if depth == .flat || depth == .format { clearHold() }
-            let hint = depth == .sparse ? "전면 카메라를 가리지 말아 주세요" : "카메라를 눈높이에 맞춰 주세요"
-            interrupted(turn == nil ? hint : "두 눈이 보이도록 조금 덜 돌려 주세요", now: now)
+            let adjustPose = turn != nil && (depth == .flat || depth == .sparse)
+            interrupted(adjustPose ? visibility : depth.hint,now:now)
             return
         }
         var aligned: [Float]

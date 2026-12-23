@@ -11,6 +11,7 @@ enum PilotCapture {
 final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchronizerDelegate {
     @Published private(set) var status = TrialStatus()
     @Published private(set) var live = false
+    @Published private(set) var captureSize: CGSize?
     let session = AVCaptureSession()
     private let worker = DispatchQueue(label:"studio.efface.pilot.camera",qos:.userInitiated)
     private let video = AVCaptureVideoDataOutput()
@@ -114,6 +115,11 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         guard stamp.isNumeric, map.timestamp.isNumeric,
               !previous.isValid || stamp > previous,
               !previousDepth.isValid || map.timestamp > previousDepth else { return }
+        if !previous.isValid {
+            // Report the buffers that actually arrived, after device rotation.
+            let size = CGSize(width:CVPixelBufferGetWidth(image),height:CVPixelBufferGetHeight(image))
+            DispatchQueue.main.async { if self.callback != nil { self.captureSize = size } }
+        }
         previous = stamp
         previousDepth = map.timestamp
         last = now

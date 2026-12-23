@@ -91,6 +91,20 @@ final class EngineTests: XCTestCase {
         }
     }
 
+    func testProductionDistanceKeepsProfileRatios() throws {
+        let profile = try fixture().model
+        let width = 1280
+        func issue(_ ratio: Double) -> String? {
+            let face = Face(center:Point(x:600,y:450),width:ratio * Double(width),yaw:0,marks:[])
+            return profile.distance(face,width:width)
+        }
+        XCTAssertEqual(issue(profile.minFace - 0.001),"closer")
+        XCTAssertNil(issue(profile.minFace))
+        XCTAssertNil(issue(profile.maxFace))
+        XCTAssertEqual(issue(profile.maxFace + 0.001),"farther")
+        XCTAssertEqual(issue(.nan),"closer")
+    }
+
     func testRestoresMirroredObservationsBeforeSampling() throws {
         // Use asymmetric points, tilt and a face well away from the center.
         let points = [Point(x:84,y:92),Point(x:119,y:99),Point(x:107,y:117),

@@ -98,8 +98,7 @@ struct Face {
 }
 
 protocol AlignmentRules {
-    var minFace: Double { get }
-    var maxFace: Double { get }
+    func distance(_ face: Face, width: Int) -> String?
     var maxOffset: Double { get }
     var minLuma: Double { get }
     var maxLuma: Double { get }
@@ -117,6 +116,14 @@ struct Profile: Codable, AlignmentRules {
     let frontYaw, sideYaw: Double
     let maxPeople: Int
     let points: [Point]
+
+    // Production profiles keep their signed relative bounds, regardless of camera resolution.
+    func distance(_ face: Face, width: Int) -> String? {
+        let size = face.width / Double(width)
+        guard size.isFinite, size >= minFace else { return "closer" }
+        guard size <= maxFace else { return "farther" }
+        return nil
+    }
 
     func validate() throws {
         guard (-1...1).contains(similarity), margin > 0, margin <= 2, padMin > 0, padMin <= 1,
@@ -200,9 +207,7 @@ struct RgbFrame {
     func align(_ face: Face, _ p: some AlignmentRules, border: Border = .reject) throws -> [Float] {
         guard p.points.count == 5 else { throw Retry("profile") }
         guard width > 1, height > 1, stride >= width*4, pixels.count >= stride*height else { throw Retry("camera") }
-        let size = face.width / Double(width)
-        guard size.isFinite, size >= p.minFace else { throw Retry("closer") }
-        guard size <= p.maxFace else { throw Retry("farther") }
+        if let reason = p.distance(face,width:width) { throw Retry(reason) }
         guard abs(face.center.x/Double(width)-0.5) <= p.maxOffset,
               abs(face.center.y/Double(height)-0.5) <= p.maxOffset else { throw Retry("center") }
         guard face.yaw.isFinite, face.marks.count == 5 else { throw Retry("landmarks") }
