@@ -28,6 +28,23 @@ final class AttendanceTests: XCTestCase {
         XCTAssertFalse(AttendanceOptions.isCode("https://mvpass.kr"))
     }
 
+    func testApplicationMethodsMatchFeatureCombinations() {
+        let kinds = ["room", "visitor", "item"]
+        for mask in 0..<64 {
+            let selected = kinds.enumerated().compactMap { mask & (1 << $0.offset) != 0 ? $0.element : nil }
+            let login = mask & 8 != 0
+            let qr = mask & 16 != 0
+            let options = AttendanceOptions(["login":login,"qr":qr,"face":mask & 32 != 0,
+                                             "kinds":selected + selected + ["unknown","history"]])
+            XCTAssertEqual(options.shortcuts.map(\.rawValue),selected)
+            XCTAssertEqual(options.entryMethods.contains(.guest),!selected.isEmpty)
+            XCTAssertEqual(options.entryMethods.contains(.login),login && !selected.isEmpty)
+            XCTAssertEqual(options.entryMethods.contains(.qr),qr && !selected.isEmpty)
+            XCTAssertEqual(options.face,mask & 32 != 0)
+            XCTAssertEqual(options.available,login || qr || !selected.isEmpty)
+        }
+    }
+
     func testResultAndTimeout() {
         XCTAssertEqual(AttendanceStep.login.interval,60)
         XCTAssertEqual(AttendanceStep.qr.interval,60)

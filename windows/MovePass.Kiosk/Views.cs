@@ -112,7 +112,7 @@ public partial class MainWindow
 
     private PasswordBox PrivateInput(string label, int maxLength, bool paste = false, bool digits = false)
     {
-        Line(label, 18, true).Margin = new Thickness(0, 6, 0, 0);
+        Line(label, 22, true).Margin = new Thickness(0, 6, 0, 0);
         var input = new PasswordBox { MaxLength = maxLength };
         if (!paste) DataObject.AddPastingHandler(input, (_, e) => e.CancelCommand());
         AddInput(input, label, digits ? InputScopeNameValue.Digits : InputScopeNameValue.Password);
@@ -156,7 +156,7 @@ public partial class MainWindow
             var hidden = PrivateInput(title, 12, digits: true);
             return new(q, hidden, () => hidden.Password);
         }
-        Line(title, 18, true).Margin = new Thickness(0, 10, 0, 1);
+        Line(title, 22, true).Margin = new Thickness(0, 10, 0, 1);
         var example = q.Kind switch
         {
             "date" => "연-월-일 (예시 2026-12-24)",
@@ -175,20 +175,48 @@ public partial class MainWindow
                 Padding = new Thickness(10, 12, 16, 12),
                 VerticalContentAlignment = VerticalAlignment.Center,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
-                MinHeight = 52
+                MinHeight = 68
             };
             AddInput(check, title);
             return new(q, check, () => check.IsChecked == true ? "확인" : "");
         }
         if (q.Kind == "select")
         {
-            var choices = new ComboBox { MaxDropDownHeight = 320 };
-            choices.Items.Add(new ComboBoxItem { Content = "선택해 주세요", Tag = "", MinHeight = 44 });
+            var selected = q.Choices.Contains(q.Initial) ? q.Initial : "";
+            var options = new UniformGrid
+            {
+                Columns = ActualWidth < 620 || q.Choices.Any(option => option.Length > 14) ? 1 :
+                    q.Choices.Length == 3 && q.Choices.All(option => option.Length <= 7) ? 3 : Math.Min(2, q.Choices.Length)
+            };
+            var buttons = new List<Button>();
+            void Update(string value)
+            {
+                selected = value;
+                for (int i = 0; i < buttons.Count; i++)
+                {
+                    var picked = q.Choices[i] == selected;
+                    var option = buttons[i];
+                    option.SetResourceReference(Control.BorderBrushProperty, picked ? "Accent" : "Line");
+                    option.SetResourceReference(Control.ForegroundProperty, picked ? "Accent" : "Ink");
+                    option.BorderThickness = new Thickness(picked ? 3 : 1.5);
+                    ((TextBlock)option.Content).Text = (picked ? "✓  " : "○  ") + q.Choices[i];
+                    AutomationProperties.SetItemStatus(option, picked ? "선택됨" : "선택 안 됨");
+                }
+            }
             foreach (string option in q.Choices)
-                choices.Items.Add(new ComboBoxItem { Content = option, Tag = option, MinHeight = 44 });
-            choices.SelectedIndex = 1 + Array.IndexOf(q.Choices, q.Initial);
-            AddInput(choices, title);
-            return new(q, choices, () => (choices.SelectedItem as ComboBoxItem)?.Tag as string ?? "");
+            {
+                var button = Choice(option, () => Update(!q.Required && selected == option ? "" : option), container: options);
+                button.MinHeight = 82;
+                button.Padding = new Thickness(10);
+                button.Margin = new Thickness(4, 6, 4, 6);
+                button.Content = new TextBlock { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
+                AutomationProperties.SetName(button, title + " " + option);
+                buttons.Add(button);
+            }
+            Body.Children.Add(options);
+            if (!q.Required) Choice("선택 해제", () => Update(""));
+            Update(selected);
+            return new(q, buttons[0], () => selected);
         }
         if (q.Kind == "date")
         {
@@ -243,6 +271,11 @@ public partial class MainWindow
         return results;
     }
 
+    private const string QrIcon = "M2,6 V4 Q2,2 4,2 H6 M18,2 H20 Q22,2 22,4 V6 M22,18 V20 Q22,22 20,22 H18 M6,22 H4 Q2,22 2,20 V18 M6,6 H10 V10 H6 Z M14,6 H18 V10 H14 Z M6,14 H10 V18 H6 Z M14,14 H15 V16 M18,14 V14.2 M14,18 H14.2 M18,17 V18";
+    private const string LoginIcon = "M2,12 A10,10 0,1 0,22,12 A10,10 0,1 0,2,12 Z M8.5,9.5 A3.5,3.5 0,1 0,15.5,9.5 A3.5,3.5 0,1 0,8.5,9.5 Z M5,19 C6,13 18,13 19,19";
+    private const string HistoryIcon = "M13,20 H5 Q3,20 3,18 V5 Q3,3 5,3 H17 Q19,3 19,5 V11 M7,8 H15 M7,12 H10 M13,16 A3.5,3.5 0,1 0,20,16 A3.5,3.5 0,1 0,13,16 Z M19,19 L22,22";
+    private const string GuestIcon = "M2,20 V18 C2,12 16,12 16,18 V20 M5,7 A4,4 0,1 0,13,7 A4,4 0,1 0,5,7 Z M16,4 C20,5 20,10 16,11 M18,14 Q22,15 22,18 V20";
+
     private void OnHome(object sender, RoutedEventArgs e) => Home();
 
     private void Home()
@@ -256,15 +289,15 @@ public partial class MainWindow
         if (services.Qr || services.Login)
         {
             var attendance = MenuRow(services.Qr && services.Login ? 2 : 1);
-            if (services.Qr) MenuButton(attendance, "QR 출석", () => Qr(false), "M2,6 V4 Q2,2 4,2 H6 M18,2 H20 Q22,2 22,4 V6 M22,18 V20 Q22,22 20,22 H18 M6,22 H4 Q2,22 2,20 V18 M6,6 H10 V10 H6 Z M14,6 H18 V10 H14 Z M6,14 H10 V18 H6 Z M14,14 H15 V16 M18,14 V14.2 M14,18 H14.2 M18,17 V18", true);
-            if (services.Login) MenuButton(attendance, "회원 로그인", () => Login(false), "M2,12 A10,10 0,1 0,22,12 A10,10 0,1 0,2,12 Z M8.5,9.5 A3.5,3.5 0,1 0,15.5,9.5 A3.5,3.5 0,1 0,8.5,9.5 Z M5,19 C6,13 18,13 19,19", true);
+            if (services.Qr) MenuButton(attendance, "QR 출석", () => Qr(false), QrIcon, true);
+            if (services.Login) MenuButton(attendance, "회원 로그인", () => Login(false), LoginIcon, true);
         }
         if (services.Onsite)
         {
             var labels = services.Shortcuts().Where(s => s != "신청 내역").ToArray();
             if (labels.Length != 0)
             {
-                MenuDivider();
+                if (services.Qr || services.Login) MenuDivider();
                 Line("이용 신청", 19, true, "Secondary");
                 var applications = MenuRow(labels.Length);
                 foreach (var label in labels)
@@ -280,8 +313,8 @@ public partial class MainWindow
             }
             MenuDivider();
             var actions = MenuRow(2);
-            MenuButton(actions, "신청 내역", () => Intake("신청 내역"), "M13,20 H5 Q3,20 3,18 V5 Q3,3 5,3 H17 Q19,3 19,5 V11 M7,8 H15 M7,12 H10 M13,16 A3.5,3.5 0,1 0,20,16 A3.5,3.5 0,1 0,13,16 Z M19,19 L22,22", small: true);
-            MenuButton(actions, "현장 접수", () => Intake(null), "M2,20 V18 C2,12 16,12 16,18 V20 M5,7 A4,4 0,1 0,13,7 A4,4 0,1 0,5,7 Z M16,4 C20,5 20,10 16,11 M18,14 Q22,15 22,18 V20", small: true);
+            MenuButton(actions, "신청 내역", () => Intake("신청 내역"), HistoryIcon, small: true);
+            MenuButton(actions, "현장 접수", () => Intake(null), GuestIcon, small: true);
         }
         if (services.Operator)
             Choice("담당자용 사용자 등록", Unlock);
@@ -303,8 +336,8 @@ public partial class MainWindow
     private void MenuButton(Panel row, string caption, Action action, string geometry, bool attendance = false, bool small = false)
     {
         var button = Choice(caption, action, container: row);
-        button.Margin = new Thickness(2);
-        button.BorderBrush = Brushes.Transparent;
+        button.Margin = new Thickness(7);
+        if (small) button.BorderBrush = Brushes.Transparent;
         button.Padding = new Thickness(4, 8, 4, 8);
         bool spacious = ActualHeight > 900;
         double size = small ? 30 : (attendance ? (spacious ? 80 : 58) : (spacious ? 56 : 40));
@@ -338,12 +371,16 @@ public partial class MainWindow
         intakeEntry = destination;
         shortcut = destination;
         visit = new Visit(TimeProvider.System);
-        Screen(destination ?? "현장 접수", "등록된 회원은 본인 확인 후 내 신청 내역을 볼 수 있습니다.",
-            "현장 접수에서 본인을 확인해도 출석이 기록되지 않습니다.");
-        if (services!.Login) Choice("회원 아이디로 로그인", () => Login(true), true);
-        if (services.Qr) Choice("회원 QR로 확인", () => Qr(true), !services.Login);
-        Choice(destination == "신청 내역" ? "접수번호로 조회" : "비회원으로 계속",
-            () => _ = Run(ct => Desk("", new(), ct)), !services.Login && !services.Qr);
+        bool history = destination == "신청 내역";
+        Screen(destination ?? "현장 접수", history ? "어떻게 조회할까요?" : "어떻게 신청할까요?",
+            history ? "비회원은 신청할 때 받은 접수번호를 준비해 주세요." : "출석은 첫 화면에서 따로 해 주세요.");
+        Body.MaxWidth = 860;
+        int count = 1 + (services!.Login ? 1 : 0) + (services.Qr ? 1 : 0);
+        var methods = MenuRow(ActualWidth < 620 ? 1 : count);
+        if (services.Login) MenuButton(methods, "회원 로그인", () => Login(true), LoginIcon, true);
+        if (services.Qr) MenuButton(methods, "회원 QR", () => Qr(true), QrIcon, true);
+        MenuButton(methods, history ? "접수번호 조회" : "비회원 신청",
+            () => _ = Run(ct => Desk("", new(), ct)), history ? HistoryIcon : GuestIcon, true);
     }
 
     private void ResetVisit(int seconds = 0)

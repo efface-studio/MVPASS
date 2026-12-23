@@ -28,6 +28,7 @@ internal class QuestionInputs(
     private val titleFor: (String)->TextView,
     private val makeEditor: (String,Boolean)->EditText,
     private val hint: (String)->Unit,
+    private val accent: ()->Int = { 0xFF1647D6.toInt() },
     private val touch: ()->Unit = {}
 ) {
     fun input(field: DeskField, value: String): () -> String {
@@ -37,8 +38,8 @@ internal class QuestionInputs(
             "check" -> {
                 val check = CheckBox(context).apply {
                     text = label
-                    textSize = 19f
-                    minHeight = (60 * resources.displayMetrics.density).toInt()
+                    textSize = if (resources.configuration.screenWidthDp >= 620) 22f else 19f
+                    minHeight = (72 * resources.displayMetrics.density).toInt()
                     setTextColor(Color.BLACK)
                     isSaveEnabled = false
                     isChecked = value == "확인"
@@ -48,21 +49,76 @@ internal class QuestionInputs(
                 read = { if (check.isChecked) "확인" else "" }
             }
             "select" -> {
-                val title = titleFor(label)
-                val spinner = Spinner(context).apply {
-                    id = View.generateViewId()
-                    title.labelFor = id
-                    isSaveEnabled = false
-                    adapter = ArrayAdapter(context,android.R.layout.simple_spinner_dropdown_item,
-                        listOf("선택하세요")+field.options)
-                    setSelection(field.options.indexOf(value)+1)
-                    onItemSelectedListener = object: AdapterView.OnItemSelectedListener {
-                        override fun onItemSelected(p:AdapterView<*>?,v:View?,i:Int,id:Long) { touch() }
-                        override fun onNothingSelected(p:AdapterView<*>?) {}
+                val wide = context.resources.configuration.screenWidthDp >= 620
+                val density = context.resources.displayMetrics.density
+                fun dp(value:Int) = (value*density+0.5f).toInt()
+                titleFor(label)
+                var selected = value.takeIf { it in field.options }.orEmpty()
+                val buttons = mutableListOf<RadioButton>()
+                val clear = if (field.required) null else Button(context).apply {
+                    text = "선택 해제"
+                    contentDescription = field.label+" 선택 해제"
+                    isAllCaps = false
+                    textSize = if (wide) 20f else 17f
+                    minHeight = dp(58)
+                    setTextColor(0xFF39495D.toInt())
+                    background = RippleDrawable(ColorStateList.valueOf(0x16000000),ColorDrawable(Color.WHITE),null)
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                }
+                fun select(choice:String) {
+                    selected = choice
+                    clear?.visibility = if (choice.isNotEmpty()) View.VISIBLE else View.GONE
+                    buttons.forEachIndexed { index, btn ->
+                        val checked = field.options[index] == choice
+                        btn.isChecked = checked
+                        val tint = if (checked) accent() else 0xFF536175.toInt()
+                        btn.buttonTintList = ColorStateList.valueOf(tint)
+                        btn.setTextColor(if (checked) tint else 0xFF151D2B.toInt())
+                        btn.background = RippleDrawable(ColorStateList.valueOf(0x1A101828),GradientDrawable().apply {
+                            setColor(Color.WHITE)
+                            setStroke(dp(if (checked) 2 else 1),if (checked) tint else 0xFF939DAB.toInt())
+                            cornerRadius = dp(12).toFloat()
+                        },null)
                     }
                 }
-                add(spinner)
-                read = { field.options.getOrNull(spinner.selectedItemPosition-1).orEmpty() }
+                val count = field.options.size
+                val longest = field.options.maxOfOrNull { it.length } ?: 0
+                val columns = when {
+                    !wide || context.resources.configuration.fontScale > 1.35f || longest > 14 -> 1
+                    count >= 3 && count != 4 && longest <= 6 -> 3
+                    else -> minOf(2,count.coerceAtLeast(1))
+                }
+                field.options.chunked(columns).forEach { group ->
+                    val row = LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        isBaselineAligned = false
+                    }
+                    group.forEach { option ->
+                        val button = RadioButton(context).apply {
+                            isSaveEnabled = false
+                            text = option
+                            contentDescription = field.label + ", " + option
+                            minHeight = dp(if (wide) 82 else 64)
+                            textSize = if (wide) 21f else 18f
+                            setPadding(dp(6),dp(12),dp(10),dp(12))
+                            setOnClickListener {
+                                touch()
+                                select(if (!field.required && selected == option) "" else option)
+                            }
+                        }
+                        buttons.add(button)
+                        row.addView(button,LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.MATCH_PARENT,1f).apply {
+                            if (row.childCount>0) marginStart = dp(12)
+                        })
+                    }
+                    add(row)
+                }
+                clear?.let { button ->
+                    button.setOnClickListener { touch(); select("") }
+                    add(button)
+                }
+                select(selected)
+                read = { selected }
             }
             else -> {
                 val edit = makeEditor(label,field.type=="secret").apply {
@@ -92,9 +148,10 @@ internal class QuestionInputs(
 class DeskRenderer(private val ui: TerminalHome) {
     private val controls=QuestionInputs(ui.host,
         add={ ui.add(it) },
-        titleFor={ ui.label(it,16f,bold=true,center=false) },
+        titleFor={ ui.label(it,if (ui.wide) 22f else 18f,bold=true,center=false,gap=20) },
         makeEditor=ui::field,
-        hint={ ui.label(it,14f,0xFF52647D.toInt(),center=false,gap=3) },
+        hint={ ui.label(it,if (ui.wide) 18f else 16f,0xFF52647D.toInt(),center=false,gap=6) },
+        accent={ ui.accent },
         touch={ ui.touch() })
 
     private var dialog: android.app.Dialog? = null
@@ -153,7 +210,7 @@ class DeskRenderer(private val ui: TerminalHome) {
         })
         row.addView(lines,LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1f))
         row.addView(TextView(context).apply { text="›"; textSize=32f; setTextColor(0xFF526177.toInt()) })
-        ui.add(View(context).apply { minimumHeight=ui.dp(1);setBackgroundColor(0xFFDFE3E9.toInt()) },if (icon==null) 4 else 10)
+        ui.divider(if (icon==null) 4 else 10)
         ui.add(row,0)
     }
 

@@ -96,7 +96,7 @@ struct DeskView: View {
                 if selecting, action.availability != nil, let flow {
                     DeskListing(action:action,flow:flow,wide:wide)
                 } else {
-                    DeskLine(title:action.label,note:action.detail,icon:nil,wide:wide)
+                    DeskLine(title:action.label,note:action.detail,wide:wide)
                 }
             }.buttonStyle(KioskMenuStyle())
         }
@@ -210,15 +210,9 @@ private struct DeskListing: View {
 
 private struct DeskLine: View {
     let title, note: String
-    let icon: String?
     let wide: Bool
-    @Environment(\.kioskBrand) private var brand
     var body: some View {
         HStack(spacing:wide ? 24 : 14) {
-            if let icon {
-                Image(systemName:icon).font(.system(size:wide ? 46 : 32,weight:.regular))
-                    .foregroundStyle(brand.ink).frame(width:wide ? 70 : 42).accessibilityHidden(true)
-            }
             VStack(alignment:.leading,spacing:8) {
                 Text(title).font(wide ? .title2.bold() : .headline)
                 if !note.isEmpty {
@@ -234,43 +228,62 @@ private struct DeskLine: View {
 
 struct ServiceEntry: View {
     @ObservedObject var kiosk: Kiosk
-    @Environment(\.horizontalSizeClass) private var size
-    private var wide: Bool { size == .regular }
+    @Environment(\.dynamicTypeSize) private var typeSize
     private var history: Bool { kiosk.shortcut == .history }
+    private var methods: [EntryMethod] { kiosk.screen.services.entryMethods }
 
     var body: some View {
         GeometryReader { frame in
+            let wide = frame.size.width >= 560 && !typeSize.isAccessibilitySize
+            let across = wide || (methods.count == 2 && frame.size.width >= 340 && !typeSize.isAccessibilitySize)
             ScrollView {
-                VStack(alignment:.leading,spacing:0) {
-                    Text(kiosk.shortcut?.title ?? "현장 접수")
-                        .font(wide ? .largeTitle.bold() : .title.bold()).accessibilityAddTraits(.isHeader)
-                    Text(history ? "신청 내역을 확인할 방법을 선택해 주세요." : "접수 방법을 선택해 주세요. 출석은 별도로 기록합니다.")
-                        .font(wide ? .title3 : .body).foregroundStyle(Palette.muted).padding(.top,12).padding(.bottom,32)
-                    if kiosk.screen.services.login {
-                        row("회원 로그인","아이디와 비밀번호로 본인을 확인합니다.","person.crop.circle") { kiosk.choose(.login) }
+                VStack(alignment:.leading,spacing:wide ? 36 : 24) {
+                    VStack(alignment:.leading,spacing:12) {
+                        Text(kiosk.shortcut?.title ?? "현장 접수")
+                            .font(wide ? .title2.weight(.semibold) : .headline).foregroundStyle(Palette.muted)
+                        Text(history ? "어떻게 조회할까요?" : "어떻게 신청할까요?")
+                            .font(wide ? .system(size:40,weight:.bold) : .title.bold())
+                            .tracking(-1).accessibilityAddTraits(.isHeader)
                     }
-                    if kiosk.screen.services.qr {
-                        row("회원 QR","회원 웹에서 발급한 QR을 보여 주세요.","qrcode.viewfinder") { kiosk.choose(.qr) }
+                    LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:16),
+                        count:across ? max(1,methods.count) : 1),spacing:14) {
+                        ForEach(methods,id:\.self) { method in
+                            switch method {
+                            case .login:
+                                tile("회원 로그인","person.crop.circle","아이디와 비밀번호로 확인",wide,across) {
+                                    kiosk.choose(.login)
+                                }
+                            case .qr:
+                                tile("회원 QR","qrcode","회원 웹에서 발급한 QR로 확인",wide,across) {
+                                    kiosk.choose(.qr)
+                                }
+                            case .guest:
+                                tile(history ? "접수번호 조회" : "비회원 신청",history ? "doc.text.magnifyingglass" : "person",
+                                    history ? "접수번호로 확인" : "회원가입 없이 신청",wide,across) {
+                                    kiosk.openDesk()
+                                }
+                            }
+                        }
                     }
-                    row(history ? "접수번호로 조회" : "비회원으로 계속",
-                        history ? "접수할 때 받은 번호를 입력합니다." : "회원가입 없이 현장에서 신청합니다.",
-                        history ? "doc.text.magnifyingglass" : "person") { kiosk.openDesk() }
-                    Divider()
-                }.frame(maxWidth:.infinity,minHeight:frame.size.height,alignment:.leading)
+                    Text(history ? "비회원은 신청할 때 받은 접수번호를 준비해 주세요." : "출석은 첫 화면에서 따로 해 주세요.")
+                        .font(wide ? .title3 : .body).foregroundStyle(Palette.muted)
+                        .frame(maxWidth:.infinity,alignment:.center)
+                }.padding(.vertical,24)
+                    .frame(maxWidth:.infinity,minHeight:frame.size.height,alignment:.leading)
             }
         }
         DeskFooter(kiosk:kiosk,back:false,done:false)
     }
 
-    private func row(_ title: String, _ note: String, _ icon: String, _ tap: @escaping () -> Void) -> some View {
-        Group {
-            Divider()
-            Button(action:tap) { DeskLine(title:title,note:note,icon:icon,wide:wide) }.buttonStyle(KioskMenuStyle())
-        }
+    private func tile(_ title: String, _ icon: String, _ hint: String, _ wide: Bool, _ across: Bool,
+                      action: @escaping () -> Void) -> some View {
+        Button(action:action) {
+            KioskTile(title:title,icon:icon,wide:wide,large:true,horizontal:!across)
+        }.buttonStyle(KioskMenuStyle()).accessibilityHint(hint)
     }
 }
 
-private struct DeskFooter: View {
+struct DeskFooter: View {
     @ObservedObject var kiosk: Kiosk
     let back, done: Bool
     @Environment(\.horizontalSizeClass) private var size
@@ -299,6 +312,7 @@ private struct DeskFooter: View {
 struct DeskControl: View {
     let field: DeskPage.Field
     @Binding var value: String
+    @FocusState private var active: Bool
 
     private var keyboard: UIKeyboardType {
         switch field.type {
@@ -317,11 +331,13 @@ struct DeskControl: View {
         VStack(alignment:.leading,spacing:10) {
             if field.type == "check" {
                 Toggle(label,isOn:Binding(get:{ value == "확인" },set:{ value = $0 ? "확인" : "" }))
-                    .font(wide ? .title3.weight(.medium) : .body)
-                    .frame(minHeight:56)
+                    .font(wide ? .title2.weight(.medium) : .body)
+                    .frame(minHeight:wide ? 72 : 60)
             } else {
-                Text(label).font(wide ? .title3.weight(.semibold) : .headline)
-                if field.type == "number", let lo = field.minimum, let hi = field.maximum,
+                Text(label).font(wide ? .title2.weight(.semibold) : .headline)
+                if field.type == "select" {
+                    DeskOptions(field:field,value:$value,wide:wide)
+                } else if field.type == "number", let lo = field.minimum, let hi = field.maximum,
                    let increment = field.increment, increment > 0, hi >= lo {
                     HStack(spacing:10) {
                         counter("minus",label+" 줄이기",lo,hi,-increment)
@@ -334,22 +350,6 @@ struct DeskControl: View {
                 } else {
                     Group {
                         switch field.type {
-                        case "select":
-                            Menu {
-                                if !field.required { Button("선택 해제") { value = "" } }
-                                ForEach(field.options,id:\.self) { item in
-                                    Button { value = item } label: {
-                                        if value == item { Label(item,systemImage:"checkmark") } else { Text(item) }
-                                    }
-                                }
-                            } label: {
-                                HStack {
-                                    Text(value.isEmpty ? "선택하세요" : value)
-                                        .foregroundStyle(value.isEmpty ? Palette.muted : Palette.ink)
-                                    Spacer()
-                                    Image(systemName:"chevron.down")
-                                }.contentShape(Rectangle())
-                            }
                         case "date", "time":
                             DeskDate(field:field,value:$value)
                         case "secret":
@@ -358,10 +358,11 @@ struct DeskControl: View {
                             TextField(field.label + " 입력",text:$value,axis:field.type == "long" ? .vertical : .horizontal)
                                 .lineLimit(field.type == "long" ? 6 : 1).keyboardType(keyboard)
                         }
-                    }.font(wide ? .title3 : .body).accessibilityLabel(label)
-                        .padding(.horizontal,18).padding(.vertical,12)
-                        .frame(maxWidth:.infinity,minHeight:wide ? 70 : 58,alignment:.leading)
-                        .overlay { RoundedRectangle(cornerRadius:10).strokeBorder(Palette.line).allowsHitTesting(false) }
+                    }.focused($active).accessibilityLabel(label)
+                        .modifier(KioskInput(wide:wide,active:active))
+                        .contentShape(Rectangle()).onTapGesture {
+                            if field.type != "date" && field.type != "time" { active = true }
+                        }
                 }
             }
             if !field.hint.isEmpty && !["YYYY-MM-DD","24시간 기준 HH:MM"].contains(field.hint) {
@@ -381,6 +382,56 @@ struct DeskControl: View {
                 .contentShape(Rectangle())
         }.accessibilityLabel(label).buttonStyle(KioskMenuStyle())
             .disabled(choice.overflow || !(lower...upper).contains(choice.partialValue))
+    }
+}
+
+private struct DeskOptions: View {
+    let field: DeskPage.Field
+    @Binding var value: String
+    let wide: Bool
+    @Environment(\.kioskBrand) private var brand
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var columns: Int {
+        let length = field.options.map(\.count).max() ?? 0
+        guard wide, !typeSize.isAccessibilitySize, length <= 14 else { return 1 }
+        if length <= 6, field.options.count >= 3, field.options.count != 4 { return 3 }
+        return min(2,max(1,field.options.count))
+    }
+
+    var body: some View {
+        LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:12),count:columns),spacing:12) {
+            ForEach(field.options,id:\.self) { item in
+                let chosen = value == item
+                Button {
+                    value = chosen && !field.required ? "" : item
+                } label: {
+                    HStack(spacing:wide ? 12 : 10) {
+                        Image(systemName:chosen ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size:wide ? 28 : 24,weight:.medium))
+                            .foregroundStyle(chosen ? brand.ink : Palette.muted).accessibilityHidden(true)
+                        Text(item).font(wide ? .title3.weight(.semibold) : .body.weight(.semibold))
+                            .foregroundStyle(chosen ? brand.ink : Palette.ink)
+                            .multilineTextAlignment(.leading).fixedSize(horizontal:false,vertical:true)
+                    }.padding(.horizontal,wide ? 16 : 14).padding(.vertical,12)
+                        .frame(maxWidth:.infinity,minHeight:wide ? 82 : 64,alignment:.leading)
+                        .overlay {
+                            RoundedRectangle(cornerRadius:12).strokeBorder(
+                                chosen ? brand.ink : Palette.muted.opacity(0.65),lineWidth:chosen ? 2.5 : 1.3)
+                        }.contentShape(Rectangle())
+                }.buttonStyle(KioskMenuStyle())
+                    .accessibilityAddTraits(chosen ? .isSelected : [])
+                    .accessibilityHint(chosen && !field.required ? "다시 누르면 선택이 해제됩니다." : "")
+            }
+        }
+        if !field.required && !value.isEmpty {
+            Button { value = "" } label: {
+                Label("선택 해제",systemImage:"xmark.circle")
+                    .font(wide ? .title3.weight(.medium) : .headline)
+                    .padding(.horizontal,8).frame(minHeight:wide ? 60 : 52)
+                    .contentShape(Rectangle())
+            }.buttonStyle(KioskMenuStyle()).accessibilityLabel(field.label + " 선택 해제")
+        }
     }
 }
 

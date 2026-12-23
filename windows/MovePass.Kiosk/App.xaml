@@ -53,8 +53,8 @@
             <Setter Property="MinHeight" Value="78"/>
         </Style>
         <Style x:Key="Editor" TargetType="Control">
-            <Setter Property="MinHeight" Value="54"/>
-            <Setter Property="FontSize" Value="21"/>
+            <Setter Property="MinHeight" Value="78"/>
+            <Setter Property="FontSize" Value="23"/>
             <Setter Property="Foreground" Value="{StaticResource Ink}"/>
             <Setter Property="Padding" Value="12,8"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -69,6 +69,5 @@
         </Style>
         <Style TargetType="TextBox" BasedOn="{StaticResource Editor}"/>
         <Style TargetType="PasswordBox" BasedOn="{StaticResource Editor}"/>
-        <Style TargetType="ComboBox" BasedOn="{StaticResource Editor}"/>
     </Application.Resources>
 </Application>

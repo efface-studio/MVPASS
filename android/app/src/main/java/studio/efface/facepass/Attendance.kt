@@ -2,12 +2,20 @@ package studio.efface.facepass
 
 import org.json.JSONObject
 
+enum class EntryMethod { LOGIN, QR, GUEST }
+
 data class AttendanceOptions(
     val organization: String = "", val site: String = "",
     val qr: Boolean = false, val login: Boolean = false, val kinds: List<String> = emptyList(),
     val face: Boolean = false
 ) {
-    val available get() = login || qr || kinds.isNotEmpty()
+    val available get() = login || qr || shortcuts.isNotEmpty()
+    val entryMethods: List<EntryMethod> get() = buildList {
+        if (shortcuts.isEmpty()) return@buildList
+        if (login) add(EntryMethod.LOGIN)
+        if (qr) add(EntryMethod.QR)
+        add(EntryMethod.GUEST)
+    }
     val shortcuts get() = DeskShortcut.entries.filter { it != DeskShortcut.HISTORY && it.key in kinds }
     val heading get() = listOf(organization,site).filter { it.isNotBlank() }.distinct().joinToString(" · ")
 
