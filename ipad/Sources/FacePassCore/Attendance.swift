@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 // Last confirmed result this foreground session, independent of camera leases.
@@ -44,6 +45,28 @@ enum KioskTime {
 
     static func validUntil(_ timestamp: Int64) -> String {
         expiry.string(from: Date(timeIntervalSince1970: Double(timestamp)))
+    }
+}
+
+/// One camera scan. Only a digest of the first candidate survives between frames.
+struct QRConfirmation {
+    private var pending: (digest: SHA256.Digest, time: Int64, regularRetry: Bool)?
+
+    // A stationary code may only be decodable with enhancement. Grant one
+    // confirmation pass, never a chain of unbounded retries.
+    var retryNext: Bool { pending?.regularRetry == true }
+
+    mutating func confirm(_ value: String?, at now: Int64, regularRetry: Bool = false) -> String? {
+        let previous = pending
+        pending = nil
+        guard let value, AttendanceOptions.isCode(value), now >= 0 else { return nil }
+        let digest = SHA256.hash(data: Data(value.utf8))
+        if let previous {
+            guard now > previous.time else { return nil }
+            if now - previous.time <= 500, previous.digest == digest { return value }
+        }
+        pending = (digest, now, regularRetry)
+        return nil
     }
 }
 

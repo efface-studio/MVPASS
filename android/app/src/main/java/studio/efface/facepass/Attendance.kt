@@ -1,6 +1,7 @@
 package studio.efface.facepass
 
 import org.json.JSONObject
+import java.security.MessageDigest
 
 // Last camera check in this foreground session. Do not open the camera just
 // to report health, or claim readiness while waiting for the first use.
@@ -16,6 +17,29 @@ enum class CameraCheck {
     }
 
     fun onStop() = if (this == FAILED) FAILED else STANDBY
+}
+
+/** One camera binding. A single clear frame can still be missing a second QR. */
+internal class QrConfirmation {
+    private class Pending(val digest: ByteArray,val visit: Long,val time: Long,val regularRetry: Boolean)
+    private var pending: Pending? = null
+
+    // A code recovered on a regular retry gets one enhanced confirmation.
+    // The extra pass cannot start a new chain of retries.
+    val retryNext: Boolean get() = pending?.regularRetry == true
+
+    fun confirm(code: String?, token: Long, now: Long, regularRetry: Boolean = false): String? {
+        val previous = pending
+        pending = null
+        if (code == null || !AttendanceOptions.isCode(code) || now < 0) return null
+        val digest = MessageDigest.getInstance("SHA-256").digest(code.toByteArray())
+        if (previous != null && previous.visit == token) {
+            if (now <= previous.time) return null
+            if (now - previous.time <= 500 && MessageDigest.isEqual(previous.digest,digest)) return code
+        }
+        pending = Pending(digest,token,now,regularRetry)
+        return null
+    }
 }
 
 enum class EntryMethod { LOGIN, QR, GUEST }

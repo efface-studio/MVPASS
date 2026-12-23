@@ -2,6 +2,40 @@ import XCTest
 @testable import FacePassCore
 
 final class AttendanceTests: XCTestCase {
+    func testCameraRequiresConsecutiveMatchingQRsInOneVisit() {
+        let a = "MVP1." + String(repeating:"a",count:43)
+        let b = "MVP1." + String(repeating:"b",count:43)
+        var check = QRConfirmation()
+        XCTAssertNil(check.confirm(a,at:0))
+        XCTAssertNil(check.confirm(nil,at:120))
+        XCTAssertNil(check.confirm(a,at:240))
+        XCTAssertNil(check.confirm(b,at:360))
+        XCTAssertEqual(check.confirm(b,at:480), b)
+        XCTAssertNil(check.confirm(b,at:600))
+        XCTAssertNil(check.confirm(b,at:600))
+        XCTAssertNil(check.confirm(b,at:720))
+        XCTAssertNil(check.confirm(b,at:1221))
+        XCTAssertNil(check.confirm("invalid",at:1341))
+        XCTAssertNil(check.confirm(b,at:1461))
+        check = QRConfirmation()
+        XCTAssertNil(check.confirm(b,at:1581))
+        XCTAssertEqual(check.confirm(b,at:2081), b)
+    }
+
+    func testEnhancedQRCanBeConfirmedButDoesNotTriggerAChainOfRetries() {
+        let a = "MVP1." + String(repeating:"a",count:43)
+        let b = "MVP1." + String(repeating:"b",count:43)
+        var check = QRConfirmation()
+        XCTAssertNil(check.confirm(a,at:0,regularRetry:true))
+        XCTAssertTrue(check.retryNext)
+        XCTAssertNil(check.confirm(b,at:120))
+        XCTAssertFalse(check.retryNext)
+        XCTAssertNil(check.confirm(a,at:360,regularRetry:true))
+        XCTAssertTrue(check.retryNext)
+        XCTAssertEqual(check.confirm(a,at:480), a)
+        XCTAssertFalse(check.retryNext)
+    }
+
     func testUntestedCameraDoesNotReportAWorkingCameraOrFault() {
         for state in [CameraCheck.standby, .ready, .failed] {
             XCTAssertEqual(state.health(overheating:true,memoryPressure:true), "thermal")
