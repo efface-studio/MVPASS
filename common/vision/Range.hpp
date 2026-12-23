@@ -34,13 +34,14 @@ struct Pose {
 };
 
 using Vector = std::array<float,128>;
+enum class Mode { Enrollment, Probe, Track };
 enum class Issue { Usable, Absent, Multiple, Changed, Border, Distance, Geometry, Light, Focus, Invalid };
 const char* label(Issue);
 struct Observation {
     Issue issue = Issue::Invalid;
     // 2 means at least two faces, including the landmark refinement pass.
     int count = 0;
-    bool enrollment = false;
+    Mode mode = Mode::Probe;
     Face face{};
     float eyeSpan = 0, quality = 0, passive = 0;
     float detectMs = 0, refineMs = 0, padMs = 0, extractMs = 0;
@@ -57,7 +58,9 @@ public:
     Pipeline(const Pipeline&) = delete;
     Pipeline& operator=(const Pipeline&) = delete;
     // Only one in-flight call per camera. No stale asynchronous result reuse.
-    Observation inspect(Frame frame, bool enrollment = false);
+    // Track keeps the same geometry, quality and passive checks but never
+    // computes an embedding for an intervening, ineligible frame.
+    Observation inspect(Frame frame, Mode mode = Mode::Probe);
 };
 float cosine(const Vector& a, const Vector& b);
 } // namespace mv

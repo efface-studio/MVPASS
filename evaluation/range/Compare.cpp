@@ -11,6 +11,8 @@
 using namespace mv;
 
 void checkRange(Pipeline&,File);
+void checkTrial();
+void stream(Pipeline&,File,int);
 namespace {
 using Clock = std::chrono::steady_clock;
 struct Bytes {
@@ -38,7 +40,7 @@ void compare(Pipeline& model, const Bytes& seed, int width, int height, int tria
     Observation near;
     for (int i = 0; i < 3; ++i) {
         render(225,62+2*i,STANDARD);
-        auto candidate = model.inspect(frame,true);
+        auto candidate = model.inspect(frame,Mode::Enrollment);
         if (candidate.vector && candidate.quality > near.quality) near = candidate;
     }
     if (!near.vector) throw runtime_error(label(near.issue));
@@ -67,7 +69,7 @@ int main(int argc,char** argv) try {
     if (argc<3 || argc>4) return 2;
     string base = string(argv[1]) + "/";
     const string mode = argc == 4 ? argv[3] : "standard";
-    if (mode != "standard" && mode != "controls" && mode != "checks") return 2;
+    if (mode != "standard" && mode != "controls" && mode != "checks" && mode != "stream") return 2;
     const string amount = argv[2];
     if (amount.empty() || amount.size()>3 || amount.find_first_not_of("0123456789")!=string::npos)
         return 2;
@@ -75,9 +77,14 @@ int main(int argc,char** argv) try {
     if (count < 1 || count > 180) return 2;
     Bytes seed(base+"sample.bgra");
     Pipeline engine(Bytes(base+"yunet.onnx"),Bytes(base+"sface.onnx"),Bytes(base+"pad.onnx"));
+    if (mode == "stream") {
+        stream(engine,seed,count);
+        return 0;
+    }
     if (mode == "checks") {
         checkRange(engine,seed);
-        cout << "Frame, geometry, quality and model checks passed\n";
+        checkTrial();
+        cout << "Frame, geometry, quality, model and temporal checks passed\n";
         return 0;
     }
     cout << fixed << setprecision(4)

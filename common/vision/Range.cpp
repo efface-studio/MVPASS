@@ -28,10 +28,11 @@ const char* label(Issue reason) {
     }
 }
 
-Observation Pipeline::inspect(Frame frame, bool enrollment) {
+Observation Pipeline::inspect(Frame frame, Mode mode) {
     Observation obs;
     if (!frame.valid()) return obs;
-    obs.enrollment = enrollment;
+    obs.mode = mode;
+    const bool enrollment = mode==Mode::Enrollment;
     auto& net = *state;
     if (net.busy.test_and_set()) return obs;
     struct Guard {

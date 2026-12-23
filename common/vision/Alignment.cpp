@@ -139,6 +139,7 @@ void Pipeline::State::encode(Frame frame, Observation& obs) {
           abs(scores[0]+scores[1]-1) < .001f)) throw runtime_error("Invalid PAD output");
     obs.passive = scores[0];
     obs.padMs = since(start);
+    if (obs.mode==Mode::Track) return;
     // Extraction here is diagnostic only, even on a still-image control.
     // Field evidence and a positive PAD decision must be checked separately.
     start = Time::now();

@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 root="$PWD/.local/range"
 flags=(-O3 -std=c++17 -Wall -Wextra -Werror -Icommon/vision -isystem "$root/build/native/include")
-src=(common/vision/{Alignment,Detector,Range}.cpp evaluation/range/{Fixture,Checks,Compare}.cpp)
+src=(common/vision/{Alignment,Detector,Range,Trial}.cpp evaluation/range/{Fixture,Checks,TrialChecks,Compare,Stream}.cpp)
 case "$1" in
 android)
     case "$2" in

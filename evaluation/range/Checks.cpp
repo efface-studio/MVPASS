@@ -33,11 +33,14 @@ void checkRange(mv::Pipeline& engine, mv::File seed) {
     };
     for (int side = 0; side < 2; ++side) {
         fill(55,side,STANDARD);
-        auto enrolled = engine.inspect(f,true);
+        auto enrolled = engine.inspect(f,Mode::Enrollment);
         require(!enrolled.vector && enrolled.issue==Issue::Distance,"allowed tiny enrollment");
         auto observation = engine.inspect(f);
         require(observation.issue==Issue::Usable && observation.vector &&
                 observation.eyeSpan>=14 && observation.count==1,"small probe");
+        auto tracked = engine.inspect(f,Mode::Track);
+        require(!tracked.vector && tracked.issue==Issue::Usable && tracked.extractMs==0 &&
+                std::abs(tracked.passive-observation.passive)<.001f,"intervening inference");
         auto pose = Pose::measure(observation.face);
         require(pose && std::abs(pose->turn)>.1f,"oblique pose");
         require(std::abs(cosine(*observation.vector,*observation.vector)-1)<1e-5,"normalization");
@@ -60,7 +63,7 @@ void checkRange(mv::Pipeline& engine, mv::File seed) {
         int height = width==1920 ? 1080 : width==1280 ? 720 : 1920;
         require(renderRange(bgra,seed.length,pixels.data(),f.bytes,width,height,width*4,132,2,STANDARD),
                 "landscape");
-        auto shot = engine.inspect({pixels.data(),f.bytes,width,height,width*4},true);
-        require(shot.enrollment && shot.vector && shot.count==1,"orientation change");
+        auto shot = engine.inspect({pixels.data(),f.bytes,width,height,width*4},Mode::Enrollment);
+        require(shot.mode==Mode::Enrollment && shot.vector && shot.count==1,"orientation change");
     }
 }
