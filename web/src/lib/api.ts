@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { memberRead } from "./memberLoad";
 import {announceSessionChange,sessionEvent,syncSessionClock,type Area} from "./session";
 
 const api = "/v1/admin";
@@ -48,21 +49,30 @@ export function query(params: Record<string, string | number | undefined>) {
   return q.size ? "?" + q : "";
 }
 
-export function useResource<T>(path: string | null, revision: number, period = 0, area: Area = "admin"): { data?: T; error?: string; updated?: number } {
-  const [state, set] = useState<{ path: string; data?: T; error?: string; updated?: number }>({ path: "" });
+type Resource<T> = { data?: T; error?: string; updated?: number; retry?: () => void };
+
+export function useResource<T>(path: string | null, revision: number, period = 0, area: Area = "admin"): Resource<T> {
+  const [state, set] = useState<Resource<T> & { path: string }>({ path: "" });
   useEffect(() => {
     if (path === null) return;
     const endpoint = path;
     const abort = new AbortController();
     let loading = false;
+    function retry() {
+      if (loading || abort.signal.aborted) return;
+      set({ path: endpoint });
+      void load();
+    }
     async function load() {
       if (loading || abort.signal.aborted) return;
       loading = true;
       try {
-        const data = await request<T>(endpoint, "GET", undefined, undefined, abort.signal, area);
+        const read=(signal:AbortSignal)=>request<T>(endpoint,"GET",undefined,undefined,signal,area);
+        const data=await (area==="member"?memberRead(abort.signal,read):read(abort.signal));
+        if(area==="member"&&data==null)throw new Error("정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.");
         if (!abort.signal.aborted) set({ path: endpoint, data, updated: Date.now() });
       } catch (err) {
-        if (!abort.signal.aborted) set({ path: endpoint, error: errorText(err) });
+        if (!abort.signal.aborted) set({ path: endpoint, error: errorText(err), ...(area === "member" ? { retry } : {}) });
       } finally { loading = false; }
     }
     // Let a member screen that unmounts in this same turn cancel before sending.

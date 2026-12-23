@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import { CheckCircle2, ChevronRight, MapPin } from "lucide-react";
 import { AccessLayout, PortalHeader, PortalLoading, PortalWelcome, EmptyResults, type PortalHome as Home } from "./Portal";
 import { errorText, memberAccessChanged, request } from "@/lib/api";
+import { memberRead } from "@/lib/memberLoad";
 import type { SocialConnection } from "@/lib/social";
 import {currentSelection,takeAfterRedirect,type MemberSelection} from "@/lib/memberSelection";
 import { Account, type Member } from "./Account";
@@ -13,10 +14,24 @@ import { SessionBoundary } from "../SessionBoundary";
 import { announceSessionChange } from "@/lib/session";
 import { OrganizationBrand } from "../OrganizationBrand";
 
-const LoginSettings=dynamic(()=>import("./LoginSettings"));
+const LoginSettings=dynamic(()=>import("./LoginSettings"),{loading:()=>null});
 const Workspace=dynamic(()=>import("./Workspace").then(m=>m.Workspace),{loading:()=> <PortalLoading/>});
-const CenterHome=dynamic(()=>import("../center/CenterHome").then(m=>m.CenterHome),{loading:()=> <PortalLoading/>});
-const CenterWorkspace=dynamic(()=>import("../center/CenterHome").then(m=>m.CenterWorkspace),{loading:()=> <PortalLoading/>});
+// Start fetching the facility UI while the session is checked. Importing code
+// must never start a catalog request until we know which services are allowed.
+function useDirectoryScreens(enabled:boolean){
+  const [screens,show]=useState<typeof import("../center/CenterHome")>();
+  const [failure,fail]=useState<Error>();
+  useEffect(()=>{
+    if(!enabled||screens)return;
+    let active=true;
+    void import("../center/CenterHome").then(module=>{
+      if(active)show(module);
+    },error=>{if(active)fail(error);});
+    return ()=>{active=false;};
+  },[enabled,screens]);
+  if(enabled&&failure)throw failure;
+  return screens;
+}
 
 function GuestSites({home}:{home:Home}) {
   if(!home.sites.length)return <EmptyResults icon="history" title="현재 온라인으로 신청할 수 있는 서비스가 없어요" description="신청 방법은 지점에 문의해 주세요."/>;
@@ -32,7 +47,10 @@ function GuestSites({home}:{home:Home}) {
 }
 
 function MemberArea({home}:{home:Home}){
-  const [user,set]=useState<Member|null>();
+  const [user,set]=useState<Member|null|undefined>(home.member?undefined:null);
+  const active=user??home;
+  const center=usesDirectory(active)||Boolean(home.member&&hasModule(active,"member_profile"));
+  const screens=useDirectoryScreens(center);
   const [error,fail]=useState("");
   const [link,connect]=useState<SocialConnection>();
   const [selection,resumeAt]=useState<MemberSelection>();
@@ -40,12 +58,16 @@ function MemberArea({home}:{home:Home}){
   type Result = SocialConnection | {state:"active";member:Member};
   const pending=useRef<Promise<Result>|null>(null);
   useEffect(()=>{
+    if(!home.member)return;
     const abort=new AbortController();
     async function resume(){
       const signal=abort.signal;
       try {
-        const person=await request<Member|null>("/session","GET",undefined,undefined,signal,"member");
+        const person=await memberRead(signal,s=>request<Member|null>("/session","GET",undefined,undefined,s,"member"));
         if(signal.aborted)return;
+        if(person!==null&&(!person?.csrf||!Array.isArray(person.kinds))){
+          throw new Error("로그인 상태를 확인하지 못했어요. 다시 시도해 주세요.");
+        }
         fail("");
         const callback=location.hash.startsWith("#oauth=");
         const choice=takeAfterRedirect(home.slug,callback&&!person);
@@ -76,8 +98,12 @@ function MemberArea({home}:{home:Home}){
     }
     void resume();
     return ()=>abort.abort();
-  },[home.slug]);
+  },[home.slug,home.member]);
   if(user===undefined)return <PortalLoading error={error}/>;
+  if(!home.member){
+    if(center)return screens?<screens.CenterHome home={home}/>:<PortalLoading/>;
+    return <><PortalWelcome home={home}/><GuestSites home={home}/></>;
+  }
   function enter(person:Member,choice?:MemberSelection){
     resumeAt(currentSelection(choice));
     connect(undefined);notice(undefined);set(person);window.scrollTo({top:0});
@@ -87,27 +113,39 @@ function MemberArea({home}:{home:Home}){
       selection={selection} branch={selection?.site} cancelLink={()=>{connect(undefined);resumeAt(undefined);}}
       signup={home.signup} enter={person=>enter(person,selection)}/>
   </AccessLayout>;
-  const active=user??home;
-  const center=usesDirectory(active)||hasModule(active,"member_profile");
-  const Work=center?CenterWorkspace:Workspace;
+  const Work=center?screens?.CenterWorkspace:Workspace;
+  const directory=screens?<screens.CenterHome home={home} login={enter}/>:<PortalLoading/>;
   return <>
     {message&&<p className="notice member-message" role="status" data-success={message.success}>
       {message.success&&<CheckCircle2 aria-hidden size={19}/>}{message.text}
     </p>}
     {user?<SessionBoundary area="member" session={user} update={person=>{if(!person)connect(undefined);if(person?.csrf!==user.csrf)resumeAt(undefined);set(person);}}>
       {linking||<section key={user.csrf}>
-      <Work member={user} organization={home.name} selection={selection} exit={()=>{resumeAt(undefined);set(null);}}/>
+      {Work?<Work member={user} organization={home.name} selection={selection} exit={()=>{resumeAt(undefined);set(null);}}/>:<PortalLoading/>}
       <LoginSettings member={user} refresh={enter} changed={()=>{
         resumeAt(undefined);connect(undefined);set(null);
         notice({text:"비밀번호를 변경했습니다. 새 비밀번호로 다시 로그인해 주세요.",success:true});
         window.scrollTo({top:0});
       }}/>
     </section>}
-    </SessionBoundary>:linking?linking:center?<CenterHome home={home} login={enter}/>:<AccessLayout home={home}>
+    </SessionBoundary>:linking?linking:center?directory:<AccessLayout home={home}>
       <Account slug={home.slug} organization={home.name} signup={home.signup} enter={enter}/>
       {home.sites.length>0&&<GuestSites home={home}/>}
     </AccessLayout>}
   </>;
+}
+
+async function loadHome(signal:AbortSignal){
+  const slug=new URLSearchParams(location.search).get("org");
+  const response=await fetch("/v1/tenant/home", {cache:"no-store",signal,
+    headers:slug && /^[a-z0-9-]{1,63}$/.test(slug)?{"X-Organization":slug}:{},
+  });
+  if(response.status===404)throw new Error("기관 주소를 확인해 주세요.");
+  const message="기관 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.";
+  if(!response.ok)throw new Error(message);
+  const home:Home=await response.json();
+  if(!home?.name||!home.slug||!Array.isArray(home.sites))throw new Error(message);
+  return home;
 }
 
 export function MemberHome() {
@@ -116,14 +154,9 @@ export function MemberHome() {
   const [error,fail]=useState("");
   useEffect(()=>{
     const abort=new AbortController();
-    const slug=new URLSearchParams(location.search).get("org");
-    fetch("/v1/tenant/home", {cache:"no-store",signal:abort.signal,
-      headers:slug && /^[a-z0-9-]{1,63}$/.test(slug)?{"X-Organization":slug}:{},
-    }).then(async response=>{
-      if(!response.ok)throw new Error("기관 주소를 확인해 주세요.");
-      return response.json() as Promise<Home>;
-    }).then(data=>{if(!abort.signal.aborted)show(data);},
-      err=>{if(!abort.signal.aborted)fail(errorText(err));});
+    memberRead(abort.signal,loadHome).then(data=>{
+      if(!abort.signal.aborted)show(data);
+    },err=>{if(!abort.signal.aborted)fail(errorText(err));});
     function reload(){
       show(undefined);
       fail("");
@@ -137,9 +170,6 @@ export function MemberHome() {
   },[revision]);
   return <OrganizationBrand name={home?.name??""} branding={home?.branding}><main className="member-shell">
     <PortalHeader home={home}/>
-    {!home?<PortalLoading error={error}/>:home.member?<MemberArea home={home}/>:usesDirectory(home)?<CenterHome home={home}/>:<>
-      <PortalWelcome home={home}/>
-      <GuestSites home={home}/>
-    </>}
+    {home?<MemberArea home={home}/>:<PortalLoading error={error}/>}
   </main></OrganizationBrand>;
 }
