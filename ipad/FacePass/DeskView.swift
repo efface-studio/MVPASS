@@ -126,7 +126,7 @@ private struct DeskProgress: View {
         case .room: return ["장소 선택","인원·시간","신청 정보"]
         case .item: return ["물품 선택","대여 조건","신청 정보"]
         case .visitor: return ["행사 선택","참가 정보"]
-        case .history: return []
+        case .clubs, .history: return []
         }
     }
     private var selected: Int { stage == "catalog" ? 0 : stage == "apply" ? steps.count-1 : 1 }
@@ -234,7 +234,8 @@ struct ServiceEntry: View {
     @ObservedObject var kiosk: Kiosk
     @Environment(\.dynamicTypeSize) private var typeSize
     private var history: Bool { kiosk.shortcut == .history }
-    private var methods: [EntryMethod] { kiosk.screen.services.entryMethods }
+    private var clubs: Bool { kiosk.shortcut == .clubs }
+    private var methods: [EntryMethod] { kiosk.screen.services.methods(for:kiosk.shortcut) }
 
     var body: some View {
         GeometryReader { frame in
@@ -245,7 +246,7 @@ struct ServiceEntry: View {
                     VStack(alignment:.leading,spacing:12) {
                         Text(t(kiosk.shortcut?.title ?? "현장 접수"))
                             .font(wide ? .title2.weight(.semibold) : .headline).foregroundStyle(Palette.muted)
-                        Text(t(history ? "어떻게 조회할까요?" : "어떻게 신청할까요?"))
+                        Text(t(clubs ? "회원 확인 방법을 선택하세요" : history ? "어떻게 조회할까요?" : "어떻게 신청할까요?"))
                             .font(wide ? .system(size:40,weight:.bold) : .title.bold())
                             .tracking(-1).accessibilityAddTraits(.isHeader)
                     }
@@ -269,7 +270,7 @@ struct ServiceEntry: View {
                             }
                         }
                     }
-                    Text(t(history ? "비회원은 신청할 때 받은 접수번호를 준비해 주세요." : "출석은 첫 화면에서 따로 해 주세요."))
+                    Text(t(clubs ? "회원 확인 후 가입 신청과 활동 출석을 할 수 있어요." : history ? "비회원은 신청할 때 받은 접수번호를 준비해 주세요." : "출석은 첫 화면에서 따로 해 주세요."))
                         .font(wide ? .title3 : .body).foregroundStyle(Palette.muted)
                         .frame(maxWidth:.infinity,alignment:.center)
                 }.padding(.vertical,24)

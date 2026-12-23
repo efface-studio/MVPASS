@@ -2,6 +2,18 @@ import XCTest
 @testable import FacePassCore
 
 final class AttendanceTests: XCTestCase {
+    func testClubCombinationsRequireAMember() {
+        for mask in 0..<16 {
+            let login = mask & 1 != 0, qr = mask & 2 != 0
+            let room = mask & 4 != 0, allowed = mask & 8 != 0
+            let options = AttendanceOptions(["login":login,"qr":qr,"clubs":allowed,"kinds":room ? ["room"] : []])
+            XCTAssertEqual(options.shortcuts.contains(.clubs),allowed && (login || qr))
+            XCTAssertEqual(options.guestDesk,room)
+            XCTAssertFalse(options.methods(for:.clubs).contains(.guest))
+            if room { XCTAssertTrue(options.methods(for:.room).contains(.guest)) }
+        }
+    }
+
     func testKoreanDayBoundary() {
         // 2026-12-31 15:00 UTC is midnight of January 1 in Korea.
         let midnight: Int64 = 1_798_729_200

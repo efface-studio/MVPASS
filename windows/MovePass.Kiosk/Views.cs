@@ -323,6 +323,7 @@ public partial class MainWindow
                 {
                     var icon = label switch
                     {
+                        "동아리" => "M8.5,8.5 A3.5,3.5 0,1 0,15.5,8.5 A3.5,3.5 0,1 0,8.5,8.5 M5.5,21 V19 C5.5,13.2 18.5,13.2 18.5,19 V21 M5.5,7 C2,7 1.8,12 5.5,12 M4.5,15 Q1,15.7 1,19 M18.5,7 C22,7 22.2,12 18.5,12 M19.5,15 Q23,15.7 23,19",
                         "장소 대관" => "M2,21 H22 M4,21 V4 H11 M19,21 V4 L9,2 V21 M12,12 V13",
                         "행사 신청" => "M13,20 H5 Q3,20 3,18 V6 Q3,4 5,4 H18 Q20,4 20,6 V10 M3,9 H20 M7,2 V6 M16,2 V6 M7,13 H8 M11,13 H12 M7,16 H8 M14,17.5 A4,4 0,1 0,22,17.5 A4,4 0,1 0,14,17.5 Z M16.4,17.5 H19.6 M18,16 V19",
                         _ => "M12,2 L21,7 V17 L12,22 L3,17 V7 Z M3,7 L12,12 L21,7 M12,12 V22 M7.5,4.5 L16.5,9.5 V13"
@@ -330,6 +331,9 @@ public partial class MainWindow
                     MenuButton(applications, label, () => Intake(label), icon);
                 }
             }
+        }
+        if (services.GuestDesk)
+        {
             MenuDivider();
             var actions = MenuRow(2);
             MenuButton(actions, "신청 내역", () => Intake("신청 내역"), HistoryIcon, small: true);
@@ -391,15 +395,17 @@ public partial class MainWindow
         shortcut = destination;
         visit = new Visit(TimeProvider.System);
         bool history = destination == "신청 내역";
-        Screen(destination ?? "현장 접수", history ? "어떻게 조회할까요?" : "어떻게 신청할까요?",
+        bool clubs = destination == "동아리";
+        Screen(destination ?? "현장 접수", clubs ? "회원 확인 방법을 선택하세요" : history ? "어떻게 조회할까요?" : "어떻게 신청할까요?",
+            clubs ? "회원 확인 후 가입 신청과 활동 출석을 할 수 있어요." :
             history ? "비회원은 신청할 때 받은 접수번호를 준비해 주세요." : "출석은 첫 화면에서 따로 해 주세요.");
         Body.MaxWidth = 860;
         instruction = "본인 확인 방법을 하나 선택하세요.";
-        int count = 1 + (services!.Login ? 1 : 0) + (services.Qr ? 1 : 0);
+        int count = (clubs ? 0 : 1) + (services!.Login ? 1 : 0) + (services.Qr ? 1 : 0);
         var methods = MenuRow(ActualWidth < 620 ? 1 : count);
         if (services.Login) MenuButton(methods, "회원 로그인", () => Login(true), LoginIcon, true);
         if (services.Qr) MenuButton(methods, "회원 QR", () => Qr(true), QrIcon, true);
-        MenuButton(methods, history ? "접수번호 조회" : "비회원 신청",
+        if (!clubs) MenuButton(methods, history ? "접수번호 조회" : "비회원 신청",
             () => _ = Run(ct => Desk("", new(), ct)), history ? HistoryIcon : GuestIcon, true);
     }
 

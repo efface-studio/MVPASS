@@ -54,6 +54,8 @@ struct TerminalHome: View {
                                     }
                                 }
                             }
+                        }
+                        if options.guestDesk {
                             Divider()
                             HStack(spacing:12) {
                                 deskLink("신청 내역","doc.text.magnifyingglass",.history)
@@ -188,6 +190,7 @@ extension DeskShortcut {
         case .room: return "door.left.hand.open"
         case .visitor: return "calendar.badge.plus"
         case .item: return "shippingbox"
+        case .clubs: return "person.3"
         case .history: return "doc.text.magnifyingglass"
         }
     }

@@ -5,6 +5,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AttendanceTest {
+    @Test fun clubEntryRequiresIdentification() {
+        for (mask in 0 until 16) {
+            val login = mask and 1 != 0
+            val qr = mask and 2 != 0
+            val room = mask and 4 != 0
+            val allowed = mask and 8 != 0
+            val options = AttendanceOptions.read(JSONObject().put("login",login).put("qr",qr)
+                .put("clubs",allowed).put("kinds",org.json.JSONArray(if (room) listOf("room") else emptyList<String>())))
+            assertEquals(allowed && (login || qr),DeskShortcut.CLUBS in options.shortcuts)
+            assertEquals(room,options.guestDesk)
+            assertFalse(EntryMethod.GUEST in options.methodsFor(DeskShortcut.CLUBS))
+            if (room) assertTrue(EntryMethod.GUEST in options.methodsFor(DeskShortcut.ROOM))
+        }
+    }
+
     @Test fun menuCombinations() {
         for (mask in 0 until 64) {
             val selected = listOf("room","visitor","item").filterIndexed { i,_ -> mask and (1 shl i) != 0 }

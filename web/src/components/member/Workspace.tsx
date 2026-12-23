@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useState } from "react";
 import { LogOut, RefreshCw, ChevronDown } from "lucide-react";
 import { localDate, request, useResource } from "@/lib/api";
@@ -10,6 +11,9 @@ import { ApplyForm, ReceiptFacts } from "../ApplicationForm";
 import { Loading, Modal, Pager, Pill } from "../Shared";
 import type { Member } from "./Account";
 import { MemberPass } from "./MemberPass";
+import "../clubs/clubs.css";
+
+const MemberClubs=dynamic(()=>import("../clubs/MemberClubs"),{loading:()=> <Loading/>});
 
 function History({member,revision,refresh}:{member:Member;revision:number;refresh:()=>void}){
   const [page,move]=useState(0);
@@ -61,14 +65,24 @@ export function Workspace({member,organization,exit}:{member:Member;organization
   const [confirmation,confirm]=useState<Receipt>();
   const [revision,update]=useState(0);
   const [logout,ask]=useState(false);
+  const [showClubs,selectClubs]=useState(member.clubs===true&&!member.kinds.length);
   const refresh=()=>update(n=>n+1);
   return <>
     <div className="member-heading"><div><strong>{member.name}님</strong><span>{member.site}</span></div>
       <button className="link" type="button" onClick={()=>ask(true)}><LogOut size={16}/>로그아웃</button>
     </div>
+    {member.clubs&&<div className="club-switch">
+    <nav className="club-nav" aria-label="회원 서비스">
+      <button type="button" aria-pressed={!showClubs} onClick={()=>selectClubs(false)}>이용 신청·내역</button>
+      <button type="button" aria-pressed={showClubs} onClick={()=>selectClubs(true)}>동아리</button>
+    </nav>
+    {member.qr&&<MemberPass member={member}/>}
+    </div>}
+    {member.clubs&&showClubs?<MemberClubs member={member}/>:<>
     {member.kinds.length>0&&<MemberApply organization={organization} member={member} revision={revision} done={entry=>{confirm(entry);refresh();}}/>}
     <History key={confirmation?.id} member={member} revision={revision} refresh={refresh}/>
-    {member.qr&&<MemberPass member={member}/>}
+    </>}
+    {member.qr&&!member.clubs&&<MemberPass member={member}/>}
     {confirmation&&<Modal title={applicationKinds[confirmation.kind].title+" · "+applicationStatus(confirmation)} close={()=>confirm(undefined)}>
       <p>{confirmation.state==="pending"?"담당자가 승인하면 이용할 수 있습니다.":"내 신청 내역에서 다시 확인할 수 있습니다."}</p>
       <ReceiptFacts entry={confirmation}/>

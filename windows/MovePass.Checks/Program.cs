@@ -102,6 +102,12 @@ Check(Enumerable.Range(0, 32).All(mask =>
     }));
     return service.Login == login && service.Qr == qr && service.Shortcuts().SequenceEqual(expected);
 }), "출석과 신청 기능 32가지 조합 확인");
+var clubOnly = Services.Parse(JsonSerializer.SerializeToElement(new
+{
+    action = "pending", purpose = "attendance", features = new[] { "clubs", "member", "onsite" },
+    services = new { organization = "기관", site = "본관", login = true, qr = false, frontdesk = false, clubs = true, kinds = Array.Empty<string>() }
+}));
+Check(!clubOnly.GuestDesk && clubOnly.Shortcuts().SequenceEqual(new[] { "동아리" }), "동아리 단독 구성은 회원 전용");
 var offered = Offers("room", "visitor", "item", "other");
 Check(offered.Shortcuts().SequenceEqual(new[] { "장소 대관", "행사 신청", "물품 대여", "신청 내역" })
     && !Offers().Onsite && offered == Offers("visitor", "room", "item", "room"),
@@ -113,6 +119,7 @@ DeskPage Menu(params (string label, bool submit)[] choices) => new(JsonSerialize
         actions = choices.Select((x, i) => new { x.label, x.submit, detail = "", command = "link" + i }) }
 }));
 var navigation = Menu(("장소 대관", false), ("내 신청 내역", false), ("접수번호로 조회", false), ("물품 대여", true));
+Check(Menu(("동아리", false)).Shortcut("동아리", false) == null && Menu(("동아리", false)).Shortcut("동아리", true) == "link0", "동아리는 회원 확인 후에만 이동");
 Check(navigation.Shortcut("장소 대관", false) == "link0" && navigation.Shortcut("신청 내역", true) == "link1"
     && navigation.Shortcut("신청 내역", false) == "link2" && navigation.Shortcut("물품 대여", false) == null
     && Menu(("행사 신청", false), ("행사 신청", false)).Shortcut("행사 신청", false) == null,

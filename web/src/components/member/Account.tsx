@@ -14,6 +14,7 @@ export interface Member {
   site:string;
   csrf:string;
   qr:boolean;
+  clubs?:boolean;
   kinds:Kind[];
   expires_at:number;
 }

@@ -238,7 +238,8 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
 
     func startService(_ destination: DeskShortcut? = nil) {
         let options = screen.services
-        guard step == .home, screen.online, !options.kinds.isEmpty else { return }
+        guard step == .home, screen.online, !options.methods(for:destination).isEmpty else { return }
+        if !options.guestDesk && destination != .clubs { return }
         if let destination, destination != .history, !options.shortcuts.contains(destination) { return }
         shortcut = destination
         entry = destination
@@ -266,7 +267,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     }
 
     func openDesk(command: String = "", values: [String:String] = [:]) {
-        guard screen.online, !screen.services.kinds.isEmpty else { choose(.home); return }
+        guard screen.online, screen.services.guestDesk || serviceGrant != nil else { choose(.home); return }
         serviceIntent = true
         responses = values
         var body: JSON = ["request_id":UUID().uuidString,"command":command,"values":values]

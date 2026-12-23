@@ -1,13 +1,14 @@
 import Foundation
 
 enum DeskShortcut: String, CaseIterable {
-    case room, visitor, item, history
+    case room, visitor, item, clubs, history
 
     var title: String {
         switch self {
         case .room: return "장소 대관"
         case .visitor: return "행사 신청"
         case .item: return "물품 대여"
+        case .clubs: return "동아리"
         case .history: return "신청 내역"
         }
     }
@@ -15,7 +16,7 @@ enum DeskShortcut: String, CaseIterable {
     // Only follow a navigation action from the signed first page. Never
     // synthesize a command or automatically submit answers for the visitor.
     func command(on page: DeskPage, member: Bool) -> String? {
-        guard !page.finished, page.fields.isEmpty else { return nil }
+        guard !page.finished, page.fields.isEmpty, self != .clubs || member else { return nil }
         let label = self == .history ? (member ? "내 신청 내역" : "접수번호로 조회") : title
         let matches = page.actions.filter { !$0.submit && $0.label == label }
         return matches.count == 1 ? matches.first?.command : nil

@@ -129,6 +129,12 @@ class Terminal(Scope):
             and self.model_authorized(),
             "qr": attendance and self.contract.has("qr"),
             "login": attendance and self.contract.has("kiosk_login"),
+            "clubs": bool(
+                onsite
+                and attendance
+                and self.contract.has("clubs", "member")
+                and (self.contract.has("qr") or self.contract.has("kiosk_login"))
+            ),
             "kinds": self.contract.kinds if onsite else [],
             "frontdesk": bool(onsite and self.contract.has("frontdesk")),
         }

@@ -4,10 +4,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 enum class DeskShortcut(val key: String, val title: String) {
-    ROOM("room","장소 대관"), EVENT("visitor","행사 신청"), ITEM("item","물품 대여"), HISTORY("history","신청 내역");
+    ROOM("room","장소 대관"), EVENT("visitor","행사 신청"), ITEM("item","물품 대여"),
+    CLUBS("clubs","동아리"), HISTORY("history","신청 내역");
 
     fun command(page: DeskPage, member: Boolean): String? {
-        if (page.finished || page.fields.isNotEmpty()) return null
+        if (page.finished || page.fields.isNotEmpty() || this == CLUBS && !member) return null
         val label = when {
             this != HISTORY -> title
             member -> "내 신청 내역"
