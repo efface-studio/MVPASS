@@ -3,7 +3,7 @@
 import Link from "next/link";
 import {useCallback,useEffect,useEffectEvent,useState} from "react";
 import {ArrowLeft,ChevronRight,MapPin} from "lucide-react";
-import {request,useResource} from "@/lib/api";
+import {koreanTime,request,useResource} from "@/lib/api";
 import {directoryTabs,hasModule,type DirectoryTab} from "@/lib/servicePolicy";
 import {EmptyResults, Guide, PortalLoading, SearchBox, ServiceIcon, serviceName, useView} from "../member/Portal";
 import {post} from "@/lib/portal";
@@ -16,7 +16,8 @@ import {ApplyForm} from "../ApplicationForm";
 import {CatalogPhoto} from "../CatalogPhoto";
 import {Modal} from "../Shared";
 import {CenterBooking} from "./CenterBooking";
-import {Programs} from "./Programs";
+import {useBookingClock} from "../member/BookingChoices";
+import {Programs,programClosed,type ProgramView} from "./Programs";
 
 export type CenterTab=DirectoryTab;
 
@@ -48,7 +49,7 @@ export function CenterCatalog({info,site,organization,member,siteKey,tab,enter,d
   const [page,navigate]=useView<"list"|"detail">(member?"memberDirectoryView":"directoryView","list",["list","detail"]);
   const detail=page==="detail"?subject:"";
   const [query,search]=useState("");
-  const [day,select]=useState<string>();
+  const [schedule,show]=useState<ProgramView>({list:false,openOnly:false});
   const [required,ask]=useState(false);
   const [resumeNotice,notify]=useState("");
   const program=selected==="programs";
@@ -62,7 +63,8 @@ export function CenterCatalog({info,site,organization,member,siteKey,tab,enter,d
     (asset.rental?.members_only||asset.conditions?.audience==="members"||
       (asset.conditions?.channels?.includes("member")&&!asset.conditions.channels.includes("public")));
   const unavailableForMember=needsLogin?unavailable(asset,true,"member"):"";
-  const closed=event&&event.registered>=event.units&&event.waiting>=event.wait_limit;
+  const clock=koreanTime(useBookingClock(program));
+  const closed=event&&programClosed(event,clock);
   const load=useCallback<LoadSlots>((data,signal)=>member?
     request("/slots","POST",data,member.csrf,signal,"member"):post("slots",{...data,key:siteKey},signal),[member,siteKey]);
   function viewDetail(id:string){
@@ -137,7 +139,7 @@ export function CenterCatalog({info,site,organization,member,siteKey,tab,enter,d
               post<Receipt>("submit",{...body,key:siteKey})} done={done}/>
         </section>}
     </section>:program?
-      <Programs site={site} items={info.events} selected={day} onDay={select} open={viewDetail}
+      <Programs site={site} items={info.events} view={schedule} change={show} open={viewDetail} clock={clock}
         calendar={hasModule(info,"program_calendar")} query={query} search={search} title={serviceName("visitor",info)}/>:
       <section className="yc-facilities" aria-label={serviceName(kind,info)}>
         <div className="portal-toolbar">
