@@ -83,6 +83,8 @@ DB 스키마를 자동으로 되돌리거나 운영 볼륨을 삭제하지 않�
 
 ## 접속 점검
 
+- `python3 ops/mvpass/check.py --www --tenant 기관코드`로 해당 기관의 회원·관리자·신청·설치 화면을 로그인 없이 점검한다. 실제 등록된 주소의 앞부분만 쓰고 여러 기관이면 `--tenant`를 반복한다. 같은 명령에 `--local`을 더하면 공개 경로와 로컬 게이트웨이를 비교할 수 있다.
+- 회원·관리자 문서의 캐시와 색인 제한은 유지한다. HTML 응답에 `no-transform`을 포함해 중간 서버가 문의 링크를 바꾸거나 통계 스크립트를 자동으로 추가하지 않도록 한다. 이 설정은 API와 정적 파일에 적용하지 않는다.
 - `orbctl start` 후 `./ops/mvpass/compose --profile public ps`에서 각 서비스 상태를 확인한다.
 - `python3 ops/mvpass/check.py --local --www`가 성공하면 `dig NS mvpass.kr`, `dig A mvpass.kr`, `dig A www.mvpass.kr`로 현재 네임서버와 DNS 응답을 비교한다. 터널 연결 상태와 개별 호스트 및 와일드카드의 게시 경로도 확인한다.
 - 공개 접속만 중지하려면 `./ops/mvpass/compose --profile public stop tunnel`, 재개하려면 `./ops/mvpass/compose --profile public start tunnel`을 사용한다.
