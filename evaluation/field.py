@@ -35,6 +35,18 @@ CAPTURE = (
 )
 
 
+DETAIL = ("recovered", "unresolved", "conflicts")
+DEPTH = (
+    "depthSmall",
+    "depthSparse",
+    "depthFlat",
+    "depthFormat",
+    "depthWaiting",
+    "depthUncertain",
+    "depthReady",
+)
+
+
 def check(row):
     capture = row.get("capture", {})
     if not isinstance(capture, dict):
@@ -98,6 +110,16 @@ def check(row):
         or type(row["multiple"]) is not bool
     ):
         raise ValueError("프레임 수와 검출 결과를 확인하세요.")
+    if "checks" in capture:
+        checks = capture["checks"]
+        if (
+            not isinstance(checks, dict)
+            or set(checks) != set(DETAIL + DEPTH)
+            or any(type(n) is not int or n < 0 for n in checks.values())
+            or sum(checks[k] for k in DETAIL) > row["frames"]
+            or sum(checks[k] for k in DEPTH) > row["frames"]
+        ):
+            raise ValueError("재검출 및 깊이 검사 수를 확인하세요.")
     if (row["detected"] and row["frames"] == 0) or (
         not row["detected"] and (row["multiple"] or row["probes"])
     ):
@@ -188,6 +210,10 @@ def metrics(rows):
         "capture": {
             key: summary(r.get("capture", {}).get(key) for r in rows)
             for key in (*CAPTURE, "videoDrops", "depthDrops")
+        },
+        "checks": {
+            key: summary(r.get("capture", {}).get("checks", {}).get(key) for r in rows)
+            for key in DETAIL + DEPTH
         },
     }
 

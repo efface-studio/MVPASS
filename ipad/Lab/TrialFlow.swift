@@ -11,6 +11,7 @@ struct TrialAlignment: AlignmentRules {
         // previously usable face too small. The target eyes are 35 px apart.
         guard width > 0, face.width.isFinite, face.width >= 64 else { return "closer" }
         if face.width > Double(width) * maxFace { return "farther" }
+        if let span = face.originalEyeSpan, !span.isFinite || span < 26 { return "closer" }
         if face.marks.count == 5 {
             let a = face.marks[0], b = face.marks[1]
             let span = hypot(b.x - a.x,b.y - a.y)
@@ -58,6 +59,8 @@ struct TrialStatus: Equatable {
     var percent = 0
     var interrupted = false
     var returningToCenter = false
+    // Short-lived, non-identifying diagnostics for the enrollment operator.
+    var captureCheck: String?
 
     var steps: [String] {
         if remainingFrontFrom == 2 { return ["정면 1", "왼쪽", "정면 2"] }
@@ -162,12 +165,19 @@ struct TrialPose {
 /// region without usable texture even when the whole crop is sharp and bright.
 enum TrialQuality {
     static func score(_ rgb: [Float]) throws -> Double {
+        let measurement = try inspect(rgb)
+        guard measurement.resolved else { throw Retry("blur") }
+        return measurement.score
+    }
+
+    static func inspect(_ rgb: [Float]) throws -> (score: Double, resolved: Bool) {
         guard rgb.count == pixelCount else { throw Retry("landmarks") }
         func light(_ x: Int, _ y: Int) -> Double {
             let i = (y*side+x)*3
             return (1 + 0.299*Double(rgb[i]) + 0.587*Double(rgb[i+1]) + 0.114*Double(rgb[i+2]))*127.5
         }
         var contrast = 0.0, exposure = 0.0, detail = 0.0
+        var xx = 0.0, yy = 0.0, xy = 0.0
         for (cx,cy) in [(38,52),(74,52),(56,72),(56,92)] {
             var sum = 0.0, squared = 0.0, energy = 0.0, clipped = 0
             for y in (cy-8)...(cy+8) {
@@ -176,8 +186,13 @@ enum TrialQuality {
                     if l < 6 || l > 249 { clipped += 1 }
                     sum += l
                     squared += l*l
-                    let d = light(x-1,y)+light(x+1,y)+light(x,y-1)+light(x,y+1)-4*l
+                    let left = light(x-1,y), right = light(x+1,y), up = light(x,y-1), down = light(x,y+1)
+                    let d = left+right+up+down-4*l
                     energy += d*d
+                    let dx = right-left, dy = down-up
+                    xx += dx*dx
+                    yy += dy*dy
+                    xy += dx*dy
                 }
             }
             let count = 17.0*21.0
@@ -189,7 +204,10 @@ enum TrialQuality {
             exposure += 1-abs(mean-128)/128
             detail += min(1,sqrt(energy/count)/28)
         }
-        return (contrast+exposure+2*detail)/16
+        // A single strong edge can survive motion blur. As in the native
+        // range harness, require detail along both principal directions.
+        let trace = xx+yy, spread = hypot(xx-yy,2*xy)
+        return ((contrast+exposure+2*detail)/16, trace > 0 && 6*(trace-spread) >= trace+spread)
     }
 }
 
@@ -287,12 +305,14 @@ struct TrialFlow {
     mutating func frame(_ faces: [Face], rgb: RgbFrame, surface: DepthSurface?, now: Int64,
                         extract: ([Float]) throws -> Vector) throws {
         guard wantsFrame(now) else { return }
+        status.captureCheck = nil
         guard faces.count == 1, var face = faces.first else {
             let missing = status.target == nil ? "카메라를 바라봐 주세요" : "두 눈이 보이도록 조금 덜 돌려 주세요"
             interrupted(faces.isEmpty ? missing : "한 분만 화면에 서 주세요", now: now, reset: faces.count > 1)
             return
         }
         if let distance = quality.distance(face,width: rgb.width) {
+            if distance == "closer" { status.captureCheck = "RGB 표본 부족" }
             interrupted(quality.hint(distance),now: now)
             return
         }
@@ -300,6 +320,7 @@ struct TrialFlow {
         let lateral = turn == .left || turn == .right
         let visibility = !lateral ? "눈과 코, 입이 보이게 해 주세요" : "두 눈이 보이도록 조금 덜 돌려 주세요"
         guard face.marks.count == 5, let pose = try? TrialPose(face) else {
+            status.captureCheck = "특징점 확인"
             interrupted(visibility, now: now)
             return
         }
@@ -325,6 +346,7 @@ struct TrialFlow {
             target = pose.isFrontal
         }
         guard target else {
+            status.captureCheck = status.returningToCenter ? "정면 복귀" : "방향 확인"
             clearHold()
             status.instruction = status.prompt
             return
@@ -332,6 +354,15 @@ struct TrialFlow {
         let sampleDepth = surface?.evidence(face,videoWidth: rgb.width,videoHeight: rgb.height,
                                             sideView: lateral) ?? .sparse
         let depth = depthTrack.confirm(sampleDepth,face:face,now:now)
+        switch depth {
+        case .relief: break
+        case .subtle: status.captureCheck = "깊이 연속 확인"
+        case .uncertain: status.captureCheck = "깊이 불안정"
+        case .sparse: status.captureCheck = "깊이 누락"
+        case .tooSmall: status.captureCheck = "깊이 표본 부족"
+        case .flat: status.captureCheck = "입체감 확인"
+        case .format: status.captureCheck = "센서 형식"
+        }
         if depth == .subtle {
             // Waiting frames must not contribute to the registration hold.
             status.holding = false
@@ -349,6 +380,7 @@ struct TrialFlow {
         do {
             aligned = try rgb.align(face, quality, border: .sfaceContext)
         } catch let issue as Retry {
+            status.captureCheck = "영상 정렬"
             interrupted(issue.reason == "landmarks" ? visibility : quality.hint(issue.reason), now: now)
             return
         }
@@ -356,6 +388,7 @@ struct TrialFlow {
         let score: Double
         do { score = try TrialQuality.score(aligned) }
         catch let issue as Retry {
+            status.captureCheck = "화질 확인"
             interrupted(quality.hint(issue.reason),now:now)
             return
         }

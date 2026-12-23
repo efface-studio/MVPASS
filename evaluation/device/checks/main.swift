@@ -25,12 +25,16 @@ for step in 0...4 {
                           surface:DepthSurface(width:112,height:112,stride:112,pixels:floats),now:time)
         }
     }
+    trace.checks(step == 1 ? .recovered : .primary,
+                 depth:step == 0 ? nil : step == 1 ? .tooSmall : .relief)
     if step >= 2 { trace.add(one,at:time) }
 }
 let match = LocalMatch.identify([one,one,one],gallery:gallery)
 trace.complete(match,scan:AttendanceScan(gallery:gallery),at:1950)
 let reading = trace.end(at:2080)
 precondition(reading.frames == 5 && reading.validFrames == 3)
+precondition(reading.capture.checks?.recovered == 1 && reading.capture.checks?.depthSmall == 1)
+precondition(reading.capture.checks?.depthReady == 3 && reading.capture.checks?.depthFlat == 0)
 precondition(reading.capture.videoFPS == 59 && reading.capture.depthFPS == 29)
 precondition(reading.capture.analysisFPS == 5 && reading.capture.facePixels == 88)
 precondition(reading.capture.videoDrops == 1 && reading.capture.depthDrops == 1)

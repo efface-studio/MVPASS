@@ -166,7 +166,9 @@ struct DepthSurface {
         guard span.isFinite else { return .format }
         // Enough independent sensor samples for the nose and both cheeks.
         // When the depth map is smaller than RGB, enlarging RGB cannot help.
-        guard span >= 10 else { return .tooSmall }
+        let original = face.originalEyeSpan.map { $0*scale } ?? span
+        guard span >= 10, original >= 10 else { return .tooSmall }
+        guard (span < 14) == (original < 14) else { return .uncertain }
         if span < 14 {
             return compactEvidence(nose:nose,scale:scale,dx:dx,dy:dy,shift:sideView ? offset : 0)
         }
@@ -336,6 +338,7 @@ struct AttendanceScan {
     let gallery: [[Vector]]
     private(set) var status = TrialStatus(step: .compare,instruction: "카메라를 바라봐 주세요")
     private(set) var issue: String?
+    private(set) var depthCheck: DepthEvidence?
     private var previousFace: Face?
     private var firstProbe: Int64?
     private var lastProbe: Int64?
@@ -368,6 +371,7 @@ struct AttendanceScan {
     mutating func frame(_ faces: [Face], rgb: RgbFrame, surface: DepthSurface?,
                         now: Int64, extract: ([Float]) throws -> Vector) throws -> LocalMatch? {
         issue = nil
+        depthCheck = nil
         guard faces.count == 1, var face = faces.first else {
             if faces.isEmpty { reject("absent","카메라를 바라봐 주세요") }
             else { reject("multiple","한 분만 화면에 서 주세요") }
@@ -399,6 +403,7 @@ struct AttendanceScan {
         let sampleDepth = surface?.evidence(face,videoWidth: rgb.width,videoHeight: rgb.height,
                                             sideView: abs(pose.offset) >= 0.055) ?? .sparse
         let depth = depthTrack.confirm(sampleDepth,face:face,now:now)
+        depthCheck = depth
         switch depth {
         case .relief: break
         case .subtle:
@@ -486,9 +491,10 @@ struct TrialResolution: Equatable {
 import AVFoundation
 
 func withTrialFrame(_ image: CVPixelBuffer, enrollment: Bool,
+                    detail: (DetailOutcome) -> Void = { _ in },
                     _ body: ([Face],RgbFrame) throws -> Void) throws {
     try withVisionFrame(image,retryMirrored:true,enrollment:enrollment,
-                        retryGeometry:TrialAlignment().retryGeometry,body)
+                        retryGeometry:TrialAlignment().retryGeometry,rules:TrialAlignment(),detail:detail,body)
 }
 #endif
 
@@ -556,6 +562,13 @@ func trialSynchronizer(session: AVCaptureSession, video: AVCaptureVideoDataOutpu
         guard let imageLink = video.connection(with: .video), let depthLink = depth.connection(with: .depthData)
         else { throw Retry("depth") }
         guard camera.activeDepthDataFormat != nil else { throw Retry("depth") }
+        // Both outputs must sample the same orientation, even when the
+        // device moves while the session is being configured.
+        let angle: CGFloat
+        if #available(iOS 17, *) {
+            let rotation = AVCaptureDevice.RotationCoordinator(device: camera, previewLayer: nil)
+            angle = rotation.videoRotationAngleForHorizonLevelCapture
+        } else { angle = 0 }
         for link in [imageLink, depthLink] {
             link.isEnabled = true
             if link.isVideoMirroringSupported {
@@ -563,8 +576,6 @@ func trialSynchronizer(session: AVCaptureSession, video: AVCaptureVideoDataOutpu
                 link.isVideoMirrored = false
             }
             if #available(iOS 17, *) {
-                let rotation = AVCaptureDevice.RotationCoordinator(device: camera, previewLayer: nil)
-                let angle = rotation.videoRotationAngleForHorizonLevelCapture
                 guard link.isVideoRotationAngleSupported(angle) else { throw Retry("depth") }
                 link.videoRotationAngle = angle
             } else if link.isVideoOrientationSupported { link.videoOrientation = .portrait }
