@@ -175,3 +175,93 @@ def test_camera_checks_use_only_measured_rows_and_respect_frame_count():
         current["capture"] = {"checks": bad}
         with pytest.raises(ValueError):
             evaluate(data)
+
+
+def test_capture_resolutions_group_actual_rates_without_inventing_sixty_fps():
+    portrait = row() | {
+        "resolution": [1080, 1920, 360, 640],
+        "capture": {"videoFPS": 59.9, "depthFPS": 30, "analysisFPS": 9.8},
+    }
+    landscape = row() | {"resolution": [1920, 1080, 640, 360]}
+    no_surface = row(result="reject", ms=None) | {"resolution": [1080, 1920, 0, 0]}
+    no_camera = no_surface | {"frames": 0, "resolution": [0, 0, 0, 0]}
+    old = row()
+    rows = [portrait, landscape, no_surface, no_camera, old]
+    before = {"variant": "before", "genuine": {}, "impostor": {}, "rows": rows}
+    report = compare(before, before | {"variant": "after"})
+    group = report["before"]["by_resolution"]
+    assert group["1920x1080/640x360"]["trials"] == 2
+    rates = group["1920x1080/640x360"]["capture"]
+    assert rates["videoFPS"] == {"n": 1, "mean": 59.9, "p95": 59.9}
+    assert rates["depthFPS"]["mean"] == 30
+    assert rates["analysisFPS"]["mean"] == 9.8
+    assert group["1920x1080/unknown"]["trials"] == 1
+    assert group["unknown/unknown"]["trials"] == 2
+    assert group["unknown/unknown"]["no_frames"] == 1
+    assert report["same_video_resolution"] is None
+    assert report["same_video_depth_pair"] is None
+    assert report["before"]["overall"]["trials"] == len(rows)
+    json.dumps(report, allow_nan=False)
+
+
+def test_compare_resolution_by_condition_including_video_only_rows():
+    near = row(distance=50) | {"resolution": [1080, 1920, 360, 640]}
+    far = row(distance=200) | {"resolution": [720, 1280, 180, 320]}
+    before = {"variant": "before", "genuine": {}, "impostor": {}, "rows": [near, far]}
+    after = before | {
+        "variant": "after",
+        "rows": [far, near | {"resolution": [1920, 1080, 640, 360]}],
+    }
+    report = compare(before, after)
+    assert report["same_video_resolution"] is True
+    assert report["same_video_depth_pair"] is True
+
+    after["rows"] = [
+        near | {"resolution": far["resolution"]},
+        far | {"resolution": near["resolution"]},
+    ]
+    report = compare(before, after)
+    assert report["same_video_resolution"] is False
+    assert report["same_video_depth_pair"] is False
+    assert report["after_minus_before"]["overall"]["tar"] == 0
+
+    after["rows"] = [near, far | {"resolution": [720, 1280, 360, 640]}]
+    report = compare(before, after)
+    assert report["same_video_resolution"] is True
+    assert report["same_video_depth_pair"] is False
+    after["rows"] = [
+        near,
+        row(distance=200, result="reject", ms=None) | {"resolution": [720, 1280, 0, 0]},
+    ]
+    report = compare(before, after)
+    assert report["same_video_resolution"] is True
+    assert report["same_video_depth_pair"] is None
+
+
+@pytest.mark.parametrize(
+    "dims",
+    [
+        None,
+        [],
+        "1080p",
+        [1080, 1920],
+        [True, 1920, 360, 640],
+        [1080.0, 1920, 360, 640],
+        [-1, 1920, 360, 640],
+        [1080, 32769, 360, 640],
+        [0, 1920, 360, 640],
+        [1080, 1920, 0, 640],
+        [0, 0, 0, 0],
+        [1080, 1920, 0, 0],
+    ],
+)
+def test_invalid_or_inconsistent_measured_sizes(dims):
+    with pytest.raises(ValueError):
+        evaluate(
+            {
+                "variant": "after",
+                "genuine": {},
+                "impostor": {},
+                "rows": [row() | {"resolution": dims}],
+            }
+        )

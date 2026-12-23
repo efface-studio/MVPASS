@@ -4,6 +4,9 @@ import AVFoundation
 // Isolated synthetic workload. No device, attendance or enrollment interfaces.
 // The surface is fixed by the source fixture's coordinates *before* playback.
 // It cannot use the detector's output on the test frames to correct itself.
+private let mapWidth = SyntheticFrame.width / 3
+private let mapHeight = SyntheticFrame.height / 3
+
 private struct Rendered {
     let image: CVPixelBuffer
     let map: [Float]
@@ -17,18 +20,18 @@ private func render(_ photo: CGImage, _ source: Face, size: Int, position: Int,
     let k = Double(size)/source.width
     let x = (nose.x-source.center.x)*k + Double((position%5-2)*11) + shift
     let y = (nose.y-source.center.y)*k - Double((position%7-3)*9)
-    let cx = 240 + (mirrored ? -x : x)/3
-    let cy = 320 + y/3
+    let cx = Double(mapWidth)/2 + (mirrored ? -x : x)/3
+    let cy = Double(mapHeight)/2 + y/3
     let span = k*hypot(b.x-a.x,b.y-a.y)/3
     // Same analytic test family as evaluation/depth, no sensor calibration.
     // Keep fixed geometry for the flat and the curved case at all positions.
-    var depth = [Float](repeating:1,count:480*640)
+    var depth = [Float](repeating:1,count:mapWidth*mapHeight)
     if !flat {
-        for row in 240..<400 {
-            for col in 160..<320 {
+        for row in (mapHeight/2-80)..<(mapHeight/2+80) {
+            for col in (mapWidth/2-80)..<(mapWidth/2+80) {
                 let u = Double(col)-cx, v = Double(row)-cy
                 let relief = 0.024*exp(-(u*u+v*v)/(0.15*span*span))
-                depth[row*480+col] = Float(Float16(1-relief))
+                depth[row*mapWidth+col] = Float(Float16(1-relief))
             }
         }
     }
@@ -80,10 +83,10 @@ private func playback(_ frames: [Rendered], gallery: [[Vector]], engine: Embedde
                     measured += 1
                     if face.width < 64 || span < 26 { smallRGB += 1 }
                     let minimum = variant == "before" ? 14.0 : 10.0
-                    if span*480/Double(rgb.width) < minimum { smallDepth += 1 }
+                    if span*Double(mapWidth)/Double(rgb.width) < minimum { smallDepth += 1 }
                 }
                 try frame.map.withUnsafeBufferPointer { buffer in
-                    let surface = DepthSurface(width:480,height:640,stride:480,pixels:buffer)
+                    let surface = DepthSurface(width:mapWidth,height:mapHeight,stride:mapWidth,pixels:buffer)
                     result = try scan.frame(faces,rgb:rgb,surface:control == "missing" ? nil : surface,
                                             now:Int64(now)) { input in
                         let vector = try engine.extract(input)
@@ -154,8 +157,19 @@ func measureSequences(_ batch: String, progress: (Int) -> Void = { _ in }) throw
     for i in 0..<2 { _ = try attempt("target",width:160,index:2+i,flip:i==1) }
     let begin = ProcessInfo.processInfo.thermalState.rawValue
     let positions = batch == "smoke" ? [0] : Array(stride(from:batch == "even" ? 0 : 1,to:30,by:2))
+    #if MVPASS_FHD_SEQUENCE
+    let sizes = [160,132,108,92]
+    let kind = "mac-synthetic-fhd-sequence-v1"
+    #else
+    let sizes = [160,108,92]
+    #if os(iOS)
+    let kind = "ios-synthetic-sequence-v1"
+    #else
+    let kind = "mac-synthetic-sequence-v1"
+    #endif
+    #endif
     for i in positions {
-        for size in [160,108,92] {
+        for size in sizes {
             for flip in [false,true] {
                 rows.append(try attempt("target",width:size,index:i,flip:flip))
                 progress(rows.count)
@@ -168,12 +182,8 @@ func measureSequences(_ batch: String, progress: (Int) -> Void = { _ in }) throw
             progress(rows.count)
         }
     }
-    #if os(iOS)
-    let kind = "ios-synthetic-sequence-v1"
-    #else
-    let kind = "mac-synthetic-sequence-v1"
-    #endif
     return ["variant":variant, "kind":kind, "batch":batch, "rows":rows,
+            "resolution":[SyntheticFrame.width,SyntheticFrame.height,mapWidth,mapHeight],
             "thermal":[begin,ProcessInfo.processInfo.thermalState.rawValue]]
 }
 #endif

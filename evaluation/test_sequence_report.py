@@ -1,12 +1,12 @@
 import pytest
-from sequence_report import IOS_KIND, KIND, compare, expected
+from sequence_report import FHD_KIND, IOS_KIND, KIND, compare, expected
 
 
-def sample(variant):
+def sample(variant, kind=KIND):
     batches = []
     for batch in ("even", "odd"):
         rows = []
-        for control, size, position, mirror in sorted(expected(batch)):
+        for control, size, position, mirror in sorted(expected(batch, kind)):
             timed = control not in ("flat", "missing") and size >= (
                 108 if variant == "after" else 160
             )
@@ -36,7 +36,8 @@ def sample(variant):
             )
         batches.append(
             {
-                "kind": KIND,
+                "kind": kind,
+                **({"resolution": [1080, 1920, 360, 640]} if kind == FHD_KIND else {}),
                 "batch": batch,
                 "variant": variant,
                 "thermal": [0, 0],
@@ -124,3 +125,45 @@ def test_ios_and_mac_sequence_results_are_separate():
     b[1]["kind"] = KIND
     with pytest.raises(ValueError):
         compare(a, b)
+
+
+def test_fhd_profile_requires_complete_132px_series_and_distinct_dimensions():
+    a, b = sample("before", FHD_KIND), sample("after", FHD_KIND)
+    stats = compare(a, b)
+    assert stats["kind"] == FHD_KIND
+    assert stats["resolution"] == [1080, 1920, 360, 640]
+    assert stats["after"]["all"]["attempts"] == 240
+    assert stats["before"]["by_width"][132]["mirrored"]["attempts"] == 30
+    with pytest.raises(ValueError):
+        compare(sample("before"), b)
+    with pytest.raises(ValueError):
+        compare(a, sample("after"))
+    b[0]["rows"] = [r for r in b[0]["rows"] if r["px"] != 132]
+    with pytest.raises(ValueError):
+        compare(a, b)
+
+
+def test_mislabeled_dimensions_and_device_runs_rejected():
+    a, b = sample("before", FHD_KIND), sample("after", FHD_KIND)
+    b[1].pop("resolution")
+    with pytest.raises(ValueError):
+        compare(a, b)
+    for invalid in (
+        [1440, 1920, 480, 640],
+        [1080.0, 1920, 360, 640],
+        [1080, 1920, 480, 640],
+    ):
+        b[1]["resolution"] = invalid
+        with pytest.raises(ValueError):
+            compare(a, b)
+    b[1]["resolution"] = a[1]["resolution"]
+    for r in a + b:
+        r["runtime"] = {"platform": "ios-device", "os": "27.3.0", "model": "iPhone18,1"}
+    with pytest.raises(ValueError):
+        compare(a, b)
+    a, b = sample("before"), sample("after")
+    b[1]["resolution"] = [1080, 1920, 360, 640]
+    with pytest.raises(ValueError):
+        compare(a, b)
+    b[1]["resolution"] = [1440, 1920, 480, 640]
+    assert compare(a, b)["kind"] == KIND

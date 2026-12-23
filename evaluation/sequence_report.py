@@ -10,15 +10,21 @@ from capture_report import paired_runtime, timings
 
 KIND = "mac-synthetic-sequence-v1"
 IOS_KIND = "ios-synthetic-sequence-v1"
+FHD_KIND = "mac-synthetic-fhd-sequence-v1"
 WIDTHS = (160, 108, 92)
+FHD_WIDTHS = (160, 132, 108, 92)
 CONTROLS = ("absent", "tie", "flat", "missing")
 OUTCOMES = {"match", "unknown", "ambiguous", "changed", "incomplete"}
 
 
-def expected(batch):
+def widths(kind):
+    return FHD_WIDTHS if kind == FHD_KIND else WIDTHS
+
+
+def expected(batch, kind=KIND):
     return {
         ("target", width, position, mirror)
-        for width in WIDTHS
+        for width in widths(kind)
         for position in range(int(batch == "odd"), 30, 2)
         for mirror in (False, True)
     } | {(name, 160, 0, mirror) for name in CONTROLS for mirror in (False, True)}
@@ -86,7 +92,15 @@ def load_runs(runs, variant, kind):
     for run in runs:
         if run["kind"] != kind or run["variant"] != variant:
             raise ValueError("시험 종류와 비교 버전을 확인하세요.")
-        planned = expected(run["batch"])
+        planned = expected(run["batch"], kind)
+        # Earlier 4:3 files did not include dimensions. FHD always does.
+        if kind == FHD_KIND or "resolution" in run:
+            dims = run.get("resolution")
+            expected_dims = (
+                [1080, 1920, 360, 640] if kind == FHD_KIND else [1440, 1920, 480, 640]
+            )
+            if dims != expected_dims or any(type(v) is not int for v in dims):
+                raise ValueError("시험 영상과 가상 깊이의 해상도를 확인하세요.")
         actual = run["rows"]
         if len(actual) != len(planned) or {key(r) for r in actual} != planned:
             raise ValueError("누락·중복된 위치 또는 대조 조건이 있습니다.")
@@ -134,7 +148,7 @@ def aggregate(runs, rows):
                 )
                 for label, flip in (("original", False), ("mirrored", True))
             }
-            for size in WIDTHS
+            for size in widths(runs[0]["kind"])
         },
         "controls": {
             c: dict(Counter(r["outcome"] for r in rows if r["control"] == c))
@@ -146,12 +160,15 @@ def aggregate(runs, rows):
 def compare(before, after):
     runtime = paired_runtime([*before, *after])
     kind = IOS_KIND if runtime else KIND
+    if not runtime and before and before[0]["kind"] == FHD_KIND:
+        kind = FHD_KIND
     a = load_runs(before, "before", kind)
     b = load_runs(after, "after", kind)
     selected = [{key(r) for r in rows if r["outcome"] == "match"} for rows in (a, b)]
     common = selected[0] & selected[1]
     return {
         "kind": kind,
+        **({"resolution": before[0]["resolution"]} if kind == FHD_KIND else {}),
         **({"runtime": runtime} if runtime else {}),
         "scope": "Fixed image and mathematical depth only. No camera or real identity trials.",
         "before": aggregate(before, a),

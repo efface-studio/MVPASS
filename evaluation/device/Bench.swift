@@ -66,9 +66,18 @@ private func sensorFormats() -> [[Double]] {
     #endif
 }
 
+enum SyntheticFrame {
+    #if MVPASS_FHD_SEQUENCE
+    static let width = 1080
+    #else
+    static let width = 1440
+    #endif
+    static let height = 1920
+}
+
 func image(_ photo: CGImage, _ face: Face, _ size: Int, _ index: Int, mirrored: Bool,
            shift: Double = 0) throws -> CVPixelBuffer {
-    let w = 1440, h = 1920
+    let w = SyntheticFrame.width, h = SyntheticFrame.height
     var target: CVPixelBuffer?
     let attrs = [kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary,
                  kCVPixelBufferMetalCompatibilityKey: true] as CFDictionary
