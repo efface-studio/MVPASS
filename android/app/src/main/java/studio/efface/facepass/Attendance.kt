@@ -23,6 +23,11 @@ enum class CameraCheck {
 internal class QrConfirmation {
     private class Pending(val digest: ByteArray,val visit: Long,val time: Long,val regularRetry: Boolean)
     private var pending: Pending? = null
+    private var missedRetries = 0
+
+    // A full-strength pass can merge adjacent modules on an HD feed.
+    // Give two lighter passes a chance before cycling back to full detail.
+    val gentleRetry: Boolean get() = missedRetries != 0
 
     // A code recovered on a regular retry gets one enhanced confirmation.
     // The extra pass cannot start a new chain of retries.
@@ -31,6 +36,9 @@ internal class QrConfirmation {
     fun confirm(code: String?, token: Long, now: Long, regularRetry: Boolean = false): String? {
         val previous = pending
         pending = null
+        if (code == null && (regularRetry || previous?.regularRetry == true)) {
+            missedRetries = (missedRetries + 1) % 3
+        }
         if (code == null || !AttendanceOptions.isCode(code) || now < 0) return null
         val digest = MessageDigest.getInstance("SHA-256").digest(code.toByteArray())
         if (previous != null && previous.visit == token) {

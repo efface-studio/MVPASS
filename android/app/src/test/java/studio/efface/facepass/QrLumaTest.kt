@@ -52,6 +52,24 @@ class QrLumaTest {
         assertTrue(requireNotNull(scratch).all { it == 0.toByte() })
     }
 
+    @Test fun lighterDetailOnlyAppliesTo720pInEitherOrientation() {
+        for ((width, height) in listOf(720 to 1280, 1280 to 720, 720 to 960, 1080 to 1920)) {
+            val bytes = ByteArray(width * height) { 100.toByte() }
+            bytes[width + 1] = 109
+            for (gentle in listOf(false, true)) {
+                val expected = when {
+                    height == 1920 -> 145
+                    gentle && maxOf(width, height) == 1280 -> 118
+                    else -> 127
+                }
+                assertEquals("ok", processor.retry(ByteBuffer.wrap(bytes), width, width, height, gentle) { frame ->
+                    assertEquals(expected, frame[width + 1].toInt() and 255)
+                    "ok"
+                })
+            }
+        }
+    }
+
     @Test fun portraitAndLandscapeUseTheSameFullResolutionFilter() {
         for ((width,height) in listOf(1080 to 1920,1920 to 1080)) {
             val bytes = ByteArray(width*height) { 100.toByte() }

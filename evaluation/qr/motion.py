@@ -107,7 +107,8 @@ def _analyze(rows, *, windows, width):
             if len(fields) != 5:
                 raise ValueError("incomplete replay")
             key, variant, raw, micros, outcome = fields
-            expected = str(width) if windows else mode(index, frame)
+            label = ("1280-" if width == 1280 else "") + mode(index, frame)
+            expected = str(width) if windows else label
             if (
                 key != f"{scene}-{index}-{frame}"
                 or variant != expected
@@ -170,9 +171,9 @@ def summarize(rows, *, windows=False, width=1920):
     return _analyze(rows, windows=windows, width=width)[1]
 
 
-def compare_windows(before, after, width):
-    old, baseline = _analyze(before, windows=True, width=width)
-    new, proposed = _analyze(after, windows=True, width=width)
+def compare_trials(before, after, width, *, windows):
+    old, baseline = _analyze(before, windows=windows, width=width)
+    new, proposed = _analyze(after, windows=windows, width=width)
     pairs = [
         (a, b) for a, b in zip(old, new, strict=True) if a is not None and b is not None
     ]
@@ -193,17 +194,17 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     create = sub.add_parser("generate")
     create.add_argument("directory", type=Path)
-    create.add_argument(
-        "--hd", action="store_true", help="Windows HD 비교용 1280×720으로 축소"
-    )
+    create.add_argument("--hd", action="store_true", help="HD 비교용 1280×720으로 축소")
     create.add_argument(
         "--alternate", action="store_true", help="다른 QR과 이동 경로로 검증"
     )
     report = sub.add_parser("report")
-    compare = sub.add_parser("compare-windows")
-    compare.add_argument("before", type=Path)
-    compare.add_argument("after", type=Path)
-    compare.add_argument("--hd", action="store_true")
+    report.add_argument("--hd", action="store_true")
+    for target in ("compare-windows", "compare-mobile"):
+        compare = sub.add_parser(target)
+        compare.add_argument("before", type=Path)
+        compare.add_argument("after", type=Path)
+        compare.add_argument("--hd", action="store_true")
     systems = ("apple", "android", "windows")
     for name in systems:
         report.add_argument(name, type=Path)
@@ -211,15 +212,17 @@ def main():
     if args.command == "generate":
         generate(args.directory, hd=args.hd, alternate=args.alternate)
         return
-    if args.command == "compare-windows":
+    width = 1280 if args.hd else 1920
+    if args.command in ("compare-windows", "compare-mobile"):
         with (
             args.before.open(encoding="ascii") as before,
             args.after.open(encoding="ascii") as after,
         ):
-            pair = compare_windows(
+            pair = compare_trials(
                 csv.reader(before, delimiter="\t"),
                 csv.reader(after, delimiter="\t"),
-                1280 if args.hd else 1920,
+                width,
+                windows=args.command == "compare-windows",
             )
         print(json.dumps(pair, indent=2))
         if pair["lost"]:
@@ -229,7 +232,9 @@ def main():
     for name in systems:
         with getattr(args, name).open(encoding="ascii") as stream:
             result[name] = summarize(
-                csv.reader(stream, delimiter="\t"), windows=name == "windows"
+                csv.reader(stream, delimiter="\t"),
+                windows=name == "windows",
+                width=width,
             )
     print(json.dumps(result, indent=2))
 

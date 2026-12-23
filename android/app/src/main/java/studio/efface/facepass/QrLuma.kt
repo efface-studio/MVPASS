@@ -7,7 +7,10 @@ internal class QrLuma {
     private var nv21 = ByteArray(0)
     private var previous = ByteArray(0)
 
-    fun retry(plane: ByteBuffer, stride: Int, width: Int, height: Int, decode: (ByteArray) -> String?): String? {
+    fun retry(
+        plane: ByteBuffer, stride: Int, width: Int, height: Int, gentle: Boolean = false,
+        decode: (ByteArray) -> String?
+    ): String? {
         if (width !in 32..1920 || height !in 32..1920 || width % 2 != 0 || height % 2 != 0 ||
             width * height > 1920 * 1080 || stride < width ||
             stride.toLong() * (height-1) + width > plane.remaining()) return null
@@ -25,7 +28,9 @@ internal class QrLuma {
             }
             nv21.fill(128.toByte(),pixels)
             nv21.copyInto(previous,0,0,width)
-            val full = minOf(width,height) >= 1080
+            val shortSide = minOf(width,height)
+            val full = shortSide >= 1080
+            val fine = gentle && shortSide == 720 && maxOf(width,height) == 1280
             for (y in 1 until height-1) {
                 val start = y * width
                 var left = nv21[start].toInt() and 255
@@ -36,7 +41,11 @@ internal class QrLuma {
                         (previous[x].toInt() and 255) - (nv21[i+width].toInt() and 255)
                     previous[x] = nv21[i]
                     left = center
-                    val detail = if (full) edge else edge/2
+                    val detail = when {
+                        full -> edge
+                        fine -> edge/4
+                        else -> edge/2
+                    }
                     nv21[i] = (center + detail).coerceIn(0,255).toByte()
                 }
             }

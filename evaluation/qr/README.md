@@ -69,7 +69,7 @@ OUT="$(mktemp -d)"
 python evaluation/qr/motion.py generate "$OUT/frames"
 ```
 
-위 Apple, Android, Windows 절차에서 같은 `OUT`을 사용한다. 세 판독기는 입력 표에 세 번째 열이 있으면 FHD 연속 시험만 실행한다. 입력 표의 `retry`와 `raw`는 각각 일반 보정 시점과 그 사이 프레임을 뜻한다. 직전 후보의 확인용 보정 여부는 앱의 판정 코드가 결정한다. Windows에서는 자체 보정 방식을 유지한다. 각 묶음의 첫 프레임은 새 방문으로 처리한다.
+위 Apple, Android, Windows 절차에서 같은 `OUT`을 사용한다. 세 판독기는 입력 표에 세 번째 열이 있으면 기본적으로 FHD 연속 시험을 실행한다. 입력 표의 `retry`와 `raw`는 각각 일반 보정 시점과 그 사이 프레임을 뜻한다. 직전 후보의 확인용 보정 여부는 앱의 판정 코드가 결정한다. Windows에서는 자체 보정 방식을 유지한다. 각 묶음의 첫 프레임은 새 방문으로 처리한다.
 
 ```sh
 python evaluation/qr/motion.py report "$OUT/apple.tsv" "$OUT/android.tsv" \
@@ -122,3 +122,19 @@ done
 정지 시험은 같은 장면을 네 번 입력하고, 이동 시험은 위치와 기울기 등이 변하는 12프레임을 입력한다. 시간 간격은 판독 시작 시각 기준 133~134ms로 모의한다. 일련의 입력마다 새 판독기를 만든다. 유효한 두 판독이 연속 일치해 처음 선택된 시점을 센다. `--alternate`는 다른 난수 시드로 만든 QR, 위치, 배경을 사용하며 정지 시험에서는 크기와 각도도 바꾼다.
 
 `lost`는 이전에 선택할 수 있었으나 이번엔 끝까지 선택하지 못한 장면 수, `later`는 양쪽에서 선택했으나 이번에 더 늦게 선택한 장면 수다. 하나라도 누락되면 비교 명령은 집계를 출력한 뒤 실패한다. 결과에는 화면과 토큰을 넣지 않는다.
+
+## 모바일 HD 이동 비교
+
+[720p 결과 및 한계](../../docs/results/qr-190.md)를 재현할 때는 입력 폴더를 매번 새로 만든다.
+`motion.py generate "$OUT/frames" --hd`로 생성하고 독립 표본은 끝에 `--alternate`도 붙인다.
+Apple은 `"$OUT/apple" "$OUT/frames" --hd`로 실행한다. Android는 위 절차대로
+복사한 뒤 `adb -s "$ANDROID_SERIAL" shell am instrument -w -e hd true "$PKG/studio.efface.facepass.Replay"`로 실행한다.
+입력, 새로 빌드한 계측 도구, 기기는 고정하고 앱의 판독 코드만 바꿔 두 번 측정한다.
+각 판독기와 표본에 대해 다음 명령으로 비교한다. 1080p에서는 모든 단계에서 HD 옵션을 뺀다.
+
+```sh
+python evaluation/qr/motion.py compare-mobile "$OUT/before.tsv" "$OUT/after.tsv" --hd
+```
+
+이동 시험은 QR 후보를 두 번 확인한 결과를 사용한다. 다른 입력 크기의 파일이 섞이거나
+거부군이 통과하거나 이전에 읽은 QR을 한 건이라도 놓치면 비교 명령이 실패한다.
