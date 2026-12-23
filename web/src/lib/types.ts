@@ -2,6 +2,7 @@ import type { Entitlements } from "./features";
 import type { Kind, RequestState } from "./applications";
 
 export interface Session extends Entitlements {
+  slug: string;
   login: string;
   role: "owner" | "manager" | "auditor";
   organization: string;
@@ -44,6 +45,7 @@ export interface Person {
 }
 
 export interface Device {
+  kiosk_login: string | null;
   assistance?: {
     id: string;
     requested_at: number;

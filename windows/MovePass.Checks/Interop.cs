@@ -47,9 +47,11 @@ internal sealed class Interop : HttpMessageHandler
         using var pairKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         using var handler = new Interop();
         using var http = new HttpClient(handler);
-        var invitation = DeviceIdentity.ParseInvite(config.GetProperty("invite").GetRawText());
-        var client = new DeviceClient(invitation.Identity, pairKey, http);
         var ct = CancellationToken.None;
+        var invitation = config.TryGetProperty("account", out var account)
+            ? await DeviceClient.LoginKioskAsync(http, account.Text("login"), account.Text("password"), ct)
+            : DeviceIdentity.ParseInvite(config.GetProperty("invite").GetRawText());
+        var client = new DeviceClient(invitation.Identity, pairKey, http);
         await client.PairAsync(invitation.Code, ct);
         var station = new Station(client);
         var settings = Services.Parse(await station.SyncAsync(false, 1000, ct));

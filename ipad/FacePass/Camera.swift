@@ -173,6 +173,16 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         }
     }
 
+    func loginKiosk(_ id: String, _ password: String) {
+        guard !linking, !screen.paired else { return }
+        linking = true
+        choose(.home)
+        queue.async {
+            self.station.loginKiosk(id,password)
+            DispatchQueue.main.async { self.linking = false }
+        }
+    }
+
     func pair(_ raw: String) {
         guard !linking else { return }
         linking = true

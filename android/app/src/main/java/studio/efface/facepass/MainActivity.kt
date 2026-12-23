@@ -307,7 +307,7 @@ class MainActivity: ComponentActivity() {
         }
     }
 
-    private fun setup() {
+    internal fun setup() {
         if (cameraError && paired && wantsCamera) {
             if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera()
             else permission.launch(Manifest.permission.CAMERA)
@@ -343,7 +343,7 @@ class MainActivity: ComponentActivity() {
             shape = android.graphics.drawable.GradientDrawable.OVAL
             setColor(if (screen.online) 0xFF08754D.toInt() else 0xFF7D8998.toInt())
         }
-        findViewById<View>(R.id.legacyStatus).visibility = if (screen.hasMenu) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.legacyStatus).visibility = if (screen.hasMenu || !screen.paired) View.GONE else View.VISIBLE
         findViewById<TextView>(R.id.state).text = when (screen.state) {
             "ready" -> "단말 정상"; "blocked" -> "단말 정지"
             "pending" -> if (screen.hasMenu) "이용 가능" else "검증 대기"

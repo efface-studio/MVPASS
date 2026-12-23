@@ -42,10 +42,10 @@ private final class Transport: NSObject, URLSessionDataDelegate, @unchecked Send
                     didReceive response: URLResponse,
                     completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         guard let http = response as? HTTPURLResponse,
-              let reply = lock.withLock({ replies[dataTask.taskIdentifier] }),
-              reply.body.begin(status: http.statusCode, length: http.expectedContentLength)
+              let reply = lock.withLock({ replies[dataTask.taskIdentifier] })
         else { completionHandler(.cancel); return }
-        completionHandler(.allow)
+        reply.status = http.statusCode
+        completionHandler(reply.body.begin(status: http.statusCode, length: http.expectedContentLength) ? .allow : .cancel)
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
@@ -61,6 +61,16 @@ private final class Transport: NSObject, URLSessionDataDelegate, @unchecked Send
         }
         if error == nil { reply.data = reply.body.bytes }
         reply.done.signal()
+    }
+
+    func makeSession() -> URLSession {
+        let options = URLSessionConfiguration.ephemeral
+        options.urlCache = nil
+        options.urlCredentialStorage = nil
+        options.httpCookieStorage = nil
+        options.httpShouldSetCookies = false
+        options.tlsMinimumSupportedProtocolVersion = .TLSv12
+        return URLSession(configuration: options, delegate: self, delegateQueue: nil)
     }
 
     private let root: SecCertificate?
@@ -104,6 +114,7 @@ private final class Transport: NSObject, URLSessionDataDelegate, @unchecked Send
 private final class Reply: @unchecked Sendable {
     let done = DispatchSemaphore(value: 0)
     var data: Data?
+    var status = 0
     var body: ResponseBuffer
     var networkUnavailable = false
 
@@ -150,17 +161,52 @@ final class DeviceAPI {
         org = o.lowercased()
         pinnedKey = try P256.Signing.PublicKey(x963Representation: bytes)
         self.store = store
-        let options = URLSessionConfiguration.ephemeral
-        options.urlCache = nil
-        options.urlCredentialStorage = nil
-        options.httpCookieStorage = nil
-        options.httpShouldSetCookies = false
-        options.tlsMinimumSupportedProtocolVersion = .TLSv12
         transport = try Transport(host: host, der: config["tls_ca"] as? String)
-        session = URLSession(configuration: options, delegate: transport, delegateQueue: nil)
+        session = transport.makeSession()
     }
 
     deinit { session.invalidateAndCancel() }
+
+    static let kioskOrigin = "https://devices.mvpass.kr"
+
+    static func validateInvitation(_ data: Data) throws -> JSON {
+        let invite = try object(data)
+        guard Set(invite.keys) == ["url","device_id","org_id","server_key","code"],
+              invite["url"] as? String == kioskOrigin else { throw Retry("pair_error") }
+        return invite
+    }
+
+    // Login cannot use a custom root, redirect, cached credential or a tenant URL.
+    static func kioskLogin(_ id: String, password: String, platform: String) throws -> JSON {
+        dispatchPrecondition(condition: .notOnQueue(.main))
+        guard let url = URL(string:kioskOrigin + "/v1/device/kiosk-login"),
+              let host = url.host, ["ios","ipados"].contains(platform),
+              (8...256).contains(password.unicodeScalars.count) else { throw Retry("account_invalid") }
+        let transport = try Transport(host:host,der:nil)
+        let session = transport.makeSession()
+        defer { session.invalidateAndCancel() }
+        var request = URLRequest(url:url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 8
+        request.setValue("application/json", forHTTPHeaderField:"Content-Type")
+        request.httpBody = try encode(["login":id.lowercased(),"password":password,"platform":platform])
+        let reply = Reply(limit:8192)
+        let task = session.dataTask(with:request)
+        transport.track(task,reply:reply)
+        task.resume()
+        guard reply.done.wait(timeout:.now()+9) == .success else { throw Retry("account_network") }
+        switch reply.status {
+        case 200:
+            guard let data = reply.data else { throw Retry("account_network") }
+            return try validateInvitation(data)
+        case 401,422: throw Retry("account_invalid")
+        case 403: throw Retry("account_disabled")
+        case 409: throw Retry("account_in_use")
+        case 412: throw Retry("account_platform")
+        case 429: throw Retry("account_wait")
+        default: throw Retry("account_network")
+        }
+    }
 
     func post(_ operation: String, _ body: JSON) throws -> JSON {
         dispatchPrecondition(condition: .notOnQueue(.main))

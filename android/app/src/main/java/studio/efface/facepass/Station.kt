@@ -147,6 +147,26 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
         } finally { closeOperator() }
     }
 
+    // A damaged or temporarily unreadable installation is not an empty device.
+    private fun canConnect(): Boolean {
+        if (runCatching { store.read("config") == null }.getOrDefault(false)) return true
+        setupMessage = "account_storage"
+        show(setupMessage)
+        return false
+    }
+
+    fun loginKiosk(login: String, password: String) {
+        if (client != null) return refreshView()
+        if (!canConnect()) return
+        lastScreen = null
+        try {
+            check(online)
+            link(KioskAccount.login(login, password), byAccount = true)
+        } catch (error: Exception) {
+            setupMessage = (error as? Retry)?.reason ?: "account_network"
+            show(setupMessage)
+        }
+    }
 
     fun connect(json: String) {
         if (client != null) {
@@ -163,27 +183,39 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
             show("front")
             return
         }
+        if (!canConnect()) return
         try {
             require(json.length <= 32768)
-            val invite = JSONObject(json)
-            val code = invite.get("code") as String
-            require(code.matches(Regex("[A-Za-z0-9_-]{43}")))
-            val config = connectionFields(invite)
-            val api = DeviceApi(config,store)
-            val body = JSONObject().put("code",code)
-                .put("public_key",store.provision()).put("platform","android")
-            val reply = api.post("pair",body)
-            check(reply.getString("action") == "paired" && !reply.optBoolean("local_sync"))
-            purpose = Purpose.from(reply.getString("purpose"))
-            config.put("purpose",purpose.code)
-            store.write("config",config.toString().toByteArray())
-            client = api
-            setupMessage = "unpaired"
-            sync()
+            link(JSONObject(json), byAccount = false)
         } catch (error: Exception) {
             setupMessage = if (error is Retry && error.reason == "hardware_key") "hardware_key" else "pair_error"
             show(setupMessage)
         }
+    }
+
+    private fun link(invite: JSONObject, byAccount: Boolean) {
+        val code = invite.get("code") as String
+        require(code.matches(Regex("[A-Za-z0-9_-]{43}")))
+        val config = connectionFields(invite)
+        val api = DeviceApi(config,store)
+        val body = JSONObject().put("code",code)
+            .put("public_key",store.provision()).put("platform","android")
+        // A lost pair reply must not strand an already-bound device. The encrypted
+        // draft has neither login, password nor invitation code.
+        if (byAccount) store.write("pending-link",config.toString().toByteArray())
+        val reply = api.post("pair",body)
+        check(reply.getString("action") == "paired" && !reply.optBoolean("local_sync"))
+        activate(config, api, reply)
+        sync()
+    }
+
+    private fun activate(config: JSONObject, api: DeviceApi, reply: JSONObject) {
+        purpose = Purpose.from(reply.getString("purpose"))
+        config.put("purpose",purpose.code)
+        store.write("config",config.toString().toByteArray())
+        store.remove("pending-link")
+        client = api
+        setupMessage = "unpaired"
     }
 
     private fun cancelEnrollment() {
@@ -254,14 +286,22 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
 
     fun sync() {
         try {
+            var draft: JSONObject? = null
             if (client == null) {
-                val raw = store.read("config") ?: return show(setupMessage)
-                val config = JSONObject(String(raw,Charsets.UTF_8))
-                client = DeviceApi(config,store)
-                purpose = Purpose.from(config.optString("purpose","attendance"))
+                val raw = store.read("config")
+                if (raw == null) {
+                    val pending = store.read("pending-link") ?: return show(setupMessage)
+                    if (!online) return show(setupMessage)
+                    draft = JSONObject(String(pending,Charsets.UTF_8))
+                    require(draft.getString("url") == KioskAccount.origin && !draft.has("tls_ca"))
+                } else {
+                    val config = JSONObject(String(raw,Charsets.UTF_8))
+                    client = DeviceApi(config,store)
+                    purpose = Purpose.from(config.optString("purpose","attendance"))
+                }
             }
-            val api = checkNotNull(client)
-            updates.attach(api)
+            val api = client ?: DeviceApi(checkNotNull(draft),store)
+            if (draft == null) updates.attach(api)
             if (!online) { show("offline"); return }
             val cache = if (gallery == null) store.read("roster")?.let { JSONObject(String(it,Charsets.UTF_8)) } else null
             val previous = cache?.getLong("revision") ?: revision
@@ -276,6 +316,11 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
                 .put("memory_mb",info.availMem/1048576)
             val began = uptime()
             val res = api.post("sync",req)
+            if (draft != null) {
+                // DeviceApi verifies the signed reply and both IDs before activation.
+                activate(draft,api,res)
+                updates.attach(api)
+            }
             purpose = Purpose.from(res.getString("purpose"))
             val features = res.optJSONArray("features")
             val includesFace = purpose == Purpose.ATTENDANCE && features != null &&
@@ -318,6 +363,10 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
             updates.sync(api,res)
             if (uptime() >= nextFrame && enrollment == null && !editing) show("absent")
         } catch (_: Exception) {
+            if (client == null && status == "unpaired") {
+                if (canConnect()) show(setupMessage)
+                return
+            }
             invalidate("sync_error")
             show("sync_error")
         }

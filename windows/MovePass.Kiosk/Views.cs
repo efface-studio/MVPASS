@@ -281,6 +281,7 @@ public partial class MainWindow
 
     private void Home()
     {
+        if (services == null && vault == null && !connecting) { Connect(); return; }
         ApplyDisplay();
         ResetOptions();
         ShowWelcome();

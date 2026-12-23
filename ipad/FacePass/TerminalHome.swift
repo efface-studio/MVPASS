@@ -370,20 +370,36 @@ extension DeskShortcut {
 }
 
 struct MemberLogin: View {
-    var confirm: ((String,String) -> Void)? = nil
-    var cancel: (() -> Void)? = nil
+    let confirm: ((String,String) -> Void)?
+    let cancel: (() -> Void)?
+    let connecting: Bool
     @Environment(\.visitor) private var t
     @ObservedObject var kiosk: Kiosk
-    @State private var pad = MemberPad()
+    @State private var pad: MemberPad
+
+    init(confirm: ((String,String) -> Void)? = nil, cancel: (() -> Void)? = nil,
+         kiosk: Kiosk, connecting: Bool = false) {
+        self.confirm = confirm
+        self.cancel = cancel
+        self.kiosk = kiosk
+        self.connecting = connecting
+        _pad = State(initialValue:MemberPad(connecting:connecting))
+    }
+
     @Environment(\.kioskBrand) private var brand
     @AccessibilityFocusState private var prompting: Bool
 
     private var purpose: String {
-        confirm != nil ? "회원 확인" : kiosk.serviceIntent ? kiosk.shortcut?.title ?? "현장 접수" : "출석 체크"
+        if connecting { return "키오스크 로그인" }
+        return confirm != nil ? "회원 확인" : kiosk.serviceIntent ? kiosk.shortcut?.title ?? "현장 접수" : "출석 체크"
     }
-    private var prompt: String { pad.secret ? "비밀번호를 입력해 주세요" : "아이디를 입력해 주세요" }
+    private var prompt: String {
+        if pad.secret { return "비밀번호를 입력해 주세요" }
+        return connecting ? "키오스크 아이디를 입력해 주세요" : "아이디를 입력해 주세요"
+    }
     private var action: String {
         if !pad.secret { return "다음" }
+        if connecting { return "키오스크 연결" }
         return kiosk.serviceIntent || confirm != nil ? "로그인하고 계속" : "로그인하고 출석"
     }
     private func previous() {
@@ -438,7 +454,7 @@ struct MemberLogin: View {
                     .frame(maxWidth:.infinity,minHeight:frame.size.height)
             }
         }
-        .onDisappear { pad = MemberPad() }
+        .onDisappear { pad = MemberPad(connecting:connecting) }
         if confirm == nil { DeskFooter(kiosk:kiosk,back:false,done:false) }
     }
 
@@ -446,7 +462,7 @@ struct MemberLogin: View {
         let field = t(pad.secret ? "비밀번호" : "아이디")
         return HStack(spacing:0) {
             Color.clear.frame(width:50,height:1)
-            Text(pad.display.isEmpty ? field : pad.display)
+            Text(pad.display.isEmpty ? (connecting && !pad.secret ? "예) youth.lobby" : field) : pad.display)
                 .lineLimit(1).truncationMode(.head).font(.system(size:wide ? (kiosk.largeText ? 50 : 40) : 29,weight:.semibold))
                 .foregroundStyle(pad.display.isEmpty ? Palette.muted.opacity(0.75) : .primary)
                 .frame(maxWidth:.infinity,minHeight:tall ? 92 : 66)

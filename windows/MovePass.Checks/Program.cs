@@ -46,6 +46,21 @@ var quantityField = new MemberPad("integer", "12", true);
 quantityField.Press("3");
 Check(quantityField.Response == "3", "수량 교체");
 
+var connect = new MemberPad(kiosk: true);
+foreach (var ch in "center") connect.Press(ch.ToString());
+Check(!connect.Ready, "기관 코드만으로 키오스크 계정 제출 불가");
+foreach (var ch in ".desk_1") connect.Press(ch.ToString());
+Check(connect.Ready && connect.Display == "center.desk_1" && !DeviceClient.IsKioskLogin("center.desk.1"),
+    "기관과 창구를 구분하는 아이디");
+connect.Advance();
+var randomSecret = Convert.ToHexString(RandomNumberGenerator.GetBytes(4));
+foreach (var ch in randomSecret[..7]) connect.Press(ch.ToString());
+Check(!connect.Ready && connect.Display == "•••••••", "키오스크 비밀번호 최소 길이와 가림");
+connect.Press(randomSecret[7].ToString());
+bool connected = false;
+connect.Consume((id, password) => connected = id == "center.desk_1" && password == randomSecret);
+Check(connected && connect.Display == "" && !connect.Secret, "최초 연결 후 입력 초기화");
+
 var keyboard = new MemberPad();
 void TypeKeys(string text) { foreach (char ch in text) keyboard.Press(ch.ToString()); }
 TypeKeys("!ㄱ ");

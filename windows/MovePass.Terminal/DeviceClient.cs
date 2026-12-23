@@ -81,6 +81,37 @@ public sealed class DeviceClient(DeviceIdentity identity, ECDsa key, HttpClient 
         MaxResponseContentBufferSize = MaxResponseBytes
     };
 
+    public static bool IsKioskLogin(string id) => Regex.IsMatch(id, @"\A[a-zA-Z0-9-]{1,63}\.[a-zA-Z0-9][a-zA-Z0-9_-]{1,31}\z");
+
+    public static async Task<(DeviceIdentity Identity, string Code)> LoginKioskAsync(
+        HttpClient client, string id, string password, CancellationToken cancel)
+    {
+        if (!IsKioskLogin(id) || password.EnumerateRunes().Count() is < 8 or > 256)
+            throw new InvalidDataException();
+        var raw = JsonSerializer.SerializeToUtf8Bytes(new { login = id.ToLowerInvariant(), password, platform = "windows" });
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, DeviceIdentity.Origin + "/v1/device/kiosk-login");
+            request.Content = new ByteArrayContent(raw);
+            request.Content.Headers.ContentType = new("application/json");
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            deadline.CancelAfter(ResponseTimeout);
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
+                .ConfigureAwait(false);
+            if (response.StatusCode != HttpStatusCode.OK)
+                throw new HttpRequestException("키오스크 계정을 확인해 주세요.", null, response.StatusCode);
+            const int limit = 8192;
+            if (response.Content.Headers.ContentLength > limit) throw new InvalidDataException();
+            await response.Content.LoadIntoBufferAsync(limit,deadline.Token).ConfigureAwait(false);
+            var text = await response.Content.ReadAsStringAsync(deadline.Token).ConfigureAwait(false);
+            var properties = Wire.Read(Encoding.UTF8.GetBytes(text)).EnumerateObject();
+            if (properties.Any(p => p.Name is not ("url" or "code" or "server_key" or "org_id" or "device_id")))
+                throw new InvalidDataException();
+            return DeviceIdentity.ParseInvite(text);
+        }
+        finally { CryptographicOperations.ZeroMemory(raw); }
+    }
+
     public async Task PairAsync(string code, CancellationToken cancel)
     {
         var response = await SendAsync("pair", new { platform = "windows", code, public_key = Wire.PublicKey(key) }, cancel);
