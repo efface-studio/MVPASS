@@ -29,7 +29,15 @@ private struct FixtureFile: FileDocument {
     let data: Data
     let summary: String
 
-    init(_ test: FixtureTest, progress: (Int) -> Void) throws {
+    init(_ test: FixtureTest, progress: @escaping (Int) -> Void) throws {
+        #if MVPASS_RANGE_BENCH
+        let result = try RangeOutput(test,progress:progress)
+        summary = result.summary
+        data = try JSONSerialization.data(withJSONObject:[
+            "runtime": try runtime(), "test": test.rawValue,
+            "scope": "range-172-demo-only", "csv": result.csv
+        ],options:[.sortedKeys])
+        #else
         var report = test == .rgb ? try measure(progress:progress)
             : try measureSequences(test.rawValue,progress:progress)
         try Task.checkCancellation()
@@ -53,6 +61,7 @@ private struct FixtureFile: FileDocument {
             }
         }
         data = try JSONSerialization.data(withJSONObject:report,options:[.sortedKeys])
+        #endif
     }
 
     init(configuration: ReadConfiguration) throws { throw CocoaError(.fileReadUnsupportedScheme) }
@@ -62,6 +71,9 @@ private struct FixtureFile: FileDocument {
     }
 }
 
+#if MVPASS_RANGE_BENCH
+private typealias FixtureTest = RangeTest
+#else
 private enum FixtureTest: String, CaseIterable {
     case rgb, even, odd
 
@@ -76,6 +88,8 @@ private enum FixtureTest: String, CaseIterable {
     var filename: String { self == .rgb ? variant : "\(variant)-\(rawValue)" }
     var url: URL { FileManager.default.temporaryDirectory.appendingPathComponent(filename + ".json") }
 }
+
+#endif
 
 @MainActor
 private final class FixtureSession: ObservableObject {
@@ -127,6 +141,8 @@ private final class FixtureSession: ObservableObject {
                         message = "얼굴 비교 모듈을 확인하지 못해 측정을 중단했습니다."
                     case "unexpected match in control", "incomplete", "evidence":
                         message = "대조 시험 또는 결과 검증을 통과하지 못해 측정을 중단했습니다."
+                    case "heat":
+                        message = "기기 온도가 높아 측정을 멈췄습니다. 식은 뒤 다시 시작하세요."
                     case "hardware":
                         message = "이 기기의 모델을 확인할 수 없습니다."
                     default:
@@ -158,19 +174,31 @@ private struct BenchView: View {
         let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains("--fixture-manual") { return }
         let test = FixtureTest.allCases.first { arguments.contains("--fixture-\($0.rawValue)") }
+        #if MVPASS_RANGE_BENCH
+        if let test { session.start(test) }
+        #else
         session.start(test ?? .rgb)
+        #endif
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment:.leading,spacing:18) {
+                #if MVPASS_RANGE_BENCH
+                Text("MovePass   /   RGB").font(.headline).foregroundStyle(.secondary)
+                #else
                 Text("MovePass   /   \(variant == "before" ? "변경 전" : "변경 후")")
                     .font(.headline).foregroundStyle(.secondary)
+                #endif
                 Text("기기 성능 측정").font(.largeTitle.bold())
                 #if targetEnvironment(simulator)
                 Text("시뮬레이터 · 동작 확인용").font(.headline).foregroundStyle(.orange)
                 #endif
+                #if MVPASS_RANGE_BENCH
+                Text("카메라를 켜지 않고 예시 사진 한 장으로 검출과 특징 추출 성능을 측정합니다. 측정 중에는 앱을 열어 두세요.")
+                #else
                 Text("카메라를 켜지 않고 예시 사진 한 장과 모의 깊이값으로 측정합니다. 실제 사람의 인증 결과와 구분해 주세요.")
+                #endif
                 if let test = session.current {
                     Text("\(test.title)   \(session.progress) / \(test.count)")
                         .font(.headline).monospacedDigit()
@@ -198,7 +226,11 @@ private struct BenchView: View {
                         .accessibilityIdentifier("bench.start." + test.rawValue)
                 }
                 .disabled(session.current != nil)
+                #if MVPASS_RANGE_BENCH
+                Text("60Hz는 모의 영상 공급 속도입니다. 후보가 있어도 실제 출석이나 출입 승인은 이루어지지 않습니다.")
+                #else
                 Text("연속 판정은 1차와 2차에 서로 다른 위치를 씁니다. 각 90회와 대조 시험 8회로 구성됩니다. P95는 첫 유효 프레임부터 일치한 경우만 집계합니다.")
+                #endif
                 Text("기기 모델과 OS 버전이 결과에 포함됩니다. 앱 종료나 버전 교체 전에 완료된 결과를 각각 파일로 저장하세요.")
                     .foregroundStyle(.secondary)
             }

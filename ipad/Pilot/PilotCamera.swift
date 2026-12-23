@@ -128,6 +128,16 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     func dataOutputSynchronizer(_ synchronizer: AVCaptureDataOutputSynchronizer,
                                 didOutput collection: AVCaptureSynchronizedDataCollection) {
         let now = uptime()
+        #if MVPASS_FIELD_TEST
+        if running && scan != nil {
+            if let frame = collection.synchronizedData(for:video) as? AVCaptureSynchronizedSampleBufferData {
+                field.video(frame.timestamp.seconds,dropped:frame.sampleBufferWasDropped)
+            }
+            if let map = collection.synchronizedData(for:depth) as? AVCaptureSynchronizedDepthData {
+                field.depth(map.timestamp.seconds,dropped:map.depthDataWasDropped)
+            }
+        }
+        #endif
         guard running, let engine, now-last >= (idle ? 180 : 90), scan != nil || flow.wantsFrame(now) else { return }
         if let expiresAt, epoch() >= expiresAt { finish(.failure(Retry("timeout"))); return }
         let thermal = ProcessInfo.processInfo.thermalState

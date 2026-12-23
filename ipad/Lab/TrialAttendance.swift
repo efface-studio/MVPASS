@@ -442,6 +442,7 @@ struct AttendanceScan {
 struct TrialResolution: Equatable {
     let videoWidth, videoHeight, depthWidth, depthHeight: Int
     var horizontalFOV: Double = 0
+    var videoFPS: Int = 0
 
     var isCompatible: Bool {
         videoWidth > 0 && videoHeight > 0 && depthWidth > 0 && depthHeight > 0 &&
@@ -472,6 +473,11 @@ struct TrialResolution: Equatable {
     func preferred(over other: TrialResolution) -> Bool {
         if fitsCaptureBudget != other.fitsCaptureBudget { return fitsCaptureBudget }
         if let a = angularDetail, let b = other.angularDetail, abs(a-b) > 0.0001 { return a > b }
+        // Never discard measured depth detail to run a faster colour stream.
+        if priority.0 == other.priority.0 && priority.1 == other.priority.1 &&
+            min(videoWidth,other.videoWidth) >= 1920 && videoFPS != other.videoFPS {
+            return videoFPS > other.videoFPS
+        }
         return priority > other.priority
     }
 }
@@ -498,7 +504,7 @@ private func configureTrialFormats(_ camera: AVCaptureDevice) throws {
         // Prefer common camera formats that support full-size BGRA output.
         guard image == current || ((type == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange ||
             type == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange) &&
-            image.videoSupportedFrameRateRanges.contains { $0.minFrameRate <= 30 && $0.maxFrameRate >= 15 })
+            FaceVideo.duration(image) != nil)
         else { continue }
         for depth in image.supportedDepthDataFormats {
             let sub = CMFormatDescriptionGetMediaSubType(depth.formatDescription)
@@ -506,7 +512,7 @@ private func configureTrialFormats(_ camera: AVCaptureDevice) throws {
             let map = CMVideoFormatDescriptionGetDimensions(depth.formatDescription)
             let pair = TrialResolution(videoWidth:Int(size.width),videoHeight:Int(size.height),
                                        depthWidth:Int(map.width),depthHeight:Int(map.height),
-                                       horizontalFOV:Double(image.videoFieldOfView))
+                                       horizontalFOV:Double(image.videoFieldOfView),videoFPS:FaceVideo.fps(image))
             guard pair.isCompatible, pair.fitsCaptureBudget || image == current else { continue }
             if let best = selected, !pair.preferred(over:best.resolution) { continue }
             selected = (image,depth,pair)
@@ -518,6 +524,7 @@ private func configureTrialFormats(_ camera: AVCaptureDevice) throws {
     camera.activeFormat = selected.video
     guard camera.activeFormat.supportedDepthDataFormats.contains(selected.depth) else { throw Retry("depth") }
     camera.activeDepthDataFormat = selected.depth
+    FaceVideo.setRate(camera)
 }
 
 /// The iPhone pilot and standalone camera use the same synchronized TrueDepth

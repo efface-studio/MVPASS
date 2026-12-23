@@ -62,6 +62,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     private var suppressCamera = true
     private var operationID = 0
     let session = AVCaptureSession()
+    private var configuredForQR: Bool?
     private let queue = DispatchQueue(label: "studio.efface.facepass.station",qos: .userInitiated)
     private let path = NWPathMonitor()
     private var timer: DispatchSourceTimer?
@@ -281,7 +282,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
             self.suppressCamera = !enroll && !commercial && next != .qr
             if self.suppressCamera {
                 if self.session.isRunning { self.session.stopRunning() }
-            } else if !self.session.isRunning { self.configure() }
+            } else if !self.session.isRunning || self.configuredForQR != (next == .qr) { self.configure() }
             if refresh && self.session.isRunning { self.station.sync() }
         }
     }
@@ -566,6 +567,15 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         case .authorized: break
         default: problem("permission"); return
         }
+        let qr = scanID != nil
+        if let previous = configuredForQR, previous != qr {
+            if session.isRunning { session.stopRunning() }
+            session.beginConfiguration()
+            session.outputs.forEach { session.removeOutput($0) }
+            session.inputs.forEach { session.removeInput($0) }
+            session.commitConfiguration()
+            configuredForQR = nil
+        }
         if session.inputs.isEmpty {
             guard let input = try? AVCaptureDeviceInput(device: camera) else { problem("camera"); return }
             let output = AVCaptureVideoDataOutput()
@@ -573,9 +583,17 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
             output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
             output.setSampleBufferDelegate(self,queue: queue)
             session.beginConfiguration()
-            if session.canSetSessionPreset(.vga640x480) { session.sessionPreset = .vga640x480 }
             guard session.canAddInput(input) else { session.commitConfiguration(); problem("camera"); return }
             session.addInput(input)
+            let presets: [AVCaptureSession.Preset] = qr ? [.vga640x480] : [.hd1920x1080,.hd1280x720,.vga640x480]
+            if let preferred = presets.first(where: { session.canSetSessionPreset($0) }) {
+                session.sessionPreset = preferred
+            }
+            if !qr {
+                FaceVideo.configureRGB(camera)
+                output.automaticallyConfiguresOutputBufferDimensions = false
+                output.deliversPreviewSizedOutputBuffers = false
+            }
             guard session.canAddOutput(output) else {
                 session.removeInput(input); session.commitConfiguration(); problem("camera"); return
             }
@@ -592,6 +610,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
                 } else if connection.isVideoOrientationSupported { connection.videoOrientation = .portrait }
             }
             session.commitConfiguration()
+            configuredForQR = qr
         }
         if !session.isRunning { session.startRunning() }
         guard session.isRunning else { problem("camera"); return }
@@ -608,7 +627,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
             readCode(image,id)
             return
         }
-        guard time-lastFrame >= 70, station.needsFrame(),
+        guard time-lastFrame >= 16, station.needsFrame(),
               let image = CMSampleBufferGetImageBuffer(buffer) else { return }
         lastFrame = time
         do {

@@ -2,6 +2,32 @@ import Foundation
 
 // This type is linked only into the manually started field measurement app.
 // No camera buffers or vectors are serializable. Timestamps are elapsed ms.
+struct FieldLens: Encodable {
+    var videoFPS, depthFPS, analysisFPS: Double?
+    var facePixels, eyePixels, depthEyePixels: Double?
+    var videoDrops, depthDrops: Int?
+}
+
+// Measure each delivered stream separately, before the recognition throttle.
+// Do not count duplicated timestamps or confuse requested FPS with actual FPS.
+private struct Frequency {
+    private var start: Double?
+    private var end: Double?
+    private var intervals = 0
+
+    mutating func tick(_ seconds: Double) {
+        guard seconds.isFinite, end.map({ $0 < seconds }) ?? true else { return }
+        if start == nil { start = seconds }
+        else { intervals += 1 }
+        end = seconds
+    }
+
+    var fps: Double? {
+        guard intervals >= 2, let start, let end, end-start >= 0.15 else { return nil }
+        return (Double(intervals)*10/(end-start)).rounded()/10
+    }
+}
+
 struct FieldReading {
     var frames = 0
     var maximumFaces = 0
@@ -17,6 +43,7 @@ struct FieldReading {
     var depthHeight = 0
     var observedCM: Int?
     var scoreBins: [Int] = []
+    var capture = FieldLens()
 }
 
 struct FieldTrace {
@@ -26,14 +53,47 @@ struct FieldTrace {
     private var reading = FieldReading()
     private var vectors: [Vector] = []
     private var finished: Int64?
+    private var videoClock = Frequency()
+    private var depthClock = Frequency()
+    private var analyzed = Frequency()
+    private var widths: [Double] = []
+    private var eyes: [Double] = []
+    private var depthEyes: [Double] = []
+
+    mutating func video(_ seconds: Double, dropped: Bool) {
+        reading.capture.videoDrops = (reading.capture.videoDrops ?? 0) + (dropped ? 1 : 0)
+        if !dropped { videoClock.tick(seconds) }
+    }
+
+    mutating func depth(_ seconds: Double, dropped: Bool) {
+        reading.capture.depthDrops = (reading.capture.depthDrops ?? 0) + (dropped ? 1 : 0)
+        if !dropped { depthClock.tick(seconds) }
+    }
 
     mutating func observe(_ faces: [Face],frame: RgbFrame,surface: DepthSurface?,now: Int64) {
         guard let started else { return }
+        analyzed.tick(Double(now)/1000)
         reading.frames += 1
         reading.maximumFaces = max(reading.maximumFaces,faces.count)
         reading.videoWidth = frame.width
         reading.videoHeight = frame.height
         if !faces.isEmpty && reading.firstFaceMS == nil { reading.firstFaceMS = max(0,now-started) }
+        if faces.count == 1, frame.width > 0, frame.height > 0 {
+            let face = faces[0]
+            if face.width > 0, face.width <= Double(frame.width) { widths.append(face.width) }
+            if face.marks.count == 5 {
+                let a = face.marks[0], b = face.marks[1]
+                let dx = b.x-a.x, dy = b.y-a.y
+                let span = hypot(dx,dy)
+                if span > 0, span <= Double(frame.width) {
+                    eyes.append(span)
+                    if let surface, surface.width > 0, surface.height > 0 {
+                        depthEyes.append(hypot(dx*Double(surface.width)/Double(frame.width),
+                                               dy*Double(surface.height)/Double(frame.height)))
+                    }
+                }
+            }
+        }
         guard let d = surface else { return }
         reading.depthWidth = d.width
         reading.depthHeight = d.height
@@ -88,6 +148,18 @@ struct FieldTrace {
             }
         }
         if !observed.isEmpty { reading.observedCM = Int((observed.sorted()[observed.count/2]*100).rounded()) }
+        func median(_ values: [Double]) -> Double? {
+            guard !values.isEmpty else { return nil }
+            let sorted = values.sorted()
+            let middle = (sorted[(sorted.count-1)/2]+sorted[sorted.count/2])/2
+            return (middle*10).rounded()/10
+        }
+        reading.capture.videoFPS = videoClock.fps
+        reading.capture.depthFPS = depthClock.fps
+        reading.capture.analysisFPS = analyzed.fps
+        reading.capture.facePixels = median(widths)
+        reading.capture.eyePixels = median(eyes)
+        reading.capture.depthEyePixels = median(depthEyes)
         return reading
     }
 }
@@ -110,6 +182,7 @@ struct FieldRow: Encodable {
     let observedCM: Int?
     let resolution: [Int]
     let cause: String
+    let capture: FieldLens
 }
 
 struct FieldReport: Encodable {
@@ -132,7 +205,7 @@ struct FieldReport: Encodable {
                           firstFaceMS:r.firstFaceMS,firstUsableMS:r.firstUsableMS,
                           decisionMS:r.decisionMS,elapsedMS:r.elapsedMS,
                           observedCM:r.observedCM,resolution:[r.videoWidth,r.videoHeight,r.depthWidth,r.depthHeight],
-                          cause:cause))
+                          cause:cause,capture:r.capture))
         guard (known || test.truth == "unknown"), r.scoreBins.count == gallery else { return }
         for (index,bin) in r.scoreBins.enumerated() {
             if known && index+1 == test.subject { genuine[bin,default:0] += 1 }
