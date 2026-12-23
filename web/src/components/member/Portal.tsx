@@ -144,7 +144,7 @@ export function Guide({title,children}:{title:string;children:ReactNode}){
 }
 
 // Store only UI state, never credentials, applications, or a member identifier.
-export function useView<T extends string>(key:string,initial:T,allowed:readonly T[]){
+export function useView<T extends string>(key:string,initial:T,allowed:readonly T[],resumeAs?:Partial<Record<T,T>>){
   const [value,set]=useState<T>(initial);
   const choices=useRef(allowed);
   useEffect(()=>{choices.current=allowed;},[allowed]);
@@ -158,7 +158,7 @@ export function useView<T extends string>(key:string,initial:T,allowed:readonly 
   },[key,initial]);
   function show(next:T,replace=false,scroll=true){
     if(next!==value){
-      const update={...history.state,[key]:next};
+      const update={...history.state,[key]:resumeAs?.[next]??next};
       if(replace)history.replaceState(update,"");
       else history.pushState(update,"");
       set(next);

@@ -8,7 +8,7 @@ import {saveBeforeRedirect,type MemberSelection} from "@/lib/memberSelection";
 import { SignInChoices } from "./SocialSignIn";
 import PasswordField from "./PasswordField";
 import {Credentials,LinkConsent} from "./AccountFields";
-import type { RecoveryMode } from "./Recovery";
+import { useAccountTrail } from "./useAccountTrail";
 import { errorText, request, textField } from "@/lib/api";
 import type {PortalOptions} from "@/lib/servicePolicy";
 import type { Kind } from "@/lib/applications";
@@ -30,7 +30,6 @@ export interface Member extends PortalOptions {
   site_id?:string;
 }
 
-type Mode = "login"|"signup"|"sent"|"changed"|RecoveryMode;
 type AccountProps = {selection?:MemberSelection;signup?:boolean;link?: SocialConnection; cancelLink?:()=>void; csrf?:string; organization:string; slug:string; enter:(m:Member)=>void; branch?:string; start?:"login"|"signup"};
 
 function savedId(key:string){
@@ -53,17 +52,13 @@ export function Account({organization,slug,enter,branch,selection,start="login",
   const key="mvpass.member."+slug+".login";
   const [initial,prefill]=useState(()=>savedId(key));
   const [save,toggle]=useState(!!initial);
-  const [mode,show]=useState<Mode>(start);
   const [result,received]=useState<EnrollmentResult>();
   const [linked,completed]=useState(false);
   const link=linked?undefined:pending;
   const [error,fail]=useState("");
   const [busy,wait]=useState(false);
 
-  function open(next:Mode){
-    show(next);fail("");
-    window.scrollTo({top:0});
-  }
+  const {mode,step,open,back,finish,edit}=useAccountTrail(start,()=>fail(""));
   async function login(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
     if(busy)return;
@@ -79,11 +74,13 @@ export function Account({organization,slug,enter,branch,selection,start="login",
     }catch(err){fail(errorText(err));}finally{wait(false);}
   }
 
-  if(mode==="signup")return <Signup link={link} organization={organization} branch={branch} back={()=>open("login")} complete={res=>{if(link)completed(true);received(res);open("sent");}}/>;
-  if(mode==="lookup"||mode==="reset")return <Recovery mode={mode} organization={organization} back={()=>open("login")}
+  if(mode==="signup")return <Signup link={link} organization={organization} branch={branch} step={step}
+    advance={next=>open("signup",next)} back={back} edit={edit}
+    complete={res=>{if(link)completed(true);received(res);finish("sent");}}/>;
+  if(mode==="lookup"||mode==="reset")return <Recovery mode={mode} organization={organization} back={()=>back()}
     complete={found=>{
       if(found){prefill(found);toggle(found===savedId(key));}
-      open(found?"login":"changed");
+      finish(found?"login":"changed");
     }}/>;
 
   return <section className="member-access member-signin">

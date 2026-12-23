@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import type { SignupStep } from "./useAccountTrail";
 import { ArrowLeft } from "lucide-react";
 import { providers, type SocialConnection } from "@/lib/social";
 import { errorText, request, textField, useResource } from "@/lib/api";
@@ -20,7 +21,11 @@ function siteName(site:Choice) {
 }
 
 const steps=["계정 정보","이용자 정보","동의 및 가입"] as const;
-type Step=0|1|2;
+type Props={
+  link?:SocialConnection; organization:string; branch?:string;
+  step:SignupStep; advance:(next:SignupStep)=>void; back:(step?:SignupStep)=>void; edit:()=>void;
+  complete:(response?:EnrollmentResult)=>void;
+};
 
 function inputError(node:HTMLElement|null) {
   if(node?.closest(".social-consent"))return "간편 로그인 계정 연결에 동의해 주세요.";
@@ -39,15 +44,17 @@ function inputError(node:HTMLElement|null) {
   }
 }
 
-export default function Signup({organization,branch,back,complete,link}:{link?:SocialConnection;organization:string;branch?:string;back:()=>void;complete:(response?:EnrollmentResult)=>void}){
+export default function Signup({organization,branch,step,advance,back,edit,complete,link}:Props){
   const sites=useResource<Choice[]>("/signup",0,0,"member");
   const [selection,choose]=useState("");
-  const [error,fail]=useState("");
+  const [issue,report]=useState<{step:SignupStep;message:string}>();
+  const error=issue?.step===step?issue.message:"";
+  function fail(message:string,at:SignupStep=step){report(message?{step:at,message}:undefined);}
   const [busy,wait]=useState(false);
   const selected=sites.data?.find(s=>s.id===(selection||branch))??sites.data?.[0];
   const id=selected?.id;
   const rules=selected?.member_profile?selected:undefined;
-  const [step,go]=useState<Step>(0);
+  const invalidField=useRef<HTMLElement|null>(null);
   const [digits,setDigits]=useState("");
   const [formRevision,retry]=useState(0);
   const heading=useRef<HTMLHeadingElement>(null);
@@ -56,21 +63,26 @@ export default function Signup({organization,branch,back,complete,link}:{link?:S
   const last=!rules||step===2;
   const siteTitle=rules?"가입 지점":"가입 사업장";
 
-  function move(next:Step) {
-    fail("");
-    go(next);
-    requestAnimationFrame(()=>{
-      heading.current?.focus({preventScroll:true});
-      window.scrollTo({top:0,behavior:"instant"});
-    });
-  }
+  useLayoutEffect(()=>{
+    // Move focus before the next keystroke, including on browser Back/Forward.
+    const invalid=invalidField.current;
+    invalidField.current=null;
+    if(invalid)invalid.focus();
+    else heading.current?.focus({preventScroll:true});
+  },[step]);
 
   function checkStep(root:HTMLFormElement,data:FormData){
     function problem(node:HTMLElement|null,message=inputError(node)){
       const section=node?.closest<HTMLFieldSetElement>("fieldset[data-step]");
-      if(section?.hidden)go(section.dataset.step==="0"?0:1);
-      fail(message);
-      requestAnimationFrame(()=>node?.focus());
+      if(section?.hidden){
+        const previous=section.dataset.step==="0"?0:1;
+        fail(message,previous);
+        invalidField.current=node;
+        back(previous);
+      }else {
+        fail(message);
+        node?.focus();
+      }
       return false;
     }
     const invalid=invalidControl(root);
@@ -109,7 +121,7 @@ export default function Signup({organization,branch,back,complete,link}:{link?:S
     const data=new FormData(root);
     if(rules){
       if(!checkStep(root,data))return;
-      if(step<2){move(step===0?1:2);return;}
+      if(step<2){fail("");advance(step===0?1:2);return;}
     }else if(focusInvalidControl(root)){
       fail("필수 정보와 입력 형식을 확인해 주세요.");
       return;
@@ -120,12 +132,12 @@ export default function Signup({organization,branch,back,complete,link}:{link?:S
         name:textField(data,"name"),form:readAnswers(data),consent:"web-members-v1",center:rules?enrollment(data,rules.today,rules):undefined};
       const result=await request<EnrollmentResult>(link?"/oauth/register":"/signup","POST",
         link?{ticket:link.ticket,signup,consent:"member-social-v1"}:signup,undefined,undefined,"member");
-      complete(rules?{...result,pending_days:rules.pending_days}:undefined);
+      if(root.isConnected)complete(rules?{...result,pending_days:rules.pending_days}:undefined);
     } catch(err){fail(errorText(err));}finally{wait(false);}
   }
   return <section className="member-access member-signup" data-guided={!!rules}>
     <div className="signup-top">
-      <button type="button" className="link member-back" onClick={()=>step?move(step===2?1:0):back()} disabled={busy}>
+      <button type="button" className="link member-back" onClick={()=>{fail("");back();}} disabled={busy}>
         <ArrowLeft size={18} aria-hidden/>{step?"이전":"로그인으로"}
       </button>
       {rules&&<span>회원가입 <b>{step+1}</b> / {steps.length}</span>}
@@ -139,10 +151,10 @@ export default function Signup({organization,branch,back,complete,link}:{link?:S
     {link&&step===0&&<p className="social-info">{providers[link.provider].name} 계정을 이 기관의 새 회원 정보에 연결합니다.</p>}
     {!!sites.data?.length&&!rules&&<p className="access-intro">가입 신청 후 담당자가 승인하면 로그인할 수 있어요.</p>}
     {!sites.data?<PortalLoading error={sites.error}/>:!sites.data.length?<p className="member-missing">현재 가입 신청을 받는 사업장이 없습니다. 기관에 문의해 주세요.</p>:
-      <form className="member-form" onSubmit={submit} noValidate onChange={()=>{if(error)fail("");}}>
+      <form className="member-form" onSubmit={submit} noValidate onInput={edit} onChange={()=>{edit();if(error)fail("");}}>
         <fieldset data-step="0" disabled={busy} hidden={step!==0}>
           {sites.data.length>1&&selected?<label>{siteTitle}<Picker label={siteTitle+" · "+siteName(selected)} value={id} required
-            onChange={value=>{choose(value);setDigits("");fail("");}}
+            onChange={value=>{edit();choose(value);setDigits("");fail("");}}
             options={sites.data.map(s=>({value:s.id,label:siteName(s)}))}/></label>:
             selected?.name!==organization&&<p className="member-branch-label">{selected?.name}</p>}
           <Credentials signup/>
