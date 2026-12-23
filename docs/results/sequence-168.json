@@ -1,0 +1,545 @@
+{
+  "kind": "mac-synthetic-sequence-v1",
+  "scope": "Fixed image and mathematical depth only. No camera or real identity trials.",
+  "before": {
+    "thermal": {
+      "even": [
+        0,
+        0
+      ],
+      "odd": [
+        0,
+        0
+      ]
+    },
+    "all": {
+      "attempts": 180,
+      "outcomes": {
+        "match": 59,
+        "incomplete": 121
+      },
+      "usable": 60,
+      "incomplete_no_sample": 120,
+      "incomplete_all_depth_short": 120,
+      "frames": 2673,
+      "measured": 2673,
+      "below_rgb": 0,
+      "below_depth": 2288,
+      "within_2s": 59,
+      "match_ms": {
+        "n": 59,
+        "mean": 452.13785,
+        "p95": 458.18667
+      },
+      "match_from_start_ms": {
+        "n": 59,
+        "mean": 574.80726,
+        "p95": 673.04175
+      },
+      "match_work_ms": {
+        "n": 59,
+        "mean": 95.71219,
+        "p95": 121.606
+      }
+    },
+    "by_width": {
+      "160": {
+        "original": {
+          "attempts": 30,
+          "outcomes": {
+            "match": 29,
+            "incomplete": 1
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 201,
+          "measured": 201,
+          "below_rgb": 0,
+          "below_depth": 0,
+          "within_2s": 29,
+          "match_ms": {
+            "n": 29,
+            "mean": 447.1039,
+            "p95": 458.18667
+          },
+          "match_from_start_ms": {
+            "n": 29,
+            "mean": 583.63353,
+            "p95": 673.04175
+          },
+          "match_work_ms": {
+            "n": 29,
+            "mean": 97.17373,
+            "p95": 121.606
+          }
+        },
+        "mirrored": {
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 184,
+          "measured": 184,
+          "below_rgb": 0,
+          "below_depth": 0,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 457.004,
+            "p95": 458.17946
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 566.2752,
+            "p95": 669.64879
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 94.29937,
+            "p95": 115.60775
+          }
+        }
+      },
+      "108": {
+        "original": {
+          "attempts": 30,
+          "outcomes": {
+            "incomplete": 30
+          },
+          "usable": 0,
+          "incomplete_no_sample": 30,
+          "incomplete_all_depth_short": 30,
+          "frames": 572,
+          "measured": 572,
+          "below_rgb": 0,
+          "below_depth": 572,
+          "within_2s": 0,
+          "match_ms": {
+            "n": 0,
+            "mean": null,
+            "p95": null
+          },
+          "match_from_start_ms": {
+            "n": 0,
+            "mean": null,
+            "p95": null
+          },
+          "match_work_ms": {
+            "n": 0,
+            "mean": null,
+            "p95": null
+          }
+        },
+        "mirrored": {
+          "attempts": 30,
+          "outcomes": {
+            "incomplete": 30
+          },
+          "usable": 0,
+          "incomplete_no_sample": 30,
+          "incomplete_all_depth_short": 30,
+          "frames": 571,
+          "measured": 571,
+          "below_rgb": 0,
+          "below_depth": 571,
+          "within_2s": 0,
+          "match_ms": {
+            "n": 0,
+            "mean": null,
+            "p95": null
+          },
+          "match_from_start_ms": {
+            "n": 0,
+            "mean": null,
+            "p95": null
+          },
+          "match_work_ms": {
+            "n": 0,
+            "mean": null,
+            "p95": null
+          }
+        }
+      },
+      "92": {
+        "original": {
+          "attempts": 30,
+          "outcomes": {
+            "incomplete": 30
+          },
+          "usable": 0,
+          "incomplete_no_sample": 30,
+          "incomplete_all_depth_short": 30,
+          "frames": 573,
+          "measured": 573,
+          "below_rgb": 0,
+          "below_depth": 573,
+          "within_2s": 0,
+          "match_ms": {
+            "n": 0,
+            "mean": null,
+            "p95": null
+          },
+          "match_from_start_ms": {
+            "n": 0,
+            "mean": null,
+            "p95": null
+          },
+          "match_work_ms": {
+            "n": 0,
+            "mean": null,
+            "p95": null
+          }
+        },
+        "mirrored": {
+          "attempts": 30,
+          "outcomes": {
+            "incomplete": 30
+          },
+          "usable": 0,
+          "incomplete_no_sample": 30,
+          "incomplete_all_depth_short": 30,
+          "frames": 572,
+          "measured": 572,
+          "below_rgb": 0,
+          "below_depth": 572,
+          "within_2s": 0,
+          "match_ms": {
+            "n": 0,
+            "mean": null,
+            "p95": null
+          },
+          "match_from_start_ms": {
+            "n": 0,
+            "mean": null,
+            "p95": null
+          },
+          "match_work_ms": {
+            "n": 0,
+            "mean": null,
+            "p95": null
+          }
+        }
+      }
+    },
+    "controls": {
+      "absent": {
+        "unknown": 4
+      },
+      "tie": {
+        "ambiguous": 4
+      },
+      "flat": {
+        "incomplete": 4
+      },
+      "missing": {
+        "incomplete": 4
+      }
+    }
+  },
+  "after": {
+    "thermal": {
+      "even": [
+        0,
+        0
+      ],
+      "odd": [
+        0,
+        0
+      ]
+    },
+    "all": {
+      "attempts": 180,
+      "outcomes": {
+        "match": 112,
+        "incomplete": 68
+      },
+      "usable": 119,
+      "incomplete_no_sample": 61,
+      "incomplete_all_depth_short": 60,
+      "frames": 2048,
+      "measured": 2048,
+      "below_rgb": 0,
+      "below_depth": 1141,
+      "within_2s": 112,
+      "match_ms": {
+        "n": 112,
+        "mean": 460.17869,
+        "p95": 469.24454
+      },
+      "match_from_start_ms": {
+        "n": 112,
+        "mean": 631.55747,
+        "p95": 763.41446
+      },
+      "match_work_ms": {
+        "n": 112,
+        "mean": 105.13922,
+        "p95": 140.70025
+      }
+    },
+    "by_width": {
+      "160": {
+        "original": {
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 189,
+          "measured": 189,
+          "below_rgb": 0,
+          "below_depth": 0,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 445.95286,
+            "p95": 459.37713
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 583.38482,
+            "p95": 667.13129
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 99.80834,
+            "p95": 140.12517
+          }
+        },
+        "mirrored": {
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 181,
+          "measured": 181,
+          "below_rgb": 0,
+          "below_depth": 0,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 448.206,
+            "p95": 460.68946
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 558.23698,
+            "p95": 672.45754
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 92.03003,
+            "p95": 117.62421
+          }
+        }
+      },
+      "108": {
+        "original": {
+          "attempts": 30,
+          "outcomes": {
+            "match": 28,
+            "incomplete": 2
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 244,
+          "measured": 244,
+          "below_rgb": 0,
+          "below_depth": 0,
+          "within_2s": 28,
+          "match_ms": {
+            "n": 28,
+            "mean": 470.773,
+            "p95": 770.21033
+          },
+          "match_from_start_ms": {
+            "n": 28,
+            "mean": 697.62593,
+            "p95": 984.98108
+          },
+          "match_work_ms": {
+            "n": 28,
+            "mean": 115.05671,
+            "p95": 146.81175
+          }
+        },
+        "mirrored": {
+          "attempts": 30,
+          "outcomes": {
+            "match": 24,
+            "incomplete": 6
+          },
+          "usable": 29,
+          "incomplete_no_sample": 1,
+          "incomplete_all_depth_short": 0,
+          "frames": 293,
+          "measured": 293,
+          "below_rgb": 0,
+          "below_depth": 0,
+          "within_2s": 24,
+          "match_ms": {
+            "n": 24,
+            "mean": 480.56683,
+            "p95": 776.80358
+          },
+          "match_from_start_ms": {
+            "n": 24,
+            "mean": 706.34401,
+            "p95": 996.2225
+          },
+          "match_work_ms": {
+            "n": 24,
+            "mean": 116.61891,
+            "p95": 175.99154
+          }
+        }
+      },
+      "92": {
+        "original": {
+          "attempts": 30,
+          "outcomes": {
+            "incomplete": 30
+          },
+          "usable": 0,
+          "incomplete_no_sample": 30,
+          "incomplete_all_depth_short": 30,
+          "frames": 571,
+          "measured": 571,
+          "below_rgb": 0,
+          "below_depth": 571,
+          "within_2s": 0,
+          "match_ms": {
+            "n": 0,
+            "mean": null,
+            "p95": null
+          },
+          "match_from_start_ms": {
+            "n": 0,
+            "mean": null,
+            "p95": null
+          },
+          "match_work_ms": {
+            "n": 0,
+            "mean": null,
+            "p95": null
+          }
+        },
+        "mirrored": {
+          "attempts": 30,
+          "outcomes": {
+            "incomplete": 30
+          },
+          "usable": 0,
+          "incomplete_no_sample": 30,
+          "incomplete_all_depth_short": 30,
+          "frames": 570,
+          "measured": 570,
+          "below_rgb": 0,
+          "below_depth": 570,
+          "within_2s": 0,
+          "match_ms": {
+            "n": 0,
+            "mean": null,
+            "p95": null
+          },
+          "match_from_start_ms": {
+            "n": 0,
+            "mean": null,
+            "p95": null
+          },
+          "match_work_ms": {
+            "n": 0,
+            "mean": null,
+            "p95": null
+          }
+        }
+      }
+    },
+    "controls": {
+      "absent": {
+        "unknown": 4
+      },
+      "tie": {
+        "ambiguous": 4
+      },
+      "flat": {
+        "incomplete": 4
+      },
+      "missing": {
+        "incomplete": 4
+      }
+    }
+  },
+  "paired": {
+    "gained": 53,
+    "lost": 0,
+    "before": {
+      "attempts": 59,
+      "outcomes": {
+        "match": 59
+      },
+      "usable": 59,
+      "incomplete_no_sample": 0,
+      "incomplete_all_depth_short": 0,
+      "frames": 366,
+      "measured": 366,
+      "below_rgb": 0,
+      "below_depth": 0,
+      "within_2s": 59,
+      "match_ms": {
+        "n": 59,
+        "mean": 452.13785,
+        "p95": 458.18667
+      },
+      "match_from_start_ms": {
+        "n": 59,
+        "mean": 574.80726,
+        "p95": 673.04175
+      },
+      "match_work_ms": {
+        "n": 59,
+        "mean": 95.71219,
+        "p95": 121.606
+      }
+    },
+    "after": {
+      "attempts": 59,
+      "outcomes": {
+        "match": 59
+      },
+      "usable": 59,
+      "incomplete_no_sample": 0,
+      "incomplete_all_depth_short": 0,
+      "frames": 363,
+      "measured": 363,
+      "below_rgb": 0,
+      "below_depth": 0,
+      "within_2s": 59,
+      "match_ms": {
+        "n": 59,
+        "mean": 447.06018,
+        "p95": 460.68946
+      },
+      "match_from_start_ms": {
+        "n": 59,
+        "mean": 569.17835,
+        "p95": 672.01429
+      },
+      "match_work_ms": {
+        "n": 59,
+        "mean": 95.04048,
+        "p95": 123.05608
+      }
+    }
+  }
+}
