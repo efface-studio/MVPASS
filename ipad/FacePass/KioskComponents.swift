@@ -72,6 +72,7 @@ struct MainAction: ButtonStyle {
 }
 
 struct KioskHeader: View {
+    @Environment(\.visitor) private var t
     let status: String
     let available: Bool
     let admin: () -> Void
@@ -86,7 +87,7 @@ struct KioskHeader: View {
             Button(action: admin) {
                 Image(systemName: "gearshape").font(.system(size: 21,weight: .medium))
                     .frame(width: 44,height: 44).contentShape(Rectangle())
-            }.foregroundStyle(Palette.ink).accessibilityLabel("관리자 메뉴")
+            }.foregroundStyle(Palette.ink).accessibilityLabel(t("관리자 메뉴"))
         }
     }
 }

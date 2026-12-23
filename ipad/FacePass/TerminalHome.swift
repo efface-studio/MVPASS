@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct TerminalHome: View {
+    @Environment(\.visitor) private var t
     @ObservedObject var kiosk: Kiosk
     private var screen: Screen { kiosk.screen }
     private var options: AttendanceOptions { screen.services }
@@ -11,11 +12,15 @@ struct TerminalHome: View {
             GeometryReader { proxy in
                 let wide = proxy.size.width >= 560
                 ScrollView {
-                    VStack(alignment:.leading, spacing:wide ? 30 : 18) {
+                    VStack(alignment:.leading, spacing:wide ? 22 : 16) {
+                        LanguageBar(kiosk:kiosk,width:min(proxy.size.width,700))
                         VStack(alignment:.leading, spacing:10) {
                             Text(options.heading).font(wide ? .title3.weight(.medium) : .headline).foregroundStyle(Palette.muted)
-                            Text(options.shortcuts.isEmpty ? "출석 방법을 선택하세요" : "이용할 서비스를 선택하세요")
+                            Text(t(options.shortcuts.isEmpty ? "출석 방법을 선택하세요" : "이용할 서비스를 선택하세요"))
                                 .font(wide ? .largeTitle.bold() : .title2.bold()).tracking(-0.9)
+                            if kiosk.largeText {
+                                Text(t("원하는 메뉴를 누르면 다음 단계가 표시돼요.")).foregroundStyle(Palette.muted)
+                            }
                         }
                         if screen.state == "ready" || options.face || options.qr || options.login {
                             VStack(alignment:.leading, spacing:12) {
@@ -33,7 +38,7 @@ struct TerminalHome: View {
                                 }
                                 if !wide && options.login && (options.qr || options.face || screen.state == "ready") {
                                     Button { kiosk.choose(.login) } label: {
-                                        Label("회원 아이디로 로그인",systemImage:"person.crop.circle")
+                                        Label(t("회원 아이디로 로그인"),systemImage:"person.crop.circle")
                                     }.buttonStyle(MainAction()).disabled(!screen.online)
                                 }
                             }
@@ -57,7 +62,7 @@ struct TerminalHome: View {
                             }
                         }
                         if !screen.online {
-                            Text("회원 확인과 현장 접수는 인터넷 연결이 필요합니다.")
+                            Text(t("회원 확인과 현장 접수는 인터넷 연결이 필요합니다."))
                                 .foregroundStyle(Palette.warning)
                         }
                     }
@@ -75,55 +80,55 @@ struct TerminalHome: View {
         case .face: EmptyView()
         case .login: MemberLogin(kiosk:kiosk)
         case .qr:
-            Text("회원 QR을 카메라에 보여 주세요").font(.title2.bold()).multilineTextAlignment(.center)
+            Text(t("회원 QR을 카메라에 보여 주세요")).font(.title2.bold()).multilineTextAlignment(.center)
             if kiosk.cameraIssue == nil {
                 Feed(session:kiosk.session).accessibilityHidden(true)
                     .overlay {
                         RoundedRectangle(cornerRadius: 24).stroke(.white,lineWidth: 3)
                             .aspectRatio(1,contentMode:.fit).padding(32)
                     }.clipShape(RoundedRectangle(cornerRadius:20))
-                Text("회원 웹에 로그인하고 QR 코드 생성을 눌러 주세요.")
+                Text(t("회원 웹에 로그인하고 QR 코드 생성을 눌러 주세요."))
                     .foregroundStyle(Palette.muted).multilineTextAlignment(.center)
             } else {
                 Spacer()
-                Text("전면 카메라를 켜 주세요.").font(.headline)
-                Button("카메라 설정") { kiosk.cameraAccess() }.buttonStyle(MainAction())
+                Text(t("전면 카메라를 켜 주세요.")).font(.headline)
+                Button(t("카메라 설정")) { kiosk.cameraAccess() }.buttonStyle(MainAction())
                 Spacer()
             }
             home
         case .sending:
-            ProgressView("확인하고 있습니다").frame(maxHeight:.infinity)
+            ProgressView(t("확인하고 있습니다")).frame(maxHeight:.infinity)
         case let .done(message,name,time):
             Spacer()
             Image(systemName:"checkmark.circle.fill").font(.system(size:74)).foregroundStyle(Palette.green)
-            Text(message).font(.title2.bold()).foregroundStyle(Palette.green)
+            Text(t(message)).font(.title2.bold()).foregroundStyle(Palette.green)
             Text(name).privacySensitive().font(.title.bold()).multilineTextAlignment(.center)
                 .lineLimit(4).minimumScaleFactor(0.7)
             Text(KioskTime.checkIn(time))
                 .font(.title3.monospacedDigit()).foregroundStyle(Palette.muted)
             Spacer()
-            Button("다음 사람 출석") { kiosk.choose(.home) }.buttonStyle(MainAction())
+            Button(t("다음 사람 출석")) { kiosk.choose(.home) }.buttonStyle(MainAction())
         case .error(let text):
             Spacer()
             Image(systemName:"exclamationmark.circle").font(.system(size:50)).foregroundStyle(Palette.warning)
-            Text(text).font(.title2.bold()).multilineTextAlignment(.center)
+            Text(t(text)).font(.title2.bold()).multilineTextAlignment(.center)
             Spacer()
             home
         }
     }
 
     private var home: some View {
-        Button("처음으로") { kiosk.choose(.home) }.frame(minHeight:44)
+        Button(t("처음으로")) { kiosk.choose(.home) }.frame(minHeight:44)
     }
 
     private func sectionTitle(_ text: String) -> some View {
-        Text(text).font(.title3.weight(.semibold)).foregroundStyle(Palette.muted).accessibilityAddTraits(.isHeader)
+        Text(t(text)).font(.title3.weight(.semibold)).foregroundStyle(Palette.muted).accessibilityAddTraits(.isHeader)
     }
 
     private func method(_ title: String, _ image: String, _ step: AttendanceStep, _ wide: Bool) -> some View {
         Button { kiosk.choose(step) } label: {
             KioskTile(title:title,icon:image,wide:wide,large:true)
-        }.buttonStyle(KioskMenuStyle()).accessibilityLabel(step == .login ? "회원 아이디로 로그인" : title)
+        }.buttonStyle(KioskMenuStyle()).accessibilityLabel(t(step == .login ? "회원 아이디로 로그인" : title))
     }
 
     private func service(_ entry: DeskShortcut, wide: Bool) -> some View {
@@ -134,18 +139,20 @@ struct TerminalHome: View {
 
     private func deskLink(_ title: String, _ image: String, _ destination: DeskShortcut?) -> some View {
         Button { kiosk.startService(destination) } label: {
-            Label(title,systemImage:image).font(.title3.weight(.semibold))
+            Label(t(title),systemImage:image).font(.title3.weight(.semibold))
                 .frame(maxWidth:.infinity,minHeight:72).contentShape(Rectangle())
         }.buttonStyle(KioskMenuStyle()).disabled(!screen.online)
     }
 }
 
 struct KioskTile: View {
+    @Environment(\.visitor) private var t
     let title: String
     let icon: String
     let wide: Bool
     var large = false
     var horizontal = false
+    @ScaledMetric(relativeTo:.title2) private var tileSize: CGFloat = 23
     @Environment(\.kioskBrand) private var brand
 
     var body: some View {
@@ -155,7 +162,7 @@ struct KioskTile: View {
                 .font(.system(size:wide ? (large ? 68 : 48) : (horizontal ? 36 : 40),weight:.medium))
                 .foregroundStyle(large ? brand.ink : Palette.ink).accessibilityHidden(true)
                 .frame(height:wide ? (large ? 78 : 54) : 46)
-            Text(title).font(wide ? .system(size:large ? 26 : 23,weight:.bold) : .headline)
+            Text(t(title)).font(wide ? .system(size:min(tileSize + (large ? 3 : 0),39),weight:.bold) : .headline)
                 .multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true)
         }
         .padding(.vertical,14).padding(.horizontal,8)
@@ -187,6 +194,7 @@ extension DeskShortcut {
 }
 
 private struct MemberLogin: View {
+    @Environment(\.visitor) private var t
     @ObservedObject var kiosk: Kiosk
     @State private var pad = MemberPad()
     @Environment(\.kioskBrand) private var brand
@@ -201,7 +209,7 @@ private struct MemberLogin: View {
         return kiosk.serviceIntent ? "로그인하고 계속" : "로그인하고 출석"
     }
     private func previous() {
-        if pad.secret { pad.back(); kiosk.touch(); prompting = true }
+        if pad.secret { pad.back(); kiosk.passwordStep = false; kiosk.touch(); prompting = true }
         else if kiosk.serviceIntent { kiosk.deskBack() }
         else { kiosk.choose(.home) }
     }
@@ -209,7 +217,7 @@ private struct MemberLogin: View {
         guard pad.ready else { return }
         kiosk.touch()
         if pad.secret { pad.consume { kiosk.login($0,$1) } }
-        else { pad.advance(); prompting = true }
+        else { pad.advance(); kiosk.passwordStep = true; prompting = true }
     }
 
     var body: some View {
@@ -219,10 +227,10 @@ private struct MemberLogin: View {
             ScrollView {
                 VStack(spacing:tall ? 32 : 16) {
                     VStack(spacing:12) {
-                        Text(purpose + (pad.secret ? "   2 / 2" : "   1 / 2"))
+                        Text(t(purpose) + (pad.secret ? "   2 / 2" : "   1 / 2"))
                             .font(wide ? .title2.bold() : .headline).foregroundStyle(brand.ink)
-                        Text(prompt)
-                            .font(wide ? .system(size:38,weight:.bold) : .title2.bold())
+                        Text(t(prompt))
+                            .font(wide ? .system(size:kiosk.largeText ? 46 : 38,weight:.bold) : .title2.bold())
                             .accessibilityAddTraits(.isHeader).accessibilityFocused($prompting)
                             .multilineTextAlignment(.center)
                     }
@@ -231,17 +239,17 @@ private struct MemberLogin: View {
                     VStack(spacing:16) {
                         HStack(spacing:12) {
                             Button(action:previous) {
-                                Text("이전").frame(minWidth:wide ? 165 : 76,minHeight:tall ? 86 : 64)
+                                Text(t("이전")).frame(minWidth:wide ? 165 : 76,minHeight:tall ? 86 : 64)
                                     .background(Color(.secondarySystemBackground),in:RoundedRectangle(cornerRadius:14))
                             }
                             Button(action:proceed) {
-                                Text(action)
+                                Text(t(action))
                                     .frame(maxWidth:.infinity,minHeight:tall ? 86 : 64)
                                     .foregroundStyle(pad.ready ? brand.label : Palette.muted)
                                     .background(pad.ready ? brand.fill : Palette.line,in:RoundedRectangle(cornerRadius:14))
                             }.disabled(!pad.ready)
                         }.font(wide ? .system(size:25,weight:.bold) : .headline).buttonStyle(KioskMenuStyle())
-                        Label("입력한 정보는 저장하지 않습니다.",systemImage:"lock")
+                        Label(t("입력한 정보는 저장하지 않습니다."),systemImage:"lock")
                             .font(wide ? .title3 : .callout).foregroundStyle(Palette.muted)
                     }
                 }.privacySensitive().padding(.vertical,14).frame(maxWidth:700)
@@ -253,23 +261,25 @@ private struct MemberLogin: View {
     }
 
     private func display(wide: Bool,tall: Bool) -> some View {
-        let field = pad.secret ? "비밀번호" : "아이디"
+        let field = t(pad.secret ? "비밀번호" : "아이디")
         return HStack(spacing:0) {
             Color.clear.frame(width:50,height:1)
             Text(pad.display.isEmpty ? field : pad.display)
-                .lineLimit(1).truncationMode(.head).font(.system(size:wide ? 40 : 29,weight:.semibold))
+                .lineLimit(1).truncationMode(.head).font(.system(size:wide ? (kiosk.largeText ? 50 : 40) : 29,weight:.semibold))
                 .foregroundStyle(pad.display.isEmpty ? Palette.muted.opacity(0.75) : .primary)
                 .frame(maxWidth:.infinity,minHeight:tall ? 92 : 66)
                 .accessibilityLabel(pad.secret ? field : pad.display.isEmpty ? field : pad.display)
             Button { pad.press("지우기"); kiosk.touch() } label: {
                 Image(systemName:"xmark.circle.fill").font(.system(size:29)).foregroundStyle(Palette.muted)
                     .frame(width:50,height:50).contentShape(Rectangle())
-            }.buttonStyle(KioskMenuStyle()).accessibilityLabel("전체 지우기")
+            }.buttonStyle(KioskMenuStyle()).accessibilityLabel(t("전체 지우기"))
         }.overlay(alignment:.bottom) { Rectangle().fill(brand.ink).frame(height:2) }
     }
 }
 
 private struct MemberKeys: View {
+    @Environment(\.visitor) private var t
+    @ScaledMetric private var keyScale: CGFloat = 1
     @Binding var pad: MemberPad
     let wide: Bool
     let tall: Bool
@@ -298,15 +308,15 @@ private struct MemberKeys: View {
             Group {
                 if symbol == "⌫" { Image(systemName:"delete.left") }
                 else if symbol == "⇧" { Image(systemName:active ? "shift.fill" : "shift") }
-                else { Text(symbol).lineLimit(1).minimumScaleFactor(0.8) }
+                else { Text(t(symbol)).lineLimit(1).minimumScaleFactor(0.8) }
             }
-            .font(.system(size:size,weight:.medium))
+            .font(.system(size:size * min(keyScale,1.28),weight:.medium))
             .foregroundStyle(active ? brand.label : .primary)
             .frame(maxWidth:.infinity,minHeight:height)
             .background(color,in:RoundedRectangle(cornerRadius:wide ? 13 : 9))
             .contentShape(Rectangle())
         }.buttonStyle(KioskMenuStyle())
-            .accessibilityLabel(symbol == "⌫" ? "한 글자 지우기" : symbol == "⇧" ? "시프트" : symbol)
+            .accessibilityLabel(t(symbol == "⌫" ? "한 글자 지우기" : symbol == "⇧" ? "시프트" : symbol))
     }
 }
 

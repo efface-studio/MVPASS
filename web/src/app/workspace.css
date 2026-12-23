@@ -191,3 +191,17 @@ dialog.drawer header { border: none; padding: 0 0 20px 8px; }
   .mobile-site span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .mobile-site svg { flex: none; }
 }
+
+.staff-calls { display:grid; gap:10px; margin-bottom:20px; }
+.staff-call {
+  display:flex; align-items:center; gap:16px; border:1px solid var(--color-sea);
+  background:#fff; border-radius:14px; padding:16px 20px; overflow-wrap:anywhere;
+}
+.staff-call > svg { color:var(--color-sea); flex:none; }
+.staff-call > div { flex:1; min-width:0; }
+.staff-call p { color:#536078; font-size:14px; margin-top:4px; }
+.staff-call .error { color:#9b3020; }
+@media (max-width:560px) {
+  .staff-call { flex-wrap:wrap; padding:14px; gap:12px; }
+  .staff-call > button { width:100%; }
+}

@@ -33,7 +33,7 @@ internal class MemberKeyboard(
     private val prompt = ui.label("",if (wide) 38f else 26f,bold=true,gap=14)
     private val entryLabel = TextView(host).apply {
         gravity = Gravity.CENTER
-        textSize = if (wide) 40f else 29f
+        textSize = ui.scale(if (wide) 40f else 29f)
         setTextColor(ink)
         setTypeface(typeface,Typeface.BOLD)
         includeFontPadding = false
@@ -58,7 +58,7 @@ internal class MemberKeyboard(
             addView(key("×",muted,surface) {
                 pad.press("지우기")
                 refresh()
-            }.apply { contentDescription = "전체 지우기"; textSize = 28f },ui.dp(50),ui.dp(50))
+            }.apply { contentDescription = ui.t("전체 지우기"); textSize = 28f },ui.dp(50),ui.dp(50))
         }
         ui.add(input,if (compact) 12 else 36,ui.dp(if (wide && !compact) 92 else 68))
         ui.add(View(host).apply { setBackgroundColor(ui.accent) },0,ui.dp(2))
@@ -85,9 +85,10 @@ internal class MemberKeyboard(
     }
 
     private fun render() {
-        context.text = title + if (pad.secret) "   2 / 2" else "   1 / 2"
-        prompt.text = if (pad.secret) "비밀번호를 입력해 주세요" else "아이디를 입력해 주세요"
-        next.text = if (!pad.secret) "다음" else if (service) "로그인하고 계속" else "로그인하고 출석"
+        ui.support.password = pad.secret
+        context.text = ui.t(title) + if (pad.secret) "   2 / 2" else "   1 / 2"
+        prompt.text = ui.t(if (pad.secret) "비밀번호를 입력해 주세요" else "아이디를 입력해 주세요")
+        next.text = ui.t(if (!pad.secret) "다음" else if (service) "로그인하고 계속" else "로그인하고 출석")
         buildKeys()
         refresh()
         prompt.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED)
@@ -95,9 +96,9 @@ internal class MemberKeyboard(
 
     private fun refresh() {
         ui.touch()
-        val field = if (pad.secret) "비밀번호" else "아이디"
+        val field = ui.t(if (pad.secret) "비밀번호" else "아이디")
         entryLabel.text = pad.display.ifEmpty { field }
-        entryLabel.contentDescription = if (pad.secret) "비밀번호" else entryLabel.text
+        entryLabel.contentDescription = if (pad.secret) field else entryLabel.text
         entryLabel.setTextColor(if (pad.display.isEmpty()) 0xFF97A2B1.toInt() else ink)
         next.isEnabled = pad.ready
         next.backgroundTintList = ColorStateList.valueOf(if (pad.ready) ui.accent else 0xFFE6EAEE.toInt())
@@ -105,10 +106,10 @@ internal class MemberKeyboard(
     }
 
     private fun key(value: String, color: Int, fill: Int, action: () -> Unit) = Button(host).apply {
-        text = value
+        text = ui.t(value)
         setTextColor(color)
         setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL))
-        textSize = if (wide) 25f else 19f
+        textSize = ui.scale(if (wide) 25f else 19f)
         isAllCaps = false
         isSaveEnabled = false
         includeFontPadding = false
@@ -151,11 +152,12 @@ internal class MemberKeyboard(
                     if (layout != pad.layout || shift != pad.shifted) buildKeys()
                     refresh()
                 }.apply {
-                    if (mode) textSize = if (wide) 21f else 16f
-                    if (numeric && !mode) textSize = if (wide) 36f else 28f
+                    if (mode) textSize = ui.scale(if (wide) 21f else 16f)
+                    if (numeric && !mode) textSize = ui.scale(if (wide) 36f else 28f)
+                    if (symbol == "공백") textSize = ui.scale(if (wide) 17f else 13f)
                     if (symbol == "⌫" || symbol == "⇧") {
-                        contentDescription = if (symbol == "⌫") "한 글자 지우기" else "시프트"
-                        textSize = if (wide) 30f else 22f
+                        contentDescription = ui.t(if (symbol == "⌫") "한 글자 지우기" else "시프트")
+                        textSize = ui.scale(if (wide) 30f else 22f)
                     }
                 }
                 val weight = when (symbol) {

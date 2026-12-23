@@ -204,6 +204,7 @@ const actions: Record<string,string> = {
   "reservation.created":"예약 등록","reservation.canceled":"예약 취소","visits.exported":"출석·이용 기록 내보내기",
   "admin.password_changed":"관리자 비밀번호 변경", "device.app_changed":"앱 변경으로 재검증 필요", "admin.created":"관리자 등록", login:"로그인", logout:"로그아웃", "site.created":"사업장 등록", "site.updated":"사업장 수정", "site.removed":"사업장 삭제",
   "person.created":"사용자 등록", "person.updated":"사용자 수정", "person.deleted":"사용자 삭제", "permission.updated":"권한 변경", "permission.removed":"소속 해제",
+  "device.help":"키오스크 직원 호출", "device.help_accept":"직원 호출 확인", "device.help_complete":"응대 완료",
   "device.created":"단말 등록", "device.paired":"단말 연결", "device.block":"단말 중지", "device.resume":"단말 재개", "device.wipe":"폐기 요청", "device.wipe_confirmed":"폐기 확인",
   "device.reissue":"연결 정보 재발급", "device.trusted":"무결성 확인", "face.ticket":"얼굴 등록 코드 발급", "face.erased":"생체정보 삭제", "face.enrolled":"얼굴 등록",
   "logs.exported":"인증 기록 내보내기", "model.approved":"모델 승인", "model.disabled":"모델 중지", "templates.synced":"등록 정보 동기화", "model.downloaded":"모델 다운로드",

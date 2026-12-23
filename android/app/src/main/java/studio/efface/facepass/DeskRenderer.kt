@@ -29,7 +29,9 @@ internal class QuestionInputs(
     private val makeEditor: (String,Boolean)->EditText,
     private val hint: (String)->Unit,
     private val accent: ()->Int = { 0xFF1647D6.toInt() },
-    private val touch: ()->Unit = {}
+    private val touch: ()->Unit = {},
+    private val translate: (String)->String = { it },
+    private val scale: (Float)->Float = { it }
 ) {
     fun input(field: DeskField, value: String): () -> String {
         val label = field.label + if(field.required) "" else " (선택)"
@@ -37,8 +39,8 @@ internal class QuestionInputs(
         when (field.type) {
             "check" -> {
                 val check = CheckBox(context).apply {
-                    text = label
-                    textSize = if (resources.configuration.screenWidthDp >= 620) 22f else 19f
+                    text = translate(label)
+                    textSize = scale(if (resources.configuration.screenWidthDp >= 620) 22f else 19f)
                     minHeight = (72 * resources.displayMetrics.density).toInt()
                     setTextColor(Color.BLACK)
                     isSaveEnabled = false
@@ -56,10 +58,10 @@ internal class QuestionInputs(
                 var selected = value.takeIf { it in field.options }.orEmpty()
                 val buttons = mutableListOf<RadioButton>()
                 val clear = if (field.required) null else Button(context).apply {
-                    text = "선택 해제"
+                    text = translate("선택 해제")
                     contentDescription = field.label+" 선택 해제"
                     isAllCaps = false
-                    textSize = if (wide) 20f else 17f
+                    textSize = scale(if (wide) 20f else 17f)
                     minHeight = dp(58)
                     setTextColor(0xFF39495D.toInt())
                     background = RippleDrawable(ColorStateList.valueOf(0x16000000),ColorDrawable(Color.WHITE),null)
@@ -96,10 +98,10 @@ internal class QuestionInputs(
                     group.forEach { option ->
                         val button = RadioButton(context).apply {
                             isSaveEnabled = false
-                            text = option
-                            contentDescription = field.label + ", " + option
+                            text = translate(option)
+                            contentDescription = translate(field.label) + ", " + translate(option)
                             minHeight = dp(if (wide) 82 else 64)
-                            textSize = if (wide) 21f else 18f
+                            textSize = scale(if (wide) 21f else 18f)
                             setPadding(dp(6),dp(12),dp(10),dp(12))
                             setOnClickListener {
                                 touch()
@@ -152,7 +154,7 @@ class DeskRenderer(private val ui: TerminalHome) {
         makeEditor=ui::field,
         hint={ ui.label(it,if (ui.wide) 18f else 16f,0xFF52647D.toInt(),center=false,gap=6) },
         accent={ ui.accent },
-        touch={ ui.touch() })
+        touch={ ui.touch() },translate=ui::t,scale=ui::scale)
 
     private var dialog: android.app.Dialog? = null
 
@@ -171,7 +173,7 @@ class DeskRenderer(private val ui: TerminalHome) {
             setPadding(0,ui.dp(edge),ui.dp(4),ui.dp(edge))
             background = RippleDrawable(ColorStateList.valueOf(0x20121A24),null,ColorDrawable(Color.WHITE))
             isFocusable = true
-            contentDescription = listOf(title,description).filter { it.isNotEmpty() }.joinToString(", ")
+            contentDescription = listOf(ui.t(title),ui.t(description)).filter { it.isNotEmpty() }.joinToString(", ")
             setOnClickListener { action() }
             minimumHeight = ui.dp(if (wide) 94 else 76)
         }
@@ -197,14 +199,14 @@ class DeskRenderer(private val ui: TerminalHome) {
         }
         val lines = LinearLayout(context).apply { orientation=LinearLayout.VERTICAL }
         lines.addView(TextView(context).apply {
-            text=title
-            textSize=if (wide) 27f else 19f
+            text=ui.t(title)
+            textSize=ui.scale(if (wide) 27f else 19f)
             setTextColor(0xFF151D2B.toInt())
             setTypeface(typeface,Typeface.BOLD)
         })
         if (description.isNotBlank()) lines.addView(TextView(context).apply {
-            text=description
-            textSize=if (wide) 20f else 16f
+            text=ui.t(description)
+            textSize=ui.scale(if (wide) 20f else 16f)
             setTextColor(0xFF536175.toInt())
             setPadding(0,ui.dp(9),ui.dp(5),0)
         })
@@ -219,7 +221,7 @@ class DeskRenderer(private val ui: TerminalHome) {
         val day=field.type=="date"
         ui.label(field.label + if(field.required) "" else " (선택)",if(ui.wide) 20f else 17f,bold=true,center=false)
         val choice=Button(ui.host).apply {
-            textSize=21f
+            textSize=ui.scale(21f)
             isAllCaps=false
             setTextColor(Color.BLACK)
             minHeight=ui.dp(if(ui.wide) 72 else 60)
@@ -231,8 +233,8 @@ class DeskRenderer(private val ui: TerminalHome) {
         }
         fun update(selected:String) {
             text=selected
-            choice.text=selected.ifEmpty { if(day) "날짜 선택" else "시간 선택" }
-            choice.contentDescription=field.label+" "+choice.text
+            choice.text=selected.ifEmpty { ui.t(if(day) "날짜 선택" else "시간 선택") }
+            choice.contentDescription=ui.t(field.label)+" "+choice.text
             ui.touch()
         }
         update(value)
@@ -264,7 +266,7 @@ class DeskRenderer(private val ui: TerminalHome) {
             contentDescription=field.label
             inputType=InputType.TYPE_CLASS_NUMBER
             filters=arrayOf(InputFilter.LengthFilter(6))
-            textSize=23f
+            textSize=ui.scale(23f)
             setTextColor(Color.BLACK)
             gravity=Gravity.CENTER
             setText(count.toString())
@@ -272,7 +274,7 @@ class DeskRenderer(private val ui: TerminalHome) {
         }
         fun button(icon:String,label:String,delta:Int)=Button(ui.host).apply {
             text=icon
-            textSize=26f
+            textSize=ui.scale(26f)
             minHeight=ui.dp(68)
             minWidth=ui.dp(68)
             contentDescription=field.label+" "+label

@@ -71,6 +71,15 @@ public sealed class Station(DeviceClient client)
             memory_mb = Math.Clamp(memoryMb, 0, 1048576)
         }, cancel);
 
+    public async Task<string> RequestStaffAsync(string language, CancellationToken cancel)
+    {
+        if (language is not ("ko" or "zh" or "ja" or "en")) throw new InvalidDataException();
+        var response = await client.SendAsync("help", new { language }, cancel);
+        if (response.Text("action") != "assistance") throw new InvalidDataException();
+        string state = response.Text("status");
+        return state is "requested" or "accepted" ? state : throw new InvalidDataException();
+    }
+
     public Task<JsonElement> BrandAsync(int revision, CancellationToken cancel) =>
         client.SendAsync("branding", new { revision }, cancel);
 

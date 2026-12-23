@@ -21,7 +21,7 @@ export function WorkspaceBar({ ctx, showMenu, logout, ready }: {
   ctx: Context; showMenu: () => void; logout: () => void; ready: boolean;
 }) {
   const { session, devices, go } = ctx;
-  const alerts = devices.filter(device => device.state === "paired" && (!device.online ||
+  const alerts = devices.filter(device => device.state === "paired" && (device.assistance || !device.online ||
     (device.health && device.health !== "ok") || device.operator_locked));
   const account = { owner:"조직 관리자", manager:"사업장 관리자", auditor:"조회 담당자" }[session.role];
 
@@ -37,7 +37,7 @@ export function WorkspaceBar({ ctx, showMenu, logout, ready }: {
         {!ready ? <p>단말 정보를 확인할 수 없습니다.</p> : alerts.length === 0
           ? <p>현재 점검이 필요한 키오스크가 없습니다.</p>
           : alerts.map(d => <button key={d.id} className="tool-choice" onClick={() => go("devices", {device_id:d.id})}>
-              <Tablet /><span>{d.name}<small>{d.site_name}</small></span><em>{d.operator_locked ? "관리자 키 잠김" : deviceStatus(d)}</em>
+              <Tablet /><span>{d.name}<small>{d.site_name}</small></span><em>{d.assistance ? (d.assistance.accepted ? "응대 중" : "직원 호출") : d.operator_locked ? "관리자 키 잠김" : deviceStatus(d)}</em>
             </button>)}
         <button className="tool-choice" onClick={() => go("devices")}><Tablet />전체 키오스크</button>
       </ToolPopup>}

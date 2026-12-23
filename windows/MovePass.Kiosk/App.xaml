@@ -28,6 +28,9 @@
                                 HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="Tag" Value="LanguageChoice">
+                                <Setter TargetName="Frame" Property="CornerRadius" Value="38"/>
+                            </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Secondary}"/>
                             </Trigger>

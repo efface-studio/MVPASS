@@ -12,7 +12,7 @@ import java.util.Base64
 data class Screen(
     val message: String, val state: String, val online: Boolean, val paired: Boolean,
     val purpose: Purpose, val progress: List<Int>, val greeting: String?, val brand: KioskBrand=KioskBrand(),
-    val options: AttendanceOptions=AttendanceOptions()
+    val options: AttendanceOptions=AttendanceOptions(), val assistance: String = "idle"
 ) {
     val hasMenu get() = purpose == Purpose.ATTENDANCE && paired && state in setOf("pending","ready") &&
         options.available && progress.isEmpty() && message != "registered"
@@ -44,11 +44,17 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
     private var purpose = Purpose.ATTENDANCE
     private var editing = false
     private var options = AttendanceOptions()
+    private var assistance = "idle"
     var choseFace = false
     fun terminalPost(action: String, data: JSONObject): JSONObject {
         check(online && purpose == Purpose.ATTENDANCE && status in setOf("pending","ready"))
-        require(action in setOf("member-login","member-qr","member-end","apply","desk"))
-        return checkNotNull(client).post(action,data)
+        require(action in setOf("member-login","member-qr","member-end","apply","desk","help"))
+        val response = checkNotNull(client).post(action,data)
+        if (action == "help" && response.optString("action") == "assistance") {
+            assistance = response.optString("status","idle")
+            lastScreen = null
+        }
+        return response
     }
 
     fun refreshView() {
@@ -65,7 +71,7 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
     private fun show(reason: String,greeting: String? = null) {
         val progress = enrollment?.let { enrollmentProgress(it.count,capture?.progress ?: 0) }
             ?: if (reason == "enrolled" && uptime() < completedUntil) listOf(100,100,100) else emptyList()
-        val screen = Screen(reason,status,online,client != null,purpose,progress,greeting,client?.branding ?: KioskBrand(),options)
+        val screen = Screen(reason,status,online,client != null,purpose,progress,greeting,client?.branding ?: KioskBrand(),options,assistance)
         if (lastScreen != screen) {
             render(screen)
             lastScreen = screen.copy(greeting = null)
@@ -249,6 +255,7 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
             val res = api.post("sync",req)
             purpose = Purpose.from(res.getString("purpose"))
             options = AttendanceOptions.read(res.optJSONObject("services"))
+            assistance = res.optString("assistance","idle")
             if (!options.available) choseFace = false
             when (val action = res.getString("action")) {
                 "wipe" -> {

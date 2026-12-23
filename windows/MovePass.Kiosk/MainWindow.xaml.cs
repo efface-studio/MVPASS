@@ -36,7 +36,8 @@ public partial class MainWindow : Window
         Loaded += OnLoaded;
         PreviewKeyDown += (_, e) =>
         {
-            if (e.Key == Key.Escape && visit != null) { Home(); e.Handled = true; }
+            if (e.Key == Key.Escape && HelpOverlay.IsVisible) { CloseSupport(); e.Handled = true; }
+            else if (e.Key == Key.Escape && visit != null) { Home(); e.Handled = true; }
             else visit?.Touch();
         };
         PreviewTouchDown += (_, _) => visit?.Touch();
@@ -49,6 +50,7 @@ public partial class MainWindow : Window
         };
         Closed += (_, _) =>
         {
+            CloseSupport();
             timer.Stop();
             lifetime.Cancel();
             page.Cancel();
@@ -81,6 +83,8 @@ public partial class MainWindow : Window
     private async void Tick(object? sender, EventArgs args)
     {
         ClockLabel.Text = DateTimeOffset.UtcNow.ToOffset(Korea).ToString("HH:mm", CultureInfo.InvariantCulture);
+        if (visit == null && services != null && preferenceEnd > 0 && Environment.TickCount64 >= preferenceEnd)
+            Home();
         if (visit != null)
         {
             int left = visit.Remaining;
@@ -117,6 +121,7 @@ public partial class MainWindow : Window
                     return;
             }
             var supported = Services.Parse(data);
+            if (staffStatus != "sending") SetStaffStatus(data.Optional("assistance") ?? "idle");
             if (data.TryGetProperty("brand_revision", out var revision) && revision.GetInt32() != brandRevision)
             {
                 var response = await station.BrandAsync(brandRevision, cancel);

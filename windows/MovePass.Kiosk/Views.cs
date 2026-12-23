@@ -30,8 +30,9 @@ public partial class MainWindow
         TimerLabel.Visibility = Visibility.Collapsed;
         HomeButton.Visibility = visit != null ? Visibility.Visible : Visibility.Collapsed;
         SetBusy(false);
+        StartPageSupport();
         Status.Foreground = (Brush)FindResource("Secondary");
-        Status.Text = note;
+        Status.Text = T(note);
         var heading = Line(title, 34, true);
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
         if (detail.Length != 0) Line(detail, 19, false, "Secondary");
@@ -42,7 +43,7 @@ public partial class MainWindow
     {
         var label = new TextBlock
         {
-            Text = text,
+            Text = T(text),
             Margin = new Thickness(0, 0, 0, size >= 28 ? 16 : 10),
             TextWrapping = TextWrapping.Wrap,
             FontSize = size,
@@ -78,14 +79,14 @@ public partial class MainWindow
         var lines = new StackPanel();
         lines.Children.Add(new TextBlock
         {
-            Text = caption,
+            Text = T(caption),
             TextWrapping = TextWrapping.Wrap,
             FontSize = primary ? 25 : 23,
             TextAlignment = detail.Length > 0 ? TextAlignment.Left : TextAlignment.Center
         });
         if (detail.Length != 0) lines.Children.Add(new TextBlock
         {
-            Text = detail,
+            Text = T(detail),
             TextWrapping = TextWrapping.Wrap,
             FontSize = 17,
             Margin = new Thickness(0, 6, 0, 0),
@@ -93,14 +94,14 @@ public partial class MainWindow
             Opacity = primary ? 1 : 0.86
         });
         button.Content = lines;
-        AutomationProperties.SetName(button, (caption + " " + detail).Trim());
+        AutomationProperties.SetName(button, (T(caption) + " " + T(detail)).Trim());
         (container ?? Body).Children.Add(button);
         return button;
     }
 
     private void ShowError(string message)
     {
-        Status.Text = message;
+        Status.Text = T(message);
         Status.Foreground = new SolidColorBrush(Color.FromRgb(170, 42, 28));
     }
 
@@ -160,7 +161,7 @@ public partial class MainWindow
     private sealed record Entry(Question Field, Control Editor, Func<string> Read);
     private Entry Editor(Question q)
     {
-        var title = q.Label + (q.Required ? " (필수)" : " (선택)");
+        var title = T(q.Label) + " (" + T(q.Required ? "필수" : "선택") + ")";
         if (q.Kind == "secret")
         {
             if (q.Hint != "") Line(q.Hint, 16, false, "Secondary");
@@ -180,7 +181,7 @@ public partial class MainWindow
         {
             var check = new CheckBox
             {
-                Content = "확인",
+                Content = T("확인"),
                 IsChecked = q.Initial == "확인",
                 FontSize = 20,
                 Padding = new Thickness(10, 12, 16, 12),
@@ -291,12 +292,19 @@ public partial class MainWindow
 
     private void Home()
     {
+        ResetOptions();
+        ShowMenu();
+    }
+
+    private void ShowMenu()
+    {
         ResetVisit();
         if (services == null) return;
         bool any = services.Login || services.Qr || services.Onsite;
         Screen(any ? "이용할 서비스를 선택하세요" : "이용 준비 중",
             any ? "" : "기관 담당자에게 문의해 주세요.", "이용을 마치면 화면이 자동으로 닫힙니다.");
         Body.MaxWidth = 900;
+        AddLanguages();
         if (services.Qr || services.Login)
         {
             var attendance = MenuRow(services.Qr && services.Login ? 2 : 1);
@@ -310,7 +318,7 @@ public partial class MainWindow
             {
                 if (services.Qr || services.Login) MenuDivider();
                 Line("이용 신청", 19, true, "Secondary");
-                var applications = MenuRow(labels.Length);
+                var applications = MenuRow(labels.Length > 3 ? 2 : labels.Length);
                 foreach (var label in labels)
                 {
                     var icon = label switch
@@ -339,7 +347,7 @@ public partial class MainWindow
 
     private UniformGrid MenuRow(int columns)
     {
-        var row = new UniformGrid { Columns = columns };
+        var row = new UniformGrid { Columns = (ActualWidth < 730 && largeText) || ActualWidth < 505 ? 1 : columns };
         Body.Children.Add(row);
         return row;
     }
@@ -371,7 +379,7 @@ public partial class MainWindow
         content.Children.Add(mark);
         content.Children.Add(new TextBlock
         {
-            Text = caption, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap,
+            Text = T(caption), TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap,
             FontSize = attendance ? 28 : small ? 21 : 24, VerticalAlignment = VerticalAlignment.Center
         });
         button.Content = content;
@@ -386,6 +394,7 @@ public partial class MainWindow
         Screen(destination ?? "현장 접수", history ? "어떻게 조회할까요?" : "어떻게 신청할까요?",
             history ? "비회원은 신청할 때 받은 접수번호를 준비해 주세요." : "출석은 첫 화면에서 따로 해 주세요.");
         Body.MaxWidth = 860;
+        instruction = "본인 확인 방법을 하나 선택하세요.";
         int count = 1 + (services!.Login ? 1 : 0) + (services.Qr ? 1 : 0);
         var methods = MenuRow(ActualWidth < 620 ? 1 : count);
         if (services.Login) MenuButton(methods, "회원 로그인", () => Login(true), LoginIcon, true);

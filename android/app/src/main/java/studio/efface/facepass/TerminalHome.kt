@@ -60,6 +60,9 @@ class TerminalHome(
     private var answers: Map<String,String> = emptyMap()
     private var warning = ""
     private var keyboard: MemberKeyboard? = null
+    internal val support = VisitorSupport(this,station,worker) { select(CheckIn.HOME,keepPreferences=true) }
+    internal fun t(value: String) = support.text(value)
+    internal fun scale(value: Float) = support.scale(value)
     private val desk = DeskRenderer(this)
     private val trail = DeskTrail()
     private var entry: DeskShortcut? = null
@@ -77,6 +80,7 @@ class TerminalHome(
 
     init {
         panel.addView(inner)
+        bottom.isAllCaps = false
         bottom.setOnClickListener { select(CheckIn.HOME) }
         host.onBackPressedDispatcher.addCallback(host,back)
     }
@@ -99,9 +103,9 @@ class TerminalHome(
 
     internal fun label(copy: String, size: Float, color: Int = 0xFF182336.toInt(), bold: Boolean = false,
                       center: Boolean = true, gap: Int = 12) = TextView(host).apply {
-        text = copy
+        text = t(copy)
         includeFontPadding = false
-        textSize = size
+        textSize = scale(size)
         gravity = if (center) Gravity.CENTER else Gravity.START
         if (bold) setTypeface(typeface,Typeface.BOLD)
         setTextColor(color)
@@ -111,8 +115,8 @@ class TerminalHome(
 
     internal fun button(copy: String, main: Boolean = true, enabled: Boolean = true,
                        click: () -> Unit) = Button(host).apply {
-        text = copy
-        textSize = if (wide) 24f else 20f
+        text = t(copy)
+        textSize = scale(if (wide) 24f else 20f)
         minHeight = dp(if (wide) 78 else 64)
         isAllCaps = false
         isEnabled = enabled
@@ -148,7 +152,7 @@ class TerminalHome(
                 minimumHeight = dp(if (small) 70 else if (wide) (if (attendance) 208 else 158) else 132)
                 setPadding(dp(6),dp(16),dp(6),dp(16))
                 isSaveEnabled = false
-                contentDescription = entry.title
+                contentDescription = t(entry.title)
                 isFocusable = true
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
                 background = RippleDrawable(ColorStateList.valueOf(0x1F121923),GradientDrawable().apply {
@@ -164,13 +168,13 @@ class TerminalHome(
                 val gap = dp(if (wide && !small) 17 else 9)
                 addView(TextView(host).apply {
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                    text = entry.title
+                    text = t(entry.title)
                     includeFontPadding = false
-                    textSize = when {
+                    textSize = scale(when {
                         small -> if (wide) 20f else 16f
                         attendance -> if (wide) 27f else 19f
                         else -> if (wide) 23f else 17f
-                    }
+                    })
                     setTypeface(typeface,Typeface.BOLD)
                     setTextColor(0xFF151D2B.toInt())
                     gravity = Gravity.CENTER
@@ -195,15 +199,18 @@ class TerminalHome(
                 if (!small && row.childCount > 0) marginStart = dp(if (wide) 16 else 10)
             })
         }
-        add(row,if (small) 6 else 11,if (small) dp(70) else LinearLayout.LayoutParams.WRAP_CONTENT)
+        add(row,if (small) 6 else 11,if (small) dp(if (support.large) 94 else 70) else LinearLayout.LayoutParams.WRAP_CONTENT)
     }
 
     private fun homeMenu(current: Screen) {
         val opts = current.options
         val muted = 0xFF52647D.toInt()
+        support.languages()
         if (opts.heading.isNotBlank()) label(opts.heading,if (wide) 20f else 17f,muted,center=false)
         label(if (opts.shortcuts.isEmpty()) "출석 방법을 선택하세요" else "이용할 서비스를 선택하세요",
             if (wide) 34f else 25f,bold=true,center=false,gap=8).isAccessibilityHeading = true
+        if (support.large) label("원하는 메뉴를 누르면 다음 단계가 표시돼요.",if(wide) 19f else 16f,
+            muted,center=false,gap=12)
         val attendance = buildList {
             if (current.state == "ready" || opts.face)
                 add(MenuItem("얼굴인식",R.drawable.menu_face,true) { select(CheckIn.FACE) })
@@ -213,7 +220,7 @@ class TerminalHome(
         if (attendance.isNotEmpty() && opts.shortcuts.isNotEmpty()) {
             label("출석 체크",if (wide) 20f else 16f,muted,true,false,24).isAccessibilityHeading = true
         }
-        val columns = if (wide || host.resources.configuration.screenWidthDp >= 400) 3 else 2
+        val columns = if (wide && (!support.large || host.resources.configuration.screenWidthDp >= 760)) 3 else 2
         attendance.chunked(columns).forEach { menuRow(it,attendance=true) }
         if (opts.shortcuts.isNotEmpty()) {
             label("이용 신청",if (wide) 20f else 16f,muted,true,false,22).isAccessibilityHeading = true
@@ -241,7 +248,8 @@ class TerminalHome(
 
     internal fun touch(seconds: Long = step.seconds) {
         handler.removeCallbacks(reset)
-        if (seconds > 0) handler.postDelayed(reset,seconds*1000)
+        val timeout = if (step == CheckIn.HOME && support.customized) 60L else seconds
+        if (timeout > 0) handler.postDelayed(reset,timeout*1000)
     }
 
     private fun clearFields() {
@@ -279,6 +287,7 @@ class TerminalHome(
     }
 
     fun close() {
+        support.close()
         clearDesk()
         id++
         screen = null
@@ -308,6 +317,7 @@ class TerminalHome(
             (previous.state != value.state && step != CheckIn.FACE) || previous.online != value.online || accent != color
         accent = color
         screen = value.copy(greeting=null)
+        support.sync(value.assistance)
         if (refresh) select(CheckIn.HOME)
         if (step == CheckIn.FACE && value.message in setOf("attended","already_attended","queued")) {
             touch(5)
@@ -322,8 +332,14 @@ class TerminalHome(
         return true
     }
 
-    private fun select(next: CheckIn, result: CheckInResult? = null) {
+    private fun select(next: CheckIn, result: CheckInResult? = null, keepPreferences: Boolean = false) {
         val current = screen ?: return
+        if (next == CheckIn.HOME && !keepPreferences) support.reset()
+        host.findViewById<TextView>(R.id.network).text = t(if (current.online) "온라인" else "오프라인")
+        host.findViewById<View>(R.id.headerSettings).contentDescription = t("관리자 메뉴")
+        bottom.text = t("처음으로")
+        bottom.textSize = scale(if (wide) 20f else 16f)
+        support.show(next,current.online)
         if(next==CheckIn.HOME || next==CheckIn.ERROR) clearDesk()
         if(next==CheckIn.SERVICE) { service=true; entry=shortcut }
         id++
@@ -347,7 +363,7 @@ class TerminalHome(
         heading.visibility = if (next == CheckIn.HOME || next == CheckIn.LOGIN) View.GONE else View.VISIBLE
         bottom.visibility = if (next == CheckIn.HOME || next == CheckIn.SENDING) View.GONE else View.VISIBLE
         bottom.setTextColor(accent)
-        heading.text = when (next) {
+        heading.text = t(when (next) {
             CheckIn.HOME -> ""
             CheckIn.LOGIN -> if (service) (shortcut?.title ?: "현장 접수") else "출석 체크"
             CheckIn.QR -> if (service) "회원 확인" else "QR 출석"
@@ -355,7 +371,8 @@ class TerminalHome(
             CheckIn.DESK,CheckIn.RECEIPT,CheckIn.TICKET -> "현장 접수"
             CheckIn.FACE -> "얼굴인식"
             else -> "출석 체크"
-        }
+        })
+        heading.textSize = scale(if (wide) 30f else 24f)
         when (next) {
             CheckIn.HOME -> {
                 homeMenu(current)
@@ -372,7 +389,7 @@ class TerminalHome(
                             if (history) R.drawable.menu_history else R.drawable.menu_desk,true) { openDesk() }
                     }
                 }
-                options.chunked(if (wide) 3 else if (options.size==2) 2 else 1).forEach { menuRow(it,attendance=true) }
+                options.chunked(if (wide && !support.large) 3 else if (options.size==2) 2 else 1).forEach { menuRow(it,attendance=true) }
                 label(if (history) "비회원은 신청할 때 받은 접수번호를 준비해 주세요." else "출석은 첫 화면에서 따로 해 주세요.",
                     if (wide) 20f else 17f,0xFF52647D.toInt(),gap=24)
             }
@@ -384,9 +401,9 @@ class TerminalHome(
             }
             CheckIn.FACE, CheckIn.QR -> {
                 message.setTextColor(0xFF182336.toInt())
-                message.text = if (next == CheckIn.FACE) "카메라를 바라봐 주세요." else "회원 QR을 카메라에 보여 주세요."
+                message.text = t(if (next == CheckIn.FACE) "카메라를 바라봐 주세요." else "회원 QR을 카메라에 보여 주세요.")
                 hint.text = if (next == CheckIn.FACE) host.getString(R.string.privacy)
-                    else "회원 웹에 로그인하고 QR 코드 생성을 눌러 주세요."
+                    else t("회원 웹에 로그인하고 QR 코드 생성을 눌러 주세요.")
             }
             CheckIn.LOGIN -> login()
             CheckIn.SENDING -> label("확인하고 있습니다",22f,bold=true)

@@ -77,7 +77,7 @@ struct StationView: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            KioskHeader(status: screen.online ? "온라인" : "오프라인", available: screen.online) {
+            KioskHeader(status: kiosk.language(screen.online ? "온라인" : "오프라인"), available: screen.online) {
                 kiosk.beginEditing()
                 configuring = true
             }
@@ -86,10 +86,14 @@ struct StationView: View {
             } else {
                 faceView
                 if screen.hasMenu {
-                    Button("처음으로") { kiosk.choose(.home) }.frame(minHeight: 44)
+                    Button(kiosk.language("처음으로")) { kiosk.choose(.home) }.frame(minHeight: 44)
                 }
             }
+            if screen.hasMenu { AssistanceBar(kiosk:kiosk) }
         }
+        .environment(\.visitor,kiosk.language)
+        .environment(\.locale,Locale(identifier:kiosk.language.locale))
+        .dynamicTypeSize((kiosk.largeText ? DynamicTypeSize.xxxLarge : .xSmall)...)
         .padding(.horizontal,22).padding(.vertical,16).frame(maxWidth: 760)
         .frame(maxWidth: .infinity,maxHeight: .infinity).background(.white)
         .foregroundStyle(Palette.ink).preferredColorScheme(.light).tint(screen.brand.ink).environment(\.kioskBrand,screen.brand)

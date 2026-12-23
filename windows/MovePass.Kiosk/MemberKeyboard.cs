@@ -76,7 +76,7 @@ public partial class MainWindow
         }
         void Refresh()
         {
-            var field = pad.Secret ? "비밀번호" : "아이디";
+            var field = T(pad.Secret ? "비밀번호" : "아이디");
             var value = pad.Display;
             int visible = Math.Max(8, (int)((Math.Min(ActualWidth - 48, Body.MaxWidth) - 140) / 27));
             display.Text = value.Length == 0 ? field : value.Length <= visible ? value : "…" + value[^visible..];
@@ -86,9 +86,10 @@ public partial class MainWindow
         }
         void Draw()
         {
-            context.Text = (service ? intakeEntry ?? "현장 접수" : "출석 체크") + (pad.Secret ? "   2 / 2" : "   1 / 2");
-            prompt.Text = pad.Secret ? "비밀번호를 입력해 주세요" : "아이디를 입력해 주세요";
-            string label = !pad.Secret ? "다음" : service ? "로그인하고 계속" : "로그인하고 출석";
+            context.Text = T(service ? intakeEntry ?? "현장 접수" : "출석 체크") + (pad.Secret ? "   2 / 2" : "   1 / 2");
+            prompt.Text = T(pad.Secret ? "비밀번호를 입력해 주세요" : "아이디를 입력해 주세요");
+            instruction = pad.Secret ? "비밀번호를 입력한 뒤 로그인 버튼을 누르세요." : "화면의 키보드로 아이디를 입력한 뒤 다음을 누르세요.";
+            string label = T(!pad.Secret ? "다음" : service ? "로그인하고 계속" : "로그인하고 출석");
             ((TextBlock)((StackPanel)next.Content).Children[0]).Text = label;
             AutomationProperties.SetName(next, label);
             DrawKeys();
@@ -129,12 +130,12 @@ public partial class MainWindow
         bool mode = key.Length > 1 || key is "⇧" or "⌫";
         var button = new Button
         {
-            Content = new TextBlock { Text = key, TextAlignment = TextAlignment.Center },
+            Content = new TextBlock { Text = T(key), TextAlignment = TextAlignment.Center },
             Padding = new Thickness(0), Margin = new Thickness(4), FontSize = mode ? 21 : 26,
             BorderThickness = new Thickness(0), MinHeight = 56,
             Background = new SolidColorBrush(mode ? Color.FromRgb(230, 234, 238) : Color.FromRgb(242, 244, 246))
         };
-        AutomationProperties.SetName(button, label);
+        AutomationProperties.SetName(button, T(label));
         if (press != null) BindPress(button, press);
         return button;
     }

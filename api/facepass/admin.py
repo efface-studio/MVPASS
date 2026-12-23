@@ -8,8 +8,10 @@ from .auth import Admin, admin
 from .db import needed
 from .forms import check_answers, site_form, store_signup
 from .schema import (
+    HELP_LIFETIME,
     DeviceCommand,
     DeviceTarget,
+    HelpUpdate,
     NewDevice,
     NewPerson,
     Permission,
@@ -422,14 +424,48 @@ def devices(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
         """SELECT d.id,d.name,d.platform,d.purpose,d.local_sync,d.site_id,w.name AS site_name,d.app_version,d.model_version,
             d.state,d.health,d.memory_mb,d.last_seen,coalesce(d.last_seen>now()-interval '135 seconds',false) AS online,
             k.expires_at AS operator_expires,k.failures>=5 AS operator_locked,
+            CASE WHEN d.help_at>%s AND w.enabled AND d.state='paired'
+              THEN jsonb_build_object('id',d.help_id,'requested_at',d.help_at,
+                    'language',d.help_language,'accepted',d.help_accepted) END AS assistance,
             c.trusted_until,encode(sha256(c.public_key),'hex') AS public_key_hash,c.approved_model
         FROM devices d JOIN workplaces w ON (w.org_id,w.id)=(d.org_id,d.site_id)
         JOIN device_credentials c ON (c.org_id,c.device_id)=(d.org_id,d.id)
         LEFT JOIN operator_keys k ON (k.org_id,k.device_id)=(d.org_id,d.id)
         WHERE d.org_id=%s AND (%s::uuid IS NULL OR d.site_id=%s) AND w.deleted_at IS NULL
         ORDER BY w.name,d.name""",
-        (ctx.org, site, site),
+        (epoch() - HELP_LIFETIME, ctx.org, site, site),
     ).fetchall()
+
+
+@router.post("/devices/{device_id}/help", status_code=204)
+def handle_help(device_id: UUID, data: HelpUpdate, ctx: Admin = Depends(admin)):
+    ctx.contract.require("kiosk")
+    row = needed(
+        ctx.conn.execute(
+            """SELECT site_id,help_id,help_at,help_accepted FROM devices
+           WHERE org_id=%s AND id=%s AND state='paired' FOR UPDATE""",
+            (ctx.org, device_id),
+        ).fetchone()
+    )
+    site = ctx.allow_site(row["site_id"])
+    if row["help_id"] != data.id or row["help_at"] <= epoch() - HELP_LIFETIME:
+        raise HTTPException(409, "이미 종료된 호출입니다. 다시 확인해 주세요.")
+    if data.action == "accept":
+        if row["help_accepted"]:
+            return
+        ctx.conn.execute(
+            "UPDATE devices SET help_accepted=true WHERE org_id=%s AND id=%s",
+            (ctx.org, device_id),
+        )
+    else:
+        if not row["help_accepted"]:
+            raise HTTPException(409, "호출을 먼저 확인해 주세요.")
+        ctx.conn.execute(
+            """UPDATE devices SET help_id=NULL, help_language=NULL, help_at=NULL,
+               help_accepted=false WHERE org_id=%s AND id=%s""",
+            (ctx.org, device_id),
+        )
+    ctx.audit("device.help_" + data.action, device_id, site)
 
 
 def pairing(ctx: Admin, site: UUID, device: UUID):
@@ -491,7 +527,9 @@ def command(device_id: UUID, data: DeviceCommand, ctx: Admin = Depends(admin)):
     if not target:
         raise HTTPException(409, "현재 상태에서 실행할 수 없습니다")
     ctx.conn.execute(
-        "UPDATE devices SET state=%s WHERE org_id=%s AND id=%s", (target, ctx.org, device_id)
+        """UPDATE devices SET state=%s, help_id=NULL,help_at=NULL,help_language=NULL,
+           help_accepted=false WHERE org_id=%s AND id=%s""",
+        (target, ctx.org, device_id),
     )
     ctx.conn.execute(
         """UPDATE device_credentials SET trusted_until=NULL,pairing_hash=NULL,
