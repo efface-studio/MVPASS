@@ -5,6 +5,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AttendanceTest {
+    @Test fun weakerHdPassesOnlyFollowFailedEnhancementAndDoNotApproveAToken() {
+        val check = QrConfirmation()
+        val code = "MVP1." + "-".repeat(43)
+        assertNull(check.confirm(null, 1, 0))
+        assertFalse(check.gentleRetry)
+        assertNull(check.confirm(null, 1, 100, regularRetry = true))
+        assertTrue(check.gentleRetry)
+        assertNull(check.confirm(code, 1, 500, regularRetry = true))
+        assertNull(check.confirm(null, 1, 600))
+        assertTrue(check.gentleRetry)
+        assertFalse(check.retryNext)
+        assertNull(check.confirm(null, 1, 900, regularRetry = true))
+        assertFalse(check.gentleRetry)
+        assertNull(check.confirm(code, 1, 1000))
+        assertEquals(code, check.confirm(code, 1, 1100))
+        assertFalse(QrConfirmation().gentleRetry)
+    }
+
     @Test fun cameraRequiresConsecutiveMatchingQrsInOneVisit() {
         val a = "MVP1." + "a".repeat(43)
         val b = "MVP1." + "b".repeat(43)

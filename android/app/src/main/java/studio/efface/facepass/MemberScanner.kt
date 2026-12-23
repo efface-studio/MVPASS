@@ -18,10 +18,10 @@ internal class MemberScanner : Closeable {
     private fun unique(codes: List<Barcode>) =
         codes.singleOrNull()?.rawValue?.takeIf(AttendanceOptions::isCode)
 
-    fun read(frame: InputImage, plane: ByteBuffer? = null, stride: Int = 0): String? {
+    fun read(frame: InputImage, plane: ByteBuffer? = null, stride: Int = 0, gentle: Boolean = false): String? {
         val found = Tasks.await(scanner.process(frame))
         if (found.isNotEmpty() || plane == null) return unique(found)
-        return luma.retry(plane,stride,frame.width,frame.height) { bytes ->
+        return luma.retry(plane,stride,frame.width,frame.height,gentle) { bytes ->
             val retry = InputImage.fromByteArray(bytes,frame.width,frame.height,
                 frame.rotationDegrees,InputImage.IMAGE_FORMAT_NV21)
             unique(Tasks.await(scanner.process(retry)))

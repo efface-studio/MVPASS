@@ -26,7 +26,9 @@ func sample(_ path: String, _ width: Int, _ height: Int) throws -> CVPixelBuffer
 let directory = CommandLine.arguments[1]
 let cases = try String(contentsOfFile: directory + "/cases.tsv", encoding: .ascii).split(separator: "\n")
 let motion = cases.first?.split(separator: "\t").count == 3
-let modes = motion ? [(1920, 1080, true)]
+let hd = CommandLine.arguments.dropFirst(2).elementsEqual(["--hd"])
+guard CommandLine.arguments.count == 2 || (hd && motion) else { throw CocoaError(.fileReadCorruptFile) }
+let modes = motion ? [hd ? (1280, 720, true) : (1920, 1080, true)]
     : [(640, 480, false), (640, 480, true), (1280, 720, true), (1920, 1080, true)]
 for (width, height, retry) in modes {
     var confirmation = QRConfirmation()
@@ -40,7 +42,8 @@ for (width, height, retry) in modes {
             let code = MemberScanner.read(buffer, retrySmall: retry && (mode != "raw" || confirmation.retryNext))
             let elapsed = (DispatchTime.now().uptimeNanoseconds - began) / 1000
             let outcome = code == nil ? "none" : code == String(fields[1]) ? "read" : "wrong"
-            var row = "\(fields[0])\t\(mode)\t\(outcome)\t\(elapsed)"
+            let variant = hd ? "1280-" + mode : mode
+            var row = "\(fields[0])\t\(variant)\t\(outcome)\t\(elapsed)"
             if motion {
                 guard let tail = fields[0].split(separator:"-").last, let frame = Int64(tail)
                     else { throw CocoaError(.fileReadCorruptFile) }

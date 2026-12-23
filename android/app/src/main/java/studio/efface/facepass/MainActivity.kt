@@ -270,7 +270,7 @@ class MainActivity: ComponentActivity() {
                 } else null
                 val plane = y?.buffer?.duplicate()
                 val qr = InputImage.fromMediaImage(image,proxy.imageInfo.rotationDegrees)
-                val candidate = scanner.read(qr,plane,y?.rowStride ?: 0)
+                val candidate = scanner.read(qr, plane, y?.rowStride ?: 0, confirmation.gentleRetry)
                 val code = confirmation.confirm(candidate,visit,time,retry) ?: return
                 runOnUiThread {
                     if (visible && epoch == cameraEpoch) home.scanned(visit,code)

@@ -89,7 +89,21 @@ def test_windows_comparison_finds_regressions_even_with_equal_totals():
     for rows, ends in ((before, [1, 15, 25, 37]), (after, [3, 13, 25, 49])):
         for end in ends:
             rows[end - 1][2] = rows[end][2] = rows[end][4] = "read"
-    delta = motion.compare_windows(iter(before), iter(after), 1920)
+    delta = motion.compare_trials(iter(before), iter(after), 1920, windows=True)
     assert {
         key: delta[key] for key in ("gained", "lost", "earlier", "same", "later")
     } == {"gained": 1, "lost": 1, "earlier": 1, "same": 1, "later": 1}
+
+
+def test_mobile_hd_checks_both_size_and_retry_schedule():
+    rows = list(replay())
+    for row in rows:
+        row[1] = "1280-" + row[1]
+    delta = motion.compare_trials(iter(rows), iter(rows), 1280, windows=False)
+    assert delta["after"]["all"]["missed"] == 144
+    assert delta["lost"] == 0 and delta["gained"] == 0
+    with pytest.raises(ValueError):
+        motion.summarize(iter(rows))
+    rows[0][1] = "1280-raw"
+    with pytest.raises(ValueError):
+        motion.summarize(iter(rows), width=1280)

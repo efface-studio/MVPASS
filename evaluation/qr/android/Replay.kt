@@ -10,8 +10,11 @@ import java.util.zip.GZIPInputStream
 
 /** Included only in the isolated replay build, never in the kiosk APK. */
 class Replay : Instrumentation() {
+    private var hd = false
+
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
+        hd = arguments?.getString("hd") == "true"
         start()
     }
 
@@ -20,7 +23,8 @@ class Replay : Instrumentation() {
         val report = File(targetContext.filesDir,"report.tsv")
         val cases = File(directory,"cases.tsv").readLines()
         val motion = cases.first().count { it == '\t' } == 2
-        val modes = if (motion) listOf(Triple(1920,1080,true))
+        require(!hd || motion)
+        val modes = if (motion) listOf(if (hd) Triple(1280,720,true) else Triple(1920,1080,true))
             else listOf(Triple(640,480,false),Triple(640,480,true),Triple(1280,720,true),Triple(1920,1080,true))
         report.bufferedWriter().use { output ->
             MemberScanner().use { reader ->
@@ -45,14 +49,17 @@ class Replay : Instrumentation() {
                         if (motion && key.endsWith("-0")) confirmation = QrConfirmation()
                         val usePlane = retry && (mode != "raw" || confirmation.retryNext)
                         val began = System.nanoTime()
-                        val code = reader.read(image, if (usePlane) ByteBuffer.wrap(yuv) else null, width)
+                        val code = reader.read(
+                            image, if (usePlane) ByteBuffer.wrap(yuv) else null, width, confirmation.gentleRetry
+                        )
                         val elapsed = (System.nanoTime()-began)/1000
                         val outcome = when (code) {
                             null -> "none"
                             target -> "read"
                             else -> "wrong"
                         }
-                        output.append("$key\t$mode\t$outcome\t$elapsed")
+                        val variant = if (hd) "1280-$mode" else mode
+                        output.append("$key\t$variant\t$outcome\t$elapsed")
                         if (motion) {
                             val number = key.substringAfterLast('-').toLong()
                             val decision = confirmation.confirm(code,1,number*400/3,mode == "retry")
