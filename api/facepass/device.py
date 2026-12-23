@@ -136,6 +136,34 @@ class Terminal(Scope):
             return "idle"
         return "accepted" if self.row["help_accepted"] else "requested"
 
+    def ios_trial(self) -> dict | None:
+        d, w = self.row, self.workplace_row
+        if (
+            d["platform"] != "ios"
+            or d["purpose"] != "attendance"
+            or d["local_sync"]
+            or d["state"] != "paired"
+            or not d["public_key"]
+            or not w["enabled"]
+            or w["deleted_at"]
+            or w["model_version"] is not None
+            or not self.contract.has("kiosk", "people", "member", "kiosk_login", "face")
+        ):
+            return None
+        return self.conn.execute(
+            """SELECT id,expires FROM ios_face_trials WHERE org_id=%s AND site_id=%s
+            AND device_id=%s AND version=%s AND key_hash=%s AND starts<=%s AND expires>%s""",
+            (
+                self.org,
+                self.site,
+                self.actor,
+                d["app_version"],
+                hashlib.sha256(d["public_key"]).digest(),
+                epoch(),
+                epoch(),
+            ),
+        ).fetchone()
+
     def face_status(self) -> str | None:
         # The menu can describe a contracted method, but this never grants a
         # camera lease, downloads a model or authorizes attendance.
@@ -152,7 +180,8 @@ class Terminal(Scope):
 
     def services(self):
         attendance = self.row["purpose"] == "attendance"
-        face_status = self.face_status()
+        trial = self.ios_trial()
+        face_status = "trial" if trial else self.face_status()
         info = self.conn.execute(
             """SELECT o.name,p.kiosk_enabled FROM organizations o LEFT JOIN application_portals p
                ON p.org_id=o.id AND p.site_id=%s WHERE o.id=%s""",
@@ -169,6 +198,11 @@ class Terminal(Scope):
             "site": self.workplace_row["name"],
             # Keep the old boolean strictly tied to authorization for earlier apps.
             "face": face_status == "ready",
+            **(
+                {"face_trial": {"id": str(trial["id"]), "expires": trial["expires"]}}
+                if trial
+                else {}
+            ),
             **({"face_status": face_status} if face_status else {}),
             "qr": attendance and self.contract.has("qr"),
             "login": attendance and self.contract.has("kiosk_login"),

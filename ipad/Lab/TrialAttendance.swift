@@ -257,6 +257,68 @@ struct AttendanceScan {
 #if os(iOS)
 import AVFoundation
 
+/// The iPhone pilot and standalone camera use the same synchronized TrueDepth
+/// format and orientation. Neither accepts unsynchronized color-only frames.
+func trialSynchronizer(session: AVCaptureSession, video: AVCaptureVideoDataOutput,
+                       depth: AVCaptureDepthDataOutput) throws -> AVCaptureDataOutputSynchronizer {
+    guard let camera = AVCaptureDevice.default(.builtInTrueDepthCamera, for: .video, position: .front)
+    else { throw Retry("depth") }
+    let input = try AVCaptureDeviceInput(device: camera)
+    video.alwaysDiscardsLateVideoFrames = true
+    depth.alwaysDiscardsLateDepthData = true
+    depth.isFilteringEnabled = false
+    session.beginConfiguration()
+    defer { session.commitConfiguration() }
+    if session.canSetSessionPreset(.vga640x480) { session.sessionPreset = .vga640x480 }
+    guard session.canAddInput(input) else { throw Retry("camera") }
+    session.addInput(input)
+    guard session.canAddOutput(video) else { session.removeInput(input); throw Retry("camera") }
+    session.addOutput(video)
+    video.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+    guard session.canAddOutput(depth) else {
+        session.removeOutput(video); session.removeInput(input); throw Retry("depth")
+    }
+    session.addOutput(depth)
+    do {
+        guard let imageLink = video.connection(with: .video), let depthLink = depth.connection(with: .depthData)
+        else { throw Retry("depth") }
+        let imageSize = CMVideoFormatDescriptionGetDimensions(camera.activeFormat.formatDescription)
+        let formats = camera.activeFormat.supportedDepthDataFormats.filter {
+            let mapSize = CMVideoFormatDescriptionGetDimensions($0.formatDescription)
+            guard mapSize.width*imageSize.height == mapSize.height*imageSize.width else { return false }
+            let type = CMFormatDescriptionGetMediaSubType($0.formatDescription)
+            return type == kCVPixelFormatType_DepthFloat16 || type == kCVPixelFormatType_DepthFloat32
+        }
+        guard let format = formats.max(by: {
+            CMVideoFormatDescriptionGetDimensions($0.formatDescription).width <
+            CMVideoFormatDescriptionGetDimensions($1.formatDescription).width
+        }) else { throw Retry("depth") }
+        try camera.lockForConfiguration()
+        camera.activeDepthDataFormat = format
+        camera.unlockForConfiguration()
+        for link in [imageLink, depthLink] {
+            link.isEnabled = true
+            if link.isVideoMirroringSupported {
+                link.automaticallyAdjustsVideoMirroring = false
+                link.isVideoMirrored = false
+            }
+            if #available(iOS 17, *) {
+                let rotation = AVCaptureDevice.RotationCoordinator(device: camera, previewLayer: nil)
+                let angle = rotation.videoRotationAngleForHorizonLevelCapture
+                guard link.isVideoRotationAngleSupported(angle) else { throw Retry("depth") }
+                link.videoRotationAngle = angle
+            } else if link.isVideoOrientationSupported { link.videoOrientation = .portrait }
+            else { throw Retry("depth") }
+        }
+        return AVCaptureDataOutputSynchronizer(dataOutputs: [video,depth])
+    } catch {
+        session.removeOutput(depth)
+        session.removeOutput(video)
+        session.removeInput(input)
+        throw error
+    }
+}
+
 func withDepthSurface(_ depth: AVDepthData, body: (DepthSurface?) throws -> Void) rethrows {
     let converted = depth.converting(toDepthDataType: kCVPixelFormatType_DepthFloat32)
     let buffer = converted.depthDataMap

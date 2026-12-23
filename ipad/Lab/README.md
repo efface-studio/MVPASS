@@ -37,6 +37,6 @@ Xcode에서 개발 팀과 기기를 선택하고 FacePassLab 스킴으로 실행
 - 합성 흐름 시험은 다음과 같이 카메라 없이 실행한다.
 
 ```sh
-swiftc -O ipad/Sources/FacePassCore/Engine.swift ipad/Lab/{TrialFlow,TrialRoster,LocalOperator,TrialAttendance}.swift ipad/LabTests/main.swift -o /tmp/facepass-lab-test
+swiftc -O ipad/Sources/FacePassCore/Engine.swift ipad/Lab/{TrialFlow,TrialRoster,LocalOperator,TrialAttendance,LocalSync}.swift ipad/LabTests/main.swift -o /tmp/facepass-lab-test
 /tmp/facepass-lab-test
 ```

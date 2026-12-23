@@ -17,6 +17,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     @Published private(set) var largeText = false
     @Published private(set) var welcome = WelcomeEdition()
     private var editing = false
+    var askingPilotCamera = false
     private var customized: Bool {
         language.rawValue != welcome.language || largeText != welcome.large || helpOverlay != nil
     }
@@ -57,7 +58,8 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
             if previous.hasMenu != result.hasMenu || previous.services != result.services ||
                 previous.purpose != result.purpose || previous.enrolling != result.enrolling ||
                 (previous.online && !result.online && self.step != .face) ||
-                (self.step == .face && result.purpose == "attendance" && !result.services.face && result.state != "ready") {
+                (self.step == .face && result.purpose == "attendance" && !result.services.face &&
+                 !(result.services.pilotEnabled && result.online) && result.state != "ready") {
                 self.choose(.home)
             }
             if result.hasMenu && self.step == .home && !self.customized && !self.editing &&
@@ -237,12 +239,13 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         touch()
         let menu = screen.hasMenu
         let enroll = screen.enrolling
-        let refresh = next == .face && screen.state == "pending"
+        let commercial = next == .face && !screen.services.pilotEnabled
+        let refresh = commercial && screen.state == "pending"
         queue.async {
             self.scanID = next == .qr ? id : nil
-            self.station.choseFace = next == .face
+            self.station.choseFace = commercial
             if menu { self.station.resetCapture() }
-            self.suppressCamera = !enroll && next != .face && next != .qr
+            self.suppressCamera = !enroll && !commercial && next != .qr
             if self.suppressCamera {
                 if self.session.isRunning { self.session.stopRunning() }
             } else if !self.session.isRunning { self.configure() }
@@ -378,6 +381,24 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
             self.submit("member-qr",["code":value])
         }
     }
+
+    #if MVPASS_FACE_TRIAL
+    func pilot<T>(_ permit: PilotPermit, admin: Bool, operation: @escaping (PilotContext) throws -> T,
+                  completion: @escaping (Result<T,Error>) -> Void) {
+        let visit = visitID
+        let session = operationID
+        queue.async {
+            let result = Result {
+                guard !self.paused else { throw Retry("offline") }
+                return try operation(self.station.pilotContext(permit,admin:admin))
+            }
+            DispatchQueue.main.async {
+                guard self.visitID == visit, self.operationID == session else { return }
+                completion(result)
+            }
+        }
+    }
+    #endif
 
     func beginEditing() {
         choose(.home)

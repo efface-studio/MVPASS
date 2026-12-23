@@ -85,10 +85,10 @@ struct StationView: View {
                 kiosk.beginEditing()
                 configuring = true
             }
-            .disabled(kiosk.linking || kiosk.step == .sending)
+            .disabled(kiosk.linking || kiosk.step == .sending || (screen.services.pilotEnabled && kiosk.step == .face))
             if kiosk.linking || reason == "starting" || reason == "loading" {
                 KioskSkeleton(.startup)
-            } else if screen.hasMenu && kiosk.step != .face {
+            } else if screen.hasMenu && (kiosk.step != .face || screen.services.pilotEnabled) {
                 TerminalHome(kiosk: kiosk)
             } else if kiosk.step == .face || screen.enrolling {
                 faceView
@@ -122,7 +122,7 @@ struct StationView: View {
         .onAppear { if phase == .active && !recorded { kiosk.start() } }
         .onChange(of: phase) { value in
             if value == .active && !recorded { kiosk.start() }
-            else { configuring = false; kiosk.stop() }
+            else if value == .background || !kiosk.askingPilotCamera { configuring = false; kiosk.stop() }
         }
         .onChange(of: reason) { value in
             if success { recordedAt = Date() }
@@ -193,6 +193,9 @@ private struct OperatorPanel: View {
     @State private var focus: String?
     @State private var answers = [String:String]()
     @State private var enroll = false
+    #if MVPASS_FACE_TRIAL
+    @State private var pilotTask: PilotTask?
+    #endif
     private enum Page { case dashboard, signup, ticket }
     @State private var page: Page = .dashboard
     @State private var timer = UUID()
@@ -267,6 +270,33 @@ private struct OperatorPanel: View {
 
     @ViewBuilder private func dashboard(_ grant: RegistrationGrant) -> some View {
         Section {
+            if grant.purpose != "access" {
+                Button { page = .signup } label: {
+                    Label("사용자 등록", systemImage:"person.badge.plus").font(.title3.weight(.semibold)).frame(maxWidth:.infinity,minHeight:64,alignment:.leading)
+                }
+            }
+            if grant.biometric {
+                Button { page = .ticket } label: {
+                    Label("기존 사용자 얼굴 등록",systemImage:"faceid").font(.title3.weight(.semibold)).frame(maxWidth:.infinity,minHeight:64,alignment:.leading)
+                }
+            } else if grant.panel?.face == true {
+                #if MVPASS_FACE_TRIAL
+                if kiosk.screen.services.pilotEnabled {
+                    Button { pilotTask = .enrollment } label: {
+                        Label("회원 얼굴 등록",systemImage:"faceid").font(.title3.weight(.semibold)).frame(maxWidth:.infinity,minHeight:58,alignment:.leading)
+                    }
+                    Button { pilotTask = .withdrawal } label: {
+                        Label("얼굴 등록 철회",systemImage:"person.crop.circle.badge.minus").frame(maxWidth:.infinity,minHeight:52,alignment:.leading)
+                    }
+                } else {
+                    Label(faceSetupMessage,systemImage:"faceid").foregroundStyle(Palette.muted)
+                }
+                #else
+                Label(faceSetupMessage,systemImage:"faceid").foregroundStyle(Palette.muted)
+                #endif
+            }
+        } header: { Text("회원 관리").font(.headline) }
+        Section {
             LabeledContent("사업장",value:grant.site)
             if let state = grant.panel {
                 LabeledContent("기기",value:state.name)
@@ -298,20 +328,7 @@ private struct OperatorPanel: View {
                 } else { Text("사업장에서 현장 접수가 꺼져 있습니다.") }
             } footer: { Text("현장 접수를 중지해도 출석과 다른 기기의 접수는 유지됩니다.") }
         }
-        Section {
-            if grant.purpose != "access" {
-                Button { page = .signup } label: {
-                    Label("사용자 등록", systemImage:"person.badge.plus").font(.title3.weight(.semibold)).frame(maxWidth:.infinity,minHeight:64,alignment:.leading)
-                }
-            }
-            if grant.biometric {
-                Button { page = .ticket } label: {
-                    Label("기존 사용자 얼굴 등록",systemImage:"faceid").font(.title3.weight(.semibold)).frame(maxWidth:.infinity,minHeight:64,alignment:.leading)
-                }
-            } else if grant.panel?.face == true {
-                Label(faceSetupMessage,systemImage:"faceid").foregroundStyle(Palette.muted)
-            }
-        } footer: { Text("관리자 메뉴는 인증 후 최대 3분간 열려 있습니다.") }
+        Section { Text("관리자 메뉴는 인증 후 최대 3분간 열려 있습니다.").font(.footnote).foregroundStyle(Palette.muted) }.listRowBackground(Color.clear)
     }
 
     var body: some View {
@@ -345,6 +362,18 @@ private struct OperatorPanel: View {
                     else { Button(kiosk.authorization == nil ? "닫기" : "잠그고 나가기") { dismiss() } }
                 }
             }
+            #if MVPASS_FACE_TRIAL
+            .fullScreenCover(item:$pilotTask, onDismiss:{ kiosk.endEditing(); dismiss() }) { task in
+                if let permit = kiosk.screen.services.pilot {
+                    PilotPanel(kiosk:kiosk,permit:permit,task:task) { pilotTask = nil }
+                        .padding(.horizontal,20).padding(.vertical,12)
+                        .foregroundStyle(Palette.ink).background(Color.white)
+                        .interactiveDismissDisabled()
+                } else {
+                    Text("기기의 얼굴 등록 권한이 만료됐습니다.").onAppear { pilotTask = nil }
+                }
+            }
+            #endif
             .onChange(of: kiosk.registered) { value in if value { dismiss() } }
             .onChange(of: kiosk.authorization?.expires) { expiry in
                 reset()

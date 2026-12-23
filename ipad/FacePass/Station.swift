@@ -132,6 +132,16 @@ final class Station {
         }
     }
 
+    #if MVPASS_FACE_TRIAL
+    // Only execute on stationQueue. Never hand the operator token to the UI.
+    func pilotContext(_ permit: PilotPermit, admin: Bool) throws -> PilotContext {
+        guard platform == "ios", status == "pending", online, purpose == "attendance",
+              services.pilot == permit, permit.valid, let client else { throw Retry("offline") }
+        guard !admin || (editing && grant != nil && uptime() < grantDeadline) else { throw Retry("key") }
+        return PilotContext(permit:permit, client:client, store:store, grant:admin ? grant : nil)
+    }
+    #endif
+
     func closeOperator() {
         grant = nil
         grantDeadline = 0
@@ -397,6 +407,9 @@ final class Station {
                     offered = edition
                 }
             }
+            #if MVPASS_FACE_TRIAL
+            if services.pilot?.valid == false { try store.remove(PilotContext.file) }
+            #endif
             guard let api = client, online else { show("offline"); return }
             var cache: JSON?
             if gallery == nil, let bytes = try store.read("roster") { cache = try object(bytes) }
@@ -412,6 +425,9 @@ final class Station {
             purpose = service
             let hasFace = service == "attendance" && (res["features"] as? [String])?.contains("face") == true
             services = AttendanceOptions(res["services"] as? JSON ?? [:], includesFace:hasFace)
+            #if MVPASS_FACE_TRIAL
+            if !services.pilotEnabled { try store.remove(PilotContext.file) }
+            #endif
             assistance = res["assistance"] as? String ?? "idle"
             if purpose == "attendance" && !services.face && action == "pending" { choseFace = false }
             switch action {

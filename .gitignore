@@ -16,6 +16,7 @@
 *.log
 .DS_Store
 .local/
+/ipad/FacePassPilot.xcodeproj/
 evidence/
 .venv/
 __pycache__/

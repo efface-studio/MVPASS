@@ -153,7 +153,14 @@ struct TerminalHome: View {
             if let page = kiosk.deskPage {
                 DeskView(kiosk:kiosk,page:page).id(kiosk.deskVersion)
             }
-        case .face: EmptyView()
+        case .face:
+            #if MVPASS_FACE_TRIAL
+            if let permit = options.pilot {
+                PilotPanel(kiosk:kiosk,permit:permit,task:.attendance) { kiosk.choose(.menu) }
+            }
+            #else
+            EmptyView()
+            #endif
         case .login: MemberLogin(kiosk:kiosk)
         case .qr:
             Text(t("회원 QR을 카메라에 보여 주세요")).font(.title2.bold()).multilineTextAlignment(.center)
@@ -203,7 +210,7 @@ struct TerminalHome: View {
 
     @ViewBuilder
     private func methods(width: CGFloat, wide: Bool) -> some View {
-        let canScan = screen.state == "ready" || options.face
+        let canScan = screen.state == "ready" || options.face || (options.pilotEnabled && screen.online)
         let showFace = canScan || options.showsFace
         let compact = !wide && showFace && options.qr && options.login
         let vertical = width < 305 || (!wide && kiosk.largeText)
@@ -332,7 +339,9 @@ extension DeskShortcut {
     }
 }
 
-private struct MemberLogin: View {
+struct MemberLogin: View {
+    var confirm: ((String,String) -> Void)? = nil
+    var cancel: (() -> Void)? = nil
     @Environment(\.visitor) private var t
     @ObservedObject var kiosk: Kiosk
     @State private var pad = MemberPad()
@@ -340,22 +349,28 @@ private struct MemberLogin: View {
     @AccessibilityFocusState private var prompting: Bool
 
     private var purpose: String {
-        kiosk.serviceIntent ? kiosk.shortcut?.title ?? "현장 접수" : "출석 체크"
+        confirm != nil ? "회원 확인" : kiosk.serviceIntent ? kiosk.shortcut?.title ?? "현장 접수" : "출석 체크"
     }
     private var prompt: String { pad.secret ? "비밀번호를 입력해 주세요" : "아이디를 입력해 주세요" }
     private var action: String {
         if !pad.secret { return "다음" }
-        return kiosk.serviceIntent ? "로그인하고 계속" : "로그인하고 출석"
+        return kiosk.serviceIntent || confirm != nil ? "로그인하고 계속" : "로그인하고 출석"
     }
     private func previous() {
         if pad.secret { pad.back(); kiosk.passwordStep = false; kiosk.touch(); prompting = true }
+        else if let cancel { cancel() }
         else if kiosk.serviceIntent { kiosk.deskBack() }
         else { kiosk.choose(.menu) }
     }
     private func proceed() {
         guard pad.ready else { return }
         kiosk.touch()
-        if pad.secret { pad.consume { kiosk.login($0,$1) } }
+        if pad.secret {
+            pad.consume { name,password in
+                if let confirm { confirm(name,password) }
+                else { kiosk.login(name,password) }
+            }
+        }
         else { pad.advance(); kiosk.passwordStep = true; prompting = true }
     }
 
@@ -394,7 +409,7 @@ private struct MemberLogin: View {
             }
         }
         .onDisappear { pad = MemberPad() }
-        DeskFooter(kiosk:kiosk,back:false,done:false)
+        if confirm == nil { DeskFooter(kiosk:kiosk,back:false,done:false) }
     }
 
     private func display(wide: Bool,tall: Bool) -> some View {

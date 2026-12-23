@@ -23,7 +23,7 @@ WINDOW = 300
 class Login(Data):
     login: Code
     password: str = Field(min_length=1, max_length=256, repr=False)
-    intent: Intent = "attendance"
+    intent: Literal["attendance", "service", "trial-face"] = "attendance"
 
 
 class End(Data):
@@ -41,10 +41,13 @@ def valid_device(t: Terminal):
 
 def require_intake(t: Terminal):
     t.contract.require("onsite")
-    if t.row["intake_paused"] or not t.conn.execute(
-        "SELECT 1 FROM application_portals WHERE org_id=%s AND site_id=%s AND kiosk_enabled FOR SHARE",
-        (t.org, t.site),
-    ).fetchone():
+    if (
+        t.row["intake_paused"]
+        or not t.conn.execute(
+            "SELECT 1 FROM application_portals WHERE org_id=%s AND site_id=%s AND kiosk_enabled FOR SHARE",
+            (t.org, t.site),
+        ).fetchone()
+    ):
         raise HTTPException(403, "현장 접수가 중지되었습니다.")
 
 
@@ -57,13 +60,21 @@ def forget(t: Terminal, grant: str | None = None):
     )
 
 
-def issue(t: Terminal, row: dict, method: Literal["qr", "kiosk_login"], now: int):
-    require_intake(t)
+def issue(
+    t: Terminal,
+    row: dict,
+    method: Literal["qr", "kiosk_login"],
+    now: int,
+    *,
+    face_only: bool = False,
+):
+    if not face_only:
+        require_intake(t)
     grant = secrets.token_hex(32)
     forget(t)
     t.conn.execute(
-        """INSERT INTO terminal_members(org_id,site_id,device_id,account_id,digest,method,expires_at,contract_revision)
-           VALUES(%s,%s,%s,%s,%s,%s,%s,%s)""",
+        """INSERT INTO terminal_members(org_id,site_id,device_id,account_id,digest,method,expires_at,contract_revision,face_only)
+           VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
         (
             t.org,
             t.site,
@@ -73,12 +84,13 @@ def issue(t: Terminal, row: dict, method: Literal["qr", "kiosk_login"], now: int
             method,
             now + WINDOW,
             t.contract.revision,
+            face_only,
         ),
     )
     return t.reply("verified", grant=grant, name=row["name"], seconds=WINDOW)
 
 
-def identity(t: Terminal, grant: str):
+def identity(t: Terminal, grant: str, *, face_only: bool = False):
     valid_device(t)
     row = t.conn.execute(
         """SELECT m.user_id,u.name,k.method FROM terminal_members k
@@ -86,12 +98,13 @@ def identity(t: Terminal, grant: str):
         + ACTIVE
         + """
            AND m.site_id=%(site)s AND k.device_id=%(device)s AND k.expires_at>%(now)s
-           AND k.contract_revision=o.revision AND k.digest=%(digest)s FOR SHARE OF m,u,p""",
+           AND k.face_only=%(face_only)s AND k.contract_revision=o.revision AND k.digest=%(digest)s FOR SHARE OF m,u,p""",
         {
             "org": t.org,
             "site": t.site,
             "device": t.actor,
             "digest": t.cfg.mac("kiosk-session", grant.encode()),
+            "face_only": face_only,
             "now": epoch(),
         },
     ).fetchone()
@@ -117,6 +130,8 @@ def login(data: Login, t: Terminal = Depends(terminal)):
     valid_device(t)
     if data.intent == "service":
         require_intake(t)
+    if data.intent == "trial-face" and not t.ios_trial():
+        raise HTTPException(403, "얼굴 등록을 사용할 수 없습니다.")
     forget(t)
     now = epoch()
     key = data.login.lower()
@@ -143,8 +158,8 @@ def login(data: Login, t: Terminal = Depends(terminal)):
         (t.org, [user_key, device_key]),
     )
     t.conn.execute("UPDATE devices SET last_seen=now() WHERE org_id=%s AND id=%s", (t.org, t.actor))
-    if data.intent == "service":
-        return issue(t, row, "kiosk_login", now)
+    if data.intent in {"service", "trial-face"}:
+        return issue(t, row, "kiosk_login", now, face_only=data.intent == "trial-face")
     result = record_visit(
         t, t.site, row["user_id"], "attendance", now, event=uuid4(), source="kiosk_login"
     )
