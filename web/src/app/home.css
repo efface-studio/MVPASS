@@ -3,17 +3,17 @@
   font-style: normal;
   font-weight: 45 920;
   font-display: swap;
-  src: url("/fonts/MovePassHome.woff2") format("woff2");
+  src: url("/fonts/MovePassHome.woff2?v=177") format("woff2");
 }
 body:has(.mp-site) {
   --font-sans: "MovePass Home", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   font-family: var(--font-sans);
 }
 html:has(.mp-site) { scroll-behavior: smooth; }
-/* ScrollTrigger restores smooth scrolling inline after load and resize.
-   Keep exact check-in links and reduced motion instant even after that refresh. */
-html:has(.mp-auth-anchor:target) { scroll-behavior: auto !important; }
-html:has(.mp-zoom[open]) { overflow: hidden; }
+/* An animated anchor jump can stop early when ScrollTrigger measures the
+   long scenes during startup. Keep direct links exact across refreshes. */
+html:has(:is(.mp-auth-anchor, .mp-tour, .mp-enrollment):target) { scroll-behavior: auto !important; }
+html:has(.mp-site dialog[open]) { overflow: hidden; }
 .mp-site {
   /* Native wheel/touch scrolling. One viewport of each transition brings the
      next section into view, the rest runs while both stages are pinned. */
@@ -46,7 +46,7 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
      incoming stages after their initial scroll position has been measured. */
   .mp-site section:not(#start) > [data-pin] { opacity: 0; }
   .mp-site section:has(> [data-pin]) { pointer-events: none; }
-  .mp-site [data-pin], .mp-site .mp-zoom { pointer-events: auto; }
+  .mp-site [data-pin], .mp-site dialog[open] { pointer-events: auto; }
 }
 .mp-header {
   z-index: 24;
@@ -721,10 +721,15 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
 }
 .mp-extraction button:hover { color: #154ed6; background: #fff9; }
 .mp-extraction small { display: block; color: #495669; font-size: clamp(12px,1vw,14px); font-weight: 500; line-height: 1.55; margin-top: 3px; }
-.mp-site .mp-extraction-method { width: min(92vw, 460px); padding: 22px 26px 30px; margin: auto; border-radius: 20px; }
+.mp-site .mp-extraction-method { width: min(92vw, 460px); padding: 0 clamp(18px, 5vw, 26px) 24px; margin: auto; border-radius: 20px; }
 .mp-extraction-method::backdrop { background: #0b122474; }
-.mp-extraction-method header { display: flex; align-items: center; justify-content: space-between; font-weight: 700; font-size: 19px; }
-.mp-extraction-method button { display: grid; place-items: center; width: 44px; height: 44px; margin-right: -10px; }
+.mp-extraction-method header {
+  position: sticky; top: 0; background: white; padding: 12px 0 10px;
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+}
+.mp-extraction-method h3 { font-size: clamp(17px, 5vw, 19px); font-weight: 700; line-height: 1.4; }
+.mp-extraction-method button { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-right: -10px; border-radius: 9px; }
+.mp-extraction-method button:hover { background: #f0f4fa; }
 .mp-site .mp-extraction-method p { color: #3c4758; margin-top: 12px; font-size: 16px; line-height: 1.65; }
 .mp-in-person a { display: inline-block; color: #194dce; font-size: 16px; font-weight: 590; border-bottom: 1px solid #bdcff9; padding-block: 3px; margin-top: 31px; }
 .mp-in-person a:hover { border-bottom-color: currentColor; }

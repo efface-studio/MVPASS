@@ -22,7 +22,7 @@ const contact = "mailto:contact@efface.dev?subject=MovePass%20도입%20문의";
 const subscribe = () => () => {};
 
 export function SiteHeader({ page = "home" }: { page?: PublicPage }) {
-  preload("/fonts/MovePassHome.woff2", {as: "font", type: "font/woff2", crossOrigin: "anonymous"});
+  preload("/fonts/MovePassHome.woff2?v=177", {as: "font", type: "font/woff2", crossOrigin: "anonymous"});
   const home = page === "home" ? "" : "/home";
   const interactive = useSyncExternalStore(subscribe, () => true, () => false);
   const [expanded, setExpanded] = useState(false);
@@ -73,7 +73,7 @@ export function SiteHeader({ page = "home" }: { page?: PublicPage }) {
     // WebKit can keep the fragment but restore the top while hydrating
     // a deep link. Preserve history traversal and any nonzero reading position.
     const hash = location.hash;
-    if (page !== "home" || !hash || !menu.some(([href]) => href === hash)) return;
+    if (page !== "home" || !hash || (hash !== "#kiosk" && !menu.some(([href]) => href === hash))) return;
     const navigation = performance.getEntriesByType("navigation")[0];
     if (!(navigation instanceof PerformanceNavigationTiming) || navigation.type === "back_forward") return;
     let frame = 0;
