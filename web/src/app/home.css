@@ -333,8 +333,8 @@ html:has(.mp-site dialog[open]) { overflow: hidden; }
 }
 .mp-member-screen button:hover, .mp-member-screen button:focus-visible { background: #0d3ec82b; outline: 2px solid #113a95; }
 /* Align the interactive targets with the buttons in the 390 × 733 member view. */
-.mp-web-login button { left: 5.13%; top: 69.37%; width: 89.74%; height: 7.37%; }
-.mp-member-home button { right: 4%; top: 38.1%; width: 27%; height: 6.5%; border-radius: 40px; }
+.mp-web-login button { left: 5.13%; top: 72.85%; width: 89.74%; height: 7.37%; }
+.mp-member-home button { right: 10.26%; top: 18.42%; width: 26.84%; height: 6.68%; }
 .mp-member-home button::after {
   content: ""; width: 20cqw; aspect-ratio: 1; position: absolute; border: .6cqw solid white;
   border-radius: 50%; background: #ffffff44; pointer-events: none;
