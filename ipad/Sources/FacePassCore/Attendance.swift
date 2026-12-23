@@ -1,5 +1,23 @@
 import Foundation
 
+// Last confirmed result this foreground session, independent of camera leases.
+// Returning to the menu does not require opening the camera as a health probe.
+enum CameraCheck {
+    case standby, ready, failed
+
+    func health(overheating: Bool, memoryPressure: Bool) -> String {
+        if overheating { return "thermal" }
+        if memoryPressure { return "memory" }
+        switch self {
+        case .standby: return "standby"
+        case .ready: return "ok"
+        case .failed: return "camera"
+        }
+    }
+
+    var afterStop: Self { self == .failed ? .failed : .standby }
+}
+
 // Use the same business day as the institution, regardless of the kiosk's language or time zone.
 enum KioskTime {
     private static func formatter(_ pattern: String) -> DateFormatter {

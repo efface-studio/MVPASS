@@ -38,7 +38,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     private var observer: NSObjectProtocol?
 
     func start(templates: [[Vector]]?, deadline: Int64? = nil, automatic: Bool = false,
-               afterDeparture: (() -> Void)? = nil,
+               afterDeparture: (() -> Void)? = nil, didOpen: (() -> Void)? = nil,
                completion: @escaping (Result<PilotCapture,Error>) -> Void) {
         guard !started else { return }
         started = true
@@ -68,6 +68,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                     guard self.callback != nil else { return }
                     self.status = initial
                     self.live = true
+                    didOpen?()
                 }
                 #if MVPASS_FIELD_TEST
                 let lifetime: Int64 = templates == nil ? 90 : 5

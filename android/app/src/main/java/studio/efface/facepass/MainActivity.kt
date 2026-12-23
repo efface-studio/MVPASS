@@ -184,8 +184,8 @@ class MainActivity: ComponentActivity() {
                         val recovering = cameraError
                         cameraError = false
                         worker.execute {
-                            val first = !station.cameraReady
-                            station.cameraReady = true
+                            val first = station.cameraCheck != CameraCheck.READY
+                            station.cameraCheck = CameraCheck.READY
                             if (recovering || first) station.sync()
                         }
                     }
@@ -198,7 +198,7 @@ class MainActivity: ComponentActivity() {
         if (!wantsCamera || !visible) return
         clearGreeting()
         cameraError = true
-        worker.execute { station.cameraReady = false; station.resetCapture() }
+        worker.execute { station.cameraCheck = CameraCheck.FAILED; station.resetCapture() }
         if (home.cameraUnavailable()) return
         findViewById<TextView>(R.id.message).text = "카메라를 확인해 주세요"
         findViewById<TextView>(R.id.hint).text = "연결 상태와 카메라 권한을 확인한 뒤 다시 시도해 주세요"
@@ -390,7 +390,11 @@ class MainActivity: ComponentActivity() {
         findViewById<View>(R.id.legacyStatus).visibility = View.GONE
         clearGreeting()
         camera?.unbindAll()
-        worker.execute { station.cameraReady=false; station.resetCapture(); pixels=IntArray(0) }
+        worker.execute {
+            station.cameraCheck = station.cameraCheck.onStop()
+            station.resetCapture()
+            pixels = IntArray(0)
+        }
         super.onStop()
     }
 

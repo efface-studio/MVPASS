@@ -85,7 +85,13 @@ final class Station {
     var editing = false
     private var lastScreen: Screen?
     var online = false
-    var cameraReady = false
+    var cameraCheck = CameraCheck.standby
+    #if MVPASS_FACE_TRIAL
+    func recordPilotCamera(_ result: CameraCheck, permit: PilotPermit) {
+        guard permit.valid, services.pilot == permit else { return }
+        cameraCheck = result
+    }
+    #endif
     var memoryPressure = false
     private var overheating: Bool {
         let value = ProcessInfo.processInfo.thermalState
@@ -414,7 +420,7 @@ final class Station {
             var cache: JSON?
             if gallery == nil, let bytes = try store.read("roster") { cache = try object(bytes) }
             let previous = (cache?["revision"] as? Int64) ?? revision
-            let health = !cameraReady ? "camera" : overheating ? "thermal" : memoryPressure ? "memory" : "ok"
+            let health = cameraCheck.health(overheating:overheating, memoryPressure:memoryPressure)
             var request: JSON = ["app_version":version,"revision":previous,"health":health,
                                  "memory_mb":os_proc_available_memory()/1048576]
             request["model_version"] = gallery?.profile.version

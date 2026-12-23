@@ -55,7 +55,9 @@ struct AutomaticCheckIn: View {
                 prompt = "자동 출석 중 · 카메라를 바라봐 주세요"
             }
             monitor.start(templates:gallery.templates,deadline:gallery.deadline(permit),automatic:true,
-                          afterDeparture:clearing ? rearm : nil) { result in
+                          afterDeparture:clearing ? rearm : nil, didOpen:{
+                if allowed, current == generation { kiosk.pilotCameraCheck(.ready,permit:permit) }
+            }) { result in
                 guard allowed, current == generation else { return }
                 camera = nil
                 switch result {
@@ -68,6 +70,9 @@ struct AutomaticCheckIn: View {
                         kiosk.choose(.done(check.repeated ? "오늘 이미 출석했습니다" : "출석 완료",
                                           check.greeting,Int64(check.moment.timeIntervalSince1970)))
                     }
+                case .failure(let error) where ["camera","depth","permission"].contains((error as? Retry)?.reason ?? ""):
+                    kiosk.pilotCameraCheck(.failed,permit:permit)
+                    kiosk.automaticAttendance(false)
                 case .failure(let error) where (error as? Retry)?.reason == "timeout":
                     // Refresh membership and get new short-lived tickets.
                     prepare()

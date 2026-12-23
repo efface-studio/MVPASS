@@ -2,6 +2,22 @@ package studio.efface.facepass
 
 import org.json.JSONObject
 
+// Last camera check in this foreground session. Do not open the camera just
+// to report health, or claim readiness while waiting for the first use.
+enum class CameraCheck {
+    STANDBY, READY, FAILED;
+
+    fun health(hot: Boolean, lowMemory: Boolean): String = when {
+        hot -> "thermal"
+        lowMemory -> "memory"
+        this == FAILED -> "camera"
+        this == READY -> "ok"
+        else -> "standby"
+    }
+
+    fun onStop() = if (this == FAILED) FAILED else STANDBY
+}
+
 enum class EntryMethod { LOGIN, QR, GUEST }
 
 data class AttendanceOptions(
