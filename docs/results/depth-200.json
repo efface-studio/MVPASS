@@ -1,0 +1,530 @@
+{
+  "after": {
+    "grid": {
+      "confirmed": 0,
+      "immediate": 0,
+      "plane_frames": 37800,
+      "rows": [
+        {
+          "attempts": 60,
+          "eyes_px": 46.33794254814939,
+          "passed": 60,
+          "range": 0.5,
+          "yaw": -30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 53.50644720773493,
+          "passed": 60,
+          "range": 0.5,
+          "yaw": 0
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 46.33794254814939,
+          "passed": 60,
+          "range": 0.5,
+          "yaw": 30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 23.168971274074696,
+          "passed": 60,
+          "range": 1,
+          "yaw": -30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 26.753223603867465,
+          "passed": 60,
+          "range": 1,
+          "yaw": 0
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 23.168971274074696,
+          "passed": 60,
+          "range": 1,
+          "yaw": 30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 15.445980849383131,
+          "passed": 60,
+          "range": 1.5,
+          "yaw": -30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 17.83548240257831,
+          "passed": 60,
+          "range": 1.5,
+          "yaw": 0
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 15.445980849383131,
+          "passed": 59,
+          "range": 1.5,
+          "yaw": 30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 11.584485637037348,
+          "passed": 41,
+          "range": 2,
+          "yaw": -30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 13.376611801933732,
+          "passed": 54,
+          "range": 2,
+          "yaw": 0
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 11.584485637037348,
+          "passed": 44,
+          "range": 2,
+          "yaw": 30
+        }
+      ],
+      "source": "simulated_depth_only",
+      "weak": 0
+    },
+    "narrow": {
+      "alternate": {
+        "by_shape": {
+          "cylinder": {
+            "attempts": 3600,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 43200,
+            "ready": 0
+          },
+          "frozen": {
+            "attempts": 3600,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 43200,
+            "ready": 0
+          },
+          "missing": {
+            "attempts": 3600,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 43200,
+            "ready": 0
+          },
+          "oval": {
+            "attempts": 3600,
+            "completed": 2426,
+            "extracted": 7811,
+            "frames": 33543,
+            "ready": 13010
+          },
+          "plane": {
+            "attempts": 3600,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 43200,
+            "ready": 0
+          },
+          "spike": {
+            "attempts": 3600,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 43200,
+            "ready": 0
+          }
+        },
+        "oval_by_noise_mm": {
+          "0": {
+            "attempts": 720,
+            "completed": 603,
+            "extracted": 1809,
+            "frames": 6228,
+            "ready": 3015
+          },
+          "1": {
+            "attempts": 720,
+            "completed": 603,
+            "extracted": 1809,
+            "frames": 6228,
+            "ready": 3015
+          },
+          "2": {
+            "attempts": 720,
+            "completed": 600,
+            "extracted": 1809,
+            "frames": 6240,
+            "ready": 3015
+          },
+          "4": {
+            "attempts": 720,
+            "completed": 462,
+            "extracted": 1612,
+            "frames": 6822,
+            "ready": 2692
+          },
+          "8": {
+            "attempts": 720,
+            "completed": 158,
+            "extracted": 772,
+            "frames": 8025,
+            "ready": 1273
+          }
+        }
+      },
+      "default": {
+        "by_shape": {
+          "cylinder": {
+            "attempts": 3600,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 43200,
+            "ready": 0
+          },
+          "frozen": {
+            "attempts": 3600,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 43200,
+            "ready": 0
+          },
+          "missing": {
+            "attempts": 3600,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 43200,
+            "ready": 0
+          },
+          "oval": {
+            "attempts": 3600,
+            "completed": 2364,
+            "extracted": 7670,
+            "frames": 33817,
+            "ready": 12766
+          },
+          "plane": {
+            "attempts": 3600,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 43200,
+            "ready": 0
+          },
+          "spike": {
+            "attempts": 3600,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 43200,
+            "ready": 0
+          }
+        },
+        "oval_by_noise_mm": {
+          "0": {
+            "attempts": 720,
+            "completed": 603,
+            "extracted": 1809,
+            "frames": 6228,
+            "ready": 3015
+          },
+          "1": {
+            "attempts": 720,
+            "completed": 592,
+            "extracted": 1797,
+            "frames": 6276,
+            "ready": 2997
+          },
+          "2": {
+            "attempts": 720,
+            "completed": 551,
+            "extracted": 1744,
+            "frames": 6450,
+            "ready": 2906
+          },
+          "4": {
+            "attempts": 720,
+            "completed": 414,
+            "extracted": 1501,
+            "frames": 7013,
+            "ready": 2487
+          },
+          "8": {
+            "attempts": 720,
+            "completed": 204,
+            "extracted": 819,
+            "frames": 7850,
+            "ready": 1361
+          }
+        }
+      }
+    }
+  },
+  "before": {
+    "grid": {
+      "confirmed": 0,
+      "immediate": 0,
+      "plane_frames": 37800,
+      "rows": [
+        {
+          "attempts": 60,
+          "eyes_px": 46.33794254814939,
+          "passed": 60,
+          "range": 0.5,
+          "yaw": -30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 53.50644720773493,
+          "passed": 60,
+          "range": 0.5,
+          "yaw": 0
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 46.33794254814939,
+          "passed": 60,
+          "range": 0.5,
+          "yaw": 30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 23.168971274074696,
+          "passed": 60,
+          "range": 1,
+          "yaw": -30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 26.753223603867465,
+          "passed": 60,
+          "range": 1,
+          "yaw": 0
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 23.168971274074696,
+          "passed": 60,
+          "range": 1,
+          "yaw": 30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 15.445980849383131,
+          "passed": 60,
+          "range": 1.5,
+          "yaw": -30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 17.83548240257831,
+          "passed": 60,
+          "range": 1.5,
+          "yaw": 0
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 15.445980849383131,
+          "passed": 59,
+          "range": 1.5,
+          "yaw": 30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 11.584485637037348,
+          "passed": 40,
+          "range": 2,
+          "yaw": -30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 13.376611801933732,
+          "passed": 54,
+          "range": 2,
+          "yaw": 0
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 11.584485637037348,
+          "passed": 44,
+          "range": 2,
+          "yaw": 30
+        }
+      ],
+      "source": "simulated_depth_only",
+      "weak": 0
+    },
+    "narrow": {
+      "alternate": {
+        "by_shape": {
+          "cylinder": {
+            "attempts": 3600,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 43200,
+            "ready": 0
+          },
+          "frozen": {
+            "attempts": 3600,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 43200,
+            "ready": 0
+          },
+          "missing": {
+            "attempts": 3600,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 43200,
+            "ready": 0
+          },
+          "oval": {
+            "attempts": 3600,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 43200,
+            "ready": 0
+          },
+          "plane": {
+            "attempts": 3600,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 43200,
+            "ready": 0
+          },
+          "spike": {
+            "attempts": 3600,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 43200,
+            "ready": 0
+          }
+        },
+        "oval_by_noise_mm": {
+          "0": {
+            "attempts": 720,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 8640,
+            "ready": 0
+          },
+          "1": {
+            "attempts": 720,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 8640,
+            "ready": 0
+          },
+          "2": {
+            "attempts": 720,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 8640,
+            "ready": 0
+          },
+          "4": {
+            "attempts": 720,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 8640,
+            "ready": 0
+          },
+          "8": {
+            "attempts": 720,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 8640,
+            "ready": 0
+          }
+        }
+      },
+      "default": {
+        "by_shape": {
+          "cylinder": {
+            "attempts": 3600,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 43200,
+            "ready": 0
+          },
+          "frozen": {
+            "attempts": 3600,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 43200,
+            "ready": 0
+          },
+          "missing": {
+            "attempts": 3600,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 43200,
+            "ready": 0
+          },
+          "oval": {
+            "attempts": 3600,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 43200,
+            "ready": 0
+          },
+          "plane": {
+            "attempts": 3600,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 43200,
+            "ready": 0
+          },
+          "spike": {
+            "attempts": 3600,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 43200,
+            "ready": 0
+          }
+        },
+        "oval_by_noise_mm": {
+          "0": {
+            "attempts": 720,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 8640,
+            "ready": 0
+          },
+          "1": {
+            "attempts": 720,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 8640,
+            "ready": 0
+          },
+          "2": {
+            "attempts": 720,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 8640,
+            "ready": 0
+          },
+          "4": {
+            "attempts": 720,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 8640,
+            "ready": 0
+          },
+          "8": {
+            "attempts": 720,
+            "completed": 0,
+            "extracted": 0,
+            "frames": 8640,
+            "ready": 0
+          }
+        }
+      }
+    }
+  },
+  "comparison": "small-depth-200",
+  "source": "synthetic_depth_not_a_device_or_identity_trial"
+}
