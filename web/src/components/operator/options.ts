@@ -42,6 +42,7 @@ export interface Change {
     admin_hours?:number;member_hours?:number;qr_seconds?:number;advance_days?:number});
 }
 export const actions:Record<string,string> = {
+  "ios.registration":"iOS 서명본 등록 요청",
   "ota.published":"키오스크 업데이트 발행","ota.stopped":"키오스크 업데이트 중단",
   created:"기관 생성",updated:"설정 변경",resumed:"이용 재개",paused:"일시 중지",
   login:"운영자 로그인",logout:"운영자 로그아웃","operator.created":"운영자 등록","operator.password":"비밀번호 변경",

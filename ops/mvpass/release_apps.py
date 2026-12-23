@@ -1,10 +1,11 @@
 """Validate and atomically publish native artifacts. Run only on a trusted release machine.
 
-Usage is in docs/install.md. Nothing in the running API accepts packages, keys or build paths.
+Usage is in docs/install.md. Only the Mac release process writes to the private package store.
 """
 
 import argparse
 import hashlib
+import hmac
 import json
 import mmap
 import os
@@ -12,12 +13,15 @@ import plistlib
 import re
 import secrets
 import shutil
+import stat
 import struct
 import subprocess
 import tempfile
 import zipfile
+from contextlib import contextmanager
 from datetime import UTC
 from pathlib import Path
+from unicodedata import normalize
 from uuid import UUID
 from xml.etree import ElementTree
 
@@ -39,7 +43,12 @@ def require(ok, message):
 
 
 def run(*args):
-    result = subprocess.run(args, capture_output=True, check=False)
+    result = subprocess.run(
+        args,
+        capture_output=True,
+        check=False,
+        timeout=50 if str(args[0]).startswith("/usr/bin/") else None,
+    )
     # Never print a signing tool's diagnostics, which may contain provisioning data.
     require(not result.returncode, f"{Path(args[0]).name} 검사에 실패했습니다.")
     return result.stdout
@@ -228,80 +237,258 @@ def windows(args, temp):
     return target, {"version": version, "build": int(build)}
 
 
-def ios(args, temp):
-    outside(args.devices)
-    permitted = {
-        s.strip().upper() for s in args.devices.read_text().splitlines() if s.strip()
-    }
-    require(permitted, "기관에 등록된 기기 목록이 필요합니다.")
-    with zipfile.ZipFile(args.file) as archive:
-        for item in archive.infolist():
-            path = Path(item.filename)
-            require(
-                not path.is_absolute()
-                and ".." not in path.parts
-                and (item.external_attr >> 16) & 0o170000 != 0o120000,
-                "배포 파일의 경로를 확인해 주세요.",
-            )
-        require(
-            sum(i.file_size for i in archive.infolist()) < 1024**3,
-            "배포 파일 크기를 확인하세요.",
+class InvalidIPA(ValueError):
+    """No signing details, provisioning data or file names cross the web boundary."""
+
+    def __init__(self, reason):
+        self.reason = reason
+        super().__init__(reason)
+
+
+def check_ipa(ok, reason="format"):
+    if not ok:
+        raise InvalidIPA(reason)
+
+
+def extract_ipa(source: Path, target: Path):
+    # Never hand untrusted paths to an archive tool. Reject links, case-insensitive
+    # twins and oversized archives before writing any data on the release machine.
+    seen = set()
+    # A normal IPA fits in a single ZIP. Bound the directory before zipfile allocates
+    # an object for every entry. Multi-volume and Zip64 uploads are not needed here.
+    with source.open("rb") as f:
+        f.seek(max(0, source.stat().st_size - (65535 + 22)))
+        tail = f.read()
+    start = tail.rfind(b"PK\x05\x06")
+    check_ipa(
+        0 <= start <= len(tail) - 22 and b"PK\x06\x07" != tail[start - 20 : start - 16]
+    )
+    disk, root, local, count, length, _, comment = struct.unpack_from(
+        "<HHHHIIH", tail, start + 4
+    )
+    check_ipa(
+        disk == root == 0
+        and local == count <= 12000
+        and length <= 8 * 1024**2
+        and len(tail) == start + 22 + comment
+    )
+    with zipfile.ZipFile(source) as archive:
+        entries = archive.infolist()
+        size = sum(item.file_size for item in entries)
+        check_ipa(len(entries) == count and 0 < size < 1024**3)
+        check_ipa(
+            shutil.disk_usage(target.parent).free
+            > size + source.stat().st_size + 128 * 1024**2,
+            "storage",
         )
-    copy = temp / "MVPASS.ipa"
-    shutil.copyfile(args.file, copy)
-    run("ditto", "-x", "-k", copy, temp / "extracted")
-    apps = list((temp / "extracted/Payload").glob("*.app"))
-    require(len(apps) == 1, "단일 앱의 Ad Hoc 내보내기가 필요합니다.")
-    app = apps[0]
-    run("codesign", "--verify", "--deep", "--strict", app)
+        for item in entries:
+            name = item.filename.removesuffix("/")
+            key = normalize("NFD", name).casefold()
+            mode = item.external_attr >> 16
+            check_ipa(
+                item.orig_filename == item.filename
+                and len(name) < 1024
+                and not any(c in name for c in "\\:\x00\r\n")
+                and all(part not in ("", ".", "..") for part in name.split("/"))
+                and key not in seen
+                and not item.flag_bits & 1
+                and item.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
+                and stat.S_IFMT(mode)
+                in (0, stat.S_IFDIR if item.is_dir() else stat.S_IFREG)
+            )
+            seen.add(key)
+            check_ipa(
+                not key.endswith((".onnx", ".mobileconfig", ".p12", ".pfx", ".key"))
+            )
+            if item.is_dir():
+                continue
+            path = target / name
+            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            with archive.open(item) as stream, path.open("xb") as file:
+                shutil.copyfileobj(stream, file, 1024 * 1024)
+                check_ipa(file.tell() == item.file_size)
+            path.chmod(0o700 if mode & 0o111 else 0o600)
+    apps = list((target / "Payload").glob("*.app"))
+    check_ipa(len(apps) == 1 and apps[0].name == "FacePass.app" and apps[0].is_dir())
+    return apps[0]
+
+
+def apple_profile(path: Path, temp: Path):
+    # Decoding a mobileprovision plist alone does not prove its origin.
+    roots = temp / "roots.pem"
+    roots.write_bytes(
+        run(
+            "/usr/bin/security",
+            "find-certificate",
+            "-a",
+            "-c",
+            "Apple Root CA",
+            "-p",
+            "/System/Library/Keychains/SystemRootCertificates.keychain",
+        )
+    )
+    signer = temp / "profile.pem"
+    raw = run(
+        "/usr/bin/openssl",
+        "smime",
+        "-verify",
+        "-inform",
+        "DER",
+        "-in",
+        path,
+        "-CAfile",
+        roots,
+        "-purpose",
+        "any",
+        "-signer",
+        signer,
+    )
+    identities = x509.load_pem_x509_certificates(signer.read_bytes())
+    check_ipa(len(identities) == 1, "signature")
+    names = identities[0].subject.get_attributes_for_oid(NameOID.COMMON_NAME)
+    check_ipa(
+        names and names[0].value == "Apple iPhone OS Provisioning Profile Signing",
+        "signature",
+    )
+    return plistlib.loads(raw)
+
+
+def inspect_ipa(source: Path, temp: Path, organization: UUID, team: str | None):
+    app = extract_ipa(source, temp / "extracted")
     info = plistlib.loads((app / "Info.plist").read_bytes())
-    require(
+    check_ipa(
         info["CFBundleIdentifier"] == BUNDLE
-        and info["CFBundleSupportedPlatforms"] == ["iPhoneOS"],
-        "MVPASS iOS 실기기용 파일을 확인하세요.",
+        and info["CFBundleSupportedPlatforms"] == ["iPhoneOS"]
+        and info["CFBundleExecutable"] == "FacePass"
+        and info["CFBundlePackageType"] == "APPL"
+        and re.fullmatch(r"[1-9][0-9]{0,9}", info["CFBundleVersion"])
     )
-    profile = plistlib.loads(
-        run("security", "cms", "-D", "-i", app / "embedded.mobileprovision")
+    run(
+        "/usr/bin/codesign",
+        "--verify",
+        "--deep",
+        "--strict",
+        '-R=anchor apple generic and identifier "' + BUNDLE + '"',
+        app,
     )
+    profile = apple_profile(app / "embedded.mobileprovision", temp)
     devices = {d.upper() for d in profile.get("ProvisionedDevices", [])}
     permissions = profile["Entitlements"]
-    entitlements = plistlib.loads(run("codesign", "-d", "--entitlements", "-", app))
-    app_id = entitlements.get("application-identifier", "")
-    require(
-        devices
-        and devices <= permitted
-        and not profile.get("ProvisionsAllDevices")
-        and not permissions.get("get-task-allow")
-        and not entitlements.get("get-task-allow")
-        and entitlements.get("com.apple.developer.team-identifier")
-        in profile["TeamIdentifier"]
-        and app_id in [p + "." + BUNDLE for p in profile["ApplicationIdentifierPrefix"]]
-        and permissions.get("application-identifier") == app_id,
-        "이 기관의 기기만 포함하는 Ad Hoc 프로필을 사용하세요.",
+    entitlements = plistlib.loads(
+        run("/usr/bin/codesign", "-d", "--entitlements", "-", "--xml", app)
     )
-    prefix = temp / "identity"
-    run("codesign", "-d", "--extract-certificates", prefix, app)
+    app_id = entitlements.get("application-identifier", "")
+    signed_team = entitlements.get("com.apple.developer.team-identifier")
+    run("/usr/bin/codesign", "-d", f"--extract-certificates={temp / 'identity'}", app)
     certificate = (temp / "identity0").read_bytes()
     signer = x509.load_der_x509_certificate(certificate)
     names = signer.subject.get_attributes_for_oid(NameOID.COMMON_NAME)
-    require(
+    units = signer.subject.get_attributes_for_oid(NameOID.ORGANIZATIONAL_UNIT_NAME)
+    check_ipa(
+        devices
+        and len(devices) <= 10000
+        and all(
+            re.fullmatch(r"[0-9A-F]{40}|[0-9A-F]{8}-[0-9A-F]{16}", d) for d in devices
+        )
+        and not profile.get("ProvisionsAllDevices")
+        and not permissions.get("get-task-allow")
+        and not entitlements.get("get-task-allow")
+        and profile["TeamIdentifier"] == [signed_team]
+        and signed_team == permissions.get("com.apple.developer.team-identifier")
+        and (team is None or signed_team == team)
+        and app_id in [p + "." + BUNDLE for p in profile["ApplicationIdentifierPrefix"]]
+        and permissions.get("application-identifier") == app_id,
+        "signature",
+    )
+    check_ipa(
         certificate in profile["DeveloperCertificates"]
         and names
-        and names[0].value.startswith(("Apple Distribution:", "iPhone Distribution:")),
-        "Apple 배포 인증서가 필요합니다.",
+        and names[0].value.startswith(("Apple Distribution:", "iPhone Distribution:"))
+        and units
+        and units[0].value == signed_team
+        and int(signer.not_valid_before_utc.timestamp()) <= epoch(),
+        "signature",
     )
     expiry = min(
         int(signer.not_valid_after_utc.timestamp()),
         int(profile["ExpirationDate"].replace(tzinfo=UTC).timestamp()),
     )
-    require(expiry > epoch(), "iOS 프로필이 만료됐습니다.")
-    return copy, {
+    check_ipa(expiry > epoch(), "expired")
+    return {
         "version": info["CFBundleShortVersionString"],
         "build": int(info["CFBundleVersion"]),
         "certificate": hashlib.sha256(certificate).hexdigest(),
-        "org_id": args.organization,
+        "org_id": organization,
         "valid_until": expiry,
+    }, devices
+
+
+@contextmanager
+def ios_owners(vault: Path, devices: set[str], org: UUID):
+    """Serialize web and CLI registration. Reserve devices only for the reviewed organization."""
+    import fcntl
+
+    with (vault / "ios-registry.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        registry = vault / "ios-registry"
+        registry.mkdir(exist_ok=True, mode=0o700)
+        check_ipa(
+            not registry.is_symlink() and not registry.stat().st_mode & 0o077, "storage"
+        )
+        key = vault / "ios-device-key"
+        if not key.exists() and not any(registry.iterdir()):
+            with key.open("xb") as stream:
+                stream.write(secrets.token_bytes(32))
+        device_key = key.read_bytes()
+        check_ipa(len(device_key) == 32, "storage")
+        owners = [
+            registry / hmac.digest(device_key, d.encode(), "sha256").hex()
+            for d in devices
+        ]
+        for owner in owners:
+            if owner.exists():
+                check_ipa(owner.read_text().strip() == org.hex, "scope")
+
+        created = []
+
+        def reserve():
+            for owner in owners:
+                if not owner.exists():
+                    with owner.open("x") as file:
+                        created.append(owner)
+                        file.write(org.hex)
+
+        try:
+            yield reserve
+        except (Exception, SystemExit):
+            # Only undo reservations made by this attempted publication.
+            for owner in created:
+                owner.unlink(missing_ok=True)
+            raise
+
+
+def ios(args, temp):
+    outside(args.devices)
+    permitted = {
+        s.strip().upper() for s in args.devices.read_text().splitlines() if s.strip()
     }
+    copy = temp / "MVPASS.ipa"
+    shutil.copyfile(args.file, copy)
+    try:
+        team = Path(os.environ["MVPASS_SECRETS_DIR"]) / "ios-team"
+        fields, devices = inspect_ipa(
+            copy,
+            temp,
+            args.organization,
+            team.read_text().strip() if team.exists() else None,
+        )
+    except (InvalidIPA, KeyError, TypeError, ValueError, zipfile.BadZipFile, OSError):
+        raise SystemExit(
+            "MVPASS iOS Ad Hoc 배포 파일과 유효 기간을 확인하세요."
+        ) from None
+    require(devices <= permitted, "이 기관에 등록한 기기만 포함해 주세요.")
+    args.verified_devices = devices
+    return copy, fields
 
 
 def publish(args, artifact, fields):
@@ -342,7 +529,8 @@ def publish(args, artifact, fields):
             json.dumps({"payload": b64(blob), "signature": b64(signature)})
         )
         entry.replace(manifest)
-    print(meta.platform, meta.version, meta.size, meta.sha256)
+    if not getattr(args, "quiet", False):
+        print(meta.platform, meta.version, meta.size, meta.sha256)
 
 
 def main():
@@ -372,7 +560,19 @@ def main():
         artifact, fields = {"android": android, "windows": windows, "ios": ios}[
             args.platform
         ](args, Path(work))
-        publish(args, artifact, fields)
+        if args.platform == "ios":
+            vault = Path(os.environ["MVPASS_SECRETS_DIR"])
+            outside(vault)
+            try:
+                with ios_owners(
+                    vault, args.verified_devices, args.organization
+                ) as reserve:
+                    reserve()
+                    publish(args, artifact, fields)
+            except InvalidIPA:
+                raise SystemExit("기관별 기기 할당 내역과 권한을 확인하세요.") from None
+        else:
+            publish(args, artifact, fields)
 
 
 if __name__ == "__main__":

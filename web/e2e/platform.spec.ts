@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 const button=(page:Page,name:string)=>page.getByRole("button",{name,exact:true});
 const option=(page:Page,name:string)=>page.getByRole("checkbox",{name,exact:true});
@@ -201,6 +201,7 @@ test("운영자가 기관을 개설하고 사용 중인 기관의 기능과 이�
   await expect(page.locator("a.op-row")).toContainText(code+"-new");
   await button(page,"메뉴 열기").click();
   await page.getByRole("dialog").getByRole("link",{name:"키오스크 업데이트"}).click();
+  await checkIosRegistration(page, code+"-new");
   await button(page,"업데이트 발행").click();
   await page.getByLabel("발행 제목").fill("여름 운영 안내");
   await expect(button(page,"발행 전 확인")).toBeDisabled();
@@ -236,3 +237,57 @@ test("운영자가 기관을 개설하고 사용 중인 기관의 기능과 이�
   await button(page,"로그아웃").click();
   await expect(heading(page,"서비스 운영자 로그인")).toBeVisible();
 });
+
+async function checkIosRegistration(page:Page, slug:string) {
+  // The ordinary API tests exercise the signed Mac hand-off. Browser tests never register a real IPA.
+  const id = "00000000-0000-4000-a000-000000000001";
+  const partSize = 90 * 1024;
+  const sample = randomBytes(2 * partSize + 123);
+  const chunks:Buffer[] = [];
+  let stage = "sending";
+  const hash = (data:Buffer) => createHash("sha256").update(data).digest();
+  const preview = {version:"1.2.3",build:10,devices:3,valid_until:1900000000,sha256:hash(sample).toString("hex")};
+  const path = "**/v1/platform/ota/ios/**";
+  await page.route(path, async route=>{
+    const r = route.request();
+    const step = r.url().split("/").at(-1);
+    if(r.method()==="POST") expect(r.headers()["x-csrf"]).toBeTruthy();
+    if(step==="start") return route.fulfill({json:{id,partSize}});
+    if(step==="part") {
+      const {index,body} = r.postDataJSON();
+      chunks[index] = Buffer.from(body,"base64");
+    }
+    if(step==="check") {
+      expect(Buffer.concat(chunks).equals(sample)).toBe(true);
+      expect(r.postDataJSON().digest).toBe(hash(Buffer.concat(chunks.map(hash))).toString("hex"));
+      stage="ready";
+    }
+    if(step==="commit") {
+      expect(r.postDataJSON().digest).toBe(preview.sha256);
+      stage="registered";
+    }
+    return route.fulfill({json:{status:stage,preview}});
+  });
+  await button(page,"iOS 서명본 등록").click();
+  const modal = page.getByRole("dialog");
+  await expect(button(page,"서명 검사")).toBeDisabled();
+  const target = modal.getByLabel("대상 기관");
+  const label = await target.getByRole("option",{name:new RegExp(slug)}).textContent();
+  await target.selectOption({label:label!});
+  const file = modal.getByLabel("Ad Hoc 서명본");
+  await file.setInputFiles({name:"other.zip",mimeType:"application/zip",buffer:sample});
+  await button(page,"서명 검사").click();
+  await expect(modal.getByRole("alert")).toContainText(".ipa");
+  await file.setInputFiles({name:"기관_iPhone_iPad_서명완료_MVPASS_Test_100.ipa",mimeType:"application/octet-stream",buffer:sample});
+  await button(page,"서명 검사").click();
+  await expect(modal).toContainText("서명 확인 완료");
+  await expect(modal).toContainText("3대");
+  for(const width of [1366,820,390,320]){
+    await page.setViewportSize({width,height:800});
+    expect(await modal.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  }
+  await button(page,"설치 파일 등록").click();
+  await expect(page.getByRole("status")).toContainText("설치 파일을 등록했습니다.");
+  await page.unroute(path);
+}

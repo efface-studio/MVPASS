@@ -1,4 +1,4 @@
-"""The private release directory is populated offline, outside the web root and mounted read-only."""
+"""The private release directory is populated by the release machine, outside the web root and mounted read-only."""
 
 import hashlib
 import stat
@@ -75,9 +75,24 @@ _verify_lock = threading.Lock()
 @lru_cache(maxsize=64)
 def _digest(path: Path, device: int, inode: int, size: int, mtime: int, ctime: int) -> str:
     # New inode or metadata changes invalidate the cache. Only immutable, content-addressed
-    # files are published and no HTTP route accepts uploads.
+    # files are published. Uploads stay outside this read-only volume.
     with path.open("rb") as file:
         return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def metadata(
+    folder: Path, platform: Platform, org: UUID, key: ec.EllipticCurvePublicKey
+) -> Package:
+    manifest = folder / f"{platform}.json"
+    if folder.is_symlink() or manifest.is_symlink() or manifest.stat().st_size > 8192:
+        raise ValueError("invalid release manifest")
+    signed = Envelope.model_validate_json(manifest.read_bytes())
+    data = decode(signed.payload)
+    key.verify(decode(signed.signature), DOMAIN + data, ec.ECDSA(hashes.SHA256()))
+    info = Package.model_validate_json(data)
+    if info.platform != platform or (info.org_id and info.org_id != org):
+        raise ValueError("wrong release scope")
+    return info
 
 
 def release(cfg: Settings, platform: Platform, org: UUID) -> Release | None:
@@ -85,18 +100,8 @@ def release(cfg: Settings, platform: Platform, org: UUID) -> Release | None:
     if root is None:
         return None
     folder = root / org.hex if platform == "ios" else root
-    manifest = folder / f"{platform}.json"
     try:
-        if folder.is_symlink() or manifest.is_symlink() or manifest.stat().st_size > 8192:
-            return None
-        signed = Envelope.model_validate_json(manifest.read_bytes())
-        data = decode(signed.payload)
-        cfg.signer.public_key().verify(
-            decode(signed.signature), DOMAIN + data, ec.ECDSA(hashes.SHA256())
-        )
-        info = Package.model_validate_json(data)
-        if info.platform != platform or (info.org_id and info.org_id != org):
-            return None
+        info = metadata(folder, platform, org, cfg.signer.public_key())
         if info.valid_until is not None and info.valid_until <= epoch():
             return None
         artifact = folder / (info.sha256 + Path(FILES[platform][0]).suffix)
