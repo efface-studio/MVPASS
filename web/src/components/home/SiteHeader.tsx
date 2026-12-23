@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { Wordmark } from "../Wordmark";
 import type { PublicPage } from "@/lib/publicSite";
 import { preload } from "react-dom";
 import { ArrowUpRight, ChevronDown, Menu, X } from "lucide-react";
@@ -141,7 +141,7 @@ export function SiteHeader({ page = "home" }: { page?: PublicPage }) {
   return <header className="mp-header" ref={bar}>
     <div className="mp-mast">
       <a className="mp-wordmark" href={home + "#start"} aria-label="MovePass 처음으로" onClick={close}>
-        <Image src="/mvpass.svg" alt="MVPASS" width={142} height={23} loading="eager" unoptimized/>
+        <Wordmark width={142} alt="MVPASS" eager/>
       </a>
       <button className="mp-menu" ref={toggle} type="button" disabled={!interactive} onClick={() => setExpanded(!expanded)}
         aria-label={expanded ? "메뉴 닫기" : "메뉴 열기"} aria-expanded={expanded} aria-controls="site-menu">

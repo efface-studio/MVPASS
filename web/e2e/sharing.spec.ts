@@ -1,10 +1,11 @@
+import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
 test.use({javaScriptEnabled:false});
 
 test("홈 링크를 공유할 때 원본 HTML로 로고와 슬로건을 제공한다", async ({page,request}) => {
   const title = "MVPASSㅣ두 손 가볍게. Just show up.";
-  const image = "https://mvpass.kr/product/mvpass-share.png?v=7e47609f5b";
+  const image = "https://mvpass.kr/product/mvpass-share.png?v=10101f9e9b";
   for (const path of ["/","/home","/?share=1"]) {
     await page.goto(path);
     await expect(page).toHaveTitle(/무브패스.*MVPASS/);
@@ -21,9 +22,26 @@ test("홈 링크를 공유할 때 원본 HTML로 로고와 슬로건을 제공�
   expect(logo.headers()["content-type"]).toBe("image/png");
   const bytes = await logo.body();
   expect([bytes.readUInt32BE(16),bytes.readUInt32BE(20)]).toEqual([1200,630]);
+  expect(createHash("sha256").update(bytes).digest("hex").slice(0,10)).toBe(new URL(image).searchParams.get("v"));
   for (const path of ["/admin","/apply"]) {
     await page.goto(path);
     await expect(page).not.toHaveTitle(title);
     await expect(page.locator("meta[name=robots]")).toHaveAttribute("content", /noindex/);
   }
+});
+
+test("모든 공개 화면에서 같은 가로 로고를 사용하고 앱 아이콘을 따로 제공한다", async ({page,request})=>{
+  const mark="/mvpass.svg?v=644a32daea";
+  for(const path of ["/","/guide","/pricing"]){
+    await page.goto(path);
+    const images=page.locator(".mp-wordmark img, .mp-footer-brand img");
+    await expect(images).toHaveCount(2);
+    for(const el of await images.all()) await expect(el).toHaveAttribute("src",mark);
+  }
+  const svg=await (await request.get(mark)).body();
+  expect(createHash("sha256").update(svg).digest("hex").slice(0,10)).toEqual(mark.split("=")[1]);
+  expect(await (await request.get("/mvpass-operator.svg")).body()).toEqual(svg);
+  const icon=await (await request.get("/icon.svg")).text();
+  expect(icon).toContain('viewBox="0 0 1024 1024"');
+  expect(icon).toContain("#68f3ff");
 });

@@ -100,8 +100,8 @@ export function ApplicationScene() {
             aria-haspopup="dialog" onClick={() => expand("kiosk")}>
             <span className="mp-request-glass">
               {services.map(({key,form,receipt},i) => <span key={key} className="mp-request-pages" aria-hidden={index !== i}>
-                <Image src={"/product/apply-"+key+".webp"} alt={form} aria-hidden={completed} width={1276} height={1860} sizes={kioskPreview}/>
-                <Image src={"/product/receipt-"+key+".webp"} alt={receipt} aria-hidden={!completed} width={1276} height={1860} sizes={kioskPreview}/>
+                <Image src={"/product/apply-"+key+".webp?v=52v"} alt={form} aria-hidden={completed} width={1276} height={1860} sizes={kioskPreview}/>
+                <Image src={"/product/receipt-"+key+".webp?v=52v"} alt={receipt} aria-hidden={!completed} width={1276} height={1860} sizes={kioskPreview}/>
               </span>)}
             </span>
           </button>
@@ -116,8 +116,8 @@ export function ApplicationScene() {
         <button type="button" aria-label="닫기" onClick={() => dialog.current?.close()}><X/></button>
       </header>
       <div tabIndex={0} role="region" aria-label="신청 화면 확대">
-        {zoom==="admin" && <Image src={"/product/admin-"+item.key+".webp"} alt={item.admin} width={1920} height={810} unoptimized/>}
-        {zoom==="kiosk" && <Image src={"/product/"+(completed?"receipt":"apply")+"-"+item.key+".webp"}
+        {zoom==="admin" && <Image src={"/product/admin-"+item.key+".webp?v=52v"} alt={item.admin} width={1920} height={810} unoptimized/>}
+        {zoom==="kiosk" && <Image src={"/product/"+(completed?"receipt":"apply")+"-"+item.key+".webp?v=52v"}
           alt={completed ? item.receipt : item.form} width={1276} height={1860} unoptimized/>}
       </div>
     </dialog>

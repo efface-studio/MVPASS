@@ -4,6 +4,12 @@ const config: NextConfig = {
   ...(process.env.FP_EDGE_PROXY === "1" ? { output: "standalone" } : {}),
   poweredByHeader: false,
   devIndicators: false,
+  images: {
+    localPatterns: [
+      { pathname: "**", search: "" },
+      { pathname: "/product/*.webp", search: "?v=52v" },
+    ],
+  },
   async rewrites() {
     // OrbStack routes allowed API paths at the gateway. Never fall back to a local API there.
     if (process.env.FP_EDGE_PROXY === "1") return [];

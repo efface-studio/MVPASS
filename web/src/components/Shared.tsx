@@ -1,3 +1,4 @@
+import { Wordmark } from "./Wordmark";
 import { useOrganization } from "./OrganizationBrand";
 import Image from "next/image";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -8,7 +9,7 @@ import { focusInvalidControl, invalidControl } from "@/lib/forms";
 export function Brand({operator=false}:{operator?:boolean}={}) {
   const {name,branding}=useOrganization();
   if(!operator&&branding.logo)return <span className="brand tenant-mark"><Image src={"data:image/png;base64,"+branding.logo} width={720} height={240} alt={name+" 로고"} loading="eager" unoptimized /></span>;
-  return <span className="brand"><Image src={operator?"/mvpass-operator.svg":"/mvpass.svg"} width={125} height={20} alt="MovePass" loading="eager" unoptimized /></span>;
+  return <span className="brand"><Wordmark width={125} alt="MovePass" eager operator={operator}/></span>;
 }
 
 export function Loading({ error }: { error?: string }) {

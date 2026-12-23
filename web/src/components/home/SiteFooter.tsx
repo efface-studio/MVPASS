@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { Wordmark } from "../Wordmark";
 import { Globe } from "lucide-react";
 
 export const slogan = <span className="mp-slogan">두 손 가볍게. <span lang="en">Just show up.</span></span>;
@@ -7,7 +7,7 @@ export function SiteFooter({ home = "" }: { home?: string }) {
   return <footer className="mp-footer">
     <div className="mp-frame">
       <a className="mp-footer-brand" href={home + "#start"} aria-label="MovePass 홈으로">
-        <Image src="/mvpass.svg" width={196} height={31} alt="MVPASS" unoptimized/>
+        <Wordmark width={196} alt="MVPASS"/>
       </a>
       {slogan}
       <address>
