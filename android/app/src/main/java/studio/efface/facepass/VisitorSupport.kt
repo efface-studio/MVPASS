@@ -72,6 +72,7 @@ internal class VisitorSupport(
     var password = false
     var large = false
         private set
+    val language get() = copy.language
     val customized get() = large || copy.language != VisitorLanguage.KOREAN
     private val ink = 0xFF171D26.toInt()
     private val size get() = if (ui.wide) 20f else 16f

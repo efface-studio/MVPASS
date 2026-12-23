@@ -37,6 +37,7 @@ public partial class MainWindow : Window
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape && HelpOverlay.IsVisible) { CloseSupport(); e.Handled = true; }
+            else if (e.Key == Key.Escape && selectedField != null) { DismissPad(); e.Handled = true; }
             else if (e.Key == Key.Escape && (visit != null || services != null)) { Home(); e.Handled = true; }
             else visit?.Touch();
         };
@@ -227,12 +228,24 @@ public partial class MainWindow : Window
     private void Connect()
     {
         Screen("키오스크 연결", "기관 관리자 화면의 키오스크에서 Windows 단말을 추가한 뒤 일회용 연결 정보를 붙여 넣으세요.");
-        var invite = PrivateInput("단말 연결 정보", 8192, true);
+        Line("단말 연결 정보", 22, true);
+        var invite = Input("단말 연결 정보",kind:"invite");
+        Choice("연결 정보 붙여넣기", () =>
+        {
+            DismissPad();
+            try
+            {
+                if (Clipboard.ContainsText() && Clipboard.GetText() is { Length: > 0 and <= 8192 } value)
+                    invite.Text = value;
+            }
+            catch (ExternalException) { ShowError("클립보드에 접근할 수 없습니다."); }
+        });
         Choice("연결하기", async () =>
         {
             if (connecting) return;
-            var text = invite.Password;
-            invite.Clear();
+            DismissPad();
+            var text = invite.Text;
+            invite.Text = "";
             connecting = true;
             SetBusy(true);
             var cancel = lifetime.Token;

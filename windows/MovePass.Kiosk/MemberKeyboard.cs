@@ -96,32 +96,34 @@ public partial class MainWindow
             Refresh();
             Scroller.ScrollToTop();
         }
-        void DrawKeys()
+        void DrawKeys() => DrawPad(keys, pad, Press, false);
+    }
+
+    private void DrawPad(StackPanel keys, MemberPad pad, Action<string> press, bool docked)
+    {
+        keys.Children.Clear();
+        bool numeric = pad.Mode == MemberPad.Layout.Digits;
+        foreach (var line in pad.Rows())
         {
-            keys.Children.Clear();
-            bool numeric = pad.Mode == MemberPad.Layout.Digits;
-            foreach (var line in pad.Rows())
+            var row = new Grid();
+            if (line.Length == 9 && line[0] != "⇧") row.Margin = new Thickness(32, 0, 32, 0);
+            foreach (var key in line)
             {
-                var row = new Grid();
-                if (line.Length == 9 && line[0] != "⇧") row.Margin = new Thickness(32, 0, 32, 0);
-                foreach (var key in line)
+                string name = key switch { "↵" => "줄바꿈", "⌫" => "한 글자 지우기", "⇧" => "시프트", _ => key };
+                var button = PadKey(key, name, () => press(key));
+                button.MinHeight = docked ? (ActualHeight < 800 ? 46 : 58) : numeric ? 89 : 70;
+                if (numeric && key.Length == 1) button.FontSize = 34;
+                if (key == "⇧" && pad.Shifted)
                 {
-                    string name = key switch { "⌫" => "한 글자 지우기", "⇧" => "시프트", _ => key };
-                    var button = PadKey(key, name, () => Press(key));
-                    button.MinHeight = numeric ? 89 : 70;
-                    if (numeric && key.Length == 1) button.FontSize = 34;
-                    if (key == "⇧" && pad.Shifted)
-                    {
-                        button.Background = (Brush)FindResource("Accent");
-                        button.Foreground = (Brush)FindResource("OnAccent");
-                    }
-                    double weight = key == "공백" ? 2.4 : line.Length == 9 && key is "⇧" or "⌫" ? 1.5 : 1;
-                    Grid.SetColumn(button, row.ColumnDefinitions.Count);
-                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(weight, GridUnitType.Star) });
-                    row.Children.Add(button);
+                    button.Background = (Brush)FindResource("Accent");
+                    button.Foreground = (Brush)FindResource("OnAccent");
                 }
-                keys.Children.Add(row);
+                double weight = key == "공백" ? 2.4 : line.Length == 9 && key is "⇧" or "⌫" ? 1.5 : 1;
+                Grid.SetColumn(button, row.ColumnDefinitions.Count);
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(weight, GridUnitType.Star) });
+                row.Children.Add(button);
             }
+            keys.Children.Add(row);
         }
     }
 

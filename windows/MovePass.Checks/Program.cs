@@ -22,6 +22,26 @@ bool Refuses(Action action)
     catch (Exception e) when (e is InvalidDataException or JsonException or InvalidOperationException) { return true; }
 }
 
+var applicant = new MemberPad("text", "", true);
+foreach (var key in "ㅎㅗㅇㄱㅣㄹㄷㅗㅇ") applicant.Press(key.ToString());
+Check(applicant.Mode == MemberPad.Layout.Hangul && applicant.Response == "홍길동" && !applicant.Ready, "신청자 이름 조합");
+applicant.Press("⌫");
+Check(applicant.Response == "홍길도" && new MemberPad().Response == null, "한글 자모 지우기와 회원 입력 격리");
+var digitsOnly = new MemberPad("phone", "", true);
+foreach (var key in "010-1234-56789가") digitsOnly.Press(key.ToString());
+Check(digitsOnly.Response == "01012345678" && !digitsOnly.Rows().SelectMany(row => row).Contains("ABC"), "연락처 숫자 전용");
+var privateNumber = new MemberPad("secret", "", false);
+for (int index = 0; index < 13; index++) privateNumber.Press("1");
+Check(privateNumber.Display == new string('•', 12), "접수번호 열두 자리 제한과 마스킹");
+privateNumber.Press("지우기");
+Check(privateNumber.Response == "", "접수번호 초기화");
+var decimalField = new MemberPad("number", "", false);
+foreach (var key in "-2.5.") decimalField.Press(key.ToString());
+Check(decimalField.Response == "-2.5", "음수와 소수점 입력");
+var quantityField = new MemberPad("integer", "12", true);
+quantityField.Press("3");
+Check(quantityField.Response == "3", "수량 교체");
+
 var keyboard = new MemberPad();
 void TypeKeys(string text) { foreach (char ch in text) keyboard.Press(ch.ToString()); }
 TypeKeys("!ㄱ ");

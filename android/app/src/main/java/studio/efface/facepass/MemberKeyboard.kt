@@ -28,7 +28,8 @@ internal class MemberKeyboard(
     private val ink = 0xFF151D2B.toInt()
     private val muted = 0xFF566272.toInt()
     private val surface = 0xFFF2F4F6.toInt()
-    private val keys = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL }
+    private val board = PadKeys(host,pad,wide,compact,false,ui.accent,ui::t,ui::scale,::refresh)
+    private val keys = board.keys
     private val context = ui.label(title,if (wide) 21f else 17f,ui.accent,true)
     private val prompt = ui.label("",if (wide) 38f else 26f,bold=true,gap=14)
     private val entryLabel = TextView(host).apply {
@@ -43,7 +44,7 @@ internal class MemberKeyboard(
         if (android.os.Build.VERSION.SDK_INT >= 30) importantForContentCapture = View.IMPORTANT_FOR_CONTENT_CAPTURE_NO
         isSaveEnabled = false
     }
-    private val next = key("",Color.WHITE,ui.accent) {
+    private val next = board.key("",Color.WHITE,ui.accent) {
         if (pad.secret) pad.consume(submit)
         else if (pad.advance()) render()
     }
@@ -55,7 +56,7 @@ internal class MemberKeyboard(
             isBaselineAligned = false
             setPadding(ui.dp(50),0,0,0)
             addView(entryLabel,LinearLayout.LayoutParams(0,-1,1f))
-            addView(key("×",muted,surface) {
+            addView(board.key("×",muted,surface) {
                 pad.press("지우기")
                 refresh()
             }.apply { contentDescription = ui.t("전체 지우기"); textSize = 28f },ui.dp(50),ui.dp(50))
@@ -65,7 +66,7 @@ internal class MemberKeyboard(
         ui.add(keys,if (compact) 17 else 34)
         val actions = LinearLayout(host).apply {
             isBaselineAligned = false
-            addView(key("이전",ink,surface) { back() },LinearLayout.LayoutParams(0,-1,1f))
+            addView(board.key("이전",ink,surface) { back() },LinearLayout.LayoutParams(0,-1,1f))
             addView(next,LinearLayout.LayoutParams(0,-1,2.5f).apply { marginStart = ui.dp(12) })
         }
         ui.add(actions,if (compact) 18 else 34,ui.dp(if (wide && !compact) 86 else 64))
@@ -88,7 +89,7 @@ internal class MemberKeyboard(
         context.text = ui.t(title) + if (pad.secret) "   2 / 2" else "   1 / 2"
         prompt.text = ui.t(if (pad.secret) "비밀번호를 입력해 주세요" else "아이디를 입력해 주세요")
         next.text = ui.t(if (!pad.secret) "다음" else if (service) "로그인하고 계속" else "로그인하고 출석")
-        buildKeys()
+        board.buildKeys()
         refresh()
         prompt.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED)
     }
@@ -104,11 +105,30 @@ internal class MemberKeyboard(
         next.setTextColor(if (pad.ready) Color.WHITE else muted)
     }
 
-    private fun key(value: String, color: Int, fill: Int, action: () -> Unit) = Button(host).apply {
-        text = ui.t(value)
+}
+
+// Login and application forms share the same key shapes, labels and layout.
+internal class PadKeys(
+    private val host: android.app.Activity,
+    private val pad: MemberPad,
+    private val wide: Boolean,
+    private val compact: Boolean,
+    private val docked: Boolean,
+    private val accent: Int,
+    private val t: (String) -> String,
+    private val scale: (Float) -> Float,
+    private val refresh: () -> Unit
+) {
+    private val ink = 0xFF151D2B.toInt()
+    private val surface = 0xFFF2F4F6.toInt()
+    private fun dp(value:Int) = (host.resources.displayMetrics.density*value + 0.5f).toInt()
+    val keys = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL }
+
+    fun key(value: String, color: Int, fill: Int, action: () -> Unit) = Button(host).apply {
+        text = t(value)
         setTextColor(color)
         setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL))
-        textSize = ui.scale(if (wide) 25f else 19f)
+        textSize = scale(if (wide) 25f else 19f)
         isAllCaps = false
         isSaveEnabled = false
         includeFontPadding = false
@@ -118,17 +138,18 @@ internal class MemberKeyboard(
         stateListAnimator = null
         setPadding(0,0,0,0)
         background = RippleDrawable(ColorStateList.valueOf(0x241B2B40),GradientDrawable().apply {
-            cornerRadius = ui.dp(if (wide) 13 else 9).toFloat()
+            cornerRadius = dp(if (wide) 13 else 9).toFloat()
             setColor(fill)
         },null)
         setOnClickListener { action() }
     }
 
-    private fun buildKeys() {
+    fun buildKeys() {
         keys.removeAllViews()
         val numeric = pad.layout == MemberPad.Layout.DIGITS
-        val gap = ui.dp(if (wide) 8 else 4)
-        val height = ui.dp(when {
+        val gap = dp(if (wide) 8 else 4)
+        val height = dp(when {
+            docked && host.resources.configuration.screenHeightDp < 700 -> 48
             numeric && wide && !compact -> 94
             wide && !compact -> 74
             numeric -> 65
@@ -137,26 +158,27 @@ internal class MemberKeyboard(
         for (line in pad.rows) {
             val row = LinearLayout(host).apply {
                 isBaselineAligned = false
-                val side = if (wide && !numeric && line.size == 9 && line.first() != "⇧") ui.dp(33) else 0
+                val side = if (wide && !numeric && line.size == 9 && line.first() != "⇧") dp(33) else 0
                 setPadding(side,0,side,0)
             }
             for (symbol in line) {
                 val active = symbol == "⇧" && pad.shifted
                 val mode = symbol.length > 1 || symbol in listOf("⇧","⌫")
                 val button = key(symbol,if (active) Color.WHITE else ink,
-                    if (active) ui.accent else if (mode) 0xFFE6EAEE.toInt() else surface) {
+                    if (active) accent else if (mode) 0xFFE6EAEE.toInt() else surface) {
                     val layout = pad.layout
                     val shift = pad.shifted
                     pad.press(symbol)
                     if (layout != pad.layout || shift != pad.shifted) buildKeys()
                     refresh()
                 }.apply {
-                    if (mode) textSize = ui.scale(if (wide) 21f else 16f)
-                    if (numeric && !mode) textSize = ui.scale(if (wide) 36f else 28f)
-                    if (symbol == "공백") textSize = ui.scale(if (wide) 17f else 13f)
+                    if (symbol == "↵") contentDescription = t("줄바꿈")
+                    if (mode) textSize = scale(if (wide) 21f else 16f)
+                    if (numeric && !mode) textSize = scale(if (wide && !compact) 36f else 28f)
+                    if (symbol == "공백") textSize = scale(if (wide) 17f else 13f)
                     if (symbol == "⌫" || symbol == "⇧") {
-                        contentDescription = ui.t(if (symbol == "⌫") "한 글자 지우기" else "시프트")
-                        textSize = ui.scale(if (wide) 30f else 22f)
+                        contentDescription = t(if (symbol == "⌫") "한 글자 지우기" else "시프트")
+                        textSize = scale(if (wide) 30f else 22f)
                     }
                 }
                 val weight = when (symbol) {

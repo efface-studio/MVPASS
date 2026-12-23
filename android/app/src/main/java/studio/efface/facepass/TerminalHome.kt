@@ -67,6 +67,11 @@ class TerminalHome(
     internal val support = VisitorSupport(this,station,worker) { select(CheckIn.HOME,keepPreferences=true) }
     internal fun t(value: String) = support.text(value)
     internal fun scale(value: Float) = support.scale(value)
+    internal val formDock = FormDock(host,panel,{ accent },
+        { support.language == VisitorLanguage.KOREAN },::t,::scale,{ touch() }) { shown ->
+        val footer = host.findViewById<View>(R.id.assistBar).parent as View
+        footer.visibility = if (shown && landscape) View.GONE else View.VISIBLE
+    }
     private val desk = DeskRenderer(this)
     private val trail = DeskTrail()
     private var entry: DeskShortcut? = null
@@ -75,7 +80,7 @@ class TerminalHome(
     private val back = object: OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
             when {
-                step == CheckIn.DESK -> deskBack()
+                step == CheckIn.DESK -> if (!formDock.close()) deskBack()
                 step == CheckIn.LOGIN -> keyboard?.back()
                 else -> select(CheckIn.HOME)
             }
@@ -84,6 +89,8 @@ class TerminalHome(
 
     init {
         panel.addView(inner)
+        val root = panel.parent as LinearLayout
+        root.addView(formDock.view,root.indexOfChild(panel)+1,LinearLayout.LayoutParams(-1,-2))
         previousButton.isAllCaps = false
         previousButton.setOnClickListener { deskBack() }
         bottom.isAllCaps = false
@@ -335,6 +342,7 @@ class TerminalHome(
     }
 
     private fun clearFields() {
+        formDock.reset()
         keyboard?.close()
         keyboard = null
         desk.dismiss()
