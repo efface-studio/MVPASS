@@ -2,6 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import { ArrowLeft, Check, ChevronRight } from "lucide-react";
+import { providers, type SocialConnection } from "@/lib/social";
+import { SignInChoices } from "./SocialSignIn";
 import PasswordField from "./PasswordField";
 import { Recovery, type RecoveryMode } from "./Recovery";
 import { errorText, request, textField, useResource } from "@/lib/api";
@@ -35,7 +37,7 @@ function Credentials({signup=false,initial=""}:{signup?:boolean;initial?:string}
   </>;
 }
 
-function Signup({organization,branch,back,complete}:{organization:string;branch?:string;back:()=>void;complete:(response?:EnrollmentResult)=>void}){
+function Signup({organization,branch,back,complete,link}:{link?:SocialConnection;organization:string;branch?:string;back:()=>void;complete:(response?:EnrollmentResult)=>void}){
   const sites=useResource<Choice[]>("/signup",0,0,"member");
   const [selection,choose]=useState("");
   const [error,fail]=useState("");
@@ -52,14 +54,17 @@ function Signup({organization,branch,back,complete}:{organization:string;branch?
     const data=new FormData(e.currentTarget);
     wait(true);fail("");
     try {
-      const result=await request<EnrollmentResult>("/signup","POST",{site_id:id,login:textField(data,"login"),password:data.get("password"),
-        name:textField(data,"name"),form:readAnswers(data),consent:"web-members-v1",center:rules?enrollment(data,rules.today,rules):undefined},undefined,undefined,"member");
+      const signup={site_id:id,login:textField(data,"login"),password:data.get("password"),
+        name:textField(data,"name"),form:readAnswers(data),consent:"web-members-v1",center:rules?enrollment(data,rules.today,rules):undefined};
+      const result=await request<EnrollmentResult>(link?"/oauth/register":"/signup","POST",
+        link?{ticket:link.ticket,signup,consent:"member-social-v1"}:signup,undefined,undefined,"member");
       complete(rules?{...result,pending_days:rules.pending_days}:undefined);
     } catch(err){fail(errorText(err));}finally{wait(false);}
   }
   return <section className="member-access member-signup">
     <button type="button" className="link member-back" onClick={back} disabled={busy}><ArrowLeft size={18}/>로그인으로</button>
     <h2>{today?"회원가입":"회원가입 신청"}</h2>
+    {link&&<p className="social-info">{providers[link.provider].name} 계정을 이 기관의 새 회원 정보에 연결합니다.</p>}
     {sites.data&&sites.data.length>0&&<p className="access-intro">{today?"실제 이용자의 정보를 입력해 주세요.":"가입할 사업장을 선택하고 정보를 입력하세요. 담당자가 승인하면 로그인할 수 있어요."}</p>}
     {!sites.data?<Loading error={sites.error}/>:!sites.data.length?<p className="member-missing">현재 가입 신청을 받는 사업장이 없습니다. 기관에 문의해 주세요.</p>:
       <form className="member-form" onSubmit={submit} noValidate>
@@ -71,6 +76,7 @@ function Signup({organization,branch,back,complete}:{organization:string;branch?
           <label>{today?"실제 이용자 이름":"이름"}<input name="name" autoComplete={today?"off":"name"} maxLength={80} required placeholder="이름 입력"/></label>
           {!form.data?<Loading error={form.error}/>:<>
             <FormNotice form={form.data}/>
+            {link&&<LinkConsent link={link}/>}
             <QuestionFields key={id} form={form.data}/>
             {rules?<EnrollmentFields key={id+"-center"} rules={rules} today={rules.today} organization={organization} form={form.data}/>:<div className="request-consent" key={"consent-"+id}>
               <details><summary>개인정보 수집·이용 안내</summary>
@@ -87,8 +93,17 @@ function Signup({organization,branch,back,complete}:{organization:string;branch?
   </section>;
 }
 
+function LinkConsent({link}:{link:SocialConnection}) {
+  return <label className="check social-consent">
+    <input type="checkbox" required/>
+    <span>{providers[link.provider].name} 계정 연결에 동의합니다.
+      <small>로그인에 필요한 식별값을 기관별로 변환해 연결 해제 또는 회원 탈퇴 시까지 보관합니다.</small>
+    </span>
+  </label>;
+}
+
 type Mode = "login"|"signup"|"sent"|"changed"|RecoveryMode;
-type AccountProps = {organization:string; slug:string; enter:(m:Member)=>void; branch?:string; start?:"login"|"signup"};
+type AccountProps = {link?: SocialConnection; cancelLink?:()=>void; csrf?:string; organization:string; slug:string; enter:(m:Member)=>void; branch?:string; start?:"login"|"signup"};
 
 function savedId(key:string){
   try{
@@ -106,12 +121,13 @@ function remember(key:string,value:string){
   }
 }
 
-export function Account({organization,slug,enter,branch,start="login"}:AccountProps) {
+export function Account({organization,slug,enter,branch,start="login",link:pending,cancelLink,csrf}:AccountProps) {
   const key="mvpass.member."+slug+".login";
   const [initial,prefill]=useState(()=>savedId(key));
   const [save,toggle]=useState(!!initial);
   const [mode,show]=useState<Mode>(start);
   const [result,received]=useState<EnrollmentResult>();
+  const link=mode==="sent"?undefined:pending;
   const [error,fail]=useState("");
   const [busy,wait]=useState(false);
 
@@ -126,13 +142,15 @@ export function Account({organization,slug,enter,branch,start="login"}:AccountPr
     const id=textField(data,"login");
     wait(true);fail("");
     try{
-      const person=await request<Member>("/login","POST",{login:id,password:data.get("password")},undefined,undefined,"member");
-      remember(key,save?id:"");
+      const person=await request<Member>(link?"/oauth/connect":"/login","POST",{
+        login:link?.signed_in?undefined:id,password:data.get("password"),ticket:link?.ticket,consent:link?"member-social-v1":undefined
+      },csrf,undefined,"member");
+      if(!link?.signed_in)remember(key,save?id:"");
       enter(person);
     }catch(err){fail(errorText(err));}finally{wait(false);}
   }
 
-  if(mode==="signup")return <Signup organization={organization} branch={branch} back={()=>open("login")} complete={res=>{received(res);open("sent");}}/>;
+  if(mode==="signup")return <Signup link={link} organization={organization} branch={branch} back={()=>open("login")} complete={res=>{received(res);open("sent");}}/>;
   if(mode==="lookup"||mode==="reset")return <Recovery mode={mode} organization={organization} back={()=>open("login")}
     complete={found=>{
       if(found){prefill(found);toggle(found===savedId(key));}
@@ -140,7 +158,8 @@ export function Account({organization,slug,enter,branch,start="login"}:AccountPr
     }}/>;
 
   return <section className="member-access member-signin">
-    <h2>회원 로그인</h2>
+    <h2>{link?providers[link.provider].name+" 계정 연결":"회원 로그인"}</h2>
+    {link&&<p className="social-info">{link.signed_in?"현재 로그인한 회원의 비밀번호를 입력해 주세요.":organization+" 회원이라면 기존 아이디로 한 번만 로그인해 주세요. 처음이라면 아래에서 회원가입을 진행해 주세요."}</p>}
     {mode==="sent"&&result&&<div className="yc-enrolled" role="status">
       {result.state==="active"?<><strong>가입이 완료됐습니다.</strong><p>회원번호 <b>{result.number}</b></p><p>회원번호는 로그인 후 내 정보에서도 확인할 수 있습니다.</p></>:<><strong>법정대리인 동의 확인을 기다리고 있어요.</strong><p>{result.pending_days}일 이내에 지점 담당자에게 동의 증빙을 제출해 주세요. 승인 후 로그인하면 회원번호를 확인할 수 있습니다.</p></>}
     </div>}
@@ -148,24 +167,27 @@ export function Account({organization,slug,enter,branch,start="login"}:AccountPr
     {mode==="changed"&&<p className="notice" role="status"><Check aria-hidden size={16}/> 비밀번호가 변경되었습니다. 새 비밀번호로 로그인하세요.</p>}
     <form className="member-form" onSubmit={login}>
       <fieldset disabled={busy}>
-        <Credentials initial={initial}/>
+        {link?.signed_in?<PasswordField/>:<><Credentials initial={initial}/>
         <label className="check remember-id">
           <input type="checkbox" checked={save} onChange={e=>{
             toggle(e.target.checked);
             if(!e.target.checked){remember(key,"");prefill("");}
           }}/>아이디 저장
-        </label>
+        </label></>}
+        {link&&<LinkConsent link={link}/>}
       </fieldset>
       {error&&<p className="notice error" role="alert">{error}</p>}
-      <button type="submit" className="btn primary" disabled={busy}>{busy?"로그인 중":"로그인"}</button>
+      <button type="submit" className="btn primary" disabled={busy}>{busy?"확인 중":link?"확인하고 연결하기":"로그인"}</button>
     </form>
-    <div className="member-recovery">
+    {!link?.signed_in&&<><div className="member-recovery">
       <button type="button" disabled={busy} onClick={()=>open("lookup")}>아이디 찾기</button>
       <button type="button" disabled={busy} onClick={()=>open("reset")}>비밀번호 재설정</button>
     </div>
+    {!link&&<SignInChoices/>}
     <div className="member-join">
       <span>처음 이용하시나요?</span>
       <button type="button" className="link" disabled={busy} onClick={()=>open("signup")}>회원가입<ChevronRight size={16} aria-hidden/></button>
-    </div>
+    </div></>}
+    {link&&<button type="button" className="link social-cancel" disabled={busy} onClick={cancelLink}>연결하지 않고 돌아가기</button>}
   </section>;
 }

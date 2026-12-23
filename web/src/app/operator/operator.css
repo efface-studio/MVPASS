@@ -271,3 +271,18 @@
   .op-hours>div>div { width:100%; gap:8px; }
   .op-hours input[type=time] { flex:1; min-width:0; width:100%; padding-inline:4px; }
 }
+
+.op-client .op-setting-title strong { color:var(--color-muted); font-size:14px; }
+.op-client .op-setting-title strong[data-on=true] { color:var(--color-sea); }
+.op-client .op-link svg { display:inline;vertical-align:middle; }
+.op-client-actions,.op-client-actions>div,.op-redirect>div { display:flex;align-items:center;gap:12px; }
+.op-client-actions,.op-redirect>div { justify-content:space-between; }
+.op-client-actions { flex-wrap:wrap; }
+.op-client-actions>div { flex-wrap:wrap;margin-left:auto; }
+.op-client-actions .link { color:#b42330;padding:8px 4px; }
+.op-redirect { margin-top:20px;font-size:14px; }
+.op-redirect>div { background:#f6f8fc;border-radius:8px;margin-top:6px;padding:10px 12px; }
+.op-redirect .btn { min-height:36px;flex-shrink:0; }
+.op-redirect code { overflow-wrap:anywhere;user-select:all; }
+.op-redirect small { display:block;min-height:24px;color:var(--color-muted); }
+.op-client-actions small { font-size:13px;color:var(--color-muted); }
