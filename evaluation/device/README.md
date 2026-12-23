@@ -1,6 +1,6 @@
 # 얼굴 등록과 식별의 전후 시험
 
-[단일 프레임 측정](../../docs/results/identity-164.md) · [연속 판정 측정](../../docs/results/sequence-168.md) · [iPhone 출석 시험 앱](../../ipad/Pilot/README.md) · [독립 평가와 임계값 보정](../README.md)
+[단일 프레임 측정](../../docs/results/identity-164.md) · [연속 판정 측정 · 4:3](../../docs/results/sequence-168.md) · [1080p](../../docs/results/sequence-186.md) · [iPhone 출석 시험 앱](../../ipad/Pilot/README.md) · [독립 평가와 임계값 보정](../README.md)
 
 측정용 앱은 기관 정보, 출석 API와 운영 명단에 연결하지 않는다. 카메라 없는 예시 이미지 측정과 참여자 동의가 필요한 현장 시험은 각각 다른 번들 ID를 쓴다. 두 앱 모두 서명된 상용 출입 제어기에는 설치하지 않는다.
 
