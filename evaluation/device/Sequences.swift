@@ -55,7 +55,9 @@ private func reference(_ photo: CGImage, _ source: Face, engine: Embedder) throw
     try withVisionFrame(video) { faces, rgb in
         guard faces.count == 1, var face = faces.first else { throw Retry("reference") }
         if !face.yaw.isFinite { face.yaw = 0 }
-        let input = try rgb.align(face,TrialAlignment(),border:.sfaceContext)
+        let input: [Float]
+        do { input = try rgb.align(face,TrialAlignment(),border:.sfaceContext) }
+        catch is Retry { throw Retry("reference") }
         vector = try engine.extract(input)
     }
     guard let vector else { throw Retry("reference") }

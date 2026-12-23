@@ -108,13 +108,24 @@ func fixture() throws -> (CGImage, Face) {
     guard let url = Bundle.main.url(forResource:"check-in",withExtension:"webp"),
           let source = CGImageSourceCreateWithURL(url as CFURL,nil),
           let photo = CGImageSourceCreateImageAtIndex(source,0,nil) else { throw Retry("fixture") }
-    let request = VNDetectFaceLandmarksRequest()
+    func locate() throws -> Face {
+        let request = VNDetectFaceLandmarksRequest()
+        #if targetEnvironment(simulator)
+        request.selectSimulatorCPU()
+        #endif
+        try VNImageRequestHandler(cgImage:photo,orientation:.up).perform([request])
+        guard let results = request.results, results.count == 1 else { throw Retry("fixture-count") }
+        return results[0].measurements(width:photo.width,height:photo.height)
+    }
+    let sourceFace = try locate()
     #if targetEnvironment(simulator)
-    request.selectSimulatorCPU()
+    // Use a fresh handler for each measurement so a cached observation cannot pass.
+    let readings = try [sourceFace,locate(),locate()]
+    guard FixtureCheck.repeatable(readings,width:photo.width,height:photo.height) else {
+        throw Retry("simulator-points")
+    }
     #endif
-    try VNImageRequestHandler(cgImage:photo,orientation:.up).perform([request])
-    guard let results = request.results, results.count == 1 else { throw Retry("landmarks") }
-    return (photo, results[0].measurements(width:photo.width,height:photo.height))
+    return (photo,sourceFace)
 }
 
 func measure(progress: (Int) -> Void = { _ in }) throws -> [String:Any] {

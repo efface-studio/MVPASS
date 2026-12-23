@@ -142,6 +142,14 @@ private final class FixtureSession: ObservableObject {
                     message = "측정을 중단했습니다. 이번 결과는 저장하지 않았습니다."
                 } else if let problem = error as? Retry {
                     switch problem.reason {
+                    case "fixture":
+                        message = "시험용 이미지를 읽을 수 없습니다. 측정 앱 구성을 확인해 주세요."
+                    case "fixture-count":
+                        message = "기준 이미지에서 얼굴 한 명을 확인할 수 없어 측정을 시작하지 못했습니다."
+                    case "simulator-points":
+                        message = "시뮬레이터에서 같은 사진의 얼굴 특징점이 일정하지 않습니다. 실제 기기로 측정해 주세요. 결과는 저장하지 않았습니다."
+                    case "reference":
+                        message = "기준 얼굴을 정렬할 수 없어 연속 시험을 시작하지 못했습니다. 결과는 저장하지 않았습니다."
                     case "model", "search":
                         message = "얼굴 비교 모듈을 확인하지 못해 측정을 중단했습니다."
                     case "unexpected match in control", "incomplete", "evidence":
