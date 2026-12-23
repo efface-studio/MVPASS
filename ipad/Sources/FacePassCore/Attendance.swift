@@ -35,6 +35,16 @@ struct AttendanceOptions: Equatable {
     let organization, site: String
     let qr, login, face: Bool
     let faceStatus: String?
+    #if MVPASS_FACE_TRIAL
+    let pilot: PilotPermit?
+    #endif
+    var pilotEnabled: Bool {
+        #if MVPASS_FACE_TRIAL
+        return pilot?.valid == true
+        #else
+        return false
+        #endif
+    }
     let kinds: [String]
     let frontdesk: Bool
     var guestDesk: Bool { frontdesk || shortcuts.contains { $0 != .clubs } }
@@ -66,6 +76,9 @@ struct AttendanceOptions: Equatable {
 
     init(_ data: [String:Any] = [:], includesFace: Bool = false) {
         faceStatus = data["face_status"] as? String ?? (includesFace ? "unavailable" : nil)
+        #if MVPASS_FACE_TRIAL
+        pilot = PilotPermit(data)
+        #endif
         organization = data["organization"] as? String ?? ""
         site = data["site"] as? String ?? ""
         face = data["face"] as? Bool == true

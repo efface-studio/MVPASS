@@ -21,6 +21,7 @@ from . import (
     desk,
     desk_visits,
     device,
+    face_trial,
     forms,
     install,
     local_attendance,
@@ -108,6 +109,7 @@ def create_app(settings: Settings | None = None, *, devices_only=False) -> FastA
         for module in (
             device,
             desk,
+            face_trial,
             local_attendance,
             operators,
             ota,
@@ -140,6 +142,7 @@ def create_app(settings: Settings | None = None, *, devices_only=False) -> FastA
         device,
         forms,
         install,
+        face_trial,
         local_attendance,
         member_codes,
         member_recovery,
