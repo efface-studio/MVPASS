@@ -57,6 +57,7 @@ export interface Device {
   site_name: string;
   purpose: "attendance" | "reservation" | "access";
   operator_expires: number | null;
+  intake_paused?: boolean;
   operator_locked: boolean | null;
   platform: "android" | "ipados" | "ios" | "windows";
   state: "paired" | "new" | "blocked" | "wipe" | "wiped";

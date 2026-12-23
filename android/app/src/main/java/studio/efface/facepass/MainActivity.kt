@@ -221,7 +221,7 @@ class MainActivity: ComponentActivity() {
         }
         clearGreeting()
         panel?.close()
-        panel=OperatorPanel(this,worker,station,emphasis).also { it.open(paired,purpose) }
+        panel=OperatorPanel(this,worker,station,emphasis).also { it.open(paired) }
     }
 
     private fun clearGreeting() {
@@ -257,11 +257,7 @@ class MainActivity: ComponentActivity() {
         }
         if (!screen.hasMenu) toggleCamera(screen.paired && screen.state in setOf("ready","pending"))
         if (cameraError) return
-        findViewById<Button>(R.id.setup).text = when {
-            !paired -> "단말 연결"
-            purpose == Purpose.ACCESS -> "얼굴 등록"
-            else -> "사용자 등록"
-        }
+        findViewById<Button>(R.id.setup).text = if (paired) "관리자 메뉴" else "단말 연결"
         findViewById<TextView>(R.id.heading).text = if (screen.progress.isEmpty()) purpose.title else "얼굴 등록"
         findViewById<StepView>(R.id.steps).update(screen.progress)
         clearGreeting()

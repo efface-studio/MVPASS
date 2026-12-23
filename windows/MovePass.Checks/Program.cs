@@ -166,6 +166,13 @@ visit.Touch();
 clock.Advance(60);
 visit.Touch();
 Check(visit.Remaining == 0, "60초 경과 후 입력으로 세션을 되살릴 수 없음");
+var operatorPanel = OperatorState.Parse(JsonSerializer.SerializeToElement(new {
+    name = "본관", checks = 4, requests = 0, site_enabled = true, paused = true
+}));
+Check(operatorPanel is { Name: "본관", Checks: 4, Requests: 0, SiteEnabled: true, Paused: true }, "기기별 현장 접수 중지와 건수");
+Check(OperatorState.Parse(JsonSerializer.SerializeToElement(new {
+    name = "정문", checks = 0, requests = (int?)null, site_enabled = false, paused = false
+})).Requests == null, "현장 접수를 쓰지 않는 곳에서는 제어를 표시하지 않음");
 var verified = JsonSerializer.SerializeToElement(new
 {
     action = "verified",

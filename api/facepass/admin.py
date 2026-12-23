@@ -423,7 +423,7 @@ def devices(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
     return ctx.conn.execute(
         """SELECT d.id,d.name,d.platform,d.purpose,d.local_sync,d.site_id,w.name AS site_name,d.app_version,d.model_version,
             d.state,d.health,d.memory_mb,d.last_seen,coalesce(d.last_seen>now()-interval '135 seconds',false) AS online,
-            k.expires_at AS operator_expires,k.failures>=5 AS operator_locked,
+            k.expires_at AS operator_expires,k.failures>=5 AS operator_locked,d.intake_paused,
             CASE WHEN d.help_at>%s AND w.enabled AND d.state='paired'
               THEN jsonb_build_object('id',d.help_id,'requested_at',d.help_at,
                     'language',d.help_language,'accepted',d.help_accepted) END AS assistance,

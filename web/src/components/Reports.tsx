@@ -199,6 +199,7 @@ const actions: Record<string,string> = {
   "device.local_sync":"출석 동기화 설정",
   "install.issued":"앱 설치 링크 발급", "install.shared":"앱 설치 링크 다시 보기", "install.revoked":"앱 설치 링크 회수",
   "operator.issued":"관리자 키 발급", "operator.revoked":"관리자 키 회수","operator.failed":"관리자 키 확인 실패",
+  "operator.intake_pause":"기기 접수 일시 정지","operator.intake_resume":"기기 접수 재개",
   "operator.verified":"관리자 키 확인","person.registered":"단말 사용자 등록","operator.registered":"사용자 등록 승인",
   "operator.attended":"직접 출석 확인","operator.redeemed":"예약 이용 확인",
   "reservation.created":"예약 등록","reservation.canceled":"예약 취소","visits.exported":"출석·이용 기록 내보내기",

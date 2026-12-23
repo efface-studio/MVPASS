@@ -336,7 +336,7 @@ public partial class MainWindow
             MenuButton(actions, "현장 접수", () => Intake(null), GuestIcon, small: true);
         }
         if (services.Operator)
-            Choice("담당자용 사용자 등록", Unlock);
+            Choice("관리자 메뉴", Unlock);
     }
 
     private void MenuDivider() => Body.Children.Add(new Border

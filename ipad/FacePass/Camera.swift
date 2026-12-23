@@ -385,6 +385,32 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         }
     }
 
+    func manage(_ command: PanelAction) {
+        guard let session = authorization, !submitting else { return }
+        submitting = true
+        operatorError = nil
+        let id = operationID
+        queue.async {
+            let response = Result { try self.station.manage(session,command) }
+            if case .failure = response {
+                self.station.closeOperator()
+                self.station.editing = true
+            }
+            DispatchQueue.main.async {
+                guard id == self.operationID else { return }
+                self.submitting = false
+                switch response {
+                case .success(let session):
+                    self.authorization = session
+                    UIAccessibility.post(notification: .announcement,argument: "기기 정보가 업데이트되었습니다.")
+                case .failure:
+                    self.authorization = nil
+                    self.operatorError = "연결 상태를 확인하고 다시 인증해 주세요."
+                }
+            }
+        }
+    }
+
     func register(name: String, affiliation: String, consent: String?, answers: [String:String]) {
         guard let form = authorization?.form.submission(answers), !submitting else { return }
         let id = operationID
@@ -392,6 +418,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         operatorError = nil
         queue.async {
             let response = Result { try self.station.createProfile(name: name, affiliation: affiliation, consent: consent, form:form) }
+            if case .failure = response { self.station.editing = true }
             DispatchQueue.main.async {
                 guard id == self.operationID else { return }
                 self.submitting = false
