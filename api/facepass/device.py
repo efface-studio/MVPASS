@@ -7,7 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from psycopg import Connection
 
-from . import branding
+from . import branding, kiosk_accounts
 from .approvals import artifact
 from .db import Scope, bind
 from .db import connection as pooled
@@ -21,6 +21,7 @@ from .schema import (
     Enroll,
     HelpRequest,
     History,
+    KioskLogin,
     Pair,
     Profile,
     SignedReply,
@@ -301,7 +302,7 @@ def terminal(
         (p.org, site),
     ).fetchone()
     row = conn.execute(
-        """SELECT d.*,c.pairing_hash,c.pairing_until>now() AS can_pair,c.public_key,
+        """SELECT d.*,c.pairing_hash,c.pairing_until>clock_timestamp() AS can_pair,c.public_key,
          c.trusted_until,c.approved_app,c.approved_model FROM devices d
          JOIN device_credentials c ON (c.org_id,c.device_id)=(d.org_id,d.id)
          WHERE d.org_id=%s AND d.id=%s FOR UPDATE OF d,c""",
@@ -313,11 +314,7 @@ def terminal(
         conn, request.app.state.settings, p.org, p.device, site, p, row, w, contract=policy
     )
     if p.operation not in {"sync", "wipe", "local-sync"}:
-        policy.require("kiosk")
-        if row["purpose"] == "reservation":
-            policy.require("reservation")
-        if row["purpose"] == "access":
-            policy.require("face")
+        kiosk_accounts.require_purpose(policy, row["purpose"])
         if p.operation in {"enroll", "model", "history", "decide"}:
             policy.require("face")
     if not policy.has("offline"):
@@ -376,10 +373,17 @@ def kiosk_brand(data: branding.BrandVersion, t: Terminal = Depends(terminal)):
     return t.reply("branding", **current)
 
 
+@router.post("/kiosk-login")
+def login_kiosk(data: KioskLogin, request: Request):
+    return kiosk_accounts.login(data, request)
+
+
 @router.post("/pair", response_model=SignedReply)
 def pair(data: Pair, t: Terminal = Depends(terminal)):
     if (
         t.row["state"] != "new"
+        or not t.workplace_row["enabled"]
+        or t.workplace_row["deleted_at"]
         or not t.row["can_pair"]
         or data.platform != t.row["platform"]
         or not hmac.compare_digest(

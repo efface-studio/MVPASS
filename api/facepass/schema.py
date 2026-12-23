@@ -102,6 +102,25 @@ class NewDevice(Data):
         return self
 
 
+class KioskAccount(Data):
+    login: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{1,31}$")
+    password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=256, repr=False)
+
+
+class NewKiosk(NewDevice):
+    account: KioskAccount
+
+
+class KioskReplacement(KioskAccount):
+    platform: DevicePlatform
+
+
+class KioskLogin(Data):
+    login: str = Field(pattern=r"^[a-z0-9-]{1,63}\.[a-z0-9][a-z0-9_-]{1,31}$")
+    password: str = Field(min_length=1, max_length=256, repr=False)
+    platform: DevicePlatform
+
+
 class HelpRequest(Data):
     language: Literal["ko", "zh", "ja", "en"]
 
