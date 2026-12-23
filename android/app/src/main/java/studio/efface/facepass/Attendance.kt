@@ -55,7 +55,9 @@ enum class EntryMethod { LOGIN, QR, GUEST }
 data class AttendanceOptions(
     val organization: String = "", val site: String = "",
     val qr: Boolean = false, val login: Boolean = false, val kinds: List<String> = emptyList(),
-    val face: Boolean = false, val frontdesk: Boolean = false, val faceStatus: String? = null
+    val face: Boolean = false, val frontdesk: Boolean = false, val faceStatus: String? = null,
+    val facilityVisit: Boolean = false, val lookup: Boolean = false,
+    val signup: Boolean = false, val titles: Map<String,String> = emptyMap()
 ) {
     val showsFace get() = face || faceStatus != null
     val faceNotice get() = when (faceStatus) {
@@ -65,9 +67,15 @@ data class AttendanceOptions(
         else -> "지금은 이 기기에서 얼굴 인증을 할 수 없어요."
     }
     val available get() = showsFace || login || qr || shortcuts.isNotEmpty() || frontdesk
-    val guestDesk get() = frontdesk || shortcuts.any { it != DeskShortcut.CLUBS }
+    val guestDesk get() = frontdesk || shortcuts.any { it != DeskShortcut.CLUBS && it != DeskShortcut.JOIN }
+    fun display(entry: DeskShortcut) = titles[entry.key] ?: entry.title
     fun methodsFor(destination: DeskShortcut?) = entryMethods.filter {
-        it != EntryMethod.GUEST || destination != DeskShortcut.CLUBS
+        when {
+            destination == DeskShortcut.JOIN -> false
+            it != EntryMethod.GUEST -> true
+            destination == DeskShortcut.ROOM && facilityVisit -> lookup
+            else -> destination != DeskShortcut.CLUBS
+        }
     }
     val entryMethods: List<EntryMethod> get() = buildList {
         if (shortcuts.isEmpty() && !frontdesk) return@buildList
@@ -75,7 +83,13 @@ data class AttendanceOptions(
         if (qr) add(EntryMethod.QR)
         if (guestDesk) add(EntryMethod.GUEST)
     }
-    val shortcuts get() = DeskShortcut.entries.filter { it != DeskShortcut.HISTORY && it.key in kinds }
+    val shortcuts get() = DeskShortcut.entries.filter {
+        when (it) {
+            DeskShortcut.JOIN -> signup
+            DeskShortcut.HISTORY -> false
+            else -> it.key in kinds
+        }
+    }
     val welcomeName get() = organization.ifBlank { site.ifBlank { "MovePass" } }
     val heading get() = listOf(organization,site).filter { it.isNotBlank() }.distinct().joinToString(" · ")
 
@@ -88,9 +102,13 @@ data class AttendanceOptions(
             val clubs = data.optBoolean("clubs") && (data.optBoolean("qr") || data.optBoolean("login"))
             // Older servers include the feature in the signed contract, with no readiness detail.
             val status = (data.opt("face_status") as? String) ?: if (includesFace) "unavailable" else null
+            val labels = data.optJSONObject("titles")
+            val titles = mapOf("room" to "room", "visitor" to "program", "item" to "equipment", "signup" to "signup")
+                .mapValues { labels?.opt(it.value) as? String ?: "" }.filterValues { it.isNotBlank() }
             return AttendanceOptions(data.optString("organization"),data.optString("site"),
                 data.optBoolean("qr"),data.optBoolean("login"),if (clubs) allowed+"clubs" else allowed,
-                data.optBoolean("face"),data.optBoolean("frontdesk"),status)
+                data.optBoolean("face"),data.optBoolean("frontdesk"),status,
+                data.optBoolean("facility_visit"),data.optBoolean("center_lookup"),data.optBoolean("center_signup"),titles)
         }
         private val code = Regex("MVP1\\.[A-Za-z0-9_-]{43}")
         private val account = Regex("[A-Za-z0-9._-]{1,64}")

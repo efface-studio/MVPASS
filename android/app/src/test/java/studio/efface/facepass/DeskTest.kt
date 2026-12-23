@@ -6,6 +6,43 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DeskTest {
+    @Test fun organizationShortcutsAreSeparateFromSignedCommandLabels() {
+        val data = JSONObject("""{"center_signup":true,"titles":{"signup":"새 회원","room":"공간 이용"}}""")
+        val onlyJoin = AttendanceOptions.read(data)
+        assertEquals(listOf(DeskShortcut.JOIN), onlyJoin.shortcuts)
+        assertTrue(onlyJoin.available)
+        assertFalse(onlyJoin.guestDesk)
+        assertEquals("새 회원", onlyJoin.display(DeskShortcut.JOIN))
+        data.put("kinds", JSONArray(listOf("room"))).put("login",true).put("facility_visit",true)
+        val loginOnly = AttendanceOptions.read(data)
+        assertEquals(listOf(EntryMethod.LOGIN), loginOnly.methodsFor(DeskShortcut.ROOM))
+        assertEquals("공간 이용",loginOnly.display(DeskShortcut.ROOM))
+        assertTrue(EntryMethod.GUEST in AttendanceOptions.read(data.put("center_lookup",true)).methodsFor(DeskShortcut.ROOM))
+        val join = DeskAction("회원가입","","action",false)
+        val page = DeskPage("현장 접수","",emptyList(),listOf(join),false,"")
+        assertEquals("action",DeskShortcut.JOIN.command(page,false))
+        assertNull(DeskShortcut.JOIN.command(page,true))
+        assertNull(DeskShortcut.JOIN.command(page.copy(actions=listOf(join.copy(unavailable=true))),false))
+    }
+
+    @Test fun personalFieldsUseDistinctPadsAndSecretsAreNotRestored() {
+        fun field(key:String, type:String) = DeskField(key,key,type,"",true,"",emptyList())
+        val password = field("center_repeat","secret")
+        val pad = MemberPad(password.keyboard)
+        assertEquals(MemberPad.Layout.LETTERS, pad.layout)
+        listOf("k","A","!","9").forEach { pad.press(it) }
+        assertEquals("••••",pad.display)
+        val account = MemberPad(field("center_login","text").keyboard)
+        listOf("a","@","ㅏ","-","9").forEach { account.press(it) }
+        assertEquals("a-9",account.response)
+        val number = MemberPad(field("center_number","number").keyboard)
+        listOf("0","0","1","2","3","4","5","6","7",".").forEach { number.press(it) }
+        assertEquals("00123456",number.response)
+        val page = DeskPage("회원가입","",listOf(password,field("center_name","text")),emptyList(),false,"")
+        assertEquals(setOf("center_name"),page.retained(mapOf("unknown" to "x","center_name" to "A",
+            "center_repeat" to pad.response.orEmpty())).keys)
+    }
+
     @Test fun calendarUsesServerIntervalsAndRejectsInvalidMasks() {
         val page = JSONObject("""{"action":"desk","purpose":"attendance","page":{"stage":"slots",
             "title":"Room","detail":"","fields":[],"actions":[],"finished":false,

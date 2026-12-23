@@ -88,12 +88,24 @@ struct AttendanceOptions: Equatable {
     }
     let kinds: [String]
     let frontdesk: Bool
-    var guestDesk: Bool { frontdesk || shortcuts.contains { $0 != .clubs } }
+    let facilityVisit, lookup, signup: Bool
+    let titles: [String:String]
+    var guestDesk: Bool { frontdesk || shortcuts.contains { $0 != .clubs && $0 != .signup } }
+    func display(_ item: DeskShortcut) -> String {
+        let key = item == .visitor ? "program" : item == .item ? "equipment" : item.rawValue
+        guard let text = titles[key], !text.isEmpty else { return item.title }
+        return text
+    }
     func methods(for destination: DeskShortcut?) -> [EntryMethod] {
-        entryMethods.filter { $0 != .guest || destination != .clubs }
+        guard destination != .signup else { return [] }
+        return entryMethods.filter {
+            guard $0 == .guest else { return true }
+            if destination == .room && facilityVisit { return lookup }
+            return destination != .clubs
+        }
     }
     var shortcuts: [DeskShortcut] {
-        DeskShortcut.allCases.filter { $0 != .history && kinds.contains($0.rawValue) }
+        DeskShortcut.allCases.filter { $0 == .signup ? signup : $0 != .history && kinds.contains($0.rawValue) }
     }
     var entryMethods: [EntryMethod] {
         guard !shortcuts.isEmpty || frontdesk else { return [] }
@@ -126,6 +138,10 @@ struct AttendanceOptions: Equatable {
         qr = data["qr"] as? Bool == true
         login = data["login"] as? Bool == true
         frontdesk = data["frontdesk"] as? Bool == true
+        facilityVisit = data["facility_visit"] as? Bool == true
+        lookup = data["center_lookup"] as? Bool == true
+        signup = data["center_signup"] as? Bool == true
+        titles = data["titles"] as? [String:String] ?? [:]
         let clubs = data["clubs"] as? Bool == true && (login || qr)
         let permitted = (data["kinds"] as? [String] ?? []).filter { ["room","visitor","item"].contains($0) }
         kinds = clubs ? permitted + ["clubs"] : permitted

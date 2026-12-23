@@ -4,10 +4,12 @@ import { errorText, request, textField } from "@/lib/api";
 import type { Feature, Plan } from "@/lib/features";
 import { customerAddress } from "@/lib/tenantAddress";
 import { OrganizationAddress } from "../OrganizationAddress";
+import { modules } from "@/lib/servicePolicy";
+import { ServiceRules } from "./ServiceRules";
 import { FeatureChannels } from "./FeatureChannels";
 import { CustomerLinks } from "./CustomerLinks";
 import { Modal } from "../Shared";
-import { extras, labels, preset, rankAllows, tiers, toggleOption, type Customer, type Details, type Operator, type Option } from "./options";
+import { extras, includeFeatures, labels, preset, rankAllows, tiers, toggleOption, type Customer, type Details, type Operator, type Option } from "./options";
 
 const codePattern="[a-zA-Z0-9._\\-]{1,64}";
 
@@ -44,8 +46,13 @@ type Props = {user:Operator; details?:Details; saved:(org:Customer)=>void; reloa
 export function CustomerEditor({user,details,saved,reload}:Props){
   const org=details?.organization;
   const options=user.options;
+  const initial={...user.operation_defaults,...org?.operations};
+  const [rules,setRules]=useState(initial);
+  const [example,showExample]=useState(false);
   const [plan,choose]=useState<Plan>(org?.plan??"basic");
   const [features,set]=useState<Feature[]>(()=>org?.features??preset(options,plan));
+  const hasModules=modules.some(key=>features.includes(key));
+  const policyChanged=hasModules&&JSON.stringify(initial)!==JSON.stringify(rules);
   const [busy,pending]=useState(false);
   const [error,fail]=useState("");
   const [change,confirm]=useState(false);
@@ -57,6 +64,10 @@ export function CustomerEditor({user,details,saved,reload}:Props){
   const proposed=extra?toggleOption(options,first?toggleOption(options,features,first):features,extra):[];
   const added=proposed.filter(key=>!features.includes(key));
   const closeExtra=()=>{askExtra(undefined); selectPrerequisite(undefined);};
+  function defaults(tier:typeof plan){
+    const selected=preset(options,tier);
+    return includeFeatures(options,selected,options.filter(o=>o.opt_in&&features.includes(o.key)).map(o=>o.key),features);
+  }
   function toggle(o:Option) {
     if(!features.includes(o.key)&&(!rankAllows(plan,o)||(o.any_of.length&&!o.any_of.some(k=>features.includes(k))))) {
       askExtra(o);
@@ -69,7 +80,7 @@ export function CustomerEditor({user,details,saved,reload}:Props){
   const [name,rename]=useState(org?.name??"");
   const [slug,identify]=useState(org?.slug??"");
   const address=customerAddress(slug);
-  const changed=org&&(features.length!==org.features.length||features.some(f=>!org.features.includes(f))||name!==org.name||plan!==org.plan);
+  const changed=org&&(policyChanged||features.length!==org.features.length||features.some(f=>!org.features.includes(f))||name!==org.name||plan!==org.plan);
   async function submit(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
     if(busy||!features.length||(!org&&!address))return;
@@ -77,7 +88,7 @@ export function CustomerEditor({user,details,saved,reload}:Props){
     pending(true);
     fail("");
     try {
-      const base={name:name.trim(),features,plan,confirmed_extras:additions};
+      const base={name:name.trim(),features,plan,confirmed_extras:additions,...(hasModules?{operations:rules}:{})};
       const record = org ? await request<Customer>("/organizations/"+org.id,"PUT",{...base,enabled:active,revision:org.revision},user.csrf,undefined,"platform")
         : await request<Customer>("/organizations","POST",{...base,slug:address?.slug,site:textField(values,"site")||name.trim(),owner:textField(values,"owner"),password:values.get("password")},user.csrf,undefined,"platform");
       saved(record);
@@ -114,20 +125,22 @@ export function CustomerEditor({user,details,saved,reload}:Props){
           <p>등급을 바꾸면 해당 등급의 기본 기능이 선택됩니다. 다른 등급의 기능도 개별적으로 추가할 수 있습니다.</p>
           <div className="op-tiers" role="group" aria-label="이용 등급">
             {tiers.map(t=><button type="button" key={t} aria-pressed={t===plan} onClick={()=>{
-              if(plan!==t){choose(t);set(preset(options,t));announce("");}
+              if(plan!==t){choose(t);set(defaults(t));announce("");}
             }}>{t===plan&&<Check aria-hidden size={16}/>}{user.plans[t]}</button>)}
           </div>
         </section>
         <section className="op-block">
           <div className="op-setting-title">
             <h2>사용 기능 <span>{features.length}개</span></h2>
-            <div className="actions"><button type="button" className="link" onClick={()=>apply(preset(options,plan))}>기본값</button>
+            <div className="actions"><button type="button" className="link" onClick={()=>apply(defaults(plan))}>기본값</button>
             <button type="button" className="link" onClick={()=>{set([]);announce("");}}>전체 해제</button></div>
           </div>
           <p>연결이 필요한 기능은 함께 선택되거나 해제됩니다.</p>
+          <button type="button" className="link op-example" onClick={()=>showExample(true)}>청소년센터 설정 예시 불러오기</button>
           <FeatureChannels user={user} plan={plan} selected={features} toggle={toggle}/>
           <p role="status" className="op-feedback">{features.length?note:"사용할 기능을 하나 이상 선택하세요."}</p>
         </section>
+        {hasModules&&<ServiceRules selected={features} rules={rules} update={setRules} advanceDays={org?.advance_days}/>}
         {org&&<section className="op-block">
           <h2>이용 상태</h2>
           <p>일시 중지하면 기관의 관리자와 회원이 로그아웃되고 온라인 접수가 중단됩니다. 오프라인 단말에서는 기존 사용 기한이 끝나거나 다시 연결되면 반영됩니다. 기존 기록은 보존됩니다.</p>
@@ -151,12 +164,20 @@ export function CustomerEditor({user,details,saved,reload}:Props){
         <a className="btn" href="#list">취소</a>
       </aside>
     </form>
+    {example&&<Modal title="청소년센터 운영 설정을 불러올까요?" save="설정에 적용" close={()=>showExample(false)} onSave={async()=>{
+      apply(includeFeatures(options,features,["qr","item","visitor",...modules]));
+      setRules(user.operation_presets.youth);
+      showExample(false);
+    }}>
+      <p>새 회원번호 발급, 연령별 가입 승인, 회원 전용 공간 예약, 프로그램 달력과 실적 관리 등 11개 항목을 선택합니다. 필요한 QR 출석·물품 대여·행사 신청과 연결 기능도 추가합니다.</p>
+      <p>현재 등급과 기존 기능은 유지됩니다. 아래의 가입·운영 규정은 예시 값으로 바뀝니다. 거주 지역, 운영 시간, 집계 기준을 조정한 뒤 저장해 주세요.</p>
+    </Modal>}
     {extra&&<Modal title={rankAllows(plan,extra)?"연결할 기능을 선택하세요":"등급 외 기능을 추가할까요?"}
       save="기능 추가" close={closeExtra} onSave={async()=>{
         if(needsChoice&&!first)throw Error("연결할 기능을 선택하세요.");
         apply(proposed);closeExtra();
       }}>
-      <p><strong>{extra.name}</strong> {rankAllows(plan,extra)?"사용에 필요한 기능을 함께 추가합니다.":"기능은 "+user.plans[extra.minimum]+" 등급부터 기본으로 제공됩니다."}</p>
+      <p><strong>{extra.name}</strong> {rankAllows(plan,extra)?"사용에 필요한 기능을 함께 추가합니다.":"기능은 "+user.plans[extra.minimum]+" 등급부터 "+(extra.opt_in?"선택 가능합니다.":"기본으로 제공됩니다.")}</p>
       <p>현재 등급({user.plans[plan]})을 그대로 유지합니다.</p>
       {needsChoice&&<label>함께 사용할 기능<select required value={prerequisite??""} onChange={e=>selectPrerequisite(options.find(o=>o.key===e.target.value)?.key)}>
         <option value="">선택해 주세요</option>

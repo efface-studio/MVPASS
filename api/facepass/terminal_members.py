@@ -87,7 +87,12 @@ def issue(
             face_only,
         ),
     )
-    return t.reply("verified", grant=grant, name=row["name"], seconds=WINDOW)
+    name = row["name"]
+    if t.contract.has("facility_visit") and not face_only:
+        from .center_spaces import mask
+
+        name = mask(name)
+    return t.reply("verified", grant=grant, name=name, seconds=WINDOW)
 
 
 def identity(t: Terminal, grant: str, *, face_only: bool = False):

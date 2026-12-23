@@ -7,9 +7,10 @@ public sealed class MemberPad
 {
     private readonly string? fieldKind;
     private bool replacing;
-    private bool Numeric => fieldKind is "phone" or "secret" or "integer" or "number";
-    private bool Full => Secret || fieldKind != null;
-    private int Limit => fieldKind switch { "phone" => 11, "secret" => 12, "invite" => 8192, "long" => 500, null => Secret ? 256 : kiosk ? 96 : 64, _ => 80 };
+    private bool Numeric => fieldKind is "phone" or "secret" or "integer" or "number" or "eight_digits";
+    private bool Full => Secret || (fieldKind != null && fieldKind != "login");
+    private int Limit => fieldKind switch { "phone" => 11, "secret" => 12, "login" => 64,
+        "password" => 256, "eight_digits" => 8, "invite" => 8192, "long" => 500, null => Secret ? 256 : kiosk ? 96 : 64, _ => 80 };
     public string? Response => fieldKind == null ? null : value;
 
     private readonly bool kiosk;
@@ -19,7 +20,7 @@ public sealed class MemberPad
         fieldKind = kind;
         value = raw = initial;
         replacing = kind == "integer" && initial.Length != 0;
-        Mode = Numeric ? Layout.Digits : korean && kind is not ("email" or "invite") ? Layout.Hangul : Layout.Letters;
+        Mode = Numeric ? Layout.Digits : korean && kind is not ("email" or "invite" or "login" or "password") ? Layout.Hangul : Layout.Letters;
     }
 
     public enum Layout { Letters, Digits, Symbols, Hangul }
@@ -27,7 +28,7 @@ public sealed class MemberPad
     public bool Shifted { get; private set; }
     public bool Secret { get; private set; }
     private string account = "", raw = "", value = "";
-    public string Display => Secret || fieldKind is "secret" or "invite" ? new string('•', value.Length) : value;
+    public string Display => Secret || fieldKind is "secret" or "invite" or "password" ? new string('•', value.Length) : value;
     public bool Ready => fieldKind == null && (kiosk
         ? Secret ? value.EnumerateRunes().Count() is >= 8 and <= 256 : DeviceClient.IsKioskLogin(value)
         : Secret ? MemberReader.IsLogin(account, value) : MemberReader.IsAccount(value));

@@ -28,7 +28,7 @@ public sealed record Question(string Key, string Label, string Kind, bool Requir
             if (options.Length > 30 || (kind == "select" && options.Length == 0) ||
                 options.Distinct().Count() != options.Length) throw new InvalidDataException();
             questions.Add(new(key, label, kind, row.GetProperty("required").GetBoolean(),
-                hint, enrollment ? "" : row.Text("initial"), options,
+                hint, enrollment || kind == "secret" ? "" : row.Text("initial"), options,
                 row.TryGetProperty("minimum", out var min) ? min.GetInt32() : 0,
                 row.TryGetProperty("maximum", out var max) ? max.GetInt32() : 0,
                 row.TryGetProperty("increment", out var inc) ? inc.GetInt32() : 0));
@@ -36,9 +36,20 @@ public sealed record Question(string Key, string Label, string Kind, bool Requir
         return questions.ToArray();
     }
 
+    public string Keyboard => Key switch
+    {
+        "center_password" or "center_repeat" => "password",
+        "center_login" => "login",
+        "center_birth" or "center_number" => "eight_digits",
+        _ => Kind == "number" && !Key.StartsWith("f_", StringComparison.Ordinal) ? "integer" : Kind
+    };
+
     public bool Valid(string answer)
     {
         if (answer.Length == 0) return !Required;
+        if (Keyboard == "password") return answer.EnumerateRunes().Count() is >= 8 and <= 256 && !answer.Any(char.IsControl);
+        if (Keyboard == "login") return MemberReader.IsAccount(answer);
+        if (Keyboard == "eight_digits") return Regex.IsMatch(answer, @"\A[0-9]{8}\z");
         if (answer.EnumerateRunes().Count() > (Kind == "long" ? 500 : 80) ||
             answer.Any(c => char.IsControl(c) && !(Kind == "long" && c == '\n'))) return false;
         return Kind switch
@@ -58,7 +69,7 @@ public sealed record Question(string Key, string Label, string Kind, bool Requir
 
 public sealed record Step(string Caption, string Detail, string Command, bool Submit,
     string? Photo = null, string? Availability = null, string? Graphic = null,
-    string? Summary = null, string? Location = null);
+    string? Summary = null, string? Location = null, bool Unavailable = false);
 
 public sealed class DeskPage
 {
@@ -72,11 +83,14 @@ public sealed class DeskPage
     public string? Stage { get; }
     public string? Kind { get; }
 
+    public bool Confirmation => Stage == "center-confirm" && Fields.Length == 0 && Actions.Length == 2
+        && Actions.All(step => !step.Unavailable && !step.Submit);
+
     public string? Shortcut(string label, bool member)
     {
-        if (Finished || Fields.Length != 0 || (label == "동아리" && !member)) return null;
+        if (Finished || Fields.Length != 0 || (label == "동아리" && !member) || (label == "회원가입" && member)) return null;
         if (label == "신청 내역") label = member ? "내 신청 내역" : "접수번호로 조회";
-        var matches = Actions.Where(a => !a.Submit && a.Caption == label).ToArray();
+        var matches = Actions.Where(a => !a.Submit && !a.Unavailable && a.Caption == label).ToArray();
         return matches.Length == 1 ? matches[0].Command : null;
     }
 
@@ -95,7 +109,8 @@ public sealed class DeskPage
             .Select(row => new Step(row.Text("label"), row.Text("detail"),
                 row.Text("command"), row.GetProperty("submit").GetBoolean(),
                 row.Optional("photo"), row.Optional("availability"), row.Optional("graphic"),
-                row.Optional("summary"), row.Optional("location"))).ToArray();
+                row.Optional("summary"), row.Optional("location"),
+                row.TryGetProperty("unavailable", out var blocked) && blocked.GetBoolean())).ToArray();
         if (Title.Length == 0 || Actions.Length > 24 || Actions.Any(a => a.Command.Length is < 1 or > 4000)
             || (Finished && (Actions.Length != 0 || Fields.Length != 0))
             || (Ticket.Length > 0 && (!Finished || !Regex.IsMatch(Ticket, @"\A[0-9]{12}\z"))))

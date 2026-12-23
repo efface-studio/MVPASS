@@ -5,13 +5,15 @@ import { ArrowLeft, Check, ChevronRight } from "lucide-react";
 import PasswordField from "./PasswordField";
 import { Recovery, type RecoveryMode } from "./Recovery";
 import { errorText, request, textField, useResource } from "@/lib/api";
+import type {PortalOptions,ProfileRules} from "@/lib/servicePolicy";
 import type { Kind } from "@/lib/applications";
 import { focusInvalidControl, readAnswers, type FormDefinition } from "@/lib/forms";
 import { Picker } from "../Picker";
 import { FormNotice, QuestionFields } from "../QuestionFields";
 import { Loading } from "../Shared";
+import { EnrollmentFields,enrollment,type EnrollmentResult } from "../center/Enrollment";
 
-export interface Member {
+export interface Member extends PortalOptions {
   name:string;
   site:string;
   csrf:string;
@@ -19,9 +21,10 @@ export interface Member {
   clubs?:boolean;
   kinds:Kind[];
   expires_at:number;
+  site_id?:string;
 }
 
-type Choice={id:string;name:string;location:string};
+type Choice={id:string;name:string;location:string}&({member_profile?:false}|({member_profile:true;today:string}&ProfileRules));
 
 function Credentials({signup=false,initial=""}:{signup?:boolean;initial?:string}) {
   return <>
@@ -32,12 +35,15 @@ function Credentials({signup=false,initial=""}:{signup?:boolean;initial?:string}
   </>;
 }
 
-function Signup({organization,back,complete}:{organization:string;back:()=>void;complete:()=>void}){
+function Signup({organization,branch,back,complete}:{organization:string;branch?:string;back:()=>void;complete:(response?:EnrollmentResult)=>void}){
   const sites=useResource<Choice[]>("/signup",0,0,"member");
   const [selection,choose]=useState("");
   const [error,fail]=useState("");
   const [busy,wait]=useState(false);
-  const id=selection||sites.data?.[0]?.id;
+  const selected=sites.data?.find(s=>s.id===(selection||branch))??sites.data?.[0];
+  const id=selected?.id;
+  const rules=selected?.member_profile?selected:undefined;
+  const today=rules?.today;
   const form=useResource<FormDefinition>(id?"/signup/"+id:null,0,0,"member");
   async function submit(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
@@ -46,42 +52,43 @@ function Signup({organization,back,complete}:{organization:string;back:()=>void;
     const data=new FormData(e.currentTarget);
     wait(true);fail("");
     try {
-      await request("/signup","POST",{site_id:id,login:textField(data,"login"),password:data.get("password"),
-        name:textField(data,"name"),form:readAnswers(data),consent:"web-members-v1"},undefined,undefined,"member");
-      complete();
+      const result=await request<EnrollmentResult>("/signup","POST",{site_id:id,login:textField(data,"login"),password:data.get("password"),
+        name:textField(data,"name"),form:readAnswers(data),consent:"web-members-v1",center:rules?enrollment(data,rules.today,rules):undefined},undefined,undefined,"member");
+      complete(rules?{...result,pending_days:rules.pending_days}:undefined);
     } catch(err){fail(errorText(err));}finally{wait(false);}
   }
   return <section className="member-access member-signup">
     <button type="button" className="link member-back" onClick={back} disabled={busy}><ArrowLeft size={18}/>로그인으로</button>
-    <h2>회원가입 신청</h2>
-    {sites.data&&sites.data.length>0&&<p className="access-intro">가입할 사업장을 선택하고 정보를 입력하세요. 담당자가 승인하면 로그인할 수 있어요.</p>}
+    <h2>{today?"회원가입":"회원가입 신청"}</h2>
+    {sites.data&&sites.data.length>0&&<p className="access-intro">{today?"실제 이용자의 정보를 입력해 주세요.":"가입할 사업장을 선택하고 정보를 입력하세요. 담당자가 승인하면 로그인할 수 있어요."}</p>}
     {!sites.data?<Loading error={sites.error}/>:!sites.data.length?<p className="member-missing">현재 가입 신청을 받는 사업장이 없습니다. 기관에 문의해 주세요.</p>:
       <form className="member-form" onSubmit={submit} noValidate>
         <fieldset disabled={busy}>
-          <label>가입 사업장<Picker label="가입 사업장" value={id??""} onChange={choose} required
+          <label>{today?"가입 지점":"가입 사업장"}<Picker label={today?"가입 지점":"가입 사업장"} value={id??""} onChange={choose} required
             options={sites.data.map(s=>({value:s.id,label:s.name+(s.location?" · "+s.location:"")}))}/></label>
           <Credentials signup/>
-          <label>이름<input name="name" autoComplete="name" maxLength={80} required placeholder="이름 입력"/></label>
+          {today&&<PasswordField create name="repeat" label="비밀번호 확인"/>}
+          <label>{today?"실제 이용자 이름":"이름"}<input name="name" autoComplete={today?"off":"name"} maxLength={80} required placeholder="이름 입력"/></label>
           {!form.data?<Loading error={form.error}/>:<>
             <FormNotice form={form.data}/>
             <QuestionFields key={id} form={form.data}/>
-            <div className="request-consent" key={"consent-"+id}>
+            {rules?<EnrollmentFields key={id+"-center"} rules={rules} today={rules.today} organization={organization} form={form.data}/>:<div className="request-consent" key={"consent-"+id}>
               <details><summary>개인정보 수집·이용 안내</summary>
                 <p>{organization}에서 회원 확인과 서비스 제공을 위해 아이디, 비밀번호, 이름, 가입 사업장{form.data.fields.map(q=>" · "+q.label)} 정보를 받습니다. 선택 항목은 작성한 경우에만 수집합니다.</p>
                 <p>승인 전에는 30일 동안 신청을 검토하며 반려하면 신청 정보를 삭제합니다. 승인 후 계정 정보는 계정을 해지할 때까지, 회원 정보와 가입 응답은 기관에서 사용자 등록을 삭제할 때까지 보관합니다. 동의를 거부할 수 있으며 이 경우 웹에서 가입하기 어렵습니다.</p>
               </details>
               <label className="check"><input type="checkbox" required/>개인정보 수집·이용에 동의합니다. (필수)</label>
-            </div>
+            </div>}
           </>}
         </fieldset>
         {error&&<p className="notice error" role="alert">{error}</p>}
-        <button type="submit" className="btn primary" disabled={busy||!form.data}>{busy?"신청 중":"가입 신청"}</button>
+        <button type="submit" className="btn primary" disabled={busy||!form.data}>{busy?"신청 중":today?"동의하고 가입하기":"가입 신청"}</button>
       </form>}
   </section>;
 }
 
 type Mode = "login"|"signup"|"sent"|"changed"|RecoveryMode;
-type AccountProps = {organization:string; slug:string; enter:(m:Member)=>void};
+type AccountProps = {organization:string; slug:string; enter:(m:Member)=>void; branch?:string; start?:"login"|"signup"};
 
 function savedId(key:string){
   try{
@@ -99,11 +106,12 @@ function remember(key:string,value:string){
   }
 }
 
-export function Account({organization,slug,enter}:AccountProps) {
+export function Account({organization,slug,enter,branch,start="login"}:AccountProps) {
   const key="mvpass.member."+slug+".login";
   const [initial,prefill]=useState(()=>savedId(key));
   const [save,toggle]=useState(!!initial);
-  const [mode,show]=useState<Mode>("login");
+  const [mode,show]=useState<Mode>(start);
+  const [result,received]=useState<EnrollmentResult>();
   const [error,fail]=useState("");
   const [busy,wait]=useState(false);
 
@@ -124,7 +132,7 @@ export function Account({organization,slug,enter}:AccountProps) {
     }catch(err){fail(errorText(err));}finally{wait(false);}
   }
 
-  if(mode==="signup")return <Signup organization={organization} back={()=>open("login")} complete={()=>open("sent")}/>;
+  if(mode==="signup")return <Signup organization={organization} branch={branch} back={()=>open("login")} complete={res=>{received(res);open("sent");}}/>;
   if(mode==="lookup"||mode==="reset")return <Recovery mode={mode} organization={organization} back={()=>open("login")}
     complete={found=>{
       if(found){prefill(found);toggle(found===savedId(key));}
@@ -133,7 +141,10 @@ export function Account({organization,slug,enter}:AccountProps) {
 
   return <section className="member-access member-signin">
     <h2>회원 로그인</h2>
-    {mode==="sent"&&<p className="notice" role="status"><Check aria-hidden size={16}/> 가입 신청을 받았습니다. 관리자가 승인하면 로그인할 수 있습니다.</p>}
+    {mode==="sent"&&result&&<div className="yc-enrolled" role="status">
+      {result.state==="active"?<><strong>가입이 완료됐습니다.</strong><p>회원번호 <b>{result.number}</b></p><p>회원번호는 로그인 후 내 정보에서도 확인할 수 있습니다.</p></>:<><strong>법정대리인 동의 확인을 기다리고 있어요.</strong><p>{result.pending_days}일 이내에 지점 담당자에게 동의 증빙을 제출해 주세요. 승인 후 로그인하면 회원번호를 확인할 수 있습니다.</p></>}
+    </div>}
+    {mode==="sent"&&!result&&<p className="notice" role="status"><Check aria-hidden size={16}/> 가입 신청을 받았습니다. 관리자가 승인하면 로그인할 수 있습니다.</p>}
     {mode==="changed"&&<p className="notice" role="status"><Check aria-hidden size={16}/> 비밀번호가 변경되었습니다. 새 비밀번호로 로그인하세요.</p>}
     <form className="member-form" onSubmit={login}>
       <fieldset disabled={busy}>

@@ -1,0 +1,201 @@
+import {test,expect,type Page,type Locator} from "@playwright/test";
+import {readFile} from "node:fs/promises";
+import {randomBytes} from "node:crypto";
+
+const org=process.env.FP_TEST_CENTER;
+const pageUrl="/member?org="+org;
+const button=(root:Page|Locator,name:string)=>root.getByRole("button",{name,exact:true});
+const checkWidth=async(page:Page)=>expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+
+test.beforeEach(()=>{
+  if(!org?.startsWith("qa-"))throw Error("합성 센터 데이터가 필요합니다. python -m tests.browser로 실행하세요.");
+});
+
+test("센터 홈은 지점과 날짜로 조회하고 미가입 회원에게 가입 절차를 안내한다",async({page})=>{
+  await page.setViewportSize({width:360,height:780});
+  await page.goto(pageUrl);
+  await page.getByRole("button",{name:/댄스 연습실/}).click();
+  await expect(page.getByText(/권장 8명/)).toBeVisible();
+  await button(page,"공간 예약하기").click();
+  await expect(page.getByRole("dialog")).toContainText("법정대리인");
+  await page.keyboard.press("Escape");
+  await button(page,"공간 목록").click();
+  await button(page,"물품 대여").click();
+  await expect(page.getByText("무선 마이크")).toBeVisible();
+  await button(page,"프로그램").click();
+  await expect(page.getByRole("group",{name:"프로그램 날짜 선택"})).toBeVisible();
+  await page.getByRole("button",{name:/로봇 만들기/}).click();
+  await expect(page.getByRole("heading",{name:"로봇 만들기"})).toBeVisible();
+  await button(page,"이용 지점").click();
+  await page.getByRole("option",{name:"창작 지점"}).click();
+  await expect(page.getByText("음악실")).toBeVisible();
+  await expect(page.getByText("댄스 연습실")).toHaveCount(0);
+  await checkWidth(page);
+});
+
+test("본인 가입, 동반자 확인, 즉시 예약과 취소, QR, 내 정보, 탈퇴",async({page})=>{
+  test.setTimeout(65000);
+  await page.setViewportSize({width:390,height:820});
+  const login="member-"+randomBytes(5).toString("hex"),password=randomBytes(10).toString("hex");
+  await page.goto(pageUrl);
+  await button(page,"회원가입").click();
+  await page.locator("input[name=login]").fill(login);
+  await page.locator("input[name=password]").fill(password);
+  await page.locator("input[name=repeat]").fill(password);
+  await page.locator("input[name=name]").fill("정회원");
+  const dob=page.locator("input[name=birth]");
+  const year=new Date().getFullYear();
+  await dob.fill((year-10)+"0101");
+  await expect(page.locator("input[name=guardian]")).toBeVisible();
+  await dob.fill((year-20)+"0101");
+  await expect(page.locator("input[name=guardian]")).toHaveCount(0);
+  await page.locator('input[name=gender][value="여"]').check();
+  await page.locator("input[name=resident][value=yes]").check();
+  await page.locator("input[name=agreed]").check();
+  await checkWidth(page);
+  await button(page,"동의하고 가입하기").click();
+  await expect(page.locator(".yc-enrolled b")).toHaveText(/^\d{8}$/);
+  await page.locator("input[name=login]").fill(login);
+  await page.locator("input[name=password]").fill(password);
+  await button(page,"로그인").click();
+  await button(page,"QR 생성").click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button",{name:/댄스 연습실/}).click();
+  await button(page,"시작 시간").click();
+  await page.getByRole("option").first().click();
+  await expect(button(page,"종료 시간")).toBeVisible();
+  await button(page,"동반 회원 추가").click();
+  await page.locator(".yc-person input").first().fill("윤동행");
+  await page.locator(".yc-person input").last().fill(process.env.FP_TEST_COMPANION??"");
+  await page.locator("input[name=agree]").check();
+  await checkWidth(page);
+  await expect(page.locator(".yc-main .member-pass")).toHaveCSS("position","static");
+  await button(page,"예약 내용 확인").click();
+  const dialog=page.getByRole("dialog");
+  await expect(dialog).toContainText("2명");
+  await button(dialog,"예약 확정").click();
+  await expect(dialog).toContainText("공간 예약 확정");
+  await page.keyboard.press("Escape");
+  await page.locator(".member-history summary").first().click();
+  await button(page,"신청 취소").click();
+  await button(dialog,"신청 취소").click();
+  await expect(dialog).toHaveCount(0);
+  await button(page,"내 정보").click();
+  await expect(page.locator(".yc-number b")).toHaveText(/^\d{8}$/);
+  await button(page,"동의 철회 및 회원 탈퇴").click();
+  await dialog.locator("input[name=login]").fill(login);
+  await dialog.locator("input[name=password]").fill(password);
+  await dialog.locator("[name=agree]").check();
+  await button(dialog,"동의 철회 및 탈퇴").click();
+  await expect(button(page,"회원 로그인")).toBeVisible();
+});
+
+async function admin(page:Page,area:string,report=false){
+  const slug=report?process.env.FP_TEST_VISIT_ORG:org;
+  const password=report?process.env.FP_TEST_VISIT_ADMIN:process.env.FP_TEST_CENTER_ADMIN;
+  if(!slug?.startsWith("qa-")||!password)throw Error("합성 기관 필요");
+  await page.goto("/admin#"+area);
+  await page.getByLabel("조직 코드").fill(slug);
+  await page.getByLabel("계정",{exact:true}).fill("owner");
+  await page.getByLabel("비밀번호").fill(password);
+  await button(page,"로그인").click();
+}
+
+test("보호자 증빙 확인 전 승인 차단과 8자리 회원번호 발급",async({page})=>{
+  await admin(page,"people");
+  await button(page,"회원 웹 관리").click();
+  const dialog=page.getByRole("dialog");
+  await button(dialog,"검토").click();
+  await expect(dialog).toContainText("법정대리인 동의 확인");
+  await button(dialog,"확인 후 승인").click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await button(dialog,"동의 증빙 종류").click();
+  await page.getByRole("option",{name:"서명된 동의서"}).click();
+  await dialog.locator("input[name=reference]").fill("QA-007");
+  await dialog.locator("input[name=verified]").check();
+  await button(dialog,"확인 후 승인").click();
+  await expect(page.getByText(/가입을 승인했습니다. 회원번호 [0-9]{8}/)).toBeVisible();
+});
+
+test("시설 관리에서 지점별 공간 수정·삭제와 동아리 일정 차단·해제",async({page})=>{
+  test.setTimeout(60000);
+  await admin(page,"applications");
+  const dialog=page.getByRole("dialog");
+  await expect(button(page,"예약 시간·제한 설정")).toHaveCount(0);
+  await button(page,"시설 관리").click();
+  await button(page,"공간 등록").click();
+  await dialog.getByLabel("공간 이름").fill("합주실 A");
+  await dialog.getByLabel("공간 카테고리").fill("음악 연습");
+  await dialog.locator("input[name=program]").fill("합주");
+  await dialog.getByLabel(/권장 수용인원/).fill("5");
+  await button(dialog,"등록").click();
+  const row=page.getByRole("row").filter({hasText:"합주실 A"});
+  await expect(row).toContainText("최대 3시간");
+  await button(row,"수정").click();
+  await dialog.getByLabel(/최대 이용시간/).fill("2");
+  await button(dialog,"수정").click();
+  await expect(row).toContainText("최대 2시간");
+  await button(page,"공간 이용").click();
+  await button(page,"일정 추가").click();
+  await button(dialog,"이용불가 공간").click();
+  await page.getByRole("option",{name:"합주실 A"}).click();
+  await dialog.locator("input[name=detail]").fill("동아리 정기 연습");
+  await button(dialog,"일정 등록").click();
+  await expect(page.locator(".yc-blocks")).toContainText("합주실 A · 동아리");
+  await page.setViewportSize({width:360,height:780});
+  await checkWidth(page);
+  await button(page.locator(".yc-blocks"),"해제").click();
+  await button(dialog,"해제").click();
+  await expect(page.locator(".yc-blocks")).toHaveCount(0);
+  await button(page,"시설 관리").click();
+  await button(row,"삭제").click();
+  await button(dialog,"삭제").click();
+  await expect(row).toHaveCount(0);
+});
+
+async function day(page:Page,field:string,date:string){
+  await button(page,field).click();
+  const choice=page.getByRole("button",{name:new RegExp("^"+date+" ")});
+  await expect(page.locator(".calendar-days")).toBeVisible();
+  if(!await choice.isVisible())await button(page,"다음 달").click();
+  await choice.click();
+}
+
+test("키오스크 실이용 내역 정정, 변경 이력, 교차 집계 및 센터 CSV",async({page})=>{
+  test.setTimeout(60000);
+  const used=process.env.FP_TEST_VISIT_DAY,number=process.env.FP_TEST_VISIT_GUEST;
+  if(!used||!number)throw Error("합성 이용 기록 필요");
+  await admin(page,"applications",true);
+  await day(page,"공간 이용일",used);
+  const row=page.getByRole("row").filter({hasText:"열린방"});
+  await expect(row).toContainText("1 / 1명");
+  await button(row,"실적 수정").click();
+  const dialog=page.getByRole("dialog");
+  await button(dialog,"실제 이용자 추가").click();
+  await dialog.getByLabel("이름",{exact:true}).fill("백동행");
+  await dialog.getByLabel("회원번호",{exact:true}).fill(number);
+  await dialog.locator("input[name=reason]").fill("현장 대조 후 추가");
+  await button(dialog,"수정 저장").click();
+  await expect(row).toContainText("1 / 2명");
+  await button(row,"실적 수정").click();
+  await dialog.locator("summary").click();
+  await expect(dialog).toContainText("현장 대조 후 추가");
+  await page.keyboard.press("Escape");
+  await button(page,"시설 실적").click();
+  await day(page,"실적 종료일",used);
+  await button(page,"열린방").click();
+  await expect(page.locator(".yc-distribution")).toContainText("열린방 연인원");
+  await expect(page.locator(".yc-rollup tbody tr")).toHaveCount(4);
+  await expect(page.locator(".yc-rollup tbody tr").first().locator("td")).toHaveText(["1","2","2","1","1"]);
+  await checkWidth(page);
+  await page.setViewportSize({width:375,height:812});
+  await checkWidth(page);
+  const download=page.waitForEvent("download");
+  await button(page,"센터 양식 CSV").click();
+  const file=await download;
+  const csv=await readFile(await file.path(),"utf8");
+  expect(csv).toContain("날짜,프로그램명,비고·세부내용");
+  expect(csv).toContain("중구 1명 · 타 지역 1명");
+  expect(csv).not.toContain(number);
+});

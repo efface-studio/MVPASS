@@ -27,7 +27,7 @@ enum KioskLoading: String {
 }
 
 enum DeskShortcut: String, CaseIterable {
-    case room, visitor, item, clubs, history
+    case room, visitor, item, clubs, signup, history
 
     var title: String {
         switch self {
@@ -35,6 +35,7 @@ enum DeskShortcut: String, CaseIterable {
         case .visitor: return "행사 신청"
         case .item: return "물품 대여"
         case .clubs: return "동아리"
+        case .signup: return "회원가입"
         case .history: return "신청 내역"
         }
     }
@@ -42,9 +43,9 @@ enum DeskShortcut: String, CaseIterable {
     // Only follow a navigation action from the signed first page. Never
     // synthesize a command or automatically submit answers for the visitor.
     func command(on page: DeskPage, member: Bool) -> String? {
-        guard !page.finished, page.fields.isEmpty, self != .clubs || member else { return nil }
+        guard !page.finished, page.fields.isEmpty, self != .clubs || member, self != .signup || !member else { return nil }
         let label = self == .history ? (member ? "내 신청 내역" : "접수번호로 조회") : title
-        let matches = page.actions.filter { !$0.submit && $0.label == label }
+        let matches = page.actions.filter { !$0.submit && $0.unavailable != true && $0.label == label }
         return matches.count == 1 ? matches.first?.command : nil
     }
 }
@@ -55,12 +56,23 @@ struct DeskPage: Decodable, Equatable {
         let submit: Bool
         var photo, availability, location, graphic, summary: String?
         var starts, ends: Int64?
+        var unavailable: Bool?
     }
     struct Field: Decodable, Equatable {
         let key, label, type, hint, initial: String
         let options: [String]
         let required: Bool
         var minimum, maximum, increment: Int?
+        var keyboard: String {
+            switch key {
+            case "center_password", "center_repeat": return "password"
+            case "center_login": return "login"
+            case "center_birth", "center_number": return "eight_digits"
+            default:
+                guard type == "number" else { return type }
+                return increment != nil || ["minutes","code","quantity"].contains(key) ? "integer" : "number"
+            }
+        }
     }
     let title, detail: String
     var fields: [Field]
@@ -96,7 +108,17 @@ struct DeskPage: Decodable, Equatable {
     }
 
     var defaults: [String:String] {
-        Dictionary(uniqueKeysWithValues: fields.map { ($0.key,$0.initial) })
+        Dictionary(uniqueKeysWithValues: fields.map { ($0.key,$0.type == "secret" ? "" : $0.initial) })
+    }
+
+    func retained(_ values: [String:String]) -> [String:String] {
+        let safe = Set(fields.filter { $0.type != "secret" }.map(\.key))
+        return values.filter { safe.contains($0.key) }
+    }
+
+    var confirmation: Bool {
+        stage == "center-confirm" && fields.isEmpty && actions.count == 2 &&
+            !actions.contains { $0.submit || $0.unavailable == true }
     }
 
     func missing(_ values: [String:String]) -> String? {

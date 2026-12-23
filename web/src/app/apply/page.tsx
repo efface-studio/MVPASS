@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { PublicApplication } from "@/components/PublicApplication";
 import "../admin/font.css";
+import "../../components/center/center.css";
 import "../requests.css";
 import "./apply.css";
 

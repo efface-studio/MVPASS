@@ -30,10 +30,19 @@ def occupied(
     result = {key: [] for key in by_id}
     if not by_id:
         return result
+    rooms = [key for key, item in by_id.items() if item["kind"] == "room"]
+    if rooms and ctx.contract.has("facility_visit"):
+        for block in ctx.conn.execute(
+            """SELECT resource_id,starts,ends FROM center_blocks
+                WHERE org_id=%s AND site_id=%s AND resource_id=ANY(%s) AND starts<%s AND ends>%s""",
+            (ctx.org, site, rooms, high, low),
+        ):
+            ref = block["resource_id"]
+            result[ref].append(Period(block["starts"], block["ends"], by_id[ref]["units"]))
     # The configured setup/cleanup periods are at most 24 h. Fetch one extra
     # day on either side. Unreturned overdue units block all later requests.
     rows = ctx.conn.execute(
-        """SELECT resource_id,linked_id,quantity,starts,ends,state,finished_at,conditions
+        """SELECT resource_id,linked_id,quantity,starts,ends,state,started_at,finished_at,conditions
             FROM applications WHERE org_id=%s AND site_id=%s
             AND (resource_id=ANY(%s) OR linked_id=ANY(%s))
             AND id IS DISTINCT FROM %s::uuid AND starts<%s
@@ -66,12 +75,14 @@ def occupied(
             linked = ref == row["linked_id"]
             config = policy.get("linked", {}) if linked else policy
             end = row["ends"]
-            if row["state"] == "in_use" and end <= now:
+            if row["state"] == "in_use" and end <= now and not policy.get("center"):
                 end = high
             if row["state"] == "completed":
                 end = row["finished_at"]
             end += config.get("after", 0) * 60
             start = row["starts"] - config.get("before", 0) * 60
+            if policy.get("center") and row["started_at"]:
+                start = min(start, row["started_at"])
             if start >= high or end <= low:
                 continue
             units = row["quantity"] if not linked else policy.get("linked_count", 1)

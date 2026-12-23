@@ -33,6 +33,37 @@ struct DeskView: View {
     }
 
     var body: some View {
+        if page.confirmation && warning.isEmpty {
+            ZStack {
+                Color.black.opacity(0.18).ignoresSafeArea()
+                ViewThatFits(in:.vertical) {
+                    identity
+                    ScrollView { identity }
+                }.padding(16)
+            }.onAppear { kiosk.touch(seconds:20) }.privacySensitive()
+        } else {
+            form
+        }
+    }
+
+    private var identity: some View {
+        VStack(spacing:20) {
+            Text(t(page.title)).font(wide ? .largeTitle.bold() : .title2.bold()).accessibilityAddTraits(.isHeader)
+            Text(t(page.detail)).font(wide ? .title2 : .body).foregroundStyle(Palette.muted)
+                .lineSpacing(5).fixedSize(horizontal:false,vertical:true)
+            if let yes = page.actions.first, let no = page.actions.last {
+                Button(t(yes.label)) { kiosk.openDesk(command:yes.command) }.buttonStyle(MainAction())
+                Button { kiosk.openDesk(command:no.command) } label: {
+                    Text(t(no.label)).font(.headline).frame(maxWidth:.infinity,minHeight:58)
+                        .contentShape(Rectangle())
+                }.foregroundStyle(brand.ink).buttonStyle(KioskMenuStyle())
+            }
+        }.multilineTextAlignment(.center).padding(wide ? 36 : 22).frame(maxWidth:560)
+            .background(.white,in:RoundedRectangle(cornerRadius:24))
+            .accessibilityAddTraits(.isModal)
+    }
+
+    @ViewBuilder private var form: some View {
         let fields = inputs
         ScrollViewReader { proxy in
             VStack(spacing:0) {
@@ -150,6 +181,8 @@ struct DeskView: View {
                     DeskLine(title:action.label,note:action.detail,wide:wide,graphic:action.graphic)
                 }
             }.buttonStyle(KioskMenuStyle())
+                .disabled(action.unavailable == true)
+                .opacity(action.unavailable == true ? 0.6 : 1)
         }
     }
 
@@ -176,7 +209,7 @@ private struct DeskProgress: View {
         case .room: return ["장소 선택","인원·시간","신청 정보"]
         case .item: return ["물품 선택","대여 조건","신청 정보"]
         case .visitor: return ["행사 선택","참가 정보"]
-        case .clubs, .history: return []
+        case .clubs, .signup, .history: return []
         }
     }
     private var selected: Int { stage == "catalog" ? 0 : stage == "apply" ? steps.count-1 : 1 }
@@ -244,6 +277,9 @@ private struct DeskListing: View {
                     Text(schedule).font(wide ? .headline : .caption.weight(.medium)).foregroundStyle(brand.ink)
                 }
                 Text(t(action.label)).font(wide ? .title.bold() : .headline).tracking(-0.6)
+                if flow == .room && action.unavailable != nil && !action.detail.isEmpty {
+                    Text(t(action.detail)).font(wide ? .body : .subheadline).foregroundStyle(Palette.muted)
+                }
                 if let location = action.location {
                     Text(location).font(wide ? .body : .subheadline).foregroundStyle(Palette.muted)
                 }
@@ -336,6 +372,7 @@ struct ServiceEntry: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     private var history: Bool { kiosk.shortcut == .history }
     private var clubs: Bool { kiosk.shortcut == .clubs }
+    private var facility: Bool { kiosk.shortcut == .room && kiosk.screen.services.facilityVisit }
     private var methods: [EntryMethod] { kiosk.screen.services.methods(for:kiosk.shortcut) }
 
     var body: some View {
@@ -345,9 +382,9 @@ struct ServiceEntry: View {
             ScrollView {
                 VStack(alignment:.leading,spacing:wide ? 36 : 24) {
                     VStack(alignment:.leading,spacing:12) {
-                        Text(t(kiosk.shortcut?.title ?? "현장 접수"))
+                        Text(t(kiosk.shortcut.map { kiosk.screen.services.display($0) } ?? "현장 접수"))
                             .font(wide ? .title2.weight(.semibold) : .headline).foregroundStyle(Palette.muted)
-                        Text(t(clubs ? "회원 확인 방법을 선택하세요" : history ? "어떻게 조회할까요?" : "어떻게 신청할까요?"))
+                        Text(t(clubs || facility ? "회원 확인 방법을 선택하세요" : history ? "어떻게 조회할까요?" : "어떻게 신청할까요?"))
                             .font(wide ? .system(size:40,weight:.bold) : .title.bold())
                             .tracking(-1).accessibilityAddTraits(.isHeader)
                     }
@@ -364,14 +401,14 @@ struct ServiceEntry: View {
                                     kiosk.choose(.qr)
                                 }
                             case .guest:
-                                tile(history ? "접수번호 조회" : "비회원 신청",history ? "doc.text.magnifyingglass" : "person",
-                                    history ? "접수번호로 확인" : "회원가입 없이 신청",wide,across) {
+                                tile(history ? "접수번호 조회" : facility ? "회원 정보로 확인" : "비회원 신청",history ? "doc.text.magnifyingglass" : "person",
+                                    history ? "접수번호로 확인" : facility ? "본인 정보만 입력해 주세요." : "회원가입 없이 신청",wide,across) {
                                     kiosk.openDesk()
                                 }
                             }
                         }
                     }
-                    Text(t(clubs ? "회원 확인 후 가입 신청과 활동 출석을 할 수 있어요." : history ? "비회원은 신청할 때 받은 접수번호를 준비해 주세요." : "출석은 서비스 메뉴에서 따로 해 주세요."))
+                    Text(t(facility ? "회원 확인 후 공간 이용을 시작하거나 종료할 수 있어요." : clubs ? "회원 확인 후 가입 신청과 활동 출석을 할 수 있어요." : history ? "비회원은 신청할 때 받은 접수번호를 준비해 주세요." : "출석은 서비스 메뉴에서 따로 해 주세요."))
                         .font(wide ? .title3 : .body).foregroundStyle(Palette.muted)
                         .frame(maxWidth:.infinity,alignment:.center)
                 }.padding(.vertical,24)
@@ -421,10 +458,7 @@ struct FormEntry: Identifiable {
     let value: Binding<String>
     var id: String { field.key }
     var usesKeys: Bool { !["select","check","date","time"].contains(field.type) }
-    var kind: String {
-        guard field.type == "number" else { return field.type }
-        return field.increment != nil || ["minutes","code","quantity"].contains(id) ? "integer" : "number"
-    }
+    var kind: String { field.keyboard }
 }
 
 extension View {
@@ -447,10 +481,10 @@ struct FormTarget: View {
 
     var body: some View {
         let active = focus == field.key
-        let display = field.type == "secret" || field.type == "invite" ? String(repeating:"•", count:min(value.count,12)) : value
+        let display = field.type == "secret" || field.type == "invite" ? String(repeating:"•", count:min(value.count,field.keyboard == "password" ? 32 : 12)) : value
         let hint = t(field.label) + " · " + t("입력")
         Button { focus = field.key } label: {
-            if field.type == "secret" {
+            if field.keyboard == "secret" {
                 HStack(spacing:4) {
                     ForEach(0..<12,id:\.self) { i in
                         if i > 0 && i % 4 == 0 { Spacer().frame(width:10) }

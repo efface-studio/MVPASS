@@ -11,8 +11,8 @@ struct MemberPad {
     private var value = ""
     private var field: String?
     private var replacing = false
-    private var numeric: Bool { ["phone","secret","integer","number"].contains(field ?? "") }
-    private var full: Bool { secret || field != nil }
+    private var numeric: Bool { ["phone","secret","integer","number","eight_digits"].contains(field ?? "") }
+    private var full: Bool { secret || (field != nil && field != "login") }
     // Never expose the contents of a login or password step to the form renderer.
     var response: String? { field == nil ? nil : value }
 
@@ -23,7 +23,7 @@ struct MemberPad {
         self.field = field
         raw = initial
         value = initial
-        layout = numeric ? .digits : (korean && field != "email" && field != "invite" ? .hangul : .letters)
+        layout = numeric ? .digits : (korean && !["email","invite","password","login"].contains(field) ? .hangul : .letters)
         replacing = field == "integer" && !initial.isEmpty
     }
 
@@ -31,13 +31,16 @@ struct MemberPad {
         switch field {
         case "phone": return 11
         case "secret": return 12
+        case "eight_digits": return 8
+        case "login": return 64
+        case "password": return 256
         case "invite": return 16384
         case "long": return 500
         case nil: return secret ? 256 : (connecting ? 96 : 64)
         default: return 80
         }
     }
-    var display: String { secret || field == "secret" || field == "invite" ? String(repeating:"•",count:value.count) : value }
+    var display: String { secret || ["secret","invite","password"].contains(field ?? "") ? String(repeating:"•",count:value.count) : value }
     var ready: Bool {
         guard field == nil else { return false }
         if secret { return ((connecting ? 8 : 1)...256).contains(value.unicodeScalars.count) }

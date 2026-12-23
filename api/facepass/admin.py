@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from . import branding
 from .auth import Admin, admin
+from .center_members import protect_update
 from .db import needed
 from .forms import check_answers, site_form, store_signup
 from .kiosk_accounts import pairing, require_new_password, require_purpose, save_account
@@ -261,6 +262,7 @@ def update_user(person_id: UUID, data: Person, ctx: Admin = Depends(admin)):
     ctx.contract.require("people")
     ctx.owner()
     prior = find_user(ctx, person_id)
+    protect_update(ctx, person_id, data.name, data.employee_no)
     if prior["enabled"] != data.enabled:
         invalidate_memberships(ctx, person_id)
         ctx.conn.execute(

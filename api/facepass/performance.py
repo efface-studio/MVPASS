@@ -46,9 +46,16 @@ def aggregate(ctx: Admin, site: UUID | None, year: int, quarter: int):
         (ctx.org, site, site, start.date(), end.date(), ctx.contract.purposes),
     ).fetchall()
     use = ctx.conn.execute(
-        """SELECT kind, extract(month FROM to_timestamp(starts) AT TIME ZONE 'Asia/Seoul')::int AS month,
-        count(*) AS n FROM applications
-        WHERE org_id=%s AND (%s::uuid IS NULL OR site_id=%s) AND starts>=%s AND starts<%s
+        """WITH actual AS (
+          SELECT a.kind,a.state,a.event_id,a.org_id,a.site_id,
+             CASE WHEN v.application_id IS NULL THEN a.starts ELSE a.started_at END AS moment
+          FROM applications a LEFT JOIN center_visits v
+          ON (a.org_id,a.site_id,a.id)=(v.org_id,v.site_id,v.application_id)
+          WHERE v.voided IS NOT TRUE
+        )
+        SELECT kind, extract(month FROM to_timestamp(moment) AT TIME ZONE 'Asia/Seoul')::int AS month,
+        count(*) AS n FROM actual
+        WHERE org_id=%s AND (%s::uuid IS NULL OR site_id=%s) AND moment>=%s AND moment<%s
         AND kind=ANY(%s) AND state IN ('in_use','completed') AND (kind!='visitor' OR
         (event_id IS NOT NULL AND state='completed')) GROUP BY 1,2""",
         (ctx.org, site, site, int(start.timestamp()), int(end.timestamp()), ctx.contract.kinds),
@@ -99,7 +106,11 @@ def aggregate(ctx: Admin, site: UUID | None, year: int, quarter: int):
         )
     if ctx.contract.has("visitor"):
         notes.append("행사 참석자는 참석 확인을 마친 인원을 행사 시작일에 합산합니다.")
-    if {"room", "item"}.intersection(ctx.contract.kinds):
+    if ctx.contract.has("facility_visit"):
+        notes.append(
+            "공간 이용은 실제 시작일 기준으로 한 건씩, 물품 대여는 예정 시작일 기준으로 집계합니다."
+        )
+    elif {"room", "item"}.intersection(ctx.contract.kinds):
         notes.append("대관·대여는 사용을 시작한 신청을 예정 시작일 기준으로 한 건씩 셉니다.")
     return dict(
         organization=ctx.organization,

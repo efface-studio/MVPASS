@@ -18,6 +18,7 @@ public partial class MainWindow : Window
 {
     private static readonly TimeSpan Korea = TimeSpan.FromHours(9);
     private readonly HttpClient http = DeviceClient.CreateHttp();
+    private long confirmationDeadline;
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly CancellationTokenSource lifetime = new();
     private CancellationTokenSource page = new();
@@ -102,6 +103,8 @@ public partial class MainWindow : Window
         if (visit != null)
         {
             int left = visit.Remaining;
+            if (confirmationDeadline != 0)
+                left = Math.Min(left, (int)Math.Max(0, Math.Ceiling((confirmationDeadline - Environment.TickCount64) / 1000d)));
             if (left == 0) Home();
             else
             {

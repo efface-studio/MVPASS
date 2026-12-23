@@ -15,7 +15,7 @@ import "../clubs/clubs.css";
 
 const MemberClubs=dynamic(()=>import("../clubs/MemberClubs"),{loading:()=> <Loading/>});
 
-function History({member,revision,refresh}:{member:Member;revision:number;refresh:()=>void}){
+export function History({member,revision,refresh}:{member:Member;revision:number;refresh:()=>void}){
   const [page,move]=useState(0);
   const [selected,cancel]=useState<Receipt>();
   const path="/applications?offset="+page*20;

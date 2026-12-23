@@ -15,7 +15,7 @@ from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
 
 from .db import bind
-from .features import ALL
+from .features import DEFAULTS
 from .schema import MIN_PASSWORD_LENGTH, valid_password
 from .security import Settings, log_seal
 
@@ -88,7 +88,7 @@ def create_admin(
         if name:
             db.execute(
                 "INSERT INTO fp.organizations(slug,name,features) VALUES(%s,%s,%s)",
-                (slug, name, list(ALL)),
+                (slug, name, list(DEFAULTS)),
             )
         row = db.execute("SELECT fp.resolve_org(%s)", (slug,)).fetchone()
         if not row or row[0] is None:

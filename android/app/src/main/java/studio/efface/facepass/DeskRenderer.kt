@@ -127,12 +127,16 @@ internal class QuestionInputs(
             }
             else -> {
                 val edit = makeEditor(label,field.type=="secret").apply {
-                    filters = arrayOf(InputFilter.LengthFilter(when(field.type){
+                    filters = arrayOf(InputFilter.LengthFilter(when(field.keyboard){
+                        "password" -> 256
+                        "login" -> 64
+                        "eight_digits" -> 8
                         "secret" -> 12
                         "long" -> 500
                         else -> 80
                     }))
-                    when(field.type) {
+                    when(field.keyboard) {
+                        "integer","eight_digits" -> inputType = InputType.TYPE_CLASS_NUMBER
                         "phone" -> inputType = InputType.TYPE_CLASS_PHONE
                         "number" -> inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
                         "secret" -> inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
@@ -141,8 +145,7 @@ internal class QuestionInputs(
                     }
                     setText(value)
                 }
-                val type = if (field.type == "number" && !field.key.startsWith("f_")) "integer" else field.type
-                dock.attach(edit,field.label,type)
+                dock.attach(edit,field.label,field.keyboard)
                 read = { edit.text.toString() }
             }
         }
@@ -181,9 +184,10 @@ class DeskRenderer(private val ui: TerminalHome) {
             setPadding(0,ui.dp(edge),ui.dp(4),ui.dp(edge))
             background = RippleDrawable(ColorStateList.valueOf(0x20121A24),null,ColorDrawable(Color.WHITE))
             isFocusable = true
-            contentDescription = listOf(item.label,item.detail,item.summary,item.location)
+            contentDescription = listOf(item.label,item.availability,item.detail,item.summary,item.location)
                 .filter { it.isNotBlank() }.joinToString(", ") { ui.t(it) }
-            setOnClickListener { ui.openDesk(item.command) }
+            isEnabled = !item.unavailable
+            if (item.unavailable) alpha = 0.64f else setOnClickListener { ui.openDesk(item.command) }
             minimumHeight = ui.dp(if (wide) 108 else 88)
         }
         if (icon!=null) {
@@ -227,6 +231,7 @@ class DeskRenderer(private val ui: TerminalHome) {
             })
         }
         if (club) line(item.detail,if (wide) 18f else 16f,if (item.availability == "모집 마감") muted else ui.accent,true)
+        if (!club) line(item.availability,if (wide) 19f else 16f,if (item.unavailable) muted else ui.accent,true)
         line(item.label,if (wide) 28f else 22f,ink,true)
         if (club) {
             line(item.summary,if (wide) 20f else 17f,ink)
@@ -234,7 +239,7 @@ class DeskRenderer(private val ui: TerminalHome) {
         } else line(item.detail,if (wide) 20f else 17f,muted)
         row.addView(lines,LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1f))
         row.addView(TextView(context).apply {
-            text="›"
+            text=if (item.unavailable) "" else "›"
             textSize=32f
             setTextColor(muted)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO

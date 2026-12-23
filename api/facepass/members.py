@@ -7,14 +7,15 @@ from uuid import UUID
 
 from argon2.exceptions import VerificationError
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.responses import JSONResponse
 from psycopg import Connection
 from pydantic import Field
 
-from . import applications, booking_rules
+from . import applications, booking_rules, center_members, center_spaces
 from .auth import dummy, passwords, session_hash
 from .db import Scope, bind, connection, needed
 from .member_access import ACTIVE
-from .membership import PENDING_SECONDS, resolve_scope
+from .membership import enrich, resolve_scope
 from .schema import Code, Data
 from .security import epoch
 from .tenants import check_origin
@@ -40,6 +41,8 @@ class Member(Scope):
     def summary(self):
         return {
             "name": self.name,
+            **self.contract.portal(),
+            **({"site_id": self.site} if self.contract.portal() else {}),
             "site": self.site_name,
             "csrf": self.cfg.mac("member-csrf", self.digest).hex(),
             "qr": self.contract.has("qr"),
@@ -127,7 +130,7 @@ def login(data: Credentials, request: Request, response: Response):
         bucket = ctx.cfg.mac("member-login", ctx.org.bytes + key.encode())
         throttle(ctx, bucket)
         account = conn.execute(
-            """SELECT id,password_hash,user_id,requested_at FROM web_members
+            """SELECT id,password_hash,user_id,requested_at,pending_days FROM web_members
                WHERE org_id=%s AND login=%s""",
             (ctx.org, key),
         ).fetchone()
@@ -141,7 +144,10 @@ def login(data: Credentials, request: Request, response: Response):
             conn.execute(
                 "DELETE FROM login_limits WHERE org_id=%s AND bucket=%s", (ctx.org, bucket)
             )
-            if not account["user_id"] and account["requested_at"] > now - PENDING_SECONDS:
+            if (
+                not account["user_id"]
+                and account["requested_at"] > now - account["pending_days"] * 86400
+            ):
                 raise HTTPException(
                     403, "관리자가 가입 신청을 확인하고 있습니다. 승인 후 로그인해 주세요."
                 )
@@ -214,12 +220,54 @@ def me(ctx: Member = Depends(member)):
     return ctx.summary()
 
 
-@router.post("/logout", status_code=204)
-def logout(response: Response, ctx: Member = Depends(member)):
-    ctx.conn.execute(
-        "DELETE FROM member_sessions WHERE org_id=%s AND digest=%s", (ctx.org, ctx.digest)
+@router.get("/profile")
+def profile(ctx: Member = Depends(member)):
+    ctx.contract.require(center_members.CENTER)
+    return center_members.for_member(ctx)
+
+
+@router.post("/profile")
+def complete_profile(data: center_members.Profile, ctx: Member = Depends(member)):
+    return enrich(ctx, ctx.account, ctx.name, data)
+
+
+@router.post("/residency")
+def residency(data: center_members.Residency, ctx: Member = Depends(member)):
+    return center_members.update_residency(ctx, data)
+
+
+class Withdrawal(Credentials):
+    agree: bool = Field(strict=True)
+
+
+@router.post("/withdraw", status_code=204)
+def withdraw(data: Withdrawal, response: Response, ctx: Member = Depends(member)):
+    ctx.contract.require(center_members.CENTER)
+    if not data.agree:
+        raise HTTPException(422, "회원 탈퇴 및 정보 처리 안내를 확인해 주세요.")
+    bucket = ctx.cfg.mac("withdraw-check", ctx.org.bytes + ctx.account.bytes)
+    throttle(ctx, bucket)
+    account = needed(
+        ctx.conn.execute(
+            """SELECT login,password_hash FROM web_members
+           WHERE org_id=%s AND site_id=%s AND id=%s AND user_id=%s FOR UPDATE""",
+            (ctx.org, ctx.site, ctx.account, ctx.actor),
+        ).fetchone()
     )
-    ctx.audit("member.logout", ctx.actor)
+    try:
+        verified = passwords.verify(account["password_hash"], data.password)
+    except VerificationError:
+        verified = False
+    if not verified or account["login"] != data.login.lower():
+        # Return normally so the failed attempt is counted when the scope commits.
+        return JSONResponse(
+            {"detail": "본인 계정의 아이디와 비밀번호를 확인해 주세요."}, status_code=403
+        )
+    center_members.withdraw(ctx, ctx.site, ctx.actor)
+    clear_cookie(ctx, response)
+
+
+def clear_cookie(ctx: Member, response: Response):
     response.delete_cookie(
         COOKIE,
         path="/v1/member",
@@ -227,6 +275,15 @@ def logout(response: Response, ctx: Member = Depends(member)):
         httponly=True,
         samesite="strict",
     )
+
+
+@router.post("/logout", status_code=204)
+def logout(response: Response, ctx: Member = Depends(member)):
+    ctx.conn.execute(
+        "DELETE FROM member_sessions WHERE org_id=%s AND digest=%s", (ctx.org, ctx.digest)
+    )
+    ctx.audit("member.logout", ctx.actor)
+    clear_cookie(ctx, response)
 
 
 def online(ctx: Member = Depends(member)):
@@ -245,10 +302,30 @@ def slots(data: booking_rules.Schedule, ctx: Member = Depends(online)):
     return booking_rules.schedule(ctx, ctx.site, data, source="member", verified=True)
 
 
+@router.post("/party")
+def confirm_party(data: center_spaces.Party, ctx: Member = Depends(online)):
+    ctx.contract.require("facility_visit", "room")
+    applications.public_limit(ctx, ctx.site)
+    try:
+        rows = center_spaces.by_numbers(ctx, ctx.site, epoch(), ctx.actor, data)
+    except HTTPException as exc:
+        # Record a failed exact-match attempt; no account enumeration.
+        return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
+    return {"attendees": center_spaces.public_list(rows)}
+
+
 @router.post("/applications", status_code=201)
 def apply(data: applications.Submission, ctx: Member = Depends(online)):
     if data.contact.name and data.contact.name != ctx.name:
         raise HTTPException(422, "회원 본인 이름으로 신청해 주세요.")
+    if data.kind == "room" and ctx.contract.has("facility_visit"):
+        # Keep the failed lookup quota, never a partial booking.
+        try:
+            with ctx.conn.transaction():
+                return applications.submit(ctx, ctx.site, data, "member", member=ctx.actor)
+        except HTTPException as exc:
+            applications.public_limit(ctx, ctx.site)
+            return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
     return applications.submit(ctx, ctx.site, data, "member", member=ctx.actor)
 
 

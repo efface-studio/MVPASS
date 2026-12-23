@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from psycopg.types.json import Jsonb
 from pydantic import ValidationError
 
-from . import applications, desk_clubs, forms, resource_changes, terminal_members
+from . import applications, desk_center, desk_clubs, forms, resource_changes, terminal_members
 from . import desk_applications as intake
 from . import desk_visits as visits
 from .db import needed
@@ -61,9 +61,25 @@ def home(s: Session):
                     graphic="guest",
                 )
             )
+    center = t.contract.has("facility_visit")
+    if center:
+        desk_center.clear(s)
+        opts.append(
+            s.action(
+                intake.NAMES["room"],
+                "center_identify",
+                "공간 이용 · 예약 방문 · 이용 종료",
+                graphic="room",
+            )
+        )
+    if t.contract.has("kiosk_join") and t.workplace_row["signup_open"] and not s.member:
+        opts.append(
+            s.action("회원가입", "center_signup", "휴대전화 없이 가입합니다.", graphic="guest")
+        )
     opts.extend(
         s.action(intake.NAMES[k], "list", SERVICE_NOTES.get(k, ""), graphic=k, kind=k)
         for k in t.contract.kinds
+        if k != "room" or not center
     )
     if s.member and t.contract.has("clubs", "member"):
         opts.append(s.action("동아리", "clubs", "가입 신청 · 활동 출석", graphic="clubs"))
@@ -85,7 +101,7 @@ def home(s: Session):
     return page(
         "현장 접수",
         opts,
-        (s.account["name"] + "님 · " if s.account else "") + t.workplace_row["name"],
+        (s.account["name"] + "님 · " if s.account and not center else "") + t.workplace_row["name"],
         stage="intake",
     )
 
@@ -373,6 +389,7 @@ def handle(s: Session, ref: str, version: int, op: str, *, confirm=False):
 
 
 ROUTES = {
+    **desk_center.ROUTES,
     **desk_clubs.ROUTES,
     "home": home,
     "party": party,
@@ -411,12 +428,20 @@ def dispatch(t: Terminal, data: Request):
         ):
             raise HTTPException(409, "이전 요청과 일치하지 않습니다. 새로 시작해 주세요.")
         saved = result["outcome"]
+        if "sealed" in saved:
+            saved = desk_center.signup.unseal(s, saved["sealed"], "result/" + str(data.request_id))
         if saved.get("ticket"):
             saved["ticket"] = s.ticket(saved["ticket"])
         return saved
     if data.grant:
         s.account = terminal_members.identity(t, data.grant)
     route, args = s.read()
+    if route in desk_center.signup.ROUTES:
+        t.contract.require("kiosk_join", "member")
+    elif route in desk_center.ROUTES:
+        t.contract.require("facility_visit", "member", "room")
+        if route in {"center_add", "center_add_save", "center_toggle"}:
+            t.contract.require("facility_party")
     output = ROUTES[route](s, **args)
     if output["finished"]:
         if data.grant:
@@ -424,6 +449,8 @@ def dispatch(t: Terminal, data: Request):
         # A lost response may be retried with a fresh signed nonce and the same
         # request ID. Never persist the receipt number or the user's answers.
         cache = {**output, "ticket": output["ticket"][:1]}
+        if output.get("stage") == "center-enrolled":
+            cache = {"sealed": desk_center.signup.seal(s, cache, "result/" + str(data.request_id))}
         t.conn.execute(
             "DELETE FROM desk_results WHERE org_id=%s AND site_id=%s AND expires<=%s",
             (t.org, t.site, now),

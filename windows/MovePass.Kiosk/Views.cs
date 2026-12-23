@@ -19,6 +19,11 @@ public partial class MainWindow
     private void Screen(string title, string detail = "", string note = "", bool welcome = false)
     {
         welcoming = welcome;
+        ConfirmFrame.Padding = new Thickness(0);
+        ConfirmFrame.Background = null;
+        ConfirmFrame.MaxWidth = double.PositiveInfinity;
+        ContentArea.Background = null;
+        confirmationDeadline = 0;
         WelcomeBackdrop.Visibility = welcome ? Visibility.Visible : Visibility.Collapsed;
         TopEdge.BorderThickness = new Thickness(0,0,0,welcome ? 0 : 1);
         LocationLabel.Visibility = welcome ? Visibility.Collapsed : Visibility.Visible;
@@ -163,7 +168,7 @@ public partial class MainWindow
         {
             if (q.Hint != "") Line(q.Hint, 16, false, "Secondary");
             Line(title, 22, true);
-            var hidden = Input(title, kind: "secret");
+            var hidden = Input(title, kind: q.Keyboard);
             return new(q, hidden, () => hidden.Text);
         }
         Line(title, 22, true).Margin = new Thickness(0, 10, 0, 1);
@@ -226,7 +231,7 @@ public partial class MainWindow
             return new(q, buttons[0], () => selected);
         }
         if (q.Kind is "date" or "time") return CalendarEditor(q,title);
-        var kind = q.Kind == "number" && !q.Key.StartsWith("f_", StringComparison.Ordinal) ? "integer" : q.Kind;
+        var kind = q.Keyboard;
         var box = Input(title, q.Initial, kind);
         if (q.Kind == "number" && q.Increment > 0 && q.Maximum >= q.Minimum)
         {
@@ -260,7 +265,7 @@ public partial class MainWindow
         foreach (var row in entries)
         {
             string text = row.Read();
-            if (row.Editor is FieldButton { Kind: "secret" } ticket) ticket.Text = "";
+            if (row.Editor is FieldButton { Kind: "secret" or "password" } ticket) ticket.Text = "";
             if (!row.Field.Valid(text))
             {
                 ShowError(row.Field.Label + " 항목을 확인해 주세요.");
@@ -324,9 +329,9 @@ public partial class MainWindow
                 {
                     var icon = label switch
                     {
-                        "동아리" => "clubs", "장소 대관" => "room", "행사 신청" => "event", _ => "item"
+                        "동아리" => "clubs", "회원가입" => LoginIcon, "장소 대관" => "room", "행사 신청" => "event", _ => "item"
                     };
-                    MenuButton(applications, label, () => Intake(label), icon);
+                    MenuButton(applications, services.Display(label), () => Intake(label), icon);
                 }
             }
         }
@@ -406,21 +411,31 @@ public partial class MainWindow
 
     private void Intake(string? destination)
     {
+        if (services == null || destination == "회원가입" && !services.Signup) return;
         intakeEntry = destination;
         shortcut = destination;
         visit = new Visit(TimeProvider.System);
+        if (destination == "회원가입")
+        {
+            _ = Run(ct => Desk("", new(), ct), LoadingLayout.Form);
+            return;
+        }
+        bool facility = services.OffersLookup(destination);
+        bool guest = services.GuestAllowed(destination);
         bool history = destination == "신청 내역";
         bool clubs = destination == "동아리";
-        Screen(destination ?? "현장 접수", clubs ? "회원 확인 방법을 선택하세요" : history ? "어떻게 조회할까요?" : "어떻게 신청할까요?",
+        Screen(services.Display(destination ?? "현장 접수"), clubs || facility ? "회원 확인 방법을 선택하세요" : history ? "어떻게 조회할까요?" : "어떻게 신청할까요?",
+            facility ? "회원 확인 후 공간 이용을 시작하거나 종료할 수 있어요." :
             clubs ? "회원 확인 후 가입 신청과 활동 출석을 할 수 있어요." :
             history ? "비회원은 신청할 때 받은 접수번호를 준비해 주세요." : "출석은 서비스 메뉴에서 따로 해 주세요.");
         Body.MaxWidth = 860;
         instruction = "본인 확인 방법을 하나 선택하세요.";
-        int count = (clubs ? 0 : 1) + (services!.Login ? 1 : 0) + (services.Qr ? 1 : 0);
+        int count = (guest ? 1 : 0) + (services.Login ? 1 : 0) + (services.Qr ? 1 : 0);
+        if (count == 0) { ShowMenu(); return; }
         var methods = MenuRow(ActualWidth < 620 ? 1 : count);
         if (services.Login) MenuButton(methods, "회원 로그인", () => Login(true), LoginIcon, true);
         if (services.Qr) MenuButton(methods, "회원 QR", () => Qr(true), QrIcon, true);
-        if (!clubs) MenuButton(methods, history ? "접수번호 조회" : "비회원 신청",
+        if (guest) MenuButton(methods, history ? "접수번호 조회" : facility ? "회원 정보로 확인" : "비회원 신청",
             () => _ = Run(ct => Desk("", new(), ct), history ? LoadingLayout.Form : LoadingLayout.List), history ? "history" : "guest", true);
     }
 

@@ -32,6 +32,7 @@ export function ReceiptFacts({entry}:{entry:Receipt}){
 
 type Props={
   info:Intake;
+  selected?:string;
   organization:string;
   member?:{name:string};
   loadSlots:LoadSlots;
@@ -39,7 +40,7 @@ type Props={
   done:(row:Receipt,code:string)=>void;
 };
 
-export function ApplyForm({info,organization,member,loadSlots,send,done}:Props) {
+export function ApplyForm({info,selected,organization,member,loadSlots,send,done}:Props) {
   const [kind, select] = useState<Kind>(()=>firstKind(info));
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
@@ -62,14 +63,14 @@ export function ApplyForm({info,organization,member,loadSlots,send,done}:Props) 
     finally { setBusy(false); }
   }
   return <>
-    <h2>이용 신청</h2>
+    {!selected&&<><h2>이용 신청</h2>
     <div className="apply-kinds" role="group" aria-label="신청 종류">
       {info.kinds.map(k=><button key={k} type="button" disabled={busy} aria-pressed={kind===k}
         onClick={()=>{ select(k);fail(""); }}>{applicationKinds[k].title}</button>)}
-    </div>
+    </div></>}
     {available ? <form key={kind} onSubmit={submit} noValidate>
       <fieldset disabled={busy}>
-        <ApplicationFields loadSlots={loadSlots} intake={info} kind={kind} organization={organization} member={!!member} applicant={member} />
+        <ApplicationFields selected={selected} loadSlots={loadSlots} intake={info} kind={kind} organization={organization} member={!!member} applicant={member} />
       </fieldset>
       {error && <p role="alert" className="notice error">{error}</p>}
       <button className="btn primary" disabled={busy} type="submit">{busy?"접수 중":kind==="visitor"?"참가 신청":applicationKinds[kind].title+" 신청"}<ChevronRight/></button>

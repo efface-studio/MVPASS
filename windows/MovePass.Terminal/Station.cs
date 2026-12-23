@@ -15,7 +15,22 @@ public sealed record Services(string Organization, string Site, bool Login, bool
     // Windows has no approved local face engine. A contracted method offers guidance only.
     public bool ShowFaceInfo { get; init; }
     public int MethodCount => (Login ? 1 : 0) + (Qr ? 1 : 0) + (ShowFaceInfo ? 1 : 0);
-    public bool Onsite => Kinds != IntakeKind.None;
+    public bool FacilityVisit { get; init; }
+    public bool Lookup { get; init; }
+    public bool Signup { get; init; }
+    private string? Room { get; init; }
+    private string? Program { get; init; }
+    private string? Equipment { get; init; }
+    private string? Enrollment { get; init; }
+    public bool Onsite => Kinds != IntakeKind.None || Signup;
+    public string Display(string title) => (title switch
+    {
+        "장소 대관" => Room, "행사 신청" => Program,
+        "물품 대여" => Equipment, "회원가입" => Enrollment, _ => null
+    }) is { Length: > 0 } text ? text : title;
+    public bool OffersLookup(string? destination) => destination == "장소 대관" && FacilityVisit;
+    public bool GuestAllowed(string? destination) =>
+        destination is not ("동아리" or "회원가입") && GuestDesk && (!OffersLookup(destination) || Lookup);
     public bool Available => MethodCount > 0 || Onsite;
     public bool GuestDesk => (Kinds & ~IntakeKind.Clubs) != IntakeKind.None;
     public IEnumerable<string> Shortcuts()
@@ -24,6 +39,7 @@ public sealed record Services(string Organization, string Site, bool Login, bool
         if (Kinds.HasFlag(IntakeKind.Event)) yield return "행사 신청";
         if (Kinds.HasFlag(IntakeKind.Item)) yield return "물품 대여";
         if (Kinds.HasFlag(IntakeKind.Clubs)) yield return "동아리";
+        if (Signup) yield return "회원가입";
         if (GuestDesk) yield return "신청 내역";
     }
 
@@ -48,11 +64,18 @@ public sealed record Services(string Organization, string Site, bool Login, bool
             && (options.GetProperty("login").GetBoolean() || options.GetProperty("qr").GetBoolean()))
             kinds |= IntakeKind.Clubs;
         var features = sync.GetProperty("features").EnumerateArray();
+        string? Label(string key) => options.TryGetProperty("titles", out var titles)
+            && titles.ValueKind == JsonValueKind.Object ? titles.Optional(key) : null;
         return new Services(options.Text("organization"), options.Text("site"),
             options.GetProperty("login").GetBoolean(), options.GetProperty("qr").GetBoolean(),
             kinds, features.Any(k => k.GetString() == "people"))
         {
-            ShowFaceInfo = features.Any(k => k.GetString() == "face")
+            ShowFaceInfo = features.Any(k => k.GetString() == "face"),
+            Signup = options.TryGetProperty("center_signup", out var signup) && signup.GetBoolean(),
+            FacilityVisit = options.TryGetProperty("facility_visit", out var facility) && facility.GetBoolean(),
+            Lookup = options.TryGetProperty("center_lookup", out var lookup) && lookup.GetBoolean(),
+            Room = Label("room"), Program = Label("program"),
+            Equipment = Label("equipment"), Enrollment = Label("signup")
         };
     }
 }

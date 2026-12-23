@@ -132,7 +132,16 @@ public partial class MainWindow
     private void ShowDesk(DeskPage screen, Dictionary<string, string> previous)
     {
         lastDesk = screen;
-        Screen(screen.Title, screen.Detail, "표시된 일시는 한국 시간 기준입니다.");
+        Screen(screen.Title, screen.Detail, screen.Confirmation ? "" : "표시된 일시는 한국 시간 기준입니다.");
+        if (screen.Confirmation)
+        {
+            ContentArea.Background = new SolidColorBrush(Color.FromRgb(209,215,223));
+            ConfirmFrame.Padding = new Thickness(28);
+            ConfirmFrame.MaxWidth = 590;
+            ConfirmFrame.Background = Brushes.White;
+            confirmationDeadline = Environment.TickCount64 + 20_000;
+            foreach (var label in Body.Children.OfType<TextBlock>()) label.TextAlignment = TextAlignment.Center;
+        }
         if (screen.Calendar != null) ShowCalendar(screen.Calendar);
         var entries = screen.Fields.Select(field => Editor(previous.TryGetValue(field.Key, out var saved)
             ? field with { Initial = saved } : field)).ToList();
@@ -143,13 +152,14 @@ public partial class MainWindow
                 Line(step.Graphic == "history" ? "신청·이용 내역" : "새로 신청하기",20,true,"Secondary")
                     .Margin = new Thickness(0,24,0,10);
             bool primary = step.Submit || (screen.Stage == "club" && step.Caption == "가입 신청") ||
-                (screen.Stage == "confirm" && first);
+                ((screen.Stage == "confirm" || screen.Confirmation) && first);
             var button = Choice(step.Caption, () =>
             {
                 Dictionary<string, string>? answers = step.Submit ? Answers(entries) : new();
                 if (answers != null) _ = Run(ct => Desk(step.Command, answers, ct),KioskSkeleton.Next(screen,step));
             }, primary, step.Detail);
-            if (!primary) Listing(button, step);
+            button.IsEnabled = !step.Unavailable;
+            if (!primary && !screen.Confirmation) Listing(button, step);
         }
         if (deskTrail.Available || intakeEntry != null)
         {
@@ -166,6 +176,7 @@ public partial class MainWindow
             var last = deskTrail.Back();
             ShowDesk(last.Page, last.Answers);
         }
+        else if (intakeEntry == "회원가입") ShowMenu();
         else if (intakeEntry is { } entry)
         {
             ResetVisit();
@@ -222,7 +233,7 @@ public partial class MainWindow
         }
         var arrow = new TextBlock { Text = "›", FontSize = 32, VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(arrow, Dock.Right);
-        row.Children.Add(arrow);
+        if (!step.Unavailable) row.Children.Add(arrow);
         labels.VerticalAlignment = VerticalAlignment.Center;
         if (labels.Children[0] is TextBlock title) title.FontSize = 28;
         if (labels.Children.Count > 1 && labels.Children[1] is TextBlock detail) detail.FontSize = 20;
@@ -243,10 +254,17 @@ public partial class MainWindow
                         Foreground = (Brush)FindResource(text == step.Location ? "Secondary" : "Ink")
                     });
         }
+        if (step.Graphic != "clubs" && step.Availability is { Length: > 0 } value)
+        {
+            labels.Children.Add(new TextBlock {
+                Text = T(value), TextWrapping = TextWrapping.Wrap, FontSize = 19,
+                Foreground = (Brush)FindResource("Secondary"), Margin = new Thickness(0,6,0,0)
+            });
+        }
         row.Children.Add(labels);
         button.Content = row;
         System.Windows.Automation.AutomationProperties.SetName(button,string.Join(", ",
-            new[] { T(step.Caption),T(step.Detail),step.Summary,step.Location }.Where(s => !string.IsNullOrEmpty(s))));
+            new[] { T(step.Caption),T(step.Detail),step.Availability,step.Summary,step.Location }.Where(s => !string.IsNullOrEmpty(s))));
     }
 
     private void Unlock()

@@ -139,6 +139,7 @@ function PersonDialog({ action, person, ctx, close }: { action: PersonAction; pe
   const [site, setSite] = useState(ctx.site || person?.permissions[0]?.site_id || ctx.sites[0]?.id || "");
   const [ticket, setTicket] = useState<TicketInfo>();
   const linking = action === "connect";
+  const memberNumber=can(ctx.session,"member_profile")&&person&&/^\d{8}$/.test(person.employee_no)&&person.permissions.some(p=>p.service_only);
   const custom = action==="add"&&can(ctx.session,"forms")&&!!site;
   const form = useResource<FormDefinition>(custom?"/forms/"+site+"/signup":null,ctx.revision);
   const member = person?.permissions.find(p => p.site_id === site);
@@ -175,7 +176,7 @@ function PersonDialog({ action, person, ctx, close }: { action: PersonAction; pe
     {(action === "add" || action === "edit") && <>
       <label>이름<input required name="name" defaultValue={person?.name} maxLength={80} /></label>
       <label>소속<input required name="affiliation" defaultValue={person?.affiliation} placeholder="회사, 팀 또는 반" maxLength={80} /></label>
-      <label>사용자 번호<input required={Boolean(person)} placeholder="비워 두면 자동 발급" name="employee_no" defaultValue={person?.employee_no} maxLength={64} /></label>
+      <label>{memberNumber?"회원번호 (가입 시 발급)":"사용자 번호"}<input readOnly={memberNumber} required={Boolean(person)} placeholder="비워 두면 자동 발급" name="employee_no" defaultValue={person?.employee_no} maxLength={64} /></label>
       <label className="check"><input name="enabled" type="checkbox" defaultChecked={person?.enabled ?? true} />사용자 계정 활성화</label>
     </>}
     {action !== "edit" && action !== "remove" && <SiteInput ctx={ctx} initial={site} change={setSite}/>}

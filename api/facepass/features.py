@@ -7,6 +7,8 @@ from uuid import UUID
 from fastapi import HTTPException
 from psycopg import Connection
 
+from .service_policy import Operations
+
 Plan = Literal["basic", "standard", "institution"]
 PLANS = {"basic": "베이직", "standard": "스탠다드", "institution": "기관·단체·센터"}
 KINDS = ("room", "visitor", "item")
@@ -20,6 +22,7 @@ class Feature:
     minimum: Plan = "basic"
     requires: tuple[str, ...] = ()
     any_of: tuple[str, ...] = ()
+    opt_in: bool = False
 
 
 FEATURES = (
@@ -43,7 +46,11 @@ FEATURES = (
     Feature("clubs", "동아리 가입·활동·출석", "신청과 대여", "standard", ("member",)),
     Feature("online", "온라인 신청 링크", "신청과 대여", any_of=KINDS),
     Feature(
-        "onsite", "키오스크 현장 신청", "신청과 대여", requires=("kiosk",), any_of=(*KINDS, "clubs")
+        "onsite",
+        "키오스크 현장 신청",
+        "신청과 대여",
+        requires=("kiosk",),
+        any_of=(*KINDS, "clubs", "member_profile"),
     ),
     Feature("frontdesk", "현장 입퇴장·단체 접수·행사 대기", "신청과 대여", "standard", ("onsite",)),
     Feature("forms", "가입·신청 항목 설정", "신청과 대여", any_of=("people", *KINDS)),
@@ -67,8 +74,100 @@ FEATURES = (
         any_of=("manual", "kiosk_login", "qr", "reservation", "face", *KINDS),
     ),
     Feature("audit", "감사 기록 조회", "기록과 보고서"),
+    Feature(
+        "member_profile",
+        "연령별 가입·동의 심사·회원번호",
+        "회원과 기기",
+        "standard",
+        ("member",),
+        opt_in=True,
+    ),
+    Feature(
+        "kiosk_join",
+        "키오스크 회원가입",
+        "회원과 기기",
+        "standard",
+        ("member_profile", "onsite"),
+        opt_in=True,
+    ),
+    Feature(
+        "facility_home",
+        "지점별 시설 통합 메뉴",
+        "신청과 대여",
+        "standard",
+        ("online",),
+        ("room", "item"),
+        opt_in=True,
+    ),
+    Feature(
+        "program_calendar",
+        "날짜별 프로그램 달력",
+        "신청과 대여",
+        "standard",
+        ("visitor", "online"),
+        opt_in=True,
+    ),
+    Feature(
+        "facility_visit",
+        "회원 공간 예약·방문 확인",
+        "시설 이용",
+        "standard",
+        ("member_profile", "room_rules", "onsite"),
+        opt_in=True,
+    ),
+    Feature(
+        "facility_party",
+        "동반 회원 등록·현장 대조",
+        "시설 이용",
+        "standard",
+        ("facility_visit",),
+        opt_in=True,
+    ),
+    Feature(
+        "facility_walkin",
+        "빈 공간 현장 이용",
+        "시설 이용",
+        "standard",
+        ("facility_visit",),
+        opt_in=True,
+    ),
+    Feature(
+        "facility_blocks",
+        "이용불가 일정 관리",
+        "시설 이용",
+        "standard",
+        ("facility_visit",),
+        opt_in=True,
+    ),
+    Feature(
+        "facility_report",
+        "시설 실적·교차 통계",
+        "기록과 보고서",
+        "standard",
+        ("facility_visit",),
+        opt_in=True,
+    ),
+    Feature(
+        "facility_correct",
+        "시설 실적 수정·변경 이력",
+        "기록과 보고서",
+        "standard",
+        ("facility_report",),
+        opt_in=True,
+    ),
+    Feature(
+        "facility_csv",
+        "시설 실적 CSV",
+        "기록과 보고서",
+        "standard",
+        ("facility_report",),
+        opt_in=True,
+    ),
 )
 ALL = tuple(f.key for f in FEATURES)
+# This is an explicit change of operating policy, never an automatic tier upgrade.
+DEFAULTS = tuple(f.key for f in FEATURES if not f.opt_in)
+MODULES = tuple(f.key for f in FEATURES if f.opt_in)
 RANK = {key: i for i, key in enumerate(PLANS)}
 
 
@@ -103,6 +202,7 @@ class Contract:
     member_hours: int
     qr_seconds: int
     advance_days: int
+    operations: Operations
 
     def has(self, *keys: str) -> bool:
         return self.enabled and self.features.issuperset(keys)
@@ -120,7 +220,18 @@ class Contract:
             "plan": self.plan,
             "revision": self.revision,
             "features": [k for k in ALL if self.has(k)],
+            **(
+                {"operations": self.operations.model_dump(mode="json")}
+                if self.features.intersection(MODULES)
+                else {}
+            ),
         }
+
+    def portal(self):
+        modules = [key for key in MODULES if self.has(key)]
+        if not modules:
+            return {}
+        return {"modules": modules, "operations": self.operations.model_dump(mode="json")}
 
     @property
     def kinds(self):
@@ -129,7 +240,9 @@ class Contract:
     @property
     def purposes(self):
         purposes = []
-        if self.enabled and self.features.intersection(("manual", "kiosk_login", "qr", "face")):
+        if self.enabled and self.features.intersection(
+            ("manual", "kiosk_login", "qr", "face", "kiosk_join", "facility_visit")
+        ):
             purposes.append("attendance")
         if self.has("reservation"):
             purposes.append("reservation")
@@ -149,10 +262,11 @@ def lock_org(conn: Connection, org: UUID, *, exclusive: bool = False):
 def contract_for(conn: Connection, org: UUID) -> Contract:
     lock_org(conn, org)
     row = conn.execute(
-        """SELECT plan,enabled,revision,features,admin_hours,member_hours,qr_seconds,advance_days
+        """SELECT plan,enabled,revision,features,admin_hours,member_hours,qr_seconds,advance_days,operations
            FROM organizations WHERE id=%s""",
         (org,),
     ).fetchone()
     if not row:
         raise HTTPException(401, "기관을 확인할 수 없습니다.")
-    return Contract(**{**row, "features": frozenset(row["features"])})
+    policy = Operations.model_validate(row["operations"])
+    return Contract(**{**row, "features": frozenset(row["features"]), "operations": policy})
