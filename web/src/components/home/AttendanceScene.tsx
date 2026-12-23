@@ -1,8 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { Wordmark } from "../Wordmark";
-import { Check, ChevronRight, DoorOpen, EyeOff, LockKeyhole, PackageOpen, QrCode, Scan, Smartphone, UsersRound } from "lucide-react";
+import { ChevronRight, Scan, Smartphone } from "lucide-react";
 import { type CSSProperties, useEffect, useEffectEvent, useRef, useState } from "react";
 import { gsap } from "gsap";
 import { TerminalBar } from "./TerminalBar";
@@ -39,32 +38,27 @@ function SampleCode() {
   return <Image src="/product/checkin-example.svg" width={297} height={297} alt="" unoptimized/>;
 }
 
-function CheckInScreens({state}: {state:Phase}) {
+function CheckInScreens() {
   return <>
     <div className="mp-terminal mp-recognize">
       <TerminalBar/>
-      <div className="mp-terminal-heading">얼굴인식</div>
+      <div className="mp-terminal-heading">출석 체크</div>
       <div className="mp-camera">
         <Image src="/product/check-in.webp" alt="" width={1536} height={1024} sizes="(max-width: 800px) 100vw, 790px"/>
         <div className="mp-face-window"><i/></div>
       </div>
       <strong>카메라를 바라봐 주세요.</strong>
     </div>
-    <Image className="mp-matched" src="/product/checked-in.webp?v=52v" width={864} height={1336} alt="" unoptimized/>
+    <Image className="mp-matched" src="/product/checked-in.webp?v=174" width={1188} height={1838} alt="" unoptimized/>
     <div className="mp-terminal mp-code">
-      <TerminalBar status={state === "result" ? "출석 완료" : "출석 대기"}/>
+      <TerminalBar/>
       <div className="mp-terminal-heading">QR 출석</div>
       <div className="mp-code-reader">
         <Scan aria-hidden/><Smartphone aria-hidden/>
         <div><SampleCode/><i/></div>
       </div>
-      <strong><span>회원 QR 코드를 보여 주세요.</span><span>QR 코드를 확인하고 있어요.</span></strong>
-      <div className="mp-kiosk-complete">
-        <Check strokeWidth={2.5}/>
-        <strong>출석 완료</strong>
-        <b>환영합니다, 박지훈님</b>
-        <small>정기 회원 · 오후 1:12</small>
-      </div>
+      <strong><span>회원 QR을 카메라에 보여 주세요.</span><span>QR 코드를 확인하고 있어요.</span></strong>
+      <Image className="mp-kiosk-complete" src="/product/qr-checked.webp?v=174" width={1188} height={1838} alt="박지훈님, 정기 회원, 13:12:00 출석 완료" unoptimized/>
     </div>
   </>;
 }
@@ -77,37 +71,20 @@ function WebCheckIn({state,login,generate}: {state:Phase;login:()=>void;generate
     <div className="mp-phone-glass">
       <StatusBar/>
       <div className="mp-member-screen">
-        <div className="mp-web-brand">
-          <Wordmark width={104} alt=""/>
-          <span>청소년센터</span>
-        </div>
         <div className="mp-web-login" inert={state!=="login"}>
-          <strong>회원 로그인</strong>
-          <span>아이디</span><div>member01</div>
-          <span>비밀번호</span><div>••••••••••<EyeOff/></div>
-          <button type="button" aria-label="회원 로그인 시연" onClick={login}>로그인</button>
-          <small>아이디 찾기　 |　 회원가입</small>
+          <Image src="/product/member-login.webp?v=174" width={780} height={1466} alt="청소년센터 회원 로그인과 아이디 찾기, 비밀번호 재설정, 회원가입" unoptimized/>
+          <button type="button" aria-label="회원 로그인 시연" onClick={login}/>
         </div>
         <div className="mp-member-home" inert={state!=="member"}>
-          <strong>박지훈님,<br/>안녕하세요.</strong>
-          <div><DoorOpen/>장소 대관<ChevronRight/></div>
-          <div><UsersRound/>행사 신청<ChevronRight/></div>
-          <div><PackageOpen/>물품 대여<ChevronRight/></div>
-          <button type="button" aria-label="QR 코드 생성" onClick={generate}><QrCode/>QR 코드 생성</button>
+          <Image src="/product/member-home.webp?v=174" width={780} height={1466} alt="장소 대관, 행사 신청, 물품 대여와 동아리를 이용할 수 있는 회원 웹" unoptimized/>
+          <button type="button" aria-label="QR 코드 생성" onClick={generate}/>
         </div>
         <div className="mp-web-scan" inert={state!=="scan"}>
-          <strong>출석용 QR 코드</strong>
-          <span>키오스크에 보여 주세요.</span>
-          <SampleCode/>
-          <small>남은 시간　00:59</small>
+          <Image src="/product/member-qr.webp?v=174" width={780} height={1466} alt="키오스크에 보여 줄 회원 QR 코드 예시" unoptimized/>
         </div>
         <div className="mp-done" inert={state!=="result"}>
-          <Check strokeWidth={2.5}/>
-          <strong>출석 완료</strong>
-          <span>박지훈님 · 정기 회원</span>
-          <span>12월 22일 오후 1:12</span>
+          <Image src="/product/member-result.webp?v=174" width={780} height={1466} alt="회원 웹에서 13시 12분 출석 완료 확인" unoptimized/>
         </div>
-        <div className="mp-web-address" aria-hidden="true"><LockKeyhole/>MovePass</div>
       </div>
     </div>
   </div>;
@@ -208,7 +185,7 @@ export function AttendanceScene() {
           <div className="mp-request-kiosk" role="img"
             aria-label={qr ? "키오스크가 회원 QR을 읽고 출석을 확인합니다." : "이서윤님, 정기 회원, 오후 1:10:41 출석 완료"}>
             <div className="mp-request-display">
-              <div className="mp-request-glass"><CheckInScreens state={state}/></div>
+              <div className="mp-request-glass"><CheckInScreens/></div>
             </div>
             <span className="mp-request-base" aria-hidden/>
           </div>
