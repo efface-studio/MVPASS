@@ -1,5 +1,14 @@
 import pytest
-from sequence_report import FHD_KIND, IOS_KIND, KIND, compare, expected
+from sequence_report import (
+    FHD_KIND,
+    HD_KINDS,
+    IOS_KIND,
+    IOS_SMALL_KIND,
+    KIND,
+    SMALL_KIND,
+    compare,
+    expected,
+)
 
 
 def sample(variant, kind=KIND):
@@ -24,6 +33,15 @@ def sample(variant, kind=KIND):
                     "mirror": mirror,
                     "frames": frames,
                     "measured": frames,
+                    **(
+                        {
+                            "width_total": frames * size,
+                            "width_max": size,
+                            "depth_span_total": frames * 9.4,
+                        }
+                        if kind in (SMALL_KIND, IOS_SMALL_KIND)
+                        else {}
+                    ),
                     "below_rgb": 0,
                     "below_depth": frames if not timed and control == "target" else 0,
                     "elapsed_ms": 425 if timed else 1950,
@@ -37,7 +55,7 @@ def sample(variant, kind=KIND):
         batches.append(
             {
                 "kind": kind,
-                **({"resolution": [1080, 1920, 360, 640]} if kind == FHD_KIND else {}),
+                **({"resolution": [1080, 1920, 360, 640]} if kind in HD_KINDS else {}),
                 "batch": batch,
                 "variant": variant,
                 "thermal": [0, 0],
@@ -143,6 +161,28 @@ def test_fhd_profile_requires_complete_132px_series_and_distinct_dimensions():
         compare(a, b)
 
 
+def test_small_face_requires_all_widths_and_native_depth_controls():
+    a, b = sample("before", SMALL_KIND), sample("after", SMALL_KIND)
+    stats = compare(a, b)
+    assert stats["after"]["all"]["attempts"] == 420
+    assert stats["max_93_pairs"]["before"]["attempts"] == 240
+    assert stats["after"]["max_93"]["max_detected_width"] == 93
+    assert stats["before"]["by_width"][93]["mirrored"]["mean_depth_span"] == 9.4
+    assert stats["after"]["controls_93"]["tilt"] == {"incomplete": 4}
+    control = next(r for r in b[0]["rows"] if r["control"] == "cylinder")
+    control.update(samples=1, first_usable_ms=100)
+    with pytest.raises(ValueError):
+        compare(a, b)
+    b = sample("after", SMALL_KIND)
+    b[0]["rows"][0]["width_total"] = float("inf")
+    with pytest.raises(ValueError):
+        compare(a, b)
+    b = sample("after", SMALL_KIND)
+    b[0]["rows"] = [r for r in b[0]["rows"] if r["px"] != 93]
+    with pytest.raises(ValueError):
+        compare(a, b)
+
+
 def test_mislabeled_dimensions_and_device_runs_rejected():
     a, b = sample("before", FHD_KIND), sample("after", FHD_KIND)
     b[1].pop("resolution")
@@ -167,3 +207,40 @@ def test_mislabeled_dimensions_and_device_runs_rejected():
         compare(a, b)
     b[1]["resolution"] = [1440, 1920, 480, 640]
     assert compare(a, b)["kind"] == KIND
+
+
+def test_ios_small_fixture_requires_the_same_device_and_all_controls():
+    a, b = sample("before", IOS_SMALL_KIND), sample("after", IOS_SMALL_KIND)
+    with pytest.raises(ValueError):
+        compare(a, b)
+    phone = {"platform": "ios-device", "os": "27.3.0", "model": "iPhone18,1"}
+    for run in a + b:
+        run["runtime"] = phone
+    report = compare(a, b)
+    assert report["kind"] == IOS_SMALL_KIND and report["runtime"] == phone
+    assert report["after"]["by_width"][93]["original"]["attempts"] == 30
+    a[1]["runtime"] = {
+        "platform": "ios-simulator",
+        "os": "27.3.0",
+        "model": "simulator",
+    }
+    with pytest.raises(ValueError):
+        compare(a, b)
+    a[1]["runtime"] = phone
+    b[1]["rows"] = [r for r in b[1]["rows"] if r["control"] != "cylinder"]
+    with pytest.raises(ValueError):
+        compare(a, b)
+
+
+def test_small_pairs_require_every_measured_width_at_most_93_in_both_runs():
+    a, b = sample("before", SMALL_KIND), sample("after", SMALL_KIND)
+    over = next(r for r in b[0]["rows"] if r["control"] == "target" and r["px"] == 93)
+    over["width_max"] = 93.001
+    report = compare(a, b)
+    assert report["before"]["max_93"]["attempts"] == 240
+    assert report["after"]["max_93"]["attempts"] == 239
+    assert report["max_93_pairs"]["before"]["attempts"] == 239
+    assert report["max_93_pairs"]["after"]["attempts"] == 239
+    over["width_max"] = 92.99
+    with pytest.raises(ValueError):
+        compare(a, b)

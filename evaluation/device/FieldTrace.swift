@@ -5,6 +5,7 @@ import Foundation
 struct FieldLens: Encodable {
     var videoFPS, depthFPS, analysisFPS: Double?
     var facePixels, eyePixels, depthEyePixels: Double?
+    var maxFacePixels, decisionMaxFacePixels: Double?
     var videoDrops, depthDrops: Int?
     var checks: FieldChecks?
 }
@@ -66,6 +67,9 @@ struct FieldTrace {
     private var depthClock = Frequency()
     private var analyzed = Frequency()
     private var widths: [Double] = []
+    private var currentWidth: Double?
+    private var invalidWidth = false
+    private var probeWidths: [Double?] = []
     private var eyes: [Double] = []
     private var depthEyes: [Double] = []
 
@@ -83,13 +87,19 @@ struct FieldTrace {
         guard let started else { return }
         analyzed.tick(Double(now)/1000)
         reading.frames += 1
+        currentWidth = nil
         reading.maximumFaces = max(reading.maximumFaces,faces.count)
         reading.videoWidth = frame.width
         reading.videoHeight = frame.height
         if !faces.isEmpty && reading.firstFaceMS == nil { reading.firstFaceMS = max(0,now-started) }
         if faces.count == 1, frame.width > 0, frame.height > 0 {
             let face = faces[0]
-            if face.width > 0, face.width <= Double(frame.width) { widths.append(face.width) }
+            if face.width > 0, face.width <= Double(frame.width) {
+                widths.append(face.width)
+                currentWidth = face.width
+            } else {
+                invalidWidth = true
+            }
             if face.marks.count == 5 {
                 let a = face.marks[0], b = face.marks[1]
                 let dx = b.x-a.x, dy = b.y-a.y
@@ -142,7 +152,12 @@ struct FieldTrace {
     mutating func add(_ sample: Vector, at time: Int64) {
         if firstUsable == nil { firstUsable = time }
         reading.validFrames += 1
-        if vectors.count == 3 { vectors.removeFirst() }
+        if vectors.count == 3 {
+            vectors.removeFirst()
+            probeWidths.removeFirst()
+        }
+        probeWidths.append(currentWidth)
+        currentWidth = nil
         vectors.append(sample)
     }
 
@@ -190,6 +205,14 @@ struct FieldTrace {
         reading.capture.depthFPS = depthClock.fps
         reading.capture.analysisFPS = analyzed.fps
         reading.capture.facePixels = median(widths)
+        // Round the upper bound outwards. 93.01 must not enter a <= 93 px group.
+        if reading.maximumFaces == 1, !invalidWidth, let widest = widths.max() {
+            reading.capture.maxFacePixels = ceil(widest*10)/10
+            let final = probeWidths.compactMap { $0 }
+            if finished != nil, final.count == 3, let peak = final.max() {
+                reading.capture.decisionMaxFacePixels = ceil(peak*10)/10
+            }
+        }
         reading.capture.eyePixels = median(eyes)
         reading.capture.depthEyePixels = median(depthEyes)
         return reading
@@ -219,6 +242,9 @@ struct FieldRow: Encodable {
 
 struct FieldReport: Encodable {
     let variant: String
+    #if MVPASS_SMALL_SEQUENCE
+    let comparison = "five-view-small-v1"
+    #endif
     private(set) var rows: [FieldRow] = []
     private(set) var genuine: [Int:Int] = [:]
     private(set) var impostor: [Int:Int] = [:]

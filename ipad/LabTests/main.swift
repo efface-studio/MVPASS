@@ -765,6 +765,106 @@ let isolatedSpike = plane.enumerated().map { i,v in
 try surfaceTest(isolatedSpike,expected: false)
 print("센서 일시 누락·시간 간격·근접 안내·평면 재시작·단일 돌기 차단·깊이 한 줄 손실 통과")
 
+// Small-face fallback uses original sensor cells only during attendance.
+// Exercise the entire scan, including the three independently timed probes.
+// RGB, depth and embeddings are synthetic, with a padded depth row.
+private func narrowScanTests() throws {
+    let dim = 240, depthSize = 80, row = 89
+    let rgbData = textured(dim,dim)
+    enum Shape { case nose, flat, tilt, spot, bent, staticMap, sparse, missing }
+    enum Interrupt { case none, secondFace, lostFace, identity, range, duplicate }
+    func run(_ shape: Shape, gallery: [[Vector]] = [stranger,five], still: Bool = false,
+             delay: Int64 = 100, breakAt: Int? = nil, sample: Vector = template,
+             scale: Double = 0.795, original: Double? = nil,
+             interrupt: Interrupt = .none) throws -> (LocalMatch?,Int) {
+        var scan = AttendanceScan(gallery:gallery)
+        var signup = TrialFlow()
+        var calls = 0
+        var match: LocalMatch?
+        for n in 0..<8 {
+            let x = still ? 40 : 37+n
+            var points = [Point]()
+            for p in settings.points {
+                points.append(Point(x:Double(x*3)+(p.x-56.0252)*scale,y:120+(p.y-71.7366)*scale))
+            }
+            let face = Face(center:Point(x:Double(x*3),y:108),width:93,yaw:0,marks:points,
+                            height:110,originalEyeSpan:original)
+            var map = [Float](repeating:.nan,count:row*depthSize)
+            for j in 30...50 {
+                for i in 26...54 {
+                    let u = Double(i-(shape == .staticMap ? 40 : x)), v = Double(j-40)
+                    let height: Double
+                    switch shape {
+                    case .flat,.tilt: height = 0
+                    case .spot: height = u == 0 && v == 0 ? 0.032 : 0
+                    case .bent: height = 0.022*exp(-pow(u*0.78+v*0.62,2)/12)
+                    case .sparse where i < x: continue
+                    default: height = 0.023*exp(-(u*u+v*v)/13.0)
+                    }
+                    let slope = shape == .tilt ? 0.002*(u-v/2) : 0
+                    let range = interrupt == .range && n >= 4 ? 1.25 : 1.0
+                    map[j*row+i] = Float(Float16(range/(1+slope)-height))
+                }
+            }
+            try rgbData.withUnsafeBufferPointer { colors in
+                let rgb = RgbFrame(width:dim,height:dim,stride:dim*4,pixels:colors)
+                try map.withUnsafeBufferPointer { pixels in
+                    let depth = DepthSurface(width:depthSize,height:depthSize,stride:row,pixels:pixels)
+                    precondition(depth.evidence(face,videoWidth:dim,videoHeight:dim) == .tooSmall)
+                    let input = shape == .missing || n == breakAt ? nil : depth
+                    try signup.frame([face],rgb:rgb,surface:input,now:Int64(n)*delay) { _ in
+                        fatalError("small depth must not be used for enrollment")
+                    }
+                    precondition(signup.samples.isEmpty)
+                    var people = [face], stamp = Int64(n)*delay
+                    if n == 4 {
+                        if interrupt == .secondFace { people.append(face) }
+                        if interrupt == .lostFace { people.removeAll() }
+                        if interrupt == .duplicate { stamp -= delay }
+                    }
+                    match = try scan.frame(people,rgb:rgb,surface:input,now:stamp) { _ in
+                        calls += 1
+                        precondition(n >= 3)
+                        return interrupt == .identity && n > 3 ? unknown : sample
+                    }
+                }
+            }
+            if match != nil { break }
+        }
+        return (match,calls)
+    }
+
+    let live = try run(.nose)
+    precondition(live.0?.index == 1 && live.1 == 3)
+    let absent = try run(.nose,gallery:[five],sample:unknown)
+    precondition(absent.0?.reason == .unknown)
+    let replaced = try run(.nose,interrupt:.identity)
+    precondition(replaced.0?.reason == .changed && replaced.0?.index == nil)
+    for interruption in [Interrupt.secondFace,.lostFace,.range,.duplicate] {
+        let interrupted = try run(.nose,interrupt:interruption)
+        precondition(interrupted.0 == nil && interrupted.1 == 1)
+    }
+    let tied = try run(.nose,gallery:[five,five])
+    precondition(tied.0?.reason == .ambiguous)
+    for shape in [Shape.flat,.tilt,.spot,.bent,.staticMap,.sparse,.missing] {
+        let control = try run(shape)
+        precondition(control.0 == nil && control.1 == 0)
+    }
+    let still = try run(.nose,still:true)
+    let short = try run(.nose,scale:0.72)
+    let untrusted = try run(.nose,original:25)
+    for result in [still,short,untrusted] { precondition(result.1 == 0 && result.0 == nil) }
+    for gap: Int64 in [0,30,360] {
+        let result = try run(.nose,delay:gap)
+        precondition(result.1 == 0 && result.0 == nil)
+    }
+    for i in [0,2,4,6] {
+        let broken = try run(.nose,breakAt:i)
+        precondition(broken.0 == nil)
+    }
+}
+try narrowScanTests()
+print("93px 연속 깊이와 본인 대조, 정지·시간 간격·평면·돌기·휘어진 면·센서 누락·동점·미등록 보류 통과")
 
 // The same distant face must not be rejected just because the sensor
 // delivered a wider frame. No samples are taken from a planar depth map.

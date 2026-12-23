@@ -1,6 +1,6 @@
 # 얼굴 등록과 식별의 전후 시험
 
-[단일 프레임 측정](../../docs/results/identity-164.md) · [연속 판정 측정 · 4:3](../../docs/results/sequence-168.md) · [1080p](../../docs/results/sequence-186.md) · [iPhone 출석 시험 앱](../../ipad/Pilot/README.md) · [독립 평가와 임계값 보정](../README.md)
+[단일 프레임 측정](../../docs/results/identity-164.md) · [연속 판정 측정 · 4:3](../../docs/results/sequence-168.md) · [1080p](../../docs/results/sequence-186.md) · [93px 시험](../../docs/results/sequence-200.md) · [iPhone 출석 시험 앱](../../ipad/Pilot/README.md) · [독립 평가와 임계값 보정](../README.md)
 
 측정용 앱은 기관 정보, 출석 API와 운영 명단에 연결하지 않는다. 카메라 없는 예시 이미지 측정과 참여자 동의가 필요한 현장 시험은 각각 다른 번들 ID를 쓴다. 두 앱 모두 서명된 상용 출입 제어기에는 설치하지 않는다.
 
@@ -157,3 +157,66 @@ python3 -m pytest -q evaluation
 - 대응하는 조건별 횟수가 다르면 비교를 거부한다. 같은 번호가 같은 사람인지, 시험 조건이 동일했는지는 시험자가 확인한다. 미관측 성능 수치는 `null`로 표시한다.
 - 동일인 및 다른 사람의 점수는 0.001 단위 구간별 건수로만 집계한다. 각 쌍의 점수는 세 관측에 대해 등록 방향별 유사도의 중앙값을 구한 뒤 그중 가장 작은 값으로 정한다. 동점은 한 묶음으로 이동하며 ROC의 열은 경계값, 오수락률, 정수락률 순이다. EER은 인접 지점 사이를 선형 보간한다. 이 결과에는 단일 후보 조건과 후보 간 차이, 비교 전 탈락이 반영되지 않는다.
 - 보정용과 최종 평가용 참여자를 분리한다. 운영 인증에 필요한 실제 모델·거리·장치별 검증과 별도의 [위조 제시 탐지 평가](https://pages.nist.gov/frvt/html/frvt_pad.html)를 거치기 전까지 출입 허가에는 연결하지 않는다.
+
+## 4. 얼굴 폭 93px와 그 주변을 비교하는 방법
+
+[작은 얼굴의 연속 판정 결과](../../docs/results/sequence-200.md)를 재현할 때는 이 절에서 지정한 변경 전 버전을 쓴다. 이 버전과 변경 후 버전은 모두 5방향으로 등록하고 3개의 특징값으로 대조한다. `--small`과 `small`은 이 조합 전용이다. 위의 3방향 등록 버전과 섞지 않는다. 기기에서 실제로 거리를 재는 시험은 아래 **현장 시험**에 별도로 설명했다.
+
+### 연속 입력
+
+`ORT_LIB`와 모델을 위의 재현 환경대로 준비하고 저장소 루트에서 Bash로 실행한다.
+
+```bash
+set -euo pipefail
+umask 077
+trial=$(mktemp -d)
+mkdir -p "$trial/base/.local"
+git archive 26ddb9764 ipad | tar -x -C "$trial/base"
+ln -s "$PWD/.local/lab" "$trial/base/.local/lab"
+for pair in before-even after-even after-odd before-odd; do
+  version=${pair%-*}
+  source_dir=$PWD
+  if [ "$version" = before ]; then source_dir="$trial/base"; fi
+  bash evaluation/device/mac.sh "$source_dir" "$version" "$ORT_LIB" "${pair#*-}" small > "$trial/$pair.json"
+done
+python3 evaluation/sequence_report.py \
+  --before "$trial"/before-{even,odd}.json \
+  --after "$trial"/after-{even,odd}.json > "$trial/sequence-200.json"
+```
+
+- iOS에서 같은 입력을 쓰려면 `python3 evaluation/device/prepare.py before --source "$trial/base" --small`과 `python3 evaluation/device/prepare.py after --small`로 각 프로젝트를 만든다. 같은 기기에서 **연속 판정 1차**, **연속 판정 2차**를 수행한다. 각 회차의 대상은 210개, 대조는 22개다. 기기와 OS가 다른 기록, 시뮬레이터와 실제 기기의 기록, iOS와 Mac 기록은 서로 섞지 않는다.
+- `by_width`는 원본 예시의 얼굴을 지정한 폭으로 그린 경우를 모았다. `max_93_pairs`는 같은 위치와 반전 상태에서 두 버전 모두 폭이 측정됐고 단 한 번도 93px를 초과하지 않은 경우다. 판정 미완료도 집계한다. 폭이 측정되지 않은 경우는 이 하위 집계에 넣을 수 없으므로 전체 시도 수를 함께 본다.
+- `match_ms`는 추출에 처음 성공한 입력의 처리 시작부터 최종 일치까지의 경과 시간이다. `match_from_start_ms`는 첫 입력 시점부터 계산한다. 두 시간 모두 일치한 경우에만 측정하고, 2초 안의 일치 횟수는 전체 시도와 비교한다. 유효 프레임 3개, 판정이 끝나지 않은 경우의 시간, 최대·누적 얼굴 폭과 영상 크기의 일관성을 검사한다.
+
+### 깊이 지도 대조
+
+```bash
+for version in before after; do
+  source_dir=$PWD
+  if [ "$version" = before ]; then source_dir="$trial/base"; fi
+  for series in grid narrow; do
+    main=evaluation/depth/main.swift
+    if [ "$series" = narrow ]; then main=evaluation/depth/narrow/main.swift; fi
+    binary="$trial/$series-$version"
+    swiftc -O "$source_dir/ipad/Sources/FacePassCore/Engine.swift" \
+      "$source_dir/ipad/Lab/TrialFlow.swift" "$source_dir/ipad/Lab/TrialAttendance.swift" \
+      "$main" -o "$binary"
+    "$binary" > "$binary.json"
+    if [ "$series" = narrow ]; then "$binary" --alternate > "$binary-alt.json"; fi
+  done
+done
+python3 evaluation/depth_report.py "$trial" > "$trial/depth-200.json"
+```
+
+거리별 수치 모형인 `grid`는 단일 지도와 기존 깊이 추적을 확인한다. `narrow`는 작은 얼굴에 대응하는 깊이 좌표를 연속으로 주고 출석 판정 경로를 확인한다. 두 버전의 각 시도에 같은 난수열을 할당해 직전 판정이 끝난 시점에 따라 다음 시험의 잡음이 달라지지 않게 했다. `--alternate`는 이동 방향, 표본의 위상, 눈 간격, 기울어진 단면 방향과 굴곡을 바꾼 별도 조건이다. 특징 비교에는 고정 벡터를 쓰므로 실제 본인 식별의 정확도 지표로 쓸 수 없다.
+
+### 현장 시험
+
+```bash
+python3 evaluation/device/prepare.py before --source "$trial/base" --small --field
+python3 evaluation/device/prepare.py after --small --field
+```
+
+카메라를 쓰는 기기 내 시험은 위의 3절과 동일한 동의·등록·촬영·삭제 절차로 수행한다. 두 앱에서 각각 **5방향 · 93px** 표기를 확인한다. 동일한 참여자, 거리, 자세, 조명과 기기로 반복 측정하고 화면의 최대 폭을 확인한다. 픽셀 수에 맞추려고 측정 도중 거리를 좁히지 않는다. 걸어오는 경우는 별도 이동 조건으로 표시한다.
+
+`field.py`는 이 두 파일의 `five-view-small-v1` 표시를 확인하고 다른 방식의 등록 시험과 비교하지 않는다. `by_max_face_pixels`는 관측된 최대 폭을 0.1px 단위로 올림해 93 이하, 93 초과~96 이하, 96 초과~108 이하, 108 초과~132 이하, 132 초과로 한 번씩만 분류한다. 여러 얼굴, 미검출, 과거 파일 등에서 최대 폭을 알 수 없으면 `unknown`으로 둔다. `max93_by_pose`는 93 이하인 등록자의 자세별 성적이다. 최종 3장만의 최대 폭은 `decisionMaxFacePixels`로 따로 기록한다. `tar_within_2s`와 `tar_from_start_within_2s`는 각각 첫 유효 입력과 카메라 측정 시작을 기준으로 집계하며 `correct_from_face_ms`는 처음 얼굴을 관측한 시점부터 일치까지 걸린 시간이다.

@@ -71,11 +71,16 @@ for range in [0.45,0.65,0.90,1.1,1.25,1.5,2.0] {
 }
 
 var rows = [[String:Any]]()
+var episode: UInt64 = 0
 for range in [0.5,1.0,1.5,2.0] {
     for yaw in [-30.0,0,30.0] {
         let span = focal*0.063*cos(yaw * .pi/180)/range
         var passed = 0, attempts = 0
         for index in 0..<60 {
+            // Each geometry starts with the same noise in both binaries,
+            // regardless of how soon the preceding decision completed.
+            episode += 1
+            noise.state = 17013 &+ episode &* 6364136223846793005
             let amplitude = [0.012,0.020,0.030][index%3]
             let slope = (yaw/30)*0.001
             let noiseLevel = [0.0,0.001,0.002,0.004][index/3%4]

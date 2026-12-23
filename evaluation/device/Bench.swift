@@ -22,6 +22,8 @@ func withTrialFrame(_ image: CVPixelBuffer, enrollment: Bool,
                     _ body: ([Face],RgbFrame) throws -> Void) throws {
     try withVisionFrame(image,retryMirrored:true,body)
 }
+#endif
+#if BEFORE || MVPASS_SMALL_BASELINE
 let variant = "before"
 #else
 let variant = "after"

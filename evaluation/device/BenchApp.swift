@@ -52,12 +52,12 @@ private struct FixtureFile: FileDocument {
             let targets = rows.filter { $0["control"] as? String == "target" }
             let matches = targets.filter { $0["outcome"] as? String == "match" }
             let times = matches.compactMap { $0["decision_ms"] as? Double }.sorted()
-            guard targets.count == 90, matches.count == times.count else { throw Retry("incomplete") }
+            guard targets.count == FixtureTest.targets, matches.count == times.count else { throw Retry("incomplete") }
             if times.isEmpty {
-                summary = "일치 0 / 90회 · 판정 시간 없음"
+                summary = "일치 0 / \(targets.count)회 · 판정 시간 없음"
             } else {
                 let p95 = times[(95*times.count+99)/100-1]
-                summary = "일치 \(times.count) / 90회 · P95 \(Int(p95.rounded()))ms"
+                summary = "일치 \(times.count) / \(targets.count)회 · P95 \(Int(p95.rounded()))ms"
             }
         }
         data = try JSONSerialization.data(withJSONObject:report,options:[.sortedKeys])
@@ -84,7 +84,12 @@ private enum FixtureTest: String, CaseIterable {
         case .odd: return "연속 판정 2차"
         }
     }
-    var count: Int { self == .rgb ? 420 : 98 }
+    #if MVPASS_SMALL_SEQUENCE
+    static let targets = 210, controls = 22
+    #else
+    static let targets = 90, controls = 8
+    #endif
+    var count: Int { self == .rgb ? 420 : Self.targets + Self.controls }
     var filename: String { self == .rgb ? variant : "\(variant)-\(rawValue)" }
     var url: URL { FileManager.default.temporaryDirectory.appendingPathComponent(filename + ".json") }
 }
@@ -229,7 +234,7 @@ private struct BenchView: View {
                 #if MVPASS_RANGE_BENCH
                 Text("60Hz는 모의 영상 공급 속도입니다. 후보가 있어도 실제 출석이나 출입 승인은 이루어지지 않습니다.")
                 #else
-                Text("연속 판정은 1차와 2차에 서로 다른 위치를 씁니다. 각 90회와 대조 시험 8회로 구성됩니다. P95는 첫 유효 프레임부터 일치한 경우만 집계합니다.")
+                Text("연속 판정은 1차와 2차에 서로 다른 위치를 씁니다. 각 \(FixtureTest.targets)회와 대조 시험 \(FixtureTest.controls)회로 구성됩니다. P95는 첫 유효 프레임부터 일치한 경우만 집계합니다.")
                 #endif
                 Text("기기 모델과 OS 버전이 결과에 포함됩니다. 앱 종료나 버전 교체 전에 완료된 결과를 각각 파일로 저장하세요.")
                     .foregroundStyle(.secondary)
