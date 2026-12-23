@@ -89,6 +89,13 @@ def create_app(settings: Settings | None = None, *, devices_only=False) -> FastA
 
     @app.middleware("http")
     async def protect(request: Request, call_next):
+        response = await checked(request, call_next)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        return response
+
+    async def checked(request: Request, call_next):
         if request.method in ("POST", "PUT", "PATCH"):
             size = request.headers.get("content-length", "")
             if len(size) > 8 or not size.isascii() or not size.isdigit() or int(size) > 131072:
@@ -99,11 +106,7 @@ def create_app(settings: Settings | None = None, *, devices_only=False) -> FastA
                 != "application/json"
             ):
                 return JSONResponse({"detail": "JSON 요청이 필요합니다"}, 415)
-        response = await call_next(request)
-        response.headers["Cache-Control"] = "no-store"
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Referrer-Policy"] = "no-referrer"
-        return response
+        return await call_next(request)
 
     @app.exception_handler(RequestValidationError)
     async def bad_input(_: Request, exc: RequestValidationError):

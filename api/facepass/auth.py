@@ -31,6 +31,7 @@ class Admin(Scope):
     organization: str
     slug: str
     token: str
+    expires_at: int
 
     def public(self):
         return {
@@ -39,6 +40,7 @@ class Admin(Scope):
             "organization": self.organization,
             "slug": self.slug,
             "org_id": self.org,
+            "expires_at": self.expires_at,
             "role": self.role,
             "site_id": self.site,
             "csrf": self.cfg.mac("csrf", self.token.encode()).hex(),
@@ -67,7 +69,7 @@ def admin(request: Request, conn: Connection = Depends(connection, scope="functi
     bind(conn, org)
     policy = contract_for(conn, org)
     row = conn.execute(
-        """SELECT a.id,a.role,a.login,a.site_id,o.name,o.slug
+        """SELECT a.id,a.role,a.login,a.site_id,o.name,o.slug,s.expires_at
         FROM sessions s JOIN admins a ON a.org_id=s.org_id AND a.id=s.admin_id
         JOIN organizations o ON o.id=s.org_id
         WHERE s.org_id=%s AND s.digest=%s AND s.expires_at>now() AND a.enabled AND o.enabled AND s.login_epoch=o.login_epoch
@@ -89,6 +91,7 @@ def admin(request: Request, conn: Connection = Depends(connection, scope="functi
         row["name"],
         row["slug"],
         raw,
+        int(row["expires_at"].timestamp()),
         contract=policy,
     )
     if request.method not in {"HEAD", "GET"}:
@@ -149,12 +152,16 @@ def login(data: Login, request: Request, response: Response):
         if verified and user:
             conn.execute("DELETE FROM login_limits WHERE org_id=%s AND bucket=%s", (org, bucket))
             raw = f"{org}.{secrets.token_urlsafe(32)}"
-            conn.execute("DELETE FROM sessions WHERE org_id=%s AND expires_at<=now()", (org,))
+            previous = session_hash(request.cookies.get(COOKIE, ""))
             conn.execute(
-                """INSERT INTO sessions(org_id,digest,admin_id,expires_at,login_epoch)
-                            VALUES (%s,%s,%s,now()+%s*interval '1 hour',%s)""",
-                (org, session_hash(raw), user["id"], policy.admin_hours, user["login_epoch"]),
+                "DELETE FROM sessions WHERE org_id=%s AND (expires_at<=now() OR digest=%s)",
+                (org, previous),
             )
+            issued = conn.execute(
+                """INSERT INTO sessions(org_id,digest,admin_id,expires_at,login_epoch)
+                            VALUES (%s,%s,%s,now()+%s*interval '1 hour',%s) RETURNING expires_at""",
+                (org, session_hash(raw), user["id"], policy.admin_hours, user["login_epoch"]),
+            ).fetchone()
             ctx = Admin(
                 conn,
                 cfg,
@@ -166,6 +173,7 @@ def login(data: Login, request: Request, response: Response):
                 user["name"],
                 user["slug"],
                 raw,
+                int(issued["expires_at"].timestamp()),
                 contract=policy,
             )
             ctx.audit("login", user["id"])
@@ -193,4 +201,10 @@ def logout(response: Response, ctx: Admin = Depends(admin)):
         "DELETE FROM sessions WHERE org_id=%s AND digest=%s", (ctx.org, session_hash(ctx.token))
     )
     ctx.audit("logout", ctx.actor)
-    response.delete_cookie(COOKIE, path="/v1/admin", httponly=True, samesite="strict")
+    response.delete_cookie(
+        COOKIE,
+        path="/v1/admin",
+        httponly=True,
+        samesite="strict",
+        secure=ctx.cfg.origin.startswith("https://"),
+    )
