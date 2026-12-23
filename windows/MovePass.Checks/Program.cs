@@ -4,6 +4,12 @@ using MovePass.Terminal;
 using ZXing;
 using ZXing.Common;
 
+if (args is ["--qr-replay", var directory])
+{
+    QrReplay.Run(directory);
+    return;
+}
+
 if (args.SequenceEqual(new[] { "--pipe" }))
 {
     await Interop.Check();
@@ -213,6 +219,26 @@ string? Scan(string payload)
 }
 var token = "MVP1." + new string('A', 41) + "-_";
 Check(Scan(token) == token, "QR 영상 해독");
+bool TwoCodesIgnored(string second)
+{
+    var writer = new BarcodeWriterPixelData
+    {
+        Format = BarcodeFormat.QR_CODE, Options = new EncodingOptions { Width = 256, Height = 256, Margin = 4 }
+    };
+    var pixels = new byte[2 * 256 * 256 * 4];
+    var first = writer.Write(token);
+    var other = writer.Write(second);
+    for (int row = 0; row < 256; ++row)
+    {
+        Array.Copy(first.Pixels, row * 1024, pixels, row * 2048, 1024);
+        Array.Copy(other.Pixels, row * 1024, pixels, row * 2048 + 1024, 1024);
+    }
+    return scanner.Decode(pixels, 512, 256) == null;
+}
+Check(TwoCodesIgnored("MVP1." + new string('b', 43)) && TwoCodesIgnored("https://example.org"),
+    "한 화면에 여러 회원 또는 일반 QR이 함께 잡히면 보류");
+Check(scanner.Decode([], 1920, 1080) == null && scanner.Decode(new byte[320 * 180 * 4], 320, 180) == null
+    && scanner.Decode([], int.MaxValue, 1) == null, "손상·빈 화면·비정상 크기의 QR 프레임 거부");
 Check(Scan("https://mvpass.kr/") == null && Scan(token + "\n") == null && Scan(token[..^1]) == null,
     "다른 QR 및 잘린 코드 무시");
 Check(scanner.Decode([], 256, 256) == null && scanner.Decode([], 0, 8) == null, "영상 크기 검증");

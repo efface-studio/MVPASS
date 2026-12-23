@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using ZXing;
@@ -59,9 +61,15 @@ public sealed class MemberReader
 {
     private readonly BarcodeReaderGeneric decoder = new()
     {
-        AutoRotate = true,
-        Options = new DecodingOptions { PossibleFormats = [BarcodeFormat.QR_CODE], TryInverted = true }
+        Options = new DecodingOptions { PossibleFormats = [BarcodeFormat.QR_CODE], TryHarder = true, TryInverted = true }
     };
+    private int candidates;
+
+    public MemberReader()
+    {
+        decoder.ResultPointFound += point => { if (point != null) candidates++; };
+    }
+
     public static bool IsQr(string value) => value.Length == 48 && Regex.IsMatch(value, @"\AMVP1\.[A-Za-z0-9_-]{43}\z");
     public static bool IsAccount(string user) => Regex.IsMatch(user, @"\A[A-Za-z0-9._-]{1,64}\z");
     public static bool IsLogin(string user, string secret) =>
@@ -69,8 +77,62 @@ public sealed class MemberReader
     public string? Decode(byte[] bgra, int width, int height)
     {
         if (width is < 1 or > 4096 || height is < 1 or > 4096 || bgra.Length != width * height * 4) return null;
-        var value = decoder.Decode(bgra, width, height, RGBLuminanceSource.BitmapFormat.BGRA32)?.Text;
-        return value != null && IsQr(value) ? value : null;
+        var frame = new RGBLuminanceSource(bgra, width, height, RGBLuminanceSource.BitmapFormat.BGRA32);
+        byte[] gray = frame.Matrix;
+        try
+        {
+            candidates = 0;
+            var matches = decoder.DecodeMultiple(frame);
+            // Never crop down to a single visitor or retry past a decoded foreign QR.
+            if (matches is { Length: > 0 }) return Unique(matches);
+            if (width * height > 1920 * 1080 || Math.Min(width, height) < 32) return null;
+            if (gray.AsSpan().IndexOfAnyExcept(gray[0]) < 0) return null;
+            // The oblique retry reduces vertical sampling. Keep both axes at 2x
+            // on lower-resolution feeds, where small codes need every sample.
+            bool oblique = Math.Min(width, height) >= 1080 && candidates is 1 or 2;
+            return RetrySmall(gray, width, height, oblique);
+        }
+        finally { CryptographicOperations.ZeroMemory(gray); }
+    }
+
+    private static string? Unique(Result[]? matches) =>
+        matches is [{ Text: { } value }] && IsQr(value) ? value : null;
+
+    // When only part of the finder pattern is present, compensate for a phone
+    // tilted sideways. Otherwise just enlarge small modules. Never crop the scene.
+    private string? RetrySmall(byte[] source, int width, int height, bool oblique)
+    {
+        int stride = 2 * width, rows = oblique ? 3 * height / 2 : 2 * height;
+        int length = stride * rows;
+        byte[] scaled = ArrayPool<byte>.Shared.Rent(length);
+        try
+        {
+            int divisor = oblique ? 3 : 2;
+            for (int y = 0; y < rows; y++)
+            {
+                int sample = oblique ? 2 * y : y;
+                int top = sample / divisor, row = top * width;
+                int below = top == height - 1 ? row : row + width;
+                int b = sample % divisor, a = divisor - b;
+                int output = y * stride;
+                int left = source[row] * a + source[below] * b;
+                for (int x = 0; x < width; x++, output += 2)
+                {
+                    int next = x == width - 1 ? x : x + 1;
+                    int right = source[row + next] * a + source[below + next] * b;
+                    scaled[output] = (byte)(left / divisor);
+                    scaled[output + 1] = (byte)((left + right) / (2 * divisor));
+                    left = right;
+                }
+            }
+            var zoom = new PlanarYUVLuminanceSource(scaled, stride, rows, 0, 0, stride, rows, false);
+            return Unique(decoder.DecodeMultiple(zoom));
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(scaled.AsSpan(0, length));
+            ArrayPool<byte>.Shared.Return(scaled);
+        }
     }
 }
 

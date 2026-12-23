@@ -20,9 +20,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.toColorInt
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.barcode.BarcodeScanning
-import com.google.mlkit.vision.barcode.BarcodeScannerOptions
-import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetectorOptions
 import com.google.mlkit.vision.face.FaceLandmark
@@ -49,8 +46,7 @@ class MainActivity: ComponentActivity() {
         .setMinFaceSize(0.02f)
         .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
         .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST).build())
-    private val scanner = BarcodeScanning.getClient(BarcodeScannerOptions.Builder()
-        .setBarcodeFormats(Barcode.FORMAT_QR_CODE).build())
+    private val scanner = MemberScanner()
     private lateinit var home: TerminalHome
     private var wantsCamera = false
     private var faceMode = false
@@ -112,6 +108,7 @@ class MainActivity: ComponentActivity() {
     private var observed: CameraInfo? = null
     private var faceMeter: FaceStreamMeter? = null
     private var lastFrame = 0L
+    private var lastQrRetry = 0L
     private var cameraError = false
     @Volatile private var visible = false
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -192,15 +189,17 @@ class MainActivity: ComponentActivity() {
                 val meter = if (home.scan == null) FaceStreamMeter().also { faceMeter = it } else null
                 val target = if (meter == null) null else selector.filter(provider.availableCameraInfos)
                     .firstOrNull()?.let(FaceCamera::rate)
-                fun bind(rate: Range<Int>?): Camera {
+                fun bind(rate: Range<Int>?, defaultQrSize: Boolean = false): Camera {
                     val view = Preview.Builder()
                     val builder = ImageAnalysis.Builder()
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     if (meter != null) {
                         FaceCamera.observe(view,meter)
                         rate?.let(view::setTargetFrameRate)
-                        builder.setResolutionSelector(FaceCamera.resolution())
                     }
+                    // Prefer full HD analysis for small phone codes. Do not impose
+                    // the face camera's 60 fps requirement on a QR-only session.
+                    if (!defaultQrSize) builder.setResolutionSelector(FaceCamera.resolution())
                     val feed = view.build().also { it.surfaceProvider = preview.surfaceProvider }
                     val analysis = builder.build()
                     analysis.setAnalyzer(worker) { analyze(it,meter,epoch) }
@@ -215,9 +214,9 @@ class MainActivity: ComponentActivity() {
                     return camera
                 }
                 val bound = try { bind(target) } catch (error: IllegalArgumentException) {
-                    if (target == null) throw error
+                    if (meter != null && target == null) throw error
                     provider.unbindAll()
-                    bind(null)
+                    bind(null,defaultQrSize = meter == null)
                 }
                 observed?.cameraState?.removeObservers(this)
                 observed = bound.cameraInfo
@@ -257,11 +256,19 @@ class MainActivity: ComponentActivity() {
             if (!visible || epoch != cameraEpoch) return
             val visit = home.scan
             if (visit != null) {
-                if (time-lastFrame < 165) return
+                if (time-lastFrame < 120) return
                 lastFrame = time
-                val qr = InputImage.fromMediaImage(proxy.image ?: return,proxy.imageInfo.rotationDegrees)
-                val code = Tasks.await(scanner.process(qr)).singleOrNull()?.rawValue ?: return
-                if (AttendanceOptions.isCode(code) && visible) runOnUiThread { home.scanned(visit,code) }
+                val image = proxy.image ?: return
+                val y = if (time-lastQrRetry >= 360 && image.format == ImageFormat.YUV_420_888) {
+                    lastQrRetry = time
+                    image.planes.firstOrNull()?.takeIf { it.pixelStride == 1 }
+                } else null
+                val plane = y?.buffer?.duplicate()
+                val qr = InputImage.fromMediaImage(image,proxy.imageInfo.rotationDegrees)
+                val code = scanner.read(qr,plane,y?.rowStride ?: 0) ?: return
+                runOnUiThread {
+                    if (visible && epoch == cameraEpoch) home.scanned(visit,code)
+                }
                 return
             }
             if (meter == null || time-lastFrame < 1000 / FaceStream.FPS || !station.needsFrame()) return

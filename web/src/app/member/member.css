@@ -107,8 +107,50 @@
 .member-pass { position:fixed; bottom:calc(20px + env(safe-area-inset-bottom)); right:clamp(18px,5vw,50px); display:grid; gap:8px; justify-items:end; z-index:5; max-width:84vw; }
 .member-pass .btn { border-radius:48px; min-height:58px; padding:14px 21px; font-size:16px; gap:9px; box-shadow:0 4px 13px rgb(30 47 75 / 17%); }
 .member-pass svg { width:23px; height:23px; }
-.member-ticket { display:grid; text-align:center; justify-items:center; gap:14px; margin:12px auto; }
-.member-ticket .code-image { max-width:100%; height:auto; max-height:44dvh; }
+dialog:has(.member-ticket) {
+  animation:none;
+  max-height:94dvh;
+  width:min(480px,calc(100% - 16px));
+  max-width:calc(100% - 16px);
+}
+dialog:has(.member-ticket) header h2 { margin:0; font-size:19px; line-height:1.35; }
+dialog:has(.member-ticket) header .icon { width:44px; height:44px; }
+dialog:has(.member-ticket) .fields { padding:14px 10px; }
+.member-ticket {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  text-align:center;
+  justify-items:center;
+  align-items:center;
+  gap:10px;
+  width:100%;
+}
+.member-ticket .code-image {
+  /* Preserve the white border inside the SVG, even in high-contrast mode. */
+  forced-color-adjust:none;
+  width:min(100%,410px,max(192px,calc(94dvh - 284px)));
+  height:auto;
+  aspect-ratio:1;
+}
+@media (max-height:580px) {
+  dialog:has(.member-ticket) header { padding:8px 14px; }
+  dialog:has(.member-ticket) .fields { padding:10px; }
+  dialog:has(.member-ticket) footer { display:none; }
+  .member-ticket .code-image { width:min(100%,max(192px,calc(94dvh - 207px))); }
+}
+@media (orientation:landscape) and (max-height:580px) and (min-width:480px) {
+  dialog:has(.member-ticket) { width:min(680px,calc(100% - 24px)); }
+  .member-ticket:has(.code-image) {
+    grid-template-columns:minmax(0,1.45fr) minmax(156px,1fr);
+    grid-template-rows:1fr auto auto 1fr;
+    padding-inline-end:8px;
+  }
+  .member-ticket .code-image { grid-area:1 / 1 / 6; width:min(100%,max(176px,calc(94dvh - 86px))); }
+  .member-ticket:has(.code-image) p:first-child { grid-area:2 / 2; text-wrap:balance; }
+  .member-ticket:has(.code-image) strong { grid-area:3 / 2; }
+  .member-ticket:has(.code-image) .btn { grid-area:4 / 2; align-self:start; }
+  .member-ticket:has(.code-image) .notice { grid-area:5 / 2; }
+}
 .member-ticket h3 { margin:14px auto 8px; font-size:23px; }
 .member-ticket strong { font-size:17px; color:var(--color-sea); font-variant-numeric:tabular-nums; }
 .member-ticket [role="status"] svg { color:#14754d; }
