@@ -82,8 +82,8 @@ public partial class MainWindow
 
     private void ResetOptions()
     {
-        language = 0;
-        largeText = false;
+        language = Math.Max(0, Array.FindIndex(Languages, entry => entry.Code == Edition.Language));
+        largeText = Edition.Large;
         preferenceEnd = 0;
         Body.LayoutTransform = Transform.Identity;
         if (services == null) staffStatus = "idle";
@@ -91,7 +91,7 @@ public partial class MainWindow
 
     private UniformGrid LanguagesRow()
     {
-        preferenceEnd = language > 0 || largeText ? Environment.TickCount64 + 60000 : 0;
+        preferenceEnd = Languages[language].Code != Edition.Language || largeText != Edition.Large ? Environment.TickCount64 + 60000 : 0;
         var choices = new UniformGrid { Columns = ActualWidth < (largeText ? 850 : 735) ? 2 : 4, Margin = new Thickness(-5, 12, -5, 14) };
         for (int n = 0; n < Languages.Length; n++)
         {

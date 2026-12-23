@@ -9,7 +9,7 @@ namespace MovePass.Kiosk;
 internal enum EnrollmentState { Pending, Active, Erasing }
 
 // Only the metadata is sealed with DPAPI. The non-exportable private key stays inside CNG.
-internal sealed record Enrollment(DeviceIdentity Identity, bool Tpm, EnrollmentState State)
+internal sealed record Enrollment(DeviceIdentity Identity, bool Tpm, EnrollmentState State, WelcomeEdition? Display = null)
 {
     internal string KeyName => "MVPASS-" + Identity.Device.ToString("N");
     internal CngProvider Provider => Tpm ? CngProvider.MicrosoftPlatformCryptoProvider
@@ -25,6 +25,13 @@ internal sealed class DeviceVault : IDisposable
     private Enrollment state;
     private readonly ECDsaCng signing;
     public EnrollmentState State => state.State;
+    public WelcomeEdition Display => state.Display ?? WelcomeEdition.Default;
+
+    public void ApplyDisplay(WelcomeEdition edition)
+    {
+        if (State == EnrollmentState.Active && edition.Revision > Display.Revision)
+            SaveState(state with { Display = edition });
+    }
 
     private DeviceVault(Enrollment metadata, CngKey key)
     {
@@ -86,9 +93,10 @@ internal sealed class DeviceVault : IDisposable
             Provider = data.Provider
         });
 
-    public void Save(EnrollmentState update)
+    public void Save(EnrollmentState update) => SaveState(state with { State = update });
+
+    private void SaveState(Enrollment metadata)
     {
-        var metadata = state with { State = update };
         var bytes = ProtectedData.Protect(JsonSerializer.SerializeToUtf8Bytes(metadata), null,
             DataProtectionScope.CurrentUser);
         Directory.CreateDirectory(Folder);

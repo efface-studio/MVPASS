@@ -110,6 +110,7 @@ class OperatorPanel(
         dialog.window?.setLayout(width,ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
+    val showing get() = dialog.isShowing
     fun close() { if (dialog.isShowing) dialog.dismiss() }
 
     private fun clear() {
@@ -275,6 +276,36 @@ class OperatorPanel(
         if (session.expires <= epoch()) { close(); return }
         section("관리자 메뉴",session.expires-epoch())
         val state = session.panel
+        text("MVPASS "+BuildConfig.VERSION_NAME+" · 빌드 "+BuildConfig.VERSION_CODE,15)
+        station.updates.summary?.let { summary ->
+            val note=text("설치 권한을 변경한 뒤 관리자 메뉴를 다시 열어 주세요. 전용 홈으로 설정하지 않은 기기는 업데이트 후 앱을 다시 열어 주세요.",15)
+            link(summary) {
+                val expected=generation
+                fun valid() = dialog.isShowing && generation==expected && session.expires>epoch()
+                if (!valid() || busy) return@link
+                busy=true
+                station.updates.authorize(owner,::valid) { result ->
+                    if (valid()) {
+                        busy=false
+                        note.text=result
+                        note.announceForAccessibility(result)
+                    }
+                }
+            }
+        }
+        val launcher=station.updates.launcher
+        if (launcher.supported) {
+            val note=text(if (launcher.dedicated)
+                "기본 홈이 MVPASS입니다. 일반 태블릿으로 돌아가려면 기존 홈 앱을 선택하세요."
+                else "전용 기기에서만 설정하세요. 기본 홈을 MVPASS로 바꾸면 홈 버튼을 누르거나 업데이트가 끝날 때 키오스크가 열립니다.",15)
+            link(if (launcher.dedicated) "기본 홈 앱 변경" else "전용 키오스크 홈 설정") {
+                if (!dialog.isShowing || session.expires<=epoch() || busy) return@link
+                runCatching { launcher.configure(owner) }.onFailure {
+                    note.text="Android 설정에서 기본 홈 앱을 확인해 주세요."
+                    note.announceForAccessibility(note.text)
+                }
+            }
+        }
         text(listOfNotNull(session.site,state?.name).joinToString("  ·  "),19,ink)
         val counts = listOfNotNull(state?.checks?.let { "출석 ${it}건" },state?.requests?.let { "현장 접수 ${it}건" })
         if (counts.isNotEmpty()) text("오늘   "+counts.joinToString("   ·   "),20,ink)

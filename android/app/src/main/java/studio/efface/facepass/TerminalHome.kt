@@ -34,6 +34,11 @@ class TerminalHome(
 ) {
     private val surface = host.findViewById<View>(R.id.terminalSurface)
     private val backdrop by lazy { WelcomeBackdrop(host) }
+    private var edition=WelcomeEdition()
+    internal val idle get() = screen?.hasMenu==true && step==CheckIn.HOME && support.idle
+    internal fun applyUpdate() {
+        if (idle) select(CheckIn.HOME)
+    }
     private val panel = host.findViewById<ScrollView>(R.id.memberPanel)
     private val heading = host.findViewById<TextView>(R.id.heading)
     private val bottom = host.findViewById<Button>(R.id.home)
@@ -279,7 +284,7 @@ class TerminalHome(
         val config = host.resources.configuration
         val tall = config.screenHeightDp >= 810
         val room = config.screenWidthDp - sideInset*2
-        val title = t("{기관명}에\n방문하신 걸 환영합니다!").replace("{기관명}",current.options.welcomeName)
+        val title = edition.title(support.language.code,t("{기관명}에\n방문하신 걸 환영합니다!"),current.options.welcomeName)
         val points = (room / 10.7f).coerceIn(26f, if(tall) 64f else if (landscape) 36f else 48f)
         val top = if (tall) (config.screenHeightDp * .085).roundToInt() else if (landscape) 4 else 16
         label("",points,0xFF151B27.toInt(),true,false,top).apply {
@@ -451,7 +456,10 @@ class TerminalHome(
 
     private fun select(next: CheckIn, result: CheckInResult? = null, keepPreferences: Boolean = false) {
         val current = screen ?: return
-        if (next == CheckIn.HOME && !keepPreferences) support.reset()
+        if (next == CheckIn.HOME && !keepPreferences) {
+            edition=station.updates.enter()
+            support.reset(edition)
+        }
         host.findViewById<TextView>(R.id.network).text = t(if (current.online) "온라인" else "오프라인")
         host.findViewById<View>(R.id.headerSettings).contentDescription = t("관리자 메뉴")
         previousButton.visibility = View.GONE
@@ -463,7 +471,11 @@ class TerminalHome(
         id++
         scan = if (next == CheckIn.QR) id else null
         step = next
-        surface.background = if (next == CheckIn.HOME) backdrop else null
+        surface.background = when {
+            next != CheckIn.HOME -> null
+            edition.background=="white" -> android.graphics.drawable.ColorDrawable(Color.WHITE)
+            else -> backdrop.apply { light=edition.background=="light" }
+        }
         inner.gravity = if (next == CheckIn.HOME) Gravity.CENTER_HORIZONTAL or Gravity.TOP else Gravity.CENTER
         back.isEnabled = next != CheckIn.HOME
         clearFields()

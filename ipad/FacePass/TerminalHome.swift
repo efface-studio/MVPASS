@@ -1,12 +1,14 @@
 import SwiftUI
 
 struct WelcomeBackground: View {
+    let style: String
     private static let photo = Bundle.main.url(forResource:"lobby",withExtension:"jpg",subdirectory:"kiosk")
         .flatMap { UIImage(contentsOfFile:$0.path) }
 
     var body: some View {
         GeometryReader { frame in
-            if let photo = Self.photo {
+            if style == "white" { Color.white }
+            else if let photo = Self.photo {
                 Image(uiImage:photo).resizable().scaledToFill()
                     .frame(width:frame.size.width,height:frame.size.height)
                     .scaleEffect(1.028).blur(radius:2.4).clipped()
@@ -17,6 +19,7 @@ struct WelcomeBackground: View {
                     .init(color:.white.opacity(0.18),location:0.78),
                     .init(color:.white.opacity(0.98),location:1)
                 ],startPoint:.top,endPoint:.bottom)
+                if style == "light" { Color.white.opacity(0.65) }
             }
         }.ignoresSafeArea().accessibilityHidden(true)
     }
@@ -35,8 +38,8 @@ private struct WelcomePage: View {
         }
     }
     private var greeting: String {
-        t("{기관명}에\n방문하신 걸 환영합니다!")
-            .replacingOccurrences(of:"{기관명}",with:kiosk.screen.services.welcomeName)
+        kiosk.welcome.greeting(t.rawValue,name:kiosk.screen.services.welcomeName,
+                               fallback:t("{기관명}에\n방문하신 걸 환영합니다!"))
     }
 
     var body: some View {

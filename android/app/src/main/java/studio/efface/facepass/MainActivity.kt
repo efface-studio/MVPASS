@@ -50,6 +50,29 @@ class MainActivity: ComponentActivity() {
     private lateinit var home: TerminalHome
     private var wantsCamera = false
     private lateinit var station: Station
+    private var installation: android.app.Dialog?=null
+    private var lastTouch=SystemClock.elapsedRealtime()
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        lastTouch=SystemClock.elapsedRealtime()
+    }
+
+    private fun canRefresh() = visible && !isDestroyed && installation==null &&
+        panel?.showing!=true && home.idle && hasWindowFocus()
+
+    private fun installationScreen(active:Boolean) {
+        installation?.dismiss()
+        installation=null
+        if (!active || !visible || isDestroyed) return
+        installation=android.app.Dialog(this).apply {
+            requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+            setCancelable(false)
+            setContentView(KioskSkeleton(this@MainActivity).display(LoadingLayout.STARTUP,home::t))
+            show()
+            window?.setLayout(-1,-1)
+        }
+    }
     private lateinit var preview: PreviewView
     private var paired = false
     private var purpose = Purpose.ATTENDANCE
@@ -97,6 +120,9 @@ class MainActivity: ComponentActivity() {
         preview.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         station = Station(applicationContext) { screen -> runOnUiThread { render(screen) } }
         home = TerminalHome(this,worker,station,::toggleCamera)
+        station.updates.refresh={ if (canRefresh()) home.applyUpdate() }
+        station.updates.idle={ canRefresh() && SystemClock.elapsedRealtime()-lastTouch>=20000 }
+        station.updates.block=::installationScreen
         findViewById<Button>(R.id.setup).setOnClickListener { setup() }
         findViewById<ImageButton>(R.id.headerSettings).setOnClickListener { setup() }
         findViewById<View>(R.id.topbar).apply {
@@ -104,6 +130,15 @@ class MainActivity: ComponentActivity() {
             setPadding(inset, paddingTop, (inset - home.dp(12)).coerceAtLeast(0), paddingBottom)
         }
         worker.scheduleWithFixedDelay({ if (visible) station.sync() },45,45,TimeUnit.SECONDS)
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        if (intent.hasCategory(android.content.Intent.CATEGORY_HOME) && visible && installation==null) {
+            panel?.close()
+            clearGreeting()
+            home.restart()
+        }
     }
 
     override fun onStart() {
@@ -356,6 +391,7 @@ class MainActivity: ComponentActivity() {
     }
 
     override fun onDestroy() {
+        installationScreen(false)
         worker.execute { scanner.close(); detector.close(); station.close() }
         worker.shutdown()
         super.onDestroy()

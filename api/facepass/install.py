@@ -295,6 +295,10 @@ def manifest(ref: str, request: Request, conn: Connection = Depends(connection, 
     ipa = ota_url(
         request.app.state.settings, permit, ref, "ipa", int(request.query_params["until"])
     )
+    return apple_manifest(bundle.build, ipa)
+
+
+def apple_manifest(build: int, ipa: str) -> Response:
     xml = plistlib.dumps(
         {
             "items": [
@@ -302,7 +306,7 @@ def manifest(ref: str, request: Request, conn: Connection = Depends(connection, 
                     "assets": [{"kind": "software-package", "url": ipa}],
                     "metadata": {
                         "bundle-identifier": "studio.efface.facepass",
-                        "bundle-version": str(bundle.build),
+                        "bundle-version": str(build),
                         "kind": "software",
                         "title": "MVPASS",
                     },
@@ -321,22 +325,10 @@ def download(
     authorize(request, ref, ota="ipa" if ota else None)
     permit = allowed(request, conn, ref)
     bundle = permit.package.info
-    filename, media_type = FILES[bundle.platform]
+    filename = FILES[bundle.platform][0]
     if name != filename:
         raise expired()
-    # Only allow a single bounded range. A normal resume never creates an additional download.
-    partial = request.headers.get("range")
-    if partial:
-        match = re.fullmatch(r"bytes=(\d{0,12})-(\d{0,12})", partial)
-        if not match or not any(match.groups()):
-            raise HTTPException(416, "지원하지 않는 다운로드 범위입니다.")
-        start, end = match.groups()
-        if (
-            (start and int(start) >= bundle.size)
-            or (end and int(end) < int(start or "0"))
-            or (not start and int(end) == 0)
-        ):
-            raise HTTPException(416, "지원하지 않는 다운로드 범위입니다.")
+    partial = validated_range(request, bundle.size)
     if request.method == "GET" and (not partial or partial.startswith("bytes=0-")):
         if not conn.execute(
             """UPDATE install_links SET downloads=downloads+1,last_download=%s
@@ -344,8 +336,30 @@ def download(
             (epoch(), permit.org, permit.link_id, epoch()),
         ).fetchone():
             raise expired()
+    return installer_file(permit.package)
+
+
+def validated_range(request: Request, size: int) -> str | None:
+    partial = request.headers.get("range")
+    if partial is not None:
+        match = re.fullmatch(r"bytes=([0-9]{0,12})-([0-9]{0,12})", partial)
+        if not match or not any(match.groups()):
+            raise HTTPException(416, "지원하지 않는 다운로드 범위입니다.")
+        start, end = match.groups()
+        if (
+            (start and int(start) >= size)
+            or (end and int(end) < int(start or "0"))
+            or (not start and int(end) == 0)
+        ):
+            raise HTTPException(416, "지원하지 않는 다운로드 범위입니다.")
+    return partial
+
+
+def installer_file(package: Release):
+    bundle = package.info
+    filename, media_type = FILES[bundle.platform]
     return FileResponse(
-        permit.package.path,
+        package.path,
         media_type=media_type,
         filename=filename,
         headers={"ETag": f'"{bundle.sha256}"', "Cache-Control": "no-store"},
