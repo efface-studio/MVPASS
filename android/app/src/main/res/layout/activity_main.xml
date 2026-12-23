@@ -1,15 +1,24 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:fitsSystemWindows="true">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:gravity="center_vertical" android:paddingHorizontal="22dp" android:paddingVertical="14dp">
-        <ImageView android:id="@+id/institutionLogo" android:layout_width="122dp" android:layout_height="38dp"
+    <LinearLayout android:id="@+id/topbar" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:paddingHorizontal="20dp" android:paddingVertical="12dp">
+        <ImageView android:id="@+id/institutionLogo" android:layout_width="134dp" android:layout_height="40dp"
             android:scaleType="fitCenter"
             android:contentDescription="@string/app_name" android:src="@drawable/mvpass"/>
         <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1"/>
-        <TextClock android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:format12Hour="HH:mm" android:format24Hour="HH:mm" android:textColor="#253752"
-            android:timeZone="Asia/Seoul" android:textSize="20sp"/>
+        <View android:id="@+id/connectionDot" android:layout_width="8dp" android:layout_height="8dp"
+            android:layout_marginEnd="7dp" android:importantForAccessibility="no"/>
+        <TextView android:id="@+id/network" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/network" android:textSize="16sp" android:textColor="#52647D"/>
+        <LinearLayout android:id="@+id/operatorShortcut" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:gravity="center_vertical" android:visibility="gone">
+            <View android:layout_width="1dp" android:layout_height="18dp" android:layout_marginStart="13dp"
+                android:layout_marginEnd="3dp" android:background="#DADEE4"/>
+            <ImageButton android:id="@+id/headerSettings" android:layout_width="52dp" android:layout_height="52dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/operator_menu" android:src="@drawable/menu_settings"/>
+        </LinearLayout>
     </LinearLayout>
     <TextView android:id="@+id/heading" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:paddingHorizontal="22dp" android:paddingBottom="14dp" android:text="@string/attendance"
@@ -43,12 +52,10 @@
         <Button android:id="@+id/home" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:minHeight="48dp" android:visibility="gone" android:text="@string/go_home"
             style="?android:attr/borderlessButtonStyle"/>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        <LinearLayout android:id="@+id/legacyStatus" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:gravity="center_vertical" android:layout_marginTop="8dp">
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
                 android:layout_weight="1" android:orientation="vertical">
-                <TextView android:id="@+id/network" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/network" android:textSize="14sp" android:textColor="#52647D"/>
                 <TextView android:id="@+id/state" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:text="@string/standby" android:textSize="14sp" android:textColor="#52647D"/>
             </LinearLayout>

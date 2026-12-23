@@ -49,8 +49,9 @@ public sealed class MemberReader
         Options = new DecodingOptions { PossibleFormats = [BarcodeFormat.QR_CODE], TryInverted = true }
     };
     public static bool IsQr(string value) => value.Length == 48 && Regex.IsMatch(value, @"\AMVP1\.[A-Za-z0-9_-]{43}\z");
+    public static bool IsAccount(string user) => Regex.IsMatch(user, @"\A[A-Za-z0-9._-]{1,64}\z");
     public static bool IsLogin(string user, string secret) =>
-        Regex.IsMatch(user, @"\A[A-Za-z0-9._-]{1,64}\z") && secret.EnumerateRunes().Count() is >= 1 and <= 256;
+        IsAccount(user) && secret.EnumerateRunes().Count() is >= 1 and <= 256;
     public string? Decode(byte[] bgra, int width, int height)
     {
         if (width is < 1 or > 4096 || height is < 1 or > 4096 || bgra.Length != width * height * 4) return null;

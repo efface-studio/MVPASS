@@ -1,6 +1,7 @@
 <resources>
     <string name="app_name">MovePass</string>
     <string name="position">화면 중앙에 얼굴을 맞춰 주세요</string>
+    <string name="operator_menu">관리자 메뉴</string>
     <string name="setting">단말 연결</string>
     <string name="network">네트워크 확인 중</string>
     <string name="standby">준비 중</string>

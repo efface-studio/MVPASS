@@ -188,84 +188,125 @@ extension DeskShortcut {
 
 private struct MemberLogin: View {
     @ObservedObject var kiosk: Kiosk
-    @State private var login = ""
-    @State private var password = ""
-    @FocusState private var focus: Field?
-    enum Field { case account, secret }
-
-    private var valid: Bool {
-        AttendanceOptions.validLogin(login.clean) && (1...256).contains(password.count)
-    }
-
-    private func send() {
-        guard valid else { return }
-        focus = nil
-        kiosk.login(login.clean,password)
-        login = ""
-        password = ""
-    }
-
+    @State private var pad = MemberPad()
     @Environment(\.kioskBrand) private var brand
+    @AccessibilityFocusState private var prompting: Bool
+
     private var purpose: String {
         kiosk.serviceIntent ? kiosk.shortcut?.title ?? "현장 접수" : "출석 체크"
+    }
+    private var prompt: String { pad.secret ? "비밀번호를 입력해 주세요" : "아이디를 입력해 주세요" }
+    private var action: String {
+        if !pad.secret { return "다음" }
+        return kiosk.serviceIntent ? "로그인하고 계속" : "로그인하고 출석"
+    }
+    private func previous() {
+        if pad.secret { pad.back(); kiosk.touch(); prompting = true }
+        else if kiosk.serviceIntent { kiosk.deskBack() }
+        else { kiosk.choose(.home) }
+    }
+    private func proceed() {
+        guard pad.ready else { return }
+        kiosk.touch()
+        if pad.secret { pad.consume { kiosk.login($0,$1) } }
+        else { pad.advance(); prompting = true }
     }
 
     var body: some View {
         GeometryReader { frame in
             let wide = frame.size.width >= 540
+            let tall = wide && frame.size.height >= 780
             ScrollView {
-                VStack(alignment:.leading,spacing:wide ? 30 : 20) {
-                    VStack(alignment:.leading,spacing:wide ? 12 : 8) {
-                        Text(purpose).font(wide ? .title2.weight(.semibold) : .headline)
-                            .foregroundStyle(brand.ink)
-                        Text("회원 로그인").font(wide ? .system(size:42,weight:.bold) : .title.bold())
-                            .tracking(-1).accessibilityAddTraits(.isHeader)
-                        Text(kiosk.serviceIntent ? "회원 웹에서 사용하는 아이디와 비밀번호를 입력해 주세요." : "회원 웹과 같은 아이디와 비밀번호로 출석합니다.")
-                            .font(wide ? .title3 : .body).foregroundStyle(Palette.muted)
-                            .fixedSize(horizontal:false,vertical:true)
-                    }.padding(.bottom,wide ? 8 : 0)
-
-                    VStack(alignment:.leading,spacing:12) {
-                        Text("아이디").font(wide ? .title2.bold() : .headline)
-                        TextField("아이디",text:$login,prompt:Text("아이디 입력").foregroundColor(Palette.muted))
-                            .keyboardType(.asciiCapable).focused($focus,equals:.account)
-                            .submitLabel(.next).onSubmit { focus = .secret }
-                            .modifier(KioskInput(wide:wide,active:focus == .account))
-                            .contentShape(Rectangle()).onTapGesture { focus = .account }
-                        if !login.isEmpty && !AttendanceOptions.validLogin(login.clean) {
-                            Text("아이디는 영문, 숫자, 점, 밑줄, 붙임표로 64자까지 입력할 수 있어요.")
-                                .font(wide ? .body : .callout).foregroundStyle(Palette.warning)
-                        }
+                VStack(spacing:tall ? 32 : 16) {
+                    VStack(spacing:12) {
+                        Text(purpose + (pad.secret ? "   2 / 2" : "   1 / 2"))
+                            .font(wide ? .title2.bold() : .headline).foregroundStyle(brand.ink)
+                        Text(prompt)
+                            .font(wide ? .system(size:38,weight:.bold) : .title2.bold())
+                            .accessibilityAddTraits(.isHeader).accessibilityFocused($prompting)
+                            .multilineTextAlignment(.center)
                     }
-                    VStack(alignment:.leading,spacing:12) {
-                        Text("비밀번호").font(wide ? .title2.bold() : .headline)
-                        SecureField("비밀번호",text:$password,prompt:Text("비밀번호 입력").foregroundColor(Palette.muted))
-                            .focused($focus,equals:.secret).submitLabel(.go).onSubmit(send)
-                            .modifier(KioskInput(wide:wide,active:focus == .secret))
-                            .contentShape(Rectangle()).onTapGesture { focus = .secret }
-                    }
-                    VStack(spacing:wide ? 18 : 12) {
-                        Button(action:send) {
-                            Text(kiosk.serviceIntent ? "로그인하고 계속" : "로그인하고 출석")
-                                .font(wide ? .system(size:26,weight:.bold) : .title3.bold())
-                                .frame(maxWidth:.infinity,minHeight:wide ? 86 : 64)
-                                .foregroundStyle(valid ? brand.label : Palette.muted)
-                                .background(valid ? brand.fill : Palette.line, in:RoundedRectangle(cornerRadius:14))
-                                .contentShape(Rectangle())
-                        }.buttonStyle(.plain).disabled(!valid)
+                    display(wide:wide,tall:tall)
+                    MemberKeys(pad:$pad,wide:wide,tall:tall,touch:{ kiosk.touch() })
+                    VStack(spacing:16) {
+                        HStack(spacing:12) {
+                            Button(action:previous) {
+                                Text("이전").frame(minWidth:wide ? 165 : 76,minHeight:tall ? 86 : 64)
+                                    .background(Color(.secondarySystemBackground),in:RoundedRectangle(cornerRadius:14))
+                            }
+                            Button(action:proceed) {
+                                Text(action)
+                                    .frame(maxWidth:.infinity,minHeight:tall ? 86 : 64)
+                                    .foregroundStyle(pad.ready ? brand.label : Palette.muted)
+                                    .background(pad.ready ? brand.fill : Palette.line,in:RoundedRectangle(cornerRadius:14))
+                            }.disabled(!pad.ready)
+                        }.font(wide ? .system(size:25,weight:.bold) : .headline).buttonStyle(KioskMenuStyle())
                         Label("입력한 정보는 저장하지 않습니다.",systemImage:"lock")
                             .font(wide ? .title3 : .callout).foregroundStyle(Palette.muted)
-                    }.padding(.top,wide ? 6 : 0)
-                }.textInputAutocapitalization(.never).autocorrectionDisabled().textContentType(.oneTimeCode)
-                    .privacySensitive().padding(.vertical,wide ? 32 : 12)
-                    .frame(maxWidth:700)
+                    }
+                }.privacySensitive().padding(.vertical,14).frame(maxWidth:700)
                     .frame(maxWidth:.infinity,minHeight:frame.size.height)
-            }.scrollDismissesKeyboard(.interactively)
+            }
         }
-        DeskFooter(kiosk:kiosk,back:kiosk.serviceIntent,done:false)
-            .onChange(of:login) { _ in kiosk.touch() }
-            .onChange(of:password) { _ in kiosk.touch() }
-            .onDisappear { login = ""; password = "" }
+        .onDisappear { pad = MemberPad() }
+        DeskFooter(kiosk:kiosk,back:false,done:false)
+    }
+
+    private func display(wide: Bool,tall: Bool) -> some View {
+        let field = pad.secret ? "비밀번호" : "아이디"
+        return HStack(spacing:0) {
+            Color.clear.frame(width:50,height:1)
+            Text(pad.display.isEmpty ? field : pad.display)
+                .lineLimit(1).truncationMode(.head).font(.system(size:wide ? 40 : 29,weight:.semibold))
+                .foregroundStyle(pad.display.isEmpty ? Palette.muted.opacity(0.75) : .primary)
+                .frame(maxWidth:.infinity,minHeight:tall ? 92 : 66)
+                .accessibilityLabel(pad.secret ? field : pad.display.isEmpty ? field : pad.display)
+            Button { pad.press("지우기"); kiosk.touch() } label: {
+                Image(systemName:"xmark.circle.fill").font(.system(size:29)).foregroundStyle(Palette.muted)
+                    .frame(width:50,height:50).contentShape(Rectangle())
+            }.buttonStyle(KioskMenuStyle()).accessibilityLabel("전체 지우기")
+        }.overlay(alignment:.bottom) { Rectangle().fill(brand.ink).frame(height:2) }
+    }
+}
+
+private struct MemberKeys: View {
+    @Binding var pad: MemberPad
+    let wide: Bool
+    let tall: Bool
+    let touch: () -> Void
+    @Environment(\.kioskBrand) private var brand
+
+    var body: some View {
+        let rows = pad.rows
+        VStack(spacing:wide ? 8 : 4) {
+            ForEach(rows.indices,id:\.self) { i in
+                HStack(spacing:wide ? 8 : 4) {
+                    ForEach(rows[i],id:\.self) { symbol in key(symbol) }
+                }.padding(.horizontal,wide && rows[i].count == 9 && rows[i].first != "⇧" ? 34 : 0)
+            }
+        }
+    }
+
+    private func key(_ symbol: String) -> some View {
+        let mode = symbol.count > 1 || symbol == "⌫" || symbol == "⇧"
+        let active = symbol == "⇧" && pad.shifted
+        let numbers = pad.layout == .digits
+        let size: CGFloat = mode ? (wide ? 21 : 16) : (numbers ? (wide ? 36 : 28) : (wide ? 25 : 19))
+        let height: CGFloat = numbers ? (tall ? 94 : 65) : (tall ? 74 : 54)
+        let color = active ? brand.fill : Color(.secondarySystemBackground).opacity(mode ? 1 : 0.72)
+        return Button { pad.press(symbol); touch() } label: {
+            Group {
+                if symbol == "⌫" { Image(systemName:"delete.left") }
+                else if symbol == "⇧" { Image(systemName:active ? "shift.fill" : "shift") }
+                else { Text(symbol).lineLimit(1).minimumScaleFactor(0.8) }
+            }
+            .font(.system(size:size,weight:.medium))
+            .foregroundStyle(active ? brand.label : .primary)
+            .frame(maxWidth:.infinity,minHeight:height)
+            .background(color,in:RoundedRectangle(cornerRadius:wide ? 13 : 9))
+            .contentShape(Rectangle())
+        }.buttonStyle(KioskMenuStyle())
+            .accessibilityLabel(symbol == "⌫" ? "한 글자 지우기" : symbol == "⇧" ? "시프트" : symbol)
     }
 }
 

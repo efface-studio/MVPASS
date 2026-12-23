@@ -27,6 +27,7 @@
 		944FE0A149967CAF4E1699C5 /* Desk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DB30A855CEB74EF9E630A45 /* Desk.swift */; };
 		A38ED7EC3EA4E310ED08C145 /* Signup.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA9EBED6AE8E6D92345F0FF0 /* Signup.swift */; };
 		8F1BAB8D7D312D16B545FD34 /* Attendance.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB21FD696DBB7A8394BE7D39 /* Attendance.swift */; };
+		273BC8062B9F474EAB8E3473 /* MemberPad.swift in Sources */ = {isa = PBXBuildFile; fileRef = 332547F00ECA4D239C7A0708 /* MemberPad.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -44,6 +45,7 @@
 		0DB30A855CEB74EF9E630A45 /* Desk.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Desk.swift; sourceTree = "<group>"; };
 		AA9EBED6AE8E6D92345F0FF0 /* Signup.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Signup.swift; sourceTree = "<group>"; };
 		AB21FD696DBB7A8394BE7D39 /* Attendance.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Attendance.swift; sourceTree = "<group>"; };
+		332547F00ECA4D239C7A0708 /* MemberPad.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MemberPad.swift; sourceTree = "<group>"; };
 		8C118595192BDB46B8372081 /* Engine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Engine.swift; sourceTree = "<group>"; };
 		B6E7A7AF7416F89508C207FE /* LiteModels.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiteModels.swift; sourceTree = "<group>"; };
 		B8939106E538DDDE49FB2737 /* FacePass.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FacePass.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -128,6 +130,7 @@
 				0DB30A855CEB74EF9E630A45 /* Desk.swift */,
 				AA9EBED6AE8E6D92345F0FF0 /* Signup.swift */,
 				AB21FD696DBB7A8394BE7D39 /* Attendance.swift */,
+				332547F00ECA4D239C7A0708 /* MemberPad.swift */,
 			);
 			name = FacePassCore;
 			path = Sources/FacePassCore;
@@ -216,6 +219,7 @@
 				944FE0A149967CAF4E1699C5 /* Desk.swift in Sources */,
 				A38ED7EC3EA4E310ED08C145 /* Signup.swift in Sources */,
 				8F1BAB8D7D312D16B545FD34 /* Attendance.swift in Sources */,
+				273BC8062B9F474EAB8E3473 /* MemberPad.swift in Sources */,
 				F3D5DC6C5B4E7FD20633E719 /* VisionFrame.swift in Sources */,
 				36EF8487CE34CBFECDDA94CF /* KioskComponents.swift in Sources */,
 				EE3EE2673A7A4425E084A51B /* DeskView.swift in Sources */,
