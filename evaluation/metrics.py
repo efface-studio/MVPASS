@@ -15,11 +15,26 @@ from decimal import Decimal
 from itertools import groupby
 from pathlib import Path
 
-PAIR = "trial split probe reference score".split()
-TRIAL = (
-    "trial subject gallery condition truth faces pad rank1 decision "
-    "latency_ms detect_ms inference_ms search_ms memory_mb cpu_pct npu_pct thermal"
-).split()
+PAIR = ["trial", "split", "probe", "reference", "score"]
+TRIAL = [
+    "trial",
+    "subject",
+    "gallery",
+    "condition",
+    "truth",
+    "faces",
+    "pad",
+    "rank1",
+    "decision",
+    "latency_ms",
+    "detect_ms",
+    "inference_ms",
+    "search_ms",
+    "memory_mb",
+    "cpu_pct",
+    "npu_pct",
+    "thermal",
+]
 MEASURES = TRIAL[9:-1]
 CONDITIONS = {
     "normal",

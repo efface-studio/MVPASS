@@ -1,0 +1,123 @@
+"""These fabricated rows exercise aggregation; they are not measurements."""
+
+import json
+
+import pytest
+from field import compare, evaluate, roc
+
+
+def row(
+    truth="known", result="correct", ms=450, light="normal", distance=100, pose="front"
+):
+    return {
+        "test": {
+            "distance": distance,
+            "pose": pose,
+            "light": light,
+            "truth": truth,
+            "subject": 1,
+        },
+        "result": result,
+        "gallery": 2,
+        "detected": ms is not None,
+        "multiple": False,
+        "frames": 8,
+        "probes": 3 if ms is not None else 0,
+        "decisionMS": ms,
+        "elapsedMS": 6000,
+    }
+
+
+def test_rates_and_missing_measurements():
+    result = evaluate(
+        {
+            "variant": "after",
+            "genuine": {},
+            "impostor": {},
+            "rows": [
+                row(),
+                row(result="wrong", light="dark"),
+                row(result="reject", ms=None, distance=200, light="dark", pose="right"),
+                row("unknown", "wrong"),
+                row("unknown", "reject"),
+                row("replay", "wrong"),
+            ],
+        }
+    )
+    known = result["truth"]["known"]
+    assert (
+        known["tar"]["rate"]
+        == known["wrong_registered"]["rate"]
+        == known["frr"]["rate"]
+        == 1 / 3
+    )
+    assert result["overall"]["unknown_far"]["rate"] == 0.5
+    assert result["distance"][200]["detection"]["rate"] == 0
+    assert result["light"]["dark"]["tar_drop_pp"] == 100
+    assert result["truth"]["replay"]["accepted"]["events"] == 1
+    assert result["participant"][1]["wrong_registered"]["events"] == 1
+    assert result["pose"]["right"]["decision_ms"] == {"n": 0, "mean": None, "p95": None}
+    assert result["pair_comparison"]["eer"] is None
+    assert "up" in result["unobserved"]["pose"]
+    assert "print" in result["unobserved"]["truth"]
+    json.dumps(result, allow_nan=False)
+
+
+def test_ties_and_timing():
+    assert roc({"400": 10}, {"400": 20})["eer"] == 0.5
+    assert roc({"500": 2, "480": 1}, {"479": 2, "-10": 2})["eer"] == 0
+    assert roc({"401": 1}, {"420": 2})["eer"] == 1
+    data = {
+        "variant": "before",
+        "genuine": {},
+        "impostor": {},
+        "rows": [row(ms=i * 110) for i in range(1, 21)],
+    }
+    result = evaluate(data)["overall"]
+    assert result["decision_ms"]["p95"] == 2090
+    assert result["tar_within_2s"]["events"] == 18
+    assert result["unknown_far"]["rate"] is None
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        row(distance=999),
+        row("unknown", "correct"),
+        row(ms=-10),
+        row(ms=None),
+        row(pose="invalid"),
+        row(light=""),
+        row(ms=10000),
+        row() | {"probes": 2},
+    ],
+)
+def test_inconsistent_data(record):
+    with pytest.raises(ValueError):
+        evaluate({"variant": "after", "genuine": {}, "impostor": {}, "rows": [record]})
+
+
+def test_matched_comparison_and_incomplete_attempts():
+    valid = row() | {"firstUsableMS": 57, "firstFaceMS": 12}
+    timeout = valid | {"decisionMS": None, "probes": 2, "result": "reject"}
+    absent = row("unknown", "reject", None) | {"frames": 0}
+    before = {
+        "variant": "before",
+        "genuine": {},
+        "impostor": {},
+        "rows": [timeout, absent],
+    }
+    after = {**before, "variant": "after", "rows": [valid, absent]}
+    result = compare(before, after)
+    assert result["before"]["overall"]["incomplete"] == 1
+    assert result["after"]["overall"]["unknown_far_given_detection"]["rate"] is None
+    assert result["after"]["overall"]["first_usable_ms"]["mean"] == 57
+    assert result["after_minus_before"]["overall"]["tar"] == 1
+    assert result["after_minus_before"]["distance"][100]["correct_ms_p95"] is None
+    with pytest.raises(ValueError):
+        compare(after, before)
+    with pytest.raises(ValueError):
+        compare(before, {**after, "rows": [row(distance=200), absent]})
+    with pytest.raises(ValueError):
+        evaluate({**after, "rows": [valid | {"firstUsableMS": 5900}]})
+    json.dumps(result, allow_nan=False)

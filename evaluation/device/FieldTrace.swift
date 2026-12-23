@@ -1,0 +1,152 @@
+import Foundation
+
+// This type is linked only into the manually started field measurement app.
+// No camera buffers or vectors are serializable. Timestamps are elapsed ms.
+struct FieldReading {
+    var frames = 0
+    var maximumFaces = 0
+    var validFrames = 0
+    var firstFaceMS: Int64?
+    var firstUsableMS: Int64?
+    var decisionMS: Int64?
+    var elapsedMS: Int64?
+    var cause = "absent"
+    var videoWidth = 0
+    var videoHeight = 0
+    var depthWidth = 0
+    var depthHeight = 0
+    var observedCM: Int?
+    var scoreBins: [Int] = []
+}
+
+struct FieldTrace {
+    var started: Int64?
+    private var firstUsable: Int64?
+    private var observed: [Float] = []
+    private var reading = FieldReading()
+    private var vectors: [Vector] = []
+    private var finished: Int64?
+
+    mutating func observe(_ faces: [Face],frame: RgbFrame,surface: DepthSurface?,now: Int64) {
+        guard let started else { return }
+        reading.frames += 1
+        reading.maximumFaces = max(reading.maximumFaces,faces.count)
+        reading.videoWidth = frame.width
+        reading.videoHeight = frame.height
+        if !faces.isEmpty && reading.firstFaceMS == nil { reading.firstFaceMS = max(0,now-started) }
+        guard let d = surface else { return }
+        reading.depthWidth = d.width
+        reading.depthHeight = d.height
+        guard faces.count == 1, faces[0].marks.count == 5, frame.width > 0, frame.height > 0 else { return }
+        let p = faces[0].marks[2]
+        let x = (p.x*Double(d.width)/Double(frame.width)).rounded()
+        let y = (p.y*Double(d.height)/Double(frame.height)).rounded()
+        guard x >= 0, y >= 0, x < Double(d.width), y < Double(d.height) else { return }
+        let index = Int(y)*d.stride+Int(x)
+        guard d.pixels.indices.contains(index), (0.1...4).contains(d.pixels[index]) else { return }
+        observed.append(d.pixels[index])
+    }
+
+    mutating func add(_ sample: Vector, at time: Int64) {
+        if firstUsable == nil { firstUsable = time }
+        reading.validFrames += 1
+        if vectors.count == 3 { vectors.removeFirst() }
+        vectors.append(sample)
+    }
+
+    mutating func complete(_ match: LocalMatch?, scan: AttendanceScan?, at now: Int64) {
+        guard let match, let scan else {
+            if let code = scan?.issue { reading.cause = code }
+            return
+        }
+        finished = now
+        reading.cause = String(describing:match.reason)
+        // This diagnostic runs after the timed decision. Each pair has one
+        // score: minimum over three probes of the median across actual views.
+        // Preserve all tie groups when building the ROC. It is not the 1:N gate.
+        guard vectors.count == 3 else { return }
+        for reference in scan.gallery where !reference.isEmpty {
+            let scores = vectors.map { sample -> Double in
+                let keys = reference.map { sample.similarity($0) }.sorted()
+                return keys[keys.count/2]
+            }
+            if let score = scores.min() {
+                reading.scoreBins.append(Int((score*1000).rounded(.down)))
+            }
+        }
+        vectors.removeAll()
+    }
+
+    mutating func end(at time: Int64) -> FieldReading {
+        if let started {
+            reading.elapsedMS = max(0,(finished ?? time)-started)
+            if let firstUsable {
+                reading.firstUsableMS = max(0,firstUsable-started)
+                // A timeout is still a failed attempt, but not a completed
+                // identity comparison or a sample of inference latency.
+                if let finished { reading.decisionMS = max(0,finished-firstUsable) }
+            }
+        }
+        if !observed.isEmpty { reading.observedCM = Int((observed.sorted()[observed.count/2]*100).rounded()) }
+        return reading
+    }
+}
+
+struct FieldCondition: Codable, Equatable {
+    var distance = 100
+    var pose = "front"
+    var light = "normal"
+    var truth = "known"
+    var subject = 1
+}
+
+struct FieldRow: Encodable {
+    let test: FieldCondition
+    let gallery: Int
+    let result: String
+    let detected, multiple: Bool
+    let frames, probes: Int
+    let firstFaceMS, firstUsableMS, decisionMS, elapsedMS: Int64?
+    let observedCM: Int?
+    let resolution: [Int]
+    let cause: String
+}
+
+struct FieldReport: Encodable {
+    let variant: String
+    private(set) var rows: [FieldRow] = []
+    private(set) var genuine: [Int:Int] = [:]
+    private(set) var impostor: [Int:Int] = [:]
+
+    init(variant: String) { self.variant = variant }
+
+    mutating func append(_ test: FieldCondition, gallery: Int, reading r: FieldReading,
+                         winner: Int?, failure: String?) {
+        let known = test.truth == "known"
+        let result = winner.map { known && $0+1 == test.subject ? "correct" : "wrong" } ?? "reject"
+        let timed = r.elapsedMS != nil && r.frames > 0
+        let cause = timed && (failure == "timeout" || failure == nil || failure == "unknown" ||
+                              failure == "ambiguous") ? r.cause : failure ?? "camera"
+        rows.append(.init(test:test,gallery:gallery,result:result,detected:r.maximumFaces > 0,
+                          multiple:r.maximumFaces > 1,frames:r.frames,probes:r.validFrames,
+                          firstFaceMS:r.firstFaceMS,firstUsableMS:r.firstUsableMS,
+                          decisionMS:r.decisionMS,elapsedMS:r.elapsedMS,
+                          observedCM:r.observedCM,resolution:[r.videoWidth,r.videoHeight,r.depthWidth,r.depthHeight],
+                          cause:cause))
+        guard (known || test.truth == "unknown"), r.scoreBins.count == gallery else { return }
+        for (index,bin) in r.scoreBins.enumerated() {
+            if known && index+1 == test.subject { genuine[bin,default:0] += 1 }
+            else { impostor[bin,default:0] += 1 }
+        }
+    }
+}
+
+#if BEFORE && MVPASS_FIELD_TEST
+import AVFoundation
+
+// Older source trees have no separate continuous-pose enrollment request.
+func withTrialFrame(_ image: CVPixelBuffer, enrollment: Bool,
+                     _ body: ([Face],RgbFrame) throws -> Void) throws {
+    try withVisionFrame(image,retryMirrored:true,body)
+}
+#endif

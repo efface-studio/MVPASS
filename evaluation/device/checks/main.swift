@@ -1,0 +1,42 @@
+import Foundation
+
+// Never read a camera or an enrolled user in this executable.
+let one = try Vector([1]+Array(repeating:0,count:dim-1))
+let two = try Vector([0,1]+Array(repeating:0,count:dim-2))
+let gallery = [Array(repeating:one,count:5),Array(repeating:two,count:3)]
+var trace = FieldTrace()
+trace.started = 1_000
+var result = FieldReport(variant:"after")
+let face = Face(center:Point(x:50,y:50),width:88,yaw:0,marks:TrialAlignment().points)
+let pixels = [UInt8](repeating:100,count:112*112*4)
+let map = [Float](repeating:1.5,count:112*112)
+for step in 0...4 {
+    let time: Int64 = 1100+Int64(step)*200
+    pixels.withUnsafeBufferPointer { bytes in
+        map.withUnsafeBufferPointer { floats in
+            trace.observe(step == 0 ? [] : [face],
+                          frame:RgbFrame(width:112,height:112,stride:448,pixels:bytes),
+                          surface:DepthSurface(width:112,height:112,stride:112,pixels:floats),now:time)
+        }
+    }
+    if step >= 2 { trace.add(one,at:time) }
+}
+let match = LocalMatch.identify([one,one,one],gallery:gallery)
+trace.complete(match,scan:AttendanceScan(gallery:gallery),at:1950)
+let reading = trace.end(at:2080)
+precondition(reading.frames == 5 && reading.validFrames == 3)
+precondition(reading.observedCM == 150 && reading.decisionMS == 450 && reading.elapsedMS == 950)
+precondition(reading.firstFaceMS == 300 && reading.scoreBins == [1000,0])
+result.append(FieldCondition(distance:150),gallery:2,reading:reading,winner:match.index,failure:nil)
+result.append(FieldCondition(distance:200,truth:"unknown"),gallery:2,reading:FieldReading(),winner:nil,failure:"camera")
+precondition(result.rows[1].result == "reject" && result.rows[1].decisionMS == nil)
+precondition(result.genuine == [1000:1] && result.impostor == [0:1])
+var timeout = FieldTrace()
+timeout.started = 1500
+timeout.add(one,at:1750)
+let incomplete = timeout.end(at:6500)
+precondition(incomplete.firstUsableMS == 250 && incomplete.elapsedMS == 5000 && incomplete.decisionMS == nil)
+let data = try JSONEncoder().encode(result)
+let raw = String(decoding:data,as:UTF8.self)
+precondition(!raw.contains(one.encoded) && !raw.contains("scoreBins") && !raw.contains("vectors"))
+FileHandle.standardOutput.write(data)
