@@ -12,6 +12,16 @@ test("공개 페이지 원문에 대표 주소와 일치하는 서비스 정보�
     const social = await page.locator("head meta[property='og:url']").getAttribute("content");
     expect(new URL(social!).href).toBe(canonical);
     await expect(page.locator("head meta[name=robots]")).toHaveAttribute("content",/^index, follow/);
+    for (const [provider, value] of [
+      ["naver", process.env.FP_NAVER_SITE_VERIFICATION?.trim().match(/^[a-f0-9]{40}$/)?.[0]],
+      ["google", process.env.FP_GOOGLE_SITE_VERIFICATION?.trim().match(/^[a-zA-Z0-9_-]{20,128}$/)?.[0]],
+    ]) {
+      const tag = page.locator(`meta[name="${provider}-site-verification"]`);
+      if (value && path === "/") {
+        await expect(tag).toHaveCount(1);
+        await expect(page.locator("head").locator(tag)).toHaveAttribute("content",value);
+      } else await expect(tag).toHaveCount(0);
+    }
     const json = page.locator("script[type='application/ld+json']");
     await expect(json).toHaveCount(1);
     const nonce = await json.evaluate(element => (element as HTMLScriptElement).nonce);

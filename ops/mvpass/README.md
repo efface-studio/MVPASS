@@ -86,3 +86,12 @@ DB 스키마를 자동으로 되돌리거나 운영 볼륨을 삭제하지 않�
 - `orbctl start` 후 `./ops/mvpass/compose --profile public ps`에서 각 서비스 상태를 확인한다.
 - `python3 ops/mvpass/check.py --local --www`가 성공하면 `dig NS mvpass.kr`, `dig A mvpass.kr`, `dig A www.mvpass.kr`로 현재 네임서버와 DNS 응답을 비교한다. 터널 연결 상태와 개별 호스트 및 와일드카드의 게시 경로도 확인한다.
 - 공개 접속만 중지하려면 `./ops/mvpass/compose --profile public stop tunnel`, 재개하려면 `./ops/mvpass/compose --profile public start tunnel`을 사용한다.
+
+### 검색 도구 소유 확인
+
+네이버 서치어드바이저와 Google Search Console에서 URL을 `https://mvpass.kr/`로 지정하고 HTML 태그 방식을 선택한다.
+운영 설정 디렉터리 `MVPASS_SECRETS_DIR` 아래의 선택 파일 `search-owner.env`에 발급받은 공개 메타 태그의 content 값만 한 줄씩 기록한다.
+네이버는 `FP_NAVER_SITE_VERIFICATION`, Google은 `FP_GOOGLE_SITE_VERIFICATION`을 사용한다. 비밀번호나 API 키는 넣지 않는다.
+
+웹 컨테이너를 새로 만들고 홈페이지 원본의 head에서 확인한다. 사이트맵 주소는 `https://mvpass.kr/sitemap.xml`이다.
+태그를 유지해야 소유 확인이 지속된다. 운영 담당자가 바뀌면 검색 도구에서 기존 소유자 권한과 확인 방법도 함께 점검한다.
