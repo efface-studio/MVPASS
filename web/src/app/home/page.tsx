@@ -8,11 +8,13 @@ import { ConsoleTour } from "@/components/home/ConsoleTour";
 import { KioskScene } from "@/components/home/KioskScene";
 import { SiteFooter, slogan } from "@/components/home/SiteFooter";
 import { TabletScene } from "@/components/home/TabletScene";
+import { ReceptionTrack } from "@/components/home/ReceptionTrack";
 import { ServiceIntro } from "@/components/home/ServiceIntro";
 import { SiteHeader } from "@/components/home/SiteHeader";
 import { publicMetadata } from "@/lib/publicSite";
 import { PublicData } from "@/components/home/PublicData";
 import "../home.css";
+import "../reception.css";
 
 export const metadata = publicMetadata("home");
 
@@ -43,6 +45,7 @@ export default async function Home() {
     <PublicData page="home" questions={questions}/>
     <SiteHeader />
     <main>
+      <ReceptionTrack/>
       <KioskScene>{slogan}</KioskScene>
       <ServiceIntro/>
       <TabletScene/>

@@ -70,12 +70,12 @@ export function SiteHeader({ page = "home" }: { page?: PublicPage }) {
   }, [page]);
 
   useEffect(() => {
-    // On a reload during native smooth scrolling, WebKit can retain the
-    // fragment but restore the top. Leave any nonzero reading position alone.
+    // WebKit can keep the fragment but restore the top while hydrating
+    // a deep link. Preserve history traversal and any nonzero reading position.
     const hash = location.hash;
     if (page !== "home" || !hash || !menu.some(([href]) => href === hash)) return;
     const navigation = performance.getEntriesByType("navigation")[0];
-    if (!(navigation instanceof PerformanceNavigationTiming) || navigation.type !== "reload") return;
+    if (!(navigation instanceof PerformanceNavigationTiming) || navigation.type === "back_forward") return;
     let frame = 0;
     const restore = () => {
       frame = requestAnimationFrame(() => {

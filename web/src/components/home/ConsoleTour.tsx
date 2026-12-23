@@ -90,22 +90,24 @@ export function ConsoleTour() {
           <div className="mp-caption">
             {screens.map(({label,copy}, i) => <p key={label} aria-hidden={selected !== i}>{copy}</p>)}
           </div>
-          <button className="mp-window" type="button" aria-label={screen.label+" 화면 크게 보기"}
-            onClick={() => dialog.current?.showModal()}>
-            <span className="mp-view">
-              <span className="mp-slides">
-                {screens.map(({label,src,alt}, i) =>
-                  <span key={label} aria-hidden={selected !== i} className="mp-slide">
-                    <Image src={src} alt={alt} width={1995} height={1275} sizes={previewSize} loading={near ? "eager" : "lazy"} />
-                    {i===1 && <span className="mp-latest-visit" aria-hidden/>}
-                  </span>)}
+          <div className="mp-workstation">
+            <button className="mp-window" type="button" aria-label={screen.label+" 화면 크게 보기"}
+              onClick={() => dialog.current?.showModal()}>
+              <span className="mp-view">
+                <span className="mp-slides">
+                  {screens.map(({label,src,alt}, i) =>
+                    <span key={label} aria-hidden={selected !== i} className="mp-slide">
+                      <Image src={src} alt={alt} width={1995} height={1275} sizes={previewSize} loading={near ? "eager" : "lazy"} />
+                      {i===1 && <span className="mp-latest-visit" aria-hidden/>}
+                    </span>)}
+                </span>
+                <span className="mp-window-bar" aria-hidden="true">
+                  <Image src={screens[0].src} alt="" width={1995} height={1275} sizes={previewSize} loading={near ? "eager" : "lazy"} />
+                </span>
               </span>
-              <span className="mp-window-bar" aria-hidden="true">
-                <Image src={screens[0].src} alt="" width={1995} height={1275} sizes={previewSize} loading={near ? "eager" : "lazy"} />
-              </span>
-            </span>
-            <span className="mp-expand"><Expand size={18} aria-hidden="true"/></span>
-          </button>
+              <span className="mp-expand"><Expand size={18} aria-hidden="true"/></span>
+            </button>
+          </div>
           <small>예시 데이터로 구성한 실제 관리자 화면입니다.</small>
         </div>
       </div>
