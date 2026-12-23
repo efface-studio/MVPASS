@@ -51,7 +51,12 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     @Published private(set) var deskMessage = ""
     @Published private(set) var serviceIntent = false
     private(set) var shortcut: DeskShortcut?
-    private var serviceGrant: String?
+    private var serviceGrant: DeskGrant?
+    private var pendingDesk: Progress?
+    private static func wallTime() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
+    private var authorizationLeft: Int64 {
+        serviceGrant?.remaining(uptime:uptime(),wall:Self.wallTime()) ?? Int64.max
+    }
     private var trail = DeskTrail()
     private var entry: DeskShortcut?
     var canGoBack: Bool { trail.available || entry != nil && (screen.services.login || screen.services.qr) }
@@ -216,7 +221,8 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
             self.choose(.home)
         }
         idle = job
-        DispatchQueue.main.asyncAfter(deadline: .now()+interval,execute: job)
+        let delay = min(interval, Double(authorizationLeft)/1000)
+        DispatchQueue.main.asyncAfter(deadline: .now()+delay,execute: job)
     }
 
     func setLanguage(_ value: VisitorLanguage) {
@@ -280,6 +286,8 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         } else if next == .service {
             serviceIntent = true
         }
+        pendingDesk?.cancel()
+        pendingDesk = nil
         visitID += 1
         let id = visitID
         step = next
@@ -301,10 +309,13 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         }
     }
 
+    private func endGrant(_ token: String?) {
+        guard let token else { return }
+        queue.async { _ = try? self.station.terminalPost("member-end",["grant":token]) }
+    }
+
     private func clearDesk() {
-        if let grant = serviceGrant {
-            queue.async { _ = try? self.station.terminalPost("member-end",["grant":grant]) }
-        }
+        endGrant(serviceGrant?.value)
         serviceGrant = nil
         trail.clear()
         entry = nil
@@ -357,7 +368,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         serviceIntent = true
         responses = deskPage?.retained(values) ?? [:]
         var body: JSON = ["request_id":UUID().uuidString,"command":command,"values":values]
-        if let grant = serviceGrant { body["grant"] = grant }
+        if let grant = serviceGrant { body["grant"] = grant.value }
         submit("desk",body)
     }
 
@@ -368,20 +379,36 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     }
 
     private func submit(_ operation: String, _ fields: JSON) {
+        guard authorizationLeft > 0 else { choose(.home); return }
+        let current = serviceGrant
         let request = serviceIntent && operation != "desk" ? fields.merging(["intent":"service"]) { _,new in new } : fields
         loading = .destination(service:serviceIntent,shortcut:shortcut,page:deskPage,command:fields["command"] as? String ?? "")
         choose(.sending)
         let id = visitID
+        let pending = Progress(totalUnitCount:1)
+        pendingDesk = pending
         queue.async {
-            let first = try? self.station.terminalPost(operation,request)
+            let sent = uptime()
+            func post() -> JSON? {
+                guard !pending.isCancelled,
+                      current?.remaining(uptime:uptime(),wall:Self.wallTime()) != 0 else { return nil }
+                return try? self.station.terminalPost(operation,request)
+            }
             // Only an idempotent request may be sent again after a lost response.
-            let data = first ?? (operation == "desk" ? try? self.station.terminalPost(operation,request) : nil)
+            let data = post() ?? (operation == "desk" ? post() : nil)
+            let token = operation == "desk" ? nil : DeskGrant.verified(data)
             DispatchQueue.main.async {
-                guard self.visitID == id else { return }
+                guard self.visitID == id else { self.endGrant(token); return }
+                self.pendingDesk = nil
+                guard self.authorizationLeft > 0 else { self.choose(.home); return }
                 if operation == "desk" {
                     self.receiveDesk(data)
-                } else if self.serviceIntent, data?["action"] as? String == "verified",
-                          let grant = data?["grant"] as? String, grant.count == 64 {
+                } else if let token {
+                    guard self.serviceIntent, let grant = DeskGrant(data,sent:sent,uptime:uptime(),wall:Self.wallTime()) else {
+                        self.endGrant(token)
+                        self.choose(.home)
+                        return
+                    }
                     self.serviceGrant = grant
                     self.openDesk()
                 } else {

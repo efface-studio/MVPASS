@@ -8,6 +8,7 @@ import pytest
 
 from facepass.features import DEFAULTS
 from facepass.manage import create_admin, create_operator
+from facepass.security import epoch
 from tests.support import ADMIN, SYNC
 from tests.test_applications import (
     action,
@@ -45,7 +46,22 @@ def staff(t):
     r = t.http.post(BASE + "/login", json={"login": name, "password": password})
     assert r.status_code == 200 and password not in r.text
     assert "HttpOnly" in r.headers["set-cookie"] and "Path=/v1/platform" in r.headers["set-cookie"]
+    assert epoch() < r.json()["expires_at"] <= epoch() + 7200
     return {"x-csrf": r.json()["csrf"]}
+
+
+def test_operator_relogin_leaves_tenant_signed_in(trial):
+    staff(trial)
+    http = trial.http
+    previous = http.cookies["mvpass_platform"]
+    latest = staff(trial)
+    assert (
+        http.get(BASE + "/me", headers={"cookie": "mvpass_platform=" + previous}).status_code == 401
+    )
+    me = http.get(BASE + "/me").json()
+    assert me["csrf"] == latest["x-csrf"]
+    assert me["expires_at"] > epoch()
+    assert http.get(ADMIN + "/me").status_code == 200
 
 
 def change(org, **changes):

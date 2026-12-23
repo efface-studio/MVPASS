@@ -73,7 +73,9 @@ export function SiteHeader({ page = "home" }: { page?: PublicPage }) {
     // WebKit can keep the fragment but restore the top while hydrating
     // a deep link. Preserve history traversal and any nonzero reading position.
     const hash = location.hash;
-    if (page !== "home" || !hash || (hash !== "#kiosk" && !menu.some(([href]) => href === hash))) return;
+    if (page !== "home" || !hash) return;
+    const attendance=document.getElementById(hash.slice(1))?.classList.contains("mp-auth-anchor");
+    if (!attendance && hash !== "#kiosk" && !menu.some(([href]) => href === hash)) return;
     const navigation = performance.getEntriesByType("navigation")[0];
     if (!(navigation instanceof PerformanceNavigationTiming) || navigation.type === "back_forward") return;
     let frame = 0;

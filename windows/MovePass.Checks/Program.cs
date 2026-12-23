@@ -327,6 +327,25 @@ visit.Identify(verified);
 for (int j = 0; j < 6; j++) { clock.Advance(50); visit.Touch(); }
 Check(visit.Remaining == 0 && visit.Clear() == verified.Text("grant") && visit.Grant == null, "현장 접수 인증 5분 상한과 종료");
 Check(Refuses(() => new Visit(clock).Identify(verified)), "만료된 확인 정보 거부");
+var issued = clock.GetUtcNow().ToUnixTimeSeconds();
+JsonElement Proof(long expiry) => JsonSerializer.SerializeToElement(new
+{
+    action = "verified", grant = verified.Text("grant"), seconds = 300, issued_at = issued, expires_at = expiry
+});
+var proof = Proof(issued + 15);
+long sent = clock.GetTimestamp();
+clock.Advance(3);
+visit = new Visit(clock);
+visit.Identify(proof, sent);
+clock.Correct(-30);
+visit.Touch();
+Check(visit.Remaining == 12, "이동 시간과 빠른 서버 만료 반영, 시계 보정 후에도 연장하지 않음");
+clock.Advance(12);
+Check(visit.Remaining == 0 && Visit.VerifiedToken(proof) == visit.Clear(), "만료된 인증은 해당 접수의 종료에만 사용");
+Check(Refuses(() => new Visit(clock).Identify(proof, sent)), "늦은 응답은 시계 보정 후에도 거부");
+Check(Refuses(() => new Visit(clock).Identify(Proof(issued + 301))), "서버 기준 5분을 넘긴 응답 거부");
+Check(Refuses(() => new Visit(clock).Identify(Proof(issued))), "발급 시점 이전 만료 거부");
+clock.Correct(0);
 visit = new Visit(clock);
 visit.Operator(clock.GetUtcNow().ToUnixTimeSeconds() + 15);
 clock.Advance(15);
@@ -344,7 +363,9 @@ internal sealed class ManualClock : TimeProvider
 {
     private long ticks;
     public override long TimestampFrequency => 1;
-    public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch.AddSeconds(ticks);
+    private int offset;
+    public void Correct(int seconds) => offset = seconds;
+    public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch.AddSeconds(ticks + offset);
     public override long GetTimestamp() => ticks;
     public void Advance(int seconds) => ticks += seconds;
 }

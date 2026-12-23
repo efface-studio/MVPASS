@@ -111,7 +111,10 @@ class MainActivity: ComponentActivity() {
     private var lastQrRetry = 0L
     private var cameraError = false
     @Volatile private var visible = false
+    @Volatile private var resumed = false
+    private var requestingCamera = false
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        requestingCamera = false
         if (visible && wantsCamera) {
             if (it) startCamera() else cameraFailure()
         }
@@ -155,6 +158,17 @@ class MainActivity: ComponentActivity() {
         worker.execute { station.refreshView() }
     }
 
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+    }
+
+    private fun requestCamera() {
+        if (requestingCamera) return
+        requestingCamera = true
+        permission.launch(Manifest.permission.CAMERA)
+    }
+
     private fun toggleCamera(active: Boolean) {
         val face = active && home.scan == null
         if (wantsCamera == active && faceMode == face) return
@@ -173,7 +187,7 @@ class MainActivity: ComponentActivity() {
         }
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             startCamera()
-        } else permission.launch(Manifest.permission.CAMERA)
+        } else requestCamera()
     }
 
     private fun startCamera() {
@@ -254,7 +268,7 @@ class MainActivity: ComponentActivity() {
         var used = 0
         try {
             val time = SystemClock.elapsedRealtime()
-            if (!visible || epoch != cameraEpoch) return
+            if (!resumed || !visible || epoch != cameraEpoch) return
             val visit = home.scan
             if (visit != null) {
                 if (time-lastFrame < 120) return
@@ -273,7 +287,7 @@ class MainActivity: ComponentActivity() {
                 val candidate = scanner.read(qr, plane, y?.rowStride ?: 0, confirmation.gentleRetry)
                 val code = confirmation.confirm(candidate,visit,time,retry) ?: return
                 runOnUiThread {
-                    if (visible && epoch == cameraEpoch) home.scanned(visit,code)
+                    if (resumed && visible && epoch == cameraEpoch) home.scanned(visit,code)
                 }
                 return
             }
@@ -285,7 +299,7 @@ class MainActivity: ComponentActivity() {
             val image = proxy.image ?: return
             val input = InputImage.fromMediaImage(image,rotation)
             val primary = Tasks.await(detector.process(input)).map { it.toFace() }
-            fun stale() = !visible || epoch != cameraEpoch || SystemClock.elapsedRealtime()-time > 1500
+            fun stale() = !resumed || !visible || epoch != cameraEpoch || SystemClock.elapsedRealtime()-time > 1500
             if (stale()) { station.resetCapture(); return }
             // Both the optional detail pass and the final alignment borrow the
             // same buffer. No active geometry or no face means no conversion.
@@ -323,7 +337,7 @@ class MainActivity: ComponentActivity() {
     internal fun setup() {
         if (cameraError && paired && wantsCamera) {
             if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera()
-            else permission.launch(Manifest.permission.CAMERA)
+            else requestCamera()
             return
         }
         clearGreeting()
@@ -448,13 +462,14 @@ class MainActivity: ComponentActivity() {
     }
 
     override fun onPause() {
+        resumed = false
         // An immediate return or split-screen switch can skip onStop entirely.
         panel?.close()
         panel = null
         faceMeter?.forgetScale()
         faceMeter = null
         clearGreeting()
-        home.leavePrivateStep()
+        home.leavePrivateStep(requestingCamera)
         super.onPause()
     }
 

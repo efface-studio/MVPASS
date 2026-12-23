@@ -5,6 +5,33 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AttendanceTest {
+    private fun grantReply() = JSONObject().put("action","verified").put("grant","a".repeat(64))
+        .put("seconds",300).put("issued_at",1000)
+
+    @Test fun confirmedDeadlineCannotBeExtendedByInputOrMovingClockBack() {
+        val reply = grantReply().put("expires_at",1299)
+        val grant = requireNotNull(DeskGrant.read(reply,100,2100,1000500))
+        assertEquals(297000L,grant.remaining(2100,1000500))
+        assertEquals(1000L,grant.remaining(298100,900000))
+        assertEquals(0L,grant.remaining(299100,900000))
+        assertEquals(0L,grant.remaining(2100,1299000))
+        assertEquals(0L,grant.remaining(2000,1000000))
+        val legacy = requireNotNull(DeskGrant.read(grantReply(),0,100,1004000))
+        assertEquals(296000L,legacy.remaining(100,1000000))
+    }
+
+    @Test fun rejectExpiredUnverifiedOrMalformedGrants() {
+        fun read(data: JSONObject) = DeskGrant.read(data,0,10,1000000)
+        for ((field,bad) in listOf("grant" to "x".repeat(64), "grant" to "a".repeat(63),
+            "seconds" to 301,"seconds" to 0, "issued_at" to Long.MAX_VALUE, "action" to "attended",
+            "expires_at" to 999, "expires_at" to 1301, "expires_at" to "1300")) {
+            assertNull(read(grantReply().put(field,bad)))
+        }
+        assertNull(DeskGrant.read(grantReply(),0,300000,1000000))
+        assertNull(DeskGrant.read(grantReply(),0,0,1300000))
+        assertNull(DeskGrant.read(null,0,0,1000000))
+    }
+
     @Test fun weakerHdPassesOnlyFollowFailedEnhancementAndDoNotApproveAToken() {
         val check = QrConfirmation()
         val code = "MVP1." + "-".repeat(43)

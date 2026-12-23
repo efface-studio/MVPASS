@@ -2,6 +2,53 @@ import XCTest
 @testable import FacePassCore
 
 final class AttendanceTests: XCTestCase {
+    func testEventListKeepsKoreanTimeAcrossLanguagesAndDayBoundaries() {
+        for locale in ["ko-KR","en-US","zh-CN","ja-JP"] {
+            let format = KioskTime.Schedule(locale:locale)
+            let same = format.label(start:0,end:3600)
+            XCTAssertTrue(same.hasSuffix("09:00 – 10:00"))
+            let overnight = format.label(start:53000,end:55000)
+            XCTAssertTrue(overnight.contains("1.1 ") && overnight.contains("1.2 "))
+            XCTAssertEqual(format.label(start:0,end:3600),same)
+        }
+    }
+
+    private var verified: [String:Any] {
+        ["action":"verified","grant":String(repeating:"a",count:64),
+         "issued_at":Int64(1000),"seconds":Int64(300)]
+    }
+
+    func testMemberDeadlineCountsTransitAndEarlyExpiryEvenAfterClockChanges() throws {
+        var reply = verified
+        reply["expires_at"] = Int64(1299)
+        let grant = try XCTUnwrap(DeskGrant(reply,sent:100,uptime:2100,wall:1000500))
+        XCTAssertEqual(grant.remaining(uptime:2100,wall:1000500),297000)
+        XCTAssertEqual(grant.remaining(uptime:298100,wall:900000),1000)
+        XCTAssertEqual(grant.remaining(uptime:299100,wall:900000),0)
+        XCTAssertEqual(grant.remaining(uptime:2100,wall:1299000),0)
+        XCTAssertEqual(grant.remaining(uptime:2000,wall:1000000),0)
+        let raw = try JSONSerialization.data(withJSONObject:verified)
+        let decoded = try JSONSerialization.jsonObject(with:raw) as? [String:Any]
+        let old = try XCTUnwrap(DeskGrant(decoded,sent:0,uptime:100,wall:1004000))
+        XCTAssertEqual(old.remaining(uptime:100,wall:1000000),296000)
+    }
+
+    func testMemberRejectsMalformedExpiredOrUnexpectedReplies() {
+        let bad: [(String, Any)] = [
+            ("action","attended"), ("grant",String(repeating:"x",count:64)),
+            ("grant",String(repeating:"a",count:63)), ("seconds",Int64(301)), ("seconds",Int64(0)),
+            ("issued_at",Int64.max), ("expires_at",Int64(999)), ("expires_at",Int64(1301)), ("expires_at","1300")
+        ]
+        for (key,value) in bad {
+            var reply = verified
+            reply[key] = value
+            XCTAssertNil(DeskGrant(reply,sent:0,uptime:10,wall:1000000))
+        }
+        XCTAssertNil(DeskGrant(verified,sent:0,uptime:300000,wall:1000000))
+        XCTAssertNil(DeskGrant(verified,sent:0,uptime:0,wall:1300000))
+        XCTAssertNil(DeskGrant(nil,sent:0,uptime:0,wall:1000000))
+    }
+
     func testCameraRequiresConsecutiveMatchingQRsInOneVisit() {
         let a = "MVP1." + String(repeating:"a",count:43)
         let b = "MVP1." + String(repeating:"b",count:43)

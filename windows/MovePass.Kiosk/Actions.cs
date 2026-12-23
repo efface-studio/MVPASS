@@ -4,12 +4,37 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using MovePass.Terminal;
 
 namespace MovePass.Kiosk;
 
 public partial class MainWindow
 {
+    // Only compiled catalogue resources. Bound retention separately from the current page.
+    private readonly Dictionary<string, BitmapImage> thumbnails = new(StringComparer.Ordinal);
+    private BitmapImage? CatalogImage(string key)
+    {
+        if (thumbnails.TryGetValue(key, out var image)) return image;
+        if (!System.Text.RegularExpressions.Regex.IsMatch(key, @"\A[a-z][a-z0-9-]{0,48}\z")) return null;
+        try
+        {
+            using var stream = Application.GetResourceStream(new Uri("catalog/" + key + ".jpg", UriKind.Relative))?.Stream;
+            if (stream == null) return null;
+            image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.StreamSource = stream;
+            image.DecodePixelWidth = 440;
+            image.EndInit();
+            image.Freeze();
+            if (thumbnails.Count >= 8) thumbnails.Remove(thumbnails.Keys.First());
+            thumbnails[key] = image;
+            return image;
+        }
+        catch (IOException) { return null; }
+    }
+
     private void Qr(bool service)
     {
         visit ??= new Visit(TimeProvider.System);
@@ -34,7 +59,7 @@ public partial class MainWindow
             }
             image.Source = null;
             stop.Cancel();
-            _ = Run(async ct => await Result(await station!.PresentAsync(code, service, ct), service, true, ct),service ? LoadingLayout.List : LoadingLayout.Result);
+            _ = Run(ct => Result(device => device.PresentAsync(code, service, ct), service, true, ct),service ? LoadingLayout.List : LoadingLayout.Result);
         }
         scanner.PreviewKeyDown += (_, e) =>
         {
@@ -73,9 +98,18 @@ public partial class MainWindow
         }
     }
 
-    private async Task Result(JsonElement reply, bool service, bool qr, CancellationToken cancel)
+    private async Task Result(Func<Station,Task<JsonElement>> send, bool service, bool qr, CancellationToken cancel)
     {
-        cancel.ThrowIfCancellationRequested();
+        if (station is not { } device || visit is not { } current) return;
+        long sent = TimeProvider.System.GetTimestamp();
+        var reply = await send(device);
+        var token = Visit.VerifiedToken(reply);
+        if (cancel.IsCancellationRequested || current != visit || current.Remaining == 0)
+        {
+            if (token != null) _ = CloseGrant(device, token);
+            if (!cancel.IsCancellationRequested && current == visit) Home();
+            return;
+        }
         switch (reply.Text("action"))
         {
             case "attended" or "already_attended" when !service:
@@ -85,8 +119,17 @@ public partial class MainWindow
                 Receipt(reply.Text("action") == "attended" ? "출석 완료" : "이미 출석했습니다",
                     $"{name}님 · {affiliation}\n{time}");
                 break;
-            case "verified" when service:
-                visit!.Identify(reply);
+            case "verified":
+                try
+                {
+                    if (!service) throw new InvalidDataException();
+                    current.Identify(reply, sent);
+                }
+                catch
+                {
+                    if (token != null) _ = CloseGrant(device, token);
+                    throw;
+                }
                 await Desk("", new(), cancel);
                 break;
             case "limited":
@@ -103,8 +146,11 @@ public partial class MainWindow
 
     private async Task Desk(string command, Dictionary<string, string> values, CancellationToken cancel)
     {
-        var reply = await station!.DeskAsync(visit!.Grant, command, values, cancel);
+        if (visit is not { } current || current.Remaining == 0) { Home(); return; }
+        var reply = await station!.DeskAsync(current.Grant, command, values, cancel);
         cancel.ThrowIfCancellationRequested();
+        if (visit != current) return;
+        if (current.Remaining == 0) { Home(); return; }
         if (reply.Text("action") == "rejected")
         {
             ShowError(reply.Text("reason"));
@@ -114,7 +160,7 @@ public partial class MainWindow
         if (shortcut is { } destination && command.Length == 0)
         {
             shortcut = null;
-            if (screen.Shortcut(destination, visit.Grant != null) is { } next)
+            if (screen.Shortcut(destination, current.Grant != null) is { } next)
             {
                 await Desk(next, new(), cancel);
                 return;
@@ -193,32 +239,16 @@ public partial class MainWindow
         button.BorderThickness = new Thickness(0, 1, 0, 0);
         button.Margin = new Thickness(0);
         var row = new DockPanel();
-        if (step.Photo is { } key && System.Text.RegularExpressions.Regex.IsMatch(key, @"\A[a-z][a-z0-9-]{0,48}\z"))
+        if (step.Photo is { } key && CatalogImage(key) is { } bitmap)
         {
-            var location = new Uri("catalog/" + key + ".jpg", UriKind.Relative);
-            try
+            var image = new Border
             {
-                using var stream = Application.GetResourceStream(location)?.Stream;
-                if (stream != null)
-                {
-                    var bitmap = new System.Windows.Media.Imaging.BitmapImage();
-                    bitmap.BeginInit();
-                    bitmap.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
-                    bitmap.StreamSource = stream;
-                    bitmap.DecodePixelWidth = 440;
-                    bitmap.EndInit();
-                    bitmap.Freeze();
-                    var image = new Border
-                    {
-                        Background = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill },
-                        Width = ActualWidth < 700 ? 128 : 202, Height = ActualWidth < 700 ? 98 : 134,
-                        CornerRadius = new CornerRadius(12), Margin = new Thickness(0, 0, 24, 0)
-                    };
-                    DockPanel.SetDock(image, Dock.Left);
-                    row.Children.Add(image);
-                }
-            }
-            catch (IOException) { /* Older installations may not have the example. */ }
+                Background = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill },
+                Width = ActualWidth < 700 ? 128 : 202, Height = ActualWidth < 700 ? 98 : 134,
+                CornerRadius = new CornerRadius(12), Margin = new Thickness(0, 0, 24, 0)
+            };
+            DockPanel.SetDock(image, Dock.Left);
+            row.Children.Add(image);
         }
         if (row.Children.Count == 0 && step.Graphic is "room" or "visitor" or "item" or "guest" or "history" or "clubs")
         {
@@ -235,7 +265,11 @@ public partial class MainWindow
         DockPanel.SetDock(arrow, Dock.Right);
         if (!step.Unavailable) row.Children.Add(arrow);
         labels.VerticalAlignment = VerticalAlignment.Center;
-        if (labels.Children[0] is TextBlock title) title.FontSize = 28;
+        if (labels.Children[0] is TextBlock title)
+        {
+            title.FontSize = 28;
+            title.TextAlignment = TextAlignment.Left;
+        }
         if (labels.Children.Count > 1 && labels.Children[1] is TextBlock detail) detail.FontSize = 20;
         if (step.Graphic == "clubs" && step.Availability != null && labels.Children.Count > 1)
         {
@@ -254,7 +288,7 @@ public partial class MainWindow
                         Foreground = (Brush)FindResource(text == step.Location ? "Secondary" : "Ink")
                     });
         }
-        if (step.Graphic != "clubs" && step.Availability is { Length: > 0 } value)
+        if (step.Graphic != "clubs" && step.Availability is { Length: > 0 } value && value != step.Detail)
         {
             labels.Children.Add(new TextBlock {
                 Text = T(value), TextWrapping = TextWrapping.Wrap, FontSize = 19,
@@ -264,7 +298,8 @@ public partial class MainWindow
         row.Children.Add(labels);
         button.Content = row;
         System.Windows.Automation.AutomationProperties.SetName(button,string.Join(", ",
-            new[] { T(step.Caption),T(step.Detail),step.Availability,step.Summary,step.Location }.Where(s => !string.IsNullOrEmpty(s))));
+            labels.Children.OfType<TextBlock>().Select(label => label.Text)
+                .Where(text => !string.IsNullOrWhiteSpace(text)).Distinct()));
     }
 
     private void Unlock()

@@ -31,13 +31,13 @@ def test_no_anonymous_cross_origin_or_leaked_input(trial):
     secret = secrets.token_urlsafe(12)
     invalid = client.post(ADMIN + "/sites", json={"name": "x", "face": secret})
     assert invalid.status_code == 422 and secret not in invalid.text
-    assert (
-        client.post(
-            ADMIN + "/sites", content=b"{}", headers={"content-type": "text/plain"}
-        ).status_code
-        == 415
-    )
-    assert client.post(ADMIN + "/sites", json={"name": "a" * 140000}).status_code == 413
+    wrong = client.post(ADMIN + "/sites", content=b"{}", headers={"content-type": "text/plain"})
+    oversized = client.post(ADMIN + "/sites", json={"name": "a" * 140000})
+    assert wrong.status_code == 415 and oversized.status_code == 413
+    for error in (invalid, wrong, oversized):
+        assert error.headers["cache-control"] == "no-store"
+        assert error.headers["x-content-type-options"] == "nosniff"
+        assert error.headers["referrer-policy"] == "no-referrer"
     assert client.get(ADMIN + "/me").headers["cache-control"] == "no-store"
     assert client.post(ADMIN + "/logout").status_code == 204
     assert client.get(ADMIN + "/people").status_code == 401
@@ -243,3 +243,19 @@ def test_scoped_roster_and_cross_site_lease(trial):
     assert device.post("decide", event)["reason"] == "forbidden"
     t.admin("DELETE", "/models/" + t.profile["version"], status=204)
     assert t.device.post("sync", SYNC)["action"] == "pending"
+
+
+def test_admin_login_replaces_only_current_browser_session(trial):
+    http = trial.http
+    original = http.cookies["fp_session"]
+    current = http.get(ADMIN + "/me").json()
+    assert current["expires_at"] > epoch()
+    http.cookies.clear()
+    trial.login()
+    previous = http.cookies["fp_session"]
+    trial.login()
+    assert http.get(ADMIN + "/me", headers={"cookie": "fp_session=" + previous}).status_code == 401
+    assert http.get(ADMIN + "/me", headers={"cookie": "fp_session=" + original}).status_code == 200
+    response = http.get(ADMIN + "/me").json()
+    assert response["csrf"] != current["csrf"]
+    assert response["expires_at"] > epoch()

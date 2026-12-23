@@ -21,13 +21,33 @@ enum CameraCheck {
 
 // Use the same business day as the institution, regardless of the kiosk's language or time zone.
 enum KioskTime {
-    private static func formatter(_ pattern: String) -> DateFormatter {
+    private static func formatter(_ pattern: String, locale: String = "ko_KR") -> DateFormatter {
         let value = DateFormatter()
-        value.locale = Locale(identifier: "ko_KR")
+        value.locale = Locale(identifier: locale)
         value.calendar = Calendar(identifier: .gregorian)
         value.timeZone = TimeZone(identifier: "Asia/Seoul") ?? TimeZone(secondsFromGMT: 9 * 3600)
         value.dateFormat = pattern
         return value
+    }
+
+    // Reuse an immutable pair for a whole event list, including SwiftUI redraws.
+    struct Schedule {
+        private let day: DateFormatter
+        private let clock: DateFormatter
+
+        init(locale: String) {
+            day = formatter("M.d (E)", locale: locale)
+            clock = formatter("HH:mm", locale: locale)
+        }
+
+        func label(start: Int64, end: Int64) -> String {
+            let from = Date(timeIntervalSince1970:TimeInterval(start))
+            let to = Date(timeIntervalSince1970:TimeInterval(end))
+            let date = day.string(from:from)
+            let finish = day.string(from:to)
+            if date != finish { return date + " – " + finish }
+            return date + "  " + clock.string(from:from) + " – " + clock.string(from:to)
+        }
     }
 
     private static let minute = formatter("HH:mm")
@@ -189,5 +209,42 @@ enum AttendanceStep: Equatable {
         case "limited": return .error("로그인 시도가 많습니다. 잠시 후 다시 시도해 주세요.")
         default: return .error("담당자에게 이용 가능 여부를 확인해 주세요.")
         }
+    }
+}
+
+// Server time bounds the session. The monotonic deadline also includes the
+// request's transit time, and remains fixed when a visitor touches the form.
+struct DeskGrant {
+    let value: String
+    private let from: Int64
+    private let deadline: Int64
+    private let wallEnd: Int64
+
+    func remaining(uptime: Int64, wall: Int64) -> Int64 {
+        guard uptime >= from, wall >= 0 else { return 0 }
+        return max(0,min(deadline - uptime, wallEnd - wall))
+    }
+
+    static func verified(_ reply: [String:Any]?) -> String? {
+        guard reply?["action"] as? String == "verified",
+              let token = reply?["grant"] as? String, token.utf8.count == 64,
+              token.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { return nil }
+        return token
+    }
+
+    init?(_ reply: [String:Any]?, sent: Int64, uptime: Int64, wall: Int64) {
+        guard let reply, let token = Self.verified(reply), sent >= 0, uptime >= sent, wall >= 0,
+              let issued = reply["issued_at"] as? Int64, (1...253402300799).contains(issued),
+              let seconds = reply["seconds"] as? Int64, (1...300).contains(seconds) else { return nil }
+        // Older servers signed only issued_at and seconds.
+        let upper = issued + seconds
+        guard let end = reply["expires_at"] == nil ? upper : reply["expires_at"] as? Int64,
+              end > issued, end <= upper else { return nil }
+        let left = min((end-issued)*1000 - (uptime-sent),end*1000-wall)
+        guard left > 0, uptime <= Int64.max-left else { return nil }
+        value = token
+        from = uptime
+        deadline = uptime + left
+        wallEnd = end * 1000
     }
 }

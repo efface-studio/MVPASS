@@ -95,9 +95,17 @@ public partial class MainWindow : Window
         await Refresh();
     }
 
+    private long displayedMinute = -1;
+
     private async void Tick(object? sender, EventArgs args)
     {
-        ClockLabel.Text = DateTimeOffset.UtcNow.ToOffset(Korea).ToString("HH:mm", CultureInfo.InvariantCulture);
+        var now = DateTimeOffset.UtcNow;
+        var minute = now.ToUnixTimeSeconds() / 60;
+        if (displayedMinute != minute)
+        {
+            ClockLabel.Text = now.ToOffset(Korea).ToString("HH:mm", CultureInfo.InvariantCulture);
+            displayedMinute = minute;
+        }
         if (visit == null && services != null && preferenceEnd > 0 && Environment.TickCount64 >= preferenceEnd)
             Home();
         if (visit != null)

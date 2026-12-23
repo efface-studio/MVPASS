@@ -144,3 +144,40 @@ data class CheckInResult(val message: String, val name: String? = null, val mome
         }
     }
 }
+
+// The signed expiry is the upper bound. Touches, a slow reply, or moving
+// the system clock backward must never extend a visitor's identity.
+internal class DeskGrant private constructor(
+    val value: String, private val from: Long, private val deadline: Long, private val wallEnd: Long
+) {
+    fun remaining(uptime: Long, wall: Long): Long {
+        if (uptime < from || wall < 0) return 0
+        return minOf(deadline - uptime, wallEnd - wall).coerceAtLeast(0)
+    }
+
+    companion object {
+        private val token = Regex("[0-9a-f]{64}")
+        fun verified(reply: JSONObject?): String? {
+            if (reply?.optString("action") != "verified") return null
+            return (reply.opt("grant") as? String)?.takeIf { token.matches(it) }
+        }
+
+        fun read(reply: JSONObject?, sent: Long, uptime: Long, wall: Long): DeskGrant? {
+            val value = verified(reply) ?: return null
+            if (reply == null || sent < 0 || uptime < sent || wall < 0) return null
+            fun integer(key: String): Long? = when (val n = reply.opt(key)) {
+                is Int -> n.toLong()
+                is Long -> n
+                else -> null
+            }
+            val issued = integer("issued_at") ?: return null
+            val seconds = integer("seconds") ?: return null
+            if (issued !in 1L..253402300799L || seconds !in 1L..300L) return null
+            val end = if (reply.has("expires_at")) integer("expires_at") ?: return null else issued + seconds
+            if (end <= issued || end > issued + seconds) return null
+            val left = minOf((end - issued)*1000 - (uptime - sent), end*1000 - wall)
+            if (left <= 0 || uptime > Long.MAX_VALUE - left) return null
+            return DeskGrant(value, uptime, uptime + left, end*1000)
+        }
+    }
+}

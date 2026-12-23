@@ -88,6 +88,7 @@ def test_kiosk_visual_catalog_and_scoped_schedules(trial):
         assert catalog["stage"] == "catalog" and catalog["kind"] == kind
         [choice] = catalog["actions"]
         assert choice["photo"] == photo and "5" in choice["availability"]
+        assert not choice["detail"]
         assert photo not in choice["command"] and not choice["submit"]
         setup = desk.go(name)
         assert setup["photo"] == photo and setup["stage"] == "schedule"
@@ -100,6 +101,8 @@ def test_kiosk_visual_catalog_and_scoped_schedules(trial):
     assert choice["starts"] == workshop["starts"] and choice["ends"] == workshop["ends"]
     assert choice["location"] == workshop["location"] and choice["availability"] == "잔여 12명"
     assert choice["photo"] == "robot-workshop"
+    assert choice["location"] in choice["detail"]
+    assert choice["availability"] not in choice["detail"]
     form = desk.go(workshop["name"])
     assert form["stage"] == "apply" and form["photo"] == choice["photo"]
 

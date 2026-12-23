@@ -325,3 +325,12 @@ dialog footer { border-top: 1px solid var(--color-line); justify-content: flex-e
 .booking-alternate [role=status] {font-size:14px;line-height:1.65;overflow-wrap:anywhere;}
 .booking-alternate strong {font-size:16px;}
 .booking-alternate .actions {gap:16px;}
+
+html[data-checking-session] body { visibility:hidden; pointer-events:none; }
+html[data-checking-session] dialog[open] { visibility:hidden; }
+html[data-checking-session]::before {
+  content:"로그인 확인 중…"; color:#47566c; position:fixed; inset:0;
+  display:grid; place-items:center; font:600 16px/1.5 var(--font-sans);
+}
+.session-interrupted { text-align:center; padding:20vh 22px 48px; }
+.session-interrupted .btn { min-height:46px; margin-top:18px; }

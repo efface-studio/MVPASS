@@ -103,11 +103,13 @@ class Operator:
     id: UUID
     login: str
     csrf: str
+    expires_at: int
 
     def public(self):
         return {
             "login": self.login,
             "csrf": self.csrf,
+            "expires_at": self.expires_at,
             "plans": PLANS,
             "options": FEATURES,
             "operation_defaults": Operations(),
@@ -141,7 +143,7 @@ def operator(
 ) -> Operator:
     raw = request.cookies.get(COOKIE, "")
     row = conn.execute(
-        """SELECT o.id,o.login FROM control.sessions s JOIN control.operators o ON o.id=s.operator_id
+        """SELECT o.id,o.login,s.expires_at FROM control.sessions s JOIN control.operators o ON o.id=s.operator_id
         WHERE s.digest=%s AND s.expires_at>now() AND o.enabled""",
         (session_hash(raw),),
     ).fetchone()
@@ -152,7 +154,7 @@ def operator(
         check_origin(request)
         if not hmac.compare_digest(csrf.encode(), request.headers.get("x-csrf", "").encode()):
             raise HTTPException(403, "운영자 세션을 확인해 주세요.")
-    return Operator(conn, row["id"], row["login"], csrf)
+    return Operator(conn, row["id"], row["login"], csrf, int(row["expires_at"].timestamp()))
 
 
 @router.post("/login")
@@ -181,14 +183,21 @@ def login(data: Login, request: Request, response: Response):
         if ok and row:
             raw = secrets.token_urlsafe(40)
             conn.execute("DELETE FROM control.attempts WHERE bucket=%s", (bucket,))
-            conn.execute("DELETE FROM control.sessions WHERE expires_at<=now()")
+            previous = session_hash(request.cookies.get(COOKIE, ""))
             conn.execute(
-                """INSERT INTO control.sessions(digest,operator_id,expires_at)
-                 VALUES(%s,%s,now()+%s*interval '1 second')""",
-                (session_hash(raw), row["id"], LIFETIME),
+                "DELETE FROM control.sessions WHERE expires_at<=now() OR digest=%s", (previous,)
             )
+            issued = conn.execute(
+                """INSERT INTO control.sessions(digest,operator_id,expires_at)
+                 VALUES(%s,%s,now()+%s*interval '1 second') RETURNING expires_at""",
+                (session_hash(raw), row["id"], LIFETIME),
+            ).fetchone()
             ctx = Operator(
-                conn, row["id"], row["login"], cfg.mac("platform-csrf", raw.encode()).hex()
+                conn,
+                row["id"],
+                row["login"],
+                cfg.mac("platform-csrf", raw.encode()).hex(),
+                int(issued["expires_at"].timestamp()),
             )
             ctx.audit("login")
             response.set_cookie(
