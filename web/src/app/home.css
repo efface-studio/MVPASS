@@ -10,7 +10,7 @@ body:has(.mp-site) {
   font-family: var(--font-sans);
 }
 html:has(.mp-site) { scroll-behavior: smooth; }
-/* An animated anchor jump can stop early when ScrollTrigger measures the
+/* An animated anchor jump can stop early when the browser measures the
    long scenes during startup. Keep direct links exact across refreshes. */
 html:has(:is(.mp-auth-anchor, .mp-tour, .mp-enrollment):target) { scroll-behavior: auto !important; }
 html:has(.mp-site dialog[open]) { overflow: hidden; }

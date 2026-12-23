@@ -490,8 +490,9 @@ test("출석 단계 바로가기는 앞의 고정 화면을 지나지 않고 바
       const button=stage.getByRole("button",{name:"QR 출석",exact:true});
       await expect.poll(()=>button.evaluate(el=>{
         const r=el.getBoundingClientRect();
-        return el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
-      })).toBeTruthy();
+        const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+        return el.contains(hit)?"button":[location.hash,innerWidth,scrollY,r.top,hit?.nodeName,hit?.className].join(" ");
+      }),{message:width+"px / "+id}).toBe("button");
     }
     await stage.getByRole("button",{name:"얼굴인식",exact:true}).click();
     await expect(stage).toHaveAttribute("data-state","face");
@@ -503,7 +504,7 @@ test("출석 단계 바로가기는 앞의 고정 화면을 지나지 않고 바
 test("새로 측정한 뒤에도 출석 바로가기와 동작 줄이기는 즉시 이동한다", async ({page}) => {
   await page.goto("/home");
   await expect(page.locator(".mp-stage")).toHaveAttribute("data-state","start");
-  // ScrollTrigger restores the initial scroll behavior inline after a refresh.
+  // An inline scroll preference must not override deep-link positioning.
   await page.evaluate(() => { document.documentElement.style.scrollBehavior = "smooth"; });
   const root = page.locator("html");
   const scene = page.locator(".mp-attendance-stage");

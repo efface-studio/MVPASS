@@ -3,7 +3,6 @@
 import Image from "next/image";
 import { ChevronRight, Scan, Smartphone } from "lucide-react";
 import { type CSSProperties, useEffect, useEffectEvent, useRef, useState } from "react";
-import { gsap } from "gsap";
 import { TerminalBar } from "./TerminalBar";
 import { StatusBar } from "./PhoneScene";
 import { ramp, sceneSteps, useScrollScene } from "./useScrollScene";
@@ -94,7 +93,7 @@ export function AttendanceScene() {
   const [state, setState] = useState<Phase>("face");
   const active = useRef<Phase>("face");
   const position = useRef(0);
-  const manual = useRef<gsap.core.Timeline | null>(null);
+  const manual = useRef(0);
   const qr = state !== "face" && state !== "matched";
   function update(p: number) {
     position.current = p;
@@ -106,7 +105,7 @@ export function AttendanceScene() {
   }
   const { scene, seek } = useScrollScene(presentKiosk, update, timing);
   function go(p: number) {
-    manual.current?.kill();
+    cancelAnimationFrame(manual.current);
     const stage = scene.current?.querySelector<HTMLElement>("[data-pin]");
     if (stage && matchMedia("(prefers-reduced-motion: reduce)").matches) {
       presentKiosk(stage, p);
@@ -124,7 +123,7 @@ export function AttendanceScene() {
 
   useEffect(() => {
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
-    const stop = () => manual.current?.kill();
+    const stop = () => cancelAnimationFrame(manual.current);
     // With motion off there is no scroll timeline to select the linked frame.
     const linked = () => {
       stop();
@@ -148,11 +147,19 @@ export function AttendanceScene() {
 
   function generate() {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return go(.83);
-    const cursor = {p:position.current};
-    manual.current?.kill();
-    manual.current = gsap.timeline({onUpdate:()=>seek(cursor.p)})
-      .to(cursor, {p:.749, duration:.48, ease:"power1.out"})
-      .to(cursor, {p:.965, duration:3.2, ease:"none"});
+    cancelAnimationFrame(manual.current);
+    const from=position.current;
+    const start=performance.now();
+    const step=(now:number)=>{
+      const elapsed=Math.max(0,now-start);
+      const t=Math.min(1,elapsed/480);
+      const value=elapsed<480
+        ?from+(.749-from)*(1-(1-t)**2)
+        :.749+.216*Math.min(1,(elapsed-480)/3200);
+      seek(value);
+      if(elapsed<3680)manual.current=requestAnimationFrame(step);
+    };
+    manual.current=requestAnimationFrame(step);
   }
 
   return <section ref={scene} className="mp-attendance" id="attendance" aria-label="출석 방법">
