@@ -46,6 +46,21 @@ Services Offers(params string[] kinds) => Services.Parse(JsonSerializer.Serializ
     action = "pending", purpose = "attendance", features = new[] { "people" },
     services = new { organization = "기관", site = "테스트", login = true, qr = true, frontdesk = false, kinds }
 }));
+var availableKinds = new[] { "room", "visitor", "item" };
+var availableNames = new[] { "장소 대관", "행사 신청", "물품 대여" };
+Check(Enumerable.Range(0, 32).All(mask =>
+{
+    bool login = (mask & 8) != 0, qr = (mask & 16) != 0;
+    var kinds = availableKinds.Where((_, i) => (mask & (1 << i)) != 0).ToArray();
+    var expected = availableNames.Where((_, i) => (mask & (1 << i)) != 0).ToList();
+    if (expected.Count > 0) expected.Add("신청 내역");
+    var service = Services.Parse(JsonSerializer.SerializeToElement(new
+    {
+        action = "pending", purpose = "attendance", features = Array.Empty<string>(),
+        services = new { organization = "기관", site = "검증", login, qr, frontdesk = false, kinds }
+    }));
+    return service.Login == login && service.Qr == qr && service.Shortcuts().SequenceEqual(expected);
+}), "출석과 신청 기능 32가지 조합 확인");
 var offered = Offers("room", "visitor", "item", "other");
 Check(offered.Shortcuts().SequenceEqual(new[] { "장소 대관", "행사 신청", "물품 대여", "신청 내역" })
     && !Offers().Onsite && offered == Offers("visitor", "room", "item", "room"),

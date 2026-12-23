@@ -48,7 +48,8 @@ class TerminalHome(
     }
     private val handler = Handler(Looper.getMainLooper())
     private val reset = Runnable { if (screen != null) select(CheckIn.HOME) }
-    private var accent = Color.BLUE
+    internal var accent = Color.BLUE
+        private set
     private var step = CheckIn.HOME
     private var screen: Screen? = null
     private var id = 0L
@@ -64,7 +65,13 @@ class TerminalHome(
     @Volatile var scan: Long? = null
         private set
     private val back = object: OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() { if (step == CheckIn.DESK) deskBack() else select(CheckIn.HOME) }
+        override fun handleOnBackPressed() {
+            when {
+                step == CheckIn.DESK -> deskBack()
+                step == CheckIn.LOGIN && service -> select(CheckIn.SERVICE)
+                else -> select(CheckIn.HOME)
+            }
+        }
     }
 
     init {
@@ -77,10 +84,14 @@ class TerminalHome(
 
     internal val wide get() = host.resources.configuration.screenWidthDp >= 620
 
-    internal fun add(view: View, gap: Int = 12) {
+    internal fun divider(gap: Int) {
+        add(View(host).apply { setBackgroundColor(0xFFDFE3E9.toInt()) },gap,dp(1))
+    }
+
+    internal fun add(view: View, gap: Int = 12, height: Int = LinearLayout.LayoutParams.WRAP_CONTENT) {
         val width = minOf(dp(if (step == CheckIn.HOME) 880 else 760),
             (host.resources.displayMetrics.widthPixels-dp(40)).coerceAtLeast(1))
-        inner.addView(view,LinearLayout.LayoutParams(width,LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+        inner.addView(view,LinearLayout.LayoutParams(width,height).apply {
             topMargin = dp(gap)
         })
     }
@@ -120,8 +131,8 @@ class TerminalHome(
         if (entries.isEmpty()) return
         val size = when {
             small -> if (wide) 32 else 25
-            attendance -> if (wide) 84 else 52
-            else -> if (wide) 58 else 38
+            attendance -> if (wide) 70 else 48
+            else -> if (wide) 52 else 38
         }
         val row = LinearLayout(host).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -134,13 +145,16 @@ class TerminalHome(
                 isAllCaps = false
                 setTypeface(typeface,Typeface.BOLD)
                 setTextColor(0xFF151D2B.toInt())
-                minHeight = dp(size + if (wide && !small) 106 else 66)
+                minHeight = dp(if (small) 76 else if (wide) (if (attendance) 206 else 160) else 134)
                 minWidth = 0
                 setPadding(dp(4),dp(14),dp(4),dp(14))
                 gravity = Gravity.CENTER
                 stateListAnimator = null
-                background = RippleDrawable(ColorStateList.valueOf(0x1F121923),null,
-                    GradientDrawable().apply { setColor(Color.WHITE) })
+                background = RippleDrawable(ColorStateList.valueOf(0x1F121923),GradientDrawable().apply {
+                    setColor(Color.WHITE)
+                    if (!small) setStroke(dp(1).coerceAtLeast(1),0xFFD0D6DF.toInt())
+                    cornerRadius = dp(18).toFloat()
+                },null)
                 val mark = requireNotNull(host.getDrawable(entry.icon)).mutate()
                 mark.setBounds(0,0,dp(size),dp(size))
                 if (attendance) mark.setTint(accent)
@@ -150,7 +164,9 @@ class TerminalHome(
                 alpha = if (entry.available) 1f else 0.4f
                 setOnClickListener { entry.action() }
             }
-            row.addView(item,LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1f))
+            row.addView(item,LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.MATCH_PARENT,1f).apply {
+                if (row.childCount > 0) marginStart = dp(if (wide) 16 else 10)
+            })
         }
         add(row,8)
     }
@@ -158,12 +174,6 @@ class TerminalHome(
     private fun homeMenu(current: Screen) {
         val opts = current.options
         val muted = 0xFF52647D.toInt()
-        fun line() {
-            add(View(host).apply {
-                setBackgroundColor(0xFFDADEE5.toInt())
-                minimumHeight = dp(1)
-            },if (wide) 20 else 9)
-        }
         label(opts.heading,if (wide) 21f else 17f,muted,center=false)
         label(if (opts.shortcuts.isEmpty()) "출석 방법을 선택하세요" else "이용할 서비스를 선택하세요",
             if (wide) 34f else 25f,bold=true,center=false,gap=8).isAccessibilityHeading = true
@@ -179,7 +189,6 @@ class TerminalHome(
         val columns = if (wide || host.resources.configuration.screenWidthDp >= 400) 3 else 2
         attendance.chunked(columns).forEach { menuRow(it,attendance=true) }
         if (opts.shortcuts.isNotEmpty()) {
-            if (attendance.isNotEmpty()) line()
             label("이용 신청",if (wide) 20f else 16f,muted,true,false,22).isAccessibilityHeading = true
             val shortcuts = opts.shortcuts.map { entry ->
                 val icon = when (entry) {
@@ -191,7 +200,7 @@ class TerminalHome(
                 MenuItem(entry.title,icon,current.online) { shortcut=entry; select(CheckIn.SERVICE) }
             }
             shortcuts.chunked(if (shortcuts.size > columns) 2 else columns).forEach { menuRow(it) }
-            line()
+            divider(if (wide) 20 else 10)
             menuRow(listOf(
                 MenuItem("신청 내역",R.drawable.menu_history,current.online) {
                     shortcut=DeskShortcut.HISTORY
@@ -309,7 +318,7 @@ class TerminalHome(
         bottom.setTextColor(accent)
         heading.text = when (next) {
             CheckIn.HOME -> ""
-            CheckIn.LOGIN -> "회원 로그인"
+            CheckIn.LOGIN -> if (service) (shortcut?.title ?: "현장 접수") else "출석 체크"
             CheckIn.QR -> if (service) "회원 확인" else "QR 출석"
             CheckIn.SERVICE -> shortcut?.title ?: "현장 접수"
             CheckIn.DESK,CheckIn.RECEIPT,CheckIn.TICKET -> "현장 접수"
@@ -322,14 +331,20 @@ class TerminalHome(
                 homeMenu(current)
             }
             CheckIn.SERVICE -> {
-                label("본인 확인 방법을 선택해 주세요.",if(wide) 30f else 23f,bold=true,center=false)
-                label("일반 출석은 별도로 기록합니다.",18f,center=false)
-                if (current.options.login) desk.link("회원 로그인","아이디와 비밀번호로 확인합니다.",R.drawable.menu_login) { select(CheckIn.LOGIN) }
-                if (current.options.qr) desk.link("회원 QR","회원 웹에서 발급한 QR을 보여 주세요.",R.drawable.menu_qr) { select(CheckIn.QR) }
-                val history = shortcut==DeskShortcut.HISTORY
-                desk.link(if (history) "접수번호로 조회" else "비회원으로 계속",
-                    if (history) "접수할 때 받은 번호를 입력합니다." else "회원가입 없이 현장에서 신청합니다.",
-                    if (history) R.drawable.menu_history else R.drawable.menu_desk) { openDesk() }
+                val history = shortcut == DeskShortcut.HISTORY
+                label(if (history) "어떻게 조회할까요?" else "어떻게 신청할까요?",
+                    if(wide) 38f else 26f,bold=true,center=false).isAccessibilityHeading = true
+                val options = current.options.entryMethods.map { method ->
+                    when(method) {
+                        EntryMethod.LOGIN -> MenuItem("회원 로그인",R.drawable.menu_login,true) { select(CheckIn.LOGIN) }
+                        EntryMethod.QR -> MenuItem("회원 QR",R.drawable.menu_qr,true) { select(CheckIn.QR) }
+                        EntryMethod.GUEST -> MenuItem(if (history) "접수번호 조회" else "비회원 신청",
+                            if (history) R.drawable.menu_history else R.drawable.menu_desk,true) { openDesk() }
+                    }
+                }
+                options.chunked(if (wide) 3 else if (options.size==2) 2 else 1).forEach { menuRow(it,attendance=true) }
+                label(if (history) "비회원은 신청할 때 받은 접수번호를 준비해 주세요." else "출석은 첫 화면에서 따로 해 주세요.",
+                    if (wide) 20f else 17f,0xFF52647D.toInt(),gap=24)
             }
             CheckIn.DESK, CheckIn.RECEIPT, CheckIn.TICKET -> {
                 page?.let { desk.show(it,answers,warning) }
@@ -360,7 +375,7 @@ class TerminalHome(
     }
 
     internal fun field(title: String, secret: Boolean): EditText {
-        val titleView = label(title,16f,bold=true,center=false,gap=16)
+        val titleView = label(title,if (wide) 22f else 18f,bold=true,center=false,gap=if (wide) 28 else 16)
         return EditText(host).apply {
             id = View.generateViewId()
             titleView.labelFor = id
@@ -372,34 +387,55 @@ class TerminalHome(
             setSingleLine()
             imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or
                 if (secret) EditorInfo.IME_ACTION_GO else EditorInfo.IME_ACTION_NEXT
-            minHeight = dp(if (wide) 68 else 56)
-            textSize = if (wide) 21f else 19f
-            setTextColor(Color.BLACK)
+            minHeight = dp(if (wide) 84 else 64)
+            textSize = if (wide) 25f else 20f
+            setTextColor(0xFF151D2B.toInt())
+            setHintTextColor(0xFF5A6574.toInt())
+            hint = "$title 입력"
+            fun outline(focused: Boolean) = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(Color.WHITE)
+                setStroke(dp(if (focused) 2 else 1),if (focused) accent else 0xFF939DAB.toInt())
+            }
+            background = android.graphics.drawable.StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_focused),outline(true))
+                addState(intArrayOf(),outline(false))
+            }
+            setPadding(dp(20),dp(12),dp(20),dp(12))
             filters = arrayOf(InputFilter.LengthFilter(if (secret) 512 else 64))
             doAfterTextChanged { touch() }
-            add(this,2)
+            add(this,10)
         }
     }
 
     private fun login() {
-        label(if (service) "본인 확인 후 현장 접수와 신청 내역을 이용합니다." else "회원 웹과 같은 아이디와 비밀번호로 출석합니다.",16f,center=false)
+        label("회원 로그인",if (wide) 40f else 28f,bold=true,center=false).isAccessibilityHeading = true
+        label(if (service) "회원 웹에서 사용하는 아이디와 비밀번호를 입력해 주세요." else "회원 웹과 같은 아이디와 비밀번호로 출석합니다.",
+            if (wide) 21f else 17f,0xFF52647D.toInt(),center=false)
         val username = field("아이디",false)
         val password = field("비밀번호",true)
-        val action = button(if(service) "로그인하고 접수 메뉴 열기" else "로그인하고 출석",enabled=false) {
+        val action = button(if(service) "로그인하고 계속" else "로그인하고 출석",enabled=false) {
             submit("member-login",JSONObject().put("login",username.text.toString().trim())
                 .put("password",password.text.toString()))
         }
+        action.minHeight = dp(if (wide) 86 else 64)
+        action.textSize = if (wide) 26f else 20f
         fun validateInput() {
             action.isEnabled = AttendanceOptions.validLogin(username.text.toString().trim()) &&
                 Character.codePointCount(password.text,0,password.length()) in 1..256
-            action.alpha = if (action.isEnabled) 1f else 0.4f
+            action.alpha = 1f
+            action.setTextColor(if (action.isEnabled) Color.WHITE else 0xFF4D5C71.toInt())
+            action.backgroundTintList = ColorStateList.valueOf(if (action.isEnabled) accent else 0xFFE2E6EC.toInt())
         }
+        validateInput()
         username.doAfterTextChanged { validateInput() }
         password.doAfterTextChanged { validateInput() }
         password.setOnEditorActionListener { _,code,_ ->
             if (code == EditorInfo.IME_ACTION_GO && action.isEnabled) action.performClick() else false
         }
-        label("입력한 정보는 저장하지 않습니다. 60초 동안 입력이 없으면 처음으로 돌아갑니다.",14f,center=false)
+        label("입력한 정보는 저장하지 않습니다. 60초 동안 입력이 없으면 처음으로 돌아갑니다.",
+            if (wide) 18f else 16f,0xFF52647D.toInt(),gap=18)
+        if (service) button("이전",false) { select(CheckIn.SERVICE) }
     }
 
     fun scanned(token: Long, code: String) {

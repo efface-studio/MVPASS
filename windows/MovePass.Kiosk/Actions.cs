@@ -16,10 +16,12 @@ public partial class MainWindow
         Screen(service ? "회원 로그인" : "로그인 출석",
             service ? "현장 접수에 사용할 회원 계정으로 로그인하세요." : "회원 웹에서 사용하는 계정을 입력하세요.",
             "아이디와 비밀번호를 이 기기에 저장하지 않습니다.");
-        Line("아이디", 18, true);
+        Line("아이디", 22, true);
         var id = Input("아이디", 64, kind: "login");
         var password = PrivateInput("비밀번호", 256);
-        var submit = Choice(service ? "로그인" : "출석하기", () =>
+        id.MinHeight = password.MinHeight = 84;
+        id.FontSize = password.FontSize = 26;
+        var submit = Choice(service ? "로그인하고 계속" : "로그인하고 출석", () =>
         {
             string user = id.Text.Trim(), secret = password.Password;
             password.Clear();
@@ -31,8 +33,10 @@ public partial class MainWindow
             id.Clear();
             _ = Run(async ct => await Result(await station!.LoginAsync(user, secret, service, ct), service, false, ct));
         }, true);
+        submit.MinHeight = 86;
         submit.IsDefault = true;
         if (services!.Qr) Choice("QR 코드로 확인", () => Qr(service));
+        if (service) Choice("이전", () => Intake(intakeEntry));
         id.Focus();
     }
 

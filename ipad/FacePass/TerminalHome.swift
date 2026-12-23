@@ -2,7 +2,6 @@ import SwiftUI
 
 struct TerminalHome: View {
     @ObservedObject var kiosk: Kiosk
-    @Environment(\.kioskBrand) private var brand
     private var screen: Screen { kiosk.screen }
     private var options: AttendanceOptions { screen.services }
 
@@ -40,7 +39,6 @@ struct TerminalHome: View {
                             }
                         }
                         if !options.shortcuts.isEmpty {
-                            Divider()
                             VStack(alignment:.leading, spacing:12) {
                                 sectionTitle("이용 신청")
                                 let count = options.shortcuts.count
@@ -124,24 +122,13 @@ struct TerminalHome: View {
 
     private func method(_ title: String, _ image: String, _ step: AttendanceStep, _ wide: Bool) -> some View {
         Button { kiosk.choose(step) } label: {
-            VStack(spacing:wide ? 24 : 16) {
-                Image(systemName:image).font(.system(size:wide ? 84 : 53,weight:.medium))
-                    .foregroundStyle(brand.ink).accessibilityHidden(true)
-                Text(title).font(wide ? .title.bold() : .title3.bold())
-            }.frame(maxWidth:.infinity,minHeight:wide ? 222 : 140)
-                .contentShape(Rectangle())
+            KioskTile(title:title,icon:image,wide:wide,large:true)
         }.buttonStyle(KioskMenuStyle()).accessibilityLabel(step == .login ? "회원 아이디로 로그인" : title)
     }
 
     private func service(_ entry: DeskShortcut, wide: Bool) -> some View {
         Button { kiosk.startService(entry) } label: {
-            VStack(spacing:14) {
-                Image(systemName:entry.icon).font(.system(size:wide ? 50 : 33, weight:.regular))
-                    .frame(height:wide ? 62 : 42).accessibilityHidden(true)
-                Text(entry.title).font(wide ? .title2.bold() : .headline)
-            }
-            .frame(maxWidth:.infinity,minHeight:wide ? 162 : 110)
-            .contentShape(Rectangle())
+            KioskTile(title:entry.title,icon:entry.icon,wide:wide)
         }.buttonStyle(KioskMenuStyle()).disabled(!screen.online)
     }
 
@@ -150,6 +137,31 @@ struct TerminalHome: View {
             Label(title,systemImage:image).font(.title3.weight(.semibold))
                 .frame(maxWidth:.infinity,minHeight:72).contentShape(Rectangle())
         }.buttonStyle(KioskMenuStyle()).disabled(!screen.online)
+    }
+}
+
+struct KioskTile: View {
+    let title: String
+    let icon: String
+    let wide: Bool
+    var large = false
+    var horizontal = false
+    @Environment(\.kioskBrand) private var brand
+
+    var body: some View {
+        let layout = horizontal ? AnyLayout(HStackLayout(spacing:18)) : AnyLayout(VStackLayout(spacing:wide ? 22 : 14))
+        layout {
+            Image(systemName:icon)
+                .font(.system(size:wide ? (large ? 68 : 48) : (horizontal ? 36 : 40),weight:.medium))
+                .foregroundStyle(large ? brand.ink : Palette.ink).accessibilityHidden(true)
+                .frame(height:wide ? (large ? 78 : 54) : 46)
+            Text(title).font(wide ? .system(size:large ? 26 : 23,weight:.bold) : .headline)
+                .multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true)
+        }
+        .padding(.vertical,14).padding(.horizontal,8)
+        .frame(maxWidth:.infinity,minHeight:wide ? (large ? 212 : 158) : (horizontal ? 102 : 136))
+        .overlay { RoundedRectangle(cornerRadius:18,style:.continuous).strokeBorder(Palette.line,lineWidth:1.6) }
+        .contentShape(Rectangle())
     }
 }
 
@@ -193,33 +205,83 @@ private struct MemberLogin: View {
         password = ""
     }
 
+    @Environment(\.kioskBrand) private var brand
+    private var purpose: String {
+        kiosk.serviceIntent ? kiosk.shortcut?.title ?? "현장 접수" : "출석 체크"
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment:.leading,spacing:12) {
-                Text("회원 로그인").font(.title.bold())
-                Text(kiosk.serviceIntent ? "본인 확인 후 현장 접수와 신청 내역을 이용합니다." : "회원 웹과 같은 아이디와 비밀번호로 출석합니다.")
-                    .foregroundStyle(Palette.muted).padding(.bottom,16)
-                Text("아이디").font(.headline)
-                TextField("아이디 입력",text:$login).keyboardType(.asciiCapable)
-                    .focused($focus,equals:.account).submitLabel(.next).onSubmit { focus = .secret }
-                    .padding().background(Palette.paper,in:RoundedRectangle(cornerRadius:12))
-                if !login.isEmpty && !AttendanceOptions.validLogin(login.clean) {
-                    Text("영문, 숫자, 점, 밑줄, 붙임표로 64자 이내로 입력하세요.").font(.footnote)
-                        .foregroundStyle(Palette.warning)
-                }
-                Text("비밀번호").font(.headline).padding(.top,6)
-                SecureField("비밀번호 입력",text:$password)
-                    .focused($focus,equals:.secret).submitLabel(.go).onSubmit(send)
-                    .padding().background(Palette.paper,in:RoundedRectangle(cornerRadius:12))
-                Button(kiosk.serviceIntent ? "로그인하고 접수 메뉴 열기" : "로그인하고 출석",action:send).buttonStyle(MainAction()).disabled(!valid).padding(.top,12)
-                Text("입력한 정보는 저장하지 않습니다. 60초 동안 입력이 없으면 처음으로 돌아갑니다.")
-                    .font(.footnote).foregroundStyle(Palette.muted)
-                Button("취소") { kiosk.choose(.home) }.frame(maxWidth:.infinity,minHeight:48)
-            }.textInputAutocapitalization(.never).autocorrectionDisabled().textContentType(.oneTimeCode)
-                .privacySensitive().frame(maxWidth:460).frame(maxWidth:.infinity).padding(.vertical,12)
+        GeometryReader { frame in
+            let wide = frame.size.width >= 540
+            ScrollView {
+                VStack(alignment:.leading,spacing:wide ? 30 : 20) {
+                    VStack(alignment:.leading,spacing:wide ? 12 : 8) {
+                        Text(purpose).font(wide ? .title2.weight(.semibold) : .headline)
+                            .foregroundStyle(brand.ink)
+                        Text("회원 로그인").font(wide ? .system(size:42,weight:.bold) : .title.bold())
+                            .tracking(-1).accessibilityAddTraits(.isHeader)
+                        Text(kiosk.serviceIntent ? "회원 웹에서 사용하는 아이디와 비밀번호를 입력해 주세요." : "회원 웹과 같은 아이디와 비밀번호로 출석합니다.")
+                            .font(wide ? .title3 : .body).foregroundStyle(Palette.muted)
+                            .fixedSize(horizontal:false,vertical:true)
+                    }.padding(.bottom,wide ? 8 : 0)
+
+                    VStack(alignment:.leading,spacing:12) {
+                        Text("아이디").font(wide ? .title2.bold() : .headline)
+                        TextField("아이디",text:$login,prompt:Text("아이디 입력").foregroundColor(Palette.muted))
+                            .keyboardType(.asciiCapable).focused($focus,equals:.account)
+                            .submitLabel(.next).onSubmit { focus = .secret }
+                            .modifier(KioskInput(wide:wide,active:focus == .account))
+                            .contentShape(Rectangle()).onTapGesture { focus = .account }
+                        if !login.isEmpty && !AttendanceOptions.validLogin(login.clean) {
+                            Text("아이디는 영문, 숫자, 점, 밑줄, 붙임표로 64자까지 입력할 수 있어요.")
+                                .font(wide ? .body : .callout).foregroundStyle(Palette.warning)
+                        }
+                    }
+                    VStack(alignment:.leading,spacing:12) {
+                        Text("비밀번호").font(wide ? .title2.bold() : .headline)
+                        SecureField("비밀번호",text:$password,prompt:Text("비밀번호 입력").foregroundColor(Palette.muted))
+                            .focused($focus,equals:.secret).submitLabel(.go).onSubmit(send)
+                            .modifier(KioskInput(wide:wide,active:focus == .secret))
+                            .contentShape(Rectangle()).onTapGesture { focus = .secret }
+                    }
+                    VStack(spacing:wide ? 18 : 12) {
+                        Button(action:send) {
+                            Text(kiosk.serviceIntent ? "로그인하고 계속" : "로그인하고 출석")
+                                .font(wide ? .system(size:26,weight:.bold) : .title3.bold())
+                                .frame(maxWidth:.infinity,minHeight:wide ? 86 : 64)
+                                .foregroundStyle(valid ? brand.label : Palette.muted)
+                                .background(valid ? brand.fill : Palette.line, in:RoundedRectangle(cornerRadius:14))
+                                .contentShape(Rectangle())
+                        }.buttonStyle(.plain).disabled(!valid)
+                        Label("입력한 정보는 저장하지 않습니다.",systemImage:"lock")
+                            .font(wide ? .title3 : .callout).foregroundStyle(Palette.muted)
+                    }.padding(.top,wide ? 6 : 0)
+                }.textInputAutocapitalization(.never).autocorrectionDisabled().textContentType(.oneTimeCode)
+                    .privacySensitive().padding(.vertical,wide ? 32 : 12)
+                    .frame(maxWidth:700)
+                    .frame(maxWidth:.infinity,minHeight:frame.size.height)
+            }.scrollDismissesKeyboard(.interactively)
         }
-        .onChange(of:login) { _ in kiosk.touch() }
-        .onChange(of:password) { _ in kiosk.touch() }
-        .onDisappear { login = ""; password = "" }
+        DeskFooter(kiosk:kiosk,back:kiosk.serviceIntent,done:false)
+            .onChange(of:login) { _ in kiosk.touch() }
+            .onChange(of:password) { _ in kiosk.touch() }
+            .onDisappear { login = ""; password = "" }
+    }
+}
+
+struct KioskInput: ViewModifier {
+    let wide: Bool
+    let active: Bool
+    @Environment(\.kioskBrand) private var brand
+
+    func body(content: Content) -> some View {
+        content.font(wide ? .system(size:26) : .title3)
+            .padding(.horizontal,wide ? 22 : 16).padding(.vertical,12)
+            .frame(maxWidth:.infinity,minHeight:wide ? 84 : 62,alignment:.leading)
+            .overlay {
+                RoundedRectangle(cornerRadius:12)
+                    .strokeBorder(active ? brand.ink : Palette.muted.opacity(0.65),lineWidth:active ? 2.5 : 1.3)
+                    .allowsHitTesting(false)
+            }
     }
 }

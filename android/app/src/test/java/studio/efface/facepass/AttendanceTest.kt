@@ -5,6 +5,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AttendanceTest {
+    @Test fun menuCombinations() {
+        for (mask in 0 until 64) {
+            val selected = listOf("room","visitor","item").filterIndexed { i,_ -> mask and (1 shl i) != 0 }
+            val login = mask and 8 != 0
+            val qr = mask and 16 != 0
+            val options = AttendanceOptions.read(JSONObject().put("login",login).put("qr",qr)
+                .put("face",mask and 32 != 0).put("kinds", org.json.JSONArray(selected + selected + listOf("unknown","history"))))
+            assertEquals(selected, options.shortcuts.map { it.key })
+            assertEquals(selected.isNotEmpty(), EntryMethod.GUEST in options.entryMethods)
+            assertEquals(login && selected.isNotEmpty(), EntryMethod.LOGIN in options.entryMethods)
+            assertEquals(qr && selected.isNotEmpty(), EntryMethod.QR in options.entryMethods)
+            assertEquals(mask and 32 != 0, options.face)
+            assertEquals(login || qr || selected.isNotEmpty(), options.available)
+        }
+    }
+
     @Test fun optionsAndInput() {
         val options = AttendanceOptions.read(JSONObject("""{"organization":"센터","site":"센터","login":true}"""))
         assertTrue(options.available)

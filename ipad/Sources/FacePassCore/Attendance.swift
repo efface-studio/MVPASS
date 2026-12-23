@@ -29,6 +29,8 @@ enum KioskTime {
     }
 }
 
+enum EntryMethod: Hashable { case login, qr, guest }
+
 struct AttendanceOptions: Equatable {
     let organization, site: String
     let qr, login, face: Bool
@@ -36,7 +38,14 @@ struct AttendanceOptions: Equatable {
     var shortcuts: [DeskShortcut] {
         DeskShortcut.allCases.filter { $0 != .history && kinds.contains($0.rawValue) }
     }
-    var available: Bool { qr || login || !kinds.isEmpty }
+    var entryMethods: [EntryMethod] {
+        guard !shortcuts.isEmpty else { return [] }
+        var methods: [EntryMethod] = []
+        if login { methods.append(.login) }
+        if qr { methods.append(.qr) }
+        return methods + [.guest]
+    }
+    var available: Bool { qr || login || !shortcuts.isEmpty }
     var heading: String { organization == site || site.isEmpty ? organization : [organization,site].joined(separator: " · ") }
 
     init(_ data: [String:Any] = [:]) {

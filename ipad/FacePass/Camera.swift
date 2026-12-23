@@ -194,6 +194,10 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     }
 
     func deskBack() {
+        if step == .login, serviceIntent, screen.online {
+            choose(.service)
+            return
+        }
         guard step == .desk, screen.online else { choose(.home); return }
         if let last = trail.back() {
             deskVersion += 1
