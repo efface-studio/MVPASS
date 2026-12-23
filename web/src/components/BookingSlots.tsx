@@ -1,19 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { localDate, errorText, koreanTime } from "@/lib/api";
+import type { Channel } from "@/lib/conditions";
+import { useServiceTime } from "./useServiceTime";
+import { localDate, errorText } from "@/lib/api";
 import { bookingDateAvailable, clock, type Booking, type LoadSlots, type Slots, type SlotQuery } from "@/lib/booking";
 import { AlternateTime } from "./AlternateTime";
 import { CalendarField } from "./CalendarField";
 import { Picker } from "./Picker";
-import { BookingDay, TimeChoices, useBookingClock } from "./member/BookingChoices";
+import { BookingDay, TimeChoices } from "./member/BookingChoices";
 
 type Props={
   resource:string;policy?:Booking;load:LoadSlots;quantity?:number;kind?:SlotQuery["kind"];
-  memberView?:boolean;linked?:string;cancelable?:boolean;onMinutes?:(minutes:number)=>void;
+  channel:Channel;linked?:string;cancelable?:boolean;onMinutes?:(minutes:number)=>void;
 };
 
-export function BookingSlots({resource,policy,load,quantity=1,kind="room",linked,cancelable=true,onMinutes,memberView=false}:Props){
+export function BookingSlots({resource,policy,load,quantity=1,kind="room",linked,cancelable=true,onMinutes,channel}:Props){
   const [day,selectDay]=useState("");
   const [version,reload]=useState(0);
   const [result,set]=useState<Slots>();
@@ -34,13 +36,16 @@ export function BookingSlots({resource,policy,load,quantity=1,kind="room",linked
   function refresh(next:string){
     selectDay(next);set(undefined);select("");fail("");reload(n=>n+1);duration(0);
   }
-  const now=useBookingClock(memberView);
-  const earliest=koreanTime(now)+(policy?.notice??0)*60;
-  const slots=!memberView?result?.slots:result&&bookingDateAvailable(result.day,now,policy)
-    ?result.slots.filter(([a])=>a>=earliest):[];
+  const staff=channel==="admin";
+  const lead=(policy?.notice??0)*60;
+  const seconds=useServiceTime(staff?[]:result?.slots.map(([start])=>start-lead+1)??[],!staff);
+  const now=localDate(seconds);
+  const slots=staff?result?.slots:result&&bookingDateAvailable(result.day,now,policy)
+    ?result.slots.filter(([a])=>a>=seconds+lead):[];
   const starts=slots?.map(([a])=>{const value=localDate(a);return {value,label:value.slice(11)};})??[];
   const picked=slots?.[starts.findIndex(o=>o.value===start)];
-  const expired=memberView&&!!start&&!picked;
+  const expired=!staff&&!!start&&!picked;
+  const closed=expired&&<p className="notice" role="alert">선택한 시간이 마감됐어요. 다시 선택해 주세요.</p>;
   useEffect(()=>{
     if(expired)onMinutes?.(0);
   },[expired,onMinutes]);
@@ -71,9 +76,9 @@ export function BookingSlots({resource,policy,load,quantity=1,kind="room",linked
       }}/>}
     {(error||result)&&<button type="button" className="link" onClick={()=>refresh(result?.day||day)}>가능 시간 다시 확인</button>}
   </>;
-  if(memberView)return <div className="member-booking">
+  if(channel==="member")return <div className="member-booking">
     <BookingDay now={now} value={currentDay} choose={refresh} policy={policy}/>
-    {expired&&<p className="notice" role="alert">선택한 시간이 마감됐어요. 다시 선택해 주세요.</p>}
+    {closed}
     {notice||<>
       <TimeChoices key={currentDay} name="starts" value={start} options={starts} choose={({value})=>chooseStart(value)}/>
       {end&&<TimeChoices key={start} name="ends" value={end.value} options={ends} choose={o=>duration(o.minutes??0)}/>}
@@ -86,11 +91,12 @@ export function BookingSlots({resource,policy,load,quantity=1,kind="room",linked
   </div>;
   return <>
     {guidance}
+    {closed}
     <label>이용 날짜 (한국 시간)
-      <CalendarField key={currentDay} label="이용 날짜" name="booking-day" defaultValue={currentDay} onChange={refresh} required/>
+      <CalendarField key={currentDay} label="이용 날짜" name="booking-day" defaultValue={currentDay} available={staff?undefined:value=>bookingDateAvailable(value,now,policy)} onChange={refresh} required/>
     </label>
     {notice||<>
-      <label>시작 시간<Picker label="시작 시간" name="starts" required value={start} placeholder="예약 가능한 시간 선택"
+      <label>시작 시간<Picker label="시작 시간" name="starts" required value={expired?"":start} placeholder="예약 가능한 시간 선택"
         onChange={chooseStart} options={starts}/></label>
       {end&&<label>종료 시간<Picker key={start} name="ends" label="종료 시간" required
         options={ends.map(o=>({...o,label:o.label+" · "+o.minutes+"분 이용"}))} value={end.value}

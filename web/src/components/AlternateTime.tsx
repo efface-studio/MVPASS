@@ -1,4 +1,6 @@
 "use client";
+
+import {sessionTime} from "@/lib/session";
 import { useEffect, useRef, useState } from "react";
 import { CalendarSearch } from "lucide-react";
 import { errorText, localDate } from "@/lib/api";
@@ -23,7 +25,7 @@ export function AlternateTime({day,query,policy,load,minutes,choose}:Props){
     wait(true);offer(undefined);fail("");
     try{
       const tomorrow=new Date(Date.parse(day+"T00:00:00Z")+86400000).toISOString().slice(0,10);
-      const today=localDate(Date.now()/1000).slice(0,10);
+      const today=localDate(sessionTime()/1000).slice(0,10);
       const result=await load({...query,from_day:tomorrow<today?today:tomorrow,minutes:duration},controller.signal);
       if(!controller.signal.aborted){
         if(result.slots.length)offer(result);

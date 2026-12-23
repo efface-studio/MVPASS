@@ -3,7 +3,7 @@
 import Link from "next/link";
 import {useCallback,useEffect,useEffectEvent,useState} from "react";
 import {ArrowLeft,ChevronRight,MapPin} from "lucide-react";
-import {koreanTime,request,useResource} from "@/lib/api";
+import {request,useResource} from "@/lib/api";
 import {directoryTabs,hasModule,type DirectoryTab} from "@/lib/servicePolicy";
 import {EmptyResults, Guide, PortalLoading, SearchBox, ServiceIcon, serviceName, useView} from "../member/Portal";
 import {post} from "@/lib/portal";
@@ -16,7 +16,7 @@ import {ApplyForm} from "../ApplicationForm";
 import {CatalogPhoto} from "../CatalogPhoto";
 import {Modal} from "../Shared";
 import {CenterBooking} from "./CenterBooking";
-import {useBookingClock} from "../member/BookingChoices";
+import {useServiceTime} from "../useServiceTime";
 import {Programs,programClosed,type ProgramView} from "./Programs";
 
 export type CenterTab=DirectoryTab;
@@ -63,7 +63,7 @@ export function CenterCatalog({info,site,organization,member,siteKey,tab,enter,d
     (asset.rental?.members_only||asset.conditions?.audience==="members"||
       (asset.conditions?.channels?.includes("member")&&!asset.conditions.channels.includes("public")));
   const unavailableForMember=needsLogin?unavailable(asset,true,"member"):"";
-  const clock=koreanTime(useBookingClock(program));
+  const clock=useServiceTime(program?info.events.map(item=>item.ends):[],program);
   const closed=event&&programClosed(event,clock);
   const load=useCallback<LoadSlots>((data,signal)=>member?
     request("/slots","POST",data,member.csrf,signal,"member"):post("slots",{...data,key:siteKey},signal),[member,siteKey]);

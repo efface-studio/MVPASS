@@ -2,30 +2,11 @@
 
 import {useEffect,useId,useRef,useState} from "react";
 import {ChevronDown,ChevronLeft,ChevronRight} from "lucide-react";
-import {localDate} from "@/lib/api";
 import {bookingDateAvailable,type Booking} from "@/lib/booking";
 import {CalendarField} from "../CalendarField";
 
 function adjacent(day:string,step:number){
   return new Date(Date.parse(day)+step*86400000).toISOString().slice(0,10);
-}
-
-export function useBookingClock(active:boolean){
-  const [now,update]=useState(()=>localDate(Date.now()/1000));
-  useEffect(()=>{
-    if(!active)return;
-    let timer:number;
-    const refresh=()=>{
-      window.clearTimeout(timer);
-      const at=Date.now();
-      update(localDate(at/1000));
-      timer=window.setTimeout(refresh,60000-at%60000);
-    };
-    refresh();
-    window.addEventListener("focus",refresh);
-    return ()=>{window.clearTimeout(timer);window.removeEventListener("focus",refresh);};
-  },[active]);
-  return now;
 }
 
 export function BookingDay({value,policy,choose,now}:{value:string;policy?:Booking;choose:(day:string)=>void;now:string}){

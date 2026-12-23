@@ -39,6 +39,7 @@ test("가입 중단 기관은 로그인과 계정 찾기만 제공하고 이용 
 });
 
 test("신규 접수가 닫혀도 기존 내역을 검색하고 확정된 이용 일정을 저장한다",async({page})=>{
+  await page.clock.setFixedTime(new Date((entry.starts-86400)*1000));
   await install(page,{
     name:"예약자",site:"본점",csrf:randomUUID(),qr:false,clubs:false,kinds:[],history_kinds:["room","item"],
   });

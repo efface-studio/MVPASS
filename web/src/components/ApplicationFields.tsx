@@ -1,5 +1,7 @@
 "use client";
 
+import type { Channel } from "@/lib/conditions";
+import { useServiceTime } from "./useServiceTime";
 import { useState, type ReactNode } from "react";
 import { localDate } from "@/lib/api";
 import { applicationKinds, requestTimes, type Intake, type Kind } from "@/lib/applications";
@@ -27,7 +29,7 @@ interface FieldsProps {
   loadSlots:LoadSlots;
 }
 
-function RoomFields({asset,load,memberView}:{asset:Asset;load:LoadSlots;memberView:boolean}){
+function RoomFields({asset,load,channel}:{asset:Asset;load:LoadSlots;channel:Channel}){
   const r=asset.conditions;
   const [quantity,set]=useState(r?.minimum??1);
   const [minutes,choose]=useState(0);
@@ -35,13 +37,13 @@ function RoomFields({asset,load,memberView}:{asset:Asset;load:LoadSlots;memberVi
     <label>이용 인원<input name="quantity" type="number" inputMode="numeric" min={r?.minimum??1} max={r?.maximum||asset.units-(r?.reserve??0)}
       step={r?.step??1} required defaultValue={r?.minimum??1} onChange={e=>{set(Number(e.target.value));choose(0);}}/>
       <small>최소 {r?.minimum??1}명 · 최대 {r?.maximum||asset.units-(r?.reserve??0)}명{(r?.step??1)>1&&" · "+r?.step+"명 단위"}</small></label>
-    <BookingSlots memberView={memberView} key={quantity} resource={asset.id} policy={asset.booking} load={load} quantity={quantity} onMinutes={choose} cancelable={r?.allow_cancel!==false}/>
+    <BookingSlots channel={channel} key={quantity} resource={asset.id} policy={asset.booking} load={load} quantity={quantity} onMinutes={choose} cancelable={r?.allow_cancel!==false}/>
     <FeeNotice asset={asset} quantity={quantity} minutes={minutes}/>
   </>;
 }
 
 export function ApplicationFields({kind,selected,children,onChoose,intake,organization,staff=false,applicant,loadSlots,member=false}: FieldsProps) {
-  const [now] = useState(() => Math.floor(Date.now()/1000));
+  const now=useServiceTime(kind==="visitor"&&!staff?intake.events.map(e=>e.ends):[]);
   const [resource,choose]=useState(selected??"");
   const type = applicationKinds[kind];
   const choices = intake.resources.filter(asset=>asset.kind===kind);
@@ -49,7 +51,8 @@ export function ApplicationFields({kind,selected,children,onChoose,intake,organi
   const event=intake.events.find(e=>e.id===resource);
   const channel=staff?"admin":member?"member":"public";
   const blocked=asset?unavailable(asset,member,channel):"";
-  const closed=event&&event.registered>=event.units&&event.waiting>=event.wait_limit;
+  const ended=event&&!staff&&event.ends<=now;
+  const closed=ended||(event&&event.registered>=event.units&&event.waiting>=event.wait_limit);
   const started=staff||!!event||!!asset;
   const canFill=started&&!blocked&&(staff||!closed);
   function pick(id:string){choose(id);onChoose?.();}
@@ -69,13 +72,14 @@ export function ApplicationFields({kind,selected,children,onChoose,intake,organi
       <CatalogPhoto photo={event?.photo}/>
       {selected&&event?<input type="hidden" name="event_id" value={event.id}/>:<label>참여 행사
         <Picker label="참여 행사" name="event_id" value={resource} onChange={pick} required placeholder="참여할 행사 선택"
-          options={intake.events.map(e=>({value:e.id,icon:icon(e),label:e.name+" · "+(e.registered>=e.units?(e.waiting<e.wait_limit?"대기 접수":"마감"):(e.units-e.registered)+"자리 남음")}))}/>
+          options={intake.events.map(e=>({value:e.id,icon:icon(e),disabled:!staff&&e.ends<=now,
+            label:e.name+" · "+(!staff&&e.ends<=now?"행사 종료":e.registered>=e.units?(e.waiting<e.wait_limit?"대기 접수":"마감"):(e.units-e.registered)+"자리 남음")}))}/>
       </label>}
       {event&&<>
         <p>{event.location} · {requestTimes(event)}</p>
         <input type="hidden" name="starts" value={event.starts}/>
         <input type="hidden" name="ends" value={event.ends}/>
-        {event.registered>=event.units&&(event.waiting<event.wait_limit?
+        {ended?<p className="notice" role="status">행사가 종료되어 신청할 수 없어요.</p>:event.registered>=event.units&&(event.waiting<event.wait_limit?
           <div key={event.id} className="request-consent">
             <p>현재 대기 {event.waiting}명입니다. 자리가 나면 신청 순서대로 자동 확정됩니다. 별도 알림은 없으니 신청 내역을 확인해 주세요.</p>
             <label className="check"><input type="checkbox" name="wait" required/>{staff?"신청자의 대기 동의를 확인했습니다.":"대기 신청과 빈자리 자동 배정에 동의합니다."}</label>
@@ -90,7 +94,7 @@ export function ApplicationFields({kind,selected,children,onChoose,intake,organi
       </label>}
       {!started?null:blocked?<><p className="notice" role="status">{blocked}</p><input type="hidden" name="unavailable" value={blocked}/></>:
         asset?.rental?<RentalFields key={asset.id} asset={asset} items={choices} member={member} channel={channel} load={loadSlots}/>:
-        asset?.booking?<RoomFields memberView={channel==="member"} key={resource} asset={asset} load={loadSlots}/>:<>
+        asset?.booking?<RoomFields channel={channel} key={resource} asset={asset} load={loadSlots}/>:<>
       <label>{type.units}<input type="text" inputMode="numeric" defaultValue="1" name="quantity" pattern="[1-9][0-9]{0,5}" maxLength={6} required/></label>
     <label>시작 일시 (한국 시간)<CalendarField name="starts" label="시작 일시" defaultValue={localDate(now)} timed required/></label>
     <label>종료 일시 (한국 시간)<CalendarField name="ends" label="종료 일시" defaultValue={localDate(now+3600)} timed required/></label>
