@@ -7,11 +7,15 @@ import android.content.pm.PackageManager
 import android.graphics.*
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.Size
 import android.view.*
 import android.widget.*
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.*
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
@@ -44,6 +48,7 @@ private fun com.google.mlkit.vision.face.Face.toFace(): Face {
 class MainActivity: ComponentActivity() {
     private val worker = Executors.newSingleThreadScheduledExecutor()
     private val detector = FaceDetection.getClient(FaceDetectorOptions.Builder()
+        .setMinFaceSize(0.02f)
         .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
         .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST).build())
     private val scanner = BarcodeScanning.getClient(BarcodeScannerOptions.Builder()
@@ -173,8 +178,18 @@ class MainActivity: ComponentActivity() {
                 camera = provider
                 provider.unbindAll()
                 val feed = Preview.Builder().build().also { it.surfaceProvider = preview.surfaceProvider }
-                val analysis = ImageAnalysis.Builder()
-                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+                val builder = ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                // Leave the QR reader on its economical default. Never upscale
+                // a smaller stream and report it as 1080p to a model.
+                if (home.scan == null) {
+                    builder.setResolutionSelector(ResolutionSelector.Builder()
+                        .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
+                        .setResolutionStrategy(ResolutionStrategy(Size(1920,1080),
+                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
+                        .build())
+                }
+                val analysis = builder.build()
                 analysis.setAnalyzer(worker,::analyze)
                 val bound = provider.bindToLifecycle(this,CameraSelector.DEFAULT_FRONT_CAMERA,feed,analysis)
                 bound.cameraInfo.cameraState.observe(this) { state ->
@@ -207,7 +222,7 @@ class MainActivity: ComponentActivity() {
 
     private fun analyze(proxy: ImageProxy) {
         var source: Bitmap? = null
-        var upright: Bitmap? = null
+        var used = 0
         try {
             val time = SystemClock.elapsedRealtime()
             if (!visible) return
@@ -229,25 +244,22 @@ class MainActivity: ComponentActivity() {
             val input = InputImage.fromMediaImage(image,rotation)
             val faces = Tasks.await(detector.process(input)).map { it.toFace() }
             if (!visible || SystemClock.elapsedRealtime()-time > 1500) { station.resetCapture(); return }
-            if (faces.size != 1) {
-                station.frame(faces,RgbFrame(0,0,IntArray(0)),time)
-                return
+            // No fake zero-sized frames. Absent/multiple faces and skipped
+            // samples reset or defer the capture before any colour conversion.
+            val rgb = RgbFrame.sensor(proxy.width,proxy.height,rotation) { x,y,w,h ->
+                val bitmap = proxy.toBitmap()
+                source = bitmap
+                used = w*h
+                if (pixels.size < used) pixels = IntArray(used)
+                bitmap.getPixels(pixels,0,w,x,y,w,h)
+                pixels
             }
-            source = proxy.toBitmap()
-            upright = if (rotation == 0) source else Bitmap.createBitmap(source,0,0,source.width,source.height,
-                Matrix().apply { postRotate(rotation.toFloat()) },false)
-            val w = upright.width
-            val h = upright.height
-            if (pixels.size != w*h) pixels=IntArray(w*h)
-            try {
-                upright.getPixels(pixels,0,w,0,0,w,h)
-                if (visible) station.frame(faces,RgbFrame(w,h,pixels),time)
-            } finally { pixels.fill(0) }
+            if (visible) station.frame(faces,rgb,time)
         } catch (_: Exception) {
             if (visible) runOnUiThread { if (visible) cameraFailure() }
         } finally {
-            upright?.recycle()
-            if (source !== upright) source?.recycle()
+            if (used > 0) pixels.fill(0,0,used)
+            source?.recycle()
             proxy.close()
         }
     }
