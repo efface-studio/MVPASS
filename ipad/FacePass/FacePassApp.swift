@@ -85,7 +85,10 @@ struct StationView: View {
                 kiosk.beginEditing()
                 configuring = true
             }
-            if screen.hasMenu && kiosk.step != .face {
+            .disabled(kiosk.linking || kiosk.step == .sending)
+            if kiosk.linking || reason == "starting" || reason == "loading" {
+                KioskSkeleton(.startup)
+            } else if screen.hasMenu && kiosk.step != .face {
                 TerminalHome(kiosk: kiosk)
             } else if kiosk.step == .face || screen.enrolling {
                 faceView
@@ -94,18 +97,14 @@ struct StationView: View {
                 }
             } else {
                 Spacer()
-                if reason == "starting" {
-                    ProgressView("기기 정보를 확인하고 있습니다")
-                } else {
-                    Text(instructions[reason] ?? "기기 연결을 확인해 주세요").font(.title.bold())
-                    Text(hint).font(.title3).foregroundStyle(Palette.muted)
-                    if !screen.paired {
-                        Button("단말 연결") { kiosk.beginEditing(); configuring = true }.buttonStyle(MainAction())
-                    }
+                Text(instructions[reason] ?? "기기 연결을 확인해 주세요").font(.title.bold())
+                Text(hint).font(.title3).foregroundStyle(Palette.muted)
+                if !screen.paired {
+                    Button("단말 연결") { kiosk.beginEditing(); configuring = true }.buttonStyle(MainAction())
                 }
                 Spacer()
             }
-            if screen.hasMenu { AssistanceBar(kiosk:kiosk) }
+            if screen.hasMenu && !kiosk.linking { AssistanceBar(kiosk:kiosk) }
         }
         .environment(\.visitor,kiosk.language)
         .environment(\.locale,Locale(identifier:kiosk.language.locale))
@@ -316,15 +315,17 @@ private struct OperatorPanel: View {
             }
             .privacySensitive()
             .disabled(kiosk.submitting)
+            .accessibilityHidden(kiosk.submitting)
+            .opacity(kiosk.submitting ? 0 : 1)
+            .overlay {
+                if kiosk.submitting { KioskSkeleton(page == .signup ? .result : .management).padding(24) }
+            }
             .navigationTitle(page == .signup ? "사용자 등록" : page == .ticket ? "얼굴 등록" : "관리자 메뉴")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     if page != .dashboard { Button("관리자 메뉴로") { reset() }.disabled(kiosk.submitting) }
                     else { Button(kiosk.authorization == nil ? "닫기" : "잠그고 나가기") { dismiss() } }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    if kiosk.submitting && kiosk.authorization != nil { ProgressView() }
                 }
             }
             .onChange(of: kiosk.registered) { value in if value { dismiss() } }

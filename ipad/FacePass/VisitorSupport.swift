@@ -131,10 +131,14 @@ struct AssistanceBar: View {
                     kiosk.helpOverlay = .guide
                     kiosk.touch()
                 }
-                control(label,"bell") {
-                    kiosk.helpOverlay = .confirm
-                    kiosk.touch()
-                }.disabled(!kiosk.screen.online || kiosk.helpStatus != "idle")
+                if kiosk.helpStatus == "sending" {
+                    StaffCallSkeleton()
+                } else {
+                    control(label,"bell") {
+                        kiosk.helpOverlay = .confirm
+                        kiosk.touch()
+                    }.disabled(!kiosk.screen.online || kiosk.helpStatus != "idle")
+                }
             }
             .overlay(alignment:.top) { Divider() }
             .sheet(item:$kiosk.helpOverlay) { kind in

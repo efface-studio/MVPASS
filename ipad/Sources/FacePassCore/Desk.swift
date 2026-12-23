@@ -1,5 +1,31 @@
 import Foundation
 
+enum KioskLoading: String {
+    case startup, list, form, calendar, result, management
+
+    var message: String {
+        switch self {
+        case .startup: return "기기 정보를 확인하고 있습니다"
+        case .list, .form: return "화면을 불러오고 있습니다"
+        case .calendar: return "예약 시간을 확인하고 있습니다"
+        case .management: return "관리자 정보를 확인하고 있습니다"
+        case .result: return "확인하고 있습니다"
+        }
+    }
+
+    static func destination(service: Bool, shortcut: DeskShortcut?, page: DeskPage?, command: String) -> Self {
+        guard service else { return .result }
+        guard let page else { return shortcut == .history ? .form : .list }
+        if let cal = page.calendar { return cal.confirm == command ? .form : .calendar }
+        if let picker = page.picker, picker == command { return .calendar }
+        switch page.stage {
+        case "intake": return page.actions.first { $0.command == command }?.graphic == "history" ? .form : .list
+        case "catalog","clubs","club","schedule","summary","history": return .form
+        default: return .result
+        }
+    }
+}
+
 enum DeskShortcut: String, CaseIterable {
     case room, visitor, item, clubs, history
 

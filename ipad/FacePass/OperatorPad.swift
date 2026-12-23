@@ -28,8 +28,7 @@ struct OperatorPad: View {
             .accessibilityLabel(title).accessibilityValue("\(length)자리 중 \(value.count)자리 입력")
             .privacySensitive()
             Group {
-                if busy { ProgressView().accessibilityLabel("확인 중") }
-                else if let failure { Text(failure).foregroundStyle(Palette.warning) }
+                if let failure { Text(failure).foregroundStyle(Palette.warning) }
                 else { Text("숫자 \(length)자리를 입력하세요.").foregroundStyle(Palette.muted) }
             }.font(.footnote).multilineTextAlignment(.center).frame(minHeight: 24)
             VStack(spacing: 12) {

@@ -50,17 +50,17 @@
                 </StackPanel>
             </Grid>
         </Border>
-        <DockPanel Grid.Row="1">
+        <DockPanel Grid.Row="1" x:Name="ContentArea">
             <StackPanel DockPanel.Dock="Bottom" x:Name="FormKeys" MaxWidth="880" Margin="14,6" Visibility="Collapsed"/>
             <ScrollViewer x:Name="Scroller" PanningMode="VerticalOnly" VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled" Focusable="False" Padding="24,20">
                 <StackPanel x:Name="Body" MaxWidth="660" VerticalAlignment="Center" Margin="0,8"/>
             </ScrollViewer>
         </DockPanel>
+        <Border Grid.Row="1" x:Name="Working" Visibility="Collapsed" Margin="24,18" MaxWidth="760"
+                AutomationProperties.LiveSetting="Polite" Focusable="True"/>
         <UniformGrid Grid.Row="2" x:Name="AssistBar" Visibility="Collapsed" MaxWidth="940" Margin="18,4"/>
         <Grid Grid.Row="3">
-            <ProgressBar x:Name="Working" Visibility="Hidden" Height="4" VerticalAlignment="Top"
-                         Foreground="{DynamicResource Accent}" IsIndeterminate="True"/>
             <Grid Margin="24,14" MaxWidth="1060">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition/>

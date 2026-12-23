@@ -143,7 +143,10 @@ public partial class MainWindow
         {
             "requested" => "호출 완료", "accepted" => "직원 확인", "sending" => "호출 중", _ => "직원 호출"
         });
-        ((TextBlock)staffButton.Content).Text = label;
+        staffButton.Content = state == "sending"
+            ? (object)new Border { Width = 104, Height = 21, CornerRadius = new CornerRadius(10),
+                Background = new SolidColorBrush(Color.FromRgb(214,221,232)) }
+            : new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
         AutomationProperties.SetName(staffButton, label);
         staffButton.IsEnabled = state == "idle";
     }

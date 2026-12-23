@@ -11,6 +11,8 @@ final class DeskTests: XCTestCase {
         page["picker"] = "month"
         XCTAssertEqual(read()?.fields.count,0)
         XCTAssertEqual(read()?.actions.first?.command,"month")
+        XCTAssertEqual(KioskLoading.destination(service:true,shortcut:nil,page:read(),command:"month"),.calendar)
+        XCTAssertEqual(KioskLoading.destination(service:false,shortcut:nil,page:nil,command:""),.result)
         page["picker"] = nil
         page["stage"] = "slots"
         page["fields"] = []
@@ -19,6 +21,8 @@ final class DeskTests: XCTestCase {
             "minutes":60,"interval":30,"previous":"","next":"next","refresh":"refresh","confirm":"yes",
             "offsets":Array(repeating:690,count:31),"slots":Array(repeating:"01",count:31)]
         page["calendar"] = data
+        XCTAssertEqual(KioskLoading.destination(service:true,shortcut:nil,page:read(),command:"yes"),.form)
+        XCTAssertEqual(KioskLoading.destination(service:true,shortcut:nil,page:read(),command:"next"),.calendar)
         let times = read()?.calendar?.times(1)
         XCTAssertEqual(times?.first?.enabled,false)
         XCTAssertEqual(times?.last?.title,"12:00")

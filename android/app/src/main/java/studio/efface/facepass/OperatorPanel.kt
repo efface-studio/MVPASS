@@ -19,6 +19,7 @@ import android.view.Window
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -47,7 +48,19 @@ class OperatorPanel(
     private val dock = FormDock(owner,scroll,{blue})
     private val code = StringBuilder()
     private var generation = 0
+    private val skeleton = KioskSkeleton(owner).apply {
+        visibility = View.GONE
+        isClickable = true
+        isFocusable = true
+    }
     private var busy = false
+        set(value) {
+            field = value
+            if (value) dock.close()
+            scroll.visibility = if (value) View.INVISIBLE else View.VISIBLE
+            skeleton.visibility = if (value) View.VISIBLE else View.GONE
+            if (value) skeleton.requestFocus()
+        }
     private val expire = Runnable { close() }
     private fun dp(value: Int) = (dp*value).toInt()
     private fun shape(color: Int, radius: Int) = GradientDrawable().apply {
@@ -79,7 +92,13 @@ class OperatorPanel(
             addView(scroll,LinearLayout.LayoutParams(-1,-2,1f))
             addView(dock.view,-1,-2)
         }
-        dialog.setContentView(container)
+        dialog.setContentView(FrameLayout(owner).apply {
+            background = shape(Color.WHITE,24)
+            addView(container,FrameLayout.LayoutParams(-1,-2))
+            addView(skeleton,FrameLayout.LayoutParams(-1,-1).apply {
+                setMargins(dp(24),dp(12),dp(24),dp(12))
+            })
+        })
         dialog.setCanceledOnTouchOutside(false)
         dialog.setOnDismissListener {
             clear()
@@ -162,6 +181,17 @@ class OperatorPanel(
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
 
+    private fun connect(raw:String) {
+        skeleton.display(LoadingLayout.STARTUP)
+        busy=true
+        val expected = generation
+        worker.execute {
+            try { station.connect(raw) } finally {
+                owner.runOnUiThread { if (expected == generation) close() }
+            }
+        }
+    }
+
     private fun setup() {
         section("단말 연결")
         val input = field("일회용 연결 정보",InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,16384)
@@ -177,9 +207,7 @@ class OperatorPanel(
             if (raw.isEmpty()) {
                 note.text="입력 내용을 확인해 주세요."
             } else {
-                busy=true
-                worker.execute { station.connect(raw) }
-                close()
+                connect(raw)
             }
         }
         link("취소",action=::close)
@@ -212,13 +240,12 @@ class OperatorPanel(
                     } else if (code.length < length) code.append(label)
                     update()
                     if (code.length==length) {
+                        skeleton.display(LoadingLayout.MANAGEMENT)
                         busy=true
-                        note.text="확인하고 있습니다"
                         val digits = code.toString()
                         code.clear()
                         if (ticketFor != null) {
-                            worker.execute { station.connect(digits) }
-                            close()
+                            connect(digits)
                         } else worker.execute {
                             val response=runCatching { station.verifyOperator(digits) }
                             owner.runOnUiThread {
@@ -255,8 +282,8 @@ class OperatorPanel(
             val expected = generation
             val status = text("관리자 키는 최대 3분간 유효합니다.",15)
             fun refresh(action: String) {
+                skeleton.display(LoadingLayout.MANAGEMENT)
                 busy=true
-                status.text="기기 정보를 업데이트하고 있습니다."
                 worker.execute {
                     val result=runCatching { station.manage(session,action) }
                     owner.runOnUiThread {
@@ -328,6 +355,7 @@ class OperatorPanel(
             } else if (problem != null) {
                 note.text=problem
             } else {
+                skeleton.display(LoadingLayout.RESULT)
                 busy=true
                 worker.execute {
                     val result=runCatching { station.createProfile(who,team,evidence,grant.form.submission(answers)) }
