@@ -62,7 +62,9 @@
                         Margin="24,0,24,12" Visibility="Collapsed"/>
             <ScrollViewer x:Name="Scroller" PanningMode="VerticalOnly" VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled" Focusable="False" Padding="24,20">
-                <StackPanel x:Name="Body" MaxWidth="660" VerticalAlignment="Center" Margin="0,8"/>
+                <Border x:Name="ConfirmFrame" CornerRadius="20" VerticalAlignment="Center">
+                    <StackPanel x:Name="Body" MaxWidth="660" VerticalAlignment="Center" Margin="0,8"/>
+                </Border>
             </ScrollViewer>
         </DockPanel>
         <Border Grid.Row="1" x:Name="Working" Visibility="Collapsed" Margin="24,18" MaxWidth="760"

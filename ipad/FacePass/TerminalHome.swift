@@ -279,7 +279,7 @@ struct TerminalHome: View {
 
     private func service(_ entry: DeskShortcut, wide: Bool, inline: Bool) -> some View {
         Button { kiosk.startService(entry) } label: {
-            KioskTile(title:entry.title,icon:entry.icon,wide:wide,horizontal:inline)
+            KioskTile(title:options.display(entry),icon:entry.icon,wide:wide,horizontal:inline)
         }.buttonStyle(KioskMenuStyle()).disabled(!screen.online)
     }
 
@@ -364,6 +364,7 @@ extension DeskShortcut {
         case .visitor: return "calendar.badge.plus"
         case .item: return "shippingbox"
         case .clubs: return "person.3"
+        case .signup: return "person.badge.plus"
         case .history: return "doc.text.magnifyingglass"
         }
     }

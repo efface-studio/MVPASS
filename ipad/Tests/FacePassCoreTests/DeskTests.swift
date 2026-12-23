@@ -2,6 +2,30 @@ import XCTest
 @testable import FacePassCore
 
 final class DeskTests: XCTestCase {
+    func testInstitutionKiosk() {
+        let join = AttendanceOptions(["center_signup":true,"titles":["signup":"등록하기"]])
+        XCTAssertEqual(join.shortcuts,[.signup])
+        XCTAssertTrue(join.available)
+        XCTAssertFalse(join.guestDesk)
+        XCTAssertEqual(join.display(.signup),"등록하기")
+        var config: [String:Any] = ["kinds":["room"],"facility_visit":true,"login":true]
+        XCTAssertEqual(AttendanceOptions(config).methods(for:.room),[.login])
+        config["center_lookup"] = true
+        XCTAssertEqual(AttendanceOptions(config).methods(for:.room),[.login,.guest])
+        let field = DeskPage.Field(key:"center_password",label:"password",type:"secret",
+                                   hint:"",initial:"",options:[],required:true)
+        var pad = MemberPad(field:field.keyboard,initial:"",korean:true)
+        ["x","A","!","9"].forEach { pad.press($0) }
+        XCTAssertEqual(pad.display,"••••")
+        var digits = MemberPad(field:"eight_digits",initial:"",korean:true)
+        ["0","1","2","3",".","4","5","6","7","8"].forEach { digits.press($0) }
+        XCTAssertEqual(digits.response,"01234567")
+        let action = DeskPage.Action(label:"회원가입",detail:"",command:"next",submit:false)
+        let page = DeskPage(title:"test",detail:"",fields:[],actions:[action],finished:false,ticket:nil)
+        XCTAssertEqual(DeskShortcut.signup.command(on:page,member:false),"next")
+        XCTAssertNil(DeskShortcut.signup.command(on:page,member:true))
+    }
+
     func testTouchCalendar() {
         var page: [String:Any] = ["title":"Hall","detail":"","stage":"schedule","finished":false,
             "fields":[["key":"day","label":"Date","type":"date","hint":"","initial":"","options":[],"required":true] as [String:Any]],

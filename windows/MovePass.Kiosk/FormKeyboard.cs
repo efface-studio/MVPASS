@@ -22,13 +22,13 @@ public partial class MainWindow
                 this.value = value;
                 string label = kind == "secret" ? string.Join("  ", Enumerable.Range(0, 3)
                     .Select(group => string.Concat(Enumerable.Range(0, 4).Select(i => group * 4 + i < value.Length ? "● " : "○ "))))
-                    : kind == "invite" ? new string('•',Math.Min(12,value.Length)) : value;
+                    : kind is "invite" or "password" ? new string('•',Math.Min(32,value.Length)) : value;
                 Content = new TextBlock
                 {
                     Text = label, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis,
                     FontSize = 23, MaxHeight = kind == "long" ? 140 : 70, VerticalAlignment = VerticalAlignment.Center
                 };
-                AutomationProperties.SetName(this, title + (kind is "secret" or "invite" ? "" : " " + value));
+                AutomationProperties.SetName(this, title + (kind is "secret" or "invite" or "password" ? "" : " " + value));
             }
         }
     }
@@ -43,7 +43,7 @@ public partial class MainWindow
         {
             Text = initial, MinHeight = kind == "long" ? 112 : 70,
             FontWeight = FontWeights.Normal, Padding = new Thickness(16, 8, 16, 8),
-            HorizontalContentAlignment = kind is "integer" or "secret" ? HorizontalAlignment.Center : HorizontalAlignment.Left,
+            HorizontalContentAlignment = kind is "integer" or "secret" or "eight_digits" ? HorizontalAlignment.Center : HorizontalAlignment.Left,
             Margin = new Thickness(0, 6, 0, 14), Background = Brushes.White
         };
         BindPress(box, () => OpenPad(box));

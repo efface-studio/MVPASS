@@ -183,6 +183,26 @@ DeskPage Menu(params (string label, bool submit)[] choices) => new(JsonSerialize
     page = new { title = "현장 접수", detail = "", finished = false, fields = Array.Empty<object>(),
         actions = choices.Select((x, i) => new { x.label, x.submit, detail = "", command = "link" + i }) }
 }));
+var onlyEnrollment = Services.Parse(JsonSerializer.SerializeToElement(new
+{
+    action = "pending", purpose = "attendance", features = Array.Empty<string>(),
+    services = new { organization = "시범", site = "안내", login = false, qr = false,
+        frontdesk = false, kinds = Array.Empty<string>(), center_signup = true, titles = new { signup = "현장 회원가입" } }
+}));
+Check(onlyEnrollment.Available && !onlyEnrollment.GuestDesk &&
+    onlyEnrollment.Shortcuts().SequenceEqual(new[] { "회원가입" }) && onlyEnrollment.Display("회원가입") == "현장 회원가입" &&
+    Menu(("회원가입", false)).Shortcut("회원가입", false) == "link0" && Menu(("회원가입", false)).Shortcut("회원가입", true) == null,
+    "기관의 키오스크 가입만 별도로 허용하고 메뉴명과 서명 동작을 분리");
+var roomService = onlyEnrollment with { Kinds = IntakeKind.Room, FacilityVisit = true, Login = true };
+Check(!roomService.GuestAllowed("장소 대관") && (roomService with { Lookup = true }).GuestAllowed("장소 대관"),
+    "공간 이용 시 기관의 조회 수단 제한");
+var yearField = new Question("center_birth","생년월일","number",true,"","",[]);
+var pwField = new Question("center_repeat","비밀번호 확인","secret",true,"","",[]);
+var signupPad = new MemberPad(pwField.Keyboard, "", true);
+foreach (var key in new[]{"q","a","9","!"}) signupPad.Press(key);
+Check(yearField.Valid("20101201") && !yearField.Valid("2012.11") && yearField.Keyboard == "eight_digits" &&
+    !pwField.Valid("short") && pwField.Valid(new string('a',128)) && signupPad.Display == "••••",
+    "생년월일은 숫자 8자리, 가입 비밀번호는 문자 지원과 마스킹");
 var navigation = Menu(("장소 대관", false), ("내 신청 내역", false), ("접수번호로 조회", false), ("물품 대여", true));
 Check(Menu(("동아리", false)).Shortcut("동아리", false) == null && Menu(("동아리", false)).Shortcut("동아리", true) == "link0", "동아리는 회원 확인 후에만 이동");
 Check(navigation.Shortcut("장소 대관", false) == "link0" && navigation.Shortcut("신청 내역", true) == "link1"

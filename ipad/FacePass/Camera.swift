@@ -317,7 +317,14 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
 
     func startService(_ destination: DeskShortcut? = nil) {
         let options = screen.services
-        guard step == .menu, screen.online, !options.methods(for:destination).isEmpty else { return }
+        guard step == .menu, screen.online else { return }
+        if destination == .signup, options.signup {
+            shortcut = destination
+            entry = destination
+            openDesk()
+            return
+        }
+        guard !options.methods(for:destination).isEmpty else { return }
         if !options.guestDesk && destination != .clubs { return }
         if let destination, destination != .history, !options.shortcuts.contains(destination) { return }
         shortcut = destination
@@ -341,14 +348,14 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         } else {
             let original = entry
             choose(.menu)
-            if let original { startService(original) }
+            if let original, original != .signup { startService(original) }
         }
     }
 
     func openDesk(command: String = "", values: [String:String] = [:]) {
-        guard screen.online, screen.services.guestDesk || serviceGrant != nil else { choose(.home); return }
+        guard screen.online, screen.services.guestDesk || screen.services.signup || serviceGrant != nil else { choose(.home); return }
         serviceIntent = true
-        responses = values
+        responses = deskPage?.retained(values) ?? [:]
         var body: JSON = ["request_id":UUID().uuidString,"command":command,"values":values]
         if let grant = serviceGrant { body["grant"] = grant }
         submit("desk",body)
@@ -408,7 +415,6 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
                 choose(.receipt(page.ticket?.isEmpty == false))
             } else { choose(.desk) }
         } else if let data, data["action"] as? String == "rejected", deskPage != nil {
-            responses["ticket"] = nil
             deskMessage = data["reason"] as? String ?? "입력 내용을 확인해 주세요."
             choose(.desk)
         } else {

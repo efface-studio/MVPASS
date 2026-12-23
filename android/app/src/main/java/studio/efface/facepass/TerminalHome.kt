@@ -80,6 +80,7 @@ class TerminalHome(
         footer.visibility = if (shown && landscape) View.GONE else View.VISIBLE
     }
     private val desk = DeskRenderer(this)
+    private var confirmation: android.app.Dialog? = null
     private val trail = DeskTrail()
     private var entry: DeskShortcut? = null
     @Volatile var scan: Long? = null
@@ -163,7 +164,10 @@ class TerminalHome(
     }
 
     internal fun button(copy: String, main: Boolean = true, enabled: Boolean = true,
-                       pinned: Boolean = false, click: () -> Unit) = Button(host).apply {
+                       pinned: Boolean = false, click: () -> Unit) =
+        actionButton(copy,main,enabled,click).also { add(it,16,pinned=pinned) }
+
+    private fun actionButton(copy: String, main: Boolean, enabled: Boolean, click: () -> Unit) = Button(host).apply {
         text = t(copy)
         textSize = scale(if (wide) 24f else 20f)
         minHeight = dp(if (wide) 78 else 64)
@@ -177,7 +181,47 @@ class TerminalHome(
             cornerRadius = dp(10).toFloat()
         },null)
         setOnClickListener { click() }
-        add(this,16,pinned=pinned)
+    }
+
+    private fun confirmMember(content: DeskPage) {
+        val modal = android.app.Dialog(host)
+        confirmation = modal
+        modal.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        modal.window?.apply {
+            addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        }
+        val stack = LinearLayout(host).apply {
+            orientation = LinearLayout.VERTICAL
+            val edge = dp(if (wide) 32 else 22)
+            setPadding(edge,edge,edge,edge)
+            background = GradientDrawable().apply { cornerRadius = dp(22).toFloat(); setColor(Color.WHITE) }
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        }
+        fun paragraph(copy:String, size:Float, title:Boolean) {
+            stack.addView(TextView(host).apply {
+                text = t(copy)
+                textSize = scale(size)
+                setTextColor(if (title) 0xFF151D2B.toInt() else 0xFF435368.toInt())
+                gravity = Gravity.CENTER
+                isSaveEnabled = false
+                if (title) { setTypeface(typeface,Typeface.BOLD); isAccessibilityHeading = true }
+                setPadding(0,dp(8),0,dp(10))
+            },-1,-2)
+        }
+        paragraph(content.title,if(wide) 32f else 24f,true)
+        paragraph(content.detail,if(wide) 22f else 18f,false)
+        content.actions.forEachIndexed { index, item ->
+            stack.addView(actionButton(item.label,index == 0,true) {
+                if (confirmation === modal) openDesk(item.command)
+            },LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(12) })
+        }
+        modal.setContentView(ScrollView(host).apply { addView(stack) })
+        modal.setCanceledOnTouchOutside(false)
+        modal.setOnCancelListener { if (confirmation === modal) select(CheckIn.MENU) }
+        modal.show()
+        modal.window?.setLayout(dp(minOf(570,host.resources.configuration.screenWidthDp - 32)), -2)
+        touch(20)
     }
 
     private data class MenuItem(val title: String, val icon: Int, val available: Boolean, val note: String? = null, val action: () -> Unit)
@@ -388,8 +432,16 @@ class TerminalHome(
                     DeskShortcut.ITEM -> R.drawable.menu_item
                     DeskShortcut.CLUBS -> R.drawable.menu_clubs
                     DeskShortcut.HISTORY -> R.drawable.menu_history
+                    DeskShortcut.JOIN -> R.drawable.menu_login
                 }
-                MenuItem(entry.title,icon,current.online) { shortcut=entry; select(CheckIn.SERVICE) }
+                MenuItem(opts.display(entry),icon,current.online) {
+                    shortcut = entry
+                    if (entry == DeskShortcut.JOIN) {
+                        service = true
+                        this.entry = entry
+                        openDesk()
+                    } else select(CheckIn.SERVICE)
+                }
             }
             val columns = if (wide && (!support.large || host.resources.configuration.screenWidthDp >= 760)) 3 else 2
             shortcuts.chunked(if (landscape && host.resources.configuration.screenWidthDp >= 800) 4 else if (shortcuts.size > columns) 2 else columns).forEach { menuRow(it) }
@@ -418,6 +470,8 @@ class TerminalHome(
     }
 
     private fun clearFields() {
+        confirmation?.dismiss()
+        confirmation = null
         formDock.reset()
         keyboard?.close()
         keyboard = null
@@ -607,7 +661,7 @@ class TerminalHome(
             CheckIn.HOME, CheckIn.MENU -> ""
             CheckIn.LOGIN -> if (service) (shortcut?.title ?: "현장 접수") else "출석 체크"
             CheckIn.QR -> if (service) "회원 확인" else "QR 출석"
-            CheckIn.SERVICE -> shortcut?.title ?: "현장 접수"
+            CheckIn.SERVICE -> shortcut?.let { current.options.display(it) } ?: "현장 접수"
             CheckIn.DESK,CheckIn.RECEIPT,CheckIn.TICKET -> "현장 접수"
             CheckIn.FACE -> "얼굴인식"
             else -> "출석 체크"
@@ -619,22 +673,23 @@ class TerminalHome(
             CheckIn.SERVICE -> {
                 val history = shortcut == DeskShortcut.HISTORY
                 val clubs = shortcut == DeskShortcut.CLUBS
-                label(if (clubs) "회원 확인 방법을 선택하세요" else if (history) "어떻게 조회할까요?" else "어떻게 신청할까요?",
+                val facility = current.options.facilityVisit && shortcut == DeskShortcut.ROOM
+                label(if (clubs || facility) "회원 확인 방법을 선택하세요" else if (history) "어떻게 조회할까요?" else "어떻게 신청할까요?",
                     if(wide) 38f else 26f,bold=true,center=false).isAccessibilityHeading = true
                 val options = current.options.methodsFor(shortcut).map { method ->
                     when(method) {
                         EntryMethod.LOGIN -> MenuItem("회원 로그인",R.drawable.menu_login,true) { select(CheckIn.LOGIN) }
                         EntryMethod.QR -> MenuItem("회원 QR",R.drawable.menu_qr,true) { select(CheckIn.QR) }
-                        EntryMethod.GUEST -> MenuItem(if (history) "접수번호 조회" else "비회원 신청",
+                        EntryMethod.GUEST -> MenuItem(if (history) "접수번호 조회" else if (facility) "회원 정보로 확인" else "비회원 신청",
                             if (history) R.drawable.menu_history else R.drawable.menu_desk,true) { openDesk() }
                     }
                 }
                 options.chunked(if (wide && !support.large) 3 else if (options.size==2) 2 else 1).forEach { menuRow(it,attendance=true) }
-                label(if (clubs) "회원 확인 후 가입 신청과 활동 출석을 할 수 있어요." else if (history) "비회원은 신청할 때 받은 접수번호를 준비해 주세요." else "출석은 서비스 메뉴에서 따로 해 주세요.",
+                label(if (facility) "회원 확인 후 공간 이용을 시작하거나 종료할 수 있어요." else if (clubs) "회원 확인 후 가입 신청과 활동 출석을 할 수 있어요." else if (history) "비회원은 신청할 때 받은 접수번호를 준비해 주세요." else "출석은 서비스 메뉴에서 따로 해 주세요.",
                     if (wide) 20f else 17f,0xFF52647D.toInt(),gap=24)
             }
             CheckIn.DESK, CheckIn.RECEIPT, CheckIn.TICKET -> {
-                page?.let { desk.show(it,answers,warning) }
+                page?.let { if (it.confirmation && warning.isEmpty()) confirmMember(it) else desk.show(it,answers,warning) }
                 if (next == CheckIn.DESK && (trail.available || entry != null)) {
                     previousButton.apply {
                         text = t("이전")
@@ -730,7 +785,7 @@ class TerminalHome(
             val original = entry
             clearDesk()
             shortcut = original
-            select(if (original != null) CheckIn.SERVICE else CheckIn.MENU)
+            select(if (original != null && original != DeskShortcut.JOIN) CheckIn.SERVICE else CheckIn.MENU)
         }
     }
 
@@ -740,7 +795,7 @@ class TerminalHome(
     }
 
     private fun sendDesk(command:String,values:Map<String,String>) {
-        answers=values
+        answers=page?.retained(values).orEmpty()
         val fields=JSONObject().put("request_id",java.util.UUID.randomUUID().toString())
             .put("command",command).put("values",JSONObject(values))
         grant?.let { fields.put("grant",it) }
@@ -769,7 +824,6 @@ class TerminalHome(
                 else -> CheckIn.RECEIPT
             })
         } else if(data?.optString("action")=="rejected" && page!=null) {
-            answers=answers-"ticket"
             warning=data.optString("reason","입력한 내용을 확인해 주세요.")
             select(CheckIn.DESK)
         } else select(CheckIn.ERROR,CheckInResult("연결 상태와 접수 내역을 확인해 주세요."))

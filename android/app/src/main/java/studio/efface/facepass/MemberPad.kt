@@ -5,12 +5,15 @@ internal class MemberPad(
     private val fieldType: String? = null, initial: String = "", korean: Boolean = true,
     private val kiosk: Boolean = false
 ) {
-    private val numeric = fieldType in setOf("phone","secret","integer","number")
-    private val full get() = secret || fieldType != null
+    private val numeric = fieldType in setOf("phone","secret","integer","number","eight_digits")
+    private val full get() = secret || (fieldType != null && fieldType != "login")
     private var replacing = fieldType == "integer" && initial.isNotEmpty()
     private val limit get() = when (fieldType) {
         "phone" -> 11
         "secret" -> 12
+        "eight_digits" -> 8
+        "login" -> 64
+        "password" -> 256
         "invite" -> 16384
         "long" -> 500
         null -> if (secret) 256 else if (kiosk) 96 else 64
@@ -20,7 +23,7 @@ internal class MemberPad(
     enum class Layout { LETTERS, DIGITS, SYMBOLS, HANGUL }
     var layout = when {
         numeric -> Layout.DIGITS
-        fieldType != null && fieldType != "email" && fieldType != "invite" && korean -> Layout.HANGUL
+        fieldType != null && fieldType !in setOf("email", "invite", "login", "password") && korean -> Layout.HANGUL
         else -> Layout.LETTERS
     }
         private set
@@ -31,7 +34,7 @@ internal class MemberPad(
     private var account = ""
     private var raw = initial
     private var value = initial
-    val display get() = if (secret || fieldType == "secret" || fieldType == "invite") "•".repeat(value.length) else value
+    val display get() = if (secret || fieldType in setOf("secret", "invite", "password")) "•".repeat(value.length) else value
     val ready get() = fieldType == null && when {
         secret -> value.length in (if (kiosk) 8 else 1)..256
         kiosk -> KioskAccount.validLogin(value)
