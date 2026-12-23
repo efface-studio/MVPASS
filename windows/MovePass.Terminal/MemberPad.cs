@@ -5,13 +5,29 @@ namespace MovePass.Terminal;
 /// <summary>Per-visit input. The password step never returns its raw value for display.</summary>
 public sealed class MemberPad
 {
+    private readonly string? fieldKind;
+    private bool replacing;
+    private bool Numeric => fieldKind is "phone" or "secret" or "integer" or "number";
+    private bool Full => Secret || fieldKind != null;
+    private int Limit => fieldKind switch { "phone" => 11, "secret" => 12, "invite" => 8192, "long" => 500, null => Secret ? 256 : 64, _ => 80 };
+    public string? Response => fieldKind == null ? null : value;
+
+    public MemberPad() { }
+    public MemberPad(string kind, string initial, bool korean)
+    {
+        fieldKind = kind;
+        value = raw = initial;
+        replacing = kind == "integer" && initial.Length != 0;
+        Mode = Numeric ? Layout.Digits : korean && kind is not ("email" or "invite") ? Layout.Hangul : Layout.Letters;
+    }
+
     public enum Layout { Letters, Digits, Symbols, Hangul }
     public Layout Mode { get; private set; }
     public bool Shifted { get; private set; }
     public bool Secret { get; private set; }
     private string account = "", raw = "", value = "";
-    public string Display => Secret ? new string('•', value.Length) : value;
-    public bool Ready => Secret ? MemberReader.IsLogin(account, value) : MemberReader.IsAccount(value);
+    public string Display => Secret || fieldKind is "secret" or "invite" ? new string('•', value.Length) : value;
+    public bool Ready => fieldKind == null && (Secret ? MemberReader.IsLogin(account, value) : MemberReader.IsAccount(value));
 
     public void Reset()
     {
@@ -54,7 +70,7 @@ public sealed class MemberPad
             yield return Keys("123");
             yield return Keys("456");
             yield return Keys("789");
-            yield return ["ABC", "0", "⌫"];
+            yield return fieldKind == "number" ? ["-", "0", ".", "⌫"] : [Numeric ? "지우기" : "ABC", "0", "⌫"];
             yield break;
         }
         if (Mode == Layout.Symbols)
@@ -73,30 +89,38 @@ public sealed class MemberPad
             yield return Keys(ko ? "ㅁㄴㅇㄹㅎㅗㅓㅏㅣ" : Letters("asdfghjkl"));
             yield return ["⇧", .. Keys(ko ? "ㅋㅌㅊㅍㅠㅜㅡ" : Letters("zxcvbnm")), "⌫"];
         }
-        yield return Secret
-            ? ["123", Mode == Layout.Symbols ? "ABC" : "#+=", Mode == Layout.Hangul ? "ABC" : "한글", "공백", "!", "@", "."]
+        yield return Full
+            ? ["123", Mode == Layout.Symbols ? "ABC" : "#+=", Mode == Layout.Hangul ? "ABC" : "한글", "공백", fieldKind == "long" ? "↵" : "!", "@", "."]
             : ["123", ".", "-", "_"];
     }
 
     public void Press(string key)
     {
+        if (Numeric && key is not ("⌫" or "지우기"))
+        {
+            bool digit = key.Length == 1 && char.IsAsciiDigit(key[0]);
+            bool punctuation = fieldKind == "number" && ((key == "-" && raw.Length == 0) || (key == "." && !raw.Contains('.')));
+            if (!digit && !punctuation) return;
+            if (replacing) value = raw = "";
+        }
+        replacing = false;
         switch (key)
         {
             case "ABC": Mode = Layout.Letters; break;
             case "123": Mode = Layout.Digits; break;
-            case "#+=" when Secret: Mode = Layout.Symbols; break;
-            case "한글" when Secret: Mode = Layout.Hangul; break;
+            case "#+=" when Full: Mode = Layout.Symbols; break;
+            case "한글" when Full: Mode = Layout.Hangul; break;
             case "⇧": Shifted = !Shifted; return;
             case "지우기": value = raw = ""; break;
             case "⌫":
-                if (raw.Length > 0) raw = raw[..^1];
+                if (raw.Length > 0) raw = raw.Length > 1 && char.IsSurrogatePair(raw, raw.Length - 2) ? raw[..^2] : raw[..^1];
                 value = Compose(raw);
                 break;
             default:
-                string c = key == "공백" ? " " : key;
-                if (c.Length != 1 || (!Secret && !MemberReader.IsAccount(c))) return;
-                string next = Secret ? Compose(raw + c) : value + c;
-                if (next.Length > (Secret ? 256 : 64)) return;
+                string c = key == "공백" ? " " : key == "↵" && fieldKind == "long" ? "\n" : key;
+                if (c.Length != 1 || (!Full && !MemberReader.IsAccount(c))) return;
+                string next = Full ? Compose(raw + c) : value + c;
+                if (next.Length > Limit) return;
                 raw += c;
                 value = next;
                 break;

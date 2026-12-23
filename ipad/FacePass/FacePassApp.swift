@@ -184,6 +184,7 @@ private struct OperatorPanel: View {
     @State private var name = ""
     @State private var affiliation = ""
     @State private var consent = ""
+    @State private var focus: String?
     @State private var answers = [String:String]()
     @State private var enroll = false
     private enum Page { case dashboard, signup, ticket }
@@ -191,6 +192,7 @@ private struct OperatorPanel: View {
     @State private var timer = UUID()
 
     private func reset() {
+        focus = nil
         raw = ""
         name = ""
         affiliation = ""
@@ -200,20 +202,39 @@ private struct OperatorPanel: View {
         page = .dashboard
     }
 
+    private var connection: FormEntry {
+        FormEntry(field:DeskPage.Field(key:"@configuration",label:"단말 연결 정보",type:"invite",
+                  hint:"",initial:"",options:[],required:true),value:$raw)
+    }
+
+    private func inputs(_ grant: RegistrationGrant) -> [FormEntry] {
+        var items: [FormEntry] = [.text("@name","이름",$name),.text("@affiliation","소속",$affiliation)]
+        for field in grant.form.fields {
+            items.append(FormEntry(field:field,value:Binding(get:{ answers[field.key,default:""] },
+                                                         set:{ answers[field.key] = $0 })))
+        }
+        if grant.biometric && enroll { items.append(.text("@consent","별도 동의 증빙 번호",$consent)) }
+        return items
+    }
+
     @ViewBuilder private func registration(_ grant: RegistrationGrant) -> some View {
+        let items = inputs(grant)
         Section {
             LabeledContent("사업장",value: grant.site)
             LabeledContent("이용 종료") {
                 Text(KioskTime.validUntil(grant.validUntil))
             }
         }
-        RegistrationFields(name: $name,affiliation: $affiliation)
+        Section {
+            ForEach(items.prefix(2)) { item in
+                DeskControl(field:item.field,value:item.value,focus:$focus).id(item.id)
+            }
+        } header: { Text("사용자 정보") }
         if !grant.form.fields.isEmpty || !grant.form.instructions.isEmpty {
             Section {
                 if !grant.form.instructions.isEmpty { Text(grant.form.instructions) }
-                ForEach(grant.form.fields,id:\.key) { field in
-                    DeskControl(field:field,value:Binding(get:{ answers[field.key,default:""] },
-                                                         set:{ answers[field.key] = $0 }))
+                ForEach(items.dropFirst(2).prefix(grant.form.fields.count)) { item in
+                    DeskControl(field:item.field,value:item.value,focus:$focus).id(item.id)
                 }
             } header: { Text("기관 가입 항목") }
             footer: {
@@ -224,10 +245,9 @@ private struct OperatorPanel: View {
         }
         if grant.biometric {
             Section {
-                Toggle("얼굴도 함께 등록",isOn: $enroll)
-                if enroll {
-                    TextField("별도 동의 증빙 번호",text: $consent)
-                        .autocorrectionDisabled().textInputAutocapitalization(.never)
+                Toggle("얼굴도 함께 등록",isOn:$enroll).onChange(of:enroll) { _ in focus = nil }
+                if enroll, let item = items.last {
+                    DeskControl(field:item.field,value:item.value,focus:$focus).id(item.id)
                 }
             } footer: { Text("본인 확인과 생체정보 별도 동의가 끝난 경우에만 얼굴을 등록하세요.") }
         } else if grant.panel?.face == true {
@@ -280,33 +300,16 @@ private struct OperatorPanel: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                if !kiosk.screen.paired {
-                    Section {
-                        SecureField("단말 연결 정보",text: $raw).keyboardType(.asciiCapable).autocorrectionDisabled()
-                    } footer: {
-                        Text("관리자 웹에서 이 단말에 발급한 일회용 연결 정보를 붙여 넣어 주세요.")
-                    }
-                    Button("사업장 연결") { kiosk.pair(raw); raw = ""; dismiss() }.disabled(raw.clean.isEmpty)
-                } else if let grant = kiosk.authorization {
-                    switch page {
-                    case .dashboard: dashboard(grant)
-                    case .signup: registration(grant)
-                    case .ticket:
-                        Section {
-                            OperatorPad(value:$raw,busy:kiosk.submitting,failure:nil,ticket:true) { code in
-                                kiosk.pair(code)
-                                raw = ""
-                                dismiss()
-                            }
-                        } footer: { Text("관리자 웹에서 본인 확인과 별도 동의를 마친 사용자의 코드를 입력하세요.") }
-                    }
-                } else {
-                    Section {
-                        OperatorPad(value:$raw,busy:kiosk.submitting,failure:kiosk.operatorError) { key in
-                            kiosk.unlock(key)
-                        }.padding(.vertical,8)
-                    } footer: { Text("관리자 웹의 키오스크 상세 화면에서 이 단말의 키를 발급하세요.") }
+            ScrollViewReader { proxy in
+                form.followField(focus,proxy:proxy)
+            }
+            .safeAreaInset(edge:.bottom,spacing:0) {
+                if let key = focus, !kiosk.screen.paired {
+                    FormDock(inputs:[connection],active:key,focus:$focus,korean:false,touch:{}).id(key)
+                        .padding(.horizontal,16).background(Color(.systemBackground))
+                } else if let key = focus, page == .signup, let grant = kiosk.authorization {
+                    FormDock(inputs:inputs(grant),active:key,focus:$focus,korean:true,touch:{}).id(key)
+                        .padding(.horizontal,16).background(Color(.systemBackground))
                 }
             }
             .privacySensitive()
@@ -333,6 +336,43 @@ private struct OperatorPanel: View {
                 }
             }
             .onDisappear { reset(); timer = UUID() }
+        }
+    }
+
+    private var form: some View {
+        Form {
+            if !kiosk.screen.paired {
+                Section {
+                    DeskControl(field:connection.field,value:$raw,focus:$focus).id(connection.id)
+                    PasteButton(payloadType:String.self) { items in
+                        guard let first = items.first, first.count <= 16384 else { return }
+                        focus = nil
+                        raw = first.clean
+                    }.buttonStyle(.borderless)
+                } footer: {
+                    Text("관리자 웹에서 이 단말에 발급한 일회용 연결 정보를 붙여 넣어 주세요.")
+                }
+                Button("사업장 연결") { kiosk.pair(raw); raw = ""; dismiss() }.disabled(raw.clean.isEmpty)
+            } else if let grant = kiosk.authorization {
+                switch page {
+                case .dashboard: dashboard(grant)
+                case .signup: registration(grant)
+                case .ticket:
+                    Section {
+                        OperatorPad(value:$raw,busy:kiosk.submitting,failure:nil,ticket:true) { code in
+                            kiosk.pair(code)
+                            raw = ""
+                            dismiss()
+                        }
+                    } footer: { Text("관리자 웹에서 본인 확인과 별도 동의를 마친 사용자의 코드를 입력하세요.") }
+                }
+            } else {
+                Section {
+                    OperatorPad(value:$raw,busy:kiosk.submitting,failure:kiosk.operatorError) { key in
+                        kiosk.unlock(key)
+                    }.padding(.vertical,8)
+                } footer: { Text("관리자 웹의 키오스크 상세 화면에서 이 단말의 키를 발급하세요.") }
+            }
         }
     }
 }

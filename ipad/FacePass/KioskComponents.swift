@@ -216,21 +216,9 @@ struct CameraWindow: View {
     }
 }
 
-struct RegistrationFields: View {
-    @Binding var name: String
-    @Binding var affiliation: String
-    var body: some View {
-        Section {
-            LabeledContent("이름") {
-                TextField("사용자 이름", text: $name).multilineTextAlignment(.trailing)
-                    .textContentType(.name).accessibilityLabel("이름")
-            }
-            LabeledContent("소속") {
-                TextField("회사, 팀 또는 반", text: $affiliation).multilineTextAlignment(.trailing)
-                    .accessibilityLabel("소속")
-            }
-        } header: { Text("사용자 정보") }
-        .autocorrectionDisabled().textInputAutocapitalization(.never)
+extension FormEntry {
+    static func text(_ key: String,_ label: String,_ value: Binding<String>) -> FormEntry {
+        FormEntry(field:DeskPage.Field(key:key,label:label,type:"text",hint:"",initial:"",options:[],required:true),value:value)
     }
 }
 

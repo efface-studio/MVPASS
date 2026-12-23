@@ -1,19 +1,37 @@
 package studio.efface.facepass
 
 /** A per-visit buffer. Only the current field's display string reaches a view. */
-internal class MemberPad {
+internal class MemberPad(
+    private val fieldType: String? = null, initial: String = "", korean: Boolean = true
+) {
+    private val numeric = fieldType in setOf("phone","secret","integer","number")
+    private val full get() = secret || fieldType != null
+    private var replacing = fieldType == "integer" && initial.isNotEmpty()
+    private val limit get() = when (fieldType) {
+        "phone" -> 11
+        "secret" -> 12
+        "invite" -> 16384
+        "long" -> 500
+        null -> if (secret) 256 else 64
+        else -> 80
+    }
+    val response: String? get() = if (fieldType != null) value else null
     enum class Layout { LETTERS, DIGITS, SYMBOLS, HANGUL }
-    var layout = Layout.LETTERS
+    var layout = when {
+        numeric -> Layout.DIGITS
+        fieldType != null && fieldType != "email" && fieldType != "invite" && korean -> Layout.HANGUL
+        else -> Layout.LETTERS
+    }
         private set
     var shifted = false
         private set
     var secret = false
         private set
     private var account = ""
-    private var raw = ""
-    private var value = ""
-    val display get() = if (secret) "•".repeat(value.length) else value
-    val ready get() = if (secret) value.length in 1..256 else AttendanceOptions.validLogin(value)
+    private var raw = initial
+    private var value = initial
+    val display get() = if (secret || fieldType == "secret" || fieldType == "invite") "•".repeat(value.length) else value
+    val ready get() = fieldType == null && if (secret) value.length in 1..256 else AttendanceOptions.validLogin(value)
 
     fun advance(): Boolean {
         if (!ready || secret) return false
@@ -54,9 +72,13 @@ internal class MemberPad {
     }
 
     val rows: List<List<String>> get() {
-        if (layout == Layout.DIGITS) return listOf(keys("123"), keys("456"), keys("789"), listOf("ABC","0","⌫"))
-        val controls = if (secret) listOf("123", if (layout == Layout.SYMBOLS) "ABC" else "#+=",
-            if (layout == Layout.HANGUL) "ABC" else "한글", "공백", "!", "@", ".")
+        if (layout == Layout.DIGITS) {
+            val last = if (fieldType == "number") listOf("-","0",".","⌫")
+                else listOf(if (numeric) "지우기" else "ABC","0","⌫")
+            return listOf(keys("123"),keys("456"),keys("789"),last)
+        }
+        val controls = if (full) listOf("123", if (layout == Layout.SYMBOLS) "ABC" else "#+=",
+            if (layout == Layout.HANGUL) "ABC" else "한글", "공백", if (fieldType == "long") "↵" else "!", "@", ".")
             else listOf("123", ".", "-", "_")
         val letters = when (layout) {
             Layout.LETTERS -> listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").map {
@@ -75,19 +97,26 @@ internal class MemberPad {
     private fun keys(s: String) = s.map { it.toString() }
 
     fun press(key: String) {
+        if (numeric && key != "⌫" && key != "지우기") {
+            val digit = key.length == 1 && key[0] in '0'..'9'
+            val decimal = fieldType == "number" && ((key == "-" && raw.isEmpty()) || (key == "." && '.' !in raw))
+            if (!digit && !decimal) return
+            if (replacing) { value = ""; raw = "" }
+        }
+        replacing = false
         when (key) {
             "ABC" -> layout = Layout.LETTERS
             "123" -> layout = Layout.DIGITS
-            "#+=" -> if (secret) layout = Layout.SYMBOLS
-            "한글" -> if (secret) layout = Layout.HANGUL
+            "#+=" -> if (full) layout = Layout.SYMBOLS
+            "한글" -> if (full) layout = Layout.HANGUL
             "⇧" -> { shifted = !shifted; return }
             "지우기" -> { raw = ""; value = "" }
-            "⌫" -> { raw = raw.dropLast(1); value = compose(raw) }
+            "⌫" -> { if (raw.isNotEmpty()) raw = raw.substring(0,raw.offsetByCodePoints(raw.length,-1)); value = compose(raw) }
             else -> {
-                val c = if (key == "공백") " " else key
-                if (c.length != 1 || (!secret && !AttendanceOptions.validLogin(c))) return
-                val next = if (secret) compose(raw + c) else value + c
-                if (next.length > (if (secret) 256 else 64)) return
+                val c = if (key == "공백") " " else if (key == "↵" && fieldType == "long") "\n" else key
+                if (c.length != 1 || (!full && !AttendanceOptions.validLogin(c))) return
+                val next = if (full) compose(raw + c) else value + c
+                if (next.length > limit) return
                 raw += c
                 value = next
             }

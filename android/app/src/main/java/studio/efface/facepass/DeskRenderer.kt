@@ -27,6 +27,7 @@ internal class QuestionInputs(
     private val add: (View)->Unit,
     private val titleFor: (String)->TextView,
     private val makeEditor: (String,Boolean)->EditText,
+    private val dock: FormDock,
     private val hint: (String)->Unit,
     private val accent: ()->Int = { 0xFF1647D6.toInt() },
     private val touch: ()->Unit = {},
@@ -38,6 +39,7 @@ internal class QuestionInputs(
         val read: ()->String
         when (field.type) {
             "check" -> {
+                dock.boundary()
                 val check = CheckBox(context).apply {
                     text = translate(label)
                     textSize = scale(if (resources.configuration.screenWidthDp >= 620) 22f else 19f)
@@ -45,12 +47,13 @@ internal class QuestionInputs(
                     setTextColor(Color.BLACK)
                     isSaveEnabled = false
                     isChecked = value == "확인"
-                    setOnCheckedChangeListener { _,_ -> touch() }
+                    setOnCheckedChangeListener { _,_ -> dock.close(); touch() }
                 }
                 add(check)
                 read = { if (check.isChecked) "확인" else "" }
             }
             "select" -> {
+                dock.boundary()
                 val wide = context.resources.configuration.screenWidthDp >= 620
                 val density = context.resources.displayMetrics.density
                 fun dp(value:Int) = (value*density+0.5f).toInt()
@@ -104,6 +107,7 @@ internal class QuestionInputs(
                             textSize = scale(if (wide) 21f else 18f)
                             setPadding(dp(6),dp(12),dp(10),dp(12))
                             setOnClickListener {
+                                dock.close()
                                 touch()
                                 select(if (!field.required && selected == option) "" else option)
                             }
@@ -116,7 +120,7 @@ internal class QuestionInputs(
                     add(row)
                 }
                 clear?.let { button ->
-                    button.setOnClickListener { touch(); select("") }
+                    button.setOnClickListener { dock.close(); touch(); select("") }
                     add(button)
                 }
                 select(selected)
@@ -138,6 +142,8 @@ internal class QuestionInputs(
                     }
                     setText(value)
                 }
+                val type = if (field.type == "number" && !field.key.startsWith("f_")) "integer" else field.type
+                dock.attach(edit,field.label,type)
                 read = { edit.text.toString() }
             }
         }
@@ -151,7 +157,7 @@ class DeskRenderer(private val ui: TerminalHome) {
     private val controls=QuestionInputs(ui.host,
         add={ ui.add(it) },
         titleFor={ ui.label(it,if (ui.wide) 22f else 18f,bold=true,center=false,gap=20) },
-        makeEditor=ui::field,
+        makeEditor=ui::field,dock=ui.formDock,
         hint={ ui.label(it,if (ui.wide) 18f else 16f,0xFF52647D.toInt(),center=false,gap=6) },
         accent={ ui.accent },
         touch={ ui.touch() },translate=ui::t,scale=ui::scale)
@@ -238,7 +244,9 @@ class DeskRenderer(private val ui: TerminalHome) {
             ui.touch()
         }
         update(value)
+        ui.formDock.boundary()
         choice.setOnClickListener {
+            ui.formDock.close()
             ui.touch()
             val zone=ZoneId.of("Asia/Seoul")
             val picker = if (day) {
@@ -272,6 +280,7 @@ class DeskRenderer(private val ui: TerminalHome) {
             setText(count.toString())
             doAfterTextChanged { ui.touch() }
         }
+        ui.formDock.attach(display,field.label,"integer")
         fun button(icon:String,label:String,delta:Int)=Button(ui.host).apply {
             text=icon
             textSize=ui.scale(26f)
@@ -281,6 +290,7 @@ class DeskRenderer(private val ui: TerminalHome) {
             setTextColor(Color.BLACK)
             background=RippleDrawable(ColorStateList.valueOf(0x20121A24),null,ColorDrawable(Color.WHITE))
             setOnClickListener {
+                ui.formDock.close()
                 count=(display.text.toString().toIntOrNull() ?: count).coerceIn(field.minimum,field.maximum)
                 val next=count.toLong()+delta
                 if (next in field.minimum.toLong()..field.maximum.toLong()) display.setText(next.toString())
@@ -320,6 +330,9 @@ class DeskRenderer(private val ui: TerminalHome) {
                 else -> controls.input(it,value)
             }
         }
+        page.fields.singleOrNull()?.takeIf { it.type == "secret" }?.let { field ->
+            ui.formDock.focus(field.label)
+        }
         page.actions.forEach { action ->
             if (!action.submit) {
                 val icon = if (action.availability.isEmpty()) null else when (page.kind) {
@@ -335,6 +348,7 @@ class DeskRenderer(private val ui: TerminalHome) {
                 val missing = if(action.submit) page.missing(body) else null
                 if (missing!=null) {
                     ui.touch()
+                    ui.formDock.focus(missing)
                     Toast.makeText(ui.host,ui.t("필수 입력 확인")+" · "+ui.t(missing),Toast.LENGTH_SHORT).show()
                 } else ui.openDesk(action.command,body)
             }

@@ -379,7 +379,7 @@ private struct MemberLogin: View {
     }
 }
 
-private struct MemberKeys: View {
+struct MemberKeys: View {
     @Environment(\.visitor) private var t
     @ScaledMetric private var keyScale: CGFloat = 1
     @Binding var pad: MemberPad
@@ -418,7 +418,7 @@ private struct MemberKeys: View {
             .background(color,in:RoundedRectangle(cornerRadius:wide ? 13 : 9))
             .contentShape(Rectangle())
         }.buttonStyle(KioskMenuStyle())
-            .accessibilityLabel(t(symbol == "⌫" ? "한 글자 지우기" : symbol == "⇧" ? "시프트" : symbol))
+            .accessibilityLabel(t(symbol == "⌫" ? "한 글자 지우기" : symbol == "⇧" ? "시프트" : symbol == "↵" ? "줄바꿈" : symbol))
     }
 }
 

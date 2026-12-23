@@ -6,6 +6,7 @@ struct DeskView: View {
     let page: DeskPage
     @State private var values: [String:String]
     @State private var warning: String
+    @State private var focus: String?
     @Environment(\.kioskBrand) private var brand
 
     init(kiosk: Kiosk, page: DeskPage) {
@@ -13,6 +14,7 @@ struct DeskView: View {
         self.page = page
         _values = State(initialValue:kiosk.responses)
         _warning = State(initialValue:kiosk.deskMessage)
+        _focus = State(initialValue:page.fields.count == 1 && page.fields.first?.type == "secret" ? page.fields.first?.key : nil)
     }
 
     @Environment(\.horizontalSizeClass) private var size
@@ -20,9 +22,17 @@ struct DeskView: View {
     private var selecting: Bool { page.stage == "catalog" }
     private var flow: DeskShortcut? { page.kind.flatMap(DeskShortcut.init(rawValue:)) }
 
+    private var inputs: [FormEntry] {
+        page.fields.map { field in
+            FormEntry(field: field, value: Binding(get:{ values[field.key,default:""] },
+                                                  set:{ values[field.key] = $0; kiosk.touch() }))
+        }
+    }
+
     var body: some View {
-        VStack(spacing:0) {
-            ScrollViewReader { proxy in
+        let fields = inputs
+        ScrollViewReader { proxy in
+            VStack(spacing:0) {
                 ScrollView {
                     VStack(alignment:.leading,spacing:wide ? 24 : 18) {
                         heading.id("heading")
@@ -31,9 +41,9 @@ struct DeskView: View {
                             Label(t(warning),systemImage:"exclamationmark.circle")
                                 .font(.headline).foregroundStyle(Palette.warning)
                         }
-                        ForEach(page.fields,id:\.key) { field in
-                            DeskControl(field:field,value:Binding(get:{ values[field.key,default:""] },
-                                set:{ values[field.key] = $0; kiosk.touch() }))
+                        ForEach(fields) { item in
+                            DeskControl(field:item.field,value:item.value,focus:$focus)
+                                .id(item.id)
                         }
                         VStack(spacing:0) {
                             ForEach(page.actions.indices,id:\.self) { index in
@@ -43,11 +53,18 @@ struct DeskView: View {
                         }
                     }.frame(maxWidth:.infinity,alignment:.leading)
                         .padding(.top,wide ? 26 : 8).padding(.bottom,24)
-                }.scrollDismissesKeyboard(.interactively)
+                }
+                if let key = focus {
+                    FormDock(inputs:fields,active:key,focus:$focus,korean:kiosk.language == .ko) {
+                        kiosk.touch()
+                    }.id(key)
+                } else {
+                    DeskFooter(kiosk:kiosk,back:!page.finished && kiosk.canGoBack,done:page.finished)
+                }
             }
-            DeskFooter(kiosk:kiosk,back:!page.finished && kiosk.canGoBack,done:page.finished)
+            .followField(focus,proxy:proxy)
         }.privacySensitive()
-            .onDisappear { values.removeAll(); warning = "" }
+            .onDisappear { focus = nil; values.removeAll(); warning = "" }
     }
 
     @ViewBuilder private var heading: some View {
@@ -80,7 +97,13 @@ struct DeskView: View {
                 if let missing = page.missing(values) {
                     warning = t("필수 입력 확인") + " · " + t(missing)
                     kiosk.touch()
-                    proxy.scrollTo("heading",anchor:.top)
+                    if let item = inputs.first(where:{ $0.field.label == missing }) {
+                        focus = item.usesKeys ? item.id : nil
+                        proxy.scrollTo(item.id,anchor:.center)
+                    } else {
+                        focus = nil
+                        proxy.scrollTo("heading",anchor:.top)
+                    }
                     UIAccessibility.post(notification:.announcement,argument:warning)
                 } else {
                     kiosk.openDesk(command:action.command,values:values)
@@ -316,21 +339,151 @@ struct DeskFooter: View {
     }
 }
 
+struct FormEntry: Identifiable {
+    let field: DeskPage.Field
+    let value: Binding<String>
+    var id: String { field.key }
+    var usesKeys: Bool { !["select","check","date","time"].contains(field.type) }
+    var kind: String {
+        guard field.type == "number" else { return field.type }
+        return field.increment != nil || ["minutes","code","quantity"].contains(id) ? "integer" : "number"
+    }
+}
+
+extension View {
+    func followField(_ active: String?, proxy: ScrollViewProxy) -> some View {
+        onChange(of:active) { key in
+            guard let key else { return }
+            // Wait for the scroll area to be measured with the new keyboard.
+            DispatchQueue.main.async { proxy.scrollTo(key,anchor:.center) }
+        }
+    }
+}
+
+struct FormTarget: View {
+    let field: DeskPage.Field
+    let value: String
+    @Binding var focus: String?
+    var center = false
+    @Environment(\.visitor) private var t
+    @Environment(\.kioskBrand) private var brand
+
+    var body: some View {
+        let active = focus == field.key
+        let display = field.type == "secret" || field.type == "invite" ? String(repeating:"•", count:min(value.count,12)) : value
+        let hint = t(field.label) + " · " + t("입력")
+        Button { focus = field.key } label: {
+            if field.type == "secret" {
+                HStack(spacing:4) {
+                    ForEach(0..<12,id:\.self) { i in
+                        if i > 0 && i % 4 == 0 { Spacer().frame(width:10) }
+                        Circle().fill(i < value.count ? Palette.ink : Palette.line)
+                            .frame(maxWidth:16,maxHeight:16)
+                            .aspectRatio(1,contentMode:.fit)
+                            .overlay {
+                                if active && i == value.count {
+                                    Circle().stroke(brand.ink,lineWidth:2)
+                                }
+                            }
+                    }
+                }.frame(maxWidth:.infinity,minHeight:44).contentShape(Rectangle())
+            } else {
+                fieldText(active:active,display:display,hint:hint)
+            }
+        }
+        .buttonStyle(KioskMenuStyle())
+        .accessibilityLabel(t(field.label))
+        .accessibilityValue(display)
+        .accessibilityIdentifier("form." + field.key)
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    private func fieldText(active:Bool,display:String,hint:String) -> some View {
+        HStack(spacing:2) {
+                if active && value.isEmpty { caret }
+                Text(display.isEmpty ? hint : display)
+                    .foregroundStyle(display.isEmpty ? Palette.muted : Palette.ink)
+                    .lineLimit(field.type == "long" ? 5 : 1)
+                    .truncationMode(active ? .head : .tail)
+                    .multilineTextAlignment(center ? .center : .leading)
+                if active && !value.isEmpty { caret }
+            }
+        .frame(maxWidth:.infinity,minHeight:54,alignment:center ? .center : .leading)
+        .contentShape(Rectangle())
+    }
+
+    private var caret: some View {
+        Capsule().fill(brand.ink).frame(width:2,height:28)
+    }
+}
+
+struct FormDock: View {
+    let inputs: [FormEntry]
+    let active: String
+    @Binding var focus: String?
+    let touch: () -> Void
+    @Environment(\.visitor) private var t
+    @Environment(\.kioskBrand) private var brand
+    @Environment(\.horizontalSizeClass) private var size
+    @State private var pad: MemberPad
+
+    init(inputs: [FormEntry], active: String, focus: Binding<String?>, korean: Bool, touch: @escaping () -> Void) {
+        self.inputs = inputs
+        self.active = active
+        self.touch = touch
+        _focus = focus
+        if let item = inputs.first(where:{ $0.id == active }) {
+            _pad = State(initialValue:MemberPad(field:item.kind,initial:item.value.wrappedValue,korean:korean))
+        } else {
+            _pad = State(initialValue:MemberPad())
+        }
+    }
+
+    var body: some View {
+        if let i = inputs.firstIndex(where:{ $0.id == active && $0.usesKeys }) {
+            let current = inputs[i]
+            let next = i+1 < inputs.count && inputs[i+1].usesKeys ? inputs[i+1].id : nil
+            let binding = Binding<MemberPad>(get:{ pad },set:{
+                pad = $0
+                if let value = $0.response { current.value.wrappedValue = value }
+            })
+            VStack(spacing:8) {
+                Divider()
+                HStack(spacing:16) {
+                    Button { focus = nil; touch() } label: {
+                        Image(systemName:"keyboard.chevron.compact.down")
+                            .font(.title2).frame(width:50,height:48)
+                    }.accessibilityLabel(t("키보드 닫기"))
+                    Text(t(current.field.label)).font(.headline).lineLimit(1)
+                    Spacer(minLength:0)
+                    if pad.layout != .digits {
+                        Button { binding.wrappedValue.press("지우기"); touch() } label: {
+                            Image(systemName:"delete.left.fill").font(.title3).frame(width:48,height:48)
+                        }.accessibilityLabel(t("전체 지우기"))
+                    }
+                    Button { focus = next; touch() } label: {
+                        Text(t(next == nil ? "완료" : "다음")).font(.title3.bold())
+                            .foregroundStyle(brand.label)
+                            .padding(.horizontal,22).frame(minHeight:50)
+                            .background(brand.fill,in:RoundedRectangle(cornerRadius:12))
+                    }
+                }.buttonStyle(KioskMenuStyle())
+                MemberKeys(pad:binding,wide:size == .regular,tall:false,touch:touch)
+            }
+            .padding(.bottom,10)
+            .background(Color(.systemBackground))
+            .onDisappear { pad = MemberPad() }
+        }
+    }
+}
+
 struct DeskControl: View {
     @Environment(\.visitor) private var t
     let field: DeskPage.Field
     @Binding var value: String
-    @FocusState private var active: Bool
-
-    private var keyboard: UIKeyboardType {
-        switch field.type {
-        case "phone","secret": return .numberPad
-        case "number","date","time": return .numbersAndPunctuation
-        case "email": return .emailAddress
-        default: return .default
-        }
-    }
-
+    @Binding var focus: String?
+    private var active: Bool { field.key == focus }
+    @Environment(\.kioskBrand) private var brand
     @Environment(\.horizontalSizeClass) private var size
     private var wide: Bool { size == .regular }
 
@@ -349,40 +502,35 @@ struct DeskControl: View {
                    let increment = field.increment, increment > 0, hi >= lo {
                     HStack(spacing:10) {
                         counter("minus",label+" 줄이기",lo,hi,-increment)
-                        TextField("숫자",text:$value)
-                            .keyboardType(.numberPad).multilineTextAlignment(.center)
+                        FormTarget(field:field,value:value,focus:$focus,center:true)
                             .font(.title2.bold().monospacedDigit())
-                            .accessibilityLabel(label).frame(minHeight:60)
+                            .frame(minHeight:60)
                         counter("plus",label+" 늘리기",lo,hi,increment)
-                    }.overlay { RoundedRectangle(cornerRadius:12).strokeBorder(Palette.line).allowsHitTesting(false) }
+                    }.overlay {
+                        RoundedRectangle(cornerRadius:12).strokeBorder(active ? brand.ink : Palette.line,lineWidth:active ? 2.5 : 1)
+                            .allowsHitTesting(false)
+                    }
+                } else if field.type == "date" || field.type == "time" {
+                    DeskDate(field:field,value:$value)
+                        .modifier(KioskInput(wide:wide,active:false))
                 } else {
-                    Group {
-                        switch field.type {
-                        case "date", "time":
-                            DeskDate(field:field,value:$value)
-                        case "secret":
-                            SecureField("접수번호",text:$value).keyboardType(.numberPad)
-                        default:
-                            TextField(field.label + " 입력",text:$value,axis:field.type == "long" ? .vertical : .horizontal)
-                                .lineLimit(field.type == "long" ? 6 : 1).keyboardType(keyboard)
-                        }
-                    }.focused($active).accessibilityLabel(label)
+                    FormTarget(field:field,value:value,focus:$focus)
                         .modifier(KioskInput(wide:wide,active:active))
-                        .contentShape(Rectangle()).onTapGesture {
-                            if field.type != "date" && field.type != "time" { active = true }
-                        }
                 }
             }
             if !field.hint.isEmpty && !["YYYY-MM-DD","24시간 기준 HH:MM"].contains(field.hint) {
                 Text(t(field.hint)).font(wide ? .body : .callout).foregroundStyle(Palette.muted)
             }
-        }.textInputAutocapitalization(.never).autocorrectionDisabled().textContentType(.oneTimeCode)
+        }.onChange(of:value) { _ in
+            if ["check","select","date","time"].contains(field.type) { focus = nil }
+        }
     }
 
     private func counter(_ icon: String, _ label: String, _ lower: Int, _ upper: Int, _ delta: Int) -> some View {
         let current = min(upper,max(lower,Int(value) ?? lower))
         let choice = current.addingReportingOverflow(delta)
         return Button {
+            focus = nil
             value = String(choice.partialValue)
         } label: {
             Image(systemName:icon).font(.title2.weight(.medium))

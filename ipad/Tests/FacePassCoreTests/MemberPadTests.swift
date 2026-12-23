@@ -2,6 +2,33 @@ import XCTest
 @testable import FacePassCore
 
 final class MemberPadTests: XCTestCase {
+    func testApplicationFieldsAreSeparateFromLogin() {
+        var name = MemberPad(field:"text",initial:"",korean:true)
+        XCTAssertEqual(name.layout,.hangul)
+        for key in "ㅎㅗㅇㄱㅣㄹㄷㅗㅇ" { name.press(String(key)) }
+        XCTAssertEqual(name.response,"홍길동")
+        name.press("⌫")
+        XCTAssertEqual(name.response,"홍길도")
+        XCTAssertFalse(name.ready)
+        XCTAssertNil(MemberPad().response)
+        var phone = MemberPad(field:"phone",initial:"",korean:false)
+        for key in "010-1234-56789가" { phone.press(String(key)) }
+        XCTAssertEqual(phone.response,"01012345678")
+        XCTAssertFalse(phone.rows.joined().contains("ABC"))
+        var ticket = MemberPad(field:"secret",initial:"",korean:false)
+        for _ in 0..<13 { ticket.press("1") }
+        XCTAssertEqual(ticket.display,String(repeating:"•",count:12))
+        ticket.press("지우기")
+        XCTAssertEqual(ticket.response,"")
+        var number = MemberPad(field:"number",initial:"",korean:false)
+        for key in "-2.5." { number.press(String(key)) }
+        XCTAssertEqual(number.response,"-2.5")
+        var quantity = MemberPad(field:"integer",initial:"12",korean:true)
+        quantity.press("3")
+        XCTAssertEqual(quantity.response,"3")
+        XCTAssertEqual(MemberPad(field:"email",initial:"",korean:true).layout,.letters)
+    }
+
     func testStepsMaskAndExit() {
         var pad = MemberPad()
         func enter(_ text: String) { for c in text { pad.press(String(c)) } }

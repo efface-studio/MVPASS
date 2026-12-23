@@ -29,6 +29,7 @@ public partial class MainWindow
         page = new CancellationTokenSource();
         foreach (var close in cleanups) close();
         cleanups.Clear();
+        ResetFields();
         Keyboard.ClearFocus();
         Body.Children.Clear();
         Body.MaxWidth = 720;
@@ -131,40 +132,15 @@ public partial class MainWindow
         Body.Children.Add(control);
     }
 
-    private PasswordBox PrivateInput(string label, int maxLength, bool paste = false, bool digits = false)
+    private PasswordBox ScannerInput(string label, int maxLength)
     {
         Line(label, 22, true).Margin = new Thickness(0, 6, 0, 0);
         var input = new PasswordBox { MaxLength = maxLength };
-        if (!paste) DataObject.AddPastingHandler(input, (_, e) => e.CancelCommand());
-        AddInput(input, label, digits ? InputScopeNameValue.Digits : InputScopeNameValue.Password);
+        InputMethod.SetIsInputMethodEnabled(input, false);
+        DataObject.AddPastingHandler(input, (_, e) => e.CancelCommand());
+        AddInput(input, label, InputScopeNameValue.Password);
         cleanups.Add(input.Clear);
         return input;
-    }
-
-    private TextBox Input(string label, int max, string initial = "", string kind = "text")
-    {
-        var box = new TextBox { IsUndoEnabled = false, Text = initial, MaxLength = max };
-        if (kind == "long")
-        {
-            box.AcceptsReturn = true;
-            box.TextWrapping = TextWrapping.Wrap;
-            box.MinLines = 3;
-            box.MaxLines = 5;
-            box.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
-        }
-        var scope = kind switch
-        {
-            "email" => InputScopeNameValue.EmailSmtpAddress,
-            "number" => InputScopeNameValue.Number,
-            "phone" => InputScopeNameValue.TelephoneNumber,
-            "date" => InputScopeNameValue.Date,
-            "time" => InputScopeNameValue.Time,
-            "login" => InputScopeNameValue.AlphanumericHalfWidth,
-            _ => InputScopeNameValue.Default
-        };
-        AddInput(box, label, scope);
-        cleanups.Add(box.Clear);
-        return box;
     }
 
     private sealed record Entry(Question Field, Control Editor, Func<string> Read);
@@ -174,8 +150,9 @@ public partial class MainWindow
         if (q.Kind == "secret")
         {
             if (q.Hint != "") Line(q.Hint, 16, false, "Secondary");
-            var hidden = PrivateInput(title, 12, digits: true);
-            return new(q, hidden, () => hidden.Password);
+            Line(title, 22, true);
+            var hidden = Input(title, kind: "secret");
+            return new(q, hidden, () => hidden.Text);
         }
         Line(title, 22, true).Margin = new Thickness(0, 10, 0, 1);
         var example = q.Kind switch
@@ -186,6 +163,7 @@ public partial class MainWindow
         };
         var hint = string.Join(" · ", new[] { q.Hint, example }.Where(x => x.Length > 0));
         if (hint != "") Line(hint, 16, false, "Secondary").Margin = new Thickness(0, 2, 0, 0);
+        if (q.Kind is "date" or "select" or "check") fields.Add(null);
         if (q.Kind == "check")
         {
             var check = new CheckBox
@@ -198,6 +176,7 @@ public partial class MainWindow
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 MinHeight = 68
             };
+            check.Click += (_, _) => DismissPad();
             AddInput(check, title);
             return new(q, check, () => check.IsChecked == true ? "확인" : "");
         }
@@ -212,6 +191,7 @@ public partial class MainWindow
             var buttons = new List<Button>();
             void Update(string value)
             {
+                DismissPad();
                 selected = value;
                 for (int i = 0; i < buttons.Count; i++)
                 {
@@ -247,7 +227,8 @@ public partial class MainWindow
             AddInput(picker, title);
             return new(q, picker, () => picker.SelectedDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) ?? "");
         }
-        var box = Input(title, q.Kind == "long" ? 500 : 80, q.Initial, q.Kind);
+        var kind = q.Kind == "number" && !q.Key.StartsWith("f_", StringComparison.Ordinal) ? "integer" : q.Kind;
+        var box = Input(title, q.Initial, kind);
         if (q.Kind == "number" && q.Increment > 0 && q.Maximum >= q.Minimum)
         {
             Body.Children.Remove(box);
@@ -258,6 +239,7 @@ public partial class MainWindow
                 AutomationProperties.SetName(adjust, title + name);
                 adjust.Click += (_, _) =>
                 {
+                    DismissPad();
                     var count = int.TryParse(box.Text, out int n) ? Math.Clamp(n, q.Minimum, q.Maximum) : q.Minimum;
                     var next = (long)count + delta;
                     if (next >= q.Minimum && next <= q.Maximum) box.Text = next.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -265,7 +247,6 @@ public partial class MainWindow
                 DockPanel.SetDock(adjust, dock);
                 row.Children.Add(adjust);
             }
-            box.TextAlignment = TextAlignment.Center;
             box.Margin = new Thickness(10, 6, 10, 14);
             row.Children.Add(box);
             Body.Children.Add(row);
@@ -275,16 +256,18 @@ public partial class MainWindow
 
     private Dictionary<string, string>? Answers(IEnumerable<Entry> entries)
     {
+        DismissPad();
         var results = new Dictionary<string, string>();
         foreach (var row in entries)
         {
             string text = row.Read();
-            if (row.Editor is PasswordBox password) password.Clear();
+            if (row.Editor is FieldButton { Kind: "secret" } ticket) ticket.Text = "";
             if (!row.Field.Valid(text))
             {
                 ShowError(row.Field.Label + " 항목을 확인해 주세요.");
                 row.Editor.BringIntoView();
-                row.Editor.Focus();
+                if (row.Editor is FieldButton field) OpenPad(field);
+                else row.Editor.Focus();
                 return null;
             }
             if (text.Length > 0) results.Add(row.Field.Key, text);

@@ -4,6 +4,33 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MemberPadTest {
+    @Test fun applicationFieldsAreSeparateFromLogin() {
+        val name = MemberPad("text")
+        assertEquals(MemberPad.Layout.HANGUL,name.layout)
+        "ㅎㅗㅇㄱㅣㄹㄷㅗㅇ".forEach { name.press(it.toString()) }
+        assertEquals("홍길동",name.response)
+        name.press("⌫")
+        assertEquals("홍길도",name.response)
+        assertFalse(name.advance())
+        assertNull(MemberPad().response)
+        val phone = MemberPad("phone")
+        "010-1234-56789가".forEach { phone.press(it.toString()) }
+        assertEquals("01012345678",phone.response)
+        assertFalse(phone.rows.flatten().contains("ABC"))
+        val ticket = MemberPad("secret")
+        repeat(13) { ticket.press("1") }
+        assertEquals("•".repeat(12),ticket.display)
+        ticket.press("지우기")
+        assertEquals("",ticket.response)
+        val number = MemberPad("number")
+        "-2.5.".forEach { number.press(it.toString()) }
+        assertEquals("-2.5",number.response)
+        val quantity = MemberPad("integer","12")
+        quantity.press("3")
+        assertEquals("3",quantity.response)
+        assertEquals(MemberPad.Layout.LETTERS,MemberPad("email").layout)
+    }
+
     private val pad = MemberPad()
     private fun enter(text: String) = text.forEach { pad.press(it.toString()) }
 

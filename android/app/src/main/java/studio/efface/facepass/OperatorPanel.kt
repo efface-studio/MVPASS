@@ -45,6 +45,7 @@ class OperatorPanel(
     private val dialog = Dialog(owner)
     private val scroll = ScrollView(owner)
     private val body = LinearLayout(owner)
+    private val dock = FormDock(owner,scroll,{blue})
     private val code = StringBuilder()
     private var generation = 0
     private var busy = false
@@ -73,7 +74,13 @@ class OperatorPanel(
         }
         scroll.background = shape(Color.WHITE,24)
         scroll.addView(body)
-        dialog.setContentView(scroll)
+        val container = LinearLayout(owner).apply {
+            orientation = LinearLayout.VERTICAL
+            background = shape(Color.WHITE,24)
+            addView(scroll,LinearLayout.LayoutParams(-1,-2,1f))
+            addView(dock.view,-1,-2)
+        }
+        dialog.setContentView(container)
         dialog.setCanceledOnTouchOutside(false)
         dialog.setOnDismissListener {
             clear()
@@ -88,6 +95,7 @@ class OperatorPanel(
     fun close() { if (dialog.isShowing) dialog.dismiss() }
 
     private fun clear() {
+        dock.reset()
         generation++
         busy = false
         body.removeCallbacks(expire)
@@ -156,6 +164,12 @@ class OperatorPanel(
     private fun setup() {
         section("단말 연결")
         val input = field("일회용 연결 정보",InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,16384)
+        dock.attach(input,"일회용 연결 정보","invite")
+        link("연결 정보 붙여넣기") {
+            dock.close()
+            input.onTextContextMenuItem(android.R.id.selectAll)
+            input.onTextContextMenuItem(android.R.id.pasteAsPlainText)
+        }
         val note = errorLabel()
         link("확인",true) {
             val raw = input.text.toString().trim()
@@ -282,16 +296,21 @@ class OperatorPanel(
         val kind=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         val name=field("이름",kind,80)
         val affiliation=field("소속",kind,80)
+        dock.attach(name,"이름")
+        dock.attach(affiliation,"소속")
         if(grant.form.instructions.isNotEmpty()) text(grant.form.instructions)
-        val controls=QuestionInputs(owner,add={ body.addView(it,align()) },
+        val controls=QuestionInputs(owner,dock=dock,add={ body.addView(it,align()) },
             titleFor={ text(it,14,ink) },makeEditor={ label,_ -> field(label,kind,80) },hint={ text(it,14) })
         val inputs=grant.form.fields.associate { it.key to controls.input(it,"") }
+        dock.boundary()
         val personal=CheckBox(owner).apply {
+            setOnCheckedChangeListener { _,_ -> dock.close() }
             text="본인의 이름·소속·이용 이력 처리 동의 확인"
             setTextColor(ink); minHeight=dp(48); isSaveEnabled=false
             body.addView(this,align())
         }
         val consent=if(grant.biometric) field("얼굴 등록 시 별도 동의 증빙 번호",kind,80) else null
+        if (consent != null) dock.attach(consent,"별도 동의 증빙 번호")
         text(if (grant.biometric) "얼굴 특징값은 기기에서 추출합니다. 증빙 번호를 입력하면 등록을 시작합니다. 비워 두면 명단만 저장합니다."
             else "승인된 모델과 단말이 필요합니다. 지금은 명단만 등록할 수 있습니다.")
         val note=errorLabel()

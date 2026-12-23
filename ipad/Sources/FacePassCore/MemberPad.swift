@@ -7,8 +7,35 @@ struct MemberPad {
     private var account = ""
     private var raw = ""
     private var value = ""
-    var display: String { secret ? String(repeating:"•",count:value.count) : value }
-    var ready: Bool { secret ? (1...256).contains(value.unicodeScalars.count) : AttendanceOptions.validLogin(value) }
+    private var field: String?
+    private var replacing = false
+    private var numeric: Bool { ["phone","secret","integer","number"].contains(field ?? "") }
+    private var full: Bool { secret || field != nil }
+    // Never expose the contents of a login or password step to the form renderer.
+    var response: String? { field == nil ? nil : value }
+
+    init() {}
+
+    init(field: String, initial: String, korean: Bool) {
+        self.field = field
+        raw = initial
+        value = initial
+        layout = numeric ? .digits : (korean && field != "email" && field != "invite" ? .hangul : .letters)
+        replacing = field == "integer" && !initial.isEmpty
+    }
+
+    private var limit: Int {
+        switch field {
+        case "phone": return 11
+        case "secret": return 12
+        case "invite": return 16384
+        case "long": return 500
+        case nil: return secret ? 256 : 64
+        default: return 80
+        }
+    }
+    var display: String { secret || field == "secret" || field == "invite" ? String(repeating:"•",count:value.count) : value }
+    var ready: Bool { field == nil && (secret ? (1...256).contains(value.unicodeScalars.count) : AttendanceOptions.validLogin(value)) }
 
     mutating func advance() {
         guard !secret, ready else { return }
@@ -35,12 +62,13 @@ struct MemberPad {
 
     var rows: [[String]] {
         func keys(_ text: String) -> [String] { text.map { String($0) } }
-        let controls = secret ? ["123", layout == .symbols ? "ABC" : "#+=",
-            layout == .hangul ? "ABC" : "한글","공백","!","@","."] : ["123",".","-","_"]
+        let controls = full ? ["123", layout == .symbols ? "ABC" : "#+=",
+            layout == .hangul ? "ABC" : "한글","공백",field == "long" ? "↵" : "!","@","."] : ["123",".","-","_"]
         let letters: [String]
         switch layout {
         case .digits:
-            return [keys("123"),keys("456"),keys("789"),["ABC","0","⌫"]]
+            let last = field == "number" ? ["-","0",".","⌫"] : [numeric ? "지우기" : "ABC","0","⌫"]
+            return [keys("123"),keys("456"),keys("789"),last]
         case .letters:
             letters = ["qwertyuiop","asdfghjkl","zxcvbnm"].map { shifted ? $0.uppercased() : $0 }
         case .hangul:
@@ -52,21 +80,28 @@ struct MemberPad {
     }
 
     mutating func press(_ key: String) {
+        if numeric && !["⌫","지우기"].contains(key) {
+            let n = key.count == 1 && "0123456789".contains(key)
+            let decimal = field == "number" && ((key == "-" && raw.isEmpty) || (key == "." && !raw.contains(".")))
+            guard n || decimal else { return }
+            if replacing { raw = ""; value = "" }
+        }
+        replacing = false
         switch key {
         case "ABC": layout = .letters
         case "123": layout = .digits
-        case "#+=": if secret { layout = .symbols }
-        case "한글": if secret { layout = .hangul }
+        case "#+=": if full { layout = .symbols }
+        case "한글": if full { layout = .hangul }
         case "⇧": shifted.toggle(); return
         case "지우기": raw = ""; value = ""
         case "⌫":
             if !raw.isEmpty { raw.removeLast() }
             value = Self.compose(raw)
         default:
-            let c = key == "공백" ? " " : key
-            guard c.count == 1, secret || AttendanceOptions.validLogin(c) else { return }
-            let next = secret ? Self.compose(raw+c) : value+c
-            guard next.unicodeScalars.count <= (secret ? 256 : 64) else { return }
+            let c = key == "공백" ? " " : key == "↵" && field == "long" ? "\n" : key
+            guard c.count == 1, full || AttendanceOptions.validLogin(c) else { return }
+            let next = full ? Self.compose(raw+c) : value+c
+            guard next.unicodeScalars.count <= limit else { return }
             raw += c
             value = next
         }

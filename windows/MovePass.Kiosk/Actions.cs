@@ -19,7 +19,7 @@ public partial class MainWindow
         instruction = "회원 QR을 카메라에 보여 주세요.";
         var image = new Image { MaxWidth = 436, Height = 230, Stretch = Stretch.Uniform };
         Body.Children.Add(image);
-        var scanner = PrivateInput("USB QR 스캐너 입력", 96);
+        var scanner = ScannerInput("USB QR 스캐너 입력", 96);
         var stop = CancellationTokenSource.CreateLinkedTokenSource(page.Token);
         var cancel = stop.Token;
         cleanups.Add(() => { image.Source = null; stop.Cancel(); stop.Dispose(); });
@@ -289,9 +289,9 @@ public partial class MainWindow
         Screen("사용자 등록", $"{registration.Site} · {end}까지 이용\n" + registration.Instructions,
             "등록 한 건마다 담당자 확인이 필요합니다.");
         Line("이름 (필수)", 18, true);
-        var name = Input("이름", 80);
+        var name = Input("이름");
         Line("소속 (필수)", 18, true);
-        var affiliation = Input("소속", 80);
+        var affiliation = Input("소속");
         var fields = registration.Fields.Select(Editor).ToList();
         Choice("등록하기", () =>
         {
