@@ -62,6 +62,12 @@ dialog:has(.member-ticket) .fields { padding:14px 10px; }
   gap:10px;
   width:100%;
 }
+.ticket-placeholder {
+  width:min(100%,300px,max(140px,calc(94dvh - 235px)));
+  aspect-ratio:1;
+  border-radius:12px;
+  background:var(--color-surface,#f0f3f8);
+}
 .member-ticket .code-image {
   /* Preserve the white border inside the SVG, even in high-contrast mode. */
   forced-color-adjust:none;
