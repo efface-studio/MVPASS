@@ -540,7 +540,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         if scan != nil { timing.observe(face:false,at:now) }
         do {
             var decision: LocalMatch?
-            try withVisionFrame(image) { faces, rgb in
+            try withVisionFrame(image,retryMirrored: true) { faces, rgb in
                 try withDepthSurface(map.depthData) { surface in
                     if scan != nil {
                         timing.observe(face:faces.count == 1,at:uptime())

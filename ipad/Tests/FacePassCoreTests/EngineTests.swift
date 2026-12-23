@@ -91,6 +91,46 @@ final class EngineTests: XCTestCase {
         }
     }
 
+    func testRestoresMirroredObservationsBeforeSampling() throws {
+        // Use asymmetric points, tilt and a face well away from the center.
+        let points = [Point(x:84,y:92),Point(x:119,y:99),Point(x:107,y:117),
+                      Point(x:86,y:127),Point(x:113,y:132)]
+        let retry = Face(center:Point(x:102,y:110),width:80,yaw:15,marks:points,height:96)
+        let partial = Face(center:Point(x:217,y:110),width:79,yaw:.nan,marks:[])
+        for first in [[],[partial]] {
+            let matches = Face.recoveringLandmarks(first,imageWidth:320) { [retry] }
+            XCTAssertEqual(matches.count,1)
+            let face = try XCTUnwrap(matches.first)
+            XCTAssertEqual(face.center.x,218)
+            XCTAssertEqual(face.center.y,110)
+            XCTAssertEqual(face.width,80)
+            XCTAssertEqual(face.height,96)
+            XCTAssertEqual(face.yaw,-15)
+            XCTAssertEqual(face.marks.map(\.x),[201,236,213,207,234])
+            XCTAssertEqual(face.marks.map(\.y),[99,92,117,132,127])
+            XCTAssertEqual(try XCTUnwrap(face.noseOffset), -(try XCTUnwrap(retry.noseOffset)),accuracy:1e-10)
+        }
+    }
+
+    func testMirroredRetryCannotChooseAnotherFace() {
+        let landmarks = [Point(x:20,y:25),Point(x:60,y:25),Point(x:45,y:40),
+                         Point(x:26,y:55),Point(x:54,y:55)]
+        let one = Face(center:Point(x:40,y:40),width:70,yaw:12,marks:landmarks)
+        let partial = Face(center:one.center,width:70,yaw:.nan,marks:[])
+        for detected in [[one],[partial,one]] {
+            let result = Face.recoveringLandmarks(detected,imageWidth:320) {
+                XCTFail("Only an absent face or unusable landmarks permit a retry")
+                return []
+            }
+            XCTAssertEqual(result.count,detected.count)
+        }
+        XCTAssertTrue(Face.recoveringLandmarks([],imageWidth:320) { [] }.isEmpty)
+        XCTAssertNil(Face.recoveringLandmarks([partial],imageWidth:320) { [] }.first?.noseOffset)
+        XCTAssertEqual(Face.recoveringLandmarks([],imageWidth:320) { [one,one] }.count,2)
+        // x = 40 in the mirrored frame restores to x = 280, a different location.
+        XCTAssertEqual(Face.recoveringLandmarks([partial],imageWidth:320) { [one] }.count,2)
+    }
+
     func testEnrollment() throws {
         let p = try fixture().model
         let flow = Enrollment(p)

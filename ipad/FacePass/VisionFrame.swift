@@ -1,6 +1,7 @@
 import AVFoundation
 import SwiftUI
 import Vision
+import ImageIO
 
 extension VNFaceObservation {
     func measurements(width: Int, height: Int) -> Face {
@@ -26,11 +27,18 @@ extension VNFaceObservation {
 }
 
 // Borrow pixels only while the underlying buffer is locked.
-func withVisionFrame(_ image: CVPixelBuffer, _ body: ([Face], RgbFrame) throws -> Void) throws {
-    let detection = VNDetectFaceLandmarksRequest()
-    try VNImageRequestHandler(cvPixelBuffer: image, orientation: .up).perform([detection])
+func withVisionFrame(_ image: CVPixelBuffer, retryMirrored: Bool = false,
+                     _ body: ([Face], RgbFrame) throws -> Void) throws {
     let w = CVPixelBufferGetWidth(image), h = CVPixelBufferGetHeight(image)
-    let faces = (detection.results ?? []).map { $0.measurements(width: w,height: h) }
+    func detect(_ orientation: CGImagePropertyOrientation) throws -> [Face] {
+        let detection = VNDetectFaceLandmarksRequest()
+        try VNImageRequestHandler(cvPixelBuffer: image, orientation: orientation).perform([detection])
+        return (detection.results ?? []).map { $0.measurements(width: w,height: h) }
+    }
+    let direct = try detect(.up)
+    let faces = retryMirrored ? try Face.recoveringLandmarks(direct,imageWidth:w) {
+        try detect(.upMirrored)
+    } : direct
     guard CVPixelBufferLockBaseAddress(image,.readOnly) == kCVReturnSuccess else { throw Retry("camera") }
     defer { CVPixelBufferUnlockBaseAddress(image,.readOnly) }
     guard let base = CVPixelBufferGetBaseAddress(image) else { throw Retry("camera") }
@@ -45,17 +53,22 @@ final class FeedView: UIView {
 
 struct Feed: UIViewRepresentable {
     let session: AVCaptureSession
+    var fullFrame = false
     func makeUIView(context: Context) -> FeedView {
         let view = FeedView()
         if let layer = view.layer as? AVCaptureVideoPreviewLayer {
             layer.session = session
-            layer.videoGravity = .resizeAspectFill
+            layer.videoGravity = fullFrame ? .resizeAspect : .resizeAspectFill
             mirrorPreview(layer)
         }
         return view
     }
     func updateUIView(_ view: FeedView,context: Context) {
-        if let layer = view.layer as? AVCaptureVideoPreviewLayer { mirrorPreview(layer) }
+        if let layer = view.layer as? AVCaptureVideoPreviewLayer {
+            let gravity: AVLayerVideoGravity = fullFrame ? .resizeAspect : .resizeAspectFill
+            if layer.videoGravity != gravity { layer.videoGravity = gravity }
+            mirrorPreview(layer)
+        }
     }
 
     // Never mirror the separate video/depth connections used by the recognition engine.

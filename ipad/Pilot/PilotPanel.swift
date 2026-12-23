@@ -111,7 +111,8 @@ struct PilotPanel: View {
         VStack(spacing:16) {
             if camera.live {
                 CameraWindow(session:camera.session,active:true,highlight:camera.status.holding,
-                             direction:camera.status.direction)
+                             direction: camera.status.direction, fullFrame: true)
+                    .aspectRatio(3.0/4.0, contentMode: .fit)
                     .frame(maxWidth:480,maxHeight:560)
                     .clipShape(RoundedRectangle(cornerRadius:22))
                 if task == .enrollment {

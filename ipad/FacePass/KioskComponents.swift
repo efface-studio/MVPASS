@@ -186,22 +186,29 @@ struct CameraWindow: View {
     let highlight: Bool
     var message: String? = nil
     var direction: HeadTurn? = nil
+    var fullFrame = false
     var body: some View {
         GeometryReader { geometry in
-            let width = min(geometry.size.width*0.73,geometry.size.height*0.64)
-            let area = CGRect(x: (geometry.size.width-width)/2, y: (geometry.size.height-width*1.26)/2,
-                              width: width,height: width*1.26)
             ZStack {
                 Color(red: 0.10, green: 0.125, blue: 0.165)
                 if active {
-                    Feed(session: session).accessibilityHidden(true)
-                    Canvas { ctx, size in
-                        var path = Path(CGRect(origin: .zero,size: size))
-                        path.addEllipse(in: area)
-                        ctx.fill(path, with: .color(.black.opacity(0.36)), style: FillStyle(eoFill: true))
-                        ctx.stroke(Path(ellipseIn: area), with: .color(highlight ? .mint : .white.opacity(0.92)),
-                                   style: .init(lineWidth: highlight ? 3 : 1.7))
-                    }.accessibilityHidden(true)
+                    Feed(session: session,fullFrame:fullFrame).accessibilityHidden(true)
+                    if fullFrame {
+                        RoundedRectangle(cornerRadius:23,style:.continuous)
+                            .strokeBorder(highlight ? .mint : .clear,lineWidth:3)
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                    } else {
+                        Canvas { ctx, size in
+                            let width = min(size.width*0.73,size.height*0.64)
+                            let area = CGRect(x:(size.width-width)/2,y:(size.height-width*1.26)/2,
+                                              width:width,height:width*1.26)
+                            var path = Path(CGRect(origin: .zero,size: size))
+                            path.addEllipse(in: area)
+                            ctx.fill(path, with: .color(.black.opacity(0.36)), style: FillStyle(eoFill: true))
+                            ctx.stroke(Path(ellipseIn: area), with: .color(highlight ? .mint : .white.opacity(0.92)),
+                                       style: .init(lineWidth: highlight ? 3 : 1.7))
+                        }.accessibilityHidden(true)
+                    }
                     if let direction {
                         let inset = min(geometry.size.width * 0.134, 56)
                         let scale = min(1,geometry.size.width / 338,geometry.size.height / 225)

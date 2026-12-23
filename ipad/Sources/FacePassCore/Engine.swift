@@ -62,6 +62,28 @@ struct Face {
     let marks: [Point]
     var height: Double? = nil
 
+    // Retry only missing detections or missing landmarks. Never replace a
+    // tracked face on the basis of pose, depth, quality or identity scores.
+    static func recoveringLandmarks(_ direct: [Face], imageWidth: Int,
+                                    mirrored: () throws -> [Face]) rethrows -> [Face] {
+        guard direct.isEmpty || (direct.count == 1 && direct[0].noseOffset == nil) else { return direct }
+        let retry = try mirrored()
+        guard retry.count == 1, let face = retry.first else { return retry.isEmpty ? direct : retry }
+        guard face.noseOffset != nil else { return direct.isEmpty ? retry : direct }
+        // Vision points use normalized image edges, not zero-based pixel
+        // indices. Restore eye and mouth order before sampling the raw depth.
+        func restore(_ point: Point) -> Point {
+            Point(x: Double(imageWidth)-point.x, y: point.y)
+        }
+        let recovered = Face(center: restore(face.center), width: face.width, yaw: -face.yaw,
+                             marks: [1,0,2,4,3].map { restore(face.marks[$0]) }, height: face.height)
+        if let first = direct.first {
+            let distance = hypot(first.center.x-recovered.center.x,first.center.y-recovered.center.y)
+            guard distance <= min(first.width,recovered.width)*0.45 else { return [first,recovered] }
+        }
+        return [recovered]
+    }
+
     // The two eyes are sorted by raw image x. This projection is independent
     // of face scale and roll. The preview mirror never enters the calculation.
     var noseOffset: Double? {

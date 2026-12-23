@@ -192,7 +192,8 @@ struct LabView: View {
                 Text("\(min(3,state.progress+1)) / 3").font(.headline.monospacedDigit()).foregroundStyle(Palette.muted)
             }
         }
-        CameraWindow(session: camera.session,active: true,highlight: state.holding,direction: state.direction)
+        CameraWindow(session: camera.session,active: true,highlight: state.holding,direction: state.direction, fullFrame: true)
+            .aspectRatio(3.0/4.0, contentMode: .fit)
         if state.step == .compare {
             ProgressView(value: Double(state.percent),total: 100).tint(camera.brand.ink)
                 .accessibilityLabel("출석 확인 진행률")

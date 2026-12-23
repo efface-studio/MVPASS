@@ -120,7 +120,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         let captured = CMTimeConvertScale(stamp,timescale:1000,method:.roundTowardZero).value
         do {
             var result: LocalMatch?
-            try withVisionFrame(image) { faces, rgb in
+            try withVisionFrame(image,retryMirrored: true) { faces, rgb in
                 try withDepthSurface(map.depthData) { surface in
                     if scan != nil {
                         result = try scan?.frame(faces,rgb:rgb,surface:surface,now:captured,extract:engine.extract)
