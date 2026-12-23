@@ -15,6 +15,16 @@ function layoutChanged(){
   return dirty||width!==window.innerWidth||height!==window.innerHeight;
 }
 
+// A fragment jump may have already landed while the resize frame was pending.
+// A stale hash must not prevent restoring a user's later, manual position.
+function atLinkedPosition(){
+  if(!location.hash)return false;
+  const anchor=document.getElementById(location.hash.slice(1));
+  if(!anchor?.closest(".mp-site"))return false;
+  const margin=parseFloat(getComputedStyle(anchor).scrollMarginTop);
+  return Math.abs(anchor.getBoundingClientRect().top-margin)<=2;
+}
+
 function render(){
   scheduled=0;
   let y=window.scrollY;
@@ -24,7 +34,7 @@ function render(){
     height=window.innerHeight;
     let target:number|undefined;
     for(const track of tracks)target=track.measure(y)??target;
-    if(target!==undefined&&Math.abs(target-y)>1){
+    if(target!==undefined&&Math.abs(target-y)>1&&!atLinkedPosition()){
       window.scrollTo({top:target,behavior:"instant"});
       y=window.scrollY;
     }
