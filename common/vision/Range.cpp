@@ -28,7 +28,8 @@ const char* label(Issue reason) {
     }
 }
 
-Observation Pipeline::inspect(Frame frame, Mode mode) {
+Observation Pipeline::inspect(Frame frame, Mode mode, Issue* overview) {
+    if (overview) *overview = Issue::Invalid;
     Observation obs;
     if (!frame.valid()) return obs;
     obs.mode = mode;
@@ -48,9 +49,17 @@ Observation Pipeline::inspect(Frame frame, Mode mode) {
     obs.count = int(list.size());
     if (list.size() != 1) {
         obs.issue = list.empty() ? Issue::Absent : Issue::Multiple;
+        if (overview) *overview = obs.issue;
         return obs;
     }
     const auto& coarse = list.front();
+    if (overview) {
+        // Same source pixels, distance test and quality thresholds in both
+        // arms. No coarse crop is ever passed to a learned matcher.
+        Observation control;
+        control.face = coarse;
+        *overview = net.align(frame,control,enrollment);
+    }
     // Re-locate small landmarks from the original patch instead of
     // measuring them in the downscaled detector image. Never let this
     // local pass override a second face detected in the whole frame.

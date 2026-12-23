@@ -63,12 +63,32 @@ void compare(std::ostream& output, Pipeline& model, const Bytes& seed, int width
     }
 }
 
+void ablation(std::ostream& output, Pipeline& model, const Bytes& seed, int trials) {
+    constexpr int w=1080, h=1920;
+    std::vector<uint8_t> pixels(w*h*4);
+    Frame frame{pixels.data(),pixels.size(),w,h,4*w};
+    output << "px,sample,scene,overview,refined\n";
+    for (int n=0; n<trials; ++n) for (int px:{50,55,60,92,132}) {
+        for (Scene scene:{STANDARD,BLUR,OCCLUDED,TWO}) {
+            if (scene!=STANDARD && px!=55 && px!=132) continue;
+            if (!renderRange(seed.b.data(),seed.b.size(),pixels.data(),pixels.size(),w,h,4*w,px,n,scene))
+                throw std::runtime_error("render");
+            Issue overview;
+            auto refined = model.inspect(frame,Mode::Track,&overview);
+            if (refined.vector || overview==Issue::Invalid || refined.issue==Issue::Invalid)
+                throw std::runtime_error("landmarks");
+            output << px << ',' << n << ',' << scene << ',' << label(overview) << ',' << label(refined.issue) << '\n';
+        }
+    }
+}
+
 void measure(std::ostream& output, const std::string& base, const char* encoder,
              const std::string& mode, int count) {
     using namespace std;
     Bytes seed(base+"sample.bgra");
     Pipeline engine(Bytes(base+"yunet.onnx"),Bytes(base+encoder),Bytes(base+"pad.onnx"));
     if (mode == "stream") { stream(output,engine,seed,count); return; }
+    if (mode == "ablation") { ablation(output,engine,seed,count); return; }
     if (mode == "checks") {
         checkRange(engine,seed);
         checkTrial();
@@ -118,7 +138,8 @@ int main(int argc,char** argv) try {
     if (argc<3 || argc>4) return 2;
     string base = string(argv[1]) + "/";
     const string mode = argc == 4 ? argv[3] : "standard";
-    if (mode != "standard" && mode != "controls" && mode != "checks" && mode != "stream") return 2;
+    if (mode != "standard" && mode != "controls" && mode != "checks" &&
+        mode != "stream" && mode != "ablation") return 2;
     const string amount = argv[2];
     if (amount.empty() || amount.size()>3 || amount.find_first_not_of("0123456789")!=string::npos)
         return 2;

@@ -3,7 +3,7 @@
 import json
 
 import pytest
-from range_report import FLOW, FRAMES, RANGE, RGB, frames, report, sequences
+from range_report import FLOW, FRAMES, RANGE, RGB, ablation, frames, report, sequences
 
 
 def dump(path, header, lines):
@@ -157,3 +157,17 @@ def test_ios_export_keeps_simulator_separate(tmp_path):
         path.write_text(json.dumps({**data, **change}))
         with pytest.raises(ValueError):
             report(None, [], 30, ios_export=tmp_path)
+
+
+def test_landmark_comparison_retains_negative_controls(tmp_path):
+    header = "px,sample,scene,overview,refined"
+    data = [f"{p},0,0,geometry,usable" for p in (50, 55, 60, 92, 132)] + [
+        f"{p},0,{s},usable,focus" for p in (55, 132) for s in (3, 4, 8)
+    ]
+    path = tmp_path / "ablation.csv"
+    compared = ablation(dump(path, header, data), 1)
+    assert compared["standard/50-60"] == {"n": 3, "overview": 0, "refined": 3}
+    assert compared["blur/55"] == {"n": 1, "overview": 1, "refined": 0}
+    for bad in (data[1:], data + [data[0]], data[:-1] + ["132,0,8,usable,usable"]):
+        with pytest.raises(ValueError):
+            ablation(dump(path, header, bad), 1)

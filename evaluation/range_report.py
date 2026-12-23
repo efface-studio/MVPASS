@@ -74,7 +74,7 @@ def rows(path, schema):
                 raise ValueError("입력 행을 확인하세요.")
             parsed = {}
             for key, value in row.items():
-                if key in {"reason", "result"}:
+                if key in {"reason", "result", "overview", "refined"}:
                     parsed[key] = value
                 elif key in {
                     "width",
@@ -274,6 +274,35 @@ def sequences(path, count):
     return {k: stream_summary(items) for k, items in data.items()}
 
 
+def ablation(path, count):
+    """Same frames and quality gate, with and without local landmark refinement."""
+    expected = {
+        (p, n, s)
+        for n in range(count)
+        for p in (*TARGETS, 92, 132)
+        for s in ((0, 3, 4, 8) if p in (55, 132) else (0,))
+    }
+    counts = defaultdict(Counter)
+    for r in rows(path, "px,sample,scene,overview,refined"):
+        p, n, s = r["px"], r["sample"], r["scene"]
+        if (p, n, s) not in expected or {r["overview"], r["refined"]} - REASONS:
+            raise ValueError("재검출 비교 조건과 중복을 확인하세요.")
+        expected.remove((p, n, s))
+        if s and r["refined"] == "usable":
+            raise ValueError("재검출 후 대조군을 거부하지 못했습니다.")
+        groups = [f"{SCENES[s]}/{p}"]
+        if p in TARGETS and s == 0:
+            groups.append("standard/50-60")
+        for group in groups:
+            c = counts[group]
+            c["n"] += 1
+            c["overview"] += int(r["overview"] == "usable")
+            c["refined"] += int(r["refined"] == "usable")
+    if expected:
+        raise ValueError("재검출 비교 표본이 누락됐습니다.")
+    return dict(counts)
+
+
 def inputs(folder):
     """Only an iOS capture from the same hardware class and OS can be paired."""
     files = {}
@@ -356,6 +385,9 @@ def report(reference, runs, trials, *, ios_export=None):
             base / "stream.csv",
             trials,
         )
+        detail = base / "ablation.csv"
+        if detail.is_file():
+            result["runs"][platform]["landmark_quality"] = ablation(detail, 60)
     return result
 
 

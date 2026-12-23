@@ -60,7 +60,9 @@ public:
     // Only one in-flight call per camera. No stale asynchronous result reuse.
     // Track keeps the same geometry, quality and passive checks but never
     // computes an embedding for an intervening, ineligible frame.
-    Observation inspect(Frame frame, Mode mode = Mode::Probe);
+    // The optional control measures quality on the overview landmarks alone.
+    // It never produces a template or influences the refined observation.
+    Observation inspect(Frame frame, Mode mode = Mode::Probe, Issue* overview = nullptr);
 };
 float cosine(const Vector& a, const Vector& b);
 } // namespace mv
