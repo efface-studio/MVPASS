@@ -2,6 +2,7 @@ import type { Entitlements } from "./features";
 import type { Kind, RequestState } from "./applications";
 
 export interface Session extends Entitlements {
+  expires_at: number;
   slug: string;
   login: string;
   role: "owner" | "manager" | "auditor";

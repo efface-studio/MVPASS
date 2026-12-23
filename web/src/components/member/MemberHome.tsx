@@ -9,9 +9,11 @@ import { errorText, request } from "@/lib/api";
 import type { SocialConnection } from "@/lib/social";
 import { SocialSettings } from "./SocialSignIn";
 import { Account, type Member } from "./Account";
-import { Workspace } from "./Workspace";
+import { SessionBoundary } from "../SessionBoundary";
+import { announceSessionChange } from "@/lib/session";
 import { OrganizationBrand } from "../OrganizationBrand";
 
+const Workspace=dynamic(()=>import("./Workspace").then(m=>m.Workspace),{loading:()=> <PortalLoading/>});
 const CenterHome=dynamic(()=>import("../center/CenterHome").then(m=>m.CenterHome),{loading:()=> <PortalLoading/>});
 const CenterWorkspace=dynamic(()=>import("../center/CenterHome").then(m=>m.CenterWorkspace),{loading:()=> <PortalLoading/>});
 
@@ -36,12 +38,8 @@ function MemberArea({home}:{home:Home}){
   type Result = SocialConnection | {state:"active";member:Member};
   const pending=useRef<Promise<Result>|null>(null);
   useEffect(()=>{
-    let abort:AbortController|undefined;
-    const clear=()=>{abort?.abort();set(null);connect(undefined);};
+    const abort=new AbortController();
     async function resume(){
-      if(document.hidden)return;
-      abort?.abort();
-      abort=new AbortController();
       const signal=abort.signal;
       try {
         const person=await request<Member|null>("/session","GET",undefined,undefined,signal,"member");
@@ -59,7 +57,7 @@ function MemberArea({home}:{home:Home}){
           try{
             const result=await completion;
             if(signal.aborted)return;
-            if(result.state==="active"){set(result.member);return;}
+            if(result.state==="active"){announceSessionChange("member");set(result.member);return;}
             connect(result);
           }catch(err){
             if(signal.aborted)return;
@@ -72,15 +70,13 @@ function MemberArea({home}:{home:Home}){
       }catch(err){if(!signal.aborted)fail(errorText(err));}
     }
     void resume();
-    window.addEventListener("mvpass:member:logout",clear);
-    document.addEventListener("visibilitychange",resume);
-    return ()=>{abort?.abort();window.removeEventListener("mvpass:member:logout",clear);document.removeEventListener("visibilitychange",resume);};
+    return ()=>abort.abort();
   },[]);
   if(user===undefined)return <PortalLoading error={error}/>;
   function enter(person:Member){
     connect(undefined);notice("");set(person);window.scrollTo({top:0});
   }
-  if(link)return <AccessLayout home={home}>
+  const linking=link&&<AccessLayout home={home}>
     <Account slug={home.slug} organization={home.name} link={link} csrf={user?.csrf}
       cancelLink={()=>connect(undefined)} signup={home.signup} enter={enter}/>
   </AccessLayout>;
@@ -88,10 +84,12 @@ function MemberArea({home}:{home:Home}){
   const Work=center?CenterWorkspace:Workspace;
   return <>
     {message&&<p className="notice" role="status">{message}</p>}
-    {user?<section key={user.csrf}>
+    {user?<SessionBoundary area="member" session={user} update={person=>{if(!person)connect(undefined);set(person);}}>
+      {linking||<section key={user.csrf}>
       <Work member={user} organization={home.name} exit={()=>set(null)}/>
       <SocialSettings member={user} refresh={enter}/>
-    </section>:center?<CenterHome home={home} login={enter}/>:<AccessLayout home={home}>
+    </section>}
+    </SessionBoundary>:linking?linking:center?<CenterHome home={home} login={enter}/>:<AccessLayout home={home}>
       <Account slug={home.slug} organization={home.name} signup={home.signup} enter={enter}/>
       {home.sites.length>0&&<GuestSites home={home}/>}
     </AccessLayout>}

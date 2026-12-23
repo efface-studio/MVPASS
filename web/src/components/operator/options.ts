@@ -12,6 +12,7 @@ export interface Option {
   opt_in:boolean;
 }
 export interface Operator {
+  expires_at:number;
   login: string;
   csrf: string;
   plans: Record<Plan,string>;

@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { z } from "zod";
+import {announceSessionChange,sessionEvent,syncSessionClock,type Area} from "./session";
 
 const api = "/v1/admin";
-type Area = "admin" | "platform" | "member" | "install";
-const sessionEvent = (area: Area) => area === "admin" ? "fp:logout" : "mvpass:"+area+":logout";
-const errorBody = z.object({ detail: z.string() });
+function detail(body:unknown,fallback:string){
+  return body&&typeof body==="object"&&"detail" in body&&typeof body.detail==="string"?body.detail:fallback;
+}
 
 export function errorText(error: unknown) {
   return error instanceof Error && !(error instanceof TypeError) ? error.message : "서버 연결을 확인하고 다시 시도해 주세요.";
@@ -23,11 +23,13 @@ export async function request<T>(path: string, method = "GET", data?: unknown, c
     body: data !== undefined ? JSON.stringify(data) : undefined,
   });
   if (!response.ok) {
-    if (response.status === 401 && path !== "/login") window.dispatchEvent(new Event(sessionEvent(area)));
+    if (!signal?.aborted && response.status === 401 && path !== "/login") window.dispatchEvent(new Event(sessionEvent(area)));
     if (response.status === 403 && area === "admin" && path !== "/me") window.dispatchEvent(new Event("fp:permissions"));
-    const problem = errorBody.safeParse(await response.json().catch(() => null));
-    throw new Error(problem.success ? problem.data.detail : "요청을 처리하지 못했습니다. 다시 시도해 주세요.");
+    throw new Error(detail(await response.json().catch(()=>null),"요청을 처리하지 못했습니다. 다시 시도해 주세요."));
   }
+  if(path==="/me"||path==="/login"||path==="/session"||path==="/oauth/complete")syncSessionClock(response);
+  if(method==="POST"&&["/login","/logout","/withdraw","/oauth/connect"].includes(path))announceSessionChange(area);
+  if(method==="POST"&&path==="/recovery/password")announceSessionChange(area,"check");
   if (response.status === 204) return undefined as T;
   return response.json();
 }
@@ -88,8 +90,7 @@ export async function exportSheet(path: string, name: string) {
   const response = await fetch(api + path, { cache:"no-store",credentials:"same-origin" });
   if (response.status === 401) window.dispatchEvent(new Event("fp:logout"));
   if (!response.ok) {
-    const issue = errorBody.safeParse(await response.json().catch(() => null));
-    throw new Error(issue.success ? issue.data.detail : "내려받을 수 없습니다. 잠시 후 다시 시도해 주세요.");
+    throw new Error(detail(await response.json().catch(()=>null),"내려받을 수 없습니다. 잠시 후 다시 시도해 주세요."));
   }
   const url = URL.createObjectURL(await response.blob());
   const link = document.createElement("a");
