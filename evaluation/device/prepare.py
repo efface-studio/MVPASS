@@ -116,7 +116,7 @@ def prepare(root: Path, variant: str, field: bool):
             )
             bs["SWIFT_ACTIVE_COMPILATION_CONDITIONS"] += " MVPASS_FIELD_TEST"
         else:
-            bs["CURRENT_PROJECT_VERSION"] = "11"
+            bs["CURRENT_PROJECT_VERSION"] = "12"
             bs["SWIFT_ACTIVE_COMPILATION_CONDITIONS"] += " MVPASS_SEQUENCE_BENCH"
     out.mkdir(exist_ok=True)
     (out / "project.pbxproj").write_bytes(plistlib.dumps(tree))

@@ -51,17 +51,17 @@ python3 evaluation/device/prepare.py after
 ### iPhone에서 결과 저장
 
 1. 전후 측정 앱은 `studio.efface.facepass.benchmark`를 함께 사용한다. **변경 전**을 먼저 설치한다. 상단의 버전과 카메라가 꺼져 있다는 안내를 확인한다. 실측 중 기기를 전원에 연결하고 화면을 켠 채 유지한다.
-2. 시작하면 **단일 프레임** 420장을 측정한다. 완료된 항목의 **결과 내보내기**로 기기 안에 `before.json`을 저장한다. **연속 판정 1차**에서 짝수 위치, **연속 판정 2차**에서 홀수 위치를 측정한다. 각 90회와 대조 8회이고 준비용 2회는 제외한다. 각각 `before-even.json`, `before-odd.json`으로 저장한다. 결과 파일에는 원본 사진이나 특징 벡터가 들어가지 않는다.
+2. 시작하면 **단일 프레임** 420장을 측정한다. 완료된 항목의 **결과 내보내기**로 기기 안에 `fixture-before.json`을 저장한다. **연속 판정 1차**에서 짝수 위치, **연속 판정 2차**에서 홀수 위치를 측정한다. 각 90회와 대조 8회이고 준비용 2회는 제외한다. 각각 `fixture-before-even.json`, `fixture-before-odd.json`으로 저장한다. 결과 파일에는 원본 사진이나 특징 벡터가 들어가지 않는다.
 3. 앱을 교체하기 전에 세 파일을 확인한다. **변경 후**에서 동일한 방식으로 `after.json`, `after-even.json`, `after-odd.json`을 저장한다. 기기 모델, OS, 실행 순서와 발열 상태를 비교한다. 모델과 OS가 같더라도 같은 기기인지는 시험자가 확인해야 한다.
 4. **측정 중단**, 앱 전환, 화면 잠금, 예시 사진 정렬 실패 또는 잘못된 대조 판정 시 해당 회차를 보관하지 않는다. 같은 회차의 재측정은 이전 임시 결과를 지운다. 시뮬레이터는 기능만 확인한다. 기준 사진에서 정상 특징을 얻지 못하면 해당 기기의 연속 판정 시간은 미측정으로 남긴다.
 5. 화면의 P95는 그 회차에서 일치한 시도만 대상으로, 첫 유효 프레임의 처리 시작부터 판정까지 계산한다. 두 회차를 합칠 때는 원자료를 아래 명령으로 다시 집계한다. 두 P95의 평균을 쓰면 안 된다.
 
 ```bash
-# 파일을 보관한 폴더를 out으로 지정한다.
-python3 evaluation/capture_report.py --before "$out/before.json" --after "$out/after.json" > "$out/rgb.json"
+# 기기에서 내보낸 파일을 보관한 폴더를 out으로 지정한다.
+python3 evaluation/capture_report.py --before "$out/fixture-before.json" --after "$out/fixture-after.json" > "$out/rgb.json"
 python3 evaluation/sequence_report.py \
-  --before "$out/before-even.json" "$out/before-odd.json" \
-  --after "$out/after-even.json" "$out/after-odd.json" > "$out/sequences.json"
+  --before "$out/fixture-before-even.json" "$out/fixture-before-odd.json" \
+  --after "$out/fixture-after-even.json" "$out/fixture-after-odd.json" > "$out/sequences.json"
 ```
 
 iOS 결과의 `runtime`에는 기기 종류, 모델 코드, OS 버전만 남긴다. 실행 환경이 다르거나 시뮬레이터·기기·Mac 결과가 섞이면 집계를 중단한다. 실행 환경 표시가 없는 이전 RGB 형식의 파일은 같은 형식끼리만 처리할 수 있으며 기기를 식별할 수 없다. 운영 회원의 현장 보고서에는 이 도구를 사용하지 않는다.
@@ -71,7 +71,7 @@ iOS 결과의 `runtime`에는 기기 종류, 모델 코드, OS 버전만 남긴�
 ```bash
 xcrun devicectl device copy from --device "$DEVICE" \
   --domain-type appDataContainer --domain-identifier studio.efface.facepass.benchmark \
-  --source "tmp/$variant.json" --destination "$out/$variant-$n.json"
+  --source "tmp/$variant.json" --destination "$out/fixture-$variant.json"
 ```
 
 모델 자체는 고정 입력으로 워밍업 후 100회 실행한다. 검색은 합성 벡터 32명에 대해 세 번의 관측을 비교한다. 매번 20회 평균을 35개 기록한다. 따라서 검색 P95의 단위는 20회 묶음 평균이다. 입력 렌더링, 깊이 카메라와 프레임 간 대기, 출석 서버 응답은 예시 이미지 처리 시간에 포함하지 않는다. 시뮬레이터의 CPU 지정은 이 측정 앱에서만 적용된다.

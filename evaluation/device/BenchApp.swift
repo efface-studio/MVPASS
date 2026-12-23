@@ -213,7 +213,9 @@ private struct BenchView: View {
         }
         .onDisappear { if session.current != nil { session.stop() } }
         .fileExporter(isPresented:$exporting,document:session.files[selection],contentType:.json,
-                      defaultFilename:selection.filename) { result in
+                      // The file picker stages a copy in tmp and may remove it
+                      // on completion. Keep the devicectl result name distinct.
+                      defaultFilename:"fixture-" + selection.filename) { result in
             switch result {
             case .success: session.message = "결과를 저장했습니다."
             case .failure(let error):
