@@ -53,7 +53,7 @@ export function SocialSettings({member,refresh}:{member:Member;refresh:(value:Me
   if(!all.length)return null;
   const connected=choice&&data.linked.includes(choice);
   return <>
-    <button type="button" className="link social-manage" onClick={()=>toggle(true)}><Link2 size={16}/>간편 로그인 관리</button>
+    <button type="button" className="link" onClick={()=>toggle(true)}><Link2 size={16}/>간편 로그인 관리</button>
     {open&&!choice&&<Modal title="간편 로그인 관리" close={()=>toggle(false)}>
       <p>현재 기관에서만 사용하는 연결입니다. 다른 기관의 로그인 설정은 유지됩니다.</p>
       {all.map(id=><button type="button" key={id} className="btn social-action" onClick={()=>set(id)}>

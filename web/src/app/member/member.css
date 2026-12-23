@@ -119,4 +119,30 @@ dialog:has(.member-ticket) .fields { padding:14px 10px; }
 .social-info { font-size:15px; line-height:1.62; margin:16px 0 24px; color:var(--color-muted); word-break:keep-all; }
 .social-consent small { display:block; margin-top:6px; font-size:13px; color:var(--color-muted); line-height:1.65; font-weight:400; }
 .social-consent.check { align-items:baseline; }
-.social-cancel.link,.social-manage.link { display:flex; justify-content:center; align-items:center; margin:24px auto; min-height:44px; gap:6px; }
+.social-cancel.link { display:flex; justify-content:center; align-items:center; margin:24px auto; min-height:44px; gap:6px; }
+.member-login-settings { display:flex; flex-wrap:wrap; justify-content:center; gap:0 20px; margin:24px auto; }
+.member-login-settings>.link { display:inline-flex; align-items:center; min-height:44px; gap:6px; color:var(--color-muted); }
+.member-login-settings>.link:is(:hover,:focus-visible) { color:var(--color-sea); }
+.member-message { margin-bottom:16px; }
+.member-message[data-success=true] { display:flex; align-items:center; gap:10px; background:#e8f7ef; color:#145b3d; }
+.member-message svg { flex-shrink:0; }
+/* Keep the message and actions outside the scrolling fields on short screens. */
+.member-login-settings dialog:has(.member-change-password) form {
+  display:grid; grid-template-rows:auto minmax(0,1fr) auto; max-height:88dvh;
+}
+.member-login-settings .fields:has(.member-change-password) {
+  grid-template-rows:minmax(0,1fr) auto; min-height:0; gap:0; padding:0;
+}
+.member-login-settings .fields>.notice { margin:0 18px 12px; }
+.member-password-scroll { overflow:auto; padding:20px clamp(18px,5vw,24px); scroll-padding-block:12px; }
+.member-change-password { display:grid; min-width:0; gap:18px; }
+.member-change-password input { font-size:16px; min-height:50px; }
+.member-change-password [aria-invalid=true] { border-color:#b33b30; }
+.member-change-password [role=alert] { font-size:14px; line-height:1.5; color:#982619; }
+@media (max-height:650px) {
+  .member-login-settings dialog:has(.member-change-password),
+  .member-login-settings dialog:has(.member-change-password) form { max-height:calc(100dvh - 24px); }
+  .member-login-settings dialog:has(.member-change-password) :is(header,footer) { padding:9px 18px; }
+  .member-password-scroll { padding-block:14px; }
+  .member-change-password { gap:12px; }
+}
