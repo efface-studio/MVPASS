@@ -41,4 +41,21 @@ final class DeskTests: XCTestCase {
         XCTAssertTrue(AttendanceOptions(["kinds":["room"]]).available)
         XCTAssertFalse(AttendanceOptions(["kinds":["unrecognized"]]).available)
     }
+
+    func testPhotoAndNavigationNeverKeepContactDetails() throws {
+        let field: [String:Any] = ["key":"quantity","label":"인원","hint":"","initial":"1","type":"number",
+            "options":[],"required":true,"minimum":1,"maximum":8,"increment":1]
+        let data: [String:Any] = ["title":"소회의실","kind":"room","stage":"schedule","photo":"meeting-room",
+            "detail":"","fields":[field],"actions":[],"finished":false]
+        let page = try XCTUnwrap(DeskPage.read(["action":"desk","page":data]))
+        XCTAssertEqual(page.fields.first?.maximum,8)
+        XCTAssertEqual(page.photo,"meeting-room")
+        var nav = DeskTrail()
+        nav.push(page,values:["quantity":"3","day":"2027-01-16","ticket":"secret","name":"회원"])
+        XCTAssertEqual(nav.back()?.choices,["quantity":"3","day":"2027-01-16"])
+        XCTAssertFalse(nav.available)
+        nav.push(page,values:[:])
+        nav.clear()
+        XCTAssertNil(nav.back())
+    }
 }

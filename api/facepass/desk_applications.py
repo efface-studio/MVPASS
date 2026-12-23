@@ -83,7 +83,20 @@ def catalog(s: Session, kind: str, after: str | None = None):
                 label += f" · 대기 {row['waiting']}명"
             else:
                 continue
-            actions.append(s.action(row["name"], "form", label, kind=kind, ref=row["id"]))
+            actions.append(
+                {
+                    **s.action(row["name"], "form", label, kind=kind, ref=row["id"]),
+                    "photo": row["photo"],
+                    "location": row["location"],
+                    "starts": row["starts"],
+                    "ends": row["ends"],
+                    "availability": (
+                        f"대기 {row['waiting']}명"
+                        if available <= 0 or row["waiting"]
+                        else f"잔여 {available}명"
+                    ),
+                }
+            )
             if not s.member and row["group_checkin"] and available > 0 and row["starts"] <= epoch():
                 actions.append(
                     s.action(
@@ -95,7 +108,7 @@ def catalog(s: Session, kind: str, after: str | None = None):
                 )
     else:
         rows = t.conn.execute(
-            """SELECT id,name,units,kind FROM resources WHERE org_id=%s AND site_id=%s AND kind=%s AND enabled AND NOT archived
+            """SELECT id,name,units,kind,photo FROM resources WHERE org_id=%s AND site_id=%s AND kind=%s AND enabled AND NOT archived
                AND (%s::uuid IS NULL OR id>%s) ORDER BY id LIMIT %s""",
             (t.org, t.site, kind, after, after, PAGE + 1),
         ).fetchall()
@@ -127,14 +140,23 @@ def catalog(s: Session, kind: str, after: str | None = None):
                 detail = f"정원 {row['units']}명"
                 if t.contract.has("frontdesk") and (row.get("booking") or {}).get("walk_in"):
                     detail += " · 현장 즉시 이용"
-            actions.append(s.action(row["name"], "prepare", detail, kind=kind, ref=row["id"]))
+            actions.append(
+                {
+                    **s.action(row["name"], "prepare", detail, kind=kind, ref=row["id"]),
+                    "photo": row["photo"],
+                    "availability": detail,
+                }
+            )
     if len(rows) > PAGE:
         actions.append(s.action("다음 목록", "list", kind=kind, after=rows[PAGE - 1]["id"]))
-    return page(
-        NAMES[kind],
-        actions,
-        "신청할 대상을 선택하세요." if actions else "지금 신청할 수 있는 대상이 없습니다.",
+    questions = {"room": "이용할 장소를", "visitor": "참여할 행사를", "item": "빌릴 물품을"}
+    empty = {"room": "장소가", "visitor": "행사가", "item": "물품이"}
+    detail = (
+        f"{questions[kind]} 선택해 주세요."
+        if actions
+        else f"현재 신청할 수 있는 {empty[kind]} 없습니다."
     )
+    return {**page(NAMES[kind], actions, detail), "stage": "catalog", "kind": kind}
 
 
 def asset(s: Session, kind: str, ref: str):
@@ -172,6 +194,7 @@ def prepare(s: Session, kind: str, ref: str):
             hint=f"최소 {c.minimum} · 최대 {max_count} · {c.step}단위",
         )
     ]
+    fields[0].update(minimum=c.minimum, maximum=max_count, increment=c.step)
     details = [c.instructions]
     actions = []
     args = {"kind": kind, "ref": ref}
@@ -251,7 +274,17 @@ def prepare(s: Session, kind: str, ref: str):
             ]
         )
         actions.append(s.action("신청서 작성", "choose", submit=True, **args))
-    return page(row["name"], actions, "\n".join(filter(None, details)), fields)
+    if calendar:
+        minutes = next(f for f in fields if f["key"] == "minutes")
+        minutes.update(
+            minimum=calendar.minimum_minutes, maximum=calendar.maximum, increment=calendar.interval
+        )
+    return {
+        **page(row["name"], actions, "\n".join(filter(None, details)), fields),
+        "stage": "schedule",
+        "kind": kind,
+        "photo": row["photo"],
+    }
 
 
 def read_date(value: str):
@@ -345,9 +378,15 @@ def slots(
         if following <= datetime.now(KST).date() + timedelta(days=t.contract.advance_days):
             actions.append(s.action("다음 가능한 날짜", "slots", **args, from_day=following))
     actions.append(s.action("날짜·수량 다시 선택", "prepare", kind=kind, ref=ref))
-    return page(
-        result["day"] + " · 시간 선택", actions, result["reason"] or f"한국 시간 · {minutes}분 이용"
-    )
+    return {
+        **page(
+            result["day"] + " · 시간 선택",
+            actions,
+            result["reason"] or f"한국 시간 · {minutes}분 이용",
+        ),
+        "stage": "slots",
+        "kind": kind,
+    }
 
 
 def questions(s: Session, form: dict):
@@ -488,12 +527,21 @@ def form(
             hint="신청 종료 후 최대 30일 보관합니다. 동의를 거부하면 신청할 수 없습니다.",
         )
     ]
-    return page(
-        title,
-        [s.action("대기 신청" if args.get("wait") else "신청하기", "submit", submit=True, **args)],
-        "\n".join(filter(None, details)),
-        fields,
-    )
+    return {
+        **page(
+            title,
+            [
+                s.action(
+                    "대기 신청" if args.get("wait") else "신청하기", "submit", submit=True, **args
+                )
+            ],
+            "\n".join(filter(None, details)),
+            fields,
+        ),
+        "stage": "apply",
+        "kind": kind,
+        "photo": event["photo"] if kind == "visitor" else row["photo"],
+    }
 
 
 def policy_digest(calendar, loan, extra):

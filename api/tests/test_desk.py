@@ -9,6 +9,7 @@ from facepass.resource_policy import KST
 from tests.test_applications import resource
 from tests.test_booking_rules import BASE, HOUR, configure, rules
 from tests.test_event_queue import open_queue
+from tests.test_forms import event
 from tests.test_rental_rules import configure as rental_settings
 from tests.test_rental_rules import policy
 from tests.test_resource_preview import scenario
@@ -69,6 +70,38 @@ def totals(t):
         "GET", f"/performance?site_id={t.site}&year={now.year}&quarter={(now.month - 1) // 3 + 1}"
     )
     return {r["name"]: r["total"] for r in report["rows"]}
+
+
+def test_kiosk_visual_catalog_and_scoped_schedules(trial):
+    t = trial
+    d = station(t)
+    desk = Desk(d)
+    for kind, title, name, photo in (
+        ("room", "장소 대관", "연습실", "dance-studio"),
+        ("item", "물품 대여", "빔프로젝터", "beam-projector"),
+    ):
+        asset = {"site_id": t.site, "kind": kind, "name": name, "units": 5, "photo": photo}
+        t.admin("POST", "/resources", {**asset, "photo": "https://invalid/other"}, 422)
+        t.admin("POST", "/resources", asset, 201)
+        t.admin("POST", "/resources", {**asset, "name": "중지", "enabled": False}, 201)
+        catalog = desk.go(title)
+        assert catalog["stage"] == "catalog" and catalog["kind"] == kind
+        [choice] = catalog["actions"]
+        assert choice["photo"] == photo and "5" in choice["availability"]
+        assert photo not in choice["command"] and not choice["submit"]
+        setup = desk.go(name)
+        assert setup["photo"] == photo and setup["stage"] == "schedule"
+        qty = next(item for item in setup["fields"] if item["key"] == "quantity")
+        assert (qty["minimum"], qty["maximum"], qty["increment"]) == (1, 5, 1)
+        desk.go()
+    workshop = event(t)
+    catalog = desk.go("행사 신청")
+    [choice] = catalog["actions"]
+    assert choice["starts"] == workshop["starts"] and choice["ends"] == workshop["ends"]
+    assert choice["location"] == workshop["location"] and choice["availability"] == "잔여 12명"
+    assert choice["photo"] == "robot-workshop"
+    form = desk.go(workshop["name"])
+    assert form["stage"] == "apply" and form["photo"] == choice["photo"]
 
 
 def test_guest_group_capacity_concurrent_retry_and_checkout(trial):

@@ -12,6 +12,9 @@ public partial class MainWindow
 {
     private readonly List<Action> cleanups = new();
     private string? shortcut;
+    private string? intakeEntry;
+    private DeskPage? lastDesk;
+    private readonly DeskTrail deskTrail = new();
 
     private void Screen(string title, string detail = "", string note = "")
     {
@@ -187,7 +190,37 @@ public partial class MainWindow
             AddInput(choices, title);
             return new(q, choices, () => (choices.SelectedItem as ComboBoxItem)?.Tag as string ?? "");
         }
+        if (q.Kind == "date")
+        {
+            var picker = new DatePicker { MinHeight = 62, FontSize = 23, VerticalContentAlignment = VerticalAlignment.Center };
+            if (DateTime.TryParseExact(q.Initial, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var selected)) picker.SelectedDate = selected;
+            AddInput(picker, title);
+            return new(q, picker, () => picker.SelectedDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) ?? "");
+        }
         var box = Input(title, q.Kind == "long" ? 500 : 80, q.Initial, q.Kind);
+        if (q.Kind == "number" && q.Increment > 0 && q.Maximum >= q.Minimum)
+        {
+            Body.Children.Remove(box);
+            var row = new DockPanel();
+            foreach (var (sign, delta, name, dock) in new[] { ("−", -q.Increment, " 줄이기", Dock.Left), ("+", q.Increment, " 늘리기", Dock.Right) })
+            {
+                var adjust = new Button { Content = sign, Width = 82, FontSize = 28, Margin = new Thickness(0, 6, 0, 14) };
+                AutomationProperties.SetName(adjust, title + name);
+                adjust.Click += (_, _) =>
+                {
+                    var count = int.TryParse(box.Text, out int n) ? Math.Clamp(n, q.Minimum, q.Maximum) : q.Minimum;
+                    var next = (long)count + delta;
+                    if (next >= q.Minimum && next <= q.Maximum) box.Text = next.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                };
+                DockPanel.SetDock(adjust, dock);
+                row.Children.Add(adjust);
+            }
+            box.TextAlignment = TextAlignment.Center;
+            box.Margin = new Thickness(10, 6, 10, 14);
+            row.Children.Add(box);
+            Body.Children.Add(row);
+        }
         return new(q, box, () => box.Text.Replace("\r\n", "\n").Trim());
     }
 
@@ -302,6 +335,7 @@ public partial class MainWindow
 
     private void Intake(string? destination)
     {
+        intakeEntry = destination;
         shortcut = destination;
         visit = new Visit(TimeProvider.System);
         Screen(destination ?? "현장 접수", "등록된 회원은 본인 확인 후 내 신청 내역을 볼 수 있습니다.",
@@ -315,6 +349,9 @@ public partial class MainWindow
     private void ResetVisit(int seconds = 0)
     {
         shortcut = null;
+        intakeEntry = null;
+        lastDesk = null;
+        deskTrail.Clear();
         var old = visit?.Clear(seconds);
         if (seconds == 0) visit = null;
         if (old != null && station != null) _ = CloseGrant(station, old);

@@ -44,7 +44,7 @@ class Schedule(Data):
 def room(ctx: Scope, site: UUID, ref: UUID, *, enabled=False):
     return needed(
         ctx.conn.execute(
-            """SELECT id,name,units,kind,enabled,archived FROM resources WHERE org_id=%s AND site_id=%s AND id=%s
+            """SELECT id,name,units,kind,enabled,archived,photo FROM resources WHERE org_id=%s AND site_id=%s AND id=%s
            AND kind='room' AND NOT archived AND (enabled OR NOT %s)""",
             (ctx.org, site, ref, enabled),
         ).fetchone()

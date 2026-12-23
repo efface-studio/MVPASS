@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		1F360C676BAE6EFAA6904F84 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 364D91B518A29B9DCC763697 /* Assets.xcassets */; };
+		13E5DECB4D024B7886612C5B /* catalog in Resources */ = {isa = PBXBuildFile; fileRef = 114D57FA6D7743849B06B5DD /* catalog */; };
 		2D878FA959EB66F0CAF226D8 /* OperatorPad.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F1EC3BA790BFEEA7901B53F /* OperatorPad.swift */; };
 		36EF8487CE34CBFECDDA94CF /* KioskComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 358EEB30625DF345092ECD5C /* KioskComponents.swift */; };
 		EE3EE2673A7A4425E084A51B /* DeskView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DCAEEAD6DB1CD6CD401513 /* DeskView.swift */; };
@@ -35,6 +36,7 @@
 		C0DCAEEAD6DB1CD6CD401513 /* DeskView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeskView.swift; sourceTree = "<group>"; };
 		0D79B3F7D6A32E03A0A681FE /* TerminalHome.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TerminalHome.swift; sourceTree = "<group>"; };
 		364D91B518A29B9DCC763697 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		114D57FA6D7743849B06B5DD /* catalog */ = {isa = PBXFileReference; lastKnownFileType = folder; name = catalog; path = ../common/catalog; sourceTree = SOURCE_ROOT; };
 		5EB5DEDBF5FF14B89D2832FB /* DeviceStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeviceStore.swift; sourceTree = "<group>"; };
 		7A73A12F7FF7D4D7A306C32A /* VisionFrame.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VisionFrame.swift; sourceTree = "<group>"; };
 		8A0E616C3FF6D75C6BD651A0 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
@@ -107,6 +109,7 @@
 				B6E7A7AF7416F89508C207FE /* LiteModels.swift */,
 				CA84D8ECE53BB60EB1203692 /* Station.swift */,
 				364D91B518A29B9DCC763697 /* Assets.xcassets */,
+				114D57FA6D7743849B06B5DD /* catalog */,
 				7A73A12F7FF7D4D7A306C32A /* VisionFrame.swift */,
 				358EEB30625DF345092ECD5C /* KioskComponents.swift */,
 				C0DCAEEAD6DB1CD6CD401513 /* DeskView.swift */,
@@ -191,6 +194,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				1F360C676BAE6EFAA6904F84 /* Assets.xcassets in Resources */,
+				13E5DECB4D024B7886612C5B /* catalog in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -26,17 +26,21 @@ struct DeskPage: Decodable, Equatable {
     struct Action: Decodable, Equatable {
         let label, detail, command: String
         let submit: Bool
+        var photo, availability, location: String?
+        var starts, ends: Int64?
     }
     struct Field: Decodable, Equatable {
         let key, label, type, hint, initial: String
         let options: [String]
         let required: Bool
+        var minimum, maximum, increment: Int?
     }
     let title, detail: String
     let fields: [Field]
     let actions: [Action]
     let finished: Bool
     let ticket: String?
+    var stage, kind, photo: String?
 
     static func read(_ response: [String:Any]) -> DeskPage? {
         guard response["action"] as? String == "desk", let object = response["page"] as? [String:Any],
@@ -65,4 +69,29 @@ struct DeskPage: Decodable, Equatable {
             return field.type == "select" && !field.options.contains(value)
         }?.label
     }
+}
+
+// Back is local navigation only. Do not retain contact details, receipt
+// numbers or identity checks, or replay a signed action to restore a screen.
+struct DeskTrail {
+    struct Previous {
+        let page: DeskPage
+        let choices: [String:String]
+    }
+    private var history: [Previous] = []
+    var available: Bool { !history.isEmpty }
+
+    mutating func push(_ page: DeskPage, values: [String:String]) {
+        guard !page.finished, let stage = page.stage, ["catalog","schedule","slots"].contains(stage) else {
+            clear()
+            return
+        }
+        let options = ["quantity", "minutes", "linked", "day", "time"]
+        let choices = stage == "schedule" ? values.filter { options.contains($0.key) } : [:]
+        if history.count == 12 { history.removeFirst() }
+        history.append(Previous(page:page, choices:choices))
+    }
+
+    mutating func back() -> Previous? { history.popLast() }
+    mutating func clear() { history.removeAll() }
 }

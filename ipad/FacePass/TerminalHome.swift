@@ -69,24 +69,11 @@ struct TerminalHome: View {
                 }
             }
         case .service:
-            Spacer()
-            Text(kiosk.shortcut?.title ?? "현장 접수").font(.title.bold())
-            Text("본인 확인 방법을 선택하세요. 일반 출석은 기록되지 않습니다.")
-                .multilineTextAlignment(.center).foregroundStyle(Palette.muted)
-            if options.login {
-                Button("회원 로그인") { kiosk.choose(.login) }.buttonStyle(MainAction())
-            }
-            if options.qr {
-                Button("회원 QR로 확인") { kiosk.choose(.qr) }.buttonStyle(MainAction())
-            }
-            Button(kiosk.shortcut == .history ? "접수번호로 조회" : "비회원으로 계속") {
-                kiosk.openDesk()
-            }.buttonStyle(MainAction())
-            Spacer()
-            home
+            ServiceEntry(kiosk:kiosk)
         case .desk, .receipt:
-            if let page = kiosk.deskPage { DeskView(kiosk:kiosk,page:page) }
-            home
+            if let page = kiosk.deskPage {
+                DeskView(kiosk:kiosk,page:page).id(kiosk.deskVersion)
+            }
         case .face: EmptyView()
         case .login: MemberLogin(kiosk:kiosk)
         case .qr:
@@ -166,7 +153,7 @@ struct TerminalHome: View {
     }
 }
 
-private struct KioskMenuStyle: ButtonStyle {
+struct KioskMenuStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -176,7 +163,7 @@ private struct KioskMenuStyle: ButtonStyle {
     }
 }
 
-private extension DeskShortcut {
+extension DeskShortcut {
     var icon: String {
         switch self {
         case .room: return "door.left.hand.open"

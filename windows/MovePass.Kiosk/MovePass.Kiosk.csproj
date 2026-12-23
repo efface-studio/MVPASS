@@ -15,6 +15,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="mvpass.png" />
+    <Resource Include="../../common/catalog/*.jpg" Link="catalog/%(Filename)%(Extension)" />
     <ProjectReference Include="../MovePass.Terminal/MovePass.Terminal.csproj" />
   </ItemGroup>
 </Project>

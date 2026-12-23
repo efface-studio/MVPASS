@@ -59,10 +59,12 @@ class TerminalHome(
     private var answers: Map<String,String> = emptyMap()
     private var warning = ""
     private val desk = DeskRenderer(this)
+    private val trail = DeskTrail()
+    private var entry: DeskShortcut? = null
     @Volatile var scan: Long? = null
         private set
     private val back = object: OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() { select(CheckIn.HOME) }
+        override fun handleOnBackPressed() { if (step == CheckIn.DESK) deskBack() else select(CheckIn.HOME) }
     }
 
     init {
@@ -71,12 +73,12 @@ class TerminalHome(
         host.onBackPressedDispatcher.addCallback(host,back)
     }
 
-    private fun dp(value: Int) = (value * host.resources.displayMetrics.density).roundToInt()
+    internal fun dp(value: Int) = (value * host.resources.displayMetrics.density).roundToInt()
 
-    private val wide get() = host.resources.configuration.screenWidthDp >= 620
+    internal val wide get() = host.resources.configuration.screenWidthDp >= 620
 
     internal fun add(view: View, gap: Int = 12) {
-        val width = minOf(dp(if (step == CheckIn.HOME) 880 else 620),
+        val width = minOf(dp(if (step == CheckIn.HOME) 880 else 760),
             (host.resources.displayMetrics.widthPixels-dp(40)).coerceAtLeast(1))
         inner.addView(view,LinearLayout.LayoutParams(width,LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(gap)
@@ -207,6 +209,7 @@ class TerminalHome(
     }
 
     private fun clearFields() {
+        desk.dismiss()
         host.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(panel.windowToken,0)
         inner.clearFocus()
         for (idx in 0 until inner.childCount) {
@@ -225,6 +228,8 @@ class TerminalHome(
         grant=null
         service=false
         shortcut=null
+        entry=null
+        trail.clear()
         page=null
         answers=emptyMap()
         warning=""
@@ -281,7 +286,7 @@ class TerminalHome(
     private fun select(next: CheckIn, result: CheckInResult? = null) {
         val current = screen ?: return
         if(next==CheckIn.HOME || next==CheckIn.ERROR) clearDesk()
-        if(next==CheckIn.SERVICE) service=true
+        if(next==CheckIn.SERVICE) { service=true; entry=shortcut }
         id++
         scan = if (next == CheckIn.QR) id else null
         step = next
@@ -317,13 +322,20 @@ class TerminalHome(
                 homeMenu(current)
             }
             CheckIn.SERVICE -> {
-                label("일반 출석과 별도로 처리합니다.",17f)
-                if (current.options.login) button("회원 로그인") { select(CheckIn.LOGIN) }
-                if (current.options.qr) button("회원 QR로 확인") { select(CheckIn.QR) }
-                button(if (shortcut==DeskShortcut.HISTORY) "접수번호로 조회" else "비회원으로 계속",false) { openDesk() }
+                label("본인 확인 방법을 선택해 주세요.",if(wide) 30f else 23f,bold=true,center=false)
+                label("일반 출석은 별도로 기록합니다.",18f,center=false)
+                if (current.options.login) desk.link("회원 로그인","아이디와 비밀번호로 확인합니다.",R.drawable.menu_login) { select(CheckIn.LOGIN) }
+                if (current.options.qr) desk.link("회원 QR","회원 웹에서 발급한 QR을 보여 주세요.",R.drawable.menu_qr) { select(CheckIn.QR) }
+                val history = shortcut==DeskShortcut.HISTORY
+                desk.link(if (history) "접수번호로 조회" else "비회원으로 계속",
+                    if (history) "접수할 때 받은 번호를 입력합니다." else "회원가입 없이 현장에서 신청합니다.",
+                    if (history) R.drawable.menu_history else R.drawable.menu_desk) { openDesk() }
             }
             CheckIn.DESK, CheckIn.RECEIPT, CheckIn.TICKET -> {
                 page?.let { desk.show(it,answers,warning) }
+                if (next == CheckIn.DESK && (trail.available || entry != null)) {
+                    button("이전",false) { deskBack() }
+                }
             }
             CheckIn.FACE, CheckIn.QR -> {
                 message.setTextColor(0xFF182336.toInt())
@@ -360,7 +372,8 @@ class TerminalHome(
             setSingleLine()
             imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or
                 if (secret) EditorInfo.IME_ACTION_GO else EditorInfo.IME_ACTION_NEXT
-            minHeight = dp(50)
+            minHeight = dp(if (wide) 68 else 56)
+            textSize = if (wide) 21f else 19f
             setTextColor(Color.BLACK)
             filters = arrayOf(InputFilter.LengthFilter(if (secret) 512 else 64))
             doAfterTextChanged { touch() }
@@ -395,6 +408,21 @@ class TerminalHome(
         }
     }
 
+    private fun deskBack() {
+        val previous = trail.back()
+        if (previous != null) {
+            page = previous.first
+            answers = previous.first.defaults() + previous.second
+            warning = ""
+            select(CheckIn.DESK)
+        } else {
+            val original = entry
+            clearDesk()
+            shortcut = original
+            select(if (original != null) CheckIn.SERVICE else CheckIn.HOME)
+        }
+    }
+
     internal fun openDesk(command:String="",values:Map<String,String> = emptyMap()) {
         if (step==CheckIn.SENDING && grant==null) return
         sendDesk(command, values)
@@ -417,6 +445,7 @@ class TerminalHome(
                 sendDesk(it,emptyMap())
                 return
             }
+            if (next.finished) { trail.clear(); entry=null } else page?.let { trail.push(it,answers) }
             page=next
             answers=next.defaults()
             warning=""

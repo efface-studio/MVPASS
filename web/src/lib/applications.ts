@@ -12,7 +12,11 @@ export type Kind = keyof typeof applicationKinds;
 export type AssetKind = Exclude<Kind,"visitor">;
 export type RequestState = "waiting"|"pending"|"approved"|"declined"|"canceled"|"in_use"|"completed"|"expired";
 export type RequestAction = "approve"|"decline"|"cancel"|"start"|"finish"|"attend";
-export const catalogPhotos = { "seminar-room":"세미나실", "robot-workshop":"로봇 체험", "wireless-mic":"무선 마이크" };
+export const catalogPhotos = {
+  "seminar-room":"세미나실", "meeting-room":"소회의실", "dance-studio":"댄스 연습실",
+  "robot-workshop":"로봇 체험", "open-day":"오픈데이", "video-workshop":"영상 제작",
+  "wireless-mic":"무선 마이크", "beam-projector":"빔프로젝터", "speaker":"스피커"
+};
 export type CatalogPhotoKey = keyof typeof catalogPhotos;
 export const intakeSource = {public:"온라인 신청",admin:"관리자 접수",kiosk:"키오스크 접수",member:"회원 웹"};
 export interface Asset {

@@ -150,16 +150,85 @@ public partial class MainWindow
             Receipt(screen.Title, screen.Detail, screen.Ticket, 8);
             return;
         }
+        if (lastDesk != null) deskTrail.Push(lastDesk, values);
+        ShowDesk(screen, new());
+    }
+
+    private void ShowDesk(DeskPage screen, Dictionary<string, string> previous)
+    {
+        lastDesk = screen;
         Screen(screen.Title, screen.Detail, "표시된 일시는 한국 시간 기준입니다.");
-        var entries = screen.Fields.Select(Editor).ToList();
+        var entries = screen.Fields.Select(field => Editor(previous.TryGetValue(field.Key, out var saved)
+            ? field with { Initial = saved } : field)).ToList();
         foreach (var step in screen.Actions)
         {
-            Choice(step.Caption, () =>
+            var button = Choice(step.Caption, () =>
             {
                 Dictionary<string, string>? answers = step.Submit ? Answers(entries) : new();
                 if (answers != null) _ = Run(ct => Desk(step.Command, answers, ct));
             }, step.Submit, step.Detail);
+            if (screen.Stage == "catalog" && step.Availability != null && !step.Submit)
+                Listing(button, step);
         }
+        if (deskTrail.Available || intakeEntry != null) Choice("이전", () =>
+        {
+            if (deskTrail.Available)
+            {
+                var last = deskTrail.Back();
+                ShowDesk(last.Page, last.Answers);
+            }
+            else
+            {
+                var entry = intakeEntry;
+                ResetVisit();
+                Intake(entry);
+            }
+        });
+    }
+
+    private static void Listing(Button button, Step step)
+    {
+        if (button.Content is not StackPanel labels) return;
+        button.Content = null;
+        button.MinHeight = 124;
+        button.Padding = new Thickness(0, 18, 12, 18);
+        button.BorderThickness = new Thickness(0, 1, 0, 0);
+        button.Margin = new Thickness(0);
+        var row = new DockPanel();
+        if (step.Photo is { } key && System.Text.RegularExpressions.Regex.IsMatch(key, @"\A[a-z][a-z0-9-]{0,48}\z"))
+        {
+            var location = new Uri("catalog/" + key + ".jpg", UriKind.Relative);
+            try
+            {
+                using var stream = Application.GetResourceStream(location)?.Stream;
+                if (stream != null)
+                {
+                    var bitmap = new System.Windows.Media.Imaging.BitmapImage();
+                    bitmap.BeginInit();
+                    bitmap.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                    bitmap.StreamSource = stream;
+                    bitmap.DecodePixelWidth = 440;
+                    bitmap.EndInit();
+                    bitmap.Freeze();
+                    var image = new Border
+                    {
+                        Background = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill },
+                        Width = 202, Height = 134, CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 0, 26, 0)
+                    };
+                    DockPanel.SetDock(image, Dock.Left);
+                    row.Children.Add(image);
+                }
+            }
+            catch (IOException) { /* Older installations may not have the example. */ }
+        }
+        var arrow = new TextBlock { Text = "›", FontSize = 32, VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(arrow, Dock.Right);
+        row.Children.Add(arrow);
+        labels.VerticalAlignment = VerticalAlignment.Center;
+        if (labels.Children[0] is TextBlock title) title.FontSize = 28;
+        if (labels.Children.Count > 1 && labels.Children[1] is TextBlock detail) detail.FontSize = 20;
+        row.Children.Add(labels);
+        button.Content = row;
     }
 
     private void Unlock()
