@@ -482,8 +482,9 @@ def test_membership_is_opt_in_and_reversible_preserving_existing_accounts(trial)
     before = t.http.get(url, headers=headers).json()["organization"]
     assert "member_profile" not in before["features"]
     from facepass.service_policy import YOUTH_PRESET
+
     edit = change(before, features=[*before["features"], "member_profile"], plan="institution")
-    edit["operations"]=YOUTH_PRESET.model_dump(mode="json")
+    edit["operations"] = YOUTH_PRESET.model_dump(mode="json")
     changed = t.http.put(url, json=edit, headers=headers)
     assert changed.status_code == 200
     after = changed.json()

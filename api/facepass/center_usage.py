@@ -55,6 +55,22 @@ def location(ctx: Scope, site: UUID, asset: dict, user: dict, now: int) -> Choic
     day = center_members.today(now)
     policy = ctx.contract.operations
     rules = booking_rules.center_rules(ctx, asset)
+    # A saved reservation keeps its original early/late window, even if the
+    # operator changes the default timetable after confirmation. Minimum
+    # registration time is still limited to today's actual opening when early.
+    if schedule:
+        first = schedule[0]
+        if (
+            first["starts"] <= now
+            and (first["conditions"] or {}).get("center")
+            and first["member_user"] == user["user_id"]
+        ):
+            return Choice(
+                "booked",
+                f"내 예약 · {hm(first['starts'])}~{hm(first['ends'])}",
+                first["id"],
+                first["ends"],
+            )
     window, reason = rules.hours(day)
     if not window:
         return Choice("closed", reason)
@@ -62,7 +78,7 @@ def location(ctx: Scope, site: UUID, asset: dict, user: dict, now: int) -> Choic
     closing = base + window.end * 60
     if not base + window.start * 60 <= now < closing:
         return Choice("closed", "운영 시간 외")
-    until = min(closing, now + rules.maximum * 60)
+    until = closing
     blocks = ctx.conn.execute(
         """SELECT starts,ends FROM center_blocks WHERE org_id=%s AND site_id=%s
            AND resource_id=%s AND starts<%s AND ends>%s ORDER BY starts""",
@@ -91,6 +107,7 @@ def location(ctx: Scope, site: UUID, asset: dict, user: dict, now: int) -> Choic
         if first["starts"] <= now:
             return Choice("closed", f"예약 대기 · {hm(first['deadline'] or first['ends'])}까지")
         until = min(until, first["starts"])
+    until = min(until, now + rules.maximum * 60)
     if not ctx.contract.has("facility_walkin"):
         return Choice("closed", "예약한 회원만 이용할 수 있습니다.")
     birth = date.fromisoformat(center_members.unpack(ctx, user)["birth"])
@@ -101,12 +118,14 @@ def location(ctx: Scope, site: UUID, asset: dict, user: dict, now: int) -> Choic
         )
     remaining, free = allowance(ctx, site, ref, user["user_id"], now)
     choices = []
-    boundary = (now // 3600 + 1) * 3600
-    while boundary - 3600 < until:
+    unit = rules.interval * 60
+    anchor = base + window.start * 60
+    boundary = anchor + ((now - anchor) // unit + 1) * unit
+    while boundary - unit < until:
         end = min(boundary, until)
-        if charge(now, end, free) <= remaining:
+        if charge(now, end, free, unit, anchor) <= remaining:
             choices.append(end)
-        boundary += 3600
+        boundary += unit
     if not choices:
         return Choice("closed", "오늘의 현장 이용 한도를 모두 사용했어요.")
     return Choice(
@@ -114,9 +133,13 @@ def location(ctx: Scope, site: UUID, asset: dict, user: dict, now: int) -> Choic
     )
 
 
-def charge(now: int, end: int, free: bool):
-    slots = (end - 1) // 3600 - now // 3600
-    return slots if slots or free else 1
+def charge(now: int, end: int, free: bool, unit: int, anchor: int):
+    # The remainder of the current time slot can be linked to a paid
+    # subsequent slot. Count in seconds so 15/30-minute bookings also apply.
+    next_slot = anchor + ((now - anchor) // unit + 1) * unit
+    if end <= next_slot:
+        return 0 if free else unit
+    return ((end - next_slot + unit - 1) // unit) * unit
 
 
 def allowance(ctx: Scope, site: UUID, ref: UUID, user: UUID, now: int):
@@ -131,10 +154,10 @@ def allowance(ctx: Scope, site: UUID, ref: UUID, user: UUID, now: int):
     spent = singles = 0
     for row in rows:
         info = row["conditions"] or {}
-        spent += info.get("charged_hours", (row["ends"] - row["starts"]) // 3600)
+        spent += info.get("charged_seconds", row["ends"] - row["starts"])
         singles += bool(info.get("free_single"))
     return max(
-        0, ctx.contract.operations.walk_hours - spent
+        0, ctx.contract.operations.walk_hours * 3600 - spent
     ), singles < ctx.contract.operations.free_current
 
 
@@ -190,13 +213,18 @@ def register(
         )
     else:
         _, free = allowance(t, t.site, resource, leader, now)
-        cost = charge(now, until, free)
+        day = center_members.today(now)
+        rules = booking_rules.center_rules(t, asset)
+        window, _ = rules.hours(day)
+        if not window:
+            raise HTTPException(409, "운영 시간이 변경됐습니다. 이용 시간을 확인해 주세요.")
+        cost = charge(now, until, free, rules.interval * 60, midnight(day) + window.start * 60)
         snapshot = {
             "center": True,
             "category": spaces.category(asset),
             "walk_in": True,
             "free_single": cost == 0,
-            "charged_hours": cost,
+            "charged_seconds": cost,
             "verified": True,
             "allow_cancel": False,
         }

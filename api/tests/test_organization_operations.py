@@ -122,7 +122,7 @@ def test_old_geography_not_relabeled_or_overwritten_on_correction(trial, monkeyp
         path + "/correction",
         {
             **fields(row),
-            "finished_at":row["finished_at"]-10,
+            "finished_at": row["finished_at"] - 10,
             "attendees": [{"key": row["attendees"][0]["key"]}],
             "reason": "확인 후 수정",
         },
@@ -184,3 +184,49 @@ def test_invalid_policy_inputs_and_off_by_default(trial):
     assert not set(MODULES).intersection(t.admin("GET", "/me")["features"])
     updated = update(t, extra=list(MODULES), **YOUTH_PRESET.model_dump(mode="json"))
     assert set(MODULES).issubset(updated["features"])
+
+
+def test_reservation_snapshot_survives_default_changes(trial, monkeypatch):
+    from tests.test_center_desk import at, by_number
+
+    t = trial
+    enable(t)
+    b = join(t)
+    room = space(t, hours=3)
+    start = slot(t, monkeypatch)
+    b.send("POST", "applications", request(b, room, start, hours=3), 201)
+    at(monkeypatch, start - 15 * 60)
+    d = station(t)
+    assert "내 예약" in by_number(d, b).page["actions"][0]["availability"]
+    update(t, weekly=[None] + [{"start": 720, "end": 960}] * 6, release_minutes=1)
+    at(monkeypatch, start + 9 * 60)
+    desk = by_number(d, b)
+    assert "내 예약" in desk.page["actions"][0]["availability"]
+    desk.go("열린방")
+    desk.go("실제 이용자 1명 확인")
+    assert desk.go("이용 시작")["finished"]
+
+
+def test_partial_booking_counts_against_walkin_budget(trial, monkeypatch):
+    from tests.test_center_desk import at, by_number
+
+    t = trial
+    enable(t)
+    update(t, interval=30, free_current=0, walk_hours=1)
+    b = join(t)
+    room = space(t)
+    start = slot(t, monkeypatch)
+    b.send(
+        "POST",
+        "applications",
+        dict(request(b, room, start + 3 * 3600), ends=start + 3 * 3600 + 1800),
+        201,
+    )
+    at(monkeypatch, start + 10)
+    desk = by_number(station(t), b)
+    assert [a["label"] for a in desk.go("열린방")["actions"]] == ["10:30까지", "11:00까지"]
+    desk.go("10:30까지")
+    desk.go("실제 이용자 1명 확인")
+    assert desk.go("이용 시작")["finished"]
+    at(monkeypatch, start + 1800)
+    assert by_number(station(t), b).page["actions"][0]["unavailable"]

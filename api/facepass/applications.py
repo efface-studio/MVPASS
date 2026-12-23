@@ -1169,6 +1169,7 @@ def reveal_contact(site_id: UUID, ref: UUID, ctx: Admin = Depends(admin)):
 def list_requests(
     site_id: UUID | None = None,
     ref: UUID | None = None,
+    legacy: bool = False,
     kind: Kind | None = None,
     state: State | None = None,
     resource_id: UUID | None = None,
@@ -1188,6 +1189,9 @@ def list_requests(
     now = epoch()
     filters = ["a.org_id=%s", "w.deleted_at IS NULL", "a.kind=ANY(%s)"]
     args = [ctx.org, ctx.contract.kinds]
+    if legacy:
+        ctx.contract.require("facility_visit")
+        filters.append("a.kind='room' AND (a.conditions->>'center') IS DISTINCT FROM 'true'")
     for clause, value in (
         ("a.site_id=%s", site),
         ("a.kind=%s", kind),

@@ -193,7 +193,7 @@ def rooms(s: Session, subject: str, offset: int = 0):
     )
 
 
-def select(s: Session, subject: str, ref: str):
+def select(s: Session, subject: str, ref: str, offset: int = 0):
     t = s.t
     user = person(s, subject)
     asset = applications.resource_lock(t, t.site, UUID(ref))
@@ -216,10 +216,19 @@ def select(s: Session, subject: str, ref: str):
         )
     if choice.mode == "booked":
         return start(s, subject, ref, choice.until, str(choice.ref))
+    offset = min(offset, max(0, (len(choice.ends) - 1) // PAGE * PAGE))
     actions = [
         s.action(f"{use.hm(end)}까지", "center_group", subject=subject, ref=ref, until=end)
-        for end in choice.ends
+        for end in choice.ends[offset : offset + PAGE]
     ]
+    if offset:
+        actions.append(
+            s.action("이전 시간", "center_select", subject=subject, ref=ref, offset=offset - PAGE)
+        )
+    if offset + PAGE < len(choice.ends):
+        actions.append(
+            s.action("다음 시간", "center_select", subject=subject, ref=ref, offset=offset + PAGE)
+        )
     return page(asset["name"], actions, "지금부터 이용할 수 있어요. 종료 시각을 선택해 주세요.")
 
 
