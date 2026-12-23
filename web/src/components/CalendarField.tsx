@@ -20,6 +20,23 @@ function jump(value:string, months:number) {
   return iso(d);
 }
 
+export function calendarKey(day:string,event:KeyboardEvent<HTMLButtonElement>){
+  if(event.altKey||event.ctrlKey||event.metaKey)return;
+  const date=dateOf(day);
+  const actions:Record<string,number>={
+    ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7,Home:-date.getUTCDay(),End:6-date.getUTCDay(),
+  };
+  const delta=actions[event.key];
+  if(delta!==undefined){
+    event.preventDefault();
+    return iso(new Date(date.getTime()+delta*86400000));
+  }
+  if(event.key==="PageUp"||event.key==="PageDown"){
+    event.preventDefault();
+    return jump(day,(event.shiftKey?12:1)*(event.key==="PageUp"?-1:1));
+  }
+}
+
 function TimePart({label,raw,limit,change}:{label:string;raw:string;limit:number;change:(value:string)=>void}){
   return <input type="text" inputMode="numeric" maxLength={2} autoComplete="off" aria-label={label} value={raw}
     onFocus={e=>e.currentTarget.select()} onBlur={()=>change(pad(Number(raw)))}
@@ -89,13 +106,8 @@ function Calendar({initial,timed,required,finish,available}:{
     move(target);
   };
   const keyboard=(e:KeyboardEvent<HTMLButtonElement>)=>{
-    const actions: Record<string,number>={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7,Home:-date.getUTCDay(),End:6-date.getUTCDay()};
-    const delta = actions[e.key]; if(delta !== undefined){
-      e.preventDefault();
-      moveFocus(iso(new Date(date.getTime()+delta*86400000)));
-    } else if(e.key==="PageUp"||e.key==="PageDown"){
-      e.preventDefault();moveFocus(jump(cursor,(e.shiftKey?12:1)*(e.key==="PageUp"?-1:1)));
-    }
+    const next=calendarKey(cursor,e);
+    if(next)moveFocus(next);
   };
   const choose=(key:string)=>{
     if (available&&!available(key))return;
