@@ -108,7 +108,7 @@ test("관리자 명단에서 지정한 출석 단말용 일회용 코드 발급�
 test("커스텀 날짜·시각·구분과 키보드 조작",async ({page})=>{
   await page.getByRole("link",{name:"출석·이용 기록"}).click();
   await expect(page.locator('select,input[type="date"],input[type="datetime-local"],input[type="time"]')).toHaveCount(0);
-  await button(page,"기록 날짜").click();
+  await page.getByRole("button",{name:/^기록 날짜(?: · |$)/}).click();
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("Enter");
   await expect(page.locator('input[name="day"]')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
@@ -118,15 +118,15 @@ test("커스텀 날짜·시각·구분과 키보드 조작",async ({page})=>{
   await expect(page.getByText("단말 직접 확인",{exact:true})).toBeVisible();
   await page.getByRole("link",{name:"예약 관리"}).click();
   await button(page,"예약 등록").click();
-  await button(page,"시작 일시").click();
+  await page.getByRole("button",{name:/^시작 일시(?: · |$)/}).click();
   await page.getByRole("textbox",{name:"시",exact:true}).fill("09");
   await page.getByRole("textbox",{name:"분",exact:true}).fill("30");
   await button(page,"적용").click();
   await expect(page.locator("input[name=starts]")).toHaveValue(/T09:30$/);
-  await button(page,"종료 일시").click();
+  await page.getByRole("button",{name:/^종료 일시(?: · |$)/}).click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog",{name:"예약 등록"})).toBeVisible();
-  await expect(button(page,"종료 일시")).toBeFocused();
+  await expect(page.getByRole("button",{name:/^종료 일시(?: · |$)/})).toBeFocused();
   await button(page,"취소").click();
 });
 
@@ -134,7 +134,7 @@ test("좁은 화면에서 메뉴, 일정, 안내 영역의 가로 폭",async ({p
   await page.setViewportSize({width:375,height:812});
   await button(page,"메뉴 열기").click();
   await page.getByRole("link",{name:"인증 기록",exact:true}).click();
-  await button(page,"조회 종료일").click();
+  await page.getByRole("button",{name:/^조회 종료일(?: · |$)/}).click();
   const popup=page.getByRole("dialog",{name:"조회 종료일"});
   await expect(popup).toBeVisible();
   expect(await popup.evaluate(el=> {
