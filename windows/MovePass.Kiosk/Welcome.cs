@@ -19,7 +19,7 @@ public partial class MainWindow
     {
         ResetVisit();
         if (services == null) return;
-        if (!services.Login && !services.Qr && !services.Onsite) { ShowMenu(); return; }
+        if (services.MethodCount == 0 && !services.Onsite) { ShowMenu(); return; }
         Screen("", welcome: true);
         WelcomeBackdrop.Opacity = Edition.Background switch { "white" => 0, "light" => .35, _ => 1 };
         Body.MaxWidth = 900;

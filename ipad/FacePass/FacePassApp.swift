@@ -178,6 +178,13 @@ struct StationView: View {
 
 private struct OperatorPanel: View {
     @ObservedObject var kiosk: Kiosk
+    private var faceSetupMessage: String {
+        switch kiosk.screen.services.faceStatus {
+        case "model": return "이 지점에 승인된 얼굴 인식 모델이 필요합니다. 모델을 설정한 뒤 단말 승인을 확인해 주세요."
+        case "device": return "단말의 얼굴 인증 승인이 필요합니다. 앱 버전과 기기 승인 상태를 확인해 주세요."
+        default: return "기기와 얼굴 인식 모델 검증이 끝나면 얼굴 등록을 이용할 수 있습니다."
+        }
+    }
     @Environment(\.dismiss) private var dismiss
     @State private var raw = ""
     @State private var name = ""
@@ -302,8 +309,7 @@ private struct OperatorPanel: View {
                     Label("기존 사용자 얼굴 등록",systemImage:"faceid").font(.title3.weight(.semibold)).frame(maxWidth:.infinity,minHeight:64,alignment:.leading)
                 }
             } else if grant.panel?.face == true {
-                Label("기기와 얼굴인식 모델 검증이 끝나면 얼굴 등록을 이용할 수 있습니다.",
-                      systemImage:"faceid").foregroundStyle(Palette.muted)
+                Label(faceSetupMessage,systemImage:"faceid").foregroundStyle(Palette.muted)
             }
         } footer: { Text("관리자 메뉴는 인증 후 최대 3분간 열려 있습니다.") }
     }

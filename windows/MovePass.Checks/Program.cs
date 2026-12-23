@@ -113,6 +113,18 @@ Services Offers(params string[] kinds) => Services.Parse(JsonSerializer.Serializ
 }));
 Check(Offers().WelcomeName == "기관" && Offers().Location == "기관 · 테스트" &&
     (Offers() with { Organization = "" }).WelcomeName == "테스트", "환영 화면은 기관명 우선, 연결 지점은 메뉴에서 확인");
+Check(Enumerable.Range(0, 8).All(mask =>
+{
+    bool face = (mask & 4) != 0, login = (mask & 2) != 0, qr = (mask & 1) != 0;
+    var methods = Services.Parse(JsonSerializer.SerializeToElement(new
+    {
+        action = "pending", purpose = "attendance", features = face ? new[] { "face" } : Array.Empty<string>(),
+        services = new { organization = "기관", site = "지점", login, qr, frontdesk = false,
+            face = false, kinds = Array.Empty<string>() }
+    }));
+    return methods.ShowFaceInfo == face && methods.Login == login && methods.Qr == qr
+        && methods.MethodCount == new[] { face, login, qr }.Count(enabled => enabled);
+}), "출석 방법 8개 조합에서 얼굴 기능은 안내 전용");
 var availableKinds = new[] { "room", "visitor", "item" };
 var availableNames = new[] { "장소 대관", "행사 신청", "물품 대여" };
 Check(Enumerable.Range(0, 32).All(mask =>

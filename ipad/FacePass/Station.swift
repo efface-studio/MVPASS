@@ -410,7 +410,8 @@ final class Station {
             guard let action = res["action"] as? String, let service = res["purpose"] as? String,
                   ["attendance","reservation","access"].contains(service) else { throw Retry("format") }
             purpose = service
-            services = AttendanceOptions(res["services"] as? JSON ?? [:])
+            let hasFace = service == "attendance" && (res["features"] as? [String])?.contains("face") == true
+            services = AttendanceOptions(res["services"] as? JSON ?? [:], includesFace:hasFace)
             assistance = res["assistance"] as? String ?? "idle"
             if purpose == "attendance" && !services.face && action == "pending" { choseFace = false }
             switch action {

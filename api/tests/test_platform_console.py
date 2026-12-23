@@ -188,6 +188,33 @@ def test_two_customers_access_changes_and_pause(trial):
     assert t.admin("GET", "/me")["features"] == ["item", "online"]
 
 
+def test_face_menu_tracks_contract_separately_from_device_approval(trial):
+    t = trial
+    device, _ = t.pair(t.site, "ios", "attendance")
+    before = device.post("sync", SYNC)
+    assert before["services"]["face_status"] == "model" and not before["services"]["face"]
+    assert "people" not in before and "lease_until" not in before
+    assert "face_status" not in t.device.post("sync", SYNC)["services"]
+
+    t.authorize()
+    pending = device.post("sync", SYNC)
+    assert pending["services"]["face_status"] == "device" and not pending["services"]["face"]
+    t.admin("POST", "/devices/" + device.id + "/integrity", t.integrity(device))
+    ready = device.post("sync", SYNC)
+    assert ready["services"]["face"] and ready["services"]["face_status"] == "ready"
+
+    headers = staff(t)
+    url = BASE + "/organizations/" + t.org
+    org = t.http.get(url).json()["organization"]
+    reduced = [name for name in org["features"] if name not in ("face", "offline")]
+    assert t.http.put(url, json=change(org, features=reduced), headers=headers).status_code == 200
+    disabled = device.post("sync", SYNC)
+    methods = disabled["services"]
+    assert not methods["face"] and "face_status" not in methods
+    assert methods["qr"] and methods["login"]
+    assert disabled["action"] == "pending" and "people" not in disabled
+
+
 def test_downgrade_and_signed_terminal(trial):
     t = trial
     head = staff(t)

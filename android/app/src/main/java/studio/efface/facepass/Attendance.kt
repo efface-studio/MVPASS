@@ -7,9 +7,16 @@ enum class EntryMethod { LOGIN, QR, GUEST }
 data class AttendanceOptions(
     val organization: String = "", val site: String = "",
     val qr: Boolean = false, val login: Boolean = false, val kinds: List<String> = emptyList(),
-    val face: Boolean = false, val frontdesk: Boolean = false
+    val face: Boolean = false, val frontdesk: Boolean = false, val faceStatus: String? = null
 ) {
-    val available get() = face || login || qr || shortcuts.isNotEmpty() || frontdesk
+    val showsFace get() = face || faceStatus != null
+    val faceNotice get() = when (faceStatus) {
+        "model" -> "이곳은 아직 얼굴 인증 설정이 끝나지 않았어요."
+        "device" -> "이 기기는 얼굴 인증 승인을 기다리고 있어요."
+        "unsupported" -> "이 기기는 얼굴 인증을 지원하지 않아요."
+        else -> "지금은 이 기기에서 얼굴 인증을 할 수 없어요."
+    }
+    val available get() = showsFace || login || qr || shortcuts.isNotEmpty() || frontdesk
     val guestDesk get() = frontdesk || shortcuts.any { it != DeskShortcut.CLUBS }
     fun methodsFor(destination: DeskShortcut?) = entryMethods.filter {
         it != EntryMethod.GUEST || destination != DeskShortcut.CLUBS
@@ -25,15 +32,17 @@ data class AttendanceOptions(
     val heading get() = listOf(organization,site).filter { it.isNotBlank() }.distinct().joinToString(" · ")
 
     companion object {
-        fun read(data: JSONObject?): AttendanceOptions {
+        fun read(data: JSONObject?, includesFace: Boolean = false): AttendanceOptions {
             if (data == null) return AttendanceOptions()
             val kinds = data.optJSONArray("kinds")
             val allowed = if (kinds == null) emptyList() else (0 until kinds.length())
                 .map { kinds.optString(it) }.filter { it in setOf("room","visitor","item") }
             val clubs = data.optBoolean("clubs") && (data.optBoolean("qr") || data.optBoolean("login"))
+            // Older servers include the feature in the signed contract, with no readiness detail.
+            val status = (data.opt("face_status") as? String) ?: if (includesFace) "unavailable" else null
             return AttendanceOptions(data.optString("organization"),data.optString("site"),
                 data.optBoolean("qr"),data.optBoolean("login"),if (clubs) allowed+"clubs" else allowed,
-                data.optBoolean("face"),data.optBoolean("frontdesk"))
+                data.optBoolean("face"),data.optBoolean("frontdesk"),status)
         }
         private val code = Regex("MVP1\\.[A-Za-z0-9_-]{43}")
         private val account = Regex("[A-Za-z0-9._-]{1,64}")
