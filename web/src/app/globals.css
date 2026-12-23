@@ -104,6 +104,7 @@ label { display: flex; flex-direction: column; gap: 7px; font-size: 14px; font-w
 .calendar-days button[aria-current=date] { color: var(--color-sea); font-weight: 700; }
 .calendar-days button[aria-current=date]::after { content: ""; position:absolute; height: 4px; width: 4px; border-radius: 9px; background: currentColor; left: calc(50% - 2px); bottom: 3px; }
 .calendar button[aria-pressed=true] { background: var(--color-sea); color: white; font-weight: 660; }
+.calendar-days button[aria-disabled=true] { color:#a1aab8; background:none; cursor:not-allowed; text-decoration:line-through; }
 .calendar button[aria-pressed=true]:focus-visible { outline: 2px solid #82a6ff; outline-offset: 1px; }
 .calendar-months { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; padding: 8px 0; }
 .calendar-months button { min-height: 46px; border-radius: 9px; }

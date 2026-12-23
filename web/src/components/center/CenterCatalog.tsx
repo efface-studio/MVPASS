@@ -103,12 +103,21 @@ export function CenterCatalog({info,site,organization,member,siteKey,tab,enter,d
     {resumeNotice&&<p className="notice" role="status">{resumeNotice}</p>}
     {asset||event?<section className="yc-detail">
       <button type="button" className="link" onClick={()=>viewDetail("")}><ArrowLeft size={17}/>{program?serviceName("visitor",info)+" 일정":room?"공간 목록":"물품 목록"}</button>
-      <h2 tabIndex={-1}>{event?.name??asset?.name}</h2>
-      <p><MapPin size={16} aria-hidden/>{site}{event?.location?" · "+event.location:""}</p>
+      {asset&&member?<header className="yc-selection">
+        {asset.photo?<CatalogPhoto photo={asset.photo} small/>:<ServiceIcon service={asset.kind} size={56}/>}
+        <div>
+          <h2 tabIndex={-1}>{asset.name}</h2>
+          <p><MapPin size={14} aria-hidden/>{site}</p>
+          {room&&direct&&asset.center&&<p>{asset.center.category} · 권장 {asset.units}명 · 최대 {asset.center.max_hours}시간</p>}
+        </div>
+      </header>:<>
+        <h2 tabIndex={-1}>{event?.name??asset?.name}</h2>
+        <p><MapPin size={16} aria-hidden/>{site}{event?.location?" · "+event.location:""}</p>
+      </>}
       {asset&&room&&direct&&<>
-        <CatalogPhoto photo={asset.photo}/>
-        <p>{asset.center?.category} · 예약은 관리자 승인 없이 바로 확정됩니다.</p>
         {member?<ReservationForm asset={asset} member={member} info={info} done={done}/>:<>
+          <CatalogPhoto photo={asset.photo}/>
+          <p>{asset.center?.category} · 예약은 관리자 승인 없이 바로 확정됩니다.</p>
           <p>권장 {asset.units}명 · 최대 {asset.center?.max_hours}시간</p>
           <button className="btn primary" type="button" onClick={()=>ask(true)}>공간 예약하기</button>
         </>}

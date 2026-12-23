@@ -1,6 +1,6 @@
 "use client";
 
-import {useCallback,useRef,useState,type FormEvent} from "react";
+import {useCallback,useLayoutEffect,useRef,useState,type FormEvent} from "react";
 import {Plus,X} from "lucide-react";
 import {errorText,request,textField} from "@/lib/api";
 import {newReceipt,readSubmission,requestTimes,type Asset,type Receipt} from "@/lib/applications";
@@ -26,6 +26,27 @@ export function CenterBooking({room,member,form,done}:Props){
   const load=useCallback<LoadSlots>((data,signal)=>request("/slots","POST",data,member.csrf,signal,"member"),[member.csrf]);
   const nonce=useRef("");
   const formEl=useRef<HTMLFormElement>(null);
+  const addButton=useRef<HTMLButtonElement>(null);
+  const focusAfterEdit=useRef<string>("");
+  useLayoutEffect(()=>{
+    const field=focusAfterEdit.current;
+    if(!field)return;
+    focusAfterEdit.current="";
+    const control=formEl.current?.elements.namedItem(field);
+    (control instanceof HTMLInputElement?control:addButton.current)?.focus();
+  },[ids]);
+
+  function addPerson(){
+    const id=++serial.current;
+    focusAfterEdit.current="name-"+id;
+    select([...ids,id]);
+  }
+
+  function removePerson(index:number){
+    const next=ids[index+1]??ids[index-1];
+    focusAfterEdit.current=next?"name-"+next:"add";
+    select(ids.filter((_,i)=>i!==index));
+  }
 
   async function verify(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
@@ -59,23 +80,26 @@ export function CenterBooking({room,member,form,done}:Props){
   }
 
   return <section className="application-page yc-reserve">
-    <p>권장 {room.units}명 · 최대 {room.center?.max_hours}시간</p>
     <form ref={formEl} onSubmit={verify} noValidate>
       {error&&<p role="alert" className="notice error">{error}</p>}
       <fieldset disabled={busy||!!review}>
         <input type="hidden" name="resource_id" value={room.id}/>
         <input type="hidden" name="quantity" value={ids.length+1}/>
-        <BookingSlots key={version} resource={room.id} policy={room.booking} load={load}/>
+        <BookingSlots memberView key={version} resource={room.id} policy={room.booking} load={load}/>
         <div className="yc-party">
-          <h3>이용자 {ids.length+1}명</h3>
-          <p>대표자 {member.name} 님</p>
-          {group&&<><p>함께 이용할 분은 이 지점에 가입한 회원이어야 합니다. 회원번호는 각자 내 정보에서 확인할 수 있어요.</p>
+          <div className="party-overview">
+            <div><h3>이용자 {ids.length+1}명</h3><p>대표자 {member.name} 님</p></div>
+            {group&&<button ref={addButton} type="button" className="link" disabled={ids.length+1>=(member.operations?.party_limit??1)}
+              onClick={addPerson}><Plus size={17} aria-hidden/>동반 회원 추가</button>}
+          </div>
+          {group&&<>
+          <p>이 지점의 회원만 함께 이용할 수 있어요.{ids.length>0&&" 회원번호는 각자의 내 정보에서 확인하세요."}</p>
           {ids.map((id,i)=><div key={id} className="yc-person">
             <label>동반 회원 {i+1}<input name={"name-"+id} required autoComplete="off" placeholder="이름" maxLength={80}/></label>
             <label>회원번호<input name={"number-"+id} required inputMode="numeric" autoComplete="off" pattern="[0-9]{8}" placeholder="숫자 8자리" maxLength={8}/></label>
-            <button type="button" className="icon" aria-label={"동반 회원 "+(i+1)+" 삭제"} onClick={()=>select(ids.filter(x=>x!==id))}><X size={18}/></button>
+            <button type="button" className="icon" aria-label={"동반 회원 "+(i+1)+" 삭제"} onClick={()=>removePerson(i)}><X size={18}/></button>
           </div>)}
-          <button type="button" className="link" disabled={ids.length+1>=(member.operations?.party_limit??1)} onClick={()=>select([...ids,++serial.current])}><Plus size={17}/>동반 회원 추가</button></>}
+          </>}
         </div>
         <div className="form-responses">
           <FormNotice form={form}/>

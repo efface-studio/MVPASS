@@ -1,18 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { localDate, errorText } from "@/lib/api";
-import { clock, type Booking, type LoadSlots, type Slots, type SlotQuery } from "@/lib/booking";
+import { localDate, errorText, koreanTime } from "@/lib/api";
+import { bookingDateAvailable, clock, type Booking, type LoadSlots, type Slots, type SlotQuery } from "@/lib/booking";
 import { AlternateTime } from "./AlternateTime";
 import { CalendarField } from "./CalendarField";
 import { Picker } from "./Picker";
+import { BookingDay, TimeChoices, useBookingClock } from "./member/BookingChoices";
 
 type Props={
   resource:string;policy?:Booking;load:LoadSlots;quantity?:number;kind?:SlotQuery["kind"];
-  linked?:string;cancelable?:boolean;onMinutes?:(minutes:number)=>void;
+  memberView?:boolean;linked?:string;cancelable?:boolean;onMinutes?:(minutes:number)=>void;
 };
 
-export function BookingSlots({resource,policy,load,quantity=1,kind="room",linked,cancelable=true,onMinutes}:Props){
+export function BookingSlots({resource,policy,load,quantity=1,kind="room",linked,cancelable=true,onMinutes,memberView=false}:Props){
   const [day,selectDay]=useState("");
   const [version,reload]=useState(0);
   const [result,set]=useState<Slots>();
@@ -33,29 +34,35 @@ export function BookingSlots({resource,policy,load,quantity=1,kind="room",linked
   function refresh(next:string){
     selectDay(next);set(undefined);select("");fail("");reload(n=>n+1);duration(0);
   }
-  const picked=result?.slots.find(([a])=>localDate(a)===start);
+  const now=useBookingClock(memberView);
+  const earliest=koreanTime(now)+(policy?.notice??0)*60;
+  const slots=!memberView?result?.slots:result&&bookingDateAvailable(result.day,now,policy)
+    ?result.slots.filter(([a])=>a>=earliest):[];
+  const starts=slots?.map(([a])=>{const value=localDate(a);return {value,label:value.slice(11)};})??[];
+  const picked=slots?.[starts.findIndex(o=>o.value===start)];
+  const expired=memberView&&!!start&&!picked;
+  useEffect(()=>{
+    if(expired)onMinutes?.(0);
+  },[expired,onMinutes]);
   const unit=(result?.interval??policy?.interval??1)*60;
   const minimum=(result?.minimum||policy?.minimum||unit/60)*60;
   const ends=picked?Array.from({length:Math.floor((picked[1]-picked[0]-minimum)/unit)+1},(_,i)=>{
     const minutes=(minimum+i*unit)/60;
     const value=localDate(picked[0]+minutes*60);
-    return {value,minutes,label:(value.endsWith("00:00")?"24:00":value.slice(11))+" · "+minutes+"분 이용"};
+    const time=value.endsWith("00:00")?"24:00":value.slice(11);
+    return {value,minutes,label:time};
   }):[];
-  return <>
-    {policy&&<p className="booking-guidance">
-      <strong>{policy.automatic?"즉시 확정":"담당자 승인 후 확정"}</strong> · {policy.interval}분 단위 · 최소 {policy.minimum||policy.interval}분 · 최대 {policy.maximum}분<br/>
-      {policy.advance_days?policy.advance_days+"일 전 "+clock(policy.release_at??0)+"부터 신청":"당일만 신청"} · {policy.same_day?(policy.cutoff===1440?"당일 신청 가능":"당일 "+clock(policy.cutoff)+" 마감"):"당일 신청 불가"}<br/>
-      {policy.notice>0&&"신청은 시작 "+policy.notice+"분 전까지 · "}{cancelable?"취소는 시작 "+(policy.cancel_notice>0?policy.cancel_notice+"분 ":"")+"전까지":"취소는 담당자에게 문의하세요."}
-    </p>}
-    <label>이용 날짜 (한국 시간)
-      <CalendarField key={result?.day||day||""} label="이용 날짜" name="booking-day" defaultValue={result?.day||day} onChange={refresh} required/>
-    </label>
-    {result?.slots.length?<>
-      <label>시작 시간<Picker label="시작 시간" name="starts" required value={start} placeholder="예약 가능한 시간 선택"
-        onChange={value=>{select(value);duration(minimum/60);}} options={result.slots.map(([a])=>({label:localDate(a).slice(11),value:localDate(a)}))}/></label>
-      {picked&&<label>종료 시간<Picker key={start} name="ends" label="종료 시간" required options={ends} defaultValue={ends[0]?.value}
-        onChange={value=>duration(ends.find(o=>o.value===value)?.minutes??0)}/></label>}
-    </>:<p role="status" className="notice">{quantity<1?"신청 인원·수량을 입력하세요.":error||result?.reason||"예약 가능한 시간을 확인하고 있습니다."}</p>}
+  const currentDay=result?.day||day;
+  const chooseStart=(value:string)=>{select(value);duration(minimum/60);};
+  const end=ends.find(o=>o.minutes===selectedMinutes)??ends[0];
+  const notice=!starts.length&&<p role="status" className="notice">{quantity<1?"신청 인원·수량을 입력하세요.":error||result?.reason||
+    (result?"이 날짜에는 예약할 수 있는 시간이 없어요.":"예약 가능한 시간을 확인하고 있습니다.")}</p>;
+  const guidance=policy&&<p className="booking-guidance">
+    <strong>{policy.automatic?"즉시 확정":"담당자 승인 후 확정"}</strong> · {policy.interval}분 단위 · 최소 {policy.minimum||policy.interval}분 · 최대 {policy.maximum}분<br/>
+    {policy.advance_days?policy.advance_days+"일 전 "+clock(policy.release_at??0)+"부터 신청":"당일만 신청"} · {policy.same_day?(policy.cutoff===1440?"당일 신청 가능":"당일 "+clock(policy.cutoff)+" 마감"):"당일 신청 불가"}<br/>
+    {policy.notice>0&&"신청은 시작 "+policy.notice+"분 전까지 · "}{cancelable?"취소는 시작 "+(policy.cancel_notice>0?policy.cancel_notice+"분 ":"")+"전까지":"취소는 담당자에게 문의하세요."}
+  </p>;
+  const actions=<>
     {policy&&policy.advance_days>0&&result&&<AlternateTime key={[result.day,start,selectedMinutes].join(".")} day={result.day}
       query={{resource_id:resource,kind,quantity,linked_id:linked||undefined}} minutes={selectedMinutes}
       policy={policy} load={load} choose={data=>{
@@ -63,5 +70,32 @@ export function BookingSlots({resource,policy,load,quantity=1,kind="room",linked
         set(data);select(localDate(first[0]));duration(data.minimum||data.interval||policy.interval);
       }}/>}
     {(error||result)&&<button type="button" className="link" onClick={()=>refresh(result?.day||day)}>가능 시간 다시 확인</button>}
+  </>;
+  if(memberView)return <div className="member-booking">
+    <BookingDay now={now} value={currentDay} choose={refresh} policy={policy}/>
+    {expired&&<p className="notice" role="alert">선택한 시간이 마감됐어요. 다시 선택해 주세요.</p>}
+    {notice||<>
+      <TimeChoices key={currentDay} name="starts" value={start} options={starts} choose={({value})=>chooseStart(value)}/>
+      {end&&<TimeChoices key={start} name="ends" value={end.value} options={ends} choose={o=>duration(o.minutes??0)}/>}
+    </>}
+    <div className="booking-result" role="status">
+      {end&&<strong>{start.slice(11)} – {end.label} · {end.minutes}분 이용</strong>}
+    </div>
+    {(error||result)&&<div className="booking-tools">{actions}</div>}
+    {guidance}
+  </div>;
+  return <>
+    {guidance}
+    <label>이용 날짜 (한국 시간)
+      <CalendarField key={currentDay} label="이용 날짜" name="booking-day" defaultValue={currentDay} onChange={refresh} required/>
+    </label>
+    {notice||<>
+      <label>시작 시간<Picker label="시작 시간" name="starts" required value={start} placeholder="예약 가능한 시간 선택"
+        onChange={chooseStart} options={starts}/></label>
+      {end&&<label>종료 시간<Picker key={start} name="ends" label="종료 시간" required
+        options={ends.map(o=>({...o,label:o.label+" · "+o.minutes+"분 이용"}))} value={end.value}
+        onChange={value=>duration(ends.find(o=>o.value===value)?.minutes??0)}/></label>}
+    </>}
+    {actions}
   </>;
 }
