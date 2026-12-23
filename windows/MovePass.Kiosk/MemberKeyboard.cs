@@ -49,7 +49,7 @@ public partial class MainWindow
         {
             if (pad.Secret) { pad.Back(); Draw(); }
             else if (service) Intake(intakeEntry);
-            else Home();
+            else ShowMenu();
         });
         previous.Margin = new Thickness(0, 10, 12, 0);
         BindPress(next, () =>

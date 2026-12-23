@@ -25,12 +25,23 @@ internal enum class VisitorLanguage(val code: String, val label: String, val cou
 }
 
 internal class VisitorCopy(private val strings: JSONObject) {
+    private val counts = Regex("""^(잔여 |대기 |정원 |보유 |지금 대여 가능 )([0-9]{1,9})(명|개)$""")
+    private val date = Regex("""^([0-9]{2})월 ([0-9]{2})일 ([0-9]{2})시 ([0-9]{2})분$""")
     var language = VisitorLanguage.KOREAN
     fun text(value: String): String {
         if (language == VisitorLanguage.KOREAN || value.isEmpty()) return value
         strings.optJSONArray(value)?.optString(language.ordinal-1)?.takeIf { it.isNotBlank() }?.let { return it }
         if ("    ›    " in value) return value.split("    ›    ").joinToString("  ›  ") { text(it) }
         if ('\n' in value) return value.lines().joinToString("\n") { text(it) }
+        if (" · " in value) return value.split(" · ").joinToString(" · ") { text(it) }
+        counts.matchEntire(value)?.let {
+            val (label,n,unit) = it.destructured
+            return text("${label}{n}$unit").replace("{n}",n)
+        }
+        date.matchEntire(value)?.let {
+            val (month,day,hour,minute) = it.destructured
+            return "$month/$day $hour:$minute"
+        }
         if (value.endsWith(" (선택)")) return text(value.dropLast(5)) + " (" + text("선택") + ")"
         return value
     }
@@ -89,17 +100,23 @@ internal class VisitorSupport(
         setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL))
         isAllCaps = false
         minWidth = 0
-        minHeight = dp(if (ui.wide) 72 else 56)
+        minHeight = dp(if (ui.wide && !ui.landscape) 72 else 56)
         setPadding(dp(4),dp(8),dp(4),dp(8))
-        background = surface()
+        background = if (phase == CheckIn.HOME) RippleDrawable(ColorStateList.valueOf(0x19141B23),null,android.graphics.drawable.ColorDrawable(Color.WHITE)) else surface()
         gravity = Gravity.CENTER
         stateListAnimator = null
         setOnClickListener { ui.touch(); onTap() }
     }
 
     fun languages() {
-        val compact = host.resources.configuration.screenWidthDp < (if (large) 780 else 660)
-        for (options in VisitorLanguage.entries.chunked(if (compact) 2 else 4)) {
+        val config = host.resources.configuration
+        val room = config.screenWidthDp - 2 * ui.sideInset
+        val columns = when {
+            room >= 640 * config.fontScale * (if (large) 1.21f else 1f) -> 4
+            room >= 270 * config.fontScale -> 2
+            else -> 1
+        }
+        for (options in VisitorLanguage.entries.chunked(columns)) {
             val row = row()
             for (option in options) {
                 val selected = copy.language == option
@@ -108,7 +125,7 @@ internal class VisitorSupport(
                     isFocusable = true
                     isSelected = selected
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-                    minimumHeight = dp(if (ui.wide) 59 else 52)
+                    minimumHeight = dp(if (ui.wide && !ui.landscape) 64 else 54)
                     background = surface(selected,true)
                     addView(ImageView(host).apply {
                         setImageBitmap(flags.getValue(option))
@@ -119,7 +136,7 @@ internal class VisitorSupport(
                     addView(TextView(host).apply {
                         text = option.label
                         textLocale = option.locale
-                        textSize = scale(size)
+                        textSize = scale(if (room < 335) 15f else size)
                         setTextColor(if (selected) ui.accent else ink)
                         setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL))
                         setPadding(dp(9),0,0,0)
@@ -133,11 +150,11 @@ internal class VisitorSupport(
             }
             ui.add(row,9)
         }
-        ui.add(View(host),0,dp(if (ui.wide) 24 else 12))
     }
 
     private fun instruction() = when (phase) {
-        CheckIn.HOME -> "화면에서 원하는 서비스를 누르세요."
+        CheckIn.HOME -> "언어와 글자 크기를 선택하고 시작하기를 누르세요."
+        CheckIn.MENU -> "화면에서 원하는 서비스를 누르세요."
         CheckIn.SERVICE -> "본인 확인 방법을 하나 선택하세요."
         CheckIn.QR -> "회원 QR을 카메라에 보여 주세요."
         CheckIn.FACE -> "카메라를 바라봐 주세요."
@@ -242,6 +259,7 @@ internal class VisitorSupport(
             large = !large
             redraw()
         },weight())
+        if (phase == CheckIn.MENU) bar.addView(control("처음으로",ui::restart),weight())
         bar.addView(control("이용 안내",::guide),weight())
         callButton = control("직원 호출",::callStaff).also {
             it.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE

@@ -37,7 +37,7 @@ public partial class MainWindow : Window
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape && HelpOverlay.IsVisible) { CloseSupport(); e.Handled = true; }
-            else if (e.Key == Key.Escape && visit != null) { Home(); e.Handled = true; }
+            else if (e.Key == Key.Escape && (visit != null || services != null)) { Home(); e.Handled = true; }
             else visit?.Touch();
         };
         PreviewTouchDown += (_, _) => visit?.Touch();
@@ -45,7 +45,7 @@ public partial class MainWindow : Window
         PreviewMouseWheel += (_, _) => visit?.Touch();
         Deactivated += (_, _) =>
         {
-            if (visit != null) Home();
+            if (visit != null || (services != null && !welcoming)) Home();
             else if (vault == null && !connecting) Connect();
         };
         Closed += (_, _) =>
@@ -92,7 +92,7 @@ public partial class MainWindow : Window
             else
             {
                 TimerLabel.Visibility = left <= 20 ? Visibility.Visible : Visibility.Collapsed;
-                TimerLabel.Text = $"{left}초 후 처음으로 돌아갑니다.";
+                TimerLabel.Text = T("{초}초 후 처음으로 돌아갑니다.").Replace("{초}", left.ToString(CultureInfo.InvariantCulture));
             }
         }
         if (station != null && !syncing && Environment.TickCount64 >= nextSync)

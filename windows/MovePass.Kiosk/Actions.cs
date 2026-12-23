@@ -145,20 +145,26 @@ public partial class MainWindow
             if (screen.Stage == "catalog" && step.Availability != null && !step.Submit)
                 Listing(button, step);
         }
-        if (deskTrail.Available || intakeEntry != null) Choice("이전", () =>
+        if (deskTrail.Available || intakeEntry != null)
         {
-            if (deskTrail.Available)
-            {
-                var last = deskTrail.Back();
-                ShowDesk(last.Page, last.Answers);
-            }
-            else
-            {
-                var entry = intakeEntry;
-                ResetVisit();
-                Intake(entry);
-            }
-        });
+            PreviousButton.Content = T("이전");
+            PreviousButton.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void OnPrevious(object sender, RoutedEventArgs e)
+    {
+        if (busy || visit == null || !PreviousButton.IsVisible) return;
+        if (deskTrail.Available)
+        {
+            var last = deskTrail.Back();
+            ShowDesk(last.Page, last.Answers);
+        }
+        else if (intakeEntry is { } entry)
+        {
+            ResetVisit();
+            Intake(entry);
+        }
     }
 
     private static void Listing(Button button, Step step)

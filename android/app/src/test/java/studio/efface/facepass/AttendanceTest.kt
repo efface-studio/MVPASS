@@ -32,8 +32,16 @@ class AttendanceTest {
             assertEquals(login && selected.isNotEmpty(), EntryMethod.LOGIN in options.entryMethods)
             assertEquals(qr && selected.isNotEmpty(), EntryMethod.QR in options.entryMethods)
             assertEquals(mask and 32 != 0, options.face)
-            assertEquals(login || qr || selected.isNotEmpty(), options.available)
+            assertEquals(login || qr || options.face || selected.isNotEmpty(), options.available)
         }
+    }
+
+    @Test fun welcomeKeepsSiteOutOfGreetingAndMenuTimesOut() {
+        assertEquals("이페이스", AttendanceOptions("이페이스","테스트").welcomeName)
+        assertEquals("센터", AttendanceOptions(site="센터").welcomeName)
+        assertEquals("MovePass", AttendanceOptions().welcomeName)
+        assertEquals(0L, CheckIn.HOME.seconds)
+        assertEquals(60L, CheckIn.MENU.seconds)
     }
 
     @Test fun optionsAndInput() {
@@ -59,6 +67,13 @@ class AttendanceTest {
         assertTrue(waiting.closesOperator(true))
         assertTrue(waiting.copy(message="wiped").closesOperator(false))
         val connected = waiting.copy(message="pending",state="pending",paired=true)
+        assertTrue(connected.hasMenu)
+        assertFalse(connected.enrolling)
+        assertTrue(connected.copy(purpose=Purpose.ACCESS).hasMenu)
+        assertTrue(connected.copy(purpose=Purpose.RESERVATION, state="ready").hasMenu)
+        assertTrue(connected.copy(progress=listOf(0,0,0)).enrolling)
+        assertFalse(connected.copy(message="enrolled",progress=listOf(100,100,100)).enrolling)
+        assertFalse(connected.copy(state="blocked").hasMenu)
         assertTrue(connected.closesOperator(false))
         assertFalse(connected.closesOperator(true))
         assertTrue(connected.copy(state="blocked").closesOperator(true))

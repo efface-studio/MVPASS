@@ -53,8 +53,16 @@ final class AttendanceTests: XCTestCase {
             XCTAssertEqual(options.entryMethods.contains(.login),login && !selected.isEmpty)
             XCTAssertEqual(options.entryMethods.contains(.qr),qr && !selected.isEmpty)
             XCTAssertEqual(options.face,mask & 32 != 0)
-            XCTAssertEqual(options.available,login || qr || !selected.isEmpty)
+            XCTAssertEqual(options.available,login || qr || options.face || !selected.isEmpty)
         }
+    }
+
+    func testWelcomeUsesInstitutionAndMenuTimesOut() {
+        XCTAssertEqual(AttendanceOptions(["organization":"이페이스","site":"테스트"]).welcomeName,"이페이스")
+        XCTAssertEqual(AttendanceOptions(["site":"센터"]).welcomeName,"센터")
+        XCTAssertEqual(AttendanceOptions().welcomeName,"MovePass")
+        XCTAssertEqual(AttendanceStep.home.interval,0)
+        XCTAssertEqual(AttendanceStep.menu.interval,60)
     }
 
     func testResultAndTimeout() {

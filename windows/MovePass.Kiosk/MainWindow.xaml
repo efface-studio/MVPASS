@@ -12,7 +12,23 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <Border Grid.Row="0" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="24,14">
+        <Grid x:Name="WelcomeBackdrop" Grid.RowSpan="4" Visibility="Collapsed" IsHitTestVisible="False" ClipToBounds="True">
+            <Image Source="kiosk/lobby.jpg" Stretch="UniformToFill" Margin="-12">
+                <Image.Effect><BlurEffect Radius="6"/></Image.Effect>
+            </Image>
+            <Rectangle>
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#DEFFFFFF" Offset="0"/>
+                        <GradientStop Color="#94FFFFFF" Offset="0.36"/>
+                        <GradientStop Color="#0AFFFFFF" Offset="0.63"/>
+                        <GradientStop Color="#2DFFFFFF" Offset="0.78"/>
+                        <GradientStop Color="#FAFFFFFF" Offset="1"/>
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+        </Grid>
+        <Border x:Name="TopEdge" Grid.Row="0" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="24,14">
             <Grid MaxWidth="1060">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -25,8 +41,13 @@
                        Stretch="Uniform" AutomationProperties.Name="기관 로고"/>
                 <TextBlock Grid.Column="1" x:Name="LocationLabel" FontSize="18" FontWeight="SemiBold"
                            Margin="18,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                <TextBlock Grid.Column="2" x:Name="ClockLabel" Foreground="{StaticResource Secondary}"
-                           VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                    <TextBlock x:Name="ClockLabel" Foreground="{StaticResource Secondary}" VerticalAlignment="Center"/>
+                    <Button x:Name="SettingsButton" Click="OnSettings" Visibility="Collapsed"
+                            AutomationProperties.Name="관리자 메뉴" Content="&#xE713;" FontFamily="Segoe MDL2 Assets"
+                            Padding="10" MinWidth="52" MinHeight="52" Margin="12,0,0,0"
+                            BorderThickness="0" Background="Transparent"/>
+                </StackPanel>
             </Grid>
         </Border>
         <ScrollViewer Grid.Row="1" x:Name="Scroller" PanningMode="VerticalOnly" VerticalScrollBarVisibility="Auto"
@@ -48,8 +69,12 @@
                     <TextBlock x:Name="TimerLabel" FontSize="16" FontWeight="SemiBold"
                                Foreground="{StaticResource Secondary}" Visibility="Collapsed"/>
                 </StackPanel>
-                <Button Grid.Column="1" x:Name="HomeButton" Content="처음으로" Visibility="Collapsed"
-                        Click="OnHome" MinWidth="132"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <Button x:Name="PreviousButton" Visibility="Collapsed" Margin="0,0,10,0"
+                            Click="OnPrevious" MinWidth="110"/>
+                    <Button x:Name="HomeButton" Content="처음으로" Visibility="Collapsed"
+                            Click="OnHome" MinWidth="132"/>
+                </StackPanel>
             </Grid>
         </Grid>
         <Grid x:Name="HelpOverlay" Grid.RowSpan="4" Background="#50091827" Visibility="Collapsed">

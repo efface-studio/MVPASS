@@ -233,6 +233,7 @@ class MainActivity: ComponentActivity() {
 
     private fun render(screen: Screen) {
         if (isDestroyed || !visible) return
+        findViewById<View>(R.id.starting).visibility = View.GONE
         applyBrand(screen.brand)
         if (screen.closesOperator(paired)) panel?.close()
         paired = screen.paired
@@ -255,7 +256,15 @@ class MainActivity: ComponentActivity() {
             clearGreeting()
             return
         }
-        if (!screen.hasMenu) toggleCamera(screen.paired && screen.state in setOf("ready","pending"))
+        if (!screen.hasMenu) {
+            toggleCamera(screen.enrolling)
+            findViewById<View>(R.id.cameraFrame).visibility = if (screen.enrolling) View.VISIBLE else View.GONE
+            findViewById<View>(R.id.guide).visibility = if (screen.enrolling) View.VISIBLE else View.GONE
+            findViewById<View>(R.id.heading).visibility = View.VISIBLE
+            findViewById<View>(R.id.message).visibility = View.VISIBLE
+            findViewById<View>(R.id.hint).visibility = View.VISIBLE
+            findViewById<View>(R.id.starting).visibility = if (screen.enrolling) View.GONE else View.INVISIBLE
+        }
         if (cameraError) return
         findViewById<Button>(R.id.setup).text = if (paired) "관리자 메뉴" else "단말 연결"
         findViewById<TextView>(R.id.heading).text = if (screen.progress.isEmpty()) purpose.title else "얼굴 등록"
@@ -338,6 +347,8 @@ class MainActivity: ComponentActivity() {
         visible = false
         wantsCamera = false
         home.close()
+        findViewById<View>(R.id.starting).visibility = View.VISIBLE
+        findViewById<View>(R.id.legacyStatus).visibility = View.GONE
         clearGreeting()
         camera?.unbindAll()
         worker.execute { station.cameraReady=false; station.resetCapture(); pixels=IntArray(0) }

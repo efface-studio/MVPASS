@@ -10,9 +10,9 @@ struct Screen: Equatable {
     var brand = KioskBrand()
     var services = AttendanceOptions()
     var assistance = "idle"
+    var enrolling: Bool { paired && !percentages.isEmpty && message != "enrolled" }
     var hasMenu: Bool {
-        paired && purpose == "attendance" && ["ready","pending"].contains(state) &&
-        services.available && percentages.isEmpty && message != "registered"
+        paired && ["ready","pending"].contains(state) && percentages.isEmpty && message != "registered"
     }
 }
 
@@ -310,7 +310,7 @@ final class Station {
             purpose = service
             services = AttendanceOptions(res["services"] as? JSON ?? [:])
             assistance = res["assistance"] as? String ?? "idle"
-            if !services.available { choseFace = false }
+            if purpose == "attendance" && !services.face && action == "pending" { choseFace = false }
             switch action {
             case "wipe":
                 invalidate("unpaired")
@@ -363,7 +363,7 @@ final class Station {
             show("ticket")
             return false
         }
-        if enrollment == nil && services.available && purpose == "attendance" && !choseFace { return false }
+        if enrollment == nil && !choseFace { return false }
         guard lease != nil else { return false }
         guard (try? now()) != nil else { capture?.clear(); show("expired"); return false }
         return true

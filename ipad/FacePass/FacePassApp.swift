@@ -32,17 +32,21 @@ private let instructions = [
 
 struct StationView: View {
     @StateObject private var kiosk = Kiosk()
+    @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.scenePhase) private var phase
     @State private var configuring = false
     @State private var recorded = UIScreen.main.isCaptured
     @State private var recordedAt = Date()
     private var screen: Screen { kiosk.screen }
 
+    private var welcoming: Bool { screen.hasMenu && kiosk.step == .home }
+
     private var reason: String {
         if ["pair_error","hardware_key","wiped","unpaired","registered","blocked"].contains(screen.message) {
             return screen.message
         }
         if screen.hasMenu && kiosk.step != .face { return "menu" }
+        guard screen.enrolling || kiosk.step == .face else { return screen.message }
         return kiosk.cameraIssue ?? screen.message
     }
 
@@ -71,7 +75,7 @@ struct StationView: View {
         case "registered": return "얼굴 등록 상태는 관리자 웹에서 확인할 수 있습니다."
         case "queued": return "온라인 복구 후 최종 출석 여부를 확인해 주세요."
         case "start": return "사진은 기기에 저장하지 않습니다."
-        default: return "얼굴 사진을 저장하거나 전송하지 않습니다."
+        default: return screen.enrolling || kiosk.step == .face ? "얼굴 사진을 저장하거나 전송하지 않습니다." : "도움이 필요하면 관리자에게 문의해 주세요."
         }
     }
 
@@ -83,19 +87,33 @@ struct StationView: View {
             }
             if screen.hasMenu && kiosk.step != .face {
                 TerminalHome(kiosk: kiosk)
-            } else {
+            } else if kiosk.step == .face || screen.enrolling {
                 faceView
                 if screen.hasMenu {
                     Button(kiosk.language("처음으로")) { kiosk.choose(.home) }.frame(minHeight: 44)
                 }
+            } else {
+                Spacer()
+                if reason == "starting" {
+                    ProgressView("기기 정보를 확인하고 있습니다")
+                } else {
+                    Text(instructions[reason] ?? "기기 연결을 확인해 주세요").font(.title.bold())
+                    Text(hint).font(.title3).foregroundStyle(Palette.muted)
+                    if !screen.paired {
+                        Button("단말 연결") { kiosk.beginEditing(); configuring = true }.buttonStyle(MainAction())
+                    }
+                }
+                Spacer()
             }
             if screen.hasMenu { AssistanceBar(kiosk:kiosk) }
         }
         .environment(\.visitor,kiosk.language)
         .environment(\.locale,Locale(identifier:kiosk.language.locale))
         .dynamicTypeSize((kiosk.largeText ? DynamicTypeSize.xxxLarge : .xSmall)...)
-        .padding(.horizontal,22).padding(.vertical,16).frame(maxWidth: 760)
-        .frame(maxWidth: .infinity,maxHeight: .infinity).background(.white)
+        .padding(.horizontal,widthClass == .regular ? 48 : 20).padding(.vertical,16)
+        .frame(maxWidth: welcoming ? 960 : 896)
+        .frame(maxWidth: .infinity,maxHeight: .infinity)
+        .background { if welcoming { WelcomeBackground() } else { Color.white.ignoresSafeArea() } }
         .foregroundStyle(Palette.ink).preferredColorScheme(.light).tint(screen.brand.ink).environment(\.kioskBrand,screen.brand)
         .sheet(isPresented: $configuring,onDismiss: kiosk.endEditing) {
             OperatorPanel(kiosk: kiosk)

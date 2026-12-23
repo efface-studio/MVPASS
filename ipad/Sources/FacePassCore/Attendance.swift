@@ -50,8 +50,9 @@ struct AttendanceOptions: Equatable {
         if qr { methods.append(.qr) }
         return guestDesk ? methods + [.guest] : methods
     }
-    var available: Bool { qr || login || !shortcuts.isEmpty || frontdesk }
+    var available: Bool { face || qr || login || !shortcuts.isEmpty || frontdesk }
     var heading: String { organization == site || site.isEmpty ? organization : [organization,site].joined(separator: " · ") }
+    var welcomeName: String { !organization.isEmpty ? organization : site.isEmpty ? "MovePass" : site }
 
     init(_ data: [String:Any] = [:]) {
         organization = data["organization"] as? String ?? ""
@@ -75,7 +76,7 @@ struct AttendanceOptions: Equatable {
 }
 
 enum AttendanceStep: Equatable {
-    case home, face, qr, login, sending, service, desk
+    case home, menu, face, qr, login, sending, service, desk
     case receipt(Bool)
     case done(String, String, Int64)
     case error(String)

@@ -177,7 +177,7 @@ private struct DeskListing: View {
         guard let start = action.starts, let end = action.ends else { return nil }
         let from = Date(timeIntervalSince1970:TimeInterval(start)), to = Date(timeIntervalSince1970:TimeInterval(end))
         let format = DateFormatter()
-        format.locale = Locale(identifier:"ko_KR")
+        format.locale = Locale(identifier:t.locale)
         format.timeZone = TimeZone(identifier:"Asia/Seoul")
         format.dateFormat = "M.d (E)"
         let date = format.string(from:from)
@@ -198,7 +198,7 @@ private struct DeskListing: View {
                     Text(location).font(wide ? .body : .subheadline).foregroundStyle(Palette.muted)
                 }
                 if let availability = action.availability {
-                    Label(availability,systemImage:flow == .room ? "person.2" : flow == .item ? "shippingbox" : "ticket")
+                    Label(t(availability),systemImage:flow == .room ? "person.2" : flow == .item ? "shippingbox" : "ticket")
                         .font(wide ? .title3.weight(.medium) : .subheadline)
                         .foregroundStyle(flow == .visitor ? brand.ink : Palette.muted)
                 }
@@ -212,14 +212,15 @@ private struct DeskListing: View {
 }
 
 private struct DeskLine: View {
+    @Environment(\.visitor) private var t
     let title, note: String
     let wide: Bool
     var body: some View {
         HStack(spacing:wide ? 24 : 14) {
             VStack(alignment:.leading,spacing:8) {
-                Text(title).font(wide ? .title2.bold() : .headline)
+                Text(t(title)).font(wide ? .title2.bold() : .headline)
                 if !note.isEmpty {
-                    Text(note).foregroundStyle(Palette.muted).font(wide ? .title3 : .callout)
+                    Text(t(note)).foregroundStyle(Palette.muted).font(wide ? .title3 : .callout)
                 }
             }.frame(maxWidth:.infinity,alignment:.leading)
             Image(systemName:"chevron.right").font(.headline).foregroundStyle(Palette.muted).accessibilityHidden(true)
@@ -270,7 +271,7 @@ struct ServiceEntry: View {
                             }
                         }
                     }
-                    Text(t(clubs ? "회원 확인 후 가입 신청과 활동 출석을 할 수 있어요." : history ? "비회원은 신청할 때 받은 접수번호를 준비해 주세요." : "출석은 첫 화면에서 따로 해 주세요."))
+                    Text(t(clubs ? "회원 확인 후 가입 신청과 활동 출석을 할 수 있어요." : history ? "비회원은 신청할 때 받은 접수번호를 준비해 주세요." : "출석은 서비스 메뉴에서 따로 해 주세요."))
                         .font(wide ? .title3 : .body).foregroundStyle(Palette.muted)
                         .frame(maxWidth:.infinity,alignment:.center)
                 }.padding(.vertical,24)

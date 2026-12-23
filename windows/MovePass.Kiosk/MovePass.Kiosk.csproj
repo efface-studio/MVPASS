@@ -16,6 +16,8 @@
   <ItemGroup>
     <Resource Include="mvpass.png" />
     <Resource Include="../../common/kiosk/flags/*.png" Link="kiosk/flags/%(Filename)%(Extension)" />
+    <Resource Include="../../common/kiosk/menu/*.png" Link="kiosk/menu/%(Filename)%(Extension)" />
+    <Resource Include="../../common/kiosk/lobby.jpg" Link="kiosk/lobby.jpg" />
     <Resource Include="../../common/kiosk/copy.json" Link="kiosk/copy.json" />
     <Resource Include="../../common/catalog/*.jpg" Link="catalog/%(Filename)%(Extension)" />
     <ProjectReference Include="../MovePass.Terminal/MovePass.Terminal.csproj" />

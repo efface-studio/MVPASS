@@ -14,8 +14,9 @@ data class Screen(
     val purpose: Purpose, val progress: List<Int>, val greeting: String?, val brand: KioskBrand=KioskBrand(),
     val options: AttendanceOptions=AttendanceOptions(), val assistance: String = "idle"
 ) {
-    val hasMenu get() = purpose == Purpose.ATTENDANCE && paired && state in setOf("pending","ready") &&
-        options.available && progress.isEmpty() && message != "registered"
+    val enrolling get() = paired && progress.isNotEmpty() && message != "enrolled"
+    val hasMenu get() = paired && state in setOf("pending","ready") &&
+        progress.isEmpty() && message != "registered"
 
     // Re-rendering the same unregistered state must not interrupt setup.
     fun closesOperator(wasPaired: Boolean) =
@@ -274,7 +275,7 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
             purpose = Purpose.from(res.getString("purpose"))
             options = AttendanceOptions.read(res.optJSONObject("services"))
             assistance = res.optString("assistance","idle")
-            if (!options.available) choseFace = false
+            if (purpose == Purpose.ATTENDANCE && !options.face && res.getString("action") == "pending") choseFace = false
             when (val action = res.getString("action")) {
                 "wipe" -> {
                     invalidate("unpaired",true)
@@ -316,7 +317,7 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
 
     fun needsFrame(): Boolean {
         if (!cameraReady || editing || uptime() < nextFrame) return false
-        if (enrollment == null && purpose == Purpose.ATTENDANCE && options.available && !choseFace) return false
+        if (enrollment == null && !choseFace) return false
         if (power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE) {
             capture?.clear()
             show("thermal")
