@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { CheckCircle2, ChevronRight, MapPin } from "lucide-react";
 import { AccessLayout, PortalHeader, PortalLoading, PortalWelcome, EmptyResults, type PortalHome as Home } from "./Portal";
-import { errorText, request } from "@/lib/api";
+import { errorText, memberAccessChanged, request } from "@/lib/api";
 import type { SocialConnection } from "@/lib/social";
 import {currentSelection,takeAfterRedirect,type MemberSelection} from "@/lib/memberSelection";
 import { Account, type Member } from "./Account";
@@ -87,7 +87,8 @@ function MemberArea({home}:{home:Home}){
       selection={selection} branch={selection?.site} cancelLink={()=>{connect(undefined);resumeAt(undefined);}}
       signup={home.signup} enter={person=>enter(person,selection)}/>
   </AccessLayout>;
-  const center=usesDirectory(home)||hasModule(home,"member_profile");
+  const active=user??home;
+  const center=usesDirectory(active)||hasModule(active,"member_profile");
   const Work=center?CenterWorkspace:Workspace;
   return <>
     {message&&<p className="notice member-message" role="status" data-success={message.success}>
@@ -111,6 +112,7 @@ function MemberArea({home}:{home:Home}){
 
 export function MemberHome() {
   const [home,show]=useState<Home>();
+  const [revision,refresh]=useState(0);
   const [error,fail]=useState("");
   useEffect(()=>{
     const abort=new AbortController();
@@ -122,8 +124,17 @@ export function MemberHome() {
       return response.json() as Promise<Home>;
     }).then(data=>{if(!abort.signal.aborted)show(data);},
       err=>{if(!abort.signal.aborted)fail(errorText(err));});
-    return ()=>abort.abort();
-  },[]);
+    function reload(){
+      show(undefined);
+      fail("");
+      refresh(n=>n+1);
+    }
+    window.addEventListener(memberAccessChanged,reload);
+    return ()=>{
+      abort.abort();
+      window.removeEventListener(memberAccessChanged,reload);
+    };
+  },[revision]);
   return <OrganizationBrand name={home?.name??""} branding={home?.branding}><main className="member-shell">
     <PortalHeader home={home}/>
     {!home?<PortalLoading error={error}/>:home.member?<MemberArea home={home}/>:usesDirectory(home)?<CenterHome home={home}/>:<>

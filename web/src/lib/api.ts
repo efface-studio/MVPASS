@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {announceSessionChange,sessionEvent,syncSessionClock,type Area} from "./session";
 
 const api = "/v1/admin";
+export const memberAccessChanged="mvpass:member:access";
 function detail(body:unknown,fallback:string){
   return body&&typeof body==="object"&&"detail" in body&&typeof body.detail==="string"?body.detail:fallback;
 }
@@ -24,6 +25,10 @@ export async function request<T>(path: string, method = "GET", data?: unknown, c
   });
   if (!response.ok) {
     if (!signal?.aborted && response.status === 401 && path !== "/login") window.dispatchEvent(new Event(sessionEvent(area)));
+    // Only a rejected session check signals that the institution or member service went away.
+    if(!signal?.aborted&&area==="member"&&path==="/me"&&method==="GET"&&(response.status===403||response.status===404)){
+      window.dispatchEvent(new Event(memberAccessChanged));
+    }
     if (response.status === 403 && area === "admin" && path !== "/me") window.dispatchEvent(new Event("fp:permissions"));
     throw new Error(detail(await response.json().catch(()=>null),"요청을 처리하지 못했습니다. 다시 시도해 주세요."));
   }

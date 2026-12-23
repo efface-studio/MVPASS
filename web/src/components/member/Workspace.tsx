@@ -31,7 +31,8 @@ export function Workspace({member,organization,exit}:{member:Member;organization
   const [confirmation,confirm]=useState<Receipt>();
   const [revision,update]=useState(0);
   const refresh=()=>update(n=>n+1);
-  const showHistory=(member.history_kinds??member.kinds).length>0;
+  const history=member.history_kinds??member.kinds;
+  const showHistory=history.length>0;
   const services:Selection[]=[...member.kinds];
   if(member.clubs)services.push("clubs");
   const [view,open]=useView<"home"|Selection>("memberView","home",["home",...services]);
@@ -43,7 +44,7 @@ export function Workspace({member,organization,exit}:{member:Member;organization
           <ServiceIcon service={key} size={58}/>{serviceName(key,member)}
         </button>)}
       </nav>}
-      {showHistory&&<History member={member} revision={revision} refresh={refresh}/>}
+      {showHistory&&<History key={history.join()} member={member} revision={revision} refresh={refresh}/>}
       {!services.length&&!member.qr&&!showHistory&&<EmptyResults icon="login" title="현재 이용 가능한 서비스가 없어요" description="이용할 수 있는 서비스는 소속 지점에 문의해 주세요."/>}
     </>:<>
       <button className="link portal-return" type="button" onClick={()=>open("home")}><ArrowLeft size={17} aria-hidden/>회원 홈</button>
@@ -51,7 +52,7 @@ export function Workspace({member,organization,exit}:{member:Member;organization
         <MemberApply kind={view} organization={organization} member={member} revision={revision}
           done={entry=>{open("home",true);refresh();confirm(entry);}}/>}
     </>}
-    {confirmation&&<Modal title={serviceName(confirmation.kind,member)+" · "+applicationStatus(confirmation)} close={()=>confirm(undefined)}>
+    {confirmation&&history.includes(confirmation.kind)&&<Modal title={serviceName(confirmation.kind,member)+" · "+applicationStatus(confirmation)} close={()=>confirm(undefined)}>
       <p>{confirmation.state==="pending"?"담당자가 승인하면 이용할 수 있습니다.":"내 신청 내역에서 다시 확인할 수 있습니다."}</p>
       <ReceiptFacts entry={confirmation}/>
     </Modal>}

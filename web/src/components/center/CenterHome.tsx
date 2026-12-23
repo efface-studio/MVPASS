@@ -77,6 +77,28 @@ export function CenterHome({home,login}:{home:Center;login?:(member:Member,selec
   </div>;
 }
 
+// A returning session may have a different catalog even if the outer tab is
+// still "facilities". Keep unrelated QR, club and staff settings out of the key.
+function catalogScope(member:Member){
+  const rules=member.operations;
+  return JSON.stringify([member.site_id,member.kinds,
+    hasModule(member,"facility_home"),hasModule(member,"program_calendar"),
+    hasModule(member,"facility_visit"),hasModule(member,"facility_party"),
+    rules?.room_title,rules?.equipment_title,rules?.program_title,rules?.area,
+    rules?.weekly,rules?.advance_days,rules?.interval,rules?.same_day,rules?.notice,
+    rules?.cutoff,rules?.cancel_notice,rules?.release_minutes,rules?.party_limit]);
+}
+
+function MemberCatalog({member,organization,tab,pending,consumed,done}:{
+  member:Member;organization:string;tab:CenterTab;pending?:MemberSelection;
+  consumed:()=>void;done:(row:Receipt)=>void;
+}){
+  const {data,error}=useResource<Catalog>("/catalog",0,0,"member");
+  if(!data)return <PortalLoading error={error}/>;
+  return <CenterCatalog key={tab} tab={tab} pending={pending} consumed={consumed}
+    info={data} site={member.site} organization={organization} member={member} done={done}/>;
+}
+
 export function CenterWorkspace({member,organization,exit,selection}:{
   member:Member;organization:string;exit:()=>void;selection?:MemberSelection;
 }){
@@ -89,14 +111,14 @@ export function CenterWorkspace({member,organization,exit,selection}:{
 
   const refresh=()=>update(n=>n+1);
   const services:{key:Tab;title:string}[]=[...directory];
-  if((member.history_kinds??member.kinds).length)services.push({key:"history",title:labels.history});
+  const history=member.history_kinds??member.kinds;
+  if(history.length)services.push({key:"history",title:labels.history});
   if(member.clubs)services.push({key:"clubs",title:labels.clubs});
   const sameBranch=pending && member.site_id===pending.site;
   const destination=sameBranch && member.kinds.includes(pending.kind)
     ? directory.find(({key})=>key==="facilities"||key===pending.kind)?.key:undefined;
   const [tab,select]=useView<Tab>("services",destination??services[0]?.key??(profile?"info":"history"),[...services.map(s=>s.key),...(profile?["info" as const]:[])]);
   const direct=hasModule(member,"facility_visit")&&result?.kind==="room";
-  const catalog=useResource<Catalog>(member.kinds.length?"/catalog":null,revision,0,"member");
   function navigate(next:Tab){resume(undefined);select(next);}
   function done(row:Receipt){
     refresh();navigate("history");show(row);
@@ -111,11 +133,12 @@ export function CenterWorkspace({member,organization,exit,selection}:{
       {sameBranch?"현재 이 지점은 선택한 서비스의 신청을 받지 않아요.":"선택한 곳과 가입한 지점이 달라요. 가입한 지점에서 이용할 항목을 선택해 주세요."}
     </p>}
     {tab==="info"?<MemberInfo member={member} organization={organization} exit={exit}/>:
-      tab==="history"?!!services.length&&<History member={member} revision={revision} refresh={refresh}/>:
+      tab==="history"?history.length?<History key={history.join()} member={member} revision={revision} refresh={refresh}/>:
+        !member.qr&&<EmptyResults icon="login" title="현재 이용 가능한 서비스가 없어요" description="이용할 수 있는 서비스는 소속 지점에 문의해 주세요."/>:
       tab==="clubs"?<Clubs member={member}/>:
-      catalog.data?<CenterCatalog key={tab} tab={tab} pending={tab===destination?pending:undefined} consumed={()=>resume(undefined)} info={catalog.data} site={member.site} organization={organization} member={member} done={done}/>:
-      <PortalLoading error={catalog.error}/>}
-    {result&&<Modal title={direct?"공간 예약 확정":applicationStatus(result)} close={()=>show(undefined)}>
+      <MemberCatalog key={catalogScope(member)} tab={tab} pending={tab===destination?pending:undefined}
+        consumed={()=>resume(undefined)} organization={organization} member={member} done={done}/>}
+    {result&&history.includes(result.kind)&&<Modal title={direct?"공간 예약 확정":applicationStatus(result)} close={()=>show(undefined)}>
       <p>{member.site}</p>
       {direct&&<p>예약 시작 후 {member.operations?.release_minutes}분 안에 키오스크에서 방문을 등록하세요. 취소는 신청 내역에서 할 수 있어요.</p>}
       <ReceiptFacts entry={result}/>
