@@ -96,8 +96,10 @@ internal class KioskUpdates(context: Context, private val store:DeviceStore) {
         AndroidEdition.read(it,epoch(),BuildConfig.VERSION_CODE,lastApp)
     }
 
-    fun sync(api:DeviceApi) {
-        if (!active || channel!==api || !checking.compareAndSet(false,true)) return
+    fun sync(api:DeviceApi, signedSync:JSONObject) {
+        if (!active || channel!==api) return
+        if (status=="idle" && hasCurrentReceipt(signedSync,BuildConfig.VERSION_CODE,applied)) return
+        if (!checking.compareAndSet(false,true)) return
         io.execute {
             try {
                 val reply=fetch(api)

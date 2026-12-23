@@ -36,6 +36,7 @@ def test_swift_device_tls(trial, tmp_path, monkeypatch):
             "swiftc",
             "ipad/FacePass/DeviceAPI.swift",
             "ipad/Sources/FacePassCore/Engine.swift",
+            "ipad/Sources/FacePassCore/ResponseBuffer.swift",
             "ipad/Lab/TrialRoster.swift",
             "ipad/Lab/LocalSync.swift",
             "ipad/Lab/LocalLink.swift",

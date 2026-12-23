@@ -13,7 +13,7 @@ from . import install
 from .db import bind, connection
 from .device import Terminal, terminal
 from .features import contract_for
-from .releases import FILES, Platform, release
+from .releases import FILES, Platform, platform_for, release
 from .schema import Code, Data, SignedReply
 from .security import epoch
 from .tenants import resolve, tenant
@@ -22,10 +22,6 @@ router = APIRouter(tags=["키오스크 OTA"])
 files = APIRouter(tags=["발행된 키오스크 앱 다운로드"])
 MAX_REVISION = 2**53 - 1
 LIFETIME = 600
-
-
-def platform_for(platform: str) -> Platform:
-    return "ios" if platform == "ipados" else platform
 
 
 class Display(Data):

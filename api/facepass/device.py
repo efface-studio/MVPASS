@@ -12,6 +12,7 @@ from .approvals import artifact
 from .db import Scope, bind
 from .db import connection as pooled
 from .features import contract_for
+from .releases import platform_for
 from .schema import (
     HELP_LIFETIME,
     Artifact,
@@ -101,6 +102,34 @@ class Terminal(Scope):
                 **data,
             }
         )
+
+    def current_update_receipt(self) -> dict | None:
+        # A signed hint can suppress a redundant /ota request, never authorize an install.
+        # A stop hides the latest release and must not reactivate an earlier one.
+        return self.conn.execute(
+            """SELECT r.build,r.display_revision AS display
+               FROM kiosk_receipts r
+               WHERE r.org_id=%(org)s AND r.site_id=%(site)s AND r.device_id=%(device)s
+                 AND r.version=%(version)s AND r.status IN ('idle','installed','newer')
+                 AND r.last_seen > now()-interval '5 minutes'
+                 AND r.app_revision=coalesce((
+                   SELECT CASE WHEN stopped_at IS NULL THEN revision END FROM kiosk_updates
+                   WHERE org_id=%(org)s AND platform=%(platform)s AND kind='app'
+                   ORDER BY revision DESC LIMIT 1
+                 ),0)
+                 AND r.display_revision>=coalesce((
+                   SELECT CASE WHEN stopped_at IS NULL THEN revision END FROM kiosk_updates
+                   WHERE org_id=%(org)s AND platform=%(platform)s AND kind='display'
+                   ORDER BY revision DESC LIMIT 1
+                 ),0)""",
+            {
+                "org": self.org,
+                "site": self.site,
+                "device": self.actor,
+                "version": self.row["app_version"],
+                "platform": platform_for(self.row["platform"]),
+            },
+        ).fetchone()
 
     def help_status(self) -> str:
         if not self.row["help_at"] or self.row["help_at"] + HELP_LIFETIME <= epoch():
@@ -438,6 +467,9 @@ def sync(data: Sync, t: Terminal = Depends(terminal)):
             action,
         ),
     )
+    if action in {"pending", "ready", "unchanged"}:
+        if receipt := t.current_update_receipt():
+            extra["ota_current"] = receipt
     return t.reply(action, **extra)
 
 

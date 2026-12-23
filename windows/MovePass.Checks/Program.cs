@@ -16,6 +16,8 @@ void Check(bool pass, string name)
     Console.WriteLine("PASS  " + name);
 }
 
+await ResponseChecks.Run(Check);
+
 bool Refuses(Action action)
 {
     try { action(); return false; }

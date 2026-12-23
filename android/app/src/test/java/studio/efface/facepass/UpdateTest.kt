@@ -6,6 +6,19 @@ import org.junit.Test
 import java.io.ByteArrayOutputStream
 
 class UpdateTest {
+    @Test fun signedSyncOnlySkipsWhenBuildAndDisplayMatch() {
+        val receipt = JSONObject().put("build",7).put("display",0)
+        val message = JSONObject().put("ota_current",receipt)
+        assertTrue(hasCurrentReceipt(message,7,0))
+        assertFalse(hasCurrentReceipt(JSONObject(),7,0))
+        assertFalse(hasCurrentReceipt(message,8,0))
+        assertFalse(hasCurrentReceipt(message,7,1))
+        receipt.put("display","0")
+        assertFalse(hasCurrentReceipt(message,7,0))
+        receipt.put("display",LAST_REVISION)
+        assertTrue(hasCurrentReceipt(message,7,LAST_REVISION))
+    }
+
     @Test fun greetingUsesDefaultWhenBlankAndPreservesLiteralInstitutionNames() {
         val obj=WelcomeEdition(8,"ja",true,"light",mapOf("ko" to "", "ja" to "{기관명}へ\nようこそ！","en" to "","zh" to "")).encode()
         val result=WelcomeEdition.read(obj)

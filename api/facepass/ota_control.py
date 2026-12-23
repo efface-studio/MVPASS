@@ -8,9 +8,9 @@ from psycopg.types.json import Jsonb
 from pydantic import Field, model_validator
 
 from .db import bind
-from .ota import MAX_REVISION, Display, platform_for
+from .ota import MAX_REVISION, Display
 from .platform_console import Operator, operator
-from .releases import FILES, Platform, release
+from .releases import FILES, Platform, platform_for, release
 from .schema import Data, Digest, Label
 
 router = APIRouter(prefix="/v1/platform/ota", tags=["키오스크 업데이트 관리"])

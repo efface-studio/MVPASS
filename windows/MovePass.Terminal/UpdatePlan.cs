@@ -13,6 +13,13 @@ public static class UpdateReport
         .GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "MovePassPackageBuild").Value!,
         CultureInfo.InvariantCulture);
 
+    public static bool IsCurrent(JsonElement sync, long display) =>
+        sync.TryGetProperty("ota_current", out var receipt) && receipt.ValueKind == JsonValueKind.Object &&
+        receipt.TryGetProperty("build", out var build) && build.ValueKind == JsonValueKind.Number &&
+        build.TryGetInt32(out var number) && number == Build &&
+        receipt.TryGetProperty("display", out var edition) && edition.ValueKind == JsonValueKind.Number &&
+        edition.TryGetInt64(out var revision) && revision is >= 0 and <= MaxRevision && revision == display;
+
     public static object Body(long display, long app, string status) =>
         new { version = Version, build = Build, display, app, status };
 }

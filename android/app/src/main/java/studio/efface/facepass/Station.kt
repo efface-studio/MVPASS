@@ -163,15 +163,18 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
             return
         }
         try {
-            val config = JSONObject(json)
+            require(json.length <= 32768)
+            val invite = JSONObject(json)
+            val code = invite.get("code") as String
+            require(code.matches(Regex("[A-Za-z0-9_-]{43}")))
+            val config = connectionFields(invite)
             val api = DeviceApi(config,store)
-            val body = JSONObject().put("code",config.getString("code"))
+            val body = JSONObject().put("code",code)
                 .put("public_key",store.provision()).put("platform","android")
             val reply = api.post("pair",body)
             check(reply.getString("action") == "paired" && !reply.optBoolean("local_sync"))
             purpose = Purpose.from(reply.getString("purpose"))
             config.put("purpose",purpose.code)
-            config.remove("code")
             store.write("config",config.toString().toByteArray())
             client = api
             setupMessage = "unpaired"
@@ -290,7 +293,7 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
                 }
                 "blocked", "pending" -> {
                     invalidate(action,true)
-                    if (action == "pending") { flush(api); updates.sync(api) }
+                    if (action == "pending") { flush(api); updates.sync(api,res) }
                     else updates.detach()
                     return show(action)
                 }
@@ -310,7 +313,7 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
                 else -> error("Invalid response")
             }
             flush(api)
-            updates.sync(api)
+            updates.sync(api,res)
             if (uptime() >= nextFrame && enrollment == null && !editing) show("absent")
         } catch (_: Exception) {
             invalidate("sync_error")

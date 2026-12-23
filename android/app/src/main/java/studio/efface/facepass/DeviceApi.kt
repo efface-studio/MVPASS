@@ -2,6 +2,7 @@ package studio.efface.facepass
 
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.math.BigInteger
 import java.net.URI
 import java.security.AlgorithmParameters
@@ -19,12 +20,31 @@ import java.security.spec.ECPublicKeySpec
 import java.util.Base64
 import java.util.UUID
 import javax.net.ssl.HttpsURLConnection
-import kotlin.math.abs
 
 fun epoch() = System.currentTimeMillis() / 1000
 fun uuid() = UUID.randomUUID().toString()
 
 data class KioskBrand(val revision: Int=0, val logo: String?=null, val accent: String?=null)
+
+// A pairing code authorizes one request. Only connection details belong in persistent storage.
+internal fun connectionFields(invitation: JSONObject): JSONObject = JSONObject().apply {
+    for (field in listOf("url", "device_id", "org_id", "server_key", "tls_ca")) {
+        if (invitation.has(field)) put(field, invitation.get(field) as String)
+    }
+}
+
+internal fun InputStream.readDeviceResponse(length: Long, limit: Int): String {
+    require(length in -1L..limit.toLong())
+    val out = ByteArrayOutputStream(length.coerceIn(1024L, 65536L).toInt())
+    val buffer = ByteArray(8192)
+    while (true) {
+        val n = read(buffer)
+        if (n == -1) break
+        require(n in 1..(limit - out.size()))
+        out.write(buffer, 0, n)
+    }
+    return out.toString("UTF-8")
+}
 
 class DeviceApi(config: JSONObject, private val store: DeviceStore) {
     private val base = URI(config.getString("url"))
@@ -65,12 +85,12 @@ class DeviceApi(config: JSONObject, private val store: DeviceStore) {
 
     fun post(operation: String, body: JSONObject): JSONObject {
         val path = "/v1/device/$operation"
-        val raw = body.toString().toByteArray()
         val nonce = uuid()
         val timestamp = epoch()
-        val text = listOf("FP1","POST",path,org,device,timestamp,nonce,raw.sha256()).joinToString("\n")
         val conn = base.resolve(path).toURL().openConnection() as HttpsURLConnection
+        val raw = body.toString().toByteArray()
         val response = try {
+            val text = listOf("FP1","POST",path,org,device,timestamp,nonce,raw.sha256()).joinToString("\n")
             conn.apply {
                 sockets?.let { sslSocketFactory = it }
                 requestMethod = "POST"
@@ -90,27 +110,25 @@ class DeviceApi(config: JSONObject, private val store: DeviceStore) {
             conn.outputStream.use { it.write(raw) }
             check(conn.responseCode == 200)
             val limit = if (operation in listOf("model","sync")) 48 * 1024 * 1024 else 128 * 1024
-            val out = ByteArrayOutputStream()
-            conn.inputStream.use { input ->
-                val buffer = ByteArray(8192)
-                while (true) {
-                    val n = input.read(buffer)
-                    if (n == -1) break
-                    require(out.size() + n <= limit)
-                    out.write(buffer,0,n)
-                }
-            }
-            JSONObject(out.toString("UTF-8"))
-        } finally { conn.disconnect() }
+            val length = conn.contentLengthLong
+            require(length <= limit)
+            JSONObject(conn.inputStream.use { it.readDeviceResponse(length, limit) })
+        } finally {
+            raw.fill(0)
+            conn.disconnect()
+        }
         val payload = Base64.getDecoder().decode(response.getString("payload"))
-        val verifier = Signature.getInstance("SHA256withECDSA")
-        verifier.initVerify(pinnedKey)
-        verifier.update(payload)
-        check(verifier.verify(Base64.getDecoder().decode(response.getString("signature"))))
-        val result = JSONObject(String(payload,Charsets.UTF_8))
+        val result = try {
+            val verifier = Signature.getInstance("SHA256withECDSA")
+            verifier.initVerify(pinnedKey)
+            verifier.update(payload)
+            check(verifier.verify(Base64.getDecoder().decode(response.getString("signature"))))
+            JSONObject(String(payload, Charsets.UTF_8))
+        } finally { payload.fill(0) }
+        val received = epoch()
         check(result.getString("nonce") == nonce && result.getString("device_id") == device &&
             result.getString("org_id") == org && result.getString("operation") == operation &&
-            abs(epoch()-result.getLong("issued_at")) <= 30)
+            result.getLong("issued_at") in (received - 30)..(received + 30))
         if (operation == "sync") {
             val current=result.optInt("brand_revision",0)
             if (current == 0) branding = KioskBrand()

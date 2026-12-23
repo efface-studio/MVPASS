@@ -1,4 +1,16 @@
 import Foundation
+import CoreFoundation
+
+func hasCurrentReceipt(_ sync: [String:Any], build: Int64, display: Int64) -> Bool {
+    // JSON booleans also bridge to NSNumber. They must never suppress an update check.
+    func integer(_ value: Any?) -> Int64? {
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+              !CFNumberIsFloatType(number) else { return nil }
+        return number as? Int64
+    }
+    guard let receipt = sync["ota_current"] as? [String:Any], build > 0, display >= 0 else { return false }
+    return integer(receipt["build"]) == build && integer(receipt["display"]) == display
+}
 
 struct WelcomeEdition: Equatable {
     let revision: Int64

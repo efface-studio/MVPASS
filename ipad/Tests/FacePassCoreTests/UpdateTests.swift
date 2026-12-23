@@ -2,6 +2,21 @@ import XCTest
 @testable import FacePassCore
 
 final class UpdateTests:XCTestCase {
+    func testOnlyRecentMatchingReceiptsSkipAnUpdateCheck() throws {
+        let bytes = Data(#"{"ota_current":{"build":7,"display":0}}"#.utf8)
+        let message = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String:Any])
+        XCTAssertTrue(hasCurrentReceipt(message, build:7, display:0))
+        XCTAssertFalse(hasCurrentReceipt(message, build:8, display:0))
+        XCTAssertFalse(hasCurrentReceipt(message, build:7, display:1))
+        XCTAssertFalse(hasCurrentReceipt([:], build:7, display:0))
+        XCTAssertFalse(hasCurrentReceipt(["ota_current":"bad"], build:7, display:0))
+        for value in ["false", "0.0", "\"0\""] {
+            let bytes = Data("{\"ota_current\":{\"build\":7,\"display\":\(value)}}".utf8)
+            let bad = try XCTUnwrap(JSONSerialization.jsonObject(with:bytes) as? [String:Any])
+            XCTAssertFalse(hasCurrentReceipt(bad, build:7, display:0))
+        }
+    }
+
     func testLocalizedDefaultAndPersonalization() throws {
         var fields = WelcomeEdition().fields
         fields["revision"] = Int64(3)

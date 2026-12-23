@@ -141,7 +141,8 @@ public partial class MainWindow : Window
                 LocationLabel.Text = services.Location;
                 Home();
             }
-            _ = CheckUpdatesAsync(station,cancel);
+            if (updateState != "idle" || pendingDisplay != null || !UpdateReport.IsCurrent(data, Edition.Revision))
+                _ = CheckUpdatesAsync(station,cancel);
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
         catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.Unauthorized && vault.State == EnrollmentState.Pending)

@@ -8,6 +8,14 @@ import java.io.OutputStream
 
 internal const val LAST_REVISION = 9007199254740991L
 
+// The server only adds this to signed sync replies for recent, settled receipts.
+internal fun hasCurrentReceipt(sync: JSONObject, build: Int, display: Long): Boolean {
+    val receipt = sync.optJSONObject("ota_current") ?: return false
+    val revision = receipt.opt("display")
+    return build > 0 && display in 0..LAST_REVISION && receipt.opt("build") == build &&
+        ((revision is Int && revision.toLong() == display) || (revision is Long && revision == display))
+}
+
 internal data class WelcomeEdition(
     val revision: Long = 0,
     val language: String = "ko",
@@ -60,7 +68,7 @@ internal data class AndroidEdition(
             computed.update(buffer,0,n)
             output.write(buffer,0,n)
         }
-        check(received == size && computed.digest().joinToString("") { "%02x".format(it) } == digest)
+        check(received == size && computed.digest().toHexString() == digest)
     }
 
     companion object {

@@ -1,9 +1,19 @@
 import CryptoKit
 import Foundation
 import Security
+import ImageIO
 
 extension Data {
-    var sha256: String { SHA256.hash(data: self).map { String(format: "%02x", $0) }.joined() }
+    var sha256: String {
+        let alphabet = Array("0123456789abcdef".utf8)
+        var encoded = [UInt8]()
+        encoded.reserveCapacity(64)
+        for byte in SHA256.hash(data: self) {
+            encoded.append(alphabet[Int(byte >> 4)])
+            encoded.append(alphabet[Int(byte & 15)])
+        }
+        return String(decoding: encoded, as: UTF8.self)
+    }
 }
 
 func epoch() -> Int64 { Int64(Date().timeIntervalSince1970) }
@@ -18,14 +28,49 @@ func object(_ data: Data) throws -> JSON {
 
 func encode(_ data: JSON) throws -> Data { try JSONSerialization.data(withJSONObject: data) }
 
-private final class Transport: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+private final class Transport: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    // The station and OTA queues share a session. URLSession serializes delegate
+    // callbacks, but task registration can happen on either caller's queue.
+    private let lock = NSLock()
+    private var replies: [Int: Reply] = [:]
+
+    func track(_ task: URLSessionDataTask, reply: Reply) {
+        lock.withLock { replies[task.taskIdentifier] = reply }
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,
+                    didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        guard let http = response as? HTTPURLResponse,
+              let reply = lock.withLock({ replies[dataTask.taskIdentifier] }),
+              reply.body.begin(status: http.statusCode, length: http.expectedContentLength)
+        else { completionHandler(.cancel); return }
+        completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard let reply = lock.withLock({ replies[dataTask.taskIdentifier] }),
+              reply.body.append(data) else { dataTask.cancel(); return }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard let reply = lock.withLock({ replies.removeValue(forKey: task.taskIdentifier) }) else { return }
+        if let issue = error as? URLError {
+            reply.networkUnavailable = [.notConnectedToInternet,.timedOut,.networkConnectionLost,
+                                         .cannotFindHost,.cannotConnectToHost].contains(issue.code)
+        }
+        if error == nil { reply.data = reply.body.bytes }
+        reply.done.signal()
+    }
+
     private let root: SecCertificate?
     private let host: String
 
     init(host: String, der: String?) throws {
         self.host = host
         if let der {
-            guard let data = Data(base64Encoded: der), let ca = SecCertificateCreateWithData(nil,data as CFData)
+            guard let data = Data(base64Encoded: der), data.count <= 16384,
+                  let ca = SecCertificateCreateWithData(nil,data as CFData)
             else { throw Retry("tls") }
             root = ca
         } else { root = nil }
@@ -59,13 +104,27 @@ private final class Transport: NSObject, URLSessionTaskDelegate, @unchecked Send
 private final class Reply: @unchecked Sendable {
     let done = DispatchSemaphore(value: 0)
     var data: Data?
+    var body: ResponseBuffer
     var networkUnavailable = false
+
+    init(limit: Int) { body = ResponseBuffer(limit: limit) }
 }
 
-// Called only on the station's serial worker. No cookie jar, redirect or response cache.
+// Decode only the pixels the kiosk can show. ImageIO is shared by macOS and iOS.
+func kioskThumbnail(_ source: CGImageSource?, maxPixels: Int) -> CGImage? {
+    guard let source else { return nil }
+    let options: [CFString:Any] = [
+        kCGImageSourceCreateThumbnailFromImageAlways: true,
+        kCGImageSourceCreateThumbnailWithTransform: true,
+        kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+        kCGImageSourceShouldCacheImmediately: true,
+    ]
+    return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+}
+
 struct KioskBrand: Equatable {
     var revision: Int = 0
-    var logo: Data?
+    var logo: CGImage?
     var accent: String?
 }
 
@@ -76,10 +135,11 @@ final class DeviceAPI {
     private let pinnedKey: P256.Signing.PublicKey
     private let store: DeviceStore
     private let session: URLSession
+    private let transport: Transport
 
     init(_ config: JSON, store: DeviceStore) throws {
         guard let address = config["url"] as? String, let url = URL(string: address),
-              url.scheme == "https", let host = url.host, url.user == nil, url.password == nil,
+              url.scheme == "https", let host = url.host, !host.isEmpty, url.user == nil, url.password == nil,
               url.query == nil, url.fragment == nil, ["","/"].contains(url.path),
               let d = config["device_id"] as? String, UUID(uuidString: d) != nil,
               let o = config["org_id"] as? String, UUID(uuidString: o) != nil,
@@ -92,10 +152,12 @@ final class DeviceAPI {
         self.store = store
         let options = URLSessionConfiguration.ephemeral
         options.urlCache = nil
+        options.urlCredentialStorage = nil
         options.httpCookieStorage = nil
         options.httpShouldSetCookies = false
         options.tlsMinimumSupportedProtocolVersion = .TLSv12
-        session = URLSession(configuration: options, delegate: try Transport(host: host,der: config["tls_ca"] as? String), delegateQueue: nil)
+        transport = try Transport(host: host, der: config["tls_ca"] as? String)
+        session = URLSession(configuration: options, delegate: transport, delegateQueue: nil)
     }
 
     deinit { session.invalidateAndCancel() }
@@ -115,17 +177,10 @@ final class DeviceAPI {
             "Content-Type": "application/json", "X-Org": org, "X-Device": device, "X-Time": timestamp,
             "X-Nonce": nonce, "X-Signature": try store.sign(Data(text.utf8))
         ]
-        let reply = Reply()
         let limit = ["model","sync"].contains(operation) ? 48*1024*1024 : 128*1024
-        let task = session.dataTask(with: request) { data, response, error in
-            if let issue = error as? URLError {
-                reply.networkUnavailable = [.notConnectedToInternet,.timedOut,.networkConnectionLost,
-                                            .cannotFindHost,.cannotConnectToHost].contains(issue.code)
-            }
-            if error == nil, let http = response as? HTTPURLResponse, http.statusCode == 200,
-               let bytes = data, bytes.count <= limit { reply.data = bytes }
-            reply.done.signal()
-        }
+        let reply = Reply(limit: limit)
+        let task = session.dataTask(with: request)
+        transport.track(task, reply: reply)
         task.resume()
         guard reply.done.wait(timeout: .now()+request.timeoutInterval+1) == .success
         else { task.cancel(); throw Retry("offline") }
@@ -136,9 +191,10 @@ final class DeviceAPI {
               pinnedKey.isValidSignature(try P256.Signing.ECDSASignature(derRepresentation: der), for: payload)
         else { throw Retry("signature") }
         let result = try object(payload)
+        let received = epoch()
         guard result["nonce"] as? String == nonce, result["device_id"] as? String == device,
               result["org_id"] as? String == org, result["operation"] as? String == operation,
-              let issued = result["issued_at"] as? Int64, abs(epoch()-issued) <= 30
+              let issued = result["issued_at"] as? Int64, (received-30...received+30).contains(issued)
         else { throw Retry("signature") }
         // Only a verified sync reply can request a tenant logo refresh.
         if operation == "sync" || operation == "local-sync" {
@@ -148,6 +204,7 @@ final class DeviceAPI {
                    value["action"] as? String == "branding",
                    let revision = value["revision"] as? Int {
                     let logo = (value["logo"] as? String).flatMap { Data(base64Encoded:$0) }
+                        .flatMap { kioskThumbnail(CGImageSourceCreateWithData($0 as CFData, nil), maxPixels:512) }
                     branding = KioskBrand(revision:revision,logo:logo,accent:value["accent"] as? String)
                 }
             } else { branding = KioskBrand() }

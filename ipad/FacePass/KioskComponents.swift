@@ -48,8 +48,8 @@ extension KioskBrand {
 struct MovePassMark: View {
     @Environment(\.kioskBrand) private var brand
     var body: some View {
-        if let bytes = brand.logo, let logo = UIImage(data: bytes) {
-            Image(uiImage:logo).resizable().scaledToFit()
+        if let logo = brand.logo {
+            Image(decorative:logo,scale:1).resizable().scaledToFit()
                 .frame(maxWidth:134,maxHeight:40,alignment:.leading)
                 .accessibilityLabel("기관 로고")
         } else {
