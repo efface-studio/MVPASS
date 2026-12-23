@@ -36,6 +36,9 @@
 .portal-welcome { min-height:236px; margin:4px 0 28px; }
 .portal-caption { width:56%; }
 .portal-caption>p,.portal-person-info>p { color:var(--color-sea); font-size:16px; font-weight:620; line-height:1.5; }
+.organization-brand[data-accent] :is(.portal-caption,.portal-person-info)>p {
+  color:color-mix(in srgb,var(--color-sea) 91%,black);
+}
 .portal-caption h1,.portal-person-info h1 { font-size:clamp(27px,3.1vw,38px); font-weight:735; margin-top:7px; text-wrap:balance; line-height:1.26; letter-spacing:-.05em; }
 .portal-caption>span { display:block; margin-top:13px; color:#475971; font-size:16px; line-height:1.6; }
 .campus { color:var(--color-sea); max-height:100%; width:46%; position:absolute; z-index:-1; right:1.4%; bottom:0; }
@@ -71,6 +74,9 @@
 .member-shell>#member-sites,.member-shell>section>#member-sites { margin:28px 0 16px; }
 .portal-person { gap:20px; min-height:164px; padding:28px clamp(24px,4vw,44px); }
 .portal-person-info { min-width:0; }
+.portal-unspaced { word-break:break-all; }
+.portal-person-info>p,.portal-person-info>span { text-wrap:balance; }
+.portal-person-info>span svg { flex-shrink:0; }
 .portal-person-info h1 { font-size:clamp(25px,3vw,32px); margin:4px 0 0; }
 .portal-person-info>span { display:flex; align-items:center; gap:5px; margin-top:10px; font-size:15px; color:#47566c; }
 .portal-person-info svg { flex-shrink:0; }
@@ -230,6 +236,30 @@
   .portal-welcome:has(.yc-entry>button+button) .campus { width:39%; }
 }
 
+/* A long organization-defined label needs its own line on narrow screens. */
+.organization-brand :is(.yc-tabs,.portal-shortcuts):has(>button[data-long-title]) {
+  display:flex; flex-wrap:wrap; gap:0 16px;
+}
+.organization-brand :is(.yc-tabs,.portal-shortcuts):has(>button[data-long-title]) button {
+  flex:1 0 max-content;
+  flex-direction:row;
+  align-items:center;
+  align-self:stretch;
+  justify-content:flex-start;
+  max-width:100%;
+  padding:12px 4px;
+  gap:9px;
+  font-size:clamp(15px,2vw,17px);
+  line-height:1.5;
+  text-align:left;
+}
+.organization-brand :is(.yc-tabs,.portal-shortcuts):has(>button[data-long-title]) .portal-symbol {
+  width:clamp(32px,6vw,40px); height:auto;
+}
+:is(.yc-tabs,.portal-shortcuts) button[data-long-title] span {
+  min-width:0; overflow-wrap:anywhere; text-wrap:balance;
+}
+
 .public-application { width:min(620px,100% - 40px); padding-top:28px; }
 .public-application .portal-site.portal-welcome { margin:24px 0 30px; padding:26px 28px; border-radius:19px; min-height:142px; }
 .public-application .portal-caption h1 { font-size:26px; }
@@ -249,7 +279,7 @@
   .public-application .portal-site.portal-welcome { padding:18px 20px; min-height:112px; margin:17px 0 22px; align-items:center; }
   .public-application .portal-caption { width:67%; }
   .public-application .portal-caption h1 { font-size:22px; width:100%; }
-  .public-application .portal-caption span { display:block; font-size:14px; margin-top:6px; }
+  .public-application .portal-caption>span { display:block; font-size:14px; margin-top:6px; text-wrap:balance; }
   .public-application .campus { width:40%; }
   .public-application .apply-kinds button { flex-direction:column; gap:4px; font-size:15px; }
 }
