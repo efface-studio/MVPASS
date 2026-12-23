@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from "@playwright/test";
+import { test, expect, type Browser, type Locator, type Page } from "@playwright/test";
 
 const button = (root: Page|Locator, name:string) => root.getByRole("button",{name,exact:true});
 const dialog = (page:Page, name:string) => page.getByRole("dialog",{name,exact:true});
@@ -655,12 +655,9 @@ test("수집 항목 미리보기와 미수집 연락처가 실제 모바일 대�
   await expect(page.getByRole("dialog")).not.toContainText("preview@example.org");
 });
 
-test("회원 웹 신청 승인과 QR 발급, 대여 신청·취소 및 로그아웃",async({page,browser})=>{
-  test.setTimeout(55000);
+async function approvedMember(page:Page,browser:Browser){
   const login="reader"+Date.now();
   const password=crypto.randomUUID();
-  const item="회원용 미러리스";
-  await asset(page,"물품",item);
   await page.getByRole("link",{name:"사용자",exact:true}).click();
   // Also exercise the required field when running this test without the editor suite.
   await button(page,"회원가입 항목 설정").click();
@@ -700,10 +697,19 @@ test("회원 웹 신청 승인과 QR 발급, 대여 신청·취소 및 로그아
   await approve.getByLabel("신청자 본인과 사용자 정보를 확인했습니다.").check();
   await button(approve,"가입 승인").click();
   await expect(approve).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await web.getByLabel("아이디",{exact:true}).fill(login);
   await web.locator("input[name=password]").fill(password);
   await button(web,"로그인").click();
   await expect(web.getByText("홍길동님",{exact:true})).toBeVisible();
+  return web;
+}
+
+test("회원 웹 신청 승인과 QR 발급, 대여 신청·취소 및 로그아웃",async({page,browser})=>{
+  test.setTimeout(55000);
+  const item="회원용 미러리스";
+  await asset(page,"물품",item);
+  const web=await approvedMember(page,browser);
   await button(web,"QR 생성").click();
   const qr=dialog(web,"회원 QR");
   const image=qr.getByRole("img",{name:"키오스크에 보여 줄 회원 QR 코드"});
@@ -832,4 +838,70 @@ test("운영 현황에서 수령 대기와 반납 임박 물품을 확인하고 
   await button(visitor,"신청 상태 새로고침").click();
   await expect(visitor.getByRole("heading",{name:"물품 대여 · 반납 완료"})).toBeVisible();
   await visitor.close();
+});
+
+test("동아리 가입 심사, 회원 전용 소식과 활동 출석 코드",async({page,browser})=>{
+  test.setTimeout(70000);
+  const web=await approvedMember(page,browser);
+  const name="가을 합주단";
+  await page.getByRole("link",{name:"동아리 관리"}).click();
+  await button(page,"동아리 추가").click();
+  const create=dialog(page,"동아리 추가");
+  await create.getByLabel("동아리명").fill(name);
+  await create.getByLabel("활동 분야").fill("음악");
+  await create.getByLabel("한 줄 소개").fill("친구들과 함께 연주하는 모임");
+  await create.getByLabel("동아리 소개").fill("악기를 처음 배우는 분도 함께할 수 있어요.");
+  await create.getByLabel("모임 시간·장소").fill("토요일 오후 2시 · 연습실");
+  await create.getByLabel("신규 가입 신청 받기").check();
+  await button(create,"등록").click();
+  await expect(page.getByRole("heading",{name,exact:true})).toBeVisible();
+  await button(web,"동아리").click();
+  await web.getByRole("button",{name:new RegExp(name)}).click();
+  await button(web,"가입 신청").click();
+  const join=dialog(web,"동아리 가입 신청");
+  await join.getByLabel("가입 동기",{exact:true}).fill("정기 합주에서 기타를 연주하고 싶습니다.");
+  await join.getByRole("checkbox").check();
+  await button(join,"신청하기").click();
+  await expect(web.getByText("가입 심사 중",{exact:true})).toBeVisible();
+  await expect(button(web,"가입 신청")).toHaveCount(0);
+  await button(page.locator(".club-area"),"새로고침").click();
+  await button(page,"가입 승인").click();
+  await button(dialog(page,"가입을 승인할까요?"),"승인").click();
+  await expect(page.locator(".club-area")).toContainText("동아리원 1명");
+  await button(page,"소식").click();
+  await button(page,"소식 작성").click();
+  const post=dialog(page,"소식 작성");
+  await post.getByLabel("제목").fill("이번 주 연습 안내");
+  await post.getByLabel("내용").fill("악보를 가져오세요.");
+  await button(post,"게시").click();
+  await expect(page.getByText("이번 주 연습 안내")).toBeVisible();
+  await button(page,"활동 출석").click();
+  await button(page,"활동 추가").click();
+  const session=dialog(page,"활동 추가");
+  await session.getByLabel("활동 이름").fill("첫 연습");
+  await button(session,"출석부 만들기").click();
+  await button(page,"출석 코드 열기").click();
+  await button(page.getByRole("dialog"),"발급").click();
+  const code=dialog(page,"동아리 출석 코드").locator("strong");
+  await expect(code).toHaveText(/^\d{4}$/);
+  const digits=await code.innerText();
+  await page.keyboard.press("Escape");
+  await button(web.locator(".club-area"),"새로고침").click();
+  await expect(web.getByText("이번 주 연습 안내")).toBeVisible();
+  await expect(web.getByText("가입 심사 중",{exact:true})).toHaveCount(0);
+  await expect(button(web,"QR 생성")).toBeVisible();
+  await expect(web.getByText("담당자 메뉴")).toHaveCount(0);
+  await button(web,"출석 코드 입력").click();
+  const check=dialog(web,"동아리 출석");
+  await check.getByLabel("출석 코드").fill(digits);
+  await button(check,"출석 확인").click();
+  await expect(web.getByRole("status").filter({hasText:"첫 연습 · 출석"})).toBeVisible();
+  await expect(button(web,"출석 코드 입력")).toHaveCount(0);
+  for(const width of [390,320]){
+    await web.setViewportSize({width,height:790});
+    expect(await web.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  }
+  await button(page,"출석부 새로고침").click();
+  await expect(page.locator(".club-area")).toContainText("회원 입력");
+  await web.close();
 });

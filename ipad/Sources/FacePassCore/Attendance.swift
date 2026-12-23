@@ -35,17 +35,22 @@ struct AttendanceOptions: Equatable {
     let organization, site: String
     let qr, login, face: Bool
     let kinds: [String]
+    let frontdesk: Bool
+    var guestDesk: Bool { frontdesk || shortcuts.contains { $0 != .clubs } }
+    func methods(for destination: DeskShortcut?) -> [EntryMethod] {
+        entryMethods.filter { $0 != .guest || destination != .clubs }
+    }
     var shortcuts: [DeskShortcut] {
         DeskShortcut.allCases.filter { $0 != .history && kinds.contains($0.rawValue) }
     }
     var entryMethods: [EntryMethod] {
-        guard !shortcuts.isEmpty else { return [] }
+        guard !shortcuts.isEmpty || frontdesk else { return [] }
         var methods: [EntryMethod] = []
         if login { methods.append(.login) }
         if qr { methods.append(.qr) }
-        return methods + [.guest]
+        return guestDesk ? methods + [.guest] : methods
     }
-    var available: Bool { qr || login || !shortcuts.isEmpty }
+    var available: Bool { qr || login || !shortcuts.isEmpty || frontdesk }
     var heading: String { organization == site || site.isEmpty ? organization : [organization,site].joined(separator: " · ") }
 
     init(_ data: [String:Any] = [:]) {
@@ -54,7 +59,10 @@ struct AttendanceOptions: Equatable {
         face = data["face"] as? Bool == true
         qr = data["qr"] as? Bool == true
         login = data["login"] as? Bool == true
-        kinds = (data["kinds"] as? [String] ?? []).filter { ["room","visitor","item"].contains($0) }
+        frontdesk = data["frontdesk"] as? Bool == true
+        let clubs = data["clubs"] as? Bool == true && (login || qr)
+        let permitted = (data["kinds"] as? [String] ?? []).filter { ["room","visitor","item"].contains($0) }
+        kinds = clubs ? permitted + ["clubs"] : permitted
     }
 
     static func isCode(_ value: String) -> Bool {

@@ -72,7 +72,7 @@ public sealed class DeskPage
 
     public string? Shortcut(string label, bool member)
     {
-        if (Finished || Fields.Length != 0) return null;
+        if (Finished || Fields.Length != 0 || (label == "동아리" && !member)) return null;
         if (label == "신청 내역") label = member ? "내 신청 내역" : "접수번호로 조회";
         var matches = Actions.Where(a => !a.Submit && a.Caption == label).ToArray();
         return matches.Length == 1 ? matches[0].Command : null;

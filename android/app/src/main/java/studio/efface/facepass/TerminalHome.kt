@@ -229,11 +229,14 @@ class TerminalHome(
                     DeskShortcut.ROOM -> R.drawable.menu_room
                     DeskShortcut.EVENT -> R.drawable.menu_event
                     DeskShortcut.ITEM -> R.drawable.menu_item
+                    DeskShortcut.CLUBS -> R.drawable.menu_clubs
                     DeskShortcut.HISTORY -> R.drawable.menu_history
                 }
                 MenuItem(entry.title,icon,current.online) { shortcut=entry; select(CheckIn.SERVICE) }
             }
             shortcuts.chunked(if (shortcuts.size > columns) 2 else columns).forEach { menuRow(it) }
+        }
+        if (opts.guestDesk) {
             divider(if (wide) 20 else 10)
             menuRow(listOf(
                 MenuItem("신청 내역",R.drawable.menu_history,current.online) {
@@ -379,9 +382,10 @@ class TerminalHome(
             }
             CheckIn.SERVICE -> {
                 val history = shortcut == DeskShortcut.HISTORY
-                label(if (history) "어떻게 조회할까요?" else "어떻게 신청할까요?",
+                val clubs = shortcut == DeskShortcut.CLUBS
+                label(if (clubs) "회원 확인 방법을 선택하세요" else if (history) "어떻게 조회할까요?" else "어떻게 신청할까요?",
                     if(wide) 38f else 26f,bold=true,center=false).isAccessibilityHeading = true
-                val options = current.options.entryMethods.map { method ->
+                val options = current.options.methodsFor(shortcut).map { method ->
                     when(method) {
                         EntryMethod.LOGIN -> MenuItem("회원 로그인",R.drawable.menu_login,true) { select(CheckIn.LOGIN) }
                         EntryMethod.QR -> MenuItem("회원 QR",R.drawable.menu_qr,true) { select(CheckIn.QR) }
@@ -390,7 +394,7 @@ class TerminalHome(
                     }
                 }
                 options.chunked(if (wide && !support.large) 3 else if (options.size==2) 2 else 1).forEach { menuRow(it,attendance=true) }
-                label(if (history) "비회원은 신청할 때 받은 접수번호를 준비해 주세요." else "출석은 첫 화면에서 따로 해 주세요.",
+                label(if (clubs) "회원 확인 후 가입 신청과 활동 출석을 할 수 있어요." else if (history) "비회원은 신청할 때 받은 접수번호를 준비해 주세요." else "출석은 첫 화면에서 따로 해 주세요.",
                     if (wide) 20f else 17f,0xFF52647D.toInt(),gap=24)
             }
             CheckIn.DESK, CheckIn.RECEIPT, CheckIn.TICKET -> {

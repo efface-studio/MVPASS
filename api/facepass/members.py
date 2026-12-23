@@ -43,6 +43,7 @@ class Member(Scope):
             "site": self.site_name,
             "csrf": self.cfg.mac("member-csrf", self.digest).hex(),
             "qr": self.contract.has("qr"),
+            "clubs": self.contract.has("clubs"),
             "kinds": self.contract.kinds if self.intake else [],
             "expires_at": self.expires,
         }

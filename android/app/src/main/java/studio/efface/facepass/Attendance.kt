@@ -7,14 +7,18 @@ enum class EntryMethod { LOGIN, QR, GUEST }
 data class AttendanceOptions(
     val organization: String = "", val site: String = "",
     val qr: Boolean = false, val login: Boolean = false, val kinds: List<String> = emptyList(),
-    val face: Boolean = false
+    val face: Boolean = false, val frontdesk: Boolean = false
 ) {
-    val available get() = login || qr || shortcuts.isNotEmpty()
+    val available get() = login || qr || shortcuts.isNotEmpty() || frontdesk
+    val guestDesk get() = frontdesk || shortcuts.any { it != DeskShortcut.CLUBS }
+    fun methodsFor(destination: DeskShortcut?) = entryMethods.filter {
+        it != EntryMethod.GUEST || destination != DeskShortcut.CLUBS
+    }
     val entryMethods: List<EntryMethod> get() = buildList {
-        if (shortcuts.isEmpty()) return@buildList
+        if (shortcuts.isEmpty() && !frontdesk) return@buildList
         if (login) add(EntryMethod.LOGIN)
         if (qr) add(EntryMethod.QR)
-        add(EntryMethod.GUEST)
+        if (guestDesk) add(EntryMethod.GUEST)
     }
     val shortcuts get() = DeskShortcut.entries.filter { it != DeskShortcut.HISTORY && it.key in kinds }
     val heading get() = listOf(organization,site).filter { it.isNotBlank() }.distinct().joinToString(" · ")
@@ -25,8 +29,10 @@ data class AttendanceOptions(
             val kinds = data.optJSONArray("kinds")
             val allowed = if (kinds == null) emptyList() else (0 until kinds.length())
                 .map { kinds.optString(it) }.filter { it in setOf("room","visitor","item") }
+            val clubs = data.optBoolean("clubs") && (data.optBoolean("qr") || data.optBoolean("login"))
             return AttendanceOptions(data.optString("organization"),data.optString("site"),
-                data.optBoolean("qr"),data.optBoolean("login"),allowed,data.optBoolean("face"))
+                data.optBoolean("qr"),data.optBoolean("login"),if (clubs) allowed+"clubs" else allowed,
+                data.optBoolean("face"),data.optBoolean("frontdesk"))
         }
         private val code = Regex("MVP1\\.[A-Za-z0-9_-]{43}")
         private val account = Regex("[A-Za-z0-9._-]{1,64}")

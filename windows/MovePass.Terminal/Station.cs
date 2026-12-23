@@ -6,17 +6,19 @@ using ZXing.Common;
 namespace MovePass.Terminal;
 
 [Flags]
-public enum IntakeKind { None = 0, Room = 1, Event = 2, Item = 4, Desk = 8 }
+public enum IntakeKind { None = 0, Room = 1, Event = 2, Item = 4, Desk = 8, Clubs = 16 }
 
 public sealed record Services(string Organization, string Site, bool Login, bool Qr, IntakeKind Kinds, bool Operator)
 {
     public bool Onsite => Kinds != IntakeKind.None;
+    public bool GuestDesk => (Kinds & ~IntakeKind.Clubs) != IntakeKind.None;
     public IEnumerable<string> Shortcuts()
     {
         if (Kinds.HasFlag(IntakeKind.Room)) yield return "장소 대관";
         if (Kinds.HasFlag(IntakeKind.Event)) yield return "행사 신청";
         if (Kinds.HasFlag(IntakeKind.Item)) yield return "물품 대여";
-        if (Onsite) yield return "신청 내역";
+        if (Kinds.HasFlag(IntakeKind.Clubs)) yield return "동아리";
+        if (GuestDesk) yield return "신청 내역";
     }
 
     public string Location => Organization == Site ? Organization : Organization + " · " + Site;
@@ -34,6 +36,9 @@ public sealed record Services(string Organization, string Site, bool Login, bool
                 "item" => IntakeKind.Item,
                 _ => IntakeKind.None
             };
+        if (options.TryGetProperty("clubs", out var clubs) && clubs.GetBoolean()
+            && (options.GetProperty("login").GetBoolean() || options.GetProperty("qr").GetBoolean()))
+            kinds |= IntakeKind.Clubs;
         var features = sync.GetProperty("features").EnumerateArray();
         return new Services(options.Text("organization"), options.Text("site"),
             options.GetProperty("login").GetBoolean(), options.GetProperty("qr").GetBoolean(),

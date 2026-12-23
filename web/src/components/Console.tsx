@@ -1,10 +1,11 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { StaffCalls } from "./StaffCalls";
 import { SitePicker, WorkspaceBar } from "./WorkspaceBar";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ListChecks, ChartColumn, ArrowRight, Building2, CalendarDays, ClipboardList, Inbox, House, History, UserRoundCheck, Grip,
-  Tablet, Users, X } from "lucide-react";
+  Tablet, Users, UsersRound, X } from "lucide-react";
 import { z } from "zod";
 import { errorText, query, request, textField, useResource } from "@/lib/api";
 import { allowed, can } from "@/lib/features";
@@ -20,11 +21,14 @@ import { IntakeSettings } from "./IntakeSettings";
 import { Applications } from "./Applications";
 import { Bookings, Visits } from "./Services";
 
+const ClubAdmin = dynamic(()=>import("./clubs/ClubAdmin"), {loading:()=> <Loading/>});
+
 const nav = [
   ["dashboard", "운영 현황", House, "홈"],
   ["visits", "출석·이용 기록", UserRoundCheck, "출석"],
   ["bookings", "예약 관리", CalendarDays, "예약"],
   ["applications", "신청 관리", Inbox, "신청"],
+  ["clubs", "동아리 관리", UsersRound, "동아리"],
   ["people", "사용자", Users, "사용자"],
   ["forms", "수집 항목 설정", ListChecks, "양식"],
   ["sites", "사업장", Building2, "사업장"],
@@ -224,6 +228,7 @@ function Workspace({ session, demo, signOut }: { session: Session; demo: boolean
           {tab === "visits" && <Visits ctx={ctx} filter={filter} />}
           {tab === "bookings" && <Bookings ctx={ctx} filter={filter} />}
           {tab === "applications" && <Applications ctx={ctx} filter={filter} />}
+          {tab === "clubs" && <ClubAdmin ctx={ctx} />}
           {tab === "forms" && <IntakeSettings ctx={ctx} />}
           {tab === "sites" && <Sites ctx={ctx} />}
           {tab === "people" && <People ctx={ctx} initial={filter.query} add={filter.add} />}

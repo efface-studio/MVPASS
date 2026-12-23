@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from psycopg.types.json import Jsonb
 from pydantic import ValidationError
 
-from . import applications, forms, resource_changes, terminal_members
+from . import applications, desk_clubs, forms, resource_changes, terminal_members
 from . import desk_applications as intake
 from . import desk_visits as visits
 from .db import needed
@@ -47,10 +47,15 @@ def home(s: Session):
                 )
             )
     opts.extend(s.action(intake.NAMES[k], "list", kind=k) for k in t.contract.kinds)
-    if s.member:
-        opts.append(s.action("내 신청 내역", "mine", "예약 확인 · 취소 · 수령 · 반납"))
-    else:
-        opts.append(s.action("접수번호로 조회", "lookup", "신청 확인 · 이용 처리 · 퇴장"))
+    if s.member and t.contract.has("clubs", "member"):
+        opts.append(s.action("동아리", "clubs", "가입 신청 · 활동 출석"))
+    if t.contract.kinds or t.contract.has("frontdesk"):
+        if s.member:
+            opts.append(s.action("내 신청 내역", "mine", "예약 확인 · 취소 · 수령 · 반납"))
+        else:
+            opts.append(s.action("접수번호로 조회", "lookup", "신청 확인 · 이용 처리 · 퇴장"))
+    if not opts:
+        raise HTTPException(403, "회원 확인이 필요합니다.")
     return page(
         "현장 접수",
         opts,
@@ -332,6 +337,7 @@ def handle(s: Session, ref: str, version: int, op: str, *, confirm=False):
 
 
 ROUTES = {
+    **desk_clubs.ROUTES,
     "home": home,
     "party": party,
     "enter": enter,
