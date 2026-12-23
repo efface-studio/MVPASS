@@ -126,6 +126,12 @@ test("업무별 안내는 검색 원문에 있고 휴대폰과 데스크톱에�
     expect(new URL(page.url()).pathname).toBe(topic);
     await expect(page.getByRole("heading",{level:1})).toHaveCount(1);
     await expect(page.getByRole("article").locator("section")).toHaveCount(5);
+    if(topic==="/guide/qr-attendance"){
+      const retry=page.locator("article #retry");
+      for(const text of ["아이디 찾기","비밀번호 재설정","비밀번호 변경","일회용 코드","10분","회원 QR도 만료"]){
+        await expect(retry).toContainText(text);
+      }
+    }
     for (const width of [320,390,768,1440]) {
       await page.setViewportSize({width,height:850});
       expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);

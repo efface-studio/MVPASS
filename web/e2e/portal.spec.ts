@@ -33,9 +33,28 @@ test("가입 중단 기관은 로그인과 계정 찾기만 제공하고 이용 
   await expect(button(page,"회원가입")).toHaveCount(0);
   await button(page,"이용 안내").press("Enter");
   await expect(page.getByRole("dialog")).toContainText("온라인 회원가입");
+  await expect(page.getByRole("dialog")).toContainText("아이디 찾기");
+  await expect(page.getByRole("dialog")).toContainText("비밀번호 재설정");
+  await expect(page.getByRole("dialog")).not.toContainText("비밀번호 변경");
   await page.keyboard.press("Escape");
+  await expect(button(page,"이용 안내")).toBeFocused();
   await expect(button(page,"아이디 찾기")).toBeVisible();
   await fits(page);
+});
+
+test("비회원 지점의 이용 안내에는 계정 메뉴와 회원용 안내가 없다",async({page})=>{
+  await page.route("**/v1/tenant/home",r=>r.fulfill({json:{
+    slug:"public",member:false,name:"공연장",sites:[{name:"분관",key:"branch",location:"지하"}],
+  }}));
+  await page.goto("/member");
+  await button(page,"이용 안내").click();
+  const dialog=page.getByRole("dialog");
+  await expect(dialog).toContainText("비회원");
+  await expect(dialog).toContainText("내역 주소");
+  await expect(dialog).not.toContainText(/아이디|비밀번호|회원가입|QR|간편 로그인/);
+  await fits(page);
+  await page.keyboard.press("Escape");
+  await expect(button(page,"이용 안내")).toBeFocused();
 });
 
 test("신규 접수가 닫혀도 기존 내역을 검색하고 확정된 이용 일정을 저장한다",async({page})=>{
