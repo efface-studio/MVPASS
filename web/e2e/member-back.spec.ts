@@ -10,10 +10,10 @@ async function install(page:Page,center=false){
   const posts:string[]=[];
   const site={id:"siteA",name:"본관",location:"",member_profile:true,area:"중구",
     guardian_age:14,pending_days:7,today:"2026-12-24"};
-  await page.route("**/v1/tenant/home",r=>r.fulfill({json:{
+  const home={
     name:"회원 시험 기관",slug:"sample",signup:true,member:true,sites:[],
     modules:center?["facility_home","member_profile"]:[],
-  }}));
+  };
   await page.route("**/v1/member/**",async route=>{
     const path=new URL(route.request().url()).pathname.slice("/v1/member/".length);
     const send=(json:unknown)=>route.fulfill({json});
@@ -22,7 +22,7 @@ async function install(page:Page,center=false){
       if(path==="signup")return send({state:"pending"});
       if(path==="recovery/password")return route.fulfill({status:204});
     }else {
-      if(path==="session")return send(null);
+      if(path==="home")return send({home,session:null});
       if(path==="oauth")return send({enabled:[],linked:[]});
       if(path==="signup")return send([site,{...site,id:"siteB",name:"분관"}]);
       if(path.startsWith("signup/"))return send({revision:1,fields:[]});

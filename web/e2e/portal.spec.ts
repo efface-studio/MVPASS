@@ -17,12 +17,11 @@ async function fits(page:Page){
   }
 }
 
-async function install(page:Page,member:object|null){
-  await page.route("**/v1/tenant/home",r=>r.fulfill({json:{
-    slug:"sample",member:true,signup:false,name:"서울특별시 어린이 청소년 생활문화 지원센터",sites:[],
-    branding:{revision:2,accent:"#fed900",logo:null},
-  }}));
-  await page.route("**/v1/member/session",r=>r.fulfill({body:JSON.stringify(member),contentType:"application/json"}));
+async function install(page:Page,member:object|null,home:object={
+  slug:"sample",member:true,signup:false,name:"서울특별시 어린이 청소년 생활문화 지원센터",sites:[],
+  branding:{revision:2,accent:"#fed900",logo:null},
+}){
+  await page.route("**/v1/member/home",r=>r.fulfill({json:{home,session:member}}));
   await page.route("**/v1/member/oauth",r=>r.fulfill({json:{enabled:[],linked:[]}}));
 }
 
@@ -43,9 +42,9 @@ test("가입 중단 기관은 로그인과 계정 찾기만 제공하고 이용 
 });
 
 test("비회원 지점의 이용 안내에는 계정 메뉴와 회원용 안내가 없다",async({page})=>{
-  await page.route("**/v1/tenant/home",r=>r.fulfill({json:{
+  await page.route("**/v1/member/home",r=>r.fulfill({json:{session:null,home:{
     slug:"public",member:false,name:"공연장",sites:[{name:"분관",key:"branch",location:"지하"}],
-  }}));
+  }}}));
   await page.goto("/member");
   await button(page,"이용 안내").click();
   const dialog=page.getByRole("dialog");
@@ -107,10 +106,9 @@ test("캘린더 일정은 UTC로 저장하고 여러 줄 제목을 안전하게 
 
 test("기관에서 지정한 프로그램명으로 날짜와 장소를 검색하고 마감된 일정의 신청을 차단한다",async({page})=>{
   const settings={modules:["program_calendar"],kinds:["visitor"],operations:{program_title:"문화 체험"}};
-  await install(page,{...settings,name:"이용자",site:"문화원",csrf:randomUUID(),clubs:false,qr:false});
-  await page.route("**/v1/tenant/home",r=>r.fulfill({json:{
+  await install(page,{...settings,name:"이용자",site:"문화원",csrf:randomUUID(),clubs:false,qr:false},{
     ...settings,slug:"sample",member:true,signup:false,name:"문화원",sites:[],
-  }}));
+  });
   const start=Math.floor(Date.now()/1000)+86400;
   const events=["여름 음악 교실","그림 그리기"].map((name,i)=>({
     id:randomUUID(),name,location:i?"야외 공원":"소극장",units:2,registered:i?2:0,
@@ -134,10 +132,9 @@ test("기관에서 지정한 프로그램명으로 날짜와 장소를 검색하
 async function openProgramSchedule(page:Page,calendar=true){
   await page.clock.install({time:new Date("2026-12-31T23:59:20+09:00")});
   const settings={modules:calendar?["program_calendar"]:["facility_home"],kinds:["visitor"],operations:{program_title:"겨울 방학 체험"}};
-  await install(page,{...settings,name:"가상 회원",site:"청소년센터",csrf:randomUUID(),clubs:false,qr:false});
-  await page.route("**/v1/tenant/home",r=>r.fulfill({json:{
+  await install(page,{...settings,name:"가상 회원",site:"청소년센터",csrf:randomUUID(),clubs:false,qr:false},{
     ...settings,slug:"sample",member:true,signup:false,name:"청소년센터",sites:[],
-  }}));
+  });
   function program(name:string,from:string,to:string,registered=0,wait_limit=0){
     const time=(value:string)=>Date.parse(value+"+09:00")/1000;
     return {id:randomUUID(),name,location:"문화관",starts:time(from),ends:time(to),units:1,registered,waiting:0,wait_limit};

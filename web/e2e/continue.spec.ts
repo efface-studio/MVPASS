@@ -24,14 +24,14 @@ async function center(page:Page,mode:"ready"|"different"|"closed"|"missing"|"dis
   const errors:string[]=[];
   page.on("pageerror",error=>errors.push(error.name));
   await page.setViewportSize({width:360,height:780});
-  await page.route("**/v1/tenant/home",route=>route.fulfill({json:{
+  const home={
     ...policy,slug:"sample",name:"테스트 센터",signup:false,member:true,sites:[site],
-  }}));
+  };
   await page.route("**/v1/apply/catalog",route=>route.fulfill({json:catalog}));
   await page.route("**/v1/member/**",route=>{
     const path=new URL(route.request().url()).pathname.slice("/v1/member/".length);
     const send=(json:unknown)=>route.fulfill({json});
-    if(path==="session")return send(active?member:null);
+    if(path==="home")return send({home,session:active?member:null});
     if(path==="oauth")return send({enabled:["naver"],linked:[]});
     if(path==="oauth/naver/start")return send({url:"https://nid.naver.com/example"});
     if(path==="oauth/complete"){

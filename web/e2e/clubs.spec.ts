@@ -16,8 +16,10 @@ async function openClub(page:Page,deadlines:number[],count=0){
       day:new Date(at-86400000*(i+1)).toISOString().slice(0,10),closes_at:null,status:i%2?"present":"late"})),
   ];
   const posts=[{id:randomUUID(),kind:"notice",title:"겨울 정기 공연 안내",body:"소극장으로 오세요.",published_at:at/1000}];
-  await page.route("**/v1/tenant/home",route=>route.fulfill({json:{name:"문화센터",slug:"sample",member:true,sites:[]}}));
-  await page.route("**/v1/member/session",route=>route.fulfill({json:member,headers:{Date:new Date(at).toUTCString()}}));
+  await page.route("**/v1/member/home",route=>route.fulfill({
+    json:{home:{name:"문화센터",slug:"sample",member:true,sites:[]},session:member},
+    headers:{Date:new Date(at).toUTCString()},
+  }));
   await page.route("**/v1/member/me",route=>route.fulfill({json:member}));
   await page.route("**/v1/member/oauth",route=>route.fulfill({json:{enabled:[],linked:[]}}));
   await page.route("**/v1/member/clubs?*",route=>route.fulfill({json:[club]}));

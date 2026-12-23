@@ -18,7 +18,7 @@ async function open(page:Page,mode:"guest"|"member"|"basic",short=false,names?:{
     clubs:true,qr:true,expires_at:Math.floor(Date.now()/1000)+3600};
   const catalog={...options,resources:[],events:[],forms:{},retention_days:30,consent:consentVersion};
   const payloads=new Map<string,unknown>([
-    ["tenant/home",org],["member/session",mode==="guest"?null:member],["member/me",member],
+    ["member/home",{home:org,session:mode==="guest"?null:member}],["member/me",member],
     ["apply/catalog",catalog],["member/catalog",catalog],["member/applications",{items:[],total:0}],
     ["member/oauth",{enabled:[],linked:[]}],
   ]);

@@ -30,8 +30,7 @@ async function open(page:Page,kind:"room"|"item"="room",width=320){
   await page.route("**/v1/**",route=>{
     const path=new URL(route.request().url()).pathname.slice(4);
     const send=(json:unknown)=>route.fulfill({json});
-    if(path==="tenant/home")return send({...service,name:site.name,slug:"test",signup:false,member:true,sites:[site]});
-    if(path==="member/session")return send(member);
+    if(path==="member/home")return send({home:{...service,name:site.name,slug:"test",signup:false,member:true,sites:[site]},session:member});
     if(path==="member/catalog")return send({...service,resources:[asset],events:[],forms:{[kind]:form},consent:consentVersion,retention_days:30});
     if(path==="member/oauth")return send({enabled:[],linked:[]});
     if(path==="member/profile")return profileReady.then(()=>send({area:service.operations.area}));
