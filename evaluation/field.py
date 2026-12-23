@@ -47,6 +47,31 @@ DEPTH = (
 )
 
 
+def resolution(row):
+    """Last observed video and depth sizes, normalized for device rotation."""
+    if "resolution" not in row:  # Legacy exports do not imply a camera mode.
+        return None, None
+    dims = row["resolution"]
+    if (
+        not isinstance(dims, list)
+        or len(dims) != 4
+        or any(type(v) is not int or not 0 <= v <= 32768 for v in dims)
+    ):
+        raise ValueError("영상과 깊이의 해상도를 확인하세요.")
+    w, h, dw, dh = dims
+    if (
+        bool(w) != bool(h)
+        or bool(dw) != bool(dh)
+        or bool(w) != bool(row["frames"])
+        or (dw and not w)
+        or (row["probes"] and not dw)
+    ):
+        raise ValueError("영상·깊이 해상도와 관측 횟수가 일치하지 않습니다.")
+    if h > w:
+        w, h, dw, dh = h, w, dh, dw
+    return (f"{w}x{h}" if w else None, f"{dw}x{dh}" if dw else None)
+
+
 def check(row):
     capture = row.get("capture", {})
     if not isinstance(capture, dict):
@@ -222,12 +247,17 @@ def evaluate(data):
     variant = data["variant"]
     if variant not in ("before", "after"):
         raise ValueError("비교 버전을 확인하세요.")
-    groups = {key: defaultdict(list) for key in (*LABELS, "participant", "condition")}
+    groups = {
+        key: defaultdict(list)
+        for key in (*LABELS, "participant", "condition", "by_resolution")
+    }
     rows = data["rows"]
     if len({r["gallery"] for r in rows}) > 1:
         raise ValueError("같은 명단으로 측정한 파일만 사용하세요.")
     for r in rows:
         check(r)
+        video, depth = resolution(r)
+        groups["by_resolution"][f"{video or 'unknown'}/{depth or 'unknown'}"].append(r)
         t = r["test"]
         groups["truth"][t["truth"]].append(r)
         if t["truth"] == "known":
@@ -266,11 +296,25 @@ def compare(before, after):
     if a["variant"] != "before" or b["variant"] != "after":
         raise ValueError("변경 전과 변경 후 파일 순서를 확인하세요.")
 
+    def condition(row):
+        return (row["gallery"], *(row["test"][k] for k in (*LABELS, "subject")))
+
     def breakdown(data):
-        return Counter(
-            (r["gallery"], *(r["test"][k] for k in (*LABELS, "subject")))
-            for r in data["rows"]
-        )
+        return Counter(condition(r) for r in data["rows"])
+
+    def same_resolution(include_depth):
+        # Same global counts can hide a change at just one distance or pose.
+        def counts(rows):
+            observed = Counter()
+            for r in rows:
+                sizes = resolution(r)[: 2 if include_depth else 1]
+                if None in sizes:
+                    return None
+                observed[(condition(r), sizes)] += 1
+            return observed
+
+        left, right = counts(before["rows"]), counts(after["rows"])
+        return None if left is None or right is None else left == right
 
     if not before["rows"] or breakdown(before) != breakdown(after):
         raise ValueError("비교할 시험 조건과 참여자별 횟수가 다릅니다.")
@@ -300,6 +344,8 @@ def compare(before, after):
     return {
         "before": a,
         "after": b,
+        "same_video_resolution": same_resolution(include_depth=False),
+        "same_video_depth_pair": same_resolution(include_depth=True),
         "after_minus_before": {
             "overall": delta(a["overall"], b["overall"]),
             **{
