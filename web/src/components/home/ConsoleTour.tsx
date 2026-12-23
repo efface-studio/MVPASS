@@ -3,37 +3,32 @@
 import Image from "next/image";
 import { Expand, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { ramp, sceneSteps, useScrollScene } from "./useScrollScene";
+import { sceneSteps, useScrollScene } from "./useScrollScene";
 
 // The zoom dialog below still opens the original, full-width capture.
-const previewSize = "(max-width: 448px) 165vw, (max-width: 800px) 740px, (max-width: 1360px) 86vw, 1140px";
+const previewSize = "(max-width: 800px) 90vw, (max-width: 1360px) 82vw, 1030px";
 const screens = [
   {
     label: "운영 현황",
-    src: "/product/admin-overview.webp?v=52v",
-    alt: "운영 현황의 출석 건수, 예약 이용, 최근 기록과 키오스크 연결 상태",
-    copy: "오늘의 출석 수와 연결된 키오스크를 지점별로 확인하세요.",
+    src: "/product/admin-overview.webp?v=174",
+    alt: "운영 현황의 출석과 예약 건수, 온라인 키오스크 수, 승인과 수령을 기다리는 신청 목록",
+    copy: "지점별 출석과 예약, 지금 처리할 신청을 확인하세요.",
   },
   {
     label: "출석·이용 기록",
-    src: "/product/admin-visits.webp?v=52v",
-    alt: "성수점 출석·이용 기록 첫 줄에 이서윤, 정기 회원, 13:10:41, 단말 얼굴인식이 표시됩니다.",
+    src: "/product/admin-visits.webp?v=174",
+    alt: "청소년센터 출석·이용 기록 첫 줄에 이서윤, 정기 회원, 13:10:41, 단말 얼굴인식이 표시됩니다.",
     copy: "이서윤님(정기 회원)의 오후 1:10:41 출석이 첫 줄에 기록됐어요.",
   },
   {
     label: "예약 관리",
-    src: "/product/admin-bookings.webp?v=52v",
+    src: "/product/admin-bookings.webp?v=174",
     alt: "서비스 이름과 예약 시간, 이용 상태를 보여 주는 예약 관리 목록",
     copy: "지점별 예약을 등록하고 이용을 마친 내역과 남은 예약을 구분하세요.",
   },
 ] as const;
 
 const timing = sceneSteps(.38, .69);
-
-function moveConsole(stage: HTMLElement, p: number) {
-  const inside = ramp(p, 0, 0.205);
-  stage.style.setProperty("--inside", inside.toFixed(4));
-}
 
 export function ConsoleTour() {
   const [selected, select] = useState(0);
@@ -48,7 +43,7 @@ export function ConsoleTour() {
     select(index);
   }
   // Snap the preview, tab, and caption to one index without moving the page.
-  const { scene, seek } = useScrollScene(moveConsole, p => change(timing.index(p)), timing);
+  const { scene, seek } = useScrollScene(() => {}, p => change(timing.index(p)), timing);
   // Prepare all three tabs while the preceding scene is fading. Native lazy
   // loading alone can miss the two offscreen slides on narrow viewports.
   const [near, setNear] = useState(false);
@@ -90,25 +85,25 @@ export function ConsoleTour() {
           <div className="mp-caption">
             {screens.map(({label,copy}, i) => <p key={label} aria-hidden={selected !== i}>{copy}</p>)}
           </div>
-          <div className="mp-workstation">
-            <button className="mp-window" type="button" aria-label={screen.label+" 화면 크게 보기"}
-              onClick={() => dialog.current?.showModal()}>
-              <span className="mp-view">
-                <span className="mp-slides">
-                  {screens.map(({label,src,alt}, i) =>
-                    <span key={label} aria-hidden={selected !== i} className="mp-slide">
-                      <Image src={src} alt={alt} width={1995} height={1275} sizes={previewSize} loading={near ? "eager" : "lazy"} />
-                      {i===1 && <span className="mp-latest-visit" aria-hidden/>}
-                    </span>)}
-                </span>
-                <span className="mp-window-bar" aria-hidden="true">
-                  <Image src={screens[0].src} alt="" width={1995} height={1275} sizes={previewSize} loading={near ? "eager" : "lazy"} />
+          <button className="mp-preview-zoom" type="button" aria-label={screen.label+" 화면 크게 보기"}
+            onClick={() => dialog.current?.showModal()}>
+            <span className="mp-monitor-fit">
+              <span className="mp-workstation">
+                <span className="mp-window">
+                  <span className="mp-view">
+                    <span className="mp-slides">
+                      {screens.map(({label,src,alt}, i) =>
+                        <span key={label} aria-hidden={selected !== i} className="mp-slide">
+                          <Image src={src} alt={alt} width={1995} height={1275} sizes={previewSize} loading={near ? "eager" : "lazy"} />
+                          {i===1 && <span className="mp-latest-visit" aria-hidden/>}
+                        </span>)}
+                    </span>
+                  </span>
                 </span>
               </span>
-              <span className="mp-expand"><Expand size={18} aria-hidden="true"/></span>
-            </button>
-          </div>
-          <small>예시 데이터로 구성한 실제 관리자 화면입니다.</small>
+            </span>
+            <small>관리자 화면 예시 <span className="mp-expand"><Expand size={15} aria-hidden/>크게 보기</span></small>
+          </button>
         </div>
       </div>
     </div>

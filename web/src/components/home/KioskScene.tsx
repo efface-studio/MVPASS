@@ -1,9 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { Check, DoorOpen, PackageOpen, QrCode, ScanFace, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
-import { TerminalBar } from "./TerminalBar";
 import { ramp, sceneSteps, useScrollScene } from "./useScrollScene";
 
 const timing = sceneSteps(.55);
@@ -14,23 +12,6 @@ function present(stage: HTMLElement, p: number) {
   stage.style.setProperty("--verified", ramp(p, .49, .6).toFixed(4));
   const state = timing.index(p) ? "result" : "start";
   if (stage.dataset.state !== state) stage.dataset.state = state;
-}
-
-function WelcomeScreen() {
-  return <div className="mp-terminal">
-    <TerminalBar/>
-    <div className="mp-terminal-heading">출석 체크<small>오후 1:10</small></div>
-    <div className="mp-terminal-checkin">
-      <div><ScanFace/>얼굴인식<i className="mp-face-touch"/></div>
-      <div><QrCode/>QR 출석</div>
-    </div>
-    <div className="mp-terminal-tasks">
-      <span><DoorOpen/>장소 대관</span>
-      <span><UsersRound/>행사 신청</span>
-      <span><PackageOpen/>물품 대여</span>
-    </div>
-    <div className="mp-terminal-foot">사용자 등록 <span/> 출석 관리</div>
-  </div>;
 }
 
 export function KioskScene({ children }: { children: ReactNode }) {
@@ -46,16 +27,12 @@ export function KioskScene({ children }: { children: ReactNode }) {
           </picture>
           <div className="mp-hardware">
             <div className="mp-screen" role="img" aria-label="얼굴인식과 QR 출석을 지원하는 키오스크에서 얼굴인식을 누르면 인증 완료와 홍길동님의 소속, 출석 시각이 나타납니다.">
-              <WelcomeScreen/>
-              <div className="mp-terminal mp-verified">
-                <TerminalBar status="인증 완료"/>
-                <div>
-                  <Check strokeWidth={2.5}/>
-                  <strong>인증 완료</strong>
-                  <b>환영합니다, 홍길동님 (정기 회원)</b>
-                  <time dateTime="13:10:41">12월 22일 오후 1:10:41</time>
-                </div>
-              </div>
+              <Image src="/product/ready.webp?v=174" className="mp-terminal-menu" width={1380} height={2116}
+                alt="청소년센터에서 얼굴 인증, QR 출석, 회원 로그인과 대관·행사·대여·동아리 서비스를 선택하는 화면"
+                loading="eager" unoptimized/>
+              <i className="mp-face-touch" aria-hidden/>
+              <Image src="/product/hero-checked.webp?v=174" className="mp-verified" width={1380} height={2116}
+                alt="인증 완료. 환영합니다, 홍길동님 (정기 회원). 12월 23일 13:10:41" loading="eager" unoptimized/>
             </div>
           </div>
         </div>
