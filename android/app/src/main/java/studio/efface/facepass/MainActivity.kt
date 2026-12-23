@@ -161,6 +161,11 @@ class MainActivity: ComponentActivity() {
     private fun toggleCamera(active: Boolean) {
         val face = active && home.scan == null
         if (wantsCamera == active && faceMode == face) return
+        if (BuildConfig.DEBUG && faceMode && !face) {
+            // Allow time to open the protected dashboard after a trial.
+            // Expire even if no one opens it or the next mode is QR.
+            faceMeter?.let { previous -> worker.schedule({ previous.forgetScale() },30,TimeUnit.SECONDS) }
+        }
         wantsCamera = active
         faceMode = face
         cameraEpoch++
@@ -267,7 +272,8 @@ class MainActivity: ComponentActivity() {
             val image = proxy.image ?: return
             val input = InputImage.fromMediaImage(image,rotation)
             val faces = Tasks.await(detector.process(input)).map { it.toFace() }
-            meter.analyzed(proxy.width,proxy.height,SystemClock.elapsedRealtimeNanos())
+            meter.analyzed(proxy.width,proxy.height,SystemClock.elapsedRealtimeNanos(),
+                if (BuildConfig.DEBUG && visible && epoch == cameraEpoch) faces.singleOrNull() else null)
             if (!visible || SystemClock.elapsedRealtime()-time > 1500) { station.resetCapture(); return }
             // No fake zero-sized frames. Absent/multiple faces and skipped
             // samples reset or defer the capture before any colour conversion.
@@ -297,7 +303,9 @@ class MainActivity: ComponentActivity() {
         }
         clearGreeting()
         panel?.close()
-        panel=OperatorPanel(this,worker,station,emphasis,faceMeter?.summary()).also { it.open(paired) }
+        panel=OperatorPanel(this,worker,station,emphasis) { biometric ->
+            faceMeter?.summary(BuildConfig.DEBUG && biometric,SystemClock.elapsedRealtimeNanos())
+        }.also { it.open(paired) }
     }
 
     private fun clearGreeting() {
@@ -311,7 +319,11 @@ class MainActivity: ComponentActivity() {
         if (isDestroyed || !visible) return
         findViewById<View>(R.id.starting).visibility = View.GONE
         applyBrand(screen.brand)
-        if (screen.closesOperator(paired)) panel?.close()
+        if (screen.closesOperator(paired)) {
+            panel?.close()
+            faceMeter?.forgetScale()
+            faceMeter = null
+        }
         paired = screen.paired
         purpose = screen.purpose
         findViewById<TextView>(R.id.network).text = home.t(if (screen.online) "온라인" else "오프라인")
@@ -414,6 +426,8 @@ class MainActivity: ComponentActivity() {
         // An immediate return or split-screen switch can skip onStop entirely.
         panel?.close()
         panel = null
+        faceMeter?.forgetScale()
+        faceMeter = null
         clearGreeting()
         home.leavePrivateStep()
         super.onPause()
