@@ -1,0 +1,11 @@
+#!/bin/sh
+# Local Mac release service. Receives signed requests through the inbox, never an HTTP socket.
+set -eu
+umask 077
+base="$(cd "$(dirname "$0")/../.." && pwd)"
+export MVPASS_SECRETS_DIR="${MVPASS_SECRETS_DIR:-$HOME/Library/Application Support/MovePass/Production}"
+python="${MVPASS_PYTHON:-$HOME/Library/Application Support/FacePass/Local/venv/bin/python}"
+test "$(uname)" = Darwin && test -x "$python" || { echo "macOS와 API 환경의 Python이 필요합니다." >&2; exit 1; }
+export PYTHONPATH="$base/api:$base/ops/mvpass"
+cd "$base"
+exec "$python" -sBP "$base/ops/mvpass/ipa_service.py"

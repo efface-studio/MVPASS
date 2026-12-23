@@ -28,7 +28,7 @@
 
 ## 운영자용 패키지 등록
 
-저장소 루트에서 API와 같은 Python 의존성을 사용합니다. 운영 API와 같은 서명 키로 발급한 목록만 유효합니다. 서버에는 웹 업로드 기능이 없습니다. 빌드 출처와 버전을 운영자가 먼저 확인한 뒤 신뢰할 수 있는 Mac에서 실행합니다.
+저장소 루트에서 API와 같은 Python 의존성을 사용합니다. 운영 API와 같은 서명 키로 발급한 목록만 유효합니다. 운영자 웹에서는 iOS Ad Hoc 서명본을 등록할 수 있습니다. Android와 Windows 패키지는 릴리스 Mac의 명령줄에서 등록합니다. 빌드 출처와 버전을 운영자가 먼저 확인한 뒤 신뢰할 수 있는 Mac에서 실행합니다.
 
 ```sh
 export PYTHONPATH="$PWD/api"
@@ -64,9 +64,15 @@ x64 실행 파일과 프로젝트 버전을 확인하고 런타임 및 ZXing.Net
 ### iPhone과 iPad
 
 1. Apple Developer에서 `studio.efface.facepass` 앱 ID와 배포 인증서를 준비하고 동의를 받은 대상 기기의 UDID를 등록합니다. [Apple Ad Hoc 프로필 안내](https://developer.apple.com/help/account/provisioning-profiles/create-an-ad-hoc-provisioning-profile/)
-2. 해당 기관의 대상 기기만 선택한 프로필을 생성합니다. 프로필에 다른 기관의 기기 번호가 들어가지 않도록 기관별로 별도 내보냅니다. 기기 목록 파일은 저장소 밖에 한 줄에 UDID 하나씩 보관합니다.
-3. Xcode에서 `ipad/FacePass.xcodeproj`의 FacePass 스킴으로 Release 아카이브를 만들고 Release Testing으로 내보냅니다. 배포 목적지는 로컬 내보내기입니다. 실험용 FacePassLab과 디버그 파일은 등록할 수 없습니다.
-4. 서비스 운영자 화면에서 대상 기관의 UUID를 확인합니다. 기기 목록과 IPA가 같은 기관에 속하는지 확인한 뒤 등록합니다.
+2. 해당 기관의 대상 기기만 선택한 프로필을 생성합니다. 프로필에 다른 기관의 기기 번호가 들어가지 않도록 기관별로 별도 내보냅니다.
+3. Xcode에서 `ipad/FacePass.xcodeproj`의 FacePass 스킴으로 Release 아카이브를 만들고 Release Testing으로 내보냅니다. 배포 목적지는 로컬 내보내기입니다. 배포용 Apple Distribution 서명이 필요합니다. FacePassLab, FacePassPilot, 디버그 파일은 등록할 수 없습니다.
+4. [서비스 운영자](https://admin.mvpass.kr/#ota)의 **키오스크 업데이트 → iOS 서명본 등록**에서 대상 기관을 선택하고 IPA 파일 하나를 올립니다. 파일 상한은 512 MiB입니다. 인증서와 개인 키는 올리지 않습니다.
+5. **서명 검사**를 누르고 기관 주소, 버전, 빌드, 기기 수와 만료일을 확인합니다. 프로필에 포함된 모든 기기를 선택한 기관에 배정합니다. 이미 다른 기관에 등록한 기기는 거부합니다. 새 빌드 번호는 직전 등록본보다 커야 합니다.
+6. **설치 파일 등록**을 누르면 서명과 파일 해시를 다시 확인하고 기관의 설치 파일을 교체합니다. 이전 설치 링크를 새로 발급하세요. 이미 연결된 단말에 배포할 때는 **업데이트 발행 → 앱 설치**에서 대상 기관과 iOS를 지정합니다. 단말에서 설치 승인 절차가 필요합니다.
+
+Mac 검사 서비스 설정은 [운영 안내](../ops/mvpass/README.md#ios-서명본-검사-서비스)를 참고하세요. 검사가 끝나기 전에 창을 닫으면 등록이 취소됩니다. 연결이 끊겼을 때는 새로 고침해 현재 설치 파일을 먼저 확인하세요. 임시 전송은 시작한 지 30분 후에 만료됩니다.
+
+명령줄에서 직접 등록할 때만 기관 UUID와 별도 기기 목록이 필요합니다. 승인된 기기의 UDID를 저장소 밖의 파일에 한 줄에 하나씩 적습니다.
 
 ```sh
 python ops/mvpass/release_apps.py ios "$IPA_FILE" \

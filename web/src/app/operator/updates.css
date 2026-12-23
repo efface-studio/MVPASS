@@ -57,3 +57,18 @@
   .ota .op-filter-row .muted { margin-left: 0; }
   .ota .op-tools [role="group"] { gap: 12px; }
 }
+
+.ota .op-title { flex-wrap: wrap; }
+.ipa-form { display: grid; min-width: 0; gap: 16px; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.ipa-form > * { min-width: 0; }
+.ipa-form label { display: grid; gap: 7px; font-weight: 600; }
+.ipa-form :is(select,input) { width: 100%; min-width: 0; font-size: 15px; font-weight: 400; }
+.ipa-form input[type=file] { height: auto; padding: 9px; text-overflow: ellipsis; }
+.ipa-form input::file-selector-button { margin-right: 10px; padding: 9px 12px; border-radius: 7px; border: 1px solid var(--color-line); background: white; font: inherit; cursor: pointer; }
+.ipa-form > small { margin-top: -10px; }
+.ipa-summary { display: flex; align-items: center; gap: 12px; color: #087447; font-size: 17px; }
+.ipa-summary svg { flex-shrink: 0; }
+.ipa-form dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 18px; padding-block: 18px; border-block: 1px solid var(--color-line); }
+.ipa-form dt { color: var(--color-muted); }
+.ipa-form dd { margin: 0; font-weight: 600; text-align: right; }
+.ipa-form progress { display: block; width: 100%; height: 8px; margin-top: 9px; accent-color: var(--color-sea); }

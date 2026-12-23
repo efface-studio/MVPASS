@@ -58,6 +58,9 @@ services:
         source: ${MVPASS_SECRETS_DIR:?}/apps
         target: /srv/mvpass/apps
         read_only: true
+      - type: bind
+        source: ${MVPASS_SECRETS_DIR:?}/ipa-inbox
+        target: /srv/mvpass/ipa-inbox
     networks: [storage, application]
     depends_on:
       migrate: {condition: service_completed_successfully}

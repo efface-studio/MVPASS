@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { CloudUpload, RefreshCw } from "lucide-react";
+import { CloudUpload, FileUp, RefreshCw } from "lucide-react";
 import { request, useResource } from "@/lib/api";
 import { Empty, Loading, Modal, Pill } from "../Shared";
 import { updated, type WorkspaceProps } from "./options";
 import { defaults, delivery, systemNames, type Overview, type Publication } from "./ota";
+import { IosRegistration } from "./IosRegistration";
 import { PublishUpdate } from "./PublishUpdate";
 
 function DeviceList({data}:{data:Overview}) {
@@ -45,13 +46,14 @@ function DeviceList({data}:{data:Overview}) {
 }
 
 export function Updates({user,revision}:WorkspaceProps) {
+  const [upload,showUpload]=useState(false);
   const [refresh,again]=useState(0);
   const [form,write]=useState<Publication|null|undefined>();
   const [stop,review]=useState<{entry:Publication;revision:number}>();
   const [notice,notify]=useState("");
   const [history,choose]=useState(false);
   const [minimum,requireRevision]=useState(0);
-  const {data,error}=useResource<Overview>("/ota",revision+refresh,form===undefined&&!stop?30000:0,"platform");
+  const {data,error}=useResource<Overview>("/ota",revision+refresh,form===undefined&&!stop&&!upload?30000:0,"platform");
   function done(message:string, committed:number) {
     // Never offer controls from the pre-mutation inventory while a new snapshot is in flight.
     requireRevision(committed);
@@ -67,8 +69,13 @@ export function Updates({user,revision}:WorkspaceProps) {
   return <section className="ota">
     <div className="op-title">
       <div><h1>키오스크 업데이트</h1><p>기관과 운영체제별로 환영 화면과 앱을 발행하고 적용 결과를 확인하세요.</p></div>
-      <button className="btn primary" onClick={()=>write(null)}><CloudUpload aria-hidden/>업데이트 발행</button>
+      <div className="actions wrap">
+        <button className="btn" onClick={()=>showUpload(true)}><FileUp aria-hidden/>iOS 서명본 등록</button>
+        <button className="btn primary" onClick={()=>write(null)}><CloudUpload aria-hidden/>업데이트 발행</button>
+      </div>
     </div>
+    {upload&&<IosRegistration organizations={data.organizations} csrf={user.csrf}
+      close={()=>showUpload(false)} done={message=>{showUpload(false);done(message,data.revision);}}/>}
     {notice&&<p className="op-success" role="status">{notice}</p>}
     <div className="op-tools">
       <div role="group" aria-label="업데이트 보기">
