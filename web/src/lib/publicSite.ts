@@ -4,7 +4,7 @@ export const origin = "https://mvpass.kr";
 export const brand = "MVPASS";
 export const shareTitle = "MVPASSㅣ두 손 가볍게. Just show up.";
 export const shareImage = {
-  url: origin + "/product/mvpass-share.png?v=7e47609f5b",
+  url: origin + "/product/mvpass-share.png?v=10101f9e9b",
   width: 1200, height: 630, type: "image/png", alt: "MVPASS 로고",
 };
 

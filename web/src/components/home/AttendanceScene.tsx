@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { Wordmark } from "../Wordmark";
 import { Check, ChevronRight, DoorOpen, EyeOff, LockKeyhole, PackageOpen, QrCode, Scan, Smartphone, UsersRound } from "lucide-react";
 import { type CSSProperties, useEffect, useEffectEvent, useRef, useState } from "react";
 import { gsap } from "gsap";
@@ -49,7 +50,7 @@ function CheckInScreens({state}: {state:Phase}) {
       </div>
       <strong>카메라를 바라봐 주세요.</strong>
     </div>
-    <Image className="mp-matched" src="/product/checked-in.webp" width={864} height={1336} alt="" unoptimized/>
+    <Image className="mp-matched" src="/product/checked-in.webp?v=52v" width={864} height={1336} alt="" unoptimized/>
     <div className="mp-terminal mp-code">
       <TerminalBar status={state === "result" ? "출석 완료" : "출석 대기"}/>
       <div className="mp-terminal-heading">QR 출석</div>
@@ -77,7 +78,7 @@ function WebCheckIn({state,login,generate}: {state:Phase;login:()=>void;generate
       <StatusBar/>
       <div className="mp-member-screen">
         <div className="mp-web-brand">
-          <Image src="/mvpass.svg" width={104} height={16} alt="" unoptimized/>
+          <Wordmark width={104} alt=""/>
           <span>청소년센터</span>
         </div>
         <div className="mp-web-login" inert={state!=="login"}>

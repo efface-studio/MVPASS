@@ -190,7 +190,7 @@ test("스크롤 방향에 맞춰 기기와 관리 화면을 바꾸고 iOS에서 
     const current=preview.locator('.mp-request-pages[aria-hidden="false"] img[aria-hidden="false"]');
     await expect.poll(()=>current.evaluate(node=>{
       const src=new URL((node as HTMLImageElement).src);
-      return src.searchParams.get("url") ?? src.pathname;
+      return new URL(src.searchParams.get("url") ?? src.href, src).pathname;
     })).toEqual("/product/"+(finished?"receipt":"apply")+"-"+kind+".webp");
     await expect(current).toHaveAttribute("sizes",/vw/);
   }
@@ -233,7 +233,7 @@ test("스크롤 방향에 맞춰 기기와 관리 화면을 바꾸고 iOS에서 
   await expect(guide).toHaveAttribute("data-state","photo");
   await page.getByRole("link",{name:"얼굴 정보는 어디에 보관하나요?"}).click();
   await expect(page.locator("#privacy")).toBeInViewport();
-  await expect(page.locator("footer img")).toHaveAttribute("src", "/mvpass.svg");
+  await expect(page.locator("footer img")).toHaveAttribute("src", "/mvpass.svg?v=644a32daea");
   await expect(page.locator("footer")).not.toContainText("운영하는 서비스입니다");
   await expect(page.locator("footer address")).toContainText("이페이스 (efface)");
   expect(await page.locator("footer").evaluate(footer=>{

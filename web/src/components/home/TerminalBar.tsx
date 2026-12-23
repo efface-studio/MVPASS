@@ -1,9 +1,9 @@
-import Image from "next/image";
+import { Wordmark } from "../Wordmark";
 import { Settings } from "lucide-react";
 
 export function TerminalBar({status="출석 대기"}: {status?:string}) {
   return <div className="mp-terminal-bar">
-    <Image src="/mvpass.svg" width={120} height={20} alt="" unoptimized/>
+    <Wordmark width={120} alt=""/>
     <span>{status}</span><Settings/>
   </div>;
 }

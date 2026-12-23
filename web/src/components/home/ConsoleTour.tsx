@@ -10,19 +10,19 @@ const previewSize = "(max-width: 448px) 165vw, (max-width: 800px) 740px, (max-wi
 const screens = [
   {
     label: "운영 현황",
-    src: "/product/admin-overview.webp",
+    src: "/product/admin-overview.webp?v=52v",
     alt: "운영 현황의 출석 건수, 예약 이용, 최근 기록과 키오스크 연결 상태",
     copy: "오늘의 출석 수와 연결된 키오스크를 지점별로 확인하세요.",
   },
   {
     label: "출석·이용 기록",
-    src: "/product/admin-visits.webp",
+    src: "/product/admin-visits.webp?v=52v",
     alt: "성수점 출석·이용 기록 첫 줄에 이서윤, 정기 회원, 13:10:41, 단말 얼굴인식이 표시됩니다.",
     copy: "이서윤님(정기 회원)의 오후 1:10:41 출석이 첫 줄에 기록됐어요.",
   },
   {
     label: "예약 관리",
-    src: "/product/admin-bookings.webp",
+    src: "/product/admin-bookings.webp?v=52v",
     alt: "서비스 이름과 예약 시간, 이용 상태를 보여 주는 예약 관리 목록",
     copy: "지점별 예약을 등록하고 이용을 마친 내역과 남은 예약을 구분하세요.",
   },
