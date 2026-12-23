@@ -96,6 +96,9 @@ services:
     <<: *runtime
     image: mvpass-web:${MVPASS_VERSION:-local}
     build: ../../web
+    env_file:
+      - path: ${MVPASS_SECRETS_DIR:?}/search-owner.env
+        required: false
     networks: [presentation]
     cap_drop: [ALL]
     read_only: true
