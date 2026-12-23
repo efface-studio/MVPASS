@@ -74,7 +74,9 @@ internal class VisitorSupport(
     var large = false
         private set
     val language get() = copy.language
-    val customized get() = large || copy.language != VisitorLanguage.KOREAN
+    private var defaults=WelcomeEdition()
+    val customized get() = large != defaults.large || language.code != defaults.language
+    val idle get() = !customized && dialog?.isShowing!=true && call!="sending"
     private val ink = 0xFF171D26.toInt()
     private val size get() = if (ui.wide) 20f else 16f
     private fun dp(value: Int) = ui.dp(value)
@@ -275,11 +277,12 @@ internal class VisitorSupport(
         }
         refreshButton()
     }
-    fun reset() {
+    fun reset(settings:WelcomeEdition=defaults) {
+        defaults=settings
         dialog?.dismiss()
         voice?.stop()
-        copy.language = VisitorLanguage.KOREAN
-        large = false
+        copy.language = VisitorLanguage.entries.first { it.code==settings.language }
+        large = settings.large
         password = false
     }
     fun close() {

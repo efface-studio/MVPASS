@@ -22,6 +22,8 @@ bool Refuses(Action action)
     catch (Exception e) when (e is InvalidDataException or JsonException or InvalidOperationException) { return true; }
 }
 
+await UpdateChecks.Run(Check);
+
 var applicant = new MemberPad("text", "", true);
 foreach (var key in "ㅎㅗㅇㄱㅣㄹㄷㅗㅇ") applicant.Press(key.ToString());
 Check(applicant.Mode == MemberPad.Layout.Hangul && applicant.Response == "홍길동" && !applicant.Ready, "신청자 이름 조합");

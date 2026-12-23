@@ -10,6 +10,8 @@ struct Screen: Equatable {
     var brand = KioskBrand()
     var services = AttendanceOptions()
     var assistance = "idle"
+    var welcome = WelcomeEdition()
+    var appVersion: String?
     var enrolling: Bool { paired && !percentages.isEmpty && message != "enrolled" }
     var hasMenu: Bool {
         paired && ["ready","pending"].contains(state) && percentages.isEmpty && message != "registered"
@@ -90,7 +92,21 @@ final class Station {
         return value == .serious || value == .critical
     }
 
-    init(platform: String, render: @escaping (Screen) -> Void) {
+    private let stationQueue: DispatchQueue
+    private let updateQueue = DispatchQueue(label:"studio.efface.facepass.updates",qos:.utility)
+    private var checking = false
+    private var updateGeneration = 0
+    private var offered = WelcomeEdition()
+    private var applied = WelcomeEdition()
+    private var release: AppEdition?
+    private var attempted: Int64?
+    private var attemptExpires: Int64 = 0
+    private var lastApp: Int64 = 0
+    private var version: String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "unknown" }
+    private var build: Int64 { Int64(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 0 }
+
+    init(platform: String, queue:DispatchQueue, render: @escaping (Screen) -> Void) {
+        stationQueue = queue
         self.platform = platform
         self.render = render
     }
@@ -99,6 +115,8 @@ final class Station {
         var screen = Screen(message: message,state: status,online: online,paired: client != nil,purpose: purpose)
         screen.services = services
         screen.assistance = assistance
+        screen.welcome = offered
+        screen.appVersion = release?.version
         screen.brand = client?.branding ?? KioskBrand()
         screen.greeting = greeting
         if let enrollment {
@@ -288,18 +306,97 @@ final class Station {
         }
     }
 
+    private func report(_ status: String) -> JSON {
+        ["version":version, "build":build, "display":applied.revision, "app":lastApp, "status":status]
+    }
+
+    private func clearUpdates() {
+        updateGeneration += 1
+        offered = WelcomeEdition()
+        applied = WelcomeEdition()
+        release = nil
+        attempted = nil
+        lastApp = 0
+    }
+
+    func enteredWelcome(_ edition:WelcomeEdition) {
+        guard edition.revision > applied.revision, offered == edition, client != nil else { return }
+        do {
+            try store.write("ota",bytes:encode(edition.fields))
+            applied = edition
+        } catch {
+            // Retry this revision after the next successful sync.
+        }
+    }
+
+    private func checkUpdates(_ api: DeviceAPI) {
+        guard !checking, build > 0 else { return }
+        checking = true
+        let generation = updateGeneration
+        if uptime() >= attemptExpires { attempted = nil }
+        let body = report(release == nil ? "idle" : (attempted == release?.revision ? "installing" : "approval"))
+        let queue = stationQueue
+        updateQueue.async { [weak self] in
+            let response = try? api.post("ota",body)
+            queue.async {
+                guard let self else { return }
+                self.checking = false
+                guard self.client === api, generation == self.updateGeneration, let response,
+                      response["action"] as? String == "ota", response["platform"] as? String == "ios" else { return }
+                if let fields = response["display"] as? JSON, let edition = WelcomeEdition(fields),
+                   edition.revision > self.applied.revision {
+                    self.offered = edition
+                } else if response["display"] is NSNull {
+                    self.offered = self.applied
+                }
+                self.release = (response["app"] as? JSON).flatMap {
+                    AppEdition($0,now:epoch(),installed:self.build,last:self.lastApp)
+                }
+                if let app = self.release { self.lastApp = app.revision }
+                guard var current = self.lastScreen, current.hasMenu,
+                      current.welcome != self.offered || current.appVersion != self.release?.version else { return }
+                current.welcome = self.offered
+                current.appVersion = self.release?.version
+                self.lastScreen = current
+                self.render(current)
+            }
+        }
+    }
+
+    // The signed metadata is refreshed at approval. Never persist a short-lived install URL.
+    func installer() throws -> URL {
+        guard editing, grant != nil, uptime() < grantDeadline, online, let api = client, let release else {
+            throw Retry("key")
+        }
+        let reply = try api.post("ota",report("approval"))
+        guard reply["action"] as? String == "ota", reply["platform"] as? String == "ios",
+              let data = reply["app"] as? JSON,
+              let current = AppEdition(data,now:epoch(),installed:build,last:lastApp),
+              current.matches(release), let installer = current.installer, uptime() < grantDeadline
+        else { throw Retry("update") }
+        attempted = current.revision
+        attemptExpires = uptime() + 300000
+        return installer
+    }
+
+    func installRefused() { attempted = nil }
+
     func sync() {
         do {
             if client == nil {
                 guard let bytes = try store.read("config") else { show(setupMessage); return }
                 client = try DeviceAPI(object(bytes),store: store)
+                if let cached = try? store.read("ota"), let fields = try? object(cached),
+                   let edition = WelcomeEdition(fields) {
+                    applied = edition
+                    offered = edition
+                }
             }
             guard let api = client, online else { show("offline"); return }
             var cache: JSON?
             if gallery == nil, let bytes = try store.read("roster") { cache = try object(bytes) }
             let previous = (cache?["revision"] as? Int64) ?? revision
             let health = !cameraReady ? "camera" : overheating ? "thermal" : memoryPressure ? "memory" : "ok"
-            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
             var request: JSON = ["app_version":version,"revision":previous,"health":health,
                                  "memory_mb":os_proc_available_memory()/1048576]
             request["model_version"] = gallery?.profile.version
@@ -313,6 +410,7 @@ final class Station {
             if purpose == "attendance" && !services.face && action == "pending" { choseFace = false }
             switch action {
             case "wipe":
+                clearUpdates()
                 invalidate("unpaired")
                 for name in try store.pending()+["roster","embedding","pad"] { try store.remove(name) }
                 _ = try? api.post("wipe",[:])
@@ -323,7 +421,8 @@ final class Station {
             case "blocked", "pending":
                 invalidate(action)
                 for name in ["roster","embedding","pad"] { try store.remove(name) }
-                if action == "pending" { try flush(api) }
+                if action == "pending" { try flush(api); checkUpdates(api) }
+                else { clearUpdates() }
                 show(action)
                 return
             case "ready", "unchanged":
@@ -342,6 +441,7 @@ final class Station {
             default: throw Retry("format")
             }
             try flush(api)
+            checkUpdates(api)
             if uptime() >= nextFrame { show("absent") }
         } catch { invalidate("sync_error"); show("sync_error") }
     }

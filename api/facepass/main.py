@@ -30,6 +30,8 @@ from . import (
     membership,
     operations,
     operators,
+    ota,
+    ota_control,
     performance,
     platform_console,
     rentals,
@@ -108,6 +110,7 @@ def create_app(settings: Settings | None = None, *, devices_only=False) -> FastA
             desk,
             local_attendance,
             operators,
+            ota,
             applications,
             terminal_members,
             member_codes,
@@ -144,6 +147,8 @@ def create_app(settings: Settings | None = None, *, devices_only=False) -> FastA
         membership,
         operations,
         operators,
+        ota,
+        ota_control,
         performance,
         platform_console,
         tenants,
@@ -154,6 +159,7 @@ def create_app(settings: Settings | None = None, *, devices_only=False) -> FastA
         booking_rules,
     ):
         app.include_router(module.router)
+    app.include_router(ota.files)
     return app
 
 

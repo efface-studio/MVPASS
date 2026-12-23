@@ -10,6 +10,8 @@ internal class WelcomeBackdrop(context: Context) : Drawable() {
     private val photo = context.assets.open("lobby.jpg").use {
         BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 4 })
     }
+    var light=false
+        set(value) { field=value; invalidateSelf() }
     private val filtered = Paint(Paint.FILTER_BITMAP_FLAG)
     private val wash = Paint()
     private val transform = Matrix()
@@ -31,6 +33,7 @@ internal class WelcomeBackdrop(context: Context) : Drawable() {
     override fun draw(canvas: Canvas) {
         photo?.let { canvas.drawBitmap(it,transform,filtered) }
         canvas.drawRect(bounds,wash)
+        if (light) canvas.drawColor(0xA8FFFFFF.toInt())
     }
 
     override fun setAlpha(alpha: Int) { filtered.alpha=alpha; wash.alpha=alpha; invalidateSelf() }

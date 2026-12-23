@@ -112,7 +112,7 @@ struct StationView: View {
         .padding(.horizontal,widthClass == .regular ? 48 : 20).padding(.vertical,16)
         .frame(maxWidth: welcoming ? 960 : 896)
         .frame(maxWidth: .infinity,maxHeight: .infinity)
-        .background { if welcoming { WelcomeBackground() } else { Color.white.ignoresSafeArea() } }
+        .background { if welcoming { WelcomeBackground(style:kiosk.welcome.background) } else { Color.white.ignoresSafeArea() } }
         .foregroundStyle(Palette.ink).preferredColorScheme(.light).tint(screen.brand.ink).environment(\.kioskBrand,screen.brand)
         .sheet(isPresented: $configuring,onDismiss: kiosk.endEditing) {
             OperatorPanel(kiosk: kiosk)
@@ -270,6 +270,17 @@ private struct OperatorPanel: View {
                 }
             }
         } header: { Text("이 기기의 운영 현황").font(.headline) }
+        Section {
+            if let error = kiosk.operatorError { Text(error).foregroundStyle(.red) }
+            LabeledContent("설치된 앱", value:Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "MVPASS")
+            if let version = kiosk.screen.appVersion {
+                Button { kiosk.installUpdate() } label: {
+                    Label("앱 업데이트 설치 · "+version, systemImage:"arrow.down.app")
+                        .font(.title3.weight(.semibold)).frame(maxWidth:.infinity,minHeight:64,alignment:.leading)
+                }.disabled(kiosk.submitting)
+            }
+        } header: { Text("앱 버전").font(.headline) }
+          footer: { if kiosk.screen.appVersion != nil { Text("기기에서 설치를 승인하면 앱이 종료될 수 있습니다. 설치가 끝나면 다시 열어 주세요.") } }
         if let state = grant.panel, state.requests != nil {
             Section {
                 if state.siteEnabled {

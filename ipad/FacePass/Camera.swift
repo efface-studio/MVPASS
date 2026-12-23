@@ -15,6 +15,11 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     @Published private(set) var step = AttendanceStep.home
     @Published private(set) var language = VisitorLanguage.ko
     @Published private(set) var largeText = false
+    @Published private(set) var welcome = WelcomeEdition()
+    private var editing = false
+    private var customized: Bool {
+        language.rawValue != welcome.language || largeText != welcome.large || helpOverlay != nil
+    }
     @Published private(set) var helpStatus = "idle"
     @Published var passwordStep = false
     @Published var helpOverlay: HelpOverlay?
@@ -43,7 +48,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     private var paused = true
     private var warnings: [NSObjectProtocol] = []
     private let platform = UIDevice.current.userInterfaceIdiom == .phone ? "ios" : "ipados"
-    private lazy var station: Station = Station(platform: platform) { [weak self] result in
+    private lazy var station: Station = Station(platform: platform,queue: queue) { [weak self] result in
         DispatchQueue.main.async {
             guard let self else { return }
             let previous = self.screen
@@ -54,6 +59,10 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
                 (previous.online && !result.online && self.step != .face) ||
                 (self.step == .face && result.purpose == "attendance" && !result.services.face && result.state != "ready") {
                 self.choose(.home)
+            }
+            if result.hasMenu && self.step == .home && !self.customized && !self.editing &&
+               self.helpStatus != "sending" && self.welcome != result.welcome {
+                self.applyWelcome()
             }
             if self.step == .face && ["attended","already_attended","queued","allow","redeemed","already_used"].contains(result.message) {
                 self.touch(seconds: 5)
@@ -153,7 +162,6 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     func touch(seconds: Double? = nil) {
         idle?.cancel()
         idle = nil
-        let customized = language != .ko || largeText || helpOverlay != nil
         let interval = seconds ?? (step == .home && customized ? 60 : step.interval)
         guard interval > 0 else { return }
         let id = visitID
@@ -198,12 +206,21 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         }
     }
 
+    private func applyWelcome() {
+        let edition = screen.hasMenu ? screen.welcome : WelcomeEdition()
+        welcome = edition
+        language = VisitorLanguage(rawValue:edition.language) ?? .ko
+        largeText = edition.large
+        if edition.revision > 0 {
+            queue.async { self.station.enteredWelcome(edition) }
+        }
+    }
+
     func choose(_ next: AttendanceStep) {
         helpOverlay = nil
         passwordStep = false
         if next == .home {
-            language = .ko
-            largeText = false
+            applyWelcome()
             if !screen.hasMenu {
                 helpEpoch += 1
                 helpStatus = "idle"
@@ -365,16 +382,45 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     func beginEditing() {
         choose(.home)
         endEditing()
+        editing = true
         queue.async { self.station.editing = true; self.station.resetCapture() }
     }
 
     func endEditing() {
+        editing = false
+        if step == .home && screen.hasMenu && !customized && screen.welcome != welcome { applyWelcome() }
         operationID += 1
         authorization = nil
         registered = false
         submitting = false
         operatorError = nil
         queue.async { self.station.closeOperator() }
+    }
+
+    func installUpdate() {
+        guard let grant = authorization, grant.expires > epoch(), editing, !submitting else { return }
+        let id = operationID
+        submitting = true
+        operatorError = nil
+        queue.async {
+            let installer = try? self.station.installer()
+            DispatchQueue.main.async {
+                guard id == self.operationID, self.editing else { return }
+                self.submitting = false
+                guard self.authorization == grant, grant.expires > epoch(), let installer else {
+                    self.operatorError = "업데이트를 확인할 수 없습니다. 기기 동기화 후 다시 시도하세요."
+                    return
+                }
+                UIApplication.shared.open(installer,options:[:]) { opened in
+                    if !opened {
+                        self.queue.async { self.station.installRefused() }
+                        if id == self.operationID {
+                            self.operatorError = "설치를 열 수 없습니다. 기기 등록과 배포 권한을 확인하세요."
+                        }
+                    }
+                }
+            }
+        }
     }
 
     func unlock(_ key: String) {

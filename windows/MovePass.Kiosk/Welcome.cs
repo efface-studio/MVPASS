@@ -8,6 +8,7 @@ namespace MovePass.Kiosk;
 public partial class MainWindow
 {
     private bool welcoming;
+    private MovePass.Terminal.WelcomeEdition Edition => vault?.Display ?? MovePass.Terminal.WelcomeEdition.Default;
 
     private void OnSettings(object sender, RoutedEventArgs args)
     {
@@ -20,6 +21,7 @@ public partial class MainWindow
         if (services == null) return;
         if (!services.Login && !services.Qr && !services.Onsite) { ShowMenu(); return; }
         Screen("", welcome: true);
+        WelcomeBackdrop.Opacity = Edition.Background switch { "white" => 0, "light" => .35, _ => 1 };
         Body.MaxWidth = 900;
         var content = new Grid { MinHeight = Math.Max(310, ActualHeight - 265) };
         content.RowDefinitions.Add(new RowDefinition());
@@ -27,7 +29,7 @@ public partial class MainWindow
         var size = Math.Clamp((ActualWidth - 65) / 10.8, 28, ActualHeight < 800 ? 47 : 64) * (largeText ? 1.22 : 1);
         var heading = new TextBlock
         {
-            Text = T("{기관명}에\n방문하신 걸 환영합니다!").Replace("{기관명}",services.WelcomeName),
+            Text = Edition.Greeting(Languages[language].Code,services.WelcomeName,T("{기관명}에\n방문하신 걸 환영합니다!")),
             FontSize = size, FontWeight = FontWeights.Bold, LineHeight = size * 1.34,
             TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(0, Math.Clamp((ActualHeight - 660) / 7, 8, 120), 0, 22)

@@ -294,6 +294,11 @@ public partial class MainWindow
     {
         Screen("관리자 메뉴", panel == null ? auth.Site : $"{auth.Site} · {panel.Name}",
             "관리자 메뉴는 인증 후 최대 3분간 열려 있습니다.");
+        Line($"MVPASS {UpdateReport.Version} · 빌드 {UpdateReport.Build}",18,false,"Secondary");
+        if (updateState == "failed")
+            Line("앱 설치를 확인해 주세요. 설치 폴더의 쓰기 권한과 인터넷 연결이 필요합니다.",18);
+        else if (updateState is "downloading" or "installing")
+            Line("이용을 마친 뒤 첫 화면으로 돌아가면 앱이 업데이트됩니다.",18);
         void RefreshPanel(string action) => _ = Run(async ct =>
         {
             var state = await station!.ManageAsync(auth, action, ct);

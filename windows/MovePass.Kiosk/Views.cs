@@ -278,6 +278,7 @@ public partial class MainWindow
 
     private void Home()
     {
+        ApplyDisplay();
         ResetOptions();
         ShowWelcome();
     }

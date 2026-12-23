@@ -33,6 +33,9 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         timer.Tick += Tick;
+        PreviewKeyDown += (_,_) => lastInteraction = Environment.TickCount64;
+        PreviewTouchDown += (_,_) => lastInteraction = Environment.TickCount64;
+        PreviewMouseDown += (_,_) => lastInteraction = Environment.TickCount64;
         Loaded += OnLoaded;
         PreviewKeyDown += (_, e) =>
         {
@@ -103,7 +106,7 @@ public partial class MainWindow : Window
 
     private async Task Refresh()
     {
-        if (syncing || station == null || vault == null || connecting) return;
+        if (syncing || station == null || vault == null || connecting || committing) return;
         syncing = true;
         var starting = services == null && !busy;
         if (starting) SetBusy(true,LoadingLayout.Startup);
@@ -138,6 +141,7 @@ public partial class MainWindow : Window
                 LocationLabel.Text = services.Location;
                 Home();
             }
+            _ = CheckUpdatesAsync(station,cancel);
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
         catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.Unauthorized && vault.State == EnrollmentState.Pending)
@@ -164,6 +168,7 @@ public partial class MainWindow : Window
 
     private void Disconnect(string title, string detail)
     {
+        pendingDisplay = null;
         services = null;
         ResetVisit();
         Screen(title, detail);
@@ -172,6 +177,7 @@ public partial class MainWindow : Window
 
     private async Task Wipe(CancellationToken cancel)
     {
+        pendingDisplay = null;
         services = null;
         ResetVisit();
         Screen("연결 해제 중", "기기 등록 정보를 지우고 있습니다.");
@@ -194,6 +200,9 @@ public partial class MainWindow : Window
         }
         vault = null;
         station = null;
+        pendingDisplay = null;
+        appRevision = 0;
+        updateState = "idle";
         services = null;
         LocationLabel.Text = "";
         brandRevision = 0;

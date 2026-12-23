@@ -9,7 +9,7 @@ test("운영자가 기관을 개설하고 사용 중인 기관의 기능과 이�
   const username=process.env.FP_TEST_CONTROL_LOGIN, key=process.env.FP_TEST_CONTROL_PASSWORD;
   test.skip(!username?.startsWith("browser-")||!key,"격리된 운영자 테스트 DB 설정 필요");
   if(!username||!key)return;
-  test.setTimeout(75000);
+  test.setTimeout(110000);
   const password=randomBytes(4).toString("hex");
   const code="center-"+randomBytes(8).toString("hex");
   await page.goto("/operator");
@@ -146,6 +146,7 @@ test("운영자가 기관을 개설하고 사용 중인 기관의 기능과 이�
   await page.setViewportSize({width:390,height:844});
   await settingsNav.getByRole("link",{name:"기본 정보·기능"}).click();
   await option(page,"서비스 예약·이용 확인").check();
+  await option(page,"키오스크 연결·관리").check();
   await button(page,"변경 사항 저장").click();
   await expect(link).toBeVisible();
   await customer.bringToFront();
@@ -198,6 +199,39 @@ test("운영자가 기관을 개설하고 사용 중인 기관의 기능과 이�
   await page.getByLabel("통합 기관 검색").press("Enter");
   await expect(page.locator("a.op-row")).toHaveCount(1);
   await expect(page.locator("a.op-row")).toContainText(code+"-new");
+  await button(page,"메뉴 열기").click();
+  await page.getByRole("dialog").getByRole("link",{name:"키오스크 업데이트"}).click();
+  await button(page,"업데이트 발행").click();
+  await page.getByLabel("발행 제목").fill("여름 운영 안내");
+  await expect(button(page,"발행 전 확인")).toBeDisabled();
+  await page.getByLabel("대상 기관 검색").fill(code);
+  await page.locator(".ota-orgs").getByRole("checkbox").check();
+  await button(page,"앱 설치").click();
+  await expect(page.getByText("서명된 파일 없음").first()).toBeVisible();
+  await expect(button(page,"발행 전 확인")).toBeDisabled();
+  await button(page,"환영 화면").click();
+  const greeting=page.locator(".ota textarea").first();
+  await greeting.fill("잘못된 형식");
+  await expect(button(page,"발행 전 확인")).toBeDisabled();
+  await greeting.fill("{기관명} 여름 행사에 오신 걸 환영해요!");
+  await page.getByLabel("큰 글씨로 시작").check();
+  await expect(page.locator(".ota-preview.large")).toContainText("테스트 교육관 여름 행사");
+  for(const width of [1366,820,390,320]){
+    await page.setViewportSize({width,height:800});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  }
+  await button(page,"발행 전 확인").click();
+  await expect(page.getByRole("dialog")).toContainText(code+"-new.mvpass.kr");
+  await button(page,"발행하기").click();
+  await expect(page.locator(".ota-records>li").first()).toContainText("여름 운영 안내");
+  await button(page,"설정 불러오기").first().click();
+  await expect(greeting).toHaveValue("{기관명} 여름 행사에 오신 걸 환영해요!");
+  await button(page,"취소").click();
+  await button(page,"발행 중단").first().click();
+  await page.getByRole("dialog").getByRole("button",{name:"발행 중단",exact:true}).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".ota-records>li").first()).toContainText("중단됨");
+  await page.setViewportSize({width:390,height:844});
   await button(page,"운영자 계정").click();
   await button(page,"로그아웃").click();
   await expect(heading(page,"서비스 운영자 로그인")).toBeVisible();

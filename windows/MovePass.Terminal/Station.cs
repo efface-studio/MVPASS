@@ -73,10 +73,16 @@ public sealed class Station(DeviceClient client)
         client.SendAsync("sync", new
         {
             revision = 0,
-            app_version = typeof(Station).Assembly.GetName().Version!.ToString(3),
+            app_version = UpdateReport.Version,
             health = cameraError ? "camera" : "ok",
             memory_mb = Math.Clamp(memoryMb, 0, 1048576)
         }, cancel);
+
+    public async Task<UpdatePlan> CheckUpdatesAsync(long display, long app, string status, CancellationToken cancel)
+    {
+        var reply = await client.SendAsync("ota", UpdateReport.Body(display, app, status), cancel);
+        return UpdatePlan.Read(reply, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), display, app);
+    }
 
     public async Task<string> RequestStaffAsync(string language, CancellationToken cancel)
     {

@@ -26,6 +26,7 @@ data class Screen(
 // All state, inference and disk/network writes run on a single serial worker.
 class Station(private val context: Context, private val render: (Screen) -> Unit) : AutoCloseable {
     private val store = DeviceStore(context)
+    internal val updates = KioskUpdates(context,store)
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val power = context.getSystemService(PowerManager::class.java)
     private val online get() = connectivity.activeNetwork != null
@@ -256,6 +257,7 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
                 purpose = Purpose.from(config.optString("purpose","attendance"))
             }
             val api = checkNotNull(client)
+            updates.attach(api)
             if (!online) { show("offline"); return }
             val cache = if (gallery == null) store.read("roster")?.let { JSONObject(String(it,Charsets.UTF_8)) } else null
             val previous = cache?.getLong("revision") ?: revision
@@ -281,13 +283,15 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
                     invalidate("unpaired",true)
                     store.pending().forEach(store::remove)
                     runCatching { api.post("wipe",JSONObject()) }
+                    updates.detach()
                     store.destroy()
                     client = null
                     return show("wiped")
                 }
                 "blocked", "pending" -> {
                     invalidate(action,true)
-                    if (action == "pending") flush(api)
+                    if (action == "pending") { flush(api); updates.sync(api) }
+                    else updates.detach()
                     return show(action)
                 }
                 "ready", "unchanged" -> {
@@ -306,6 +310,7 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
                 else -> error("Invalid response")
             }
             flush(api)
+            updates.sync(api)
             if (uptime() >= nextFrame && enrollment == null && !editing) show("absent")
         } catch (_: Exception) {
             invalidate("sync_error")
@@ -421,5 +426,8 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
         } catch (_: Exception) { invalidate("sync_error"); show("sync_error") }
     }
 
-    override fun close() = invalidate("closed")
+    override fun close() {
+        updates.close()
+        invalidate("closed")
+    }
 }

@@ -3,6 +3,7 @@ import { Platform } from "@/components/operator/Platform";
 import "../admin/font.css";
 import "./branding.css";
 import "./operator.css";
+import "./updates.css";
 
 export const metadata = {
   title:"MVPASS · 서비스 운영자",

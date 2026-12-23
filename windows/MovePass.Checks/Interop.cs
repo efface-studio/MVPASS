@@ -53,6 +53,7 @@ internal sealed class Interop : HttpMessageHandler
         await client.PairAsync(invitation.Code, ct);
         var station = new Station(client);
         var settings = Services.Parse(await station.SyncAsync(false, 1000, ct));
+        Ensure(await station.CheckUpdatesAsync(0, 0, "idle", ct) is { Display: null, App: null }, "OTA enrollment");
         Ensure(settings is { Login: true, Qr: true, Onsite: true, Operator: true }, "services");
         var auth = config.GetProperty("auth");
         var result = await station.LoginAsync(auth.Text("login"), auth.Text("password"), false, ct);

@@ -251,6 +251,7 @@ def terminal(
         t.authenticate(row["public_key"])
         if row["local_sync"] and p.operation not in {
             "local-sync",
+            "ota",
             "wipe",
             "apply",
             "branding",
