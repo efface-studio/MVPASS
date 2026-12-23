@@ -65,7 +65,9 @@ export function useResource<T>(path: string | null, revision: number, period = 0
         if (!abort.signal.aborted) set({ path: endpoint, error: errorText(err) });
       } finally { loading = false; }
     }
-    void load();
+    // Let a member screen that unmounts in this same turn cancel before sending.
+    if(area==="member")queueMicrotask(()=>{void load();});
+    else void load();
     const tick = () => { if (!document.hidden) void load(); };
     const timer = period ? window.setInterval(tick, period) : undefined;
     if (period) document.addEventListener("visibilitychange", tick);
