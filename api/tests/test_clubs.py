@@ -34,6 +34,20 @@ def admit(t, b, admin, member):
     return url
 
 
+def test_directory_filters_by_club_name_activity_and_own_membership(trial):
+    b = Browser(trial).active()
+    a, c = club(trial)
+    club(trial, "노래 모임")
+    assert len(b.send("GET", "clubs?group=recruiting&search=음악")) == 2
+    assert not b.send("GET", "clubs?group=joined")
+    assert not b.send("GET", "clubs?search=%25")
+    assert b.send("GET", "clubs?search=노래")[0]["name"] == "노래 모임"
+    b.send("GET", "clubs?group=other", expect=422)
+    b.send("GET", "clubs?search=" + "a" * 81, expect=422)
+    admit(trial, b, a, c)
+    assert [row["name"] for row in b.send("GET", "clubs?group=joined")] == ["리듬 밴드"]
+
+
 def test_site_and_member_lifecycle(trial):
     t = trial
     b = Browser(t).active()

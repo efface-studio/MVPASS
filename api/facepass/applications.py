@@ -196,6 +196,21 @@ def tenant_home(request: Request, conn: Connection = Depends(connection, scope="
     org, policy = found
     entry = conn.execute("SELECT slug,name FROM organizations WHERE id=%s", (org,)).fetchone()
     sites = []
+    if policy.has("member"):
+        access = conn.execute(
+            """SELECT coalesce(bool_or(signup_open),false) AS signup,
+                      coalesce(bool_or(member_intake),false) AS intake
+                FROM workplaces WHERE org_id=%s AND enabled AND deleted_at IS NULL""",
+            (org,),
+        ).fetchone()
+        entry.update(
+            signup=access["signup"],
+            services=[
+                *(["qr"] if policy.has("qr") else []),
+                *(policy.kinds if policy.has("online") and access["intake"] else []),
+                *(["clubs"] if policy.has("clubs") else []),
+            ],
+        )
     if policy.has("online"):
         rows = conn.execute(
             """SELECT w.id,w.name,w.location,p.key_id FROM workplaces w

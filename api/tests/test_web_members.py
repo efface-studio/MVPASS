@@ -76,6 +76,22 @@ def codes(monkeypatch):
     return raw
 
 
+def test_home_matches_signup_and_available_services(trial):
+    web = Browser(trial)
+
+    def home():
+        res = trial.http.get("/v1/tenant/home", headers=web.headers)
+        assert res.status_code == 200
+        return res.json()
+
+    before = home()
+    assert before["signup"] is False and "qr" in before["services"]
+    options(trial, True, False)
+    assert home()["signup"] and "room" not in home()["services"]
+    options(trial, False, True)
+    assert not home()["signup"] and "room" in home()["services"]
+
+
 def test_membership_approval_and_custom_fields(trial):
     t = trial
     web = Browser(t)
@@ -179,14 +195,25 @@ def test_verified_member_loans_and_private_history(trial):
     doc = a.send("POST", "applications", draft, 201)
     assert doc == a.send("POST", "applications", draft, 201)
     assert a.send("GET", "applications")["items"] == [doc]
+    assert a.send("GET", "applications?group=open&kind=item&search=마이크")["items"] == [doc]
+    assert a.send("GET", "applications?group=past")["total"] == 0
+    assert a.send("GET", "applications?kind=room")["total"] == 0
+    assert a.send("GET", "applications?search=%25")["total"] == 0
+    a.send("GET", "applications?group=other", expect=422)
     path = f"applications/{doc['id']}/cancel"
     b = Browser(t, "second").active()
     assert b.send("GET", "applications")["items"] == []
+    assert b.send("GET", "applications?group=open&kind=item&search=마이크")["total"] == 0
     b.send("POST", path, expect=404)
     a.login()
     options(t, False, False)
     a.send("GET", "catalog", expect=403)
+    summary = a.send("GET", "session")
+    assert summary["kinds"] == [] and "item" in summary["history_kinds"]
+    assert a.send("GET", "applications?group=open&kind=item")["items"] == [doc]
     assert a.send("POST", path)["state"] == "canceled"
+    assert a.send("GET", "applications?group=canceled&search=마이")["total"] == 1
+    assert a.send("GET", "applications?group=open")["total"] == 0
     t.admin("DELETE", "/people/" + a.person, status=204)
     a.send("GET", "me", expect=401)
 

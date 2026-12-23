@@ -3,6 +3,7 @@
 import hmac
 import secrets
 from dataclasses import dataclass
+from typing import Literal
 from uuid import UUID
 
 from argon2.exceptions import VerificationError
@@ -48,6 +49,7 @@ class Member(Scope):
             "qr": self.contract.has("qr"),
             "clubs": self.contract.has("clubs"),
             "kinds": self.contract.kinds if self.intake else [],
+            "history_kinds": self.contract.kinds,
             "expires_at": self.expires,
         }
 
@@ -354,12 +356,42 @@ def apply(data: applications.Submission, ctx: Member = Depends(online)):
 
 
 @router.get("/applications")
-def history(offset: int = Query(0, ge=0, le=100000), ctx: Member = Depends(member)):
+def history(
+    offset: int = Query(0, ge=0, le=100000),
+    group: Literal["all", "open", "past", "canceled"] = "all",
+    kind: applications.Kind | None = None,
+    search: str = Query("", max_length=80),
+    ctx: Member = Depends(member),
+):
+    # Resolve time-dependent states before paginating, not just on the visible page.
     now = epoch()
     rows = ctx.conn.execute(
-        """SELECT a.*,count(*) OVER() AS total FROM applications a WHERE org_id=%s AND site_id=%s
-           AND member_user=%s AND kind=ANY(%s) ORDER BY submitted_at DESC,id DESC LIMIT 20 OFFSET %s""",
-        (ctx.org, ctx.site, ctx.actor, ctx.contract.kinds, offset),
+        """SELECT filtered.*,count(*) OVER() AS total FROM (
+           SELECT a.*, CASE
+              WHEN state IN ('canceled','declined') THEN 'canceled'
+              WHEN state='in_use' THEN 'open'
+              WHEN state IN ('approved','pending') AND ends>%(now)s
+                 AND (deadline IS NULL OR deadline>%(now)s)
+                 AND (state<>'approved' OR pickup_until IS NULL OR pickup_until>%(now)s) THEN 'open'
+              ELSE 'past' END AS period
+           FROM applications a WHERE org_id=%(org)s AND site_id=%(site)s
+           AND member_user=%(actor)s AND kind=ANY(%(kinds)s)
+           AND (%(search)s='' OR strpos(lower(concat_ws(' ',resource_name,event_name,event_location)),
+                 lower(%(search)s))>0)
+           ) AS filtered
+           WHERE %(period)s='all' OR period=%(period)s
+           ORDER BY CASE WHEN %(period)s='open' THEN starts END ASC,
+                    submitted_at DESC,id DESC LIMIT 20 OFFSET %(offset)s""",
+        {
+            "org": ctx.org,
+            "site": ctx.site,
+            "actor": ctx.actor,
+            "now": now,
+            "kinds": [k for k in ctx.contract.kinds if kind is None or kind == k],
+            "period": group,
+            "search": search.strip(),
+            "offset": offset,
+        },
     ).fetchall()
     return {
         "items": [applications.summary(r, now, ctx) for r in rows],
