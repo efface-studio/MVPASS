@@ -310,3 +310,23 @@
   .booking-switch .calendar-trigger { gap:4px; padding-inline:5px; }
   .booking-grid label span { font-size:15px; }
 }
+
+.signup-top { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+.signup-top>span { color:var(--color-muted); font-size:14px; font-variant-numeric:tabular-nums; }
+.signup-top b { color:var(--color-sea); margin-inline-start:5px; font-weight:700; }
+.signup-progress { display:flex; gap:5px; list-style:none; padding:0; margin:0 0 24px; }
+.signup-progress li { flex:1; height:4px; border-radius:2px; background:var(--color-line); }
+.signup-progress li[data-active=true] { background:var(--color-sea); }
+.signup-progress span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.member-signup .member-form fieldset[hidden] { display:none; }
+.member-signup .yc-approval { padding:0; border-top:none; margin:0; }
+.member-signup h2:focus { outline:none; }
+.member-signup[data-guided=true] .member-form { margin-top:22px; }
+.member-signup [data-step] :is(input,button,textarea) { scroll-margin-block:36px; }
+@media (max-width:820px) {
+  .portal-access:has(.member-signup[data-guided=true]) .signin-intro { padding:16px; min-height:88px; }
+  .portal-access:has(.member-signup[data-guided=true]) .portal-forms { padding-top:10px; }
+  .portal-access:has(.member-signup[data-guided=true]) .campus { width:33%; }
+  .portal-forms .member-signup .member-back { margin-bottom:6px; }
+  .signup-progress { margin-bottom:18px; }
+}
