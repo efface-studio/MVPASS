@@ -161,3 +161,33 @@ test("예약 대여의 수량을 바꾸면 이전 시간을 해제하고 재고�
   expect(calls.map(x=>[x.kind,x.quantity])).toEqual([["item",1],["item",3],["item",2]]);
   expect(errors).toEqual([]);
 });
+
+test("확인창에서 첫 예약 시간이 지나면 기한이 끝난 예약을 보내지 않고 동반 회원 입력을 유지한다",async({page})=>{
+  const {errors,calls}=await open(page,"room",390);
+  await page.route("**/v1/member/party",route=>route.fulfill({json:{
+    attendees:[{name:"예약 회원",last:"123",leader:true},{name:"동반 회원",last:"456",leader:false}],
+  }}));
+  const starts=group(page,"시작 시간");
+  await starts.getByRole("radio",{name:"09:00"}).check();
+  await byName(page,"동반 회원 추가").click();
+  const companion=page.getByLabel("동반 회원 1",{exact:true});
+  await companion.fill("동반 회원");
+  await page.getByLabel("회원번호",{exact:true}).fill("20281234");
+  await page.locator("input[name=agree]").check();
+  await byName(page,"예약 내용 확인").click();
+  const panel=page.getByRole("dialog");
+  await expect(panel.getByRole("button",{name:"예약 확정"})).toBeVisible();
+  await page.clock.setFixedTime(new Date(at(day,"09:00")*1000));
+  await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+  await expect(panel.getByRole("button",{name:"예약 확정"})).toBeVisible();
+  await page.clock.setFixedTime(new Date((at(day,"09:00")+1)*1000));
+  await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+  await expect(panel).toContainText("마감");
+  await expect(panel.getByRole("button",{name:"예약 확정"})).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(starts.getByRole("radio",{name:"09:00"})).toHaveCount(0);
+  await expect(starts.getByRole("radio",{name:"09:30"})).toBeVisible();
+  await expect(companion).toHaveValue("동반 회원");
+  expect(calls).toHaveLength(1);
+  expect(errors).toEqual([]);
+});
