@@ -58,6 +58,10 @@ LIVE = (
     """
     + ACTIVE
     + """
+    AND (s.oauth_provider IS NULL OR (
+        s.oauth_epoch=o.oauth_epoch AND ('oauth_'||s.oauth_provider)=ANY(o.features)
+        AND EXISTS (SELECT 1 FROM oauth_available a
+            WHERE a.provider=s.oauth_provider AND a.revision=s.oauth_revision)))
     AND s.login_epoch=o.login_epoch AND s.expires_at>%(now)s
     AND s.issued_at+o.member_hours*3600>%(now)s
 """
@@ -120,85 +124,105 @@ def throttle(ctx: Scope, bucket: bytes):
         raise HTTPException(429, "로그인 시도가 많습니다. 잠시 후 다시 시도해 주세요.")
 
 
+def authenticate(ctx: Scope, data: Credentials):
+    key = data.login.lower()
+    bucket = ctx.cfg.mac("member-login", ctx.org.bytes + key.encode())
+    throttle(ctx, bucket)
+    account = ctx.conn.execute(
+        """SELECT id,password_hash,user_id,requested_at,pending_days FROM web_members
+           WHERE org_id=%s AND login=%s""",
+        (ctx.org, key),
+    ).fetchone()
+    try:
+        verified = passwords.verify(account["password_hash"] if account else dummy, data.password)
+    except VerificationError:
+        verified = False
+    if not account or not verified:
+        return None
+    ctx.conn.execute("DELETE FROM login_limits WHERE org_id=%s AND bucket=%s", (ctx.org, bucket))
+    if (
+        not account["user_id"]
+        and account["requested_at"] > epoch() - account["pending_days"] * 86400
+    ):
+        raise HTTPException(403, "관리자가 가입 신청을 확인하고 있습니다. 승인 후 로그인해 주세요.")
+    return account
+
+
+def issue_session(
+    ctx: Scope,
+    request: Request,
+    response: Response,
+    account_id: UUID,
+    *,
+    verified: str | None = None,
+    provider: str | None = None,
+    revision: int | None = None,
+) -> Member:
+    # Hold the account lock until the new session is committed, and reject a
+    # password that changed between Argon2 verification and this transaction.
+    if (verified is None) == (provider is None):
+        raise ValueError("exactly one credential is required")
+    now = epoch()
+    current = ctx.conn.execute(
+        "SELECT m.site_id,o.login_epoch,o.oauth_epoch FROM web_members m "
+        + ACTIVE
+        + """ AND m.id=%(account)s AND (%(verified)s::text IS NULL OR m.password_hash=%(verified)s)
+            FOR SHARE OF w,p,u,m""",
+        {"org": ctx.org, "now": now, "account": account_id, "verified": verified},
+    ).fetchone()
+    if not current:
+        if provider:
+            raise HTTPException(403, "가입 승인 상태와 회원 이용 기간을 확인해 주세요.")
+        raise HTTPException(401, "아이디와 비밀번호 또는 회원 이용 기간을 확인해 주세요.")
+    raw = secrets.token_urlsafe(32)
+    digest = session_hash(raw)
+    lifetime = ctx.contract.member_hours * 3600
+    previous = session_hash(request.cookies.get(COOKIE, ""))
+    ctx.conn.execute(
+        "DELETE FROM member_sessions WHERE org_id=%s AND (expires_at<=%s OR digest=%s)",
+        (ctx.org, now, previous),
+    )
+    ctx.conn.execute(
+        """INSERT INTO member_sessions(org_id,site_id,account_id,digest,issued_at,expires_at,
+            login_epoch,oauth_provider,oauth_revision,oauth_epoch)
+           VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (
+            ctx.org,
+            current["site_id"],
+            account_id,
+            digest,
+            now,
+            now + lifetime,
+            current["login_epoch"],
+            provider,
+            revision,
+            current["oauth_epoch"] if provider else None,
+        ),
+    )
+    person = session(ctx, digest)
+    person.audit("member.login" if not provider else f"member.login.{provider}", person.actor)
+    response.set_cookie(
+        COOKIE,
+        raw,
+        httponly=True,
+        samesite="strict",
+        path="/v1/member",
+        secure=ctx.cfg.origin.startswith("https://"),
+        max_age=lifetime,
+    )
+    return person
+
+
 @router.post("/login")
 def login(data: Credentials, request: Request, response: Response):
     check_origin(request)
-    now = epoch()
     with request.app.state.pool.connection() as conn:
         ctx = resolve_scope(request, conn)
-        key = data.login.lower()
-        bucket = ctx.cfg.mac("member-login", ctx.org.bytes + key.encode())
-        throttle(ctx, bucket)
-        account = conn.execute(
-            """SELECT id,password_hash,user_id,requested_at,pending_days FROM web_members
-               WHERE org_id=%s AND login=%s""",
-            (ctx.org, key),
-        ).fetchone()
-        try:
-            verified = passwords.verify(
-                account["password_hash"] if account else dummy, data.password
-            )
-        except VerificationError:
-            verified = False
-        if account and verified:
-            conn.execute(
-                "DELETE FROM login_limits WHERE org_id=%s AND bucket=%s", (ctx.org, bucket)
-            )
-            if (
-                not account["user_id"]
-                and account["requested_at"] > now - account["pending_days"] * 86400
-            ):
-                raise HTTPException(
-                    403, "관리자가 가입 신청을 확인하고 있습니다. 승인 후 로그인해 주세요."
-                )
-            # The hash may have changed during verification. Don't create a
-            # session from a credential superseded by a concurrent reset.
-            current = conn.execute(
-                "SELECT m.site_id,o.login_epoch FROM web_members m "
-                + ACTIVE
-                + """ AND m.id=%(account)s AND m.password_hash=%(verified)s
-                    FOR SHARE OF w,p,u,m""",
-                {
-                    "org": ctx.org,
-                    "now": now,
-                    "account": account["id"],
-                    "verified": account["password_hash"],
-                },
-            ).fetchone()
-            if current:
-                raw = secrets.token_urlsafe(32)
-                digest = session_hash(raw)
-                lifetime = ctx.contract.member_hours * 3600
-                previous = session_hash(request.cookies.get(COOKIE, ""))
-                conn.execute(
-                    "DELETE FROM member_sessions WHERE org_id=%s AND (expires_at<=%s OR digest=%s)",
-                    (ctx.org, now, previous),
-                )
-                conn.execute(
-                    """INSERT INTO member_sessions(org_id,site_id,account_id,digest,issued_at,expires_at,login_epoch)
-                       VALUES(%s,%s,%s,%s,%s,%s,%s)""",
-                    (
-                        ctx.org,
-                        current["site_id"],
-                        account["id"],
-                        digest,
-                        now,
-                        now + lifetime,
-                        current["login_epoch"],
-                    ),
-                )
-                person = session(ctx, digest)
-                person.audit("member.login", person.actor)
-                response.set_cookie(
-                    COOKIE,
-                    raw,
-                    httponly=True,
-                    samesite="strict",
-                    path="/v1/member",
-                    secure=ctx.cfg.origin.startswith("https://"),
-                    max_age=lifetime,
-                )
-                return person.summary()
+        account = authenticate(ctx, data)
+        if account:
+            return issue_session(
+                ctx, request, response, account["id"], verified=account["password_hash"]
+            ).summary()
     # Commit failed attempts before returning the error.
     raise HTTPException(401, "아이디와 비밀번호 또는 회원 이용 기간을 확인해 주세요.")
 

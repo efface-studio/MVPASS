@@ -16,7 +16,7 @@ x-api: &api
   tmpfs: ["/tmp:size=32m,mode=1777"]
   cap_drop: [ALL]
   networks: [storage]
-  environment:
+  environment: &api-env
     FP_ORIGIN: https://mvpass.kr
     FP_PLATFORM_ORIGIN: https://admin.mvpass.kr
     FP_TENANT_DOMAIN: mvpass.kr
@@ -61,7 +61,10 @@ services:
       - type: bind
         source: ${MVPASS_SECRETS_DIR:?}/ipa-inbox
         target: /srv/mvpass/ipa-inbox
-    networks: [storage, application]
+    environment:
+      <<: *api-env
+      FP_OAUTH_TUNNEL: "1"
+    networks: [storage, application, oauth]
     depends_on:
       migrate: {condition: service_completed_successfully}
     healthcheck:
@@ -71,6 +74,22 @@ services:
       timeout: 5s
       retries: 3
       start_period: 20s
+
+  # No credentials, published ports, or access to the storage network.
+  oauth-relay:
+    <<: *runtime
+    image: mvpass-api:${MVPASS_VERSION:-local}
+    entrypoint: ["python", "-m", "facepass.oauth_relay"]
+    cap_drop: [ALL]
+    read_only: true
+    networks: [oauth, providers]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1',8443),timeout=3).close()"]
+      interval: 30s
+      start_interval: 2s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
   devices:
     <<: [*api, *runtime]
@@ -161,6 +180,8 @@ networks:
   application: {internal: true}
   presentation: {internal: true}
   terminals: {internal: true}
+  oauth: {internal: true}
+  providers: {}
   edge: {}
 
 volumes:

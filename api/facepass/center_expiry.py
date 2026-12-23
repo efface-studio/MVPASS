@@ -24,6 +24,10 @@ def expire(pool, control):
             now = epoch()
             close_elapsed(conn, row["id"], now)
             conn.execute(
+                "DELETE FROM member_oauth_flows WHERE org_id=%s AND expires_at<=%s",
+                (row["id"], now),
+            )
+            conn.execute(
                 "DELETE FROM center_drafts WHERE org_id=%s AND expires_at<=%s", (row["id"], now)
             )
             conn.execute(
