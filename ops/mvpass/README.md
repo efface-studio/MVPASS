@@ -98,6 +98,15 @@ DB 스키마를 자동으로 되돌리거나 운영 볼륨을 삭제하지 않�
 웹 컨테이너를 새로 만들고 홈페이지 원본의 head에서 확인한다. 사이트맵 주소는 `https://mvpass.kr/sitemap.xml`이다.
 태그를 유지해야 소유 확인이 지속된다. 운영 담당자가 바뀌면 검색 도구에서 기존 소유자 권한과 확인 방법도 함께 점검한다.
 
+### 공개 문서 변경 알림
+
+[IndexNow](https://www.indexnow.org/documentation)는 공개 문서가 바뀌었음을 참여 검색사에 알린다. 검색 도구의 계정 소유 확인은 별도로 유지한다.
+
+1. 선택 설정인 `$MVPASS_SECRETS_DIR/indexnow.env`에 `FP_INDEXNOW_PROOF=`와 전용 난수(소문자 16진수 32자)를 한 줄로 쓴다. `python3 -c 'import secrets; print(secrets.token_hex(16))'`로 생성할 수 있다. 이 값은 공개되므로 로그인 키나 다른 소유 확인 값을 재사용하지 않는다.
+2. 게이트웨이를 새로 만들면 대표 주소에서만 `https://mvpass.kr/{확인값}.txt`를 읽을 수 있다. 설정 파일이 없거나 형식이 다르면 파일을 제공하지 않는다. `python3 ops/mvpass/check.py --www --indexnow-env "$MVPASS_SECRETS_DIR/indexnow.env"`로 값과 응답 헤더, 다른 호스트의 차단을 확인한다. 로컬 검사는 `--local`을 덧붙인다.
+3. 배포한 공개 문서를 직접 확인하고, 실제로 변경된 대표 URL만 골라 `https://api.indexnow.org/indexnow`에 한 번 POST한다. JSON 요청의 `host`는 `mvpass.kr`, `key`는 위 확인값, `urlList`는 사이트맵에 있는 공개 주소 중 변경한 것만 담는다. 기관·기기·관리자 주소, 로그인, 예약·신청 내역이나 쿼리 문자열은 전송하지 않는다.
+4. HTTP 200은 접수, 202는 확인 대기를 뜻한다. 색인 결과나 노출 순위는 검색사에서 확인한다. 게이트웨이와 점검 명령은 검색사에 URL을 전송하지 않는다.
+
 ## iOS 서명본 검사 서비스
 
 운영자 웹의 IPA 등록 요청을 처리하는 Mac 전용 서버다. 설치본은 [설치 안내](../../docs/install.md#iphone과-ipad)를 따라 준비한다. 운영자가 제출한 파일을 실행하지 않는다.
