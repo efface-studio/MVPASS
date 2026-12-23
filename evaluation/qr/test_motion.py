@@ -71,3 +71,25 @@ def test_cannot_confirm_without_a_matching_previous_frame_in_this_visit(first):
     rows[first][2] = rows[first][4] = "read"
     with pytest.raises(ValueError, match="consecutive"):
         motion.summarize(iter(rows))
+
+
+def test_windows_hd_does_not_mix_with_fhd_replay():
+    rows = list(replay(windows=True))
+    for row in rows:
+        row[1] = "1280"
+    summary = motion.summarize(iter(rows), windows=True, width=1280)
+    assert summary["all"]["missed"] == 144
+    rows[-1][1] = "1920"
+    with pytest.raises(ValueError):
+        motion.summarize(iter(rows), windows=True, width=1280)
+
+
+def test_windows_comparison_finds_regressions_even_with_equal_totals():
+    before, after = list(replay(windows=True)), list(replay(windows=True))
+    for rows, ends in ((before, [1, 15, 25, 37]), (after, [3, 13, 25, 49])):
+        for end in ends:
+            rows[end - 1][2] = rows[end][2] = rows[end][4] = "read"
+    delta = motion.compare_windows(iter(before), iter(after), 1920)
+    assert {
+        key: delta[key] for key in ("gained", "lost", "earlier", "same", "later")
+    } == {"gained": 1, "lost": 1, "earlier": 1, "same": 1, "later": 1}

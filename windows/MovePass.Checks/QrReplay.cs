@@ -7,7 +7,7 @@ using ZXing.Common;
 // Only accepts synthetic gray fixtures. Never print an encoded value.
 internal static class QrReplay
 {
-    public static void Run(string directory)
+    public static void Run(string directory, bool hold, bool hdMotion)
     {
         var reader = new MemberReader();
         // Reproduce the previous single-code decision and 1280-wide preview.
@@ -17,9 +17,15 @@ internal static class QrReplay
             Options = new DecodingOptions { PossibleFormats = [BarcodeFormat.QR_CODE], TryInverted = true }
         };
         string[] entries = File.ReadAllLines(Path.Combine(directory, "cases.tsv"));
-        var modes = entries[0].Split('\t').Length == 3
-            ? new[] { ("current",1920,1080) }
-            : new[] { ("old",1280,720), ("current",1280,720), ("current",1920,1080) };
+        bool moving = entries[0].Split('\t').Length == 3;
+        if (hold && moving || hdMotion && !moving) throw new InvalidDataException();
+        (string, int, int)[] modes = (moving, hold, hdMotion) switch
+        {
+            (true, _, true) => [("current",1280,720)],
+            (true, _, _) => [("current",1920,1080)],
+            (_, true, _) => [("current",1280,720), ("current",1920,1080)],
+            _ => [("old",1280,720), ("current",1280,720), ("current",1920,1080)]
+        };
         foreach (var (mode, width, height) in modes)
         {
             var plane = new byte[width * height];
@@ -39,22 +45,30 @@ internal static class QrReplay
                     bgra[4*i] = bgra[4*i+1] = bgra[4*i+2] = plane[i];
                     bgra[4*i+3] = 255;
                 }
-                long start = Stopwatch.GetTimestamp();
-                var value = mode == "old"
-                    ? baseline.Decode(bgra, width, height, RGBLuminanceSource.BitmapFormat.BGRA32)?.Text
-                    : reader.Decode(bgra,width,height);
-                if (value != null && !MemberReader.IsQr(value)) value = null;
-                long time = (long)Stopwatch.GetElapsedTime(start).TotalMicroseconds;
-                var status = value == null ? "none" : value == fields[1] ? "read" : "wrong";
-                var row = $"{fields[0]}\t{(mode == "old" ? "old" : width)}\t{status}\t{time}";
-                if (fields.Length == 3)
+                int number = moving ? int.Parse(fields[0].Split('-')[^1]) : 0;
+                if (number == 0)
                 {
-                    int number = int.Parse(fields[0].Split('-')[^1]);
-                    if (number == 0) confirmation = new QrConfirmation();
-                    var confirmed = confirmation.Confirm(value, number * 400 / 3);
-                    row += "\t" + (confirmed == null ? "none" : confirmed == fields[1] ? "read" : "wrong");
+                    reader = new MemberReader();
+                    confirmation = new QrConfirmation();
                 }
-                Console.WriteLine(row);
+                for (int n = 0; n < (hold ? 4 : 1); n++)
+                {
+                    long start = Stopwatch.GetTimestamp();
+                    var value = mode == "old"
+                        ? baseline.Decode(bgra, width, height, RGBLuminanceSource.BitmapFormat.BGRA32)?.Text
+                        : reader.Decode(bgra,width,height);
+                    if (value != null && !MemberReader.IsQr(value)) value = null;
+                    long time = (long)Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+                    var status = value == null ? "none" : value == fields[1] ? "read" : "wrong";
+                    var key = hold ? $"{fields[0]}-{n}" : fields[0];
+                    var row = $"{key}\t{(mode == "old" ? "old" : width)}\t{status}\t{time}";
+                    if (moving || hold)
+                    {
+                        var confirmed = confirmation.Confirm(value, (number + n) * 400 / 3);
+                        row += "\t" + (confirmed == null ? "none" : confirmed == fields[1] ? "read" : "wrong");
+                    }
+                    Console.WriteLine(row);
+                }
             }
         }
     }

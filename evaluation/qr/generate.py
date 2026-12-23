@@ -26,7 +26,7 @@ def example(randomizer):
     )
 
 
-def phone(value, pixels, scene, sample):
+def phone(value, pixels, scene, sample, alternate=False):
     rows = matrix(value)
     count = len(rows)
     quiet = 4
@@ -40,7 +40,8 @@ def phone(value, pixels, scene, sample):
     if scene == "perspective":
         # Inverse pinhole transform of a flat tilted phone. Width shrinks with yaw.
         n = tile.width
-        c = math.cos(math.radians((15, 25, 32, 40, 48)[sample]))
+        angles = (19, 29, 36, 43, 49) if alternate else (15, 25, 32, 40, 48)
+        c = math.cos(math.radians(angles[sample]))
         q = (0.09 + sample * 0.032) * (-1 if sample % 2 else 1)
         den = c + q / 2
         coeff = (1 - q / 2, 0, n * (den - 1) / 2, -q / 2, c, n * q / 4, -q / n, 0)
@@ -75,9 +76,12 @@ def phone(value, pixels, scene, sample):
     if scene == "dim":
         tile = tile.point(lambda v: 15 + v * (0.19 + 0.035 * sample))
     side = round(pixels * size / count)
+    if alternate and scene == "perspective" and sample % 2:
+        tile = tile.rotate(90)
     if scene == "tilt":
+        angles = (-30, 17, 44, 91, -68) if alternate else (-32, 13, 45, 88, -72)
         tile = tile.rotate(
-            (-32, 13, 45, 88, -72)[sample],
+            angles[sample],
             Image.Resampling.BICUBIC,
             expand=True,
             fillcolor=247,
@@ -89,7 +93,7 @@ def phone(value, pixels, scene, sample):
     return tile
 
 
-def frame(rng, size, scene, sample):
+def frame(rng, size, scene, sample, alternate=False):
     image = Image.new("L", (W, H), 99)
     draw = ImageDraw.Draw(image)
     for _ in range(8):
@@ -107,7 +111,7 @@ def frame(rng, size, scene, sample):
             value = value[:-1] + "!"
         if scene == "foreign":
             value = "https://example.org/"
-        patch = phone(value, size, scene, sample)
+        patch = phone(value, size, scene, sample, alternate)
         if scene == "cut":
             patch = patch.crop((0, 0, patch.width * 2 // 3, patch.height))
         patch = ImageOps.expand(patch, border=3, fill=44)
@@ -118,14 +122,18 @@ def frame(rng, size, scene, sample):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument(
+        "--alternate", action="store_true", help="다른 원문, 위치, 크기와 기울기로 비교"
+    )
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
-    rng = random.Random(180)
+    rng = random.Random(80031 if args.alternate else 180)
+    sizes = (72, 92, 116, 144, 188, 244) if args.alternate else SIZES
     with (args.output / "cases.tsv").open("w", encoding="ascii") as out:
         for scene in (*SCENES, *REJECT, "perspective"):
-            for size in (240,) if scene in REJECT else SIZES:
+            for size in (240,) if scene in REJECT else sizes:
                 for index in range(5):
-                    image, target = frame(rng, size, scene, index)
+                    image, target = frame(rng, size, scene, index, args.alternate)
                     key = f"{scene}-{size}-{index}"
                     out.write(f"{key}\t{target}\n")
                     # Compare equivalent fields of view at each height, cropping the
