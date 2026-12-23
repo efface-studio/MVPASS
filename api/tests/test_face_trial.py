@@ -58,6 +58,10 @@ def test_only_provisioned_phone_with_exact_key_and_version_can_report(trial):
     assert state["action"] == "pending" and "lease_until" not in state
     assert state["services"]["face_status"] == "trial" and not state["services"]["face"]
     assert state["services"]["face_trial"]["id"] == trial_id
+    waiting = d.post("sync", {**body, "health": "standby"})
+    assert waiting["services"]["face_trial"]["id"] == trial_id
+    assert waiting["action"] == "pending" and "lease_until" not in waiting
+    assert t.admin("GET", "/dashboard")["errors"] == 0
     wrong = {"trial": str(uuid4()), "refs": []}
     d.post("trial-gallery", wrong, 403)
     assert d.post("trial-gallery", {"trial": trial_id, "refs": []})["tickets"] == {}

@@ -72,6 +72,30 @@ def test_verified_application_timeout_replacement_and_end(trial, monkeypatch):
     assert t.admin("GET", "/visits")["total"] == 0
 
 
+def test_standby_is_not_a_fault_or_a_camera_lease(trial):
+    t = trial
+    d, _ = t.pair(t.site, "android", "attendance")
+    standby = {**SYNC, "health": "standby"}
+    initial = d.post("sync", standby)
+    assert initial["action"] == "pending" and not initial["services"]["face"]
+    assert initial["services"]["login"]
+    assert t.admin("GET", "/dashboard")["errors"] == 0
+
+    t.authorize()
+    t.admin("POST", "/devices/" + d.id + "/integrity", t.integrity(d))
+    for health in ("camera", "thermal", "memory", "standby"):
+        status = d.post("sync", {**SYNC, "health": health})
+        assert status["action"] == "pending"
+        assert not {"lease_until", "model", "people", "offline_until"}.intersection(status)
+        if health == "standby":
+            assert status["services"]["face_status"] == "ready"
+        assert t.admin("GET", "/dashboard")["errors"] == int(health != "standby")
+    assert d.post("sync", SYNC)["action"] == "ready"
+    assert t.admin("GET", "/dashboard")["errors"] == 0
+    assert d.post("sync", standby)["action"] == "pending"
+    assert t.admin("GET", "/dashboard")["errors"] == 0
+
+
 def test_camera_permissions_do_not_govern_member_access(trial):
     t = trial
     d, _ = t.pair(t.site, "android", "attendance")

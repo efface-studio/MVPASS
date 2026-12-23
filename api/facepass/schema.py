@@ -207,7 +207,7 @@ class Sync(Data):
     revision: int = Field(ge=0, le=2**63 - 1)
     app_version: Code
     model_version: Code | None = None
-    health: Literal["ok", "thermal", "camera", "memory"]
+    health: Literal["ok", "thermal", "camera", "memory", "standby"]
     memory_mb: int = Field(ge=0, le=1048576)
 
 

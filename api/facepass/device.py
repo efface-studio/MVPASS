@@ -176,7 +176,7 @@ class Terminal(Scope):
             return "model"
         if not self.model_authorized():
             return "device"
-        return "ready" if d["health"] in ("ok", "camera") else "unavailable"
+        return "ready" if d["health"] in ("ok", "camera", "standby") else "unavailable"
 
     def services(self):
         attendance = self.row["purpose"] == "attendance"

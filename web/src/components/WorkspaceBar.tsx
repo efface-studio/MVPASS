@@ -8,7 +8,7 @@ import type { Context } from "@/lib/types";
 import { Brand } from "./Shared";
 import { DirectorySearch, ToolPopup } from "./ConsoleTools";
 import { Picker } from "./Picker";
-import { deviceStatus } from "./Reports";
+import { deviceStatus, needsAttention } from "@/lib/deviceStatus";
 
 export function SitePicker({ ctx }: { ctx: Context }) {
   return <Picker label="사업장 범위" className="workspace-picker" value={ctx.site} onChange={ctx.changeSite}
@@ -21,8 +21,7 @@ export function WorkspaceBar({ ctx, showMenu, logout, ready }: {
   ctx: Context; showMenu: () => void; logout: () => void; ready: boolean;
 }) {
   const { session, devices, go } = ctx;
-  const alerts = devices.filter(device => device.state === "paired" && (device.assistance || !device.online ||
-    (device.health && device.health !== "ok") || device.operator_locked));
+  const alerts = devices.filter(needsAttention);
   const account = { owner:"조직 관리자", manager:"사업장 관리자", auditor:"조회 담당자" }[session.role];
 
   return <header className="topbar">
