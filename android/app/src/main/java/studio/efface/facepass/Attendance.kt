@@ -8,6 +8,7 @@ data class AttendanceOptions(
     val face: Boolean = false
 ) {
     val available get() = login || qr || kinds.isNotEmpty()
+    val shortcuts get() = DeskShortcut.entries.filter { it != DeskShortcut.HISTORY && it.key in kinds }
     val heading get() = listOf(organization,site).filter { it.isNotBlank() }.distinct().joinToString(" · ")
 
     companion object {

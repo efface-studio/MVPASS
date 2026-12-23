@@ -14,6 +14,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     @Published private(set) var deskPage: DeskPage?
     @Published private(set) var deskMessage = ""
     @Published private(set) var serviceIntent = false
+    private(set) var shortcut: DeskShortcut?
     private var serviceGrant: String?
     private(set) var responses: [String:String] = [:]
     private var visitID = 0
@@ -169,10 +170,20 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
             queue.async { _ = try? self.station.terminalPost("member-end",["grant":grant]) }
         }
         serviceGrant = nil
+        shortcut = nil
         deskPage = nil
         responses.removeAll()
         deskMessage = ""
         serviceIntent = false
+    }
+
+    func startService(_ destination: DeskShortcut? = nil) {
+        let options = screen.services
+        guard step == .home, screen.online, !options.kinds.isEmpty else { return }
+        if let destination, destination != .history, !options.shortcuts.contains(destination) { return }
+        shortcut = destination
+        if options.qr || options.login { choose(.service) }
+        else { openDesk() }
     }
 
     func openDesk(command: String = "", values: [String:String] = [:]) {
@@ -215,6 +226,13 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
 
     private func receiveDesk(_ data: JSON?) {
         if let data, let page = DeskPage.read(data) {
+            if let destination = shortcut {
+                shortcut = nil
+                if let next = destination.command(on: page, member: serviceGrant != nil) {
+                    openDesk(command:next)
+                    return
+                }
+            }
             deskPage = page
             responses = page.defaults
             deskMessage = ""

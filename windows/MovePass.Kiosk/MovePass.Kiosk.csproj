@@ -14,6 +14,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
+    <Resource Include="mvpass.png" />
     <ProjectReference Include="../MovePass.Terminal/MovePass.Terminal.csproj" />
   </ItemGroup>
 </Project>

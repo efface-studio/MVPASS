@@ -3,6 +3,20 @@ package studio.efface.facepass
 import org.json.JSONArray
 import org.json.JSONObject
 
+enum class DeskShortcut(val key: String, val title: String) {
+    ROOM("room","장소 대관"), EVENT("visitor","행사 신청"), ITEM("item","물품 대여"), HISTORY("history","신청 내역");
+
+    fun command(page: DeskPage, member: Boolean): String? {
+        if (page.finished || page.fields.isNotEmpty()) return null
+        val label = when {
+            this != HISTORY -> title
+            member -> "내 신청 내역"
+            else -> "접수번호로 조회"
+        }
+        return page.actions.singleOrNull { !it.submit && it.label == label }?.command
+    }
+}
+
 data class DeskAction(val label: String, val detail: String, val command: String, val submit: Boolean)
 data class DeskField(val key: String, val label: String, val type: String, val hint: String,
                      val required: Boolean, val initial: String, val options: List<String>)

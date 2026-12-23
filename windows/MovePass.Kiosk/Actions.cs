@@ -136,6 +136,15 @@ public partial class MainWindow
             return;
         }
         var screen = new DeskPage(reply);
+        if (shortcut is { } destination && command.Length == 0)
+        {
+            shortcut = null;
+            if (screen.Shortcut(destination, visit.Grant != null) is { } next)
+            {
+                await Desk(next, new(), cancel);
+                return;
+            }
+        }
         if (screen.Finished)
         {
             Receipt(screen.Title, screen.Detail, screen.Ticket, 8);

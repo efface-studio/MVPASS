@@ -53,6 +53,7 @@ class TerminalHome(
     private var screen: Screen? = null
     private var id = 0L
     private var service = false
+    private var shortcut: DeskShortcut? = null
     private var grant: String? = null
     private var page: DeskPage? = null
     private var answers: Map<String,String> = emptyMap()
@@ -72,8 +73,11 @@ class TerminalHome(
 
     private fun dp(value: Int) = (value * host.resources.displayMetrics.density).roundToInt()
 
+    private val wide get() = host.resources.configuration.screenWidthDp >= 620
+
     internal fun add(view: View, gap: Int = 12) {
-        val width = minOf(dp(520), (host.resources.displayMetrics.widthPixels-dp(40)).coerceAtLeast(1))
+        val width = minOf(dp(if (step == CheckIn.HOME) 880 else 620),
+            (host.resources.displayMetrics.widthPixels-dp(40)).coerceAtLeast(1))
         inner.addView(view,LinearLayout.LayoutParams(width,LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(gap)
         })
@@ -93,18 +97,108 @@ class TerminalHome(
     internal fun button(copy: String, main: Boolean = true, enabled: Boolean = true,
                        click: () -> Unit) = Button(host).apply {
         text = copy
-        textSize = 19f
-        minHeight = dp(58)
+        textSize = if (wide) 24f else 20f
+        minHeight = dp(if (wide) 78 else 64)
         isAllCaps = false
         isEnabled = enabled
         alpha = if (enabled) 1f else 0.4f
         setTextColor(if (main) Color.WHITE else accent)
         background = RippleDrawable(ColorStateList.valueOf(0x33000000),GradientDrawable().apply {
-            setColor(if (main) accent else 0xFFF1F4F9.toInt())
-            cornerRadius = dp(14).toFloat()
+            setColor(if (main) accent else Color.WHITE)
+            if (!main) setStroke(dp(1),0xFFD3D9E1.toInt())
+            cornerRadius = dp(10).toFloat()
         },null)
         setOnClickListener { click() }
         add(this,16)
+    }
+
+    private data class MenuItem(val title: String, val icon: Int, val available: Boolean, val action: () -> Unit)
+
+    private fun menuRow(entries: List<MenuItem>, attendance: Boolean = false, small: Boolean = false) {
+        if (entries.isEmpty()) return
+        val size = when {
+            small -> if (wide) 32 else 25
+            attendance -> if (wide) 84 else 52
+            else -> if (wide) 58 else 38
+        }
+        val row = LinearLayout(host).apply {
+            orientation = LinearLayout.HORIZONTAL
+            isBaselineAligned = false
+        }
+        for (entry in entries) {
+            val item = Button(host).apply {
+                text = entry.title
+                textSize = if (wide) (if (attendance) 29f else 23f) else 18f
+                isAllCaps = false
+                setTypeface(typeface,Typeface.BOLD)
+                setTextColor(0xFF151D2B.toInt())
+                minHeight = dp(size + if (wide && !small) 106 else 66)
+                minWidth = 0
+                setPadding(dp(4),dp(14),dp(4),dp(14))
+                gravity = Gravity.CENTER
+                stateListAnimator = null
+                background = RippleDrawable(ColorStateList.valueOf(0x1F121923),null,
+                    GradientDrawable().apply { setColor(Color.WHITE) })
+                val mark = requireNotNull(host.getDrawable(entry.icon)).mutate()
+                mark.setBounds(0,0,dp(size),dp(size))
+                if (attendance) mark.setTint(accent)
+                setCompoundDrawables(null,mark,null,null)
+                compoundDrawablePadding = dp(if (wide && !small) 18 else 10)
+                isEnabled = entry.available
+                alpha = if (entry.available) 1f else 0.4f
+                setOnClickListener { entry.action() }
+            }
+            row.addView(item,LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1f))
+        }
+        add(row,8)
+    }
+
+    private fun homeMenu(current: Screen) {
+        val opts = current.options
+        val muted = 0xFF52647D.toInt()
+        fun line() {
+            add(View(host).apply {
+                setBackgroundColor(0xFFDADEE5.toInt())
+                minimumHeight = dp(1)
+            },if (wide) 20 else 9)
+        }
+        label(opts.heading,if (wide) 21f else 17f,muted,center=false)
+        label(if (opts.shortcuts.isEmpty()) "출석 방법을 선택하세요" else "이용할 서비스를 선택하세요",
+            if (wide) 34f else 25f,bold=true,center=false,gap=8).isAccessibilityHeading = true
+        val attendance = buildList {
+            if (current.state == "ready" || opts.face)
+                add(MenuItem("얼굴인식",R.drawable.menu_face,true) { select(CheckIn.FACE) })
+            if (opts.qr) add(MenuItem("QR 출석",R.drawable.menu_qr,current.online) { select(CheckIn.QR) })
+            if (opts.login) add(MenuItem("회원 로그인",R.drawable.menu_login,current.online) { select(CheckIn.LOGIN) })
+        }
+        if (attendance.isNotEmpty() && opts.shortcuts.isNotEmpty()) {
+            label("출석 체크",if (wide) 20f else 16f,muted,true,false,24).isAccessibilityHeading = true
+        }
+        val columns = if (wide || host.resources.configuration.screenWidthDp >= 400) 3 else 2
+        attendance.chunked(columns).forEach { menuRow(it,attendance=true) }
+        if (opts.shortcuts.isNotEmpty()) {
+            if (attendance.isNotEmpty()) line()
+            label("이용 신청",if (wide) 20f else 16f,muted,true,false,22).isAccessibilityHeading = true
+            val shortcuts = opts.shortcuts.map { entry ->
+                val icon = when (entry) {
+                    DeskShortcut.ROOM -> R.drawable.menu_room
+                    DeskShortcut.EVENT -> R.drawable.menu_event
+                    DeskShortcut.ITEM -> R.drawable.menu_item
+                    DeskShortcut.HISTORY -> R.drawable.menu_history
+                }
+                MenuItem(entry.title,icon,current.online) { shortcut=entry; select(CheckIn.SERVICE) }
+            }
+            shortcuts.chunked(if (shortcuts.size > columns) 2 else columns).forEach { menuRow(it) }
+            line()
+            menuRow(listOf(
+                MenuItem("신청 내역",R.drawable.menu_history,current.online) {
+                    shortcut=DeskShortcut.HISTORY
+                    select(CheckIn.SERVICE)
+                },
+                MenuItem("현장 접수",R.drawable.menu_desk,current.online) { select(CheckIn.SERVICE) }
+            ),small=true)
+        }
+        if (!current.online) label("회원 확인과 현장 접수는 인터넷 연결이 필요합니다.",17f)
     }
 
     internal fun touch(seconds: Long = step.seconds) {
@@ -130,6 +224,7 @@ class TerminalHome(
         }
         grant=null
         service=false
+        shortcut=null
         page=null
         answers=emptyMap()
         warning=""
@@ -208,28 +303,24 @@ class TerminalHome(
         bottom.visibility = if (next == CheckIn.HOME || next == CheckIn.SENDING) View.GONE else View.VISIBLE
         bottom.setTextColor(accent)
         heading.text = when (next) {
+            CheckIn.HOME -> ""
             CheckIn.LOGIN -> "회원 로그인"
             CheckIn.QR -> if (service) "회원 확인" else "QR 출석"
-            CheckIn.DESK,CheckIn.SERVICE,CheckIn.RECEIPT,CheckIn.TICKET -> "현장 접수"
+            CheckIn.SERVICE -> shortcut?.title ?: "현장 접수"
+            CheckIn.DESK,CheckIn.RECEIPT,CheckIn.TICKET -> "현장 접수"
             CheckIn.FACE -> "얼굴인식"
             else -> "출석 체크"
         }
         when (next) {
             CheckIn.HOME -> {
                 setting.text = "관리자 메뉴"
-                label(current.options.heading,17f,0xFF52647D.toInt())
-                label(if (current.options.kinds.isEmpty()) "출석 방법을 선택하세요" else "이용할 서비스를 선택하세요",24f,bold=true,gap=8)
-                if (current.state == "ready" || current.options.face) button("얼굴인식",false) { select(CheckIn.FACE) }
-                if (current.options.qr) button("QR 출석",false,current.online) { select(CheckIn.QR) }
-                if (current.options.login) button("회원 아이디로 로그인",enabled=current.online) { select(CheckIn.LOGIN) }
-                if (current.options.kinds.isNotEmpty()) button("현장 접수 · 내역 확인",false,current.online) { select(CheckIn.SERVICE) }
-                if (!current.online) label("회원 확인과 현장 접수는 인터넷 연결이 필요합니다.",15f)
+                homeMenu(current)
             }
             CheckIn.SERVICE -> {
                 label("일반 출석과 별도로 처리합니다.",17f)
                 if (current.options.login) button("회원 로그인") { select(CheckIn.LOGIN) }
                 if (current.options.qr) button("회원 QR로 확인") { select(CheckIn.QR) }
-                button("비회원 접수 · 접수번호 조회",false) { openDesk() }
+                button(if (shortcut==DeskShortcut.HISTORY) "접수번호로 조회" else "비회원으로 계속",false) { openDesk() }
             }
             CheckIn.DESK, CheckIn.RECEIPT, CheckIn.TICKET -> {
                 page?.let { desk.show(it,answers,warning) }
@@ -306,6 +397,10 @@ class TerminalHome(
 
     internal fun openDesk(command:String="",values:Map<String,String> = emptyMap()) {
         if (step==CheckIn.SENDING && grant==null) return
+        sendDesk(command, values)
+    }
+
+    private fun sendDesk(command:String,values:Map<String,String>) {
         answers=values
         val fields=JSONObject().put("request_id",java.util.UUID.randomUUID().toString())
             .put("command",command).put("values",JSONObject(values))
@@ -316,6 +411,12 @@ class TerminalHome(
     private fun receiveDesk(data:JSONObject?) {
         val next=DeskPage.read(data)
         if(next!=null) {
+            val destination=shortcut
+            shortcut=null
+            destination?.command(next,grant!=null)?.let {
+                sendDesk(it,emptyMap())
+                return
+            }
             page=next
             answers=next.defaults()
             warning=""

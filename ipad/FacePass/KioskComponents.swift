@@ -54,7 +54,7 @@ struct MovePassMark: View {
                 .accessibilityLabel("기관 로고")
         } else {
             Image("MovePassLogo").resizable().scaledToFit()
-                .frame(width:122,height:20).accessibilityLabel("MovePass")
+                .frame(width:136,height:39).accessibilityLabel("MovePass")
         }
     }
 }
@@ -62,8 +62,10 @@ struct MovePassMark: View {
 struct MainAction: ButtonStyle {
     @Environment(\.kioskBrand) private var brand
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.horizontalSizeClass) private var size
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.headline).frame(maxWidth: .infinity, minHeight: 54)
+        configuration.label.font(size == .regular ? .title3.bold() : .headline)
+            .frame(maxWidth: .infinity, minHeight: size == .regular ? 74 : 58)
             .foregroundStyle(brand.label).background(brand.fill, in: RoundedRectangle(cornerRadius: 13))
             .opacity(enabled ? (configuration.isPressed ? 0.78 : 1) : 0.4)
     }

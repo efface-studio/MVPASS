@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using MovePass.Terminal;
@@ -10,6 +11,7 @@ namespace MovePass.Kiosk;
 public partial class MainWindow
 {
     private readonly List<Action> cleanups = new();
+    private string? shortcut;
 
     private void Screen(string title, string detail = "", string note = "")
     {
@@ -20,6 +22,7 @@ public partial class MainWindow
         cleanups.Clear();
         Keyboard.ClearFocus();
         Body.Children.Clear();
+        Body.MaxWidth = 720;
         Scroller.ScrollToTop();
         TimerLabel.Visibility = Visibility.Collapsed;
         HomeButton.Visibility = visit != null ? Visibility.Visible : Visibility.Collapsed;
@@ -47,7 +50,7 @@ public partial class MainWindow
         return label;
     }
 
-    private Button Choice(string caption, Action action, bool primary = false, string detail = "")
+    private Button Choice(string caption, Action action, bool primary = false, string detail = "", Panel? container = null)
     {
         var button = new Button
         {
@@ -61,7 +64,7 @@ public partial class MainWindow
         {
             Text = caption,
             TextWrapping = TextWrapping.Wrap,
-            FontSize = primary ? 23 : 20,
+            FontSize = primary ? 25 : 23,
             TextAlignment = detail.Length > 0 ? TextAlignment.Left : TextAlignment.Center
         });
         if (detail.Length != 0) lines.Children.Add(new TextBlock
@@ -77,7 +80,7 @@ public partial class MainWindow
         AutomationProperties.SetName(button, (caption + " " + detail).Trim());
         var screen = page.Token;
         button.Click += (_, _) => { if (!busy && !screen.IsCancellationRequested) action(); };
-        Body.Children.Add(button);
+        (container ?? Body).Children.Add(button);
         return button;
     }
 
@@ -214,31 +217,104 @@ public partial class MainWindow
         ResetVisit();
         if (services == null) return;
         bool any = services.Login || services.Qr || services.Onsite;
-        Screen(any ? "무엇을 도와드릴까요?" : "이용 준비 중",
-            any ? "이용하실 메뉴를 선택해 주세요." : "기관 담당자에게 문의해 주세요.",
-            "이용을 마치면 화면이 자동으로 닫힙니다.");
-        if (services.Qr)
-            Choice("QR 출석", () => Qr(false), true, "회원 웹에서 만든 QR 코드를 보여 주세요.");
-        if (services.Login)
-            Choice("회원 아이디로 로그인", () => Login(false), !services.Qr, "아이디와 비밀번호로 출석합니다.");
+        Screen(any ? "이용할 서비스를 선택하세요" : "이용 준비 중",
+            any ? "" : "기관 담당자에게 문의해 주세요.", "이용을 마치면 화면이 자동으로 닫힙니다.");
+        Body.MaxWidth = 900;
+        if (services.Qr || services.Login)
+        {
+            var attendance = MenuRow(services.Qr && services.Login ? 2 : 1);
+            if (services.Qr) MenuButton(attendance, "QR 출석", () => Qr(false), "M2,6 V4 Q2,2 4,2 H6 M18,2 H20 Q22,2 22,4 V6 M22,18 V20 Q22,22 20,22 H18 M6,22 H4 Q2,22 2,20 V18 M6,6 H10 V10 H6 Z M14,6 H18 V10 H14 Z M6,14 H10 V18 H6 Z M14,14 H15 V16 M18,14 V14.2 M14,18 H14.2 M18,17 V18", true);
+            if (services.Login) MenuButton(attendance, "회원 로그인", () => Login(false), "M2,12 A10,10 0,1 0,22,12 A10,10 0,1 0,2,12 Z M8.5,9.5 A3.5,3.5 0,1 0,15.5,9.5 A3.5,3.5 0,1 0,8.5,9.5 Z M5,19 C6,13 18,13 19,19", true);
+        }
         if (services.Onsite)
-            Choice("현장 접수", Intake, false, "신청 · 이용 확인 · 내역 조회");
+        {
+            var labels = services.Shortcuts().Where(s => s != "신청 내역").ToArray();
+            if (labels.Length != 0)
+            {
+                MenuDivider();
+                Line("이용 신청", 19, true, "Secondary");
+                var applications = MenuRow(labels.Length);
+                foreach (var label in labels)
+                {
+                    var icon = label switch
+                    {
+                        "장소 대관" => "M2,21 H22 M4,21 V4 H11 M19,21 V4 L9,2 V21 M12,12 V13",
+                        "행사 신청" => "M13,20 H5 Q3,20 3,18 V6 Q3,4 5,4 H18 Q20,4 20,6 V10 M3,9 H20 M7,2 V6 M16,2 V6 M7,13 H8 M11,13 H12 M7,16 H8 M14,17.5 A4,4 0,1 0,22,17.5 A4,4 0,1 0,14,17.5 Z M16.4,17.5 H19.6 M18,16 V19",
+                        _ => "M12,2 L21,7 V17 L12,22 L3,17 V7 Z M3,7 L12,12 L21,7 M12,12 V22 M7.5,4.5 L16.5,9.5 V13"
+                    };
+                    MenuButton(applications, label, () => Intake(label), icon);
+                }
+            }
+            MenuDivider();
+            var actions = MenuRow(2);
+            MenuButton(actions, "신청 내역", () => Intake("신청 내역"), "M13,20 H5 Q3,20 3,18 V5 Q3,3 5,3 H17 Q19,3 19,5 V11 M7,8 H15 M7,12 H10 M13,16 A3.5,3.5 0,1 0,20,16 A3.5,3.5 0,1 0,13,16 Z M19,19 L22,22", small: true);
+            MenuButton(actions, "현장 접수", () => Intake(null), "M2,20 V18 C2,12 16,12 16,18 V20 M5,7 A4,4 0,1 0,13,7 A4,4 0,1 0,5,7 Z M16,4 C20,5 20,10 16,11 M18,14 Q22,15 22,18 V20", small: true);
+        }
         if (services.Operator)
             Choice("담당자용 사용자 등록", Unlock);
     }
 
-    private void Intake()
+    private void MenuDivider() => Body.Children.Add(new Border
     {
+        Background = (Brush)FindResource("Line"),
+        Height = 1, Margin = new Thickness(0, 14, 0, 14)
+    });
+
+    private UniformGrid MenuRow(int columns)
+    {
+        var row = new UniformGrid { Columns = columns };
+        Body.Children.Add(row);
+        return row;
+    }
+
+    private void MenuButton(Panel row, string caption, Action action, string geometry, bool attendance = false, bool small = false)
+    {
+        var button = Choice(caption, action, container: row);
+        button.Margin = new Thickness(2);
+        button.BorderBrush = Brushes.Transparent;
+        button.Padding = new Thickness(4, 8, 4, 8);
+        bool spacious = ActualHeight > 900;
+        double size = small ? 30 : (attendance ? (spacious ? 80 : 58) : (spacious ? 56 : 40));
+        button.MinHeight = small ? 70 : size + (spacious ? 104 : 68);
+        var content = new StackPanel
+        {
+            Orientation = small ? Orientation.Horizontal : Orientation.Vertical,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var mark = new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse(geometry), Stretch = Stretch.Uniform,
+            Width = size, Height = size, StrokeThickness = size / 13,
+            StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = small ? new Thickness(0, 0, 12, 0) : new Thickness(0, 0, 0, spacious ? 20 : 12)
+        };
+        mark.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, attendance ? "Accent" : "Ink");
+        content.Children.Add(mark);
+        content.Children.Add(new TextBlock
+        {
+            Text = caption, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap,
+            FontSize = attendance ? 28 : small ? 21 : 24, VerticalAlignment = VerticalAlignment.Center
+        });
+        button.Content = content;
+    }
+
+    private void Intake(string? destination)
+    {
+        shortcut = destination;
         visit = new Visit(TimeProvider.System);
-        Screen("현장 접수", "등록된 회원은 본인 확인 후 내 신청 내역을 볼 수 있습니다.",
+        Screen(destination ?? "현장 접수", "등록된 회원은 본인 확인 후 내 신청 내역을 볼 수 있습니다.",
             "현장 접수에서 본인을 확인해도 출석이 기록되지 않습니다.");
         if (services!.Login) Choice("회원 아이디로 로그인", () => Login(true), true);
         if (services.Qr) Choice("회원 QR로 확인", () => Qr(true), !services.Login);
-        Choice("비회원 접수 · 접수번호 조회", () => _ = Run(ct => Desk("", new(), ct)), !services.Login && !services.Qr);
+        Choice(destination == "신청 내역" ? "접수번호로 조회" : "비회원으로 계속",
+            () => _ = Run(ct => Desk("", new(), ct)), !services.Login && !services.Qr);
     }
 
     private void ResetVisit(int seconds = 0)
     {
+        shortcut = null;
         var old = visit?.Clear(seconds);
         if (seconds == 0) visit = null;
         if (old != null && station != null) _ = CloseGrant(station, old);
