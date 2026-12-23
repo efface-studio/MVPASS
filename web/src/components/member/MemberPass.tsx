@@ -47,7 +47,7 @@ function Ticket({ticket,renew,busy}:{ticket:Pass;renew:()=>void;busy:boolean}){
       {status.moment&&<p>{stamp(status.moment)} 확인</p>}
     </div>:<>
       {status.state==="waiting"&&seconds>0?<>
-        <p>이 코드를 키오스크 카메라에 보여 주세요.</p>
+        <p>화면을 밝게 하고 QR 하나만 보여 주세요.</p>
         <CodeImage matrix={ticket.matrix} label="키오스크에 보여 줄 회원 QR 코드"/>
         <strong>남은 시간 {seconds}초</strong>
       </>:<p role="status">사용할 수 없는 QR입니다. 다시 발급해 주세요.</p>}

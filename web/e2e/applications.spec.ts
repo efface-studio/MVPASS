@@ -714,6 +714,21 @@ test("회원 웹 신청 승인과 QR 발급, 대여 신청·취소 및 로그아
   const image=qr.getByRole("img",{name:"키오스크에 보여 줄 회원 QR 코드"});
   await expect(image).toBeVisible();
   const path=await image.locator("path").getAttribute("d");
+  await expect(image.locator("rect")).toHaveAttribute("fill","white");
+  await expect(image.locator("path")).toHaveAttribute("fill","black");
+  await expect(image).toHaveAttribute("shape-rendering","crispEdges");
+  const original=web.viewportSize()!;
+  const sizes = [[320,568,275],[390,844,340],[844,390,261],[568,320,200],[1024,768,395]] as const;
+  for(const [width,height,minimum] of sizes){
+    await web.setViewportSize({width,height});
+    await expect(image).toBeInViewport({ratio:0.999});
+    const box=(await image.boundingBox())!;
+    expect(Math.abs(box.width-box.height)).toBeLessThan(1);
+    expect(box.width).toBeGreaterThanOrEqual(minimum);
+    await expect(qr.locator("header").getByRole("button",{name:"닫기"})).toBeInViewport();
+    await expect(button(qr,"QR 다시 발급")).toBeInViewport();
+  }
+  await web.setViewportSize(original);
   await button(qr,"QR 다시 발급").click();
   await expect(image.locator("path")).not.toHaveAttribute("d",path!);
   await web.keyboard.press("Escape");
