@@ -1,0 +1,11 @@
+// Explicitly opt in for an isolated test APK. Never change the signed build.
+beforeProject { p ->
+    p.pluginManager.withPlugin('com.android.application') {
+        p.androidComponents.finalizeDsl { android ->
+            android.buildTypes.getByName('debug').applicationIdSuffix = '.qrreplay'
+            def debug = android.sourceSets.getByName('debug')
+            debug.java.srcDir('../../evaluation/qr/android')
+            debug.manifest.srcFile('../../evaluation/qr/AndroidManifest.xml')
+        }
+    }
+}
