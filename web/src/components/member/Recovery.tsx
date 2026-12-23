@@ -21,7 +21,8 @@ export function Recovery({mode,organization,back,complete}:Props) {
   async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     if(busy)return;
-    const form=new FormData(event.currentTarget);
+    const root=event.currentTarget;
+    const form=new FormData(root);
     const code=textField(form,"code").toUpperCase().replaceAll(/[- ]/g,"");
     if(!/^[A-HJ-NP-Z2-9]{16}$/.test(code)){
       fail("발급받은 영문과 숫자 16자리를 확인해 주세요.");
@@ -38,7 +39,7 @@ export function Recovery({mode,organization,back,complete}:Props) {
     try{
       if(reset){
         await request("/recovery/password","POST",{code,password},undefined,undefined,"member");
-        complete();
+        if(root.isConnected)complete();
       }else{
         const result=await request<{login:string}>("/recovery/login","POST",{code},undefined,undefined,"member");
         show(result.login);

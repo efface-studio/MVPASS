@@ -46,7 +46,8 @@ function BranchDirectory({site,center,enter}:{site:Site;center:Center;enter?:Beg
 }
 
 export function CenterHome({home,login}:{home:Center;login?:(member:Member,selection?:MemberSelection)=>void}){
-  const [mode,set]=useView<Mode|"home">("guestView","home",home.signup===false?["login","home"]:["login","signup","home"]);
+  // Once the signup form has unmounted, history must return to a fresh login.
+  const [mode,set]=useView<Mode|"home">("guestView","home",home.signup===false?["login","home"]:["login","signup","home"],{signup:"login"});
   const [selected,choose]=useState("");
   const [selection,remember]=useState<MemberSelection>();
   const site=home.sites.find(s=>s.key===selected)??home.sites[0];
