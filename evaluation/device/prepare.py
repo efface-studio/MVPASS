@@ -103,7 +103,7 @@ def prepare(
         )
         sources["files"].remove(selected["VisionFrame.swift"])
         add(copy, "sourcecode.swift", sources)
-        for name in ("Bench.swift", "BenchApp.swift"):
+        for name in ("Bench.swift", "BenchApp.swift", "FixtureCheck.swift"):
             add(HERE / name, "sourcecode.swift", sources)
         if rgb_range:
             for name in ("Apple.swift", "RangeApp.swift"):
