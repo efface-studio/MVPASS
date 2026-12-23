@@ -87,6 +87,8 @@ Services Offers(params string[] kinds) => Services.Parse(JsonSerializer.Serializ
     action = "pending", purpose = "attendance", features = new[] { "people" },
     services = new { organization = "기관", site = "테스트", login = true, qr = true, frontdesk = false, kinds }
 }));
+Check(Offers().WelcomeName == "기관" && Offers().Location == "기관 · 테스트" &&
+    (Offers() with { Organization = "" }).WelcomeName == "테스트", "환영 화면은 기관명 우선, 연결 지점은 메뉴에서 확인");
 var availableKinds = new[] { "room", "visitor", "item" };
 var availableNames = new[] { "장소 대관", "행사 신청", "물품 대여" };
 Check(Enumerable.Range(0, 32).All(mask =>

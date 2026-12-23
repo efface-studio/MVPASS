@@ -33,6 +33,17 @@ public partial class MainWindow
         if (language == 0 || key.Length == 0) return key;
         if (VisitorCopy.Value.TryGetValue(key, out var text) && text.Length == 3) return text[language - 1];
         if (key.Contains('\n')) return string.Join("\n", key.Split('\n').Select(T));
+        if (key.Contains(" · ")) return string.Join(" · ", key.Split(" · ").Select(T));
+        if (key.EndsWith(" (선택)", StringComparison.Ordinal)) return T(key[..^5]) + " (" + T("선택") + ")";
+        if (key.Length < 40)
+        {
+            var count = System.Text.RegularExpressions.Regex.Match(key, @"^(잔여 |대기 |정원 |보유 |지금 대여 가능 )([0-9]{1,9})(명|개)$");
+            if (count.Success)
+                return T(count.Groups[1].Value + "{n}" + count.Groups[3].Value).Replace("{n}",count.Groups[2].Value);
+            if (DateTime.TryParseExact(key, "MM월 dd일 HH시 mm분", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var time))
+                return time.ToString("MM'/'dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        }
         return key;
     }
 
@@ -49,17 +60,19 @@ public partial class MainWindow
             HomeButton.Content = "잠그고 나가기";
             return;
         }
-        Body.LayoutTransform = largeText ? new ScaleTransform(1.23, 1.23) : Transform.Identity;
+        Body.LayoutTransform = largeText && !welcoming ? new ScaleTransform(1.23, 1.23) : Transform.Identity;
         HomeButton.Content = T("처음으로");
         instruction = visit == null ? "화면에서 원하는 서비스를 누르세요." : "표시된 항목을 확인하고 화면 아래의 버튼을 누르세요.";
-        if (visit == null)
+        if (welcoming)
         {
+            instruction = "언어와 글자 크기를 선택하고 시작하기를 누르세요.";
             Tool(largeText ? "기본 크기" : "크게 보기", () =>
             {
                 largeText = !largeText;
-                ShowMenu();
+                ShowWelcome();
             });
         }
+        else if (visit == null) Tool("처음으로", Home);
         Tool("이용 안내", () => ShowSupport(false));
         staffButton = Tool("직원 호출", () => ShowSupport(true));
         AutomationProperties.SetLiveSetting(staffButton, AutomationLiveSetting.Polite);
@@ -76,10 +89,10 @@ public partial class MainWindow
         if (services == null) staffStatus = "idle";
     }
 
-    private void AddLanguages()
+    private UniformGrid LanguagesRow()
     {
         preferenceEnd = language > 0 || largeText ? Environment.TickCount64 + 60000 : 0;
-        var choices = new UniformGrid { Columns = ActualWidth < (largeText ? 980 : 780) ? 2 : 4, Margin = new Thickness(0, 0, 0, 25) };
+        var choices = new UniformGrid { Columns = ActualWidth < (largeText ? 850 : 735) ? 2 : 4, Margin = new Thickness(-5, 12, -5, 14) };
         for (int n = 0; n < Languages.Length; n++)
         {
             int position = n;
@@ -98,15 +111,14 @@ public partial class MainWindow
             {
                 Tag = "LanguageChoice", Content = content, MinHeight = 62, Padding = new Thickness(3, 8, 3, 8),
                 BorderThickness = new Thickness(language == n ? 2 : 1), Margin = new Thickness(5),
-                FontSize = 21
+                FontSize = largeText ? 25 : 21
             };
             if (language == n) button.SetResourceReference(BorderBrushProperty, "Accent");
             AutomationProperties.SetName(button, option.Title);
-            BindPress(button, () => { language = position; ShowMenu(); });
+            BindPress(button, () => { language = position; ShowWelcome(); });
             choices.Children.Add(button);
         }
-        Body.Children.Insert(0, choices);
-        if (largeText) Line("원하는 메뉴를 누르면 다음 단계가 표시돼요.", 20, false, "Secondary");
+        return choices;
     }
 
     private Button Tool(string title, Action run)
@@ -117,6 +129,7 @@ public partial class MainWindow
             FontSize = largeText ? 25 : 20, Padding = new Thickness(5, 9, 5, 9),
             BorderBrush = Brushes.Transparent, Margin = new Thickness(4, 0, 4, 0)
         };
+        if (welcoming) button.Background = Brushes.Transparent;
         BindPress(button, run);
         AssistBar.Children.Add(button);
         return button;
@@ -145,14 +158,14 @@ public partial class MainWindow
         }
         HelpOverlay.Visibility = Visibility.Collapsed;
         HelpBody.Children.Clear();
-        Scroller.IsEnabled = AssistBar.IsEnabled = HomeButton.IsEnabled = true;
+        Scroller.IsEnabled = AssistBar.IsEnabled = SettingsButton.IsEnabled = PreviousButton.IsEnabled = HomeButton.IsEnabled = true;
     }
 
     private void ShowSupport(bool call)
     {
         CloseSupport();
         if (visit == null) preferenceEnd = Environment.TickCount64 + 60000;
-        Scroller.IsEnabled = AssistBar.IsEnabled = HomeButton.IsEnabled = false;
+        Scroller.IsEnabled = AssistBar.IsEnabled = SettingsButton.IsEnabled = PreviousButton.IsEnabled = HomeButton.IsEnabled = false;
         var title = new TextBlock
         {
             Text = T(call ? "직원을 부를까요?" : "이용 안내"), FontSize = largeText ? 36 : 31,

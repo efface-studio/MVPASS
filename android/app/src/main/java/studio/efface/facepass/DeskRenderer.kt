@@ -335,7 +335,7 @@ class DeskRenderer(private val ui: TerminalHome) {
                 val missing = if(action.submit) page.missing(body) else null
                 if (missing!=null) {
                     ui.touch()
-                    Toast.makeText(ui.host,"필수 입력 확인 · "+missing,Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ui.host,ui.t("필수 입력 확인")+" · "+ui.t(missing),Toast.LENGTH_SHORT).show()
                 } else ui.openDesk(action.command,body)
             }
         }

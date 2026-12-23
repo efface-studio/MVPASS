@@ -28,6 +28,9 @@
                                 HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="Tag" Value="WelcomeAction">
+                                <Setter TargetName="Frame" Property="CornerRadius" Value="20"/>
+                            </Trigger>
                             <Trigger Property="Tag" Value="LanguageChoice">
                                 <Setter TargetName="Frame" Property="CornerRadius" Value="38"/>
                             </Trigger>

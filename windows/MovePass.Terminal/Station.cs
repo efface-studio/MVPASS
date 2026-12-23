@@ -21,6 +21,8 @@ public sealed record Services(string Organization, string Site, bool Login, bool
         if (GuestDesk) yield return "신청 내역";
     }
 
+    public string WelcomeName => !string.IsNullOrWhiteSpace(Organization) ? Organization :
+        string.IsNullOrWhiteSpace(Site) ? "MovePass" : Site;
     public string Location => Organization == Site ? Organization : Organization + " · " + Site;
     public static Services Parse(JsonElement sync)
     {

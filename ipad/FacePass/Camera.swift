@@ -4,7 +4,7 @@ import SwiftUI
 import Vision
 
 final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBufferDelegate {
-    @Published private(set) var screen = Screen(message: "unpaired",state: "unpaired",online: false,paired: false)
+    @Published private(set) var screen = Screen(message: "starting",state: "starting",online: false,paired: false)
     @Published private(set) var cameraIssue: String?
     @Published private(set) var authorization: RegistrationGrant?
     @Published private(set) var operatorError: String?
@@ -30,7 +30,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     private var visitID = 0
     private var idle: DispatchWorkItem?
     private var scanID: Int?
-    private var suppressCamera = false
+    private var suppressCamera = true
     private var operationID = 0
     let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "studio.efface.facepass.station",qos: .userInitiated)
@@ -48,11 +48,12 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
             self.screen = result
             if self.helpStatus != "sending" { self.helpStatus = result.assistance }
             if previous.hasMenu != result.hasMenu || previous.services != result.services ||
+                previous.purpose != result.purpose || previous.enrolling != result.enrolling ||
                 (previous.online && !result.online && self.step != .face) ||
-                (self.step == .face && !result.services.face && result.state != "ready") {
+                (self.step == .face && result.purpose == "attendance" && !result.services.face && result.state != "ready") {
                 self.choose(.home)
             }
-            if self.step == .face && ["attended","already_attended","queued"].contains(result.message) {
+            if self.step == .face && ["attended","already_attended","queued","allow","redeemed","already_used"].contains(result.message) {
                 self.touch(seconds: 5)
             }
             if ["registered","enrolled"].contains(result.message) {
@@ -111,7 +112,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
                 }
             })
         }
-        queue.async { self.paused = false; self.station.provisionIfNeeded(); self.configure(); self.station.sync() }
+        queue.async { self.paused = false; self.station.provisionIfNeeded(); self.station.sync() }
     }
 
     func stop() {
@@ -137,7 +138,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
             }
         } else if AVCaptureDevice.authorizationStatus(for: .video) == .denied {
             if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-        } else { start() }
+        } else { queue.async { self.configure(); self.station.sync() } }
     }
 
     func touch(seconds: Double? = nil) {
@@ -199,7 +200,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
                 helpStatus = "idle"
             }
         }
-        if next == .home || next == .face {
+        if next == .home || next == .menu || next == .face {
             clearDesk()
         } else if next == .service {
             serviceIntent = true
@@ -209,12 +210,13 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         step = next
         touch()
         let menu = screen.hasMenu
+        let enroll = screen.enrolling
         let refresh = next == .face && screen.state == "pending"
         queue.async {
             self.scanID = next == .qr ? id : nil
             self.station.choseFace = next == .face
             if menu { self.station.resetCapture() }
-            self.suppressCamera = menu && next != .face && next != .qr
+            self.suppressCamera = !enroll && next != .face && next != .qr
             if self.suppressCamera {
                 if self.session.isRunning { self.session.stopRunning() }
             } else if !self.session.isRunning { self.configure() }
@@ -238,7 +240,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
 
     func startService(_ destination: DeskShortcut? = nil) {
         let options = screen.services
-        guard step == .home, screen.online, !options.methods(for:destination).isEmpty else { return }
+        guard step == .menu, screen.online, !options.methods(for:destination).isEmpty else { return }
         if !options.guestDesk && destination != .clubs { return }
         if let destination, destination != .history, !options.shortcuts.contains(destination) { return }
         shortcut = destination
@@ -261,7 +263,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
             choose(.desk)
         } else {
             let original = entry
-            choose(.home)
+            choose(.menu)
             if let original { startService(original) }
         }
     }

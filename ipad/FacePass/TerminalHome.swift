@@ -1,5 +1,87 @@
 import SwiftUI
 
+struct WelcomeBackground: View {
+    private static let photo = Bundle.main.url(forResource:"lobby",withExtension:"jpg",subdirectory:"kiosk")
+        .flatMap { UIImage(contentsOfFile:$0.path) }
+
+    var body: some View {
+        GeometryReader { frame in
+            if let photo = Self.photo {
+                Image(uiImage:photo).resizable().scaledToFill()
+                    .frame(width:frame.size.width,height:frame.size.height)
+                    .scaleEffect(1.028).blur(radius:2.4).clipped()
+                LinearGradient(stops:[
+                    .init(color:.white.opacity(0.86),location:0),
+                    .init(color:.white.opacity(0.58),location:0.36),
+                    .init(color:.white.opacity(0.04),location:0.63),
+                    .init(color:.white.opacity(0.18),location:0.78),
+                    .init(color:.white.opacity(0.98),location:1)
+                ],startPoint:.top,endPoint:.bottom)
+            }
+        }.ignoresSafeArea().accessibilityHidden(true)
+    }
+}
+
+private struct WelcomePage: View {
+    @ObservedObject var kiosk: Kiosk
+    @Environment(\.visitor) private var t
+    @Environment(\.kioskBrand) private var brand
+    @ScaledMetric private var scale: CGFloat = 1
+    private var startTitle: String {
+        switch kiosk.screen.purpose {
+        case "access": return "출입 인증"
+        case "reservation": return "예약 확인"
+        default: return "시작하기"
+        }
+    }
+    private var greeting: String {
+        t("{기관명}에\n방문하신 걸 환영합니다!")
+            .replacingOccurrences(of:"{기관명}",with:kiosk.screen.services.welcomeName)
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            let tall = proxy.size.height > 660
+            let wide = width >= 540
+            let fontSize = max(27,min(width / 10.7,tall ? 64 : 48)) * min(scale,1.30)
+            ScrollView {
+                VStack(alignment:.leading,spacing:0) {
+                    Text(greeting)
+                        .font(.system(size:fontSize,weight:.bold)).tracking(-fontSize * 0.044)
+                        .lineSpacing(fontSize * 0.14)
+                        .fixedSize(horizontal:false,vertical:true)
+                        .frame(maxWidth:.infinity,alignment:.leading)
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.top,tall ? proxy.size.height * 0.10 : 12)
+                    Spacer(minLength:tall ? 76 : 32)
+                    LanguageBar(kiosk:kiosk,width:width)
+                    if kiosk.screen.purpose == "attendance" && !kiosk.screen.services.available && kiosk.screen.state != "ready" {
+                        Text(t("이용 준비 중")).font(.title.bold()).padding(.top,24)
+                        Text(t("기관 담당자에게 문의해 주세요.")).font(.title3).padding(.top,8)
+                    } else {
+                        Button { kiosk.choose(kiosk.screen.purpose == "attendance" ? .menu : .face) } label: {
+                            HStack(spacing:16) {
+                                Text(t(startTitle))
+                                Image(systemName:"arrow.right").imageScale(.small).accessibilityHidden(true)
+                            }
+                            .font(.system(size:(wide ? 32 : 25) * min(scale,1.27),weight:.bold))
+                            .frame(maxWidth:.infinity,minHeight:tall && wide ? 98 : 76)
+                            .background(brand.fill,in:RoundedRectangle(cornerRadius:wide ? 22 : 16,style:.continuous))
+                            .foregroundStyle(brand.label)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).accessibilityLabel(t(startTitle)).accessibilityIdentifier("visit.begin")
+                        .padding(.top,wide ? 22 : 16)
+                    }
+                }
+                .padding(.bottom,tall ? 14 : 2)
+                .frame(maxWidth:.infinity,minHeight:proxy.size.height)
+            }
+        }
+    }
+}
+
 struct TerminalHome: View {
     @Environment(\.visitor) private var t
     @ObservedObject var kiosk: Kiosk
@@ -9,14 +91,15 @@ struct TerminalHome: View {
     var body: some View {
         switch kiosk.step {
         case .home:
+            WelcomePage(kiosk:kiosk)
+        case .menu:
             GeometryReader { proxy in
                 let wide = proxy.size.width >= 560
                 ScrollView {
                     VStack(alignment:.leading, spacing:wide ? 22 : 16) {
-                        LanguageBar(kiosk:kiosk,width:min(proxy.size.width,700))
                         VStack(alignment:.leading, spacing:10) {
                             Text(options.heading).font(wide ? .title3.weight(.medium) : .headline).foregroundStyle(Palette.muted)
-                            Text(t(options.shortcuts.isEmpty ? "출석 방법을 선택하세요" : "이용할 서비스를 선택하세요"))
+                            Text(t(options.shortcuts.isEmpty && !options.frontdesk ? "출석 방법을 선택하세요" : "이용할 서비스를 선택하세요"))
                                 .font(wide ? .largeTitle.bold() : .title2.bold()).tracking(-0.9)
                             if kiosk.largeText {
                                 Text(t("원하는 메뉴를 누르면 다음 단계가 표시돼요.")).foregroundStyle(Palette.muted)
@@ -50,7 +133,7 @@ struct TerminalHome: View {
                                 let columns = wide && count == 3 ? 3 : min(count,2)
                                 LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:12),count:columns),spacing:12) {
                                     ForEach(options.shortcuts,id:\.rawValue) { entry in
-                                        service(entry,wide:wide)
+                                        service(entry,wide:wide,inline:wide && columns < 3)
                                     }
                                 }
                             }
@@ -69,7 +152,7 @@ struct TerminalHome: View {
                         }
                     }
                     .padding(.vertical,18)
-                    .frame(maxWidth: 700)
+                    .frame(maxWidth: 800)
                     .frame(maxWidth:.infinity,minHeight:proxy.size.height)
                 }
             }
@@ -133,9 +216,9 @@ struct TerminalHome: View {
         }.buttonStyle(KioskMenuStyle()).accessibilityLabel(t(step == .login ? "회원 아이디로 로그인" : title))
     }
 
-    private func service(_ entry: DeskShortcut, wide: Bool) -> some View {
+    private func service(_ entry: DeskShortcut, wide: Bool, inline: Bool) -> some View {
         Button { kiosk.startService(entry) } label: {
-            KioskTile(title:entry.title,icon:entry.icon,wide:wide)
+            KioskTile(title:entry.title,icon:entry.icon,wide:wide,horizontal:inline)
         }.buttonStyle(KioskMenuStyle()).disabled(!screen.online)
     }
 
@@ -155,21 +238,41 @@ struct KioskTile: View {
     var large = false
     var horizontal = false
     @ScaledMetric(relativeTo:.title2) private var tileSize: CGFloat = 23
-    @Environment(\.kioskBrand) private var brand
+    private static let illustrations: [String:UIImage] = {
+        let entries = ["door.left.hand.open":"room","calendar.badge.plus":"event","shippingbox":"item",
+                       "person.3":"clubs","faceid":"face","qrcode.viewfinder":"qr","qrcode":"qr",
+                       "person.crop.circle":"login","doc.text.magnifyingglass":"history","person":"guest"]
+        return entries.compactMapValues { name in
+            Bundle.main.url(forResource:name,withExtension:"png",subdirectory:"kiosk/menu")
+                .flatMap { UIImage(contentsOfFile:$0.path) }
+        }
+    }()
 
     var body: some View {
-        let layout = horizontal ? AnyLayout(HStackLayout(spacing:18)) : AnyLayout(VStackLayout(spacing:wide ? 22 : 14))
+        let row = horizontal && (large || wide)
+        let layout = row ? AnyLayout(HStackLayout(spacing:wide ? 16 : 10)) : AnyLayout(VStackLayout(spacing:wide ? 14 : 9))
+        let iconSize: CGFloat = wide ? (large && !row ? 110 : 74) : (large && !row ? 68 : 54)
+        let fontSize = wide ? min(tileSize + (large ? 5 : 0),38) : min(tileSize * (large ? 0.85 : 0.75),28)
         layout {
-            Image(systemName:icon)
-                .font(.system(size:wide ? (large ? 68 : 48) : (horizontal ? 36 : 40),weight:.medium))
-                .foregroundStyle(large ? brand.ink : Palette.ink).accessibilityHidden(true)
-                .frame(height:wide ? (large ? 78 : 54) : 46)
-            Text(t(title)).font(wide ? .system(size:min(tileSize + (large ? 3 : 0),39),weight:.bold) : .headline)
-                .multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true)
+            Group {
+                if let artwork = Self.illustrations[icon] {
+                    Image(uiImage:artwork).resizable().scaledToFit()
+                } else {
+                    Image(systemName:icon).resizable().scaledToFit()
+                }
+            }.frame(width:iconSize,height:iconSize).accessibilityHidden(true)
+            Text(t(title)).font(.system(size:fontSize,weight:.bold))
+                .multilineTextAlignment(row ? .leading : .center)
+                .fixedSize(horizontal:false,vertical:true).layoutPriority(1)
+            if row && !large {
+                Spacer(minLength:0)
+                Image(systemName:"chevron.right").font(.headline).foregroundStyle(Palette.muted).accessibilityHidden(true)
+            }
         }
-        .padding(.vertical,14).padding(.horizontal,8)
-        .frame(maxWidth:.infinity,minHeight:wide ? (large ? 212 : 158) : (horizontal ? 102 : 136))
-        .overlay { RoundedRectangle(cornerRadius:18,style:.continuous).strokeBorder(Palette.line,lineWidth:1.6) }
+        .padding(.vertical,large && wide ? 18 : 10).padding(.horizontal,8)
+        .frame(maxWidth:.infinity,minHeight:wide ? (row ? 114 : large ? 222 : 150) : (row ? 96 : 132))
+        .background(large ? Color(red:244/255,green:245/255,blue:247/255) : Color.clear,
+                    in:RoundedRectangle(cornerRadius:wide ? 26 : 20,style:.continuous))
         .contentShape(Rectangle())
     }
 }
@@ -214,7 +317,7 @@ private struct MemberLogin: View {
     private func previous() {
         if pad.secret { pad.back(); kiosk.passwordStep = false; kiosk.touch(); prompting = true }
         else if kiosk.serviceIntent { kiosk.deskBack() }
-        else { kiosk.choose(.home) }
+        else { kiosk.choose(.menu) }
     }
     private func proceed() {
         guard pad.ready else { return }

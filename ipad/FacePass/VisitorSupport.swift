@@ -41,6 +41,14 @@ enum VisitorLanguage: String, CaseIterable {
             return values[self == .en ? 0 : self == .zh ? 1 : 2]
         }
         if key.contains("\n") { return key.components(separatedBy:"\n").map { self($0) }.joined(separator:"\n") }
+        if key.contains(" · ") { return key.components(separatedBy:" · ").map { self($0) }.joined(separator:" · ") }
+        if let digits = key.rangeOfCharacter(from:.decimalDigits), key.count < 40 {
+            let number = String(key[digits.lowerBound...].prefix(while:\.isNumber))
+            let template = key.replacingOccurrences(of:number,with:"{n}")
+            if !number.isEmpty, Self.strings[template] != nil {
+                return self(template).replacingOccurrences(of:"{n}",with:number)
+            }
+        }
         if key.hasSuffix(" (선택)") { return self(String(key.dropLast(5))) + " (" + self("선택") + ")" }
         return key
     }
@@ -62,7 +70,7 @@ struct LanguageBar: View {
     let width: CGFloat
 
     var body: some View {
-        let count = width >= 650 && !size.isAccessibilitySize && !kiosk.largeText ? 4 : width >= 310 ? 2 : 1
+        let count = width >= (kiosk.largeText ? 730 : 650) && !size.isAccessibilitySize ? 4 : width >= 274 ? 2 : 1
         LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:10),count:count),spacing:10) {
             ForEach(VisitorLanguage.allCases,id:\.self) { language in
                 let selected = language == kiosk.language
@@ -80,7 +88,7 @@ struct LanguageBar: View {
                     }
                     .foregroundStyle(selected ? kiosk.screen.brand.ink : Palette.ink)
                     .padding(.horizontal,6)
-                    .frame(maxWidth:.infinity,minHeight:width >= 540 ? 58 : 52)
+                    .frame(maxWidth:.infinity,minHeight:width >= 540 ? 64 : 54)
                     .background(Color.white,in:Capsule())
                     .overlay { Capsule().strokeBorder(selected ? kiosk.screen.brand.ink : Color(.systemGray4),lineWidth:selected ? 2 : 1) }
                     .contentShape(Capsule())
@@ -116,6 +124,8 @@ struct AssistanceBar: View {
             HStack(spacing:8) {
                 if kiosk.step == .home {
                     control(kiosk.largeText ? "기본 크기" : "크게 보기","textformat.size") { kiosk.toggleLargeText() }
+                } else if kiosk.step == .menu {
+                    control("처음으로","house") { kiosk.choose(.home) }
                 }
                 control("이용 안내","questionmark.circle") {
                     kiosk.helpOverlay = .guide
@@ -158,7 +168,8 @@ private struct HelpSheet: View {
     private var instructions: String {
         let key: String
         switch kiosk.step {
-        case .home: key = "화면에서 원하는 서비스를 누르세요."
+        case .home: key = "언어와 글자 크기를 선택하고 시작하기를 누르세요."
+        case .menu: key = "화면에서 원하는 서비스를 누르세요."
         case .service: key = "본인 확인 방법을 하나 선택하세요."
         case .login: key = kiosk.passwordStep ? "비밀번호를 입력한 뒤 로그인 버튼을 누르세요." :
             "화면의 키보드로 아이디를 입력한 뒤 다음을 누르세요."

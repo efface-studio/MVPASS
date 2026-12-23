@@ -16,8 +16,14 @@ public partial class MainWindow
     private DeskPage? lastDesk;
     private readonly DeskTrail deskTrail = new();
 
-    private void Screen(string title, string detail = "", string note = "")
+    private void Screen(string title, string detail = "", string note = "", bool welcome = false)
     {
+        welcoming = welcome;
+        WelcomeBackdrop.Visibility = welcome ? Visibility.Visible : Visibility.Collapsed;
+        TopEdge.BorderThickness = new Thickness(0,0,0,welcome ? 0 : 1);
+        LocationLabel.Visibility = welcome ? Visibility.Collapsed : Visibility.Visible;
+        SettingsButton.Visibility = services?.Operator == true && visit == null ? Visibility.Visible : Visibility.Collapsed;
+        AutomationProperties.SetName(SettingsButton,T("관리자 메뉴"));
         page.Cancel();
         page.Dispose();
         page = new CancellationTokenSource();
@@ -28,11 +34,13 @@ public partial class MainWindow
         Body.MaxWidth = 720;
         Scroller.ScrollToTop();
         TimerLabel.Visibility = Visibility.Collapsed;
+        PreviousButton.Visibility = Visibility.Collapsed;
         HomeButton.Visibility = visit != null ? Visibility.Visible : Visibility.Collapsed;
         SetBusy(false);
         StartPageSupport();
         Status.Foreground = (Brush)FindResource("Secondary");
         Status.Text = T(note);
+        if (welcome) return;
         var heading = Line(title, 34, true);
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
         if (detail.Length != 0) Line(detail, 19, false, "Secondary");
@@ -109,6 +117,7 @@ public partial class MainWindow
     {
         busy = active;
         Working.Visibility = active ? Visibility.Visible : Visibility.Hidden;
+        PreviousButton.IsEnabled = !active;
         Body.IsEnabled = !active;
     }
 
@@ -283,8 +292,8 @@ public partial class MainWindow
         return results;
     }
 
-    private const string QrIcon = "M2,6 V4 Q2,2 4,2 H6 M18,2 H20 Q22,2 22,4 V6 M22,18 V20 Q22,22 20,22 H18 M6,22 H4 Q2,22 2,20 V18 M6,6 H10 V10 H6 Z M14,6 H18 V10 H14 Z M6,14 H10 V18 H6 Z M14,14 H15 V16 M18,14 V14.2 M14,18 H14.2 M18,17 V18";
-    private const string LoginIcon = "M2,12 A10,10 0,1 0,22,12 A10,10 0,1 0,2,12 Z M8.5,9.5 A3.5,3.5 0,1 0,15.5,9.5 A3.5,3.5 0,1 0,8.5,9.5 Z M5,19 C6,13 18,13 19,19";
+    private const string QrIcon = "qr";
+    private const string LoginIcon = "login";
     private const string HistoryIcon = "M13,20 H5 Q3,20 3,18 V5 Q3,3 5,3 H17 Q19,3 19,5 V11 M7,8 H15 M7,12 H10 M13,16 A3.5,3.5 0,1 0,20,16 A3.5,3.5 0,1 0,13,16 Z M19,19 L22,22";
     private const string GuestIcon = "M2,20 V18 C2,12 16,12 16,18 V20 M5,7 A4,4 0,1 0,13,7 A4,4 0,1 0,5,7 Z M16,4 C20,5 20,10 16,11 M18,14 Q22,15 22,18 V20";
 
@@ -293,7 +302,7 @@ public partial class MainWindow
     private void Home()
     {
         ResetOptions();
-        ShowMenu();
+        ShowWelcome();
     }
 
     private void ShowMenu()
@@ -304,9 +313,11 @@ public partial class MainWindow
         Screen(any ? "이용할 서비스를 선택하세요" : "이용 준비 중",
             any ? "" : "기관 담당자에게 문의해 주세요.", "이용을 마치면 화면이 자동으로 닫힙니다.");
         Body.MaxWidth = 900;
-        AddLanguages();
+        preferenceEnd = Environment.TickCount64 + 60000;
+        if (largeText) Line("원하는 메뉴를 누르면 다음 단계가 표시돼요.", 20, false, "Secondary");
         if (services.Qr || services.Login)
         {
+            if (services.Onsite) Line("출석 체크", 20, true, "Secondary");
             var attendance = MenuRow(services.Qr && services.Login ? 2 : 1);
             if (services.Qr) MenuButton(attendance, "QR 출석", () => Qr(false), QrIcon, true);
             if (services.Login) MenuButton(attendance, "회원 로그인", () => Login(false), LoginIcon, true);
@@ -323,10 +334,7 @@ public partial class MainWindow
                 {
                     var icon = label switch
                     {
-                        "동아리" => "M8.5,8.5 A3.5,3.5 0,1 0,15.5,8.5 A3.5,3.5 0,1 0,8.5,8.5 M5.5,21 V19 C5.5,13.2 18.5,13.2 18.5,19 V21 M5.5,7 C2,7 1.8,12 5.5,12 M4.5,15 Q1,15.7 1,19 M18.5,7 C22,7 22.2,12 18.5,12 M19.5,15 Q23,15.7 23,19",
-                        "장소 대관" => "M2,21 H22 M4,21 V4 H11 M19,21 V4 L9,2 V21 M12,12 V13",
-                        "행사 신청" => "M13,20 H5 Q3,20 3,18 V6 Q3,4 5,4 H18 Q20,4 20,6 V10 M3,9 H20 M7,2 V6 M16,2 V6 M7,13 H8 M11,13 H12 M7,16 H8 M14,17.5 A4,4 0,1 0,22,17.5 A4,4 0,1 0,14,17.5 Z M16.4,17.5 H19.6 M18,16 V19",
-                        _ => "M12,2 L21,7 V17 L12,22 L3,17 V7 Z M3,7 L12,12 L21,7 M12,12 V22 M7.5,4.5 L16.5,9.5 V13"
+                        "동아리" => "clubs", "장소 대관" => "room", "행사 신청" => "event", _ => "item"
                     };
                     MenuButton(applications, label, () => Intake(label), icon);
                 }
@@ -339,8 +347,7 @@ public partial class MainWindow
             MenuButton(actions, "신청 내역", () => Intake("신청 내역"), HistoryIcon, small: true);
             MenuButton(actions, "현장 접수", () => Intake(null), GuestIcon, small: true);
         }
-        if (services.Operator)
-            Choice("관리자 메뉴", Unlock);
+
     }
 
     private void MenuDivider() => Body.Children.Add(new Border
@@ -356,35 +363,47 @@ public partial class MainWindow
         return row;
     }
 
-    private void MenuButton(Panel row, string caption, Action action, string geometry, bool attendance = false, bool small = false)
+    private void MenuButton(UniformGrid row, string caption, Action action, string icon, bool attendance = false, bool small = false)
     {
         var button = Choice(caption, action, container: row);
+        button.Tag = "WelcomeAction";
         button.Margin = new Thickness(7);
-        if (small) button.BorderBrush = Brushes.Transparent;
-        button.Padding = new Thickness(4, 8, 4, 8);
-        bool spacious = ActualHeight > 900;
-        double size = small ? 30 : (attendance ? (spacious ? 80 : 58) : (spacious ? 56 : 40));
-        button.MinHeight = small ? 70 : size + (spacious ? 104 : 68);
-        var content = new StackPanel
-        {
-            Orientation = small ? Orientation.Horizontal : Orientation.Vertical,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        var mark = new System.Windows.Shapes.Path
-        {
-            Data = Geometry.Parse(geometry), Stretch = Stretch.Uniform,
-            Width = size, Height = size, StrokeThickness = size / 13,
-            StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = small ? new Thickness(0, 0, 12, 0) : new Thickness(0, 0, 0, spacious ? 20 : 12)
-        };
-        mark.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, attendance ? "Accent" : "Ink");
+        button.Padding = new Thickness(10);
+        button.BorderBrush = Brushes.Transparent;
+        if (attendance) button.Background = new SolidColorBrush(Color.FromRgb(244,245,247));
+        bool spacious = ActualHeight >= 960;
+        bool inline = !small && !attendance && row.Columns <= 2 && ActualWidth >= 665;
+        double size = small ? 26 : (attendance ? (spacious ? 110 : 80) : (spacious ? 74 : 60));
+        button.MinHeight = small ? 70 : inline ? 112 : size + (spacious ? 104 : 76);
+        var content = new DockPanel { LastChildFill = true };
+        FrameworkElement mark = small
+            ? new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse(icon), Stretch = Stretch.Uniform, StrokeThickness = 2,
+                StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round, Stroke = (Brush)FindResource("Ink")
+            }
+            : new Image
+            {
+                Source = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/kiosk/menu/" + icon + ".png")),
+                Stretch = Stretch.Uniform
+            };
+        mark.Height = mark.Width = size;
+        mark.Margin = small || inline ? new Thickness(0,0,16,0) : new Thickness(0,0,0,14);
+        DockPanel.SetDock(mark, small || inline ? Dock.Left : Dock.Top);
         content.Children.Add(mark);
+        if (inline)
+        {
+            var arrow = new TextBlock { Text = "›", FontSize = 32, Margin = new Thickness(6,0,0,0),
+                Foreground = (Brush)FindResource("Secondary"), VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(arrow, Dock.Right);
+            content.Children.Add(arrow);
+        }
         content.Children.Add(new TextBlock
         {
-            Text = T(caption), TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap,
-            FontSize = attendance ? 28 : small ? 21 : 24, VerticalAlignment = VerticalAlignment.Center
+            Text = T(caption), TextAlignment = inline ? TextAlignment.Left : TextAlignment.Center,
+            TextWrapping = TextWrapping.Wrap, FontSize = attendance ? 28 : small ? 21 : 24,
+            VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.Bold
         });
         button.Content = content;
     }
@@ -398,7 +417,7 @@ public partial class MainWindow
         bool clubs = destination == "동아리";
         Screen(destination ?? "현장 접수", clubs ? "회원 확인 방법을 선택하세요" : history ? "어떻게 조회할까요?" : "어떻게 신청할까요?",
             clubs ? "회원 확인 후 가입 신청과 활동 출석을 할 수 있어요." :
-            history ? "비회원은 신청할 때 받은 접수번호를 준비해 주세요." : "출석은 첫 화면에서 따로 해 주세요.");
+            history ? "비회원은 신청할 때 받은 접수번호를 준비해 주세요." : "출석은 서비스 메뉴에서 따로 해 주세요.");
         Body.MaxWidth = 860;
         instruction = "본인 확인 방법을 하나 선택하세요.";
         int count = (clubs ? 0 : 1) + (services!.Login ? 1 : 0) + (services.Qr ? 1 : 0);
@@ -406,7 +425,7 @@ public partial class MainWindow
         if (services.Login) MenuButton(methods, "회원 로그인", () => Login(true), LoginIcon, true);
         if (services.Qr) MenuButton(methods, "회원 QR", () => Qr(true), QrIcon, true);
         if (!clubs) MenuButton(methods, history ? "접수번호 조회" : "비회원 신청",
-            () => _ = Run(ct => Desk("", new(), ct)), history ? HistoryIcon : GuestIcon, true);
+            () => _ = Run(ct => Desk("", new(), ct)), history ? "history" : "guest", true);
     }
 
     private void ResetVisit(int seconds = 0)

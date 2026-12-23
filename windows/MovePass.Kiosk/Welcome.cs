@@ -1,0 +1,52 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace MovePass.Kiosk;
+
+public partial class MainWindow
+{
+    private bool welcoming;
+
+    private void OnSettings(object sender, RoutedEventArgs args)
+    {
+        if (visit == null && services?.Operator == true && !busy && !HelpOverlay.IsVisible) Unlock();
+    }
+
+    private void ShowWelcome()
+    {
+        ResetVisit();
+        if (services == null) return;
+        if (!services.Login && !services.Qr && !services.Onsite) { ShowMenu(); return; }
+        Screen("", welcome: true);
+        Body.MaxWidth = 900;
+        var content = new Grid { MinHeight = Math.Max(310, ActualHeight - 265) };
+        content.RowDefinitions.Add(new RowDefinition());
+        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var size = Math.Clamp((ActualWidth - 65) / 10.8, 28, ActualHeight < 800 ? 47 : 64) * (largeText ? 1.22 : 1);
+        var heading = new TextBlock
+        {
+            Text = T("{기관명}에\n방문하신 걸 환영합니다!").Replace("{기관명}",services.WelcomeName),
+            FontSize = size, FontWeight = FontWeights.Bold, LineHeight = size * 1.34,
+            TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, Math.Clamp((ActualHeight - 660) / 7, 8, 120), 0, 22)
+        };
+        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
+        content.Children.Add(heading);
+        var choices = new StackPanel();
+        Grid.SetRow(choices, 1);
+        choices.Children.Add(LanguagesRow());
+        var start = new Button
+        {
+            Tag = "WelcomeAction", Content = T("시작하기") + "  →", Style = (Style)FindResource("Action"),
+            MinHeight = ActualHeight < 800 ? 76 : 96, FontSize = largeText ? 38 : 31, FontWeight = FontWeights.Bold,
+            HorizontalContentAlignment = HorizontalAlignment.Center
+        };
+        BindPress(start, ShowMenu);
+        AutomationProperties.SetName(start, T("시작하기"));
+        choices.Children.Add(start);
+        content.Children.Add(choices);
+        Body.Children.Add(content);
+    }
+}
