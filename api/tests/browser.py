@@ -16,6 +16,10 @@ from fastapi.testclient import TestClient
 from facepass.main import create_app
 from facepass.manage import create_operator, migrate
 from tests.support import Trial, settings
+from tests.test_applications import portal, resource
+from tests.test_center_members import enable, join
+from tests.test_center_spaces import space
+from tests.test_forms import event
 from tests.test_install import package
 from tests.test_local_attendance import PING, member, paired, service_member
 
@@ -51,6 +55,23 @@ def check():
             d.post("local-sync", {**PING, "memory_mb": 672})
             d.post("help", {"language": "ja"})
             env.update(FP_TEST_ORGANIZATION=t.slug, FP_TEST_PASSWORD=t.password)
+        with TestClient(create_app(cfg), base_url=origin) as client:
+            center = Trial(client, cfg, authority)
+            enable(center)
+            other = center.admin("POST", "/sites", {"name": "창작 지점"}, 201)["id"]
+            for site in (center.site, other):
+                portal(center, site)
+                center.admin("PUT", "/portals/" + site + "/listing", {"enabled": True})
+            space(center, "댄스 연습실", hours=2, capacity=8)
+            space(center, "음악실", site=other)
+            resource(center, "item", 3, "무선 마이크")
+            event(center)
+            friend = join(center, "partner", "윤동행")
+            env.update(
+                FP_TEST_CENTER=center.slug,
+                FP_TEST_CENTER_ADMIN=center.password,
+                FP_TEST_COMPANION=friend.number,
+            )
         server = uvicorn.Server(
             uvicorn.Config(
                 create_app(cfg),

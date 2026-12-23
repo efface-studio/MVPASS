@@ -14,17 +14,8 @@ import {
   type Catalog, type Receipt,
 } from "@/lib/applications";
 
-async function post<T>(path: "slots"|"adjust"|"change-slots"|"catalog"|"submit"|"cancel"|"receipt", data: unknown, signal?: AbortSignal): Promise<T> {
-  const response = await fetch("/v1/apply/"+path, {
-    method:"POST", credentials:"omit", headers:{"Content-Type":"application/json"},
-    body:JSON.stringify(data), signal, cache:"no-store", referrerPolicy:"no-referrer",
-  });
-  if (!response.ok) {
-    const error = await response.json().catch(()=>null);
-    throw new Error(typeof error?.detail === "string" ? error.detail : "신청 정보를 불러오지 못했습니다.");
-  }
-  return response.json();
-}
+import {post} from "@/lib/portal";
+import {CenterCatalog} from "./center/CenterCatalog";
 
 function ReceiptView({siteKey,nonce,initial}: {siteKey:string;nonce:string;initial?:Receipt}) {
   const [now,updateTime]=useState(()=>Date.now()/1000);
@@ -91,6 +82,11 @@ function PublishedPortal({siteKey,code,update}: { siteKey:string; code?:string; 
     return ()=>abort.abort();
   },[siteKey]);
   if (!info) return <Loading error={error}/>;
+  function showReceipt(row:Receipt,secret:string){
+    const hash=siteKey+"/"+secret;
+    history.replaceState(history.state,"","/apply#"+hash);
+    confirm({row,nonce:secret}); update(hash); window.scrollTo({top:0});
+  }
   return <OrganizationBrand name={info.organization} branding={info.branding}>
     <Link href="/" prefetch={false} aria-label="홈으로"><Brand/></Link>
     <div className="portal-site">
@@ -98,11 +94,8 @@ function PublishedPortal({siteKey,code,update}: { siteKey:string; code?:string; 
       {info.location && <p>{info.location}</p>}
     </div>
     {code ? <ReceiptView key={code} siteKey={siteKey} nonce={code} initial={receipt?.nonce===code ? receipt.row : undefined}/> :
-      <ApplyForm info={info} organization={info.organization} loadSlots={loadSlots} send={body=>post<Receipt>("submit",{...body,key:siteKey})} done={(row,secret)=>{
-        const hash = siteKey+"/"+secret;
-        history.replaceState(history.state,"","/apply#"+hash);
-        confirm({row,nonce:secret}); update(hash); window.scrollTo({top:0});
-      }}/>}
+      info.youth_center?<CenterCatalog siteKey={siteKey} site={info.name} info={info} organization={info.organization} done={showReceipt}/>:
+      <ApplyForm info={info} organization={info.organization} loadSlots={loadSlots} send={body=>post<Receipt>("submit",{...body,key:siteKey})} done={showReceipt}/>}
   </OrganizationBrand>;
 }
 

@@ -15,6 +15,7 @@ import { CalendarField } from "./CalendarField";
 
 interface FieldsProps {
   kind: Kind;
+  selected?:string;
   intake: Intake;
   applicant?: {name:string;phone?:string};
   organization: string;
@@ -36,9 +37,9 @@ function RoomFields({asset,load}:{asset:Asset;load:LoadSlots}){
   </>;
 }
 
-export function ApplicationFields({kind,intake,organization,staff=false,applicant,loadSlots,member=false}: FieldsProps) {
+export function ApplicationFields({kind,selected,intake,organization,staff=false,applicant,loadSlots,member=false}: FieldsProps) {
   const [now] = useState(() => Math.floor(Date.now()/1000));
-  const [resource,choose]=useState("");
+  const [resource,choose]=useState(selected??"");
   const type = applicationKinds[kind];
   const choices = intake.resources.filter(asset=>asset.kind===kind);
   const asset=choices.find(choice=>choice.id===resource);
@@ -55,10 +56,10 @@ export function ApplicationFields({kind,intake,organization,staff=false,applican
   return <>
     {kind === "visitor" ? <>
       <CatalogPhoto photo={event?.photo}/>
-      <label>참여 행사
+      {selected&&event?<input type="hidden" name="event_id" value={event.id}/>:<label>참여 행사
         <Picker label="참여 행사" name="event_id" value={resource} onChange={choose} required placeholder="참여할 행사 선택"
           options={intake.events.map(e=>({value:e.id,label:e.name+" · "+(e.registered>=e.units?(e.waiting<e.wait_limit?"대기 접수":"마감"):(e.units-e.registered)+"자리 남음")}))}/>
-      </label>
+      </label>}
       {event&&<>
         <p>{event.location} · {requestTimes(event)}</p>
         <input type="hidden" name="starts" value={event.starts}/>
@@ -71,11 +72,11 @@ export function ApplicationFields({kind,intake,organization,staff=false,applican
       </>}
     </> : <>
       <CatalogPhoto photo={asset?.photo}/>
-      <label>{type.object}
+      {selected&&asset?<input type="hidden" name="resource_id" value={asset.id}/>:<label>{type.object}
         <Picker label={type.object} name="resource_id" value={resource} onChange={choose} required placeholder={type.object+" 선택"}
           options={choices.map(r => ({ value:r.id, disabled:r.rental_closed,label:r.name+" · "+
-            (r.rental_closed?"접수 중지":r.rental?((r.rental.mode==="scheduled"?"예약 대여 · 최대 ":"현재 ")+r.rental.available+"개"+(r.rental.members_only?" · 회원 전용":"")):(kind==="room"?"정원 ":"보유 ")+r.units+type.unit) }))}/>
-      </label>
+            (r.rental_closed?"접수 중지":r.rental?((r.rental.mode==="scheduled"?"예약 대여 · 최대 ":"현재 ")+r.rental.available+"개"+(r.rental.members_only?" · 회원 전용":"")):(kind==="room"?(r.center?"권장 ":"정원 "):"보유 ")+r.units+type.unit) }))}/>
+      </label>}
       {blocked?<><p className="notice" role="status">{blocked}</p><input type="hidden" name="unavailable" value={blocked}/></>:
         asset?.rental?<RentalFields key={asset.id} asset={asset} items={choices} member={member} channel={channel} load={loadSlots}/>:
         asset?.booking?<RoomFields key={resource} asset={asset} load={loadSlots}/>:<>

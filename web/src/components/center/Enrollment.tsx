@@ -1,0 +1,73 @@
+"use client";
+
+import {useState} from "react";
+import {textField} from "@/lib/api";
+import type {FormDefinition} from "@/lib/forms";
+
+export interface EnrollmentResult {state:"active"|"pending";number?:string}
+
+function birthDate(digits:string) {
+  if (!/^\d{8}$/.test(digits)) return "";
+  const value=digits.slice(0,4)+"-"+digits.slice(4,6)+"-"+digits.slice(6);
+  const day=new Date(value+"T00:00:00Z");
+  return !Number.isNaN(day.getTime())&&day.toISOString().slice(0,10)===value?value:"";
+}
+
+function guardianRequired(birth:string,today:string){
+  const years=Number(today.slice(0,4))-Number(birth.slice(0,4));
+  return years-(today.slice(5)<birth.slice(5)?1:0)<14;
+}
+
+export function enrollment(form:FormData,today:string){
+  const birth=birthDate(textField(form,"birth"));
+  if(!birth||birth<"1900-01-01"||birth>today)throw Error("실제 이용자의 생년월일을 연도부터 여덟 자리로 입력해 주세요.");
+  if(form.get("password")!==form.get("repeat"))throw Error("비밀번호 확인이 일치하지 않습니다.");
+  const child=guardianRequired(birth,today);
+  if(!form.has("agreed"))throw Error("개인정보 수집·이용 동의가 필요합니다.");
+  return {birth,gender:form.get("gender"),resident:form.get("resident")==="yes",
+    consent:child?"guardian":"self",notice:"center-members-v1",
+    guardian:child?{name:textField(form,"guardian"),relationship:textField(form,"relation"),agreed:true}:undefined};
+}
+
+function Choices({label,name,choices}:{label:string;name:string;choices:[string,string][]}){
+  return <div className="yc-options" role="group" aria-label={label}>
+    <strong>{label}</strong>
+    {choices.map(([value,text])=><label key={value}>
+      <input type="radio" name={name} value={value} required/><span>{text}</span>
+    </label>)}
+  </div>;
+}
+
+export function EnrollmentFields({today,organization,form}:{today:string;organization:string;form:FormDefinition}){
+  const [digits,set]=useState("");
+  const birth=birthDate(digits);
+  const valid=birth&&birth>="1900-01-01"&&birth<=today;
+  const child=valid&&guardianRequired(birth,today);
+  return <>
+    <label>실제 이용자의 생년월일
+      <input type="text" name="birth" inputMode="numeric" autoComplete="off" maxLength={8} pattern="[0-9]{8}"
+        required value={digits} onChange={e=>set(e.target.value.replace(/\D/g,"").slice(0,8))} placeholder="예시 20110409" aria-describedby="yc-birth-help"/>
+      <small id="yc-birth-help">센터를 이용할 회원의 생년월일을 직접 입력해 주세요.</small>
+    </label>
+    <div aria-live="polite" className="yc-age">
+      {valid?<p>{child?"만 14세 미만이에요. 법정대리인 동의와 담당자 승인이 필요합니다.":"만 14세 이상이에요. 본인이 동의하면 바로 가입됩니다."}</p>:
+        digits.length===8&&<p className="notice error">입력한 연도와 날짜를 확인해 주세요.</p>}
+    </div>
+    <Choices label="성별" name="gender" choices={[["남","남"],["여","여"]]}/>
+    <Choices label="중구에 거주하시나요?" name="resident" choices={[["yes","예"],["no","아니요"]]}/>
+    {valid&&<section className="yc-approval" key={birth}>
+      {child&&<>
+        <h3>법정대리인 동의</h3>
+        <p>법정대리인이 직접 작성해 주세요. 신청 후 30일 안에 지점 담당자에게 동의 증빙을 제출해 주세요. 확인 후 회원번호가 발급됩니다.</p>
+        <label>법정대리인 이름<input name="guardian" autoComplete="off" required maxLength={80}/></label>
+        <label>이용자와의 관계<input name="relation" autoComplete="off" placeholder="예시 부모" required maxLength={80}/></label>
+      </>}
+      <details className="request-consent">
+        <summary>개인정보 수집·이용 안내</summary>
+        <p>{organization}에서 회원 확인, 예약과 시설 이용 실적 집계를 위해 계정 정보, 이름, 가입 지점, 생년월일, 성별, 중구 거주 여부{child?"와 법정대리인의 이름, 관계, 동의 확인 기록":""}{form.fields.map(q=>" · "+q.label)}을 수집합니다. 선택 항목은 작성한 경우에만 수집합니다.</p>
+        <p>{child&&"승인 대기 정보는 최대 30일 동안 보관하며 반려하면 바로 파기합니다. "}가입 정보는 탈퇴할 때까지 보관합니다. 동의를 거부할 수 있으며 필수 항목에 동의하지 않으면 가입할 수 없습니다.</p>
+      </details>
+      <label className="check"><input type="checkbox" name="agreed" required/>{child?"법정대리인으로서 위 이용자와 본인의":"본인의"} 개인정보 수집·이용에 동의합니다. (필수)</label>
+    </section>}
+  </>;
+}

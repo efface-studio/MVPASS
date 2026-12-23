@@ -1,0 +1,105 @@
+"use client";
+
+import {useCallback,useRef,useState,type FormEvent} from "react";
+import {Plus,X} from "lucide-react";
+import {errorText,request,textField} from "@/lib/api";
+import {newReceipt,readSubmission,requestTimes,type Asset,type Receipt} from "@/lib/applications";
+import {focusInvalidControl,type FormDefinition} from "@/lib/forms";
+import type {LoadSlots} from "@/lib/booking";
+import {BookingSlots} from "../BookingSlots";
+import {Modal} from "../Shared";
+import {ContactFields,FormNotice,QuestionFields} from "../QuestionFields";
+import type {Member} from "../member/Account";
+
+type Props={room:Asset;member:Member;form:FormDefinition;done:(row:Receipt)=>void};
+type Review={attendees:{name:string;last:string;leader:boolean}[]};
+type Body=ReturnType<typeof readSubmission> & {party:{companions:{name:string;number:string}[]}};
+
+export function CenterBooking({room,member,form,done}:Props){
+  const [ids,select]=useState<number[]>([]);
+  const serial=useRef(0);
+  const [version,reload]=useState(0);
+  const [review,confirm]=useState<(Review&{body:Body})>();
+  const [busy,pending]=useState(false);
+  const [error,fail]=useState("");
+  const load=useCallback<LoadSlots>((data,signal)=>request("/slots","POST",data,member.csrf,signal,"member"),[member.csrf]);
+  const nonce=useRef("");
+  const formEl=useRef<HTMLFormElement>(null);
+
+  async function verify(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    if(busy||review)return;
+    if(focusInvalidControl(event.currentTarget)){fail("필수 항목과 입력 형식을 확인해 주세요.");return;}
+    const data=new FormData(event.currentTarget);
+    pending(true);fail("");
+    try{
+      const companions=ids.map(id=>({name:textField(data,"name-"+id),number:textField(data,"number-"+id)}));
+      if(new Set(companions.map(p=>p.number)).size!==companions.length)throw Error("같은 회원이 두 번 들어갔습니다. 동반 회원을 확인해 주세요.");
+      nonce.current ||= newReceipt();
+      const body={...readSubmission(data,"room",nonce.current),party:{companions}};
+      const checked=await request<Review>("/party","POST",body.party,member.csrf,undefined,"member");
+      confirm({...checked,body});
+    }catch(err){fail(errorText(err));}finally{pending(false);}
+  }
+
+  async function submit(){
+    if(!review)return;
+    try{
+      const row=await request<Receipt>("/applications","POST",review.body,member.csrf,undefined,"member");
+      confirm(undefined);
+      done(row);
+    }catch(e){
+      if(e instanceof TypeError)throw e;
+      confirm(undefined);
+      fail(errorText(e));
+      reload(k=>k+1);
+      formEl.current?.scrollIntoView({block:"start"});
+    }
+  }
+
+  return <section className="application-page yc-reserve">
+    <p>권장 {room.units}명 · 최대 {room.center?.max_hours}시간</p>
+    <form ref={formEl} onSubmit={verify} noValidate>
+      {error&&<p role="alert" className="notice error">{error}</p>}
+      <fieldset disabled={busy||!!review}>
+        <input type="hidden" name="resource_id" value={room.id}/>
+        <input type="hidden" name="quantity" value={ids.length+1}/>
+        <BookingSlots key={version} resource={room.id} policy={room.booking} load={load}/>
+        <div className="yc-party">
+          <h3>이용자 {ids.length+1}명</h3>
+          <p>대표자 {member.name} 님</p>
+          <p>함께 이용할 분은 이 지점에 가입한 회원이어야 합니다. 회원번호는 각자 내 정보에서 확인할 수 있어요.</p>
+          {ids.map((id,i)=><div key={id} className="yc-person">
+            <label>동반 회원 {i+1}<input name={"name-"+id} required autoComplete="off" placeholder="이름" maxLength={80}/></label>
+            <label>회원번호<input name={"number-"+id} required inputMode="numeric" autoComplete="off" pattern="[0-9]{8}" placeholder="숫자 8자리" maxLength={8}/></label>
+            <button type="button" className="icon" aria-label={"동반 회원 "+(i+1)+" 삭제"} onClick={()=>select(ids.filter(x=>x!==id))}><X size={18}/></button>
+          </div>)}
+          <button type="button" className="link" disabled={ids.length>=500} onClick={()=>select([...ids,++serial.current])}><Plus size={17}/>동반 회원 추가</button>
+        </div>
+        <div className="form-responses">
+          <FormNotice form={form}/>
+          <ContactFields form={form} applicant={member}/>
+          <QuestionFields form={form}/>
+          <div className="request-consent">
+            <details><summary>예약 정보 수집·이용 안내</summary>
+              <p>대표자와 동반 회원의 이름과 회원번호로 자격을 확인합니다. 예약과 이용 내역 관리에 필요한 일정, 지점, 공간, 회원 구분 정보와 신청 답변을 처리합니다. 연락처와 신청 답변은 이용 예정 종료 후 30일까지 보관하며 취소하면 바로 삭제합니다.</p>
+              <p>현장에서 실제 이용자로 확인된 회원만 실적에 포함됩니다. 필수 정보 제공에 동의하지 않으면 예약이 어렵습니다.</p>
+            </details>
+            <label className="check"><input name="agree" type="checkbox" required/>이용자 정보를 확인했으며 예약 정보 수집·이용에 동의합니다. (필수)</label>
+          </div>
+        </div>
+      </fieldset>
+      <button type="submit" className="btn primary" disabled={busy||!!review}>예약 내용 확인</button>
+    </form>
+    {review&&<Modal title="공간 예약을 확정할까요?" close={()=>confirm(undefined)} onSave={submit} save="예약 확정">
+      <dl className="application-details">
+        <div><dt>공간</dt><dd>{member.site} · {room.name}</dd></div>
+        <div><dt>일시</dt><dd>{requestTimes(review.body)}</dd></div>
+        <div><dt>이용자</dt><dd>{review.attendees.length}명</dd></div>
+        {review.attendees.map((p,i)=><div key={i}><dt>{p.leader?"대표자":"동반 회원"}</dt><dd>{p.name} · ***{p.last}***</dd></div>)}
+        <div><dt>필수 동의</dt><dd>동의함</dd></div>
+      </dl>
+      <p>예약은 바로 확정됩니다. 예약 시작 후 10분이 지나기 전에 지점 키오스크에서 실제 이용자를 등록하세요. 미등록 시 다른 회원이 이용할 수 있습니다.</p>
+    </Modal>}
+  </section>;
+}

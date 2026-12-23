@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { ChevronRight, MapPin } from "lucide-react";
 import { Brand, Loading } from "../Shared";
 import { errorText, request } from "@/lib/api";
@@ -10,7 +11,11 @@ import type { Branding } from "@/lib/branding";
 import { OrganizationBrand } from "../OrganizationBrand";
 import { origin } from "@/lib/publicSite";
 
+const CenterHome=dynamic(()=>import("../center/CenterHome").then(m=>m.CenterHome),{loading:()=> <Loading/>});
+const CenterWorkspace=dynamic(()=>import("../center/CenterHome").then(m=>m.CenterWorkspace),{loading:()=> <Loading/>});
+
 type Home = {
+  youth_center?:boolean;
   branding?:Branding;
   member?:boolean;
   slug:string;
@@ -73,6 +78,9 @@ function MemberArea({home}:{home:Home}){
     return ()=>{abort?.abort();window.removeEventListener("mvpass:member:logout",clear);document.removeEventListener("visibilitychange",resume);};
   },[]);
   if(user===undefined)return <Loading error={error}/>;
+  if(home.youth_center)return user?
+    <CenterWorkspace key={user.csrf} member={user} organization={home.name} exit={()=>set(null)}/>:
+    <CenterHome home={home} login={person=>{set(person);window.scrollTo({top:0});}}/>;
   if(user)return <Workspace key={user.csrf} member={user} organization={home.name} exit={()=>set(null)}/>;
   return <>
     <Account slug={home.slug} organization={home.name} enter={person=>{set(person);window.scrollTo({top:0});}}/>
@@ -95,10 +103,10 @@ export function MemberHome() {
       err=>{if(!abort.signal.aborted)fail(errorText(err));});
     return ()=>abort.abort();
   },[]);
-  return <OrganizationBrand name={home?.name??""} branding={home?.branding}><main className="member-shell">
+  return <OrganizationBrand name={home?.name??""} branding={home?.branding}><main className={home?.youth_center?"member-shell yc-shell":"member-shell"}>
     <header className="member-bar"><a href={origin} aria-label="MVPASS 서비스 소개"><Brand/></a></header>
     {!home?<Loading error={error}/>:<>
-      <div className="member-identity"><h1>{home.name}</h1>{home.member&&<MemberBadge/>}</div>
+      <div className="member-identity"><h1>{home.name}</h1>{home.member&&!home.youth_center&&<MemberBadge/>}</div>
       {home.member?<MemberArea home={home}/>:<GuestSites home={home}/>}
     </>}
   </main></OrganizationBrand>;

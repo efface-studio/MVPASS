@@ -19,7 +19,13 @@ export const catalogPhotos = {
 };
 export type CatalogPhotoKey = keyof typeof catalogPhotos;
 export const intakeSource = {public:"온라인 신청",admin:"관리자 접수",kiosk:"키오스크 접수",member:"회원 웹"};
+export interface CenterSpace {
+  category:string;
+  max_hours:number;
+  program?:string;
+}
 export interface Asset {
+  center?:CenterSpace;
   conditions?:import("./conditions").PublicConditions;
   rental?:import("./rentals").RentalOffer;
   rental_closed?:boolean;
@@ -44,6 +50,7 @@ export interface Portal {
   key: string | null;
 }
 export interface Intake {
+  youth_center?:boolean;
   kinds: Kind[];
   events: EventItem[];
   forms: Partial<Record<AssetKind,FormDefinition>>;
