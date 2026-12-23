@@ -72,7 +72,7 @@ def signed_member(ctx: Member = Depends(member)) -> Member:
     return ctx
 
 
-def catalog(ctx: Scope, user: UUID | None, *, offset=0, size=100):
+def catalog(ctx: Scope, user: UUID | None, *, offset=0, size=100, search="", group="all"):
     # Counts are site-scoped even for the organization owner. No other member IDs leave this query.
     return ctx.conn.execute(
         """SELECT c.id,c.name,c.field,c.summary,c.meeting_info,c.target,c.recruiting,c.active,
@@ -85,8 +85,21 @@ def catalog(ctx: Scope, user: UUID | None, *, offset=0, size=100):
              EXISTS(SELECT 1 FROM club_managers m WHERE (m.org_id,m.site_id,m.club_id)=(c.org_id,c.site_id,c.id)
                  AND m.user_id=%(user)s) AS manages
            FROM clubs c WHERE org_id=%(org)s AND site_id=%(site)s AND (active OR %(user)s::uuid IS NULL)
+             AND (%(search)s='' OR strpos(lower(concat_ws(' ',c.name,c.field,c.summary)),lower(%(search)s))>0)
+             AND (%(filter)s='all' OR (%(filter)s='recruiting' AND c.recruiting)
+                  OR (%(filter)s='joined' AND EXISTS(
+                      SELECT 1 FROM club_members m WHERE (m.org_id,m.site_id,m.club_id)=(c.org_id,c.site_id,c.id)
+                        AND m.user_id=%(user)s)))
            ORDER BY sort_order,name,c.id LIMIT %(size)s OFFSET %(offset)s""",
-        {"org": ctx.org, "site": ctx.site, "user": user, "size": size, "offset": offset},
+        {
+            "org": ctx.org,
+            "site": ctx.site,
+            "user": user,
+            "size": size,
+            "offset": offset,
+            "search": search.strip(),
+            "filter": group,
+        },
     ).fetchall()
 
 
@@ -194,8 +207,13 @@ def create(data: Definition, ctx: Admin = Depends(site_admin)):
 
 
 @router.get(MEMBER)
-def list_for_member(offset: int = Query(0, ge=0), ctx: Member = Depends(signed_member)):
-    return catalog(ctx, ctx.actor, offset=offset)
+def list_for_member(
+    offset: int = Query(0, ge=0),
+    group: Literal["all", "joined", "recruiting"] = "all",
+    search: str = Query("", max_length=80),
+    ctx: Member = Depends(signed_member),
+):
+    return catalog(ctx, ctx.actor, offset=offset, search=search, group=group)
 
 
 @router.get(MEMBER + "/{club_id}")

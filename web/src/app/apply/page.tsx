@@ -4,6 +4,7 @@ import "../admin/font.css";
 import "../../components/center/center.css";
 import "../requests.css";
 import "./apply.css";
+import "../member/portal.css";
 
 export const metadata = {
   title: "MovePass · 이용 신청",

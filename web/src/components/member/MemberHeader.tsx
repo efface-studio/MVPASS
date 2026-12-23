@@ -1,0 +1,32 @@
+"use client";
+
+import {useState,type ReactNode} from "react";
+import {LogOut, MapPin} from "lucide-react";
+import {request} from "@/lib/api";
+import {Modal} from "../Shared";
+import type {Member} from "./Account";
+import {MemberPass} from "./MemberPass";
+import {ServiceIcon} from "./Portal";
+
+export function MemberHeader({member,organization,exit,children}:{
+  member:Member;organization:string;exit:()=>void;children?:ReactNode;
+}){
+  const [logout,ask]=useState(false);
+  return <>
+    <div className="portal-person" data-full-name={member.name.length>9||organization.length>15}>
+      <div className="portal-person-info">
+        <p>{organization}</p>
+        <h1><strong>{member.name}님</strong></h1>
+        {member.site!==organization&&<span><MapPin size={16} aria-hidden/>{member.site}</span>}
+      </div>
+      {member.qr?<MemberPass member={member}/>:<ServiceIcon service="login" size={78}/>}
+    </div>
+    <div className="portal-controls">
+      {children}
+      <button className="link" type="button" onClick={()=>ask(true)}><LogOut size={16} aria-hidden/>로그아웃</button>
+    </div>
+    {logout&&<Modal title="로그아웃할까요?" close={()=>ask(false)} save="로그아웃" onSave={async()=>{
+      await request("/logout","POST",{},member.csrf,undefined,"member");exit();
+    }}><p>{member.qr?"이 브라우저에서 발급한 QR도 함께 만료됩니다.":"이 기기에서 회원 서비스 이용을 종료합니다."}</p></Modal>}
+  </>;
+}

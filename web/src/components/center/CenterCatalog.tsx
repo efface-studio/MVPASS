@@ -5,9 +5,9 @@ import {useCallback,useState} from "react";
 import {ArrowLeft,ChevronRight,MapPin} from "lucide-react";
 import {request,useResource} from "@/lib/api";
 import {directoryTabs,hasModule,type DirectoryTab} from "@/lib/servicePolicy";
-import {Loading} from "../Shared";
+import {EmptyResults, Guide, PortalLoading, SearchBox, ServiceIcon, serviceName, useView} from "../member/Portal";
 import {post} from "@/lib/portal";
-import {requestTimes,type Intake,type Receipt} from "@/lib/applications";
+import {available,requestTimes,type Intake,type Receipt} from "@/lib/applications";
 import type {LoadSlots} from "@/lib/booking";
 import type {Member} from "../member/Account";
 import {ApplyForm} from "../ApplicationForm";
@@ -20,47 +20,61 @@ export type CenterTab=DirectoryTab;
 
 function ReservationForm({member,asset,info,done}:Pick<Props,"info"|"done">&{member:Member;asset:Intake["resources"][number]}){
   const profile=useResource<{state?:"pending"|"incomplete";area?:string}>("/profile",0,0,"member");
-  if(!profile.data)return <Loading error={profile.error}/>;
+  if(!profile.data)return <PortalLoading error={profile.error}/>;
   if(profile.data.state==="pending")return <p>법정대리인 동의 확인이 끝나면 공간을 예약할 수 있습니다.</p>;
   if(profile.data.state==="incomplete")return <p>내 정보에서 실제 이용자 정보를 등록한 뒤 예약해 주세요.</p>;
   if(profile.data.area!==info.operations?.area)return <p>지점의 거주지 기준이 변경되었습니다. 내 정보에서 거주 여부를 다시 확인해 주세요.</p>;
   return info.forms.room?<CenterBooking room={asset} member={member} form={info.forms.room} done={row=>done(row,"")}/>:<p>현재 이 지점은 예약을 받지 않습니다.</p>;
 }
 type Props={
-  info:Intake;site:string;organization:string;member?:Member;siteKey?:string;tab?:CenterTab;
+  info:Intake;site:string;organization:string;member?:Member;siteKey?:string;tab?:CenterTab;signup?:boolean;
   enter?:(start:"login"|"signup")=>void;
   done:(row:Receipt,code:string)=>void;
 };
 
-export function CenterCatalog({info,site,organization,member,siteKey,tab,enter,done}:Props){
+export function CenterCatalog({info,site,organization,member,siteKey,tab,enter,done,signup}:Props){
   const tabs=directoryTabs(info);
-  const [current,view]=useState<CenterTab>();
-  const selected=tab??current??tabs[0]?.key;
-  const [service,choose]=useState<"room"|"item">(info.kinds.includes("room")?"room":"item");
+  const preferred=tabs.find(({key})=>key==="facilities"?available(info,"room")||available(info,"item"):
+    available(info,key==="programs"?"visitor":key))??tabs[0];
+  const [current,view]=useView<CenterTab>("publicTab",preferred?.key??"facilities",tabs.map(item=>item.key));
+  const selected=tab??current;
+  const [service,choose]=useState<"room"|"item">(!info.kinds.includes("room")||(!available(info,"room")&&available(info,"item"))?"item":"room");
   const kind=selected==="room"||selected==="item"?selected:service;
   const direct=hasModule(info,"facility_visit");
-  const [detail,open]=useState("");
+  const [subject,open]=useState("");
+  const [page,navigate]=useView<"list"|"detail">("directoryView","list",["list","detail"]);
+  const detail=page==="detail"?subject:"";
+  const [query,search]=useState("");
   const [day,select]=useState<string>();
   const [required,ask]=useState(false);
   const program=selected==="programs";
   const room=!program&&kind==="room";
   const event=program?info.events.find(item=>item.id===detail):undefined;
   const assets=info.resources.filter(item=>item.kind===kind);
+  const match=query.trim().toLowerCase();
+  const results=assets.filter(item=>[item.name,item.center?.category].join(" ").toLowerCase().includes(match));
   const asset=program?undefined:assets.find(item=>item.id===detail);
   const closed=event&&event.registered>=event.units&&event.waiting>=event.wait_limit;
   const load=useCallback<LoadSlots>((data,signal)=>member?
     request("/slots","POST",data,member.csrf,signal,"member"):post("slots",{...data,key:siteKey},signal),[member,siteKey]);
   function viewDetail(id:string){
     open(id);
-    window.scrollTo({top:0});
+    navigate(id?"detail":"list",!id,false);
+    requestAnimationFrame(()=>{
+      const target=document.querySelector<HTMLElement>(".yc-catalog");
+      target?.scrollIntoView({block:"start"});
+      if(id)target?.querySelector<HTMLElement>(".yc-detail h2")?.focus({preventScroll:true});
+    });
   }
+  if(!tabs.length)return <EmptyResults icon="history" title="현재 신청 가능한 서비스가 없어요" description="이용 방법은 지점에 문의해 주세요."/>;
   return <div className="yc-catalog">
     {!tab&&tabs.length>0&&<nav className="yc-tabs" aria-label="서비스">
-      {tabs.map(({key,title})=><button type="button" key={key} onClick={()=>{view(key);open("");}} aria-pressed={selected===key}>{title}</button>)}
+      {tabs.map(({key,title})=><button type="button" key={key} onClick={()=>{view(key,false,false);open("");search("");}} aria-pressed={selected===key}>
+        <ServiceIcon service={key==="facilities"?"room":key==="programs"?"visitor":key} size={44}/>{title}</button>)}
     </nav>}
     {asset||event?<section className="yc-detail">
-      <button type="button" className="link" onClick={()=>viewDetail("")}><ArrowLeft size={17}/>{program?"프로그램 일정":room?"공간 목록":"물품 목록"}</button>
-      <h2>{event?.name??asset?.name}</h2>
+      <button type="button" className="link" onClick={()=>viewDetail("")}><ArrowLeft size={17}/>{program?serviceName("visitor",info)+" 일정":room?"공간 목록":"물품 목록"}</button>
+      <h2 tabIndex={-1}>{event?.name??asset?.name}</h2>
       <p><MapPin size={16} aria-hidden/>{site}{event?.location?" · "+event.location:""}</p>
       {asset&&room&&direct&&<>
         <CatalogPhoto photo={asset.photo}/>
@@ -79,32 +93,37 @@ export function CenterCatalog({info,site,organization,member,siteKey,tab,enter,d
               post<Receipt>("submit",{...body,key:siteKey})} done={done}/>
         </section>}
     </section>:program?
-      hasModule(info,"program_calendar")?<Programs site={site} items={info.events} selected={day} onDay={select} open={viewDetail}/>:
-      <section className="yc-programs">
-        <h2>{site} {info.operations?.program_title}</h2>
-        {info.events.length?info.events.map(entry=><button key={entry.id} className="yc-row" type="button" onClick={()=>viewDetail(entry.id)}>
-          <CatalogPhoto photo={entry.photo} small/><span><strong>{entry.name}</strong><small>{requestTimes(entry)}</small></span><ChevronRight aria-hidden/>
-        </button>):<p className="yc-empty">신청 가능한 일정이 없습니다.</p>}
-      </section>:
-      <section className="yc-facilities">
-        {selected==="facilities"&&info.kinds.includes("room")&&info.kinds.includes("item")&&<div className="yc-kind" role="group" aria-label="시설 이용 종류">
-          <button type="button" aria-pressed={room} onClick={()=>choose("room")}>{info.operations?.room_title}</button>
-          <button type="button" aria-pressed={!room} onClick={()=>choose("item")}>{info.operations?.equipment_title}</button>
-        </div>}
-        <h2>{site} <span>{room?"공간":"물품"}</span></h2>
-        {room&&direct&&<p>{info.operations?.same_day?"당일 예약이 가능합니다. ":""}이용 전 키오스크에서 실제 방문 인원을 확인해 주세요.</p>}
-        {assets.length===0?<p className="yc-empty">현재 이 지점에서 {room?"예약할 수 있는 공간":"대여할 수 있는 물품"}이 없습니다.</p>:
-          assets.map(item=><button className="yc-row" key={item.id} type="button" onClick={()=>viewDetail(item.id)} disabled={item.rental_closed}>
-            <CatalogPhoto photo={item.photo} small/>
+      <Programs site={site} items={info.events} selected={day} onDay={select} open={viewDetail}
+        calendar={hasModule(info,"program_calendar")} query={query} search={search} title={serviceName("visitor",info)}/>:
+      <section className="yc-facilities" aria-label={serviceName(kind,info)}>
+        <div className="portal-toolbar">
+          {selected==="facilities"&&info.kinds.includes("room")&&info.kinds.includes("item")?
+            <div className="yc-kind portal-options" role="group" aria-label="시설 이용 종류">
+              {(["room","item"] as const).map(k=><button key={k} type="button" aria-pressed={k===kind}
+                onClick={()=>{choose(k);search("");}}>{serviceName(k,info)}</button>)}
+            </div>:<h2>{serviceName(kind,info)} <span>{assets.length}</span></h2>}
+          {!!assets.length&&<SearchBox value={query} update={search} placeholder={room?"공간 이름, 유형 검색":"물품 이름 검색"}/>}
+        </div>
+        {!results.length?<EmptyResults icon={kind} title={match?"검색 결과가 없어요":room?"지금 예약할 수 있는 공간이 없어요":"지금 대여할 수 있는 물품이 없어요"}
+          description={!match?"지점에서 접수를 시작하면 여기에 표시됩니다.":undefined}>
+          {match&&<button type="button" className="link" onClick={()=>search("")}>{room?"모든 공간 보기":"모든 물품 보기"}</button>}
+        </EmptyResults>:<div className="yc-list">
+          {results.map(item=><button className="yc-row" key={item.id} type="button" onClick={()=>viewDetail(item.id)} disabled={item.rental_closed}>
+            {item.photo?<CatalogPhoto photo={item.photo} small/>:<ServiceIcon service={kind}/>}
             <span><strong>{item.name}</strong><small>{room? (direct&&item.center?item.center.category+" · 권장 "+item.units+"명 · 최대 "+item.center.max_hours+"시간":"정원 "+item.units+"명"):
-              item.rental_closed?"접수 중지":item.rental?"대여 가능 "+item.rental.available+"개":"보유 "+item.units+"개"}</small></span>
-            <ChevronRight aria-hidden/>
+              item.rental_closed?"접수 중지":item.rental?(item.rental.mode==="scheduled"?"예약 대여 · 최대 ":"대여 가능 ")+item.rental.available+"개"+(item.rental.members_only?" · 회원 전용":""):"보유 "+item.units+"개"}</small></span>
+            <ChevronRight size={18} aria-hidden/>
           </button>)}
+        </div>}
+        {room&&direct&&info.operations&&<Guide title="공간 예약과 이용 방법">
+          <p>회원으로 로그인한 뒤 공간과 시간을 선택하면 바로 예약이 확정됩니다.</p>
+          <p>{info.operations.same_day?"당일 예약이 가능합니다. ":""}예약 시작 후 {info.operations.release_minutes}분 안에 키오스크에서 실제 방문 인원을 확인해 주세요.</p>
+        </Guide>}
       </section>}
     {required&&<Modal title="회원 확인이 필요해요" close={()=>ask(false)}>
       <p>이 지점에서 가입이 확정된 회원만 공간을 이용할 수 있습니다. 만 {info.operations?.guardian_age}세 미만은 담당자가 법정대리인 동의를 확인한 후 예약할 수 있습니다.</p>
       {enter?<div className="yc-entry"><button type="button" className="btn primary" onClick={()=>enter("login")}>로그인</button>
-        <button type="button" className="btn" onClick={()=>enter("signup")}>회원가입</button></div>:<Link className="btn primary" href="/" prefetch={false}>회원 로그인 및 가입</Link>}
+        {signup!==false&&<button type="button" className="btn" onClick={()=>enter("signup")}>회원가입</button>}</div>:<Link className="btn primary" href="/" prefetch={false}>회원 로그인</Link>}
     </Modal>}
   </div>;
 }

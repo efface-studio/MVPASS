@@ -67,7 +67,7 @@ for (const [type,nav,start,finish,done,resource,kind] of [
       await user.getByRole("option",{name:new RegExp(resource)}).click();
       await user.locator('[name="quantity"]').fill("3");
     }
-    await button(user,"시작 일시").click();
+    await user.getByRole("button",{name:/^시작 일시(?: · |$)/}).click();
     await expect(dialog(user,"시작 일시")).toBeVisible();
     await user.keyboard.press("Escape");
     const name=type+" 확인용";
@@ -314,7 +314,7 @@ test("가입 양식의 항목 변경, 접수와 응답 조회",async ({page})=>{
   await add.getByLabel("거주지",{exact:true}).fill("예시구");
   await button(add,"성별 (선택)").click();
   await add.getByRole("option",{name:"남",exact:true}).click();
-  await button(add,"종료 일시").click();
+  await add.getByRole("button",{name:/^종료 일시(?: · |$)/}).click();
   await button(page,"다음 달").click();
   await page.getByRole("dialog",{name:"종료 일시"}).getByRole("button",{name:/-15 /}).first().click();
   await button(page,"적용").click();
@@ -476,7 +476,7 @@ test("규칙을 저장하기 전 가상 신청의 수량과 비용을 확인하�
     await user.getByRole("option",{name:new RegExp(room)}).click();
   };
   await choose();
-  await expect(button(user,"시작 일시")).toBeVisible();
+  await expect(user.getByRole("button",{name:/^시작 일시(?: · |$)/})).toBeVisible();
   await button(editor,"저장").click();
   await expect(editor).toHaveCount(0);
   await user.reload();
@@ -734,8 +734,14 @@ test("회원 웹 신청 승인과 QR 발급, 대여 신청·취소 및 로그아
   await web.keyboard.press("Escape");
   await expect(qr).toHaveCount(0);
   await button(web,"물품 대여").click();
-  await button(web,"대여 물품").click();
-  await web.getByRole("option",{name:new RegExp(item)}).click();
+  await expect(web.getByLabel("신청자 이름")).toHaveCount(0);
+  await expect(button(web,"물품 대여 신청")).toHaveCount(0);
+  await web.getByRole("searchbox",{name:"물품 이름 검색"}).fill(item);
+  await web.getByRole("button",{name:new RegExp(item)}).click();
+  await expect(web.getByRole("heading",{name:item})).toBeVisible();
+  await web.goBack();
+  await expect(web.getByRole("searchbox",{name:"물품 이름 검색"})).toHaveValue(item);
+  await web.getByRole("button",{name:new RegExp(item)}).click();
   await expect(web.getByLabel("신청자 이름")).toHaveValue("홍길동");
   await web.getByLabel("연락처",{exact:true}).fill("01000000000");
   await web.getByLabel("개인정보 수집·이용에 동의").check();
@@ -870,6 +876,10 @@ test("동아리 가입 심사, 회원 전용 소식과 활동 출석 코드",asy
   await button(create,"등록").click();
   await expect(page.getByRole("heading",{name,exact:true})).toBeVisible();
   await button(web,"동아리").click();
+  await button(web,"내 동아리").click();
+  await expect(web.getByText("아직 가입한 동아리가 없어요")).toBeVisible();
+  await button(web,"모집 중").click();
+  await web.getByRole("searchbox").fill(name);
   await web.getByRole("button",{name:new RegExp(name)}).click();
   await button(web,"가입 신청").click();
   const join=dialog(web,"동아리 가입 신청");

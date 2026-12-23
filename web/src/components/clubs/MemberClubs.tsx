@@ -4,26 +4,42 @@ import dynamic from "next/dynamic";
 import { useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { request, stamp, textField, useResource } from "@/lib/api";
-import { Loading, Modal } from "../Shared";
+import { EmptyResults, PortalLoading, SearchBox, useDirectorySearch, useView } from "../member/Portal";
+import { Modal } from "../Shared";
 import type { Member } from "../member/Account";
 import { ClubHeading, Empty, ListingRows, More, NoticeBody } from "./Shared";
 import { attendance, decisions, type Listing, type MyClub, type Result } from "./types";
 
-const ClubControl=dynamic(()=>import("./ClubControl"),{loading:()=> <Loading/>});
+const ClubControl=dynamic(()=>import("./ClubControl"),{loading:()=> <PortalLoading/>});
 
 export default function MemberClubs({member}:{member:Member}){
-  const [current,open]=useState("");
-  const [offset,move]=useState(0);
+  const {value,change,query,offset,move,waiting}=useDirectorySearch();
+  const [group,choose]=useState("all");
+  const [selected,select]=useState("");
+  const [view,navigate]=useView<"detail"|"list">("clubView","list",["list","detail"]);
+  const current=view==="detail"?selected:"";
+  function open(id:string){select(id);navigate(id?"detail":"list");}
   const [revision,update]=useState(0);
   const refresh=()=>update(n=>n+1);
-  const result=useResource<Listing[]>(current?null:"/clubs?offset="+offset,revision,0,"member");
+  const result=useResource<Listing[]>(current?null:"/clubs?"+new URLSearchParams({offset:String(offset),group,search:query}),revision,0,"member");
   return <section className="club-area">
     {current?<MemberDetail key={current} path={"/clubs/"+current} csrf={member.csrf} back={()=>{open("");refresh();}}/>:<>
       <div className="club-line"><h2>동아리</h2>
         <button type="button" className="icon" aria-label="동아리 새로고침" onClick={refresh}><RefreshCw size={17}/></button>
       </div>
-      {!result.data?<Loading error={result.error}/>:<>
-        {result.data.length?<ListingRows rows={result.data} open={open}/>:<Empty text={offset?"다음 동아리가 없습니다.":"운영 중인 동아리가 없습니다."}/>}
+      <div className="portal-toolbar">
+        <div className="portal-options" role="group" aria-label="동아리 유형">
+          {Object.entries({all:"전체",joined:"내 동아리",recruiting:"모집 중"}).map(([key,label])=>
+            <button type="button" key={key} aria-pressed={group===key} onClick={()=>{choose(key);move(0);}}>{label}</button>)}
+        </div>
+        <SearchBox value={value} update={change} placeholder="동아리명, 활동 분야 검색"/>
+      </div>
+      {waiting||!result.data?<PortalLoading error={result.error} retry={refresh}/>:<>
+        {result.data.length?<ListingRows rows={result.data} open={open}/>:
+          <EmptyResults icon="clubs" title={offset?"다음 동아리가 없어요":query?"검색 결과가 없어요":
+            group==="joined"?"아직 가입한 동아리가 없어요":group==="recruiting"?"모집 중인 동아리가 없어요":"현재 운영 중인 동아리가 없어요"}>
+            {(query||group!=="all")&&<button type="button" className="link" onClick={()=>{change("");move(0);choose("all");}}>전체 동아리 보기</button>}
+          </EmptyResults>}
         <More count={result.data.length} offset={offset} step={100} move={move}/>
       </>}
     </>}
@@ -42,7 +58,7 @@ function MemberDetail({path,csrf,back}:{path:string;csrf:string;back:()=>void}){
   const result=useResource<MyClub>(path+"?offset="+offset,revision,0,"member");
   const data=result.data;
   if(manage)return <ClubControl area="member" path={path} csrf={csrf} back={()=>{managing(false);refresh();}}/>;
-  if(!data)return <><button className="link" type="button" onClick={back}>동아리 목록</button><Loading error={result.error}/></>;
+  if(!data)return <><button className="link" type="button" onClick={back}>동아리 목록</button><PortalLoading error={result.error}/></>;
   const {club,role,applications}=data;
   const pending=applications.find(a=>a.state==="pending");
   const meeting=data.attendance?.find(m=>m.id===session);

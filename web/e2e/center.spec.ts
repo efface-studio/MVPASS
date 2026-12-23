@@ -22,11 +22,17 @@ test("센터 홈은 지점과 날짜로 조회하고 미가입 회원에게 가�
   await button(page,"공간 목록").click();
   await button(page,"물품 대여").click();
   await expect(page.getByText("무선 마이크")).toBeVisible();
+  await page.getByRole("searchbox").fill("일치하지 않는 물품");
+  await expect(page.getByText("검색 결과가 없어요")).toBeVisible();
+  await button(page,"검색어 지우기").click();
+  await expect(page.getByText("무선 마이크")).toBeVisible();
   await button(page,"프로그램").click();
   await expect(page.getByRole("group",{name:"프로그램 날짜 선택"})).toBeVisible();
+  await page.getByRole("searchbox").fill("창작실");
+  await expect(page.getByRole("group",{name:"프로그램 날짜 선택"})).toHaveCount(0);
   await page.getByRole("button",{name:/로봇 만들기/}).click();
   await expect(page.getByRole("heading",{name:"로봇 만들기"})).toBeVisible();
-  await button(page,"이용 지점").click();
+  await button(page,"이용 지점 · 본사").click();
   await page.getByRole("option",{name:"창작 지점"}).click();
   await expect(page.getByText("음악실")).toBeVisible();
   await expect(page.getByText("댄스 연습실")).toHaveCount(0);
@@ -154,8 +160,8 @@ test("시설 관리에서 지점별 공간 수정·삭제와 동아리 일정 �
   await expect(row).toHaveCount(0);
 });
 
-async function day(page:Page,field:string,date:string){
-  await button(page,field).click();
+async function day(page:Page,field:"공간 이용일"|"실적 종료일",date:string){
+  await page.getByRole("button",{name:new RegExp("^"+field+"(?: · |$)")}).click();
   const choice=page.getByRole("button",{name:new RegExp("^"+date+" ")});
   await expect(page.locator(".calendar-days")).toBeVisible();
   if(!await choice.isVisible())await button(page,"다음 달").click();

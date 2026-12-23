@@ -12,6 +12,7 @@ import {
 } from "@/lib/applications";
 import { RentalDetails } from "./RentalFields";
 import { ApplicationFields } from "./ApplicationFields";
+import { ServiceIcon } from "./member/Portal";
 
 export function ReceiptFacts({entry}:{entry:Receipt}){
   const type=applicationKinds[entry.kind];
@@ -66,14 +67,16 @@ export function ApplyForm({info,selected,organization,member,loadSlots,send,done
     {!selected&&<><h2>이용 신청</h2>
     <div className="apply-kinds" role="group" aria-label="신청 종류">
       {info.kinds.map(k=><button key={k} type="button" disabled={busy} aria-pressed={kind===k}
-        onClick={()=>{ select(k);fail(""); }}>{applicationKinds[k].title}</button>)}
+        onClick={()=>{ select(k);fail("");nonce.current=""; }}><ServiceIcon service={k} size={36}/>{applicationKinds[k].title}</button>)}
     </div></>}
     {available ? <form key={kind} onSubmit={submit} noValidate>
       <fieldset disabled={busy}>
-        <ApplicationFields selected={selected} loadSlots={loadSlots} intake={info} kind={kind} organization={organization} member={!!member} applicant={member} />
+        <ApplicationFields selected={selected} loadSlots={loadSlots} intake={info} kind={kind} organization={organization}
+          member={!!member} applicant={member} onChoose={()=>{fail("");nonce.current="";}}>
+          {error&&<p role="alert" className="notice error">{error}</p>}
+          <button className="btn primary" disabled={busy} type="submit">{busy?"접수 중":kind==="visitor"?"참가 신청":applicationKinds[kind].title+" 신청"}<ChevronRight/></button>
+        </ApplicationFields>
       </fieldset>
-      {error && <p role="alert" className="notice error">{error}</p>}
-      <button className="btn primary" disabled={busy} type="submit">{busy?"접수 중":kind==="visitor"?"참가 신청":applicationKinds[kind].title+" 신청"}<ChevronRight/></button>
     </form> : <p className="empty">현재 이 지점에서 신청할 수 있는 {kind==="room"?"장소가":kind==="visitor"?"행사가":"물품이"} 없습니다.</p>}
   </>;
 }
