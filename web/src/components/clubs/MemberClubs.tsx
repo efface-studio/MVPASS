@@ -7,8 +7,9 @@ import { request, stamp, textField, useResource } from "@/lib/api";
 import { EmptyResults, PortalLoading, SearchBox, useDirectorySearch, useView } from "../member/Portal";
 import { Modal } from "../Shared";
 import type { Member } from "../member/Account";
-import { ClubHeading, Empty, ListingRows, More, NoticeBody } from "./Shared";
-import { attendance, decisions, type Listing, type MyClub, type Result } from "./types";
+import { ClubHeading, ListingRows, More, NoticeBody } from "./Shared";
+import { ClubActivity } from "./ClubActivity";
+import { decisions, type Listing, type MyClub } from "./types";
 
 const ClubControl=dynamic(()=>import("./ClubControl"),{loading:()=> <PortalLoading/>});
 
@@ -51,24 +52,22 @@ function MemberDetail({path,csrf,back}:{path:string;csrf:string;back:()=>void}){
   const [offset,move]=useState(0);
   const [manage,managing]=useState(false);
   const [action,act]=useState<"join"|"cancel"|"leave"|null>(null);
-  const [session,select]=useState("");
   const [message,notify]=useState("");
   const refresh=()=>update(n=>n+1);
-  const close=()=>{act(null);select("");};
+  const close=()=>act(null);
   const result=useResource<MyClub>(path+"?offset="+offset,revision,0,"member");
   const data=result.data;
   if(manage)return <ClubControl area="member" path={path} csrf={csrf} back={()=>{managing(false);refresh();}}/>;
   if(!data)return <><button className="link" type="button" onClick={back}>동아리 목록</button><PortalLoading error={result.error}/></>;
   const {club,role,applications}=data;
   const pending=applications.find(a=>a.state==="pending");
-  const meeting=data.attendance?.find(m=>m.id===session);
   return <>
     <ClubHeading club={club} back={back} refresh={()=>{notify("");refresh();}}/>
     {data.manages&&<button className="btn" type="button" onClick={()=>{notify("");managing(true);}}>담당자 메뉴</button>}
     {message&&<p className="club-info" role="status">{message}</p>}
-    <p className="club-prose">{club.description}</p>
-    {club.target&&<p className="muted">참여 대상 · {club.target}</p>}
     {!role&&<>
+      <p className="club-prose">{club.description}</p>
+      {club.target&&<p className="muted">참여 대상 · {club.target}</p>}
       {pending?<div className="club-info" role="status"><b>가입 심사 중</b>
         <button type="button" className="link" onClick={()=>act("cancel")}>신청 취소</button></div>:
         club.recruiting&&<button type="button" className="btn primary" onClick={()=>act("join")}>가입 신청</button>}
@@ -77,20 +76,22 @@ function MemberDetail({path,csrf,back}:{path:string;csrf:string;back:()=>void}){
       </details>}
     </>}
     {role&&<>
-      <h3>활동 출석</h3>
-      <p className="muted">담당자가 출석을 열면 새로고침한 뒤 네 자리 코드를 입력하세요.</p>
-      {!data.attendance?.length?<Empty text="아직 등록된 활동이 없습니다."/>:data.attendance.map(row=>
-        <div className="club-line club-row" key={row.id}>
-          <div><strong>{row.title}</strong><small>{row.day}</small></div>
-          {row.status?<b>{attendance[row.status]}</b>:row.closes_at?
-            <button type="button" onClick={()=>select(row.id)} className="btn primary">출석 코드 입력</button>:<span className="muted">미확인</span>}
-        </div>)}
-      <details className="club-details"><summary>동아리원 {data.members?.length??0}명</summary>
-        {data.members?.map((m,i)=><p key={i}>{m.name} · {m.role==="leader"?"회장":"회원"}</p>)}
-      </details>
-      <h3>동아리 소식</h3>
-      {data.posts?.length?data.posts.map(n=><article key={n.id} className="club-row"><NoticeBody post={n}/></article>):<p className="muted">등록된 소식이 없습니다.</p>}
-      <More count={data.posts?.length??0} offset={offset} step={20} move={move}/>
+      <div className="club-membership">
+        <div>
+          <ClubActivity rows={data.attendance??[]} path={path} csrf={csrf} done={status=>{notify(status);refresh();}}/>
+          <details className="club-details">
+            <summary>동아리 소개 · 동아리원 {data.members?.length??0}명</summary>
+            <p className="club-prose">{club.description}</p>
+            {club.target&&<p className="muted">참여 대상 · {club.target}</p>}
+            {data.members?.map((m,i)=><p key={i}>{m.name} · {m.role==="leader"?"회장":"회원"}</p>)}
+          </details>
+        </div>
+        <section aria-label="동아리 소식">
+          <h3>동아리 소식</h3>
+          {data.posts?.length?data.posts.map(n=><article key={n.id} className="club-row"><NoticeBody post={n}/></article>):<p className="muted">등록된 소식이 없습니다.</p>}
+          <More count={data.posts?.length??0} offset={offset} step={20} move={move}/>
+        </section>
+      </div>
       <button type="button" className="link negative" onClick={()=>act("leave")}>동아리 탈퇴</button>
     </>}
     {action==="join"&&<Modal close={close} title="동아리 가입 신청" save="신청하기" onSave={async values=>{
@@ -113,13 +114,6 @@ function MemberDetail({path,csrf,back}:{path:string;csrf:string;back:()=>void}){
       }}>
       <p>{club.name}</p>
       {action==="leave"&&<p>동아리 명단, 소식과 활동 출석에 접근할 수 없게 됩니다. 다시 가입하려면 새로 신청해야 합니다.</p>}
-    </Modal>}
-    {meeting&&<Modal title="동아리 출석" close={close} save="출석 확인" onSave={async values=>{
-      const result=await request<{status:Result}>(path+"/sessions/"+meeting.id+"/check","POST",{code:textField(values,"code")},csrf,undefined,"member");
-      close();notify(meeting.title+" · "+attendance[result.status]);refresh();
-    }}>
-      <p>{meeting.title} · {meeting.day}</p>
-      <label>출석 코드<input name="code" inputMode="numeric" maxLength={4} pattern="[0-9]{4}" placeholder="숫자 4자리" autoComplete="off" required/></label>
     </Modal>}
   </>;
 }

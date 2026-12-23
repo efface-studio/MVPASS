@@ -96,6 +96,33 @@
 .club-code small { color: var(--color-muted); }
 .club-mark { min-width: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); padding: 10px 0 20px; }
 .club-mark legend { font-weight: 700; }
+.club-membership {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 20px;
+  padding: 15px 0 22px;
+}
+.club-membership h3 { margin: 0 0 8px; font-size: 18px; }
+.club-membership .club-details { margin: 0; padding: 0; }
+.club-membership .club-details[open] { padding-bottom: 12px; }
+.club-membership summary { min-height: 48px; padding-block: 13px; }
+.club-membership summary span { color: var(--color-sea); margin-left: 4px; }
+.club-live { padding-block: 10px 18px; }
+.club-live .btn { min-height: 44px; }
+.club-live small { margin-top: 5px; font-variant-numeric: tabular-nums; }
+.club-activity .muted { padding-bottom: 10px; }
+.club-membership .club-records { list-style: none; padding: 0; margin: 0; }
+.member-shell .club-records .club-row { padding-block: 12px; font-size: 14px; }
+.club-records li:last-child { border-bottom: 0; }
+.club-records li div { flex: 1; }
+.club-records .club-line span { font-weight: 600; }
+.club-membership article.club-row { padding-block: 10px; }
+.club-membership article h4 { font-size: 17px; }
+
+@container club (min-width: 700px) {
+  .club-membership { grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 40px; }
+}
+
 @container club (max-width: 540px) {
   .club-choice { grid-template-columns: minmax(0,1fr) 20px; gap: 8px; padding-inline: 0; }
   .club-choice > svg { grid-column: 2; grid-row: 1 / 3; }
