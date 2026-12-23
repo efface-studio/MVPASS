@@ -82,32 +82,34 @@ export function ReportPreview() {
       {formats.map(([label,Icon])=><button type="button" key={label} aria-pressed={label===format}
         aria-controls="performance-example" onClick={()=>select(label)}><Icon aria-hidden size={18}/>{label}</button>)}
     </div>
-    <div id="performance-example" className="mp-dossier" role="group" aria-label={format+" 실적 보고서 예시"}>
-      {excel ? <Ribbon title={sheet.title}/> :
-        <div className="mp-pdf-title"><FileText/>청소년센터 · 2026년 4분기<span>{index+1} / {sheets.length}</span></div>}
-      <div className="mp-paper" data-sheet={index}>
-        {!excel && <div className="mp-document-label"><span>청소년센터</span><span>2026년 4분기</span></div>}
-        <table aria-label={sheet.title}>
-          <colgroup>{excel && <col style={{width:"5%"}}/>}{sheet.widths.map((width,i)=>
-            <col key={i} style={{width:width*(excel ? .95 : 1)+"%"}}/>)}</colgroup>
-          <thead>
-            {excel && <tr className="mp-column-letters" aria-hidden><td/>{sheet.columns.map((_,i)=><td key={i}>{String.fromCharCode(65+i)}</td>)}</tr>}
-            <tr className="mp-sheet-title">{excel && <td aria-hidden>1</td>}<th colSpan={sheet.columns.length}>{sheet.title}</th></tr>
-            <tr className="mp-column-names">{excel && <td aria-hidden>2</td>}{sheet.columns.map(col=><th key={col} scope="col">{col}</th>)}</tr>
-          </thead>
-          <tbody>{sheet.rows.map((row,i)=><tr key={i}>
-            {excel && <td aria-hidden>{i+3}</td>}{row.map((cell,j)=><td key={j}>{cell}</td>)}
-          </tr>)}</tbody>
-        </table>
-        <div className="mp-sheet-note">
-          <span>{index===2?"단위　건 · 명":"남 "+male+"명　여 "+(total-male)+"명　총 "+total+"명"}</span>
-          <span>{index===0?"개인정보 가림 처리":"청소년센터"}</span>
+    <div className="mp-workstation">
+      <div id="performance-example" className="mp-dossier" role="group" aria-label={format+" 실적 보고서 예시"}>
+        {excel ? <Ribbon title={sheet.title}/> :
+          <div className="mp-pdf-title"><FileText/>청소년센터 · 2026년 4분기<span>{index+1} / {sheets.length}</span></div>}
+        <div className="mp-paper" data-sheet={index}>
+          {!excel && <div className="mp-document-label"><span>청소년센터</span><span>2026년 4분기</span></div>}
+          <table aria-label={sheet.title}>
+            <colgroup>{excel && <col style={{width:"5%"}}/>}{sheet.widths.map((width,i)=>
+              <col key={i} style={{width:width*(excel ? .95 : 1)+"%"}}/>)}</colgroup>
+            <thead>
+              {excel && <tr className="mp-column-letters" aria-hidden><td/>{sheet.columns.map((_,i)=><td key={i}>{String.fromCharCode(65+i)}</td>)}</tr>}
+              <tr className="mp-sheet-title">{excel && <td aria-hidden>1</td>}<th colSpan={sheet.columns.length}>{sheet.title}</th></tr>
+              <tr className="mp-column-names">{excel && <td aria-hidden>2</td>}{sheet.columns.map(col=><th key={col} scope="col">{col}</th>)}</tr>
+            </thead>
+            <tbody>{sheet.rows.map((row,i)=><tr key={i}>
+              {excel && <td aria-hidden>{i+3}</td>}{row.map((cell,j)=><td key={j}>{cell}</td>)}
+            </tr>)}</tbody>
+          </table>
+          <div className="mp-sheet-note">
+            <span>{index===2?"단위　건 · 명":"남 "+male+"명　여 "+(total-male)+"명　총 "+total+"명"}</span>
+            <span>{index===0?"개인정보 가림 처리":"청소년센터"}</span>
+          </div>
         </div>
-      </div>
-      <div className="mp-sheet-tabs" role="group" aria-label={excel?"워크시트 선택":"PDF 페이지 선택"}>
-        {sheets.map(({name},i)=><button key={name} type="button" aria-pressed={index===i}
-          onClick={()=>show(i)}>{name}</button>)}
-        <small>예시</small>
+        <div className="mp-sheet-tabs" role="group" aria-label={excel?"워크시트 선택":"PDF 페이지 선택"}>
+          {sheets.map(({name},i)=><button key={name} type="button" aria-pressed={index===i}
+            onClick={()=>show(i)}>{name}</button>)}
+          <small>예시</small>
+        </div>
       </div>
     </div>
   </div>;

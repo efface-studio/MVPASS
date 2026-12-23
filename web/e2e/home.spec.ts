@@ -784,3 +784,23 @@ test("첫 화면에는 글꼴만 미리 준비하고 관리자 미리보기와 �
   await expect(page.getByRole("dialog").getByRole("img")).toHaveJSProperty("naturalWidth",1995);
   expect(captures).toContain("/product/admin-overview.webp");
 });
+
+test("홈 시연은 로비를 공유하고 모바일 기기와 제목이 화면 안에 남는다", async ({page}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/home#tablets");
+  await expect(page.locator(".mp-tablet-stage")).toHaveCSS("opacity","1");
+  const room = page.locator(".mp-foyer img");
+  await expect(room).toHaveJSProperty("naturalWidth",1672);
+  const before = await room.evaluate(el=>el.style.transform);
+  await expect.poll(()=>page.locator(".mp-tablet").evaluate(el=>{
+    const r=el.getBoundingClientRect();
+    return r.left>=0 && r.right<=innerWidth && Math.abs((r.left+r.right)/2-innerWidth/2)<innerWidth*.15;
+  })).toBe(true);
+  await page.locator("#applications").evaluate(el=>el.scrollIntoView({behavior:"instant"}));
+  await expect(page.locator(".mp-application-stage")).toHaveCSS("opacity","1");
+  await expect.poll(()=>room.evaluate(el=>el.style.transform)).not.toBe(before);
+  await expect(page.locator("#applications h2").first()).toBeInViewport();
+  await expect(page.locator("#request-preview")).toBeInViewport();
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await expect(page.locator(".mp-scene-track")).toBeHidden();
+});

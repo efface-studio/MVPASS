@@ -91,12 +91,15 @@ export function useScrollScene(
         }
         const px = self.progress * total() - entrance;
         const incoming = entrance ? Math.min(1, 1 + px / entrance) : 1;
-        const entering = ramp(incoming, .43, .84);
-        const leaving = departure ? Math.min(.6, ramp(px, distance, distance + .85 * departure)) : 0;
+        const entering = ramp(incoming, .43, .86);
+        const leaving = departure ? ramp(px, distance, distance + .85 * departure) : 0;
         // Opacity is local to the stage. An inherited custom property here
         // invalidates the whole dashboard or workbook on every frame.
         if (lastEnter !== entering || lastLeave !== leaving) {
-          if (lastEnter !== entering) stage.style.opacity = entering.toFixed(4);
+          if (lastEnter !== entering) {
+            stage.style.opacity = Math.min(1, entering * 5).toFixed(4);
+            stage.style.setProperty("--enter", entering.toFixed(4));
+          }
           if (lastLeave !== leaving) stage.style.setProperty("--leave", leaving.toFixed(4));
           const events = entering < .1 || leaving > .4 ? "none" : "";
           if (stage.style.pointerEvents !== events) stage.style.pointerEvents = events;
