@@ -121,3 +121,33 @@ def test_matched_comparison_and_incomplete_attempts():
     with pytest.raises(ValueError):
         evaluate({**after, "rows": [valid | {"firstUsableMS": 5900}]})
     json.dumps(result, allow_nan=False)
+
+
+def test_delivered_frames_and_pixels_by_distance():
+    near = row(distance=50)
+    far = row(distance=200, result="reject")
+    near["capture"] = {
+        "videoFPS": 59.8,
+        "depthFPS": 29.5,
+        "analysisFPS": 9.9,
+        "facePixels": 210,
+        "eyePixels": 70.2,
+        "depthEyePixels": 20.1,
+        "videoDrops": 1,
+        "depthDrops": 0,
+    }
+    data = {"variant": "after", "genuine": {}, "impostor": {}, "rows": [near, far]}
+    report = evaluate(data)
+    assert report["distance"][50]["capture"]["eyePixels"]["mean"] == 70.2
+    assert report["distance"][200]["capture"]["videoFPS"]["n"] == 0
+    assert report["overall"]["capture"]["depthDrops"] == {"n": 1, "mean": 0, "p95": 0}
+    for bad in [
+        None,
+        {"videoFPS": True},
+        {"analysisFPS": float("nan")},
+        {"facePixels": -1},
+        {"depthDrops": -1},
+    ]:
+        far["capture"] = bad
+        with pytest.raises((TypeError, ValueError)):
+            evaluate(data)
