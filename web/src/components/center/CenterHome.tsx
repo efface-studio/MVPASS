@@ -5,8 +5,9 @@ import {useRouter} from "next/navigation";
 import {useEffect,useState} from "react";
 import {ArrowLeft, MapPin,UserRound} from "lucide-react";
 import {errorText,useResource} from "@/lib/api";
-import {applicationStatus,consentVersion,type Catalog,type Receipt} from "@/lib/applications";
+import {applicationStatus,consentVersion,type Asset,type Catalog,type Receipt} from "@/lib/applications";
 import {post} from "@/lib/portal";
+import {selectForLogin,type MemberSelection} from "@/lib/memberSelection";
 import {Account,type Member} from "../member/Account";
 import {History} from "../member/History";
 import {MemberHeader} from "../member/MemberHeader";
@@ -22,10 +23,11 @@ const Clubs=dynamic(()=>import("../clubs/MemberClubs"),{loading:()=> <PortalLoad
 type Site=PortalHome["sites"][number];
 type Center=PortalHome;
 type Mode="login"|"signup";
+type BeginLogin=(mode:Mode,asset?:Asset)=>void;
 type Tab=CenterTab|"history"|"clubs"|"info";
 const labels={history:"신청 내역",clubs:"동아리",info:"내 정보"};
 
-function BranchDirectory({site,center,enter}:{site:Site;center:Center;enter?: (m:Mode)=>void}){
+function BranchDirectory({site,center,enter}:{site:Site;center:Center;enter?:BeginLogin}){
   const router=useRouter();
   const [catalog,show]=useState<Catalog>();
   const [error,fail]=useState("");
@@ -43,19 +45,24 @@ function BranchDirectory({site,center,enter}:{site:Site;center:Center;enter?: (m
     done={(_,secret)=>router.push("/apply#"+site.key+"/"+secret)}/>;
 }
 
-export function CenterHome({home,login}:{home:Center;login?:(member:Member)=>void}){
+export function CenterHome({home,login}:{home:Center;login?:(member:Member,selection?:MemberSelection)=>void}){
   const [mode,set]=useView<Mode|"home">("guestView","home",home.signup===false?["login","home"]:["login","signup","home"]);
   const [selected,choose]=useState("");
+  const [selection,remember]=useState<MemberSelection>();
   const site=home.sites.find(s=>s.key===selected)??home.sites[0];
+  function begin(mode:Mode,asset?:Asset){
+    remember(selectForLogin(site?.id,asset));
+    set(mode);
+  }
   if(mode!=="home"&&login)return <AccessLayout home={home}>
-    <button type="button" className="link access-home" onClick={()=>set("home")}><ArrowLeft size={18}/>홈으로</button>
-    <Account slug={home.slug} organization={home.name} signup={home.signup} branch={site?.id} start={mode} enter={login}/>
+    <button type="button" className="link access-home" onClick={()=>{remember(undefined);set("home",true);}}><ArrowLeft size={18}/>홈으로</button>
+    <Account slug={home.slug} organization={home.name} signup={home.signup} branch={site?.id} start={mode} selection={selection} enter={person=>login(person,selection)}/>
   </AccessLayout>;
   return <div className="yc-main">
     <PortalWelcome home={home}>
       {login&&<div className="yc-entry">
-        <button className="btn primary" type="button" onClick={()=>set("login")}>회원 로그인</button>
-        {home.signup!==false&&<button className="btn" type="button" onClick={()=>set("signup")}>{home.operations?.signup_title??"회원가입"}</button>}
+        <button className="btn primary" type="button" onClick={()=>begin("login")}>회원 로그인</button>
+        {home.signup!==false&&<button className="btn" type="button" onClick={()=>begin("signup")}>{home.operations?.signup_title??"회원가입"}</button>}
       </div>}
     </PortalWelcome>
     {site&&<div className="portal-branch">
@@ -63,13 +70,16 @@ export function CenterHome({home,login}:{home:Center;login?:(member:Member)=>voi
         prefix={<MapPin size={17} aria-hidden/>} options={home.sites.map(s=>({value:s.key,label:s.name}))}/>
         {site.location&&<span>{site.location}</span>}</>:<BranchLabel site={site.name} location={site.location}/>}
     </div>}
-    {site?<BranchDirectory key={site.key} site={site} center={home} enter={login?next=>set(next):undefined}/>:
+    {site?<BranchDirectory key={site.key} site={site} center={home} enter={login?begin:undefined}/>:
       <EmptyResults icon="history" title={login?"회원 로그인 후 이용할 수 있습니다":"현재 공개된 서비스가 없습니다"} description={login?"가입한 지점의 시설과 프로그램을 확인해 보세요.":"안내를 받으신 지점에 문의해 주세요."}/>}
     {login&&home.signup!==false&&hasModule(home,"kiosk_join")&&<p className="yc-help">휴대전화가 없어도 가입을 받는 지점의 키오스크에서 회원가입을 할 수 있어요.</p>}
   </div>;
 }
 
-export function CenterWorkspace({member,organization,exit}:{member:Member;organization:string;exit:()=>void}){
+export function CenterWorkspace({member,organization,exit,selection}:{
+  member:Member;organization:string;exit:()=>void;selection?:MemberSelection;
+}){
+  const [pending,resume]=useState(selection);
   const directory=directoryTabs(member);
   const profile=hasModule(member,"member_profile");
 
@@ -80,10 +90,13 @@ export function CenterWorkspace({member,organization,exit}:{member:Member;organi
   const services:{key:Tab;title:string}[]=[...directory];
   if((member.history_kinds??member.kinds).length)services.push({key:"history",title:labels.history});
   if(member.clubs)services.push({key:"clubs",title:labels.clubs});
-  const [tab,select]=useView<Tab>("services",services[0]?.key??(profile?"info":"history"),[...services.map(s=>s.key),...(profile?["info" as const]:[])]);
+  const sameBranch=pending && member.site_id===pending.site;
+  const destination=sameBranch && member.kinds.includes(pending.kind)
+    ? directory.find(({key})=>key==="facilities"||key===pending.kind)?.key:undefined;
+  const [tab,select]=useView<Tab>("services",destination??services[0]?.key??(profile?"info":"history"),[...services.map(s=>s.key),...(profile?["info" as const]:[])]);
   const direct=hasModule(member,"facility_visit")&&result?.kind==="room";
   const catalog=useResource<Catalog>(member.kinds.length?"/catalog":null,revision,0,"member");
-  function navigate(next:Tab){select(next);}
+  function navigate(next:Tab){resume(undefined);select(next);}
   function done(row:Receipt){
     refresh();navigate("history");show(row);
   }
@@ -93,10 +106,13 @@ export function CenterWorkspace({member,organization,exit}:{member:Member;organi
     </MemberHeader>
     {services.length>0&&<nav className="yc-tabs" aria-label="회원 서비스">{services.map(({key,title})=>
       <button type="button" key={key} aria-pressed={key===tab} onClick={()=>navigate(key)}><ServiceIcon service={key==="facilities"?"room":key==="programs"?"visitor":key==="info"?"login":key} size={44}/>{title}</button>)}</nav>}
+    {pending&&!destination&&<p role="status" className="notice">
+      {sameBranch?"현재 이 지점은 선택한 서비스의 신청을 받지 않아요.":"선택한 곳과 가입한 지점이 달라요. 가입한 지점에서 이용할 항목을 선택해 주세요."}
+    </p>}
     {tab==="info"?<MemberInfo member={member} organization={organization} exit={exit}/>:
       tab==="history"?!!services.length&&<History member={member} revision={revision} refresh={refresh}/>:
       tab==="clubs"?<Clubs member={member}/>:
-      catalog.data?<CenterCatalog key={tab} tab={tab} info={catalog.data} site={member.site} organization={organization} member={member} done={done}/>:
+      catalog.data?<CenterCatalog key={tab} tab={tab} pending={tab===destination?pending:undefined} consumed={()=>resume(undefined)} info={catalog.data} site={member.site} organization={organization} member={member} done={done}/>:
       <PortalLoading error={catalog.error}/>}
     {result&&<Modal title={direct?"공간 예약 확정":applicationStatus(result)} close={()=>show(undefined)}>
       <p>{member.site}</p>

@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import {useCallback,useState} from "react";
+import {useCallback,useEffect,useEffectEvent,useState} from "react";
 import {ArrowLeft,ChevronRight,MapPin} from "lucide-react";
 import {request,useResource} from "@/lib/api";
 import {directoryTabs,hasModule,type DirectoryTab} from "@/lib/servicePolicy";
 import {EmptyResults, Guide, PortalLoading, SearchBox, ServiceIcon, serviceName, useView} from "../member/Portal";
 import {post} from "@/lib/portal";
+import {currentSelection,type MemberSelection} from "@/lib/memberSelection";
+import {unavailable} from "../ResourceNotice";
 import {available,requestTimes,type Intake,type Receipt} from "@/lib/applications";
 import type {LoadSlots} from "@/lib/booking";
 import type {Member} from "../member/Account";
@@ -28,11 +30,12 @@ function ReservationForm({member,asset,info,done}:Pick<Props,"info"|"done">&{mem
 }
 type Props={
   info:Intake;site:string;organization:string;member?:Member;siteKey?:string;tab?:CenterTab;signup?:boolean;
-  enter?:(start:"login"|"signup")=>void;
+  enter?:(start:"login"|"signup",asset?:Intake["resources"][number])=>void;
+  pending?:MemberSelection;consumed?:()=>void;
   done:(row:Receipt,code:string)=>void;
 };
 
-export function CenterCatalog({info,site,organization,member,siteKey,tab,enter,done,signup}:Props){
+export function CenterCatalog({info,site,organization,member,siteKey,tab,enter,done,signup,pending,consumed}:Props){
   const tabs=directoryTabs(info);
   const preferred=tabs.find(({key})=>key==="facilities"?available(info,"room")||available(info,"item"):
     available(info,key==="programs"?"visitor":key))??tabs[0];
@@ -42,11 +45,12 @@ export function CenterCatalog({info,site,organization,member,siteKey,tab,enter,d
   const kind=selected==="room"||selected==="item"?selected:service;
   const direct=hasModule(info,"facility_visit");
   const [subject,open]=useState("");
-  const [page,navigate]=useView<"list"|"detail">("directoryView","list",["list","detail"]);
+  const [page,navigate]=useView<"list"|"detail">(member?"memberDirectoryView":"directoryView","list",["list","detail"]);
   const detail=page==="detail"?subject:"";
   const [query,search]=useState("");
   const [day,select]=useState<string>();
   const [required,ask]=useState(false);
+  const [resumeNotice,notify]=useState("");
   const program=selected==="programs";
   const room=!program&&kind==="room";
   const event=program?info.events.find(item=>item.id===detail):undefined;
@@ -54,11 +58,15 @@ export function CenterCatalog({info,site,organization,member,siteKey,tab,enter,d
   const match=query.trim().toLowerCase();
   const results=assets.filter(item=>[item.name,item.center?.category].join(" ").toLowerCase().includes(match));
   const asset=program?undefined:assets.find(item=>item.id===detail);
+  const needsLogin=asset&&!member&&!!enter&&!(room&&direct)&&
+    (asset.rental?.members_only||asset.conditions?.audience==="members"||
+      (asset.conditions?.channels?.includes("member")&&!asset.conditions.channels.includes("public")));
+  const unavailableForMember=needsLogin?unavailable(asset,true,"member"):"";
   const closed=event&&event.registered>=event.units&&event.waiting>=event.wait_limit;
   const load=useCallback<LoadSlots>((data,signal)=>member?
     request("/slots","POST",data,member.csrf,signal,"member"):post("slots",{...data,key:siteKey},signal),[member,siteKey]);
   function viewDetail(id:string){
-    open(id);
+    notify("");open(id);
     navigate(id?"detail":"list",!id,false);
     requestAnimationFrame(()=>{
       const target=document.querySelector<HTMLElement>(".yc-catalog");
@@ -66,12 +74,33 @@ export function CenterCatalog({info,site,organization,member,siteKey,tab,enter,d
       if(id)target?.querySelector<HTMLElement>(".yc-detail h2")?.focus({preventScroll:true});
     });
   }
+  const restore=useEffectEvent(()=>{
+    const choice=currentSelection(pending);
+    consumed?.();
+    if(!choice||!member||member.site_id!==choice.site)return;
+    const match=info.resources.find(a=>a.id===choice.id&&a.kind===choice.kind);
+    if(!match||!info.kinds.includes(choice.kind)||!info.forms[choice.kind]||
+       (choice.kind==="room"&&direct&&!match.center)){
+      notify("지금은 선택한 항목을 신청할 수 없어요. 다른 항목을 선택해 주세요.");
+      return;
+    }
+    choose(choice.kind);
+    const reason=unavailable(match,true,"member");
+    if(reason){notify(reason);return;}
+    viewDetail(choice.id);
+  });
+  useEffect(()=>{
+    if(!pending)return;
+    const frame=requestAnimationFrame(()=>restore());
+    return ()=>cancelAnimationFrame(frame);
+  },[pending]);
   if(!tabs.length)return <EmptyResults icon="history" title="현재 신청 가능한 서비스가 없어요" description="이용 방법은 지점에 문의해 주세요."/>;
   return <div className="yc-catalog">
     {!tab&&tabs.length>0&&<nav className="yc-tabs" aria-label="서비스">
-      {tabs.map(({key,title})=><button type="button" key={key} onClick={()=>{view(key,false,false);open("");search("");}} aria-pressed={selected===key}>
+      {tabs.map(({key,title})=><button type="button" key={key} onClick={()=>{view(key,false,false);open("");search("");notify("");}} aria-pressed={selected===key}>
         <ServiceIcon service={key==="facilities"?"room":key==="programs"?"visitor":key} size={44}/>{title}</button>)}
     </nav>}
+    {resumeNotice&&<p className="notice" role="status">{resumeNotice}</p>}
     {asset||event?<section className="yc-detail">
       <button type="button" className="link" onClick={()=>viewDetail("")}><ArrowLeft size={17}/>{program?serviceName("visitor",info)+" 일정":room?"공간 목록":"물품 목록"}</button>
       <h2 tabIndex={-1}>{event?.name??asset?.name}</h2>
@@ -84,7 +113,13 @@ export function CenterCatalog({info,site,organization,member,siteKey,tab,enter,d
           <button className="btn primary" type="button" onClick={()=>ask(true)}>공간 예약하기</button>
         </>}
       </>}
-      {closed&&event?<><CatalogPhoto photo={event.photo}/><p>{requestTimes(event)}</p>
+      {needsLogin&&asset?<><CatalogPhoto photo={asset.photo}/>
+        {asset.conditions?.instructions&&<p>{asset.conditions.instructions}</p>}
+        {unavailableForMember?<p role="status">{unavailableForMember}</p>:<>
+          <p>이 지점의 회원만 신청할 수 있어요.</p>
+          <button type="button" className="btn primary" onClick={()=>ask(true)}>{room?"공간 예약하기":"물품 대여하기"}</button>
+        </>}
+      </>:closed&&event?<><CatalogPhoto photo={event.photo}/><p>{requestTimes(event)}</p>
         {event.instructions&&<p>{event.instructions}</p>}<p>접수가 마감되었습니다.</p></>:(!room||!direct)&&
         <section className="application-page">
           <ApplyForm key={detail} info={{...info,kinds:[program?"visitor":kind]}} selected={detail} organization={organization}
@@ -100,7 +135,7 @@ export function CenterCatalog({info,site,organization,member,siteKey,tab,enter,d
           {selected==="facilities"&&info.kinds.includes("room")&&info.kinds.includes("item")?
             <div className="yc-kind portal-options" role="group" aria-label="시설 이용 종류">
               {(["room","item"] as const).map(k=><button key={k} type="button" aria-pressed={k===kind}
-                onClick={()=>{choose(k);search("");}}>{serviceName(k,info)}</button>)}
+                onClick={()=>{choose(k);search("");notify("");}}>{serviceName(k,info)}</button>)}
             </div>:<h2>{serviceName(kind,info)} <span>{assets.length}</span></h2>}
           {!!assets.length&&<SearchBox value={query} update={search} placeholder={room?"공간 이름, 유형 검색":"물품 이름 검색"}/>}
         </div>
@@ -121,9 +156,10 @@ export function CenterCatalog({info,site,organization,member,siteKey,tab,enter,d
         </Guide>}
       </section>}
     {required&&<Modal title="회원 확인이 필요해요" close={()=>ask(false)}>
-      <p>이 지점에서 가입이 확정된 회원만 공간을 이용할 수 있습니다. 만 {info.operations?.guardian_age}세 미만은 담당자가 법정대리인 동의를 확인한 후 예약할 수 있습니다.</p>
-      {enter?<div className="yc-entry"><button type="button" className="btn primary" onClick={()=>enter("login")}>로그인</button>
-        {signup!==false&&<button type="button" className="btn" onClick={()=>enter("signup")}>회원가입</button>}</div>:<Link className="btn primary" href="/" prefetch={false}>회원 로그인</Link>}
+      <p>이 지점에서 가입이 확정된 회원만 {room?"공간을 예약":"물품을 대여"}할 수 있습니다.
+        {hasModule(info,"member_profile")&&info.operations&&` 만 ${info.operations.guardian_age}세 미만은 담당자가 법정대리인 동의를 확인한 후 신청할 수 있습니다.`}</p>
+      {enter?<div className="yc-entry"><button type="button" className="btn primary" onClick={()=>enter("login",asset)}>로그인</button>
+        {signup!==false&&<button type="button" className="btn" onClick={()=>enter("signup",asset)}>회원가입</button>}</div>:<Link className="btn primary" href="/" prefetch={false}>회원 로그인</Link>}
     </Modal>}
   </div>;
 }

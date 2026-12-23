@@ -121,7 +121,7 @@
 .portal-guide { margin-top:22px; color:#53647c; }
 .portal-guide summary { min-height:50px; gap:8px; font-size:15px; font-weight:590; border-top:1px solid var(--color-line); }
 .portal-guide summary:hover { color:var(--color-sea); }
-.portal-guide>summary::before,.history-entry>summary::before { content:none; }
+.member-shell :is(.portal-guide,.history-entry)>summary::before { content:none; }
 .portal-guide summary svg:last-child { margin-left:auto; }
 .portal-guide[open] summary svg:last-child { transform:rotate(180deg); }
 .portal-guide div { padding:4px 4px 14px; font-size:15px; line-height:1.7; }
