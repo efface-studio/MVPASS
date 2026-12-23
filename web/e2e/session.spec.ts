@@ -85,3 +85,71 @@ test("기기 시계가 빨라도 서버의 만료 시점에 사용자 화면이 
   await expect(login(page)).toBeVisible();
   await expect(page.getByText(name+"님")).toHaveCount(0);
 });
+
+async function restrict(context:BrowserContext,mode:"storage"|"channel"|"both"){
+  await context.addInitScript(which=>{
+    if(which!=="storage")Object.defineProperty(window,"BroadcastChannel",{value:undefined});
+    if(which!=="channel")Object.defineProperty(window,"localStorage",{
+      get(){throw new DOMException("저장소를 사용할 수 없습니다.","SecurityError");},
+    });
+  },mode);
+}
+
+for(const mode of ["storage","channel"] as const){
+  test((mode==="storage"?"저장소 접근":"채널 사용")+"이 제한된 환경에서도 다른 탭의 회원 화면을 비운다",async({page,context})=>{
+    await restrict(context,mode);
+    await install(context);
+    await open(page);
+    await expect(title(page)).toBeVisible();
+    const other=await context.newPage();
+    await open(other);
+    await expect(title(other)).toBeVisible();
+    await other.getByRole("button",{name:"로그아웃",exact:true}).click();
+    await other.getByRole("dialog").getByRole("button",{name:"로그아웃",exact:true}).click();
+    await expect(login(other)).toBeVisible();
+    await page.bringToFront();
+    await expect(login(page)).toBeVisible();
+    await expect(title(page)).toHaveCount(0);
+  });
+}
+
+test("탭 간 통신을 사용할 수 없을 때는 활성 창으로 돌아오면 서버에서 먼저 확인한다",async({page,context})=>{
+  await restrict(context,"both");
+  await install(context);
+  await open(page);
+  await expect(title(page)).toBeVisible();
+  let release!:()=>void;
+  const gate=new Promise<void>(done=>{release=done;});
+  await page.route(me,async route=>{
+    await gate;
+    await route.fulfill({status:401,json:{detail:"회원으로 다시 로그인해 주세요."}});
+  });
+  try{
+    await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+    await expect(page.locator(mask)).toHaveCount(1);
+    await expect(title(page)).not.toBeVisible();
+  }finally{release();}
+  await expect(login(page)).toBeVisible();
+});
+
+test("탭 간 재확인은 회원 세션만 확인하고 잘못된 메시지와 관리자 로그아웃은 무시한다",async({page,context})=>{
+  const profile=await install(context);
+  let count=0;
+  await page.route(me,r=>{count++;return r.fulfill({json:profile});});
+  await open(page);
+  await expect(title(page)).toBeVisible();
+  const ack=page.waitForResponse(me);
+  await page.evaluate(()=>{
+    const admin=new BroadcastChannel("mvpass-v1:session:admin");
+    const member=new BroadcastChannel("mvpass-v1:session:member");
+    admin.postMessage("close");
+    member.postMessage({action:"close"});
+    member.postMessage("check");
+    admin.close();
+    member.close();
+  });
+  await ack;
+  await expect(title(page)).toBeVisible();
+  await expect(page.locator(mask)).toHaveCount(0);
+  expect(count).toBe(1);
+});
