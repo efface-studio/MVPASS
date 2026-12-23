@@ -7,6 +7,7 @@ import { ChevronRight, MapPin } from "lucide-react";
 import { AccessLayout, PortalHeader, PortalLoading, PortalWelcome, EmptyResults, type PortalHome as Home } from "./Portal";
 import { errorText, request } from "@/lib/api";
 import type { SocialConnection } from "@/lib/social";
+import {currentSelection,takeAfterRedirect,type MemberSelection} from "@/lib/memberSelection";
 import { SocialSettings } from "./SocialSignIn";
 import { Account, type Member } from "./Account";
 import { SessionBoundary } from "../SessionBoundary";
@@ -34,6 +35,7 @@ function MemberArea({home}:{home:Home}){
   const [user,set]=useState<Member|null>();
   const [error,fail]=useState("");
   const [link,connect]=useState<SocialConnection>();
+  const [selection,resumeAt]=useState<MemberSelection>();
   const [message,notice]=useState("");
   type Result = SocialConnection | {state:"active";member:Member};
   const pending=useRef<Promise<Result>|null>(null);
@@ -45,7 +47,9 @@ function MemberArea({home}:{home:Home}){
         const person=await request<Member|null>("/session","GET",undefined,undefined,signal,"member");
         if(signal.aborted)return;
         fail("");
-        if(location.hash.startsWith("#oauth=")){
+        const callback=location.hash.startsWith("#oauth=");
+        const choice=takeAfterRedirect(home.slug,callback&&!person);
+        if(callback){
           const ticket=location.hash.slice(7);
           history.replaceState(history.state,"",location.pathname+location.search);
           if(/^[\w-]{43}$/.test(ticket)){
@@ -57,6 +61,7 @@ function MemberArea({home}:{home:Home}){
           try{
             const result=await completion;
             if(signal.aborted)return;
+            resumeAt(currentSelection(choice));
             if(result.state==="active"){announceSessionChange("member");set(result.member);return;}
             connect(result);
           }catch(err){
@@ -71,22 +76,24 @@ function MemberArea({home}:{home:Home}){
     }
     void resume();
     return ()=>abort.abort();
-  },[]);
+  },[home.slug]);
   if(user===undefined)return <PortalLoading error={error}/>;
-  function enter(person:Member){
+  function enter(person:Member,choice?:MemberSelection){
+    resumeAt(currentSelection(choice));
     connect(undefined);notice("");set(person);window.scrollTo({top:0});
   }
   const linking=link&&<AccessLayout home={home}>
     <Account slug={home.slug} organization={home.name} link={link} csrf={user?.csrf}
-      cancelLink={()=>connect(undefined)} signup={home.signup} enter={enter}/>
+      selection={selection} branch={selection?.site} cancelLink={()=>{connect(undefined);resumeAt(undefined);}}
+      signup={home.signup} enter={person=>enter(person,selection)}/>
   </AccessLayout>;
   const center=usesDirectory(home)||hasModule(home,"member_profile");
   const Work=center?CenterWorkspace:Workspace;
   return <>
     {message&&<p className="notice" role="status">{message}</p>}
-    {user?<SessionBoundary area="member" session={user} update={person=>{if(!person)connect(undefined);set(person);}}>
+    {user?<SessionBoundary area="member" session={user} update={person=>{if(!person)connect(undefined);if(person?.csrf!==user.csrf)resumeAt(undefined);set(person);}}>
       {linking||<section key={user.csrf}>
-      <Work member={user} organization={home.name} exit={()=>set(null)}/>
+      <Work member={user} organization={home.name} selection={selection} exit={()=>{resumeAt(undefined);set(null);}}/>
       <SocialSettings member={user} refresh={enter}/>
     </section>}
     </SessionBoundary>:linking?linking:center?<CenterHome home={home} login={enter}/>:<AccessLayout home={home}>

@@ -17,13 +17,14 @@ function ProviderMark({id}:{id:Provider}) {
   </svg>;
 }
 
-async function redirect(id:Provider,csrf?:string) {
+async function redirect(id:Provider,csrf?:string,beforeRedirect?:()=>void) {
   const {url} = await request<{url:string}>("/oauth/"+id+"/start","POST",{},csrf,undefined,"member");
   if(new URL(url).origin!=="https://"+providers[id].host)throw new Error("로그인 주소를 확인할 수 없습니다.");
+  beforeRedirect?.();
   window.location.assign(url);
 }
 
-export function SignInChoices() {
+export function SignInChoices({beforeRedirect}:{beforeRedirect?:()=>void}) {
   const {data}=useResource<SocialOptions>("/oauth",0,0,"member");
   const [busy,set]=useState<Provider>();
   const [error,fail]=useState("");
@@ -31,7 +32,7 @@ export function SignInChoices() {
   async function begin(id:Provider) {
     if(busy)return;
     set(id);fail("");
-    try {await redirect(id);}
+    try {await redirect(id,undefined,beforeRedirect);}
     catch(err){fail(errorText(err));}
     finally {set(undefined);}
   }
