@@ -2,16 +2,34 @@
 
 import argparse
 import http.client
+import re
 from contextlib import closing
 
 PLATFORM = "admin.mvpass.kr"
 DEVICES = "devices.mvpass.kr"
+TENANT = re.compile(r"[a-z0-9가-힣](?:[a-z0-9가-힣-]{0,61}[a-z0-9가-힣])?")
 GUIDES = (
     "/guide/qr-attendance",
     "/guide/entry-exit",
     "/guide/youth-center",
     "/guide/reports",
 )
+
+
+def tenant_host(value: str) -> str:
+    """Restrict optional checks to a single organization label on our own domain."""
+    slug = value.strip().lower()
+    error = "등록한 기관의 주소 앞부분만 입력하세요."
+    if not TENANT.fullmatch(slug):
+        raise argparse.ArgumentTypeError(error)
+    try:
+        label = slug.encode("idna")
+        name = label.decode("idna")
+    except UnicodeError as exc:
+        raise argparse.ArgumentTypeError(error) from exc
+    if not TENANT.fullmatch(name) or name in {"admin", "www", "api", "devices", "mail"}:
+        raise argparse.ArgumentTypeError(error)
+    return label.decode("ascii") + ".mvpass.kr"
 
 
 def inspect(
@@ -46,23 +64,37 @@ def inspect(
             *GUIDES,
             "/admin",
             "/apply",
+            "/install",
         )
         policy = response.getheader("Content-Security-Policy", "")
         brand = b"MVPASS" if host == PLATFORM else b"MovePass"
         if page and (brand not in content or "nonce-" not in policy):
             raise RuntimeError(f"{host}{path} 문서와 콘텐츠 보안 정책을 확인하세요.")
-        if (
-            host != PLATFORM
-            and expected == 200
-            and path in ("/", "/home", "/pricing", "/guide", *GUIDES)
-        ):
+        primary = host in {"mvpass.kr", "www.mvpass.kr"}
+        public_doc = (
+            page and primary and path in ("/", "/home", "/pricing", "/guide", *GUIDES)
+        )
+        if page:
+            directives = {
+                p.strip().lower()
+                for p in response.getheader("Cache-Control", "").split(",")
+            }
+            if (
+                "no-transform" not in directives
+                or b"static.cloudflareinsights.com/beacon" in content
+            ):
+                raise RuntimeError(f"{host}{path} HTML 자동 변환 여부를 확인하세요.")
+            if not public_doc and "no-store" not in directives:
+                raise RuntimeError(
+                    f"{host}{path} 비공개 문서의 캐시 방지를 확인하세요."
+                )
+        if public_doc:
             canonical = "" if path in ("/", "/home") else path
             link = f'<link rel="canonical" href="https://mvpass.kr{canonical}"'
             if link.encode() not in content or b"application/ld+json" not in content:
                 raise RuntimeError(f"{host}{path} 대표 URL 또는 구조화 정보 오류")
             if (
-                "no-transform" not in response.getheader("Cache-Control", "")
-                or b'href="mailto:contact@efface.dev' not in content
+                b'href="mailto:contact@efface.dev' not in content
                 or b"/cdn-cgi/l/email-protection" in content
                 or b"email-decode.min.js" in content
             ):
@@ -72,6 +104,7 @@ def inspect(
         if (
             (
                 host in {PLATFORM, DEVICES}
+                or (page and not public_doc)
                 or path in ("/admin", "/apply", "/v1/admin/me")
             )
             and expected != 308
@@ -105,6 +138,14 @@ def main():
         "--local", action="store_true", help="Mac의 로컬 게이트웨이만 검사"
     )
     parser.add_argument("--www", action="store_true", help="www 공개 주소도 검사")
+    parser.add_argument(
+        "--tenant",
+        type=tenant_host,
+        action="append",
+        default=[],
+        metavar="SLUG",
+        help="등록된 기관의 회원 웹, 관리자, 신청, 설치 문서를 확인합니다. 반복 지정 가능",
+    )
     options = parser.parse_args()
     host = "mvpass.kr"
     for path in (
@@ -154,6 +195,9 @@ def main():
         inspect(DEVICES, path, 404, local=options.local, post=True)
     for other in (host, PLATFORM, "not-registered-mvpass-qa.mvpass.kr"):
         inspect(other, "/v1/device/sync", 404, local=options.local, post=True)
+    for tenant in dict.fromkeys(options.tenant):
+        for path in ("/", "/admin", "/apply", "/install"):
+            inspect(tenant, path, 200, local=options.local)
     if options.local:
         inspect("unconfigured.invalid", "/", 404, local=True)
     if options.www:
