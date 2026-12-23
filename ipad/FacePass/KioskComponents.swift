@@ -46,15 +46,16 @@ extension KioskBrand {
 }
 
 struct MovePassMark: View {
+    @Environment(\.horizontalSizeClass) private var size
     @Environment(\.kioskBrand) private var brand
     var body: some View {
         if let logo = brand.logo {
             Image(decorative:logo,scale:1).resizable().scaledToFit()
-                .frame(maxWidth:134,maxHeight:40,alignment:.leading)
+                .frame(maxWidth:size == .compact ? 106 : 134,maxHeight:40,alignment:.leading)
                 .accessibilityLabel("기관 로고")
         } else {
             Image("MovePassLogo").resizable().scaledToFit()
-                .frame(width:136,height:39).accessibilityLabel("MovePass")
+                .frame(width:size == .compact ? 106 : 136,height:39).accessibilityLabel("MovePass")
         }
     }
 }
@@ -84,10 +85,11 @@ struct KioskHeader: View {
     var body: some View {
         HStack(spacing: 9) {
             MovePassMark()
-            Spacer()
+            Spacer(minLength:0)
             Circle().fill(available ? Palette.green : Palette.warning).frame(width: 7,height: 7)
                 .accessibilityHidden(true)
             Text(status).font(.subheadline.weight(.medium)).foregroundStyle(Palette.muted)
+                .lineLimit(1).minimumScaleFactor(0.74)
             Divider().frame(height: 18)
             Button(action: admin) {
                 Image(systemName: "gearshape").font(.system(size: 21,weight: .medium))

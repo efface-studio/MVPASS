@@ -22,10 +22,18 @@ public partial class MainWindow
         Screen("", welcome: true);
         WelcomeBackdrop.Opacity = Edition.Background switch { "white" => 0, "light" => .35, _ => 1 };
         Body.MaxWidth = 900;
-        var content = new Grid { MinHeight = Math.Max(310, ActualHeight - 265) };
-        content.RowDefinitions.Add(new RowDefinition());
-        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var size = Math.Clamp((ActualWidth - 65) / 11.9, 25, ActualHeight < 800 ? 47 : 64) * (largeText ? 1.22 : 1);
+        preferenceEnd = Languages[language].Code != Edition.Language || largeText != Edition.Large
+            ? Environment.TickCount64 + 60000 : 0;
+        LayoutWelcome();
+    }
+
+    private void LayoutWelcome()
+    {
+        if (!welcoming || services == null) return;
+        Body.Children.Clear();
+        WelcomeActions.Children.Clear();
+        var layout = MovePass.Terminal.WelcomeLayout.Measure(ActualWidth, ActualHeight, largeText);
+        var size = layout.TitleSize;
         var heading = new TextBlock
         {
             Text = Edition.Greeting(Languages[language].Code,services.WelcomeName,T("{기관명}에\n방문하신 것을 환영합니다!")),
@@ -35,26 +43,23 @@ public partial class MainWindow
         };
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
         AutomationProperties.SetAutomationId(heading, "visit.greeting");
-        content.Children.Add(heading);
-        var choices = new StackPanel();
-        Grid.SetRow(choices, 1);
-        choices.Children.Add(LanguagesRow());
+        Body.Children.Add(heading);
+        var choices = layout.PinLanguages ? WelcomeActions : Body;
+        choices.Children.Add(LanguagesRow(layout.LanguageColumns));
         if (services.Available)
         {
-            choices.Children.Add(StartButton());
+            WelcomeActions.Children.Add(StartButton());
         }
         else
         {
             instruction = "이용 준비 중\n기관 담당자에게 문의해 주세요.";
-            choices.Children.Add(new TextBlock
+            Body.Children.Add(new TextBlock
             {
                 Text = T(instruction), FontSize = largeText ? 30 : 23, FontWeight = FontWeights.SemiBold,
                 TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 8, 0, 12)
             });
         }
-        content.Children.Add(choices);
-        Body.Children.Add(content);
     }
 
     private Button StartButton()

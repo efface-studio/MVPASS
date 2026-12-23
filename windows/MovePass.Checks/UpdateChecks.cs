@@ -17,6 +17,15 @@ internal static class UpdateChecks
         check(WelcomeEdition.Default.Background == "lobby" &&
             WelcomeEdition.Default.Greeting("ko","문화원","{기관명}에\n방문하신 것을 환영합니다!") == "문화원에\n방문하신 것을 환영합니다!",
             "로비 배경과 기관명으로 첫 화면 표시");
+        var tablet = WelcomeLayout.Measure(800, 1160, false);
+        var largeTablet = WelcomeLayout.Measure(800, 1160, true);
+        check(tablet.LanguageColumns == 4 && largeTablet.LanguageColumns == 2 &&
+            tablet.PinLanguages && largeTablet.PinLanguages && largeTablet.TitleSize > tablet.TitleSize,
+            "태블릿 큰 글씨에서는 국기와 언어를 2열로 표시");
+        check(WelcomeLayout.Measure(1280,720,true) is { PinLanguages: true, LanguageColumns: 4 } &&
+            WelcomeLayout.Measure(640,480,true) is { PinLanguages: false, LanguageColumns: 2 } &&
+            WelcomeLayout.Measure(320,568,true) is { PinLanguages: false, LanguageColumns: 1 },
+            "높이가 부족하면 언어 선택은 문구와 함께 스크롤");
         var display = new { revision = 3, language = "en", large = true, background = "light",
             en = "Welcome to\n{기관명}", ko = "", zh = "", ja = "" };
         var next = WelcomeEdition.Read(JsonSerializer.SerializeToElement(display));

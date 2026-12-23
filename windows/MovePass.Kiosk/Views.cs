@@ -32,6 +32,9 @@ public partial class MainWindow
         ResetFields();
         Keyboard.ClearFocus();
         Body.Children.Clear();
+        WelcomeActions.Children.Clear();
+        WelcomeActions.Visibility = welcome ? Visibility.Visible : Visibility.Collapsed;
+        Body.VerticalAlignment = welcome ? VerticalAlignment.Top : VerticalAlignment.Center;
         Body.MaxWidth = 720;
         Scroller.ScrollToTop();
         TimerLabel.Visibility = Visibility.Collapsed;
@@ -118,7 +121,7 @@ public partial class MainWindow
     {
         busy = active;
         PreviousButton.IsEnabled = HomeButton.IsEnabled = SettingsButton.IsEnabled = !active;
-        AssistBar.IsEnabled = Body.IsEnabled = !active;
+        WelcomeActions.IsEnabled = AssistBar.IsEnabled = Body.IsEnabled = !active;
         ContentArea.Visibility = active ? Visibility.Hidden : Visibility.Visible;
         Working.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
         if (active)

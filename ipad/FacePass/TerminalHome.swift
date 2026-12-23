@@ -45,46 +45,67 @@ private struct WelcomePage: View {
                                fallback:t("{기관명}에\n방문하신 것을 환영합니다!"))
     }
 
+    private var ready: Bool {
+        kiosk.screen.purpose != "attendance" || kiosk.screen.services.available || kiosk.screen.state == "ready"
+    }
+
+    private func heading(size: CGFloat, top: CGFloat) -> some View {
+        VStack(alignment:.leading,spacing:8) {
+            Text(greeting)
+                .font(.system(size:size,weight:.bold)).tracking(-size * 0.044)
+                .lineSpacing(size * 0.14)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("visit.greeting")
+            if !ready {
+                Text(t("이용 준비 중")).font(.title.bold()).padding(.top,16)
+                Text(t("기관 담당자에게 문의해 주세요.")).font(.title3)
+            }
+        }
+        .fixedSize(horizontal:false,vertical:true)
+        .frame(maxWidth:.infinity,alignment:.leading)
+        .padding(.top,top).padding(.bottom,12)
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let width = proxy.size.width
             let tall = proxy.size.height > 660
             let wide = width >= 540
             let fontSize = max(25,min(width / 11.4,tall ? 64 : 48)) * min(scale,1.30)
-            ScrollView {
-                VStack(alignment:.leading,spacing:0) {
-                    Text(greeting)
-                        .font(.system(size:fontSize,weight:.bold)).tracking(-fontSize * 0.044)
-                        .lineSpacing(fontSize * 0.14)
-                        .fixedSize(horizontal:false,vertical:true)
-                        .frame(maxWidth:.infinity,alignment:.leading)
-                        .accessibilityAddTraits(.isHeader)
-                        .padding(.top,tall ? proxy.size.height * 0.09 : 12)
-                        .accessibilityIdentifier("visit.greeting")
-                    Spacer(minLength:tall ? 60 : 20)
-                    LanguageBar(kiosk:kiosk,width:width)
-                    if kiosk.screen.purpose == "attendance" && !kiosk.screen.services.available && kiosk.screen.state != "ready" {
-                        Text(t("이용 준비 중")).font(.title.bold()).padding(.top,24)
-                        Text(t("기관 담당자에게 문의해 주세요.")).font(.title3).padding(.top,8)
-                    } else {
-                        Button { kiosk.choose(kiosk.screen.purpose == "attendance" ? .menu : .face) } label: {
-                            HStack(spacing:16) {
-                                Text(t(startTitle))
-                                Image(systemName:"arrow.right").imageScale(.small).accessibilityHidden(true)
-                            }
-                            .font(.system(size:(wide ? 32 : 25) * min(scale,1.27),weight:.bold))
-                            .frame(maxWidth:.infinity,minHeight:tall && wide ? 98 : 76)
-                            .background(brand.fill,in:RoundedRectangle(cornerRadius:wide ? 22 : 16,style:.continuous))
-                            .foregroundStyle(brand.label)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain).accessibilityLabel(t(startTitle)).accessibilityIdentifier("visit.begin")
-                        .padding(.top,wide ? 22 : 16)
+            let top: CGFloat = tall ? proxy.size.height * 0.09 : 12
+            VStack(spacing:0) {
+                // Leave space for two language rows and Start even when a translated footer wraps.
+                if proxy.size.height >= 268 && width >= 274 {
+                    ViewThatFits(in:.vertical) {
+                        heading(size:fontSize,top:top)
+                        heading(size:fontSize * 0.86,top:0)
+                        ScrollView { heading(size:fontSize,top:0) }.id(greeting)
+                    }
+                    .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
+                    LanguageBar(kiosk:kiosk,width:width).fixedSize(horizontal:false,vertical:true)
+                } else {
+                    ScrollView {
+                        heading(size:fontSize,top:0)
+                        LanguageBar(kiosk:kiosk,width:width)
                     }
                 }
-                .padding(.bottom,tall ? 14 : 2)
-                .frame(maxWidth:.infinity,minHeight:proxy.size.height)
+                if ready {
+                    Button { kiosk.choose(kiosk.screen.purpose == "attendance" ? .menu : .face) } label: {
+                        HStack(spacing:16) {
+                            Text(t(startTitle))
+                            Image(systemName:"arrow.right").imageScale(.small).accessibilityHidden(true)
+                        }
+                        .font(.system(size:(wide ? 32 : 25) * min(scale,1.27),weight:.bold))
+                        .frame(maxWidth:.infinity,minHeight:tall && wide ? 98 : 76)
+                        .background(brand.fill,in:RoundedRectangle(cornerRadius:wide ? 22 : 16,style:.continuous))
+                        .foregroundStyle(brand.label)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).accessibilityLabel(t(startTitle)).accessibilityIdentifier("visit.begin")
+                    .padding(.top,wide ? 22 : 16)
+                }
             }
+            .padding(.bottom,tall ? 14 : 2)
         }
     }
 }

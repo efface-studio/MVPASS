@@ -40,6 +40,7 @@ class TerminalHome(
         if (idle) select(CheckIn.HOME)
     }
     private val panel = host.findViewById<ScrollView>(R.id.memberPanel)
+    private val welcomeActions = host.findViewById<LinearLayout>(R.id.welcomeActions)
     private val heading = host.findViewById<TextView>(R.id.heading)
     private val bottom = host.findViewById<Button>(R.id.home)
     private val previousButton = host.findViewById<Button>(R.id.goBack)
@@ -140,9 +141,11 @@ class TerminalHome(
         add(View(host).apply { setBackgroundColor(0xFFDFE3E9.toInt()) },gap,dp(1))
     }
 
-    internal fun add(view: View, gap: Int = 12, height: Int = LinearLayout.LayoutParams.WRAP_CONTENT) {
+    internal fun add(view: View, gap: Int = 12, height: Int = LinearLayout.LayoutParams.WRAP_CONTENT,
+                     pinned: Boolean = false) {
         val width = dp((host.resources.configuration.screenWidthDp - 2 * sideInset).coerceAtLeast(1))
-        inner.addView(view,LinearLayout.LayoutParams(width,height).apply {
+        val target = if (pinned) welcomeActions else inner
+        target.addView(view,LinearLayout.LayoutParams(width,height).apply {
             topMargin = dp(gap)
         })
     }
@@ -160,7 +163,7 @@ class TerminalHome(
     }
 
     internal fun button(copy: String, main: Boolean = true, enabled: Boolean = true,
-                       click: () -> Unit) = Button(host).apply {
+                       pinned: Boolean = false, click: () -> Unit) = Button(host).apply {
         text = t(copy)
         textSize = scale(if (wide) 24f else 20f)
         minHeight = dp(if (wide) 78 else 64)
@@ -174,7 +177,7 @@ class TerminalHome(
             cornerRadius = dp(10).toFloat()
         },null)
         setOnClickListener { click() }
-        add(this,16)
+        add(this,16,pinned=pinned)
     }
 
     private data class MenuItem(val title: String, val icon: Int, val available: Boolean, val note: String? = null, val action: () -> Unit)
@@ -306,15 +309,19 @@ class TerminalHome(
             letterSpacing = -.038f
             setLineSpacing(0f,1.13f)
         }
-        inner.addView(Space(host),LinearLayout.LayoutParams(1,dp(if (tall) 60 else if (landscape) 12 else 20),1f))
-        support.languages()
         val dedicated = current.purpose != Purpose.ATTENDANCE
-        if (!dedicated && !current.options.available && current.state != "ready") {
+        val ready = dedicated || current.options.available || current.state == "ready"
+        // Keep the primary action below the scrollable greeting, even for long organization names.
+        welcomeActions.visibility = View.VISIBLE
+        if (!ready) {
             label("이용 준비 중",26f,bold=true)
             label("기관 담당자에게 문의해 주세요.",19f)
-            return
         }
-        button(if (dedicated) current.purpose.title else "시작하기") { select(if (dedicated) CheckIn.FACE else CheckIn.MENU) }.apply {
+        support.languages()
+        if (!ready) return
+        button(if (dedicated) current.purpose.title else "시작하기",pinned=true) {
+            select(if (dedicated) CheckIn.FACE else CheckIn.MENU)
+        }.apply {
             textSize = scale(if (wide) 32f else 25f)
             setTypeface(typeface,Typeface.BOLD)
             minHeight = dp(if (wide && tall) 98 else if (landscape) 64 else 76)
@@ -327,7 +334,7 @@ class TerminalHome(
             },null)
             stateListAnimator = null
         }
-        if (tall) add(Space(host),10,1)
+        if (tall) add(Space(host),10,1,pinned=true)
     }
 
     internal fun restart() = select(CheckIn.HOME)
@@ -400,6 +407,10 @@ class TerminalHome(
         if (!current.online) label("회원 확인과 현장 접수는 인터넷 연결이 필요합니다.",17f)
     }
 
+    internal fun onInteraction() {
+        if (step == CheckIn.MENU || (step == CheckIn.HOME && support.customized)) touch()
+    }
+
     internal fun touch(seconds: Long = step.seconds) {
         handler.removeCallbacks(reset)
         val timeout = if (step == CheckIn.HOME && support.customized) 60L else seconds
@@ -417,6 +428,8 @@ class TerminalHome(
             if (child is EditText) child.text.clear()
         }
         inner.removeAllViews()
+        welcomeActions.visibility = View.GONE
+        welcomeActions.removeAllViews()
         panel.scrollTo(0,0)
     }
 
@@ -437,7 +450,8 @@ class TerminalHome(
 
     fun leavePrivateStep() {
         // A camera permission sheet pauses the activity before the first scan.
-        if (step != CheckIn.HOME && step != CheckIn.FACE && step != CheckIn.QR) select(CheckIn.HOME)
+        if (step == CheckIn.FACE || step == CheckIn.QR) return
+        if (step != CheckIn.HOME || support.customized) select(CheckIn.HOME)
     }
 
     fun close() {
