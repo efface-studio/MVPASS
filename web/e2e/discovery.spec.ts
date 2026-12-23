@@ -2,9 +2,12 @@ import { expect, test } from "@playwright/test";
 
 test.use({javaScriptEnabled:false});
 
+const topics = ["/guide/qr-attendance", "/guide/entry-exit", "/guide/youth-center", "/guide/reports"];
+const paths = ["/", "/guide", "/pricing", ...topics];
+
 test("공개 페이지 원문에 대표 주소와 일치하는 서비스 정보가 한 번씩 들어간다", async ({page}) => {
   const titles = new Set<string>();
-  for (const path of ["/", "/home", "/guide", "/pricing"]) {
+  for (const path of [...paths, "/home"]) {
     const response = await page.goto(path);
     expect(response?.status()).toBe(200);
     const canonical = "https://mvpass.kr" + (path === "/home" ? "/" : path);
@@ -13,10 +16,11 @@ test("공개 페이지 원문에 대표 주소와 일치하는 서비스 정보�
     expect(new URL(social!).href).toBe(canonical);
     await expect(page.locator("head meta[name=robots]")).toHaveAttribute("content",/^index, follow/);
     for (const [provider, value] of [
-      ["naver", process.env.FP_NAVER_SITE_VERIFICATION?.trim().match(/^[a-f0-9]{40}$/)?.[0]],
-      ["google", process.env.FP_GOOGLE_SITE_VERIFICATION?.trim().match(/^[a-zA-Z0-9_-]{20,128}$/)?.[0]],
+      ["naver-site-verification", process.env.FP_NAVER_SITE_VERIFICATION?.trim().match(/^[a-f0-9]{40}$/)?.[0]],
+      ["msvalidate.01", process.env.FP_BING_SITE_VERIFICATION?.trim().match(/^[A-F0-9]{32}$/)?.[0]],
+      ["google-site-verification", process.env.FP_GOOGLE_SITE_VERIFICATION?.trim().match(/^[a-zA-Z0-9_-]{20,128}$/)?.[0]],
     ]) {
-      const tag = page.locator(`meta[name="${provider}-site-verification"]`);
+      const tag = page.locator(`meta[name="${provider}"]`);
       if (value && path === "/") {
         await expect(tag).toHaveCount(1);
         await expect(page.locator("head").locator(tag)).toHaveAttribute("content",value);
@@ -31,7 +35,8 @@ test("공개 페이지 원문에 대표 주소와 일치하는 서비스 정보�
     expect(graph).toEqual(expect.arrayContaining([
       expect.objectContaining({"@type":"WebSite",name:"MVPASS",url:"https://mvpass.kr/"}),
       expect.objectContaining({"@type":"Service",name:"MVPASS"}),
-      expect.objectContaining({"@type":"Organization",name:"이페이스"}),
+      expect.objectContaining({"@type":"Organization",name:"이페이스",member:{"@id":"https://mvpass.kr/guide#representative"}}),
+      expect.objectContaining({"@type":"Person",name:"서지완",jobTitle:"대표자",worksFor:{"@id":"https://mvpass.kr/#organization"}}),
     ]));
     const info = graph.find((item:Record<string,string>)=>item["@type"]==="WebPage");
     expect(info.url).toBe(canonical);
@@ -61,7 +66,7 @@ test("공개 페이지 원문에 대표 주소와 일치하는 서비스 정보�
       }
     }
   }
-  expect(titles.size).toBe(3);
+  expect(titles.size).toBe(paths.length);
 });
 
 test("사이트맵과 공개 텍스트에는 대표 문서만 안내하고 개인 화면을 제외한다", async ({request}) => {
@@ -72,9 +77,10 @@ test("사이트맵과 공개 텍스트에는 대표 문서만 안내하고 개�
   const sitemap = await request.get("/sitemap.xml");
   expect(sitemap.headers()["content-type"]).toContain("xml");
   const links = Array.from((await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g), m=>m[1]);
-  expect(links).toEqual(["https://mvpass.kr/","https://mvpass.kr/guide","https://mvpass.kr/pricing"]);
+  expect(links).toEqual(paths.map(path=>"https://mvpass.kr"+path));
   const text = await (await request.get("/llms.txt")).text();
   for(const url of links) expect(text).toContain(url);
+  expect(text).toContain("대표자 서지완");
   expect(text).not.toMatch(/\/(admin|apply|member|v1)/);
   for (const path of ["/apple-icon.png","/favicon.ico","/icon.svg"]) {
     const icon = await request.get(path);
@@ -99,4 +105,29 @@ test("스크립트 없이도 모바일에서 가이드와 출석 안내, 제출 
   await expect(page.locator("#reports")).toContainText("스탠다드");
   await page.getByRole("link",{name:"등급별 기능과 비용 비교"}).click();
   await expect(page).toHaveURL(/\/pricing$/);
+});
+
+test("업무별 안내는 검색 원문에 있고 휴대폰과 데스크톱에서 이동할 수 있다", async ({page, request}) => {
+  await page.setViewportSize({width:320, height:740});
+  await page.goto("/guide");
+  await expect(page.locator("#representative")).toContainText("서지완");
+  const links = page.getByRole("navigation",{name:"업무별 안내"}).getByRole("link");
+  await expect(links).toHaveCount(topics.length);
+  for (const [i, topic] of topics.entries()) {
+    await links.nth(i).click();
+    expect(new URL(page.url()).pathname).toBe(topic);
+    await expect(page.getByRole("heading",{level:1})).toHaveCount(1);
+    await expect(page.getByRole("article").locator("section")).toHaveCount(5);
+    for (const width of [320,390,768,1440]) {
+      await page.setViewportSize({width,height:850});
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+    }
+    const toc = page.getByRole("navigation",{name:"본문 목차"}).getByRole("link");
+    await toc.nth(1).click();
+    await expect(page.locator("article section:target h2")).toBeInViewport();
+    await page.setViewportSize({width:320,height:740});
+    await page.locator(".mp-parent-link").click();
+    await expect(page.locator("#work")).toBeInViewport();
+  }
+  expect((await request.get("/guide/unknown")).status()).toBe(404);
 });

@@ -6,6 +6,12 @@ from contextlib import closing
 
 PLATFORM = "admin.mvpass.kr"
 DEVICES = "devices.mvpass.kr"
+GUIDES = (
+    "/guide/qr-attendance",
+    "/guide/entry-exit",
+    "/guide/youth-center",
+    "/guide/reports",
+)
 
 
 def inspect(
@@ -37,6 +43,7 @@ def inspect(
             "/home",
             "/pricing",
             "/guide",
+            *GUIDES,
             "/admin",
             "/apply",
         )
@@ -47,7 +54,7 @@ def inspect(
         if (
             host != PLATFORM
             and expected == 200
-            and path in ("/", "/home", "/pricing", "/guide")
+            and path in ("/", "/home", "/pricing", "/guide", *GUIDES)
         ):
             canonical = "" if path in ("/", "/home") else path
             link = f'<link rel="canonical" href="https://mvpass.kr{canonical}"'
@@ -79,7 +86,10 @@ def inspect(
             raise RuntimeError("robots.txt에 사이트맵이 없습니다.")
         if (
             path == "/sitemap.xml"
-            and b"<loc>https://mvpass.kr/guide</loc>" not in content
+            and any(
+                f"<loc>https://mvpass.kr{uri}</loc>".encode() not in content
+                for uri in ("/guide", *GUIDES)
+            )
         ):
             raise RuntimeError("사이트맵에서 가이드를 찾을 수 없습니다.")
         if expected in (401, 422) and "no-store" not in response.getheader(
@@ -104,6 +114,7 @@ def main():
         "/admin",
         "/apply",
         "/guide",
+        *GUIDES,
         "/robots.txt",
         "/sitemap.xml",
         "/llms.txt",
