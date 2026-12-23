@@ -59,7 +59,7 @@ export function useScrollScene(
     const media = gsap.matchMedia(root);
     media.add("(prefers-reduced-motion: no-preference)", () => {
       let distance = 1, entrance = 0, departure = 0, height = 0;
-      let viewport = window.innerHeight;
+      let viewport = window.innerHeight, width = window.innerWidth;
       let mobileSteps: typeof steps;
       const start = () => {
         const style = getComputedStyle(root);
@@ -73,6 +73,7 @@ export function useScrollScene(
         const bridge = Math.max(0, entrance - lead);
         departure = Math.max(0, -parseFloat(style.marginBottom));
         viewport = window.innerHeight;
+        width = window.innerWidth;
         height = root.offsetHeight;
         distance = Math.max(1, height - stage.offsetHeight - departure - lead);
         return "top " + (top + bridge) + "px";
@@ -113,27 +114,38 @@ export function useScrollScene(
         trigger: root, start, end: () => "+=" + total(),
         onUpdate: update, onRefresh: update,
       });
+      const offset = (p: number) => track.start + entrance + (mobileSteps ? mobileSteps.position(p) : p) * distance;
+      let restore = 0;
       const seek = (p: number) => {
-        const position = mobileSteps ? mobileSteps.position(p) : p;
-        window.scrollTo({ top: track.start + entrance + position * distance, behavior: "instant" });
+        cancelAnimationFrame(restore);
+        // A tab can be activated before the debounced resize refresh.
+        if (viewport !== window.innerHeight || width !== window.innerWidth) track.refresh();
+        window.scrollTo({ top: offset(p), behavior: "instant" });
         ScrollTrigger.update();
       };
       controller.current = seek;
       // ScrollTrigger ignores small, height-only resizes on touch devices.
       // A change to viewport units can still move later scenes by thousands
       // of pixels. Remeasure only scenes whose layout actually changed.
-      let restore = 0;
       const resize = ScrollTrigger.isTouch && new ResizeObserver(([entry]) => {
         if (!entry || Math.round(entry.contentRect.height) === height) return;
         const before = distance;
-        const frame = previous;
+        const frame = Math.max(0, previous);
+        const current = previous >= -.001 && previous < 1;
+        const from = offset(frame);
         track.refresh();
         track.update();
+        const to = offset(frame);
         // Let the other scenes remeasure before updating the shared scroll
         // position, or a later scene may treat the new offset as its own.
-        if (frame >= -.001 && frame < 1 && Math.abs(before - distance) > 1) {
-          cancelAnimationFrame(restore);
-          restore = requestAnimationFrame(() => seek(Math.max(0, frame)));
+        cancelAnimationFrame(restore);
+        if (current && Math.abs(before - distance) > 1) {
+          restore = requestAnimationFrame(() => {
+            // WebKit may compensate partway after resize. A jump outside
+            // both offsets is new navigation and must take precedence.
+            const y = window.scrollY;
+            if (y >= Math.min(from, to) - 2 && y <= Math.max(from, to) + 2) seek(frame);
+          });
         }
       });
       if (resize) resize.observe(root);
