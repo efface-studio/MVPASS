@@ -67,6 +67,7 @@ public sealed class DeskPage
     public bool Finished { get; }
     public Question[] Fields { get; }
     public Step[] Actions { get; }
+    public ReservationCalendar? Calendar { get; }
     public string? Stage { get; }
     public string? Kind { get; }
 
@@ -97,6 +98,19 @@ public sealed class DeskPage
             || (Finished && (Actions.Length != 0 || Fields.Length != 0))
             || (Ticket.Length > 0 && (!Finished || !Regex.IsMatch(Ticket, @"\A[0-9]{12}\z"))))
             throw new InvalidDataException();
+        if (page.Optional("picker") is { } picker)
+        {
+            if (Stage != "schedule" || picker.Length is < 1 or > 4000 || Actions.LastOrDefault()?.Submit != true)
+                throw new InvalidDataException();
+            Fields = Fields.Where(q => q.Key is not ("time" or "day")).ToArray();
+            Actions[^1] = new Step("날짜와 시간 선택", "", picker, true);
+        }
+        if (page.TryGetProperty("calendar", out var calendar))
+        {
+            if (Stage != "slots" || Finished || Fields.Length != 0 || Actions.Length != 0)
+                throw new InvalidDataException();
+            Calendar = new ReservationCalendar(calendar);
+        }
     }
 }
 

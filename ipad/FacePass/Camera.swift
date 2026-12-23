@@ -318,7 +318,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
             if page.finished {
                 trail.clear()
                 entry = nil
-            } else if let previous = deskPage {
+            } else if let previous = deskPage, previous.calendar == nil || page.calendar == nil {
                 trail.push(previous,values:responses)
             }
             deskVersion += 1

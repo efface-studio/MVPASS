@@ -105,6 +105,8 @@ class TerminalHome(
     internal val sideInset get() = maxOf(if (landscape) 32 else if (wide) 48 else 20,
         (host.resources.configuration.screenWidthDp - if (landscape) 1024 else 700) / 2)
 
+    internal fun deskTop() { panel.scrollTo(0,0) }
+
     internal fun divider(gap: Int) {
         add(View(host).apply { setBackgroundColor(0xFFDFE3E9.toInt()) },gap,dp(1))
     }
@@ -345,7 +347,6 @@ class TerminalHome(
         formDock.reset()
         keyboard?.close()
         keyboard = null
-        desk.dismiss()
         host.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(panel.windowToken,0)
         inner.clearFocus()
         for (idx in 0 until inner.childCount) {
@@ -608,7 +609,9 @@ class TerminalHome(
                 sendDesk(it,emptyMap())
                 return
             }
-            if (next.finished) { trail.clear(); entry=null } else page?.let { trail.push(it,answers) }
+            if (next.finished) { trail.clear(); entry=null } else page?.let {
+                if (it.calendar == null || next.calendar == null) trail.push(it,answers)
+            }
             page=next
             answers=next.defaults()
             warning=""

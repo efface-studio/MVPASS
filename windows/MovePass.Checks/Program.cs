@@ -152,6 +152,12 @@ var booking = new DeskPage(JsonSerializer.SerializeToElement(new {
     page = new { title = "세미나실", stage = "schedule", kind = "room", detail = "",
         finished = false, fields = Array.Empty<object>(), actions = Array.Empty<object>() }
 }));
+var matrix = new ReservationCalendar(JsonSerializer.SerializeToElement(new
+{
+    year = 2026, month = 12, weekday = 2, today = 1, previous = "", next = "next", refresh = "refresh",
+    confirm = "ok", interval = 30, slots = Enumerable.Repeat("01",31), offsets = Enumerable.Repeat(690,31)
+}));
+Check(matrix.Times(1) is [{ Enabled: false }, { Caption: "12:00", Enabled: true, Period: 1 }], "예약 불가 시간과 12시 경계");
 var history = new DeskTrail();
 history.Push(booking, new() { ["quantity"] = "2", ["name"] = "회원", ["ticket"] = "private" });
 var previous = history.Back();

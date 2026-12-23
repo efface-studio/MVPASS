@@ -26,7 +26,8 @@ data class DeskField(val key: String, val label: String, val type: String, val h
 
 data class DeskPage(val title: String, val detail: String, val fields: List<DeskField>,
                     val actions: List<DeskAction>, val finished: Boolean, val ticket: String,
-                    val stage: String = "", val kind: String = "", val photo: String = "") {
+                    val stage: String = "", val kind: String = "", val photo: String = "",
+                    val calendar: ReservationCalendar? = null) {
     fun defaults() = fields.associate { it.key to it.initial }
 
     fun missing(values: Map<String,String>): String? = fields.firstOrNull { field ->
@@ -65,9 +66,61 @@ data class DeskPage(val title: String, val detail: String, val fields: List<Desk
             require(fields.map { it.key }.distinct().size == fields.size)
             require(!finished || (fields.isEmpty() && actions.isEmpty()))
             require(code.isEmpty() || (finished && code.matches(Regex("[0-9]{12}"))))
-            DeskPage(item.getString("title"),item.getString("detail"),fields,actions,finished,code,
-                item.optString("stage"),item.optString("kind"),item.optString("photo"))
+            val stage = item.optString("stage")
+            val calendar = item.optJSONObject("calendar")?.let {
+                require(stage == "slots" && !finished && actions.isEmpty() && fields.isEmpty())
+                ReservationCalendar(it)
+            }
+            val page = DeskPage(item.getString("title"),item.getString("detail"),fields,actions,finished,code,
+                stage,item.optString("kind"),item.optString("photo"),calendar)
+            if (item.has("picker")) {
+                val picker = item.getString("picker")
+                require(stage == "schedule" && actions.lastOrNull()?.submit == true && picker.length in 1..4000)
+                page.copy(fields=fields.filterNot { it.key == "day" || it.key == "time" },
+                    actions=actions.dropLast(1) + DeskAction("날짜와 시간 선택","",picker,true))
+            } else page
         }.getOrNull()
+    }
+}
+
+/** Server-local dates with one availability digit for each start interval. */
+class ReservationCalendar(data: JSONObject) {
+    val year = data.getInt("year")
+    val month = data.getInt("month")
+    val weekday = data.getInt("weekday")
+    val today = data.getInt("today")
+    val previous = data.getString("previous")
+    val next = data.getString("next")
+    val confirm = data.getString("confirm")
+    val refresh = data.getString("refresh")
+    private val interval = data.getInt("interval")
+    private val offsets: List<Int>
+    val slots: List<String>
+
+    init {
+        val begins = data.getJSONArray("offsets")
+        val masks = data.getJSONArray("slots")
+        require(year in 1..9999 && month in 1..12 && weekday in 0..6 &&
+            masks.length() in 28..31 && begins.length() == masks.length() &&
+            today in 0..masks.length() && interval in 5..240 &&
+            confirm.isNotEmpty() && refresh.isNotEmpty() &&
+            listOf(previous,next,confirm,refresh).all { it.length <= 4000 })
+        offsets = List(begins.length()) { begins.getInt(it).also { start -> require(start in 0..1439) } }
+        slots = List(masks.length()) { index ->
+            masks.getString(index).also { mask ->
+                require(mask.length <= 288 && offsets[index]+(mask.length-1)*interval < 1440 &&
+                    mask.all { it == '0' || it == '1' })
+            }
+        }
+    }
+
+    data class Time(val minute:Int, val enabled:Boolean) {
+        val period get() = if (minute < 720) 0 else if (minute < 1080) 1 else 2
+        val title get() = "%02d:%02d".format(java.util.Locale.ROOT,minute/60,minute%60)
+    }
+
+    fun times(day:Int) = slots[day-1].mapIndexed { index, bit ->
+        Time(offsets[day-1]+index*interval, bit == '1')
     }
 }
 

@@ -352,6 +352,7 @@ ROUTES = {
     "prepare": intake.prepare,
     "choose": intake.choose,
     "slots": intake.slots,
+    "calendar": intake.calendar_page,
     "form": intake.form,
     "submit": intake.submit,
 }

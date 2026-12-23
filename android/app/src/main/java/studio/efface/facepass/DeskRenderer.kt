@@ -1,9 +1,6 @@
 package studio.efface.facepass
 
 import android.annotation.SuppressLint
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
-import android.content.DialogInterface
 import android.content.res.ColorStateList
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -17,9 +14,6 @@ import android.view.View
 import android.view.Gravity
 import android.widget.*
 import androidx.core.widget.doAfterTextChanged
-import java.time.LocalDate
-import java.time.LocalTime
-import java.time.ZoneId
 
 @SuppressLint("SetTextI18n")
 internal class QuestionInputs(
@@ -38,6 +32,11 @@ internal class QuestionInputs(
         val label = field.label + if(field.required) "" else " (선택)"
         val read: ()->String
         when (field.type) {
+            "date","time" -> {
+                dock.boundary()
+                titleFor(label)
+                read = dateTimeInput(context,field,value,add,dock,translate,scale,touch,accent())
+            }
             "check" -> {
                 dock.boundary()
                 val check = CheckBox(context).apply {
@@ -162,13 +161,6 @@ class DeskRenderer(private val ui: TerminalHome) {
         accent={ ui.accent },
         touch={ ui.touch() },translate=ui::t,scale=ui::scale)
 
-    private var dialog: android.app.Dialog? = null
-
-    fun dismiss() {
-        dialog?.dismiss()
-        dialog = null
-    }
-
     fun link(title:String, description:String, icon:Int?, photo:String = "", action:()->Unit) {
         val context = ui.host
         val wide = ui.wide
@@ -220,49 +212,6 @@ class DeskRenderer(private val ui: TerminalHome) {
         row.addView(TextView(context).apply { text="›"; textSize=32f; setTextColor(0xFF526177.toInt()) })
         ui.divider(if (icon==null) 4 else 10)
         ui.add(row,0)
-    }
-
-    private fun dateTime(field:DeskField, value:String):()->String {
-        var text=value
-        val day=field.type=="date"
-        ui.label(field.label + if(field.required) "" else " (선택)",if(ui.wide) 20f else 17f,bold=true,center=false)
-        val choice=Button(ui.host).apply {
-            textSize=ui.scale(21f)
-            isAllCaps=false
-            setTextColor(Color.BLACK)
-            minHeight=ui.dp(if(ui.wide) 72 else 60)
-            background=RippleDrawable(ColorStateList.valueOf(0x20000000),GradientDrawable().apply {
-                setColor(Color.WHITE)
-                setStroke(ui.dp(1),0xFFD3D9E1.toInt())
-                cornerRadius=ui.dp(10).toFloat()
-            },null)
-        }
-        fun update(selected:String) {
-            text=selected
-            choice.text=selected.ifEmpty { ui.t(if(day) "날짜 선택" else "시간 선택") }
-            choice.contentDescription=ui.t(field.label)+" "+choice.text
-            ui.touch()
-        }
-        update(value)
-        ui.formDock.boundary()
-        choice.setOnClickListener {
-            ui.formDock.close()
-            ui.touch()
-            val zone=ZoneId.of("Asia/Seoul")
-            val picker = if (day) {
-                val d=runCatching { LocalDate.parse(text) }.getOrElse { LocalDate.now(zone) }
-                DatePickerDialog(ui.host,{ _,y,m,n -> update(LocalDate.of(y,m+1,n).toString()) },d.year,d.monthValue-1,d.dayOfMonth)
-            } else {
-                val t=runCatching { LocalTime.parse(text) }.getOrElse { LocalTime.now(zone) }
-                TimePickerDialog(ui.host,{ _,h,m -> update(LocalTime.of(h,m).toString()) },t.hour,t.minute,true)
-            }
-            if (!field.required) picker.setButton(DialogInterface.BUTTON_NEUTRAL,"지우기") { _,_ -> update("") }
-            dialog=picker
-            picker.show()
-        }
-        ui.add(choice,4)
-        if (!field.required && field.hint.isNotEmpty()) ui.label(field.hint,15f,center=false)
-        return { text }
     }
 
     private fun quantity(field:DeskField, value:String):()->String {
@@ -322,11 +271,11 @@ class DeskRenderer(private val ui: TerminalHome) {
         }
         if (warning.isNotEmpty()) ui.label(warning,17f,0xFFA52A26.toInt(),true)
             .accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        page.calendar?.let { DeskCalendar(ui,it).show() }
         val fields = page.fields.associate {
             val value=values[it.key].orEmpty()
             it.key to when {
                 it.type=="number" && it.increment>0 && it.maximum>=it.minimum -> quantity(it,value)
-                it.type=="date" || it.type=="time" -> dateTime(it,value)
                 else -> controls.input(it,value)
             }
         }

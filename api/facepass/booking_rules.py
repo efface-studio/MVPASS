@@ -157,6 +157,53 @@ def describe(ctx: Scope, site: UUID, resources: list[dict]):
                 asset["conditions"] = rules.conditions.public()
 
 
+def reservations(
+    ctx,
+    site,
+    query,
+    resource,
+    controls,
+    low,
+    high,
+    now,
+    *,
+    linked=None,
+    extra=None,
+    linked_count=1,
+    exclude=None,
+):
+    inventory = occupancy.occupied(
+        ctx, site, [resource, linked] if linked else [resource], low, high, now, exclude
+    )
+    busy = occupancy.blocked(inventory[resource["id"]], resource, query.quantity, controls)
+    if linked:
+        companion = extra.conditions if extra else Conditions()
+        companion.check_quantity(linked_count, linked["units"])
+        busy += occupancy.blocked(inventory[linked["id"]], linked, linked_count, companion)
+    return busy
+
+
+def daily_times(rules, day, now, cap, bounds, query, extra=None, not_before=0):
+    picks, reason = free_hours(rules, day, now, cap, bounds, minimum=query.minutes)
+    if extra and extra.calendar:
+        others, _ = free_hours(extra.calendar, day, now, cap, bounds, minimum=query.minutes)
+        other_ends = dict(others)
+        picks = [
+            [start, min(end, other_ends[start])] for start, end in picks if start in other_ends
+        ]
+        if not picks:
+            reason = "연계 물품을 함께 대여할 수 있는 시간이 없습니다."
+    required = max(
+        rules.minimum_minutes,
+        query.minutes,
+        extra.calendar.minimum_minutes if extra and extra.calendar else 0,
+    )
+    picks = [
+        [start, end] for start, end in picks if start >= not_before and end - start >= required * 60
+    ]
+    return picks, required, reason
+
+
 def available_times(
     ctx: Scope,
     site: UUID,
@@ -183,41 +230,29 @@ def available_times(
         }
     last = day if query.day else today + timedelta(days=min(cap, rules.advance_days))
     low, high = midnight(day) - 86400, midnight(last) + 172800
-    inventory = occupancy.occupied(
-        ctx, site, [resource, linked] if linked else [resource], low, high, now, exclude
+    busy = reservations(
+        ctx,
+        site,
+        query,
+        resource,
+        controls,
+        low,
+        high,
+        now,
+        linked=linked,
+        extra=extra,
+        linked_count=linked_count,
+        exclude=exclude,
     )
-    busy = occupancy.blocked(inventory[resource["id"]], resource, query.quantity, controls)
-    if linked:
-        companion = extra.conditions if extra else Conditions()
-        companion.check_quantity(linked_count, linked["units"])
-        busy += occupancy.blocked(inventory[linked["id"]], linked, linked_count, companion)
     reason = ""
     while day <= last:
         _, reason = window(rules, day, now, cap)
         if not reason:
             today_start = midnight(day)
             bounds = [(a, b) for a, b in busy if a < today_start + 86400 and b > today_start]
-            picks, reason = free_hours(rules, day, now, cap, bounds, minimum=query.minutes)
-            if extra and extra.calendar:
-                others, _ = free_hours(extra.calendar, day, now, cap, bounds, minimum=query.minutes)
-                other_ends = dict(others)
-                picks = [
-                    [start, min(end, other_ends[start])]
-                    for start, end in picks
-                    if start in other_ends
-                ]
-                if not picks:
-                    reason = "연계 물품을 함께 대여할 수 있는 시간이 없습니다."
-            required = max(
-                rules.minimum_minutes,
-                query.minutes,
-                extra.calendar.minimum_minutes if extra and extra.calendar else 0,
+            picks, required, reason = daily_times(
+                rules, day, now, cap, bounds, query, extra, not_before
             )
-            picks = [
-                [start, end]
-                for start, end in picks
-                if start >= not_before and end - start >= required * 60
-            ]
             if picks:
                 return {
                     "day": day.isoformat(),
@@ -234,14 +269,13 @@ def available_times(
     }
 
 
-def schedule(
+def scheduled_resources(
     ctx: Scope,
     site: UUID,
     query: Schedule,
     *,
     source: Source = "public",
     verified=False,
-    exclude: UUID | None = None,
 ):
     ctx.contract.require(query.kind, query.kind + "_rules")
     ref = query.resource_id
@@ -281,6 +315,21 @@ def schedule(
         raise HTTPException(422, "이용 시간과 신청 단위를 확인해 주세요.")
     if query.day and query.from_day:
         raise HTTPException(422, "이용 날짜 또는 검색 시작일 하나만 선택하세요.")
+    return asset, rules, controls, linked, extra, linked_count
+
+
+def schedule(
+    ctx: Scope,
+    site: UUID,
+    query: Schedule,
+    *,
+    source: Source = "public",
+    verified=False,
+    exclude: UUID | None = None,
+):
+    asset, rules, controls, linked, extra, linked_count = scheduled_resources(
+        ctx, site, query, source=source, verified=verified
+    )
     return available_times(
         ctx,
         site,
