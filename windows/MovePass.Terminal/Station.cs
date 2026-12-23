@@ -86,11 +86,19 @@ public sealed class MemberReader
     {
         Options = new DecodingOptions { PossibleFormats = [BarcodeFormat.QR_CODE], TryHarder = true, TryInverted = true }
     };
-    private int candidates;
+    // One reader per camera visit. No image or decoded text passes between frames.
+    private int candidates, moduleHalfPixels, phase;
+    private (int Count, int HalfPixels)? missedPattern;
 
     public MemberReader()
     {
-        decoder.ResultPointFound += point => { if (point != null) candidates++; };
+        decoder.ResultPointFound += point =>
+        {
+            if (point == null) return;
+            candidates++;
+            if (point is ZXing.QrCode.Internal.FinderPattern finder)
+                moduleHalfPixels = Math.Max(moduleHalfPixels, (int)(2 * finder.EstimatedModuleSize));
+        };
     }
 
     public static bool IsQr(string value) => value.Length == 48 && Regex.IsMatch(value, @"\AMVP1\.[A-Za-z0-9_-]{43}\z");
@@ -104,33 +112,77 @@ public sealed class MemberReader
         byte[] gray = frame.Matrix;
         try
         {
-            candidates = 0;
+            candidates = moduleHalfPixels = 0;
             var matches = decoder.DecodeMultiple(frame);
             // Never crop down to a single visitor or retry past a decoded foreign QR.
-            if (matches is { Length: > 0 }) return Unique(matches);
+            if (matches is { Length: > 0 }) return Select(matches);
             if (width * height > 1920 * 1080 || Math.Min(width, height) < 32) return null;
             if (gray.AsSpan().IndexOfAnyExcept(gray[0]) < 0) return null;
-            // The oblique retry reduces vertical sampling. Keep both axes at 2x
-            // on lower-resolution feeds, where small codes need every sample.
-            bool oblique = Math.Min(width, height) >= 1080 && candidates is 1 or 2;
-            return RetrySmall(gray, width, height, oblique);
+            // An approaching phone changes the finder count or module width.
+            // Below 1.5 px per module these estimates fluctuate even at rest.
+            var pattern = (candidates, moduleHalfPixels);
+            if (moduleHalfPixels >= 3 && missedPattern is { } last && last != pattern)
+                phase = 0;
+
+            // One extra full-frame pass: normal, detail, tilt, detail. Retain a
+            // successful setting so two consecutive reads can agree.
+            bool detail = phase % 2 == 1;
+            bool fine = detail && width * height <= 1280 * 720;
+            bool oblique = phase == 2 ||
+                (phase == 0 && Math.Min(width, height) >= 1080 && candidates is 1 or 2);
+            if (detail) Sharpen(gray, width, height, fine ? 8 : 1);
+            if (phase == 2) Sharpen(gray, width, height, 2);
+            matches = RetrySmall(gray, width, height, oblique, fine ? 3 : 2);
+            if (matches is { Length: > 0 }) return Select(matches);
+            missedPattern = pattern;
+            phase = (phase + 1) % 4;
+            return null;
         }
         finally { CryptographicOperations.ZeroMemory(gray); }
     }
 
-    private static string? Unique(Result[]? matches) =>
-        matches is [{ Text: { } value }] && IsQr(value) ? value : null;
-
-    // When only part of the finder pattern is present, compensate for a phone
-    // tilted sideways. Otherwise just enlarge small modules. Never crop the scene.
-    private string? RetrySmall(byte[] source, int width, int height, bool oblique)
+    private string? Select(Result[] matches)
     {
-        int stride = 2 * width, rows = oblique ? 3 * height / 2 : 2 * height;
+        missedPattern = null;
+        if (matches is [{ Text: { } value }] && IsQr(value)) return value;
+        phase = 0;
+        return null;
+    }
+
+    // Use the unmodified neighbours for the four-tap edge estimate. The
+    // caller already owns and clears the luma plane. Only one row is needed.
+    private static void Sharpen(byte[] pixels, int width, int height, int divisor)
+    {
+        Span<byte> previous = stackalloc byte[width];
+        try
+        {
+            pixels.AsSpan(0, width).CopyTo(previous);
+            for (int y = 1; y < height - 1; y++)
+            {
+                int i = y * width + 1;
+                int left = pixels[i - 1];
+                for (int x = 1; x < width - 1; x++, i++)
+                {
+                    int center = pixels[i];
+                    int edge = 4 * center - left - previous[x] - pixels[i + 1] - pixels[i + width];
+                    previous[x] = pixels[i];
+                    left = center;
+                    pixels[i] = (byte)Math.Clamp(center + edge / divisor, 0, 255);
+                }
+            }
+        }
+        finally { CryptographicOperations.ZeroMemory(previous); }
+    }
+
+    // The 3x path for HD and 2x path for FHD both fit in 8,294,400 bytes.
+    private Result[]? RetrySmall(byte[] source, int width, int height, bool oblique, int scale)
+    {
+        int stride = scale * width, rows = oblique ? 3 * height / 2 : scale * height;
         int length = stride * rows;
         byte[] scaled = ArrayPool<byte>.Shared.Rent(length);
         try
         {
-            int divisor = oblique ? 3 : 2;
+            int divisor = oblique ? 3 : scale;
             for (int y = 0; y < rows; y++)
             {
                 int sample = oblique ? 2 * y : y;
@@ -139,17 +191,23 @@ public sealed class MemberReader
                 int b = sample % divisor, a = divisor - b;
                 int output = y * stride;
                 int left = source[row] * a + source[below] * b;
-                for (int x = 0; x < width; x++, output += 2)
+                for (int x = 0; x < width; x++, output += scale)
                 {
                     int next = x == width - 1 ? x : x + 1;
                     int right = source[row + next] * a + source[below + next] * b;
                     scaled[output] = (byte)(left / divisor);
-                    scaled[output + 1] = (byte)((left + right) / (2 * divisor));
+                    if (scale == 2)
+                        scaled[output + 1] = (byte)((left + right) / (2 * divisor));
+                    else
+                    {
+                        scaled[output + 1] = (byte)((2 * left + right) / 9);
+                        scaled[output + 2] = (byte)((left + 2 * right) / 9);
+                    }
                     left = right;
                 }
             }
             var zoom = new PlanarYUVLuminanceSource(scaled, stride, rows, 0, 0, stride, rows, false);
-            return Unique(decoder.DecodeMultiple(zoom));
+            return decoder.DecodeMultiple(zoom);
         }
         finally
         {

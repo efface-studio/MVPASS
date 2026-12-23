@@ -4,9 +4,9 @@ using MovePass.Terminal;
 using ZXing;
 using ZXing.Common;
 
-if (args is ["--qr-replay", var directory])
+if (args is ["--qr-replay" or "--qr-hold" or "--qr-motion-hd", var directory])
 {
-    QrReplay.Run(directory);
+    QrReplay.Run(directory, hold: args[0] == "--qr-hold", hdMotion: args[0] == "--qr-motion-hd");
     return;
 }
 
@@ -245,7 +245,7 @@ bool TwoCodesIgnored(string second)
         Array.Copy(first.Pixels, row * 1024, pixels, row * 2048, 1024);
         Array.Copy(other.Pixels, row * 1024, pixels, row * 2048 + 1024, 1024);
     }
-    return scanner.Decode(pixels, 512, 256) == null;
+    return Enumerable.Range(0, 4).All(_ => scanner.Decode(pixels, 512, 256) == null);
 }
 Check(TwoCodesIgnored("MVP1." + new string('b', 43)) && TwoCodesIgnored("https://example.org"),
     "한 화면에 여러 회원 또는 일반 QR이 함께 잡히면 보류");
@@ -253,6 +253,18 @@ Check(scanner.Decode([], 1920, 1080) == null && scanner.Decode(new byte[320 * 18
     && scanner.Decode([], int.MaxValue, 1) == null, "손상·빈 화면·비정상 크기의 QR 프레임 거부");
 Check(Scan("https://mvpass.kr/") == null && Scan(token + "\n") == null && Scan(token[..^1]) == null,
     "다른 QR 및 잘린 코드 무시");
+// Exercise all retry modes on a nonuniform, odd-sized input including the last row.
+var uneven = new byte[137 * 91 * 4];
+for (int n = 0; n < uneven.Length; n += 4)
+{
+    uneven[n] = uneven[n + 1] = uneven[n + 2] = (byte)((n / 4) % 137);
+    uneven[n + 3] = 255;
+}
+var original = uneven.ToArray();
+Check(Enumerable.Range(0, 6).All(_ => scanner.Decode(uneven, 137, 91) == null)
+    && uneven.AsSpan().SequenceEqual(original), "QR 재시도 시 원본 영상 유지 및 무늬 오독 방지");
+Check(Scan(token) == token && Scan(secondToken) == secondToken,
+    "QR 재시도 후에도 새 코드 판독 가능");
 Check(scanner.Decode([], 256, 256) == null && scanner.Decode([], 0, 8) == null, "영상 크기 검증");
 Check(MemberReader.IsLogin("member.01", "예시") && !MemberReader.IsLogin("회원", "비밀번호")
     && !MemberReader.IsLogin("member01", ""), "회원 입력 형식");

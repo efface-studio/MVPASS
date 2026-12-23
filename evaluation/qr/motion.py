@@ -28,11 +28,12 @@ def mode(index, frame):
     return "retry" if frame % 3 == index % 3 else "raw"
 
 
-def render(scene, index):
+def render(scene, index, *, alternate=False):
     from generate import H, W, example, phone
     from PIL import Image, ImageDraw, ImageFilter
 
-    rng = random.Random(f"mvpass-184-{scene}-{index}")
+    trial = 188 if alternate else 184
+    rng = random.Random(f"mvpass-{trial}-{scene}-{index}")
     target = example(rng)
     other = example(rng) if scene == "two" else "https://example.org/"
     if scene == "invalid":
@@ -74,20 +75,27 @@ def render(scene, index):
         yield canvas, target if scene in SCENES else "-"
 
 
-def generate(directory):
+def generate(directory, *, hd=False, alternate=False):
+    from PIL import Image
+
+    width = 1280 if hd else 1920
     directory.mkdir(parents=True, exist_ok=False)
     with (directory / "cases.tsv").open("w", encoding="ascii") as out:
         for scene, index in trials():
-            for frame, (image, target) in enumerate(render(scene, index)):
+            for frame, (image, target) in enumerate(
+                render(scene, index, alternate=alternate)
+            ):
                 key = f"{scene}-{index}-{frame}"
                 out.write(f"{key}\t{target}\t{mode(index, frame)}\n")
-                path = directory / f"{key}-1920.y.gz"
+                if hd:
+                    image = image.resize((1280, 720), Image.Resampling.LANCZOS)
+                path = directory / f"{key}-{width}.y.gz"
                 path.write_bytes(
                     gzip.compress(image.tobytes(), compresslevel=2, mtime=0)
                 )
 
 
-def summarize(rows, *, windows=False):
+def _analyze(rows, *, windows, width):
     tracks = {s: [] for s in SCENES}
     raw_tracks = {s: [] for s in SCENES}
     raw_rejections = {s: 0 for s in NEGATIVE}
@@ -99,7 +107,7 @@ def summarize(rows, *, windows=False):
             if len(fields) != 5:
                 raise ValueError("incomplete replay")
             key, variant, raw, micros, outcome = fields
-            expected = "1920" if windows else mode(index, frame)
+            expected = str(width) if windows else mode(index, frame)
             if (
                 key != f"{scene}-{index}-{frame}"
                 or variant != expected
@@ -144,8 +152,9 @@ def summarize(rows, *, windows=False):
             "missed": first.count(None),
         }
 
-    return {
-        "all": aggregate([n for s in SCENES for n in tracks[s]]),
+    accepted = [n for s in SCENES for n in tracks[s]]
+    return accepted, {
+        "all": aggregate(accepted),
         "scene": {s: aggregate(tracks[s]) for s in SCENES},
         "without_confirmation": {
             "all": aggregate([n for s in SCENES for n in raw_tracks[s]]),
@@ -157,17 +166,64 @@ def summarize(rows, *, windows=False):
     }
 
 
+def summarize(rows, *, windows=False, width=1920):
+    return _analyze(rows, windows=windows, width=width)[1]
+
+
+def compare_windows(before, after, width):
+    old, baseline = _analyze(before, windows=True, width=width)
+    new, proposed = _analyze(after, windows=True, width=width)
+    pairs = [
+        (a, b) for a, b in zip(old, new, strict=True) if a is not None and b is not None
+    ]
+    return {
+        "width": width,
+        "before": baseline,
+        "after": proposed,
+        "gained": len(new) - new.count(None) - len(pairs),
+        "lost": len(old) - old.count(None) - len(pairs),
+        "earlier": sum(a > b for a, b in pairs),
+        "same": sum(a == b for a, b in pairs),
+        "later": sum(a < b for a, b in pairs),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("generate").add_argument("directory", type=Path)
+    create = sub.add_parser("generate")
+    create.add_argument("directory", type=Path)
+    create.add_argument(
+        "--hd", action="store_true", help="Windows HD 비교용 1280×720으로 축소"
+    )
+    create.add_argument(
+        "--alternate", action="store_true", help="다른 QR과 이동 경로로 검증"
+    )
     report = sub.add_parser("report")
+    compare = sub.add_parser("compare-windows")
+    compare.add_argument("before", type=Path)
+    compare.add_argument("after", type=Path)
+    compare.add_argument("--hd", action="store_true")
     systems = ("apple", "android", "windows")
     for name in systems:
         report.add_argument(name, type=Path)
     args = parser.parse_args()
     if args.command == "generate":
-        generate(args.directory)
+        generate(args.directory, hd=args.hd, alternate=args.alternate)
+        return
+    if args.command == "compare-windows":
+        with (
+            args.before.open(encoding="ascii") as before,
+            args.after.open(encoding="ascii") as after,
+        ):
+            pair = compare_windows(
+                csv.reader(before, delimiter="\t"),
+                csv.reader(after, delimiter="\t"),
+                1280 if args.hd else 1920,
+            )
+        print(json.dumps(pair, indent=2))
+        if pair["lost"]:
+            raise SystemExit("a previously readable QR was lost")
         return
     result = {}
     for name in systems:

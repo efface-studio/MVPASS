@@ -1,0 +1,453 @@
+{
+  "before": "0.6.1 (13)",
+  "after": "0.6.2 (14)",
+  "environment": "Mac, .NET 10, ZXing.Net 0.16.11, synthetic replay",
+  "static": {
+    "original": {
+      "1280": {
+        "ordinary": {
+          "trials": 180,
+          "before": 140,
+          "after": 162,
+          "lost": 0,
+          "later": 0,
+          "after_first_at": {
+            "2": 140,
+            "3": 17,
+            "4": 5
+          }
+        },
+        "warped": {
+          "trials": 30,
+          "before": 3,
+          "after": 4,
+          "lost": 0,
+          "later": 0,
+          "after_first_at": {
+            "2": 3,
+            "3": 1,
+            "4": 0
+          }
+        },
+        "rejected": 30,
+        "before_frame": {
+          "n": 960,
+          "mean_ms": 12.09,
+          "p95_ms": 19.3,
+          "max_ms": 387.17
+        },
+        "after_frame": {
+          "n": 960,
+          "mean_ms": 15.28,
+          "p95_ms": 38.11,
+          "max_ms": 417.26
+        }
+      },
+      "1920": {
+        "ordinary": {
+          "trials": 180,
+          "before": 170,
+          "after": 176,
+          "lost": 0,
+          "later": 0,
+          "after_first_at": {
+            "2": 170,
+            "3": 5,
+            "4": 1
+          }
+        },
+        "warped": {
+          "trials": 30,
+          "before": 6,
+          "after": 6,
+          "lost": 0,
+          "later": 0,
+          "after_first_at": {
+            "2": 6,
+            "3": 0,
+            "4": 0
+          }
+        },
+        "rejected": 30,
+        "before_frame": {
+          "n": 960,
+          "mean_ms": 20.92,
+          "p95_ms": 42.15,
+          "max_ms": 77.0
+        },
+        "after_frame": {
+          "n": 960,
+          "mean_ms": 21.39,
+          "p95_ms": 44.62,
+          "max_ms": 55.56
+        }
+      }
+    },
+    "other": {
+      "1280": {
+        "ordinary": {
+          "trials": 180,
+          "before": 153,
+          "after": 171,
+          "lost": 0,
+          "later": 0,
+          "after_first_at": {
+            "2": 153,
+            "3": 13,
+            "4": 5
+          }
+        },
+        "warped": {
+          "trials": 30,
+          "before": 4,
+          "after": 4,
+          "lost": 0,
+          "later": 0,
+          "after_first_at": {
+            "2": 4,
+            "3": 0,
+            "4": 0
+          }
+        },
+        "rejected": 30,
+        "before_frame": {
+          "n": 960,
+          "mean_ms": 12.3,
+          "p95_ms": 19.57,
+          "max_ms": 411.56
+        },
+        "after_frame": {
+          "n": 960,
+          "mean_ms": 14.91,
+          "p95_ms": 37.81,
+          "max_ms": 406.62
+        }
+      },
+      "1920": {
+        "ordinary": {
+          "trials": 180,
+          "before": 169,
+          "after": 175,
+          "lost": 0,
+          "later": 0,
+          "after_first_at": {
+            "2": 169,
+            "3": 4,
+            "4": 2
+          }
+        },
+        "warped": {
+          "trials": 30,
+          "before": 5,
+          "after": 6,
+          "lost": 0,
+          "later": 0,
+          "after_first_at": {
+            "2": 5,
+            "3": 0,
+            "4": 1
+          }
+        },
+        "rejected": 30,
+        "before_frame": {
+          "n": 960,
+          "mean_ms": 19.39,
+          "p95_ms": 41.4,
+          "max_ms": 57.17
+        },
+        "after_frame": {
+          "n": 960,
+          "mean_ms": 19.89,
+          "p95_ms": 44.58,
+          "max_ms": 63.2
+        }
+      }
+    }
+  },
+  "moving": {
+    "original": {
+      "hd": {
+        "width": 1280,
+        "before": {
+          "all": {
+            "trials": 144,
+            "by_frame": {
+              "1": 0,
+              "4": 95,
+              "8": 120,
+              "12": 120
+            },
+            "last_first_read_frame": 7,
+            "missed": 24
+          },
+          "withheld_frames": {
+            "two": 144,
+            "mixed": 144,
+            "invalid": 144
+          },
+          "missed_by_scene": {
+            "approach": 0,
+            "tilted": 0,
+            "reflection": 0,
+            "focus": 0,
+            "small84": 0,
+            "small64": 24
+          },
+          "raw_withheld": {
+            "two": 144,
+            "mixed": 144,
+            "invalid": 144
+          }
+        },
+        "after": {
+          "all": {
+            "trials": 144,
+            "by_frame": {
+              "1": 0,
+              "4": 115,
+              "8": 142,
+              "12": 142
+            },
+            "last_first_read_frame": 7,
+            "missed": 2
+          },
+          "withheld_frames": {
+            "two": 144,
+            "mixed": 144,
+            "invalid": 144
+          },
+          "missed_by_scene": {
+            "approach": 0,
+            "tilted": 0,
+            "reflection": 0,
+            "focus": 0,
+            "small84": 0,
+            "small64": 2
+          },
+          "raw_withheld": {
+            "two": 144,
+            "mixed": 144,
+            "invalid": 144
+          }
+        },
+        "gained": 22,
+        "lost": 0,
+        "earlier": 11,
+        "same": 109,
+        "later": 0
+      },
+      "fhd": {
+        "width": 1920,
+        "before": {
+          "all": {
+            "trials": 144,
+            "by_frame": {
+              "1": 0,
+              "4": 120,
+              "8": 144,
+              "12": 144
+            },
+            "last_first_read_frame": 7,
+            "missed": 0
+          },
+          "withheld_frames": {
+            "two": 144,
+            "mixed": 144,
+            "invalid": 144
+          },
+          "missed_by_scene": {
+            "approach": 0,
+            "tilted": 0,
+            "reflection": 0,
+            "focus": 0,
+            "small84": 0,
+            "small64": 0
+          },
+          "raw_withheld": {
+            "two": 144,
+            "mixed": 144,
+            "invalid": 144
+          }
+        },
+        "after": {
+          "all": {
+            "trials": 144,
+            "by_frame": {
+              "1": 0,
+              "4": 120,
+              "8": 144,
+              "12": 144
+            },
+            "last_first_read_frame": 7,
+            "missed": 0
+          },
+          "withheld_frames": {
+            "two": 144,
+            "mixed": 144,
+            "invalid": 144
+          },
+          "missed_by_scene": {
+            "approach": 0,
+            "tilted": 0,
+            "reflection": 0,
+            "focus": 0,
+            "small84": 0,
+            "small64": 0
+          },
+          "raw_withheld": {
+            "two": 144,
+            "mixed": 144,
+            "invalid": 144
+          }
+        },
+        "gained": 0,
+        "lost": 0,
+        "earlier": 2,
+        "same": 142,
+        "later": 0
+      }
+    },
+    "other": {
+      "hd": {
+        "width": 1280,
+        "before": {
+          "all": {
+            "trials": 144,
+            "by_frame": {
+              "1": 0,
+              "4": 96,
+              "8": 121,
+              "12": 121
+            },
+            "last_first_read_frame": 8,
+            "missed": 23
+          },
+          "withheld_frames": {
+            "two": 144,
+            "mixed": 144,
+            "invalid": 144
+          },
+          "missed_by_scene": {
+            "approach": 0,
+            "tilted": 0,
+            "reflection": 0,
+            "focus": 0,
+            "small84": 0,
+            "small64": 23
+          },
+          "raw_withheld": {
+            "two": 144,
+            "mixed": 144,
+            "invalid": 144
+          }
+        },
+        "after": {
+          "all": {
+            "trials": 144,
+            "by_frame": {
+              "1": 0,
+              "4": 106,
+              "8": 138,
+              "12": 141
+            },
+            "last_first_read_frame": 11,
+            "missed": 3
+          },
+          "withheld_frames": {
+            "two": 144,
+            "mixed": 144,
+            "invalid": 144
+          },
+          "missed_by_scene": {
+            "approach": 0,
+            "tilted": 0,
+            "reflection": 0,
+            "focus": 0,
+            "small84": 0,
+            "small64": 3
+          },
+          "raw_withheld": {
+            "two": 144,
+            "mixed": 144,
+            "invalid": 144
+          }
+        },
+        "gained": 20,
+        "lost": 0,
+        "earlier": 8,
+        "same": 110,
+        "later": 3
+      },
+      "fhd": {
+        "width": 1920,
+        "before": {
+          "all": {
+            "trials": 144,
+            "by_frame": {
+              "1": 0,
+              "4": 120,
+              "8": 144,
+              "12": 144
+            },
+            "last_first_read_frame": 7,
+            "missed": 0
+          },
+          "withheld_frames": {
+            "two": 144,
+            "mixed": 144,
+            "invalid": 144
+          },
+          "missed_by_scene": {
+            "approach": 0,
+            "tilted": 0,
+            "reflection": 0,
+            "focus": 0,
+            "small84": 0,
+            "small64": 0
+          },
+          "raw_withheld": {
+            "two": 144,
+            "mixed": 144,
+            "invalid": 144
+          }
+        },
+        "after": {
+          "all": {
+            "trials": 144,
+            "by_frame": {
+              "1": 0,
+              "4": 120,
+              "8": 144,
+              "12": 144
+            },
+            "last_first_read_frame": 7,
+            "missed": 0
+          },
+          "withheld_frames": {
+            "two": 144,
+            "mixed": 144,
+            "invalid": 144
+          },
+          "missed_by_scene": {
+            "approach": 0,
+            "tilted": 0,
+            "reflection": 0,
+            "focus": 0,
+            "small84": 0,
+            "small64": 0
+          },
+          "raw_withheld": {
+            "two": 144,
+            "mixed": 144,
+            "invalid": 144
+          }
+        },
+        "gained": 0,
+        "lost": 0,
+        "earlier": 0,
+        "same": 144,
+        "later": 0
+      }
+    }
+  }
+}

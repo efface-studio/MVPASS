@@ -77,3 +77,48 @@ python evaluation/qr/motion.py report "$OUT/apple.tsv" "$OUT/android.tsv" \
 ```
 
 출력 행의 네 번째 열은 판독 시간, 다섯 번째는 연속 확인을 거친 결과다. 집계는 같은 코드가 연속 판독되기 전의 제출, 거부 대상의 선택, 예상한 회원 값과의 불일치, 순서 변경, 보정 주기의 불일치, 중복과 누락을 오류로 처리한다. `without_confirmation`은 같은 실행에서 확인 조건을 적용하기 전의 판독 결과다. 첫 판독 횟수의 분모에 끝까지 읽지 못한 경우도 포함한다. 판독과 제출 가능 여부만 검사하며 운영 API에 요청하지 않는다.
+
+## Windows에서 작은 QR을 연속으로 읽는 시험
+
+[정지·이동 비교 결과](../../docs/results/qr-188.md)는 .NET 10의 같은 검사 프로그램으로 두 판독기를 실행한 결과다. 이전 판독기는 0.6.1에 포함된 코드를 쓴다. 임시 폴더에서 이전 판독기의 검사 진입점과 입력 형식만 최신 버전으로 맞춘다. 다음 블록은 저장소 루트에서 Bash로 실행한다.
+
+```bash
+set -eo pipefail
+OUT="$(mktemp -d)"
+mkdir -p "$OUT/base"
+git archive 9cc7917 windows | tar -x -C "$OUT/base"
+cp windows/MovePass.Checks/{Program,QrReplay}.cs "$OUT/base/windows/MovePass.Checks/"
+for root in "$OUT/base" "$PWD"; do
+  dotnet restore "$root/windows/MovePass.Checks" --locked-mode
+  dotnet build "$root/windows/MovePass.Checks" --no-restore -c Release
+done
+runner=windows/MovePass.Checks/bin/Release/net10.0/MovePass.Checks.dll
+replay_pair() {
+  local flag="$1" folder="$2"
+  dotnet "$OUT/base/$runner" "$flag" "$folder" > "$folder/before.tsv"
+  dotnet "$runner" "$flag" "$folder" > "$folder/after.tsv"
+}
+for sample in original other; do
+  variant=()
+  if [[ "$sample" == other ]]; then variant=(--alternate); fi
+  still="$OUT/$sample-static"
+  python evaluation/qr/generate.py "$still" "${variant[@]}"
+  replay_pair --qr-hold "$still"
+  python evaluation/qr/held.py "$still/cases.tsv" "$still/before.tsv" \
+    "$still/after.tsv" > "$still/summary.json"
+  for size in hd fhd; do
+    dims=()
+    command=--qr-replay
+    if [[ "$size" == hd ]]; then dims=(--hd); command=--qr-motion-hd; fi
+    moving="$OUT/$sample-$size"
+    python evaluation/qr/motion.py generate "$moving" "${variant[@]}" "${dims[@]}"
+    replay_pair "$command" "$moving"
+    python evaluation/qr/motion.py compare-windows "$moving/before.tsv" \
+      "$moving/after.tsv" "${dims[@]}" > "$moving/summary.json"
+  done
+done
+```
+
+정지 시험은 같은 장면을 네 번 입력하고, 이동 시험은 위치와 기울기 등이 변하는 12프레임을 입력한다. 시간 간격은 판독 시작 시각 기준 133~134ms로 모의한다. 일련의 입력마다 새 판독기를 만든다. 유효한 두 판독이 연속 일치해 처음 선택된 시점을 센다. `--alternate`는 다른 난수 시드로 만든 QR, 위치, 배경을 사용하며 정지 시험에서는 크기와 각도도 바꾼다.
+
+`lost`는 이전에 선택할 수 있었으나 이번엔 끝까지 선택하지 못한 장면 수, `later`는 양쪽에서 선택했으나 이번에 더 늦게 선택한 장면 수다. 하나라도 누락되면 비교 명령은 집계를 출력한 뒤 실패한다. 결과에는 화면과 토큰을 넣지 않는다.
