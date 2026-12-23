@@ -62,6 +62,12 @@
 		not path /v1/*
 	}
 	@plain header X-Forwarded-Proto http
+	@indexNowProof {
+		host mvpass.kr
+		method GET HEAD
+		path_regexp ^/[0-9a-f]{32}\.txt$
+		expression `{path} == "/" + {env.FP_INDEXNOW_PROOF} + ".txt"`
+	}
 	@pages {
 		method GET HEAD
 		path / /home /home/ /pricing /pricing/ /guide /guide/ /guide/qr-attendance /guide/entry-exit /guide/youth-center /guide/reports /admin /apply /sitemap.xml /robots.txt /llms.txt /favicon.ico /apple-icon.png /icon.svg /mvpass.svg /_next/static/* /_next/image /fonts/* /product/* /catalog/*
@@ -88,6 +94,12 @@
 		respond @wrongHost 404
 		redir @plain https://{host}{uri} 308
 		redir @secondaryApp https://mvpass.kr{uri} 308
+		route @indexNowProof {
+			header Content-Type "text/plain; charset=utf-8"
+			header Cache-Control "no-store"
+			header X-Robots-Tag "noindex"
+			respond "{env.FP_INDEXNOW_PROOF}" 200
+		}
 		header @private X-Robots-Tag "noindex, nofollow, nosnippet"
 		request_body {
 			max_size 128KiB

@@ -143,6 +143,9 @@ services:
     <<: *runtime
     image: mvpass-gateway:${MVPASS_VERSION:-local}
     build: .
+    env_file:
+      - path: ${MVPASS_SECRETS_DIR:?}/indexnow.env
+        required: false
     cap_drop: [ALL]
     read_only: true
     tmpfs:

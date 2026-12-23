@@ -4,6 +4,7 @@ import argparse
 import http.client
 import re
 from contextlib import closing
+from pathlib import Path
 
 PLATFORM = "admin.mvpass.kr"
 DEVICES = "devices.mvpass.kr"
@@ -52,8 +53,23 @@ def inspect(
             conn.request("GET", path, headers=headers)
         response = conn.getresponse()
         content = response.read()
+        proof = re.fullmatch(r"/([a-f0-9]{32})\.txt", path)
+        label = "IndexNow 확인 파일" if proof else path
         if response.status != expected:
-            raise RuntimeError(f"{host}{path} 응답 {response.status}, 예상 {expected}")
+            raise RuntimeError(
+                f"{host} {label} 응답 {response.status}, 예상 {expected}"
+            )
+        if (
+            proof
+            and expected == 200
+            and (
+                content != proof[1].encode("ascii")
+                or not response.getheader("Content-Type", "").startswith("text/plain")
+                or "noindex" not in response.getheader("X-Robots-Tag", "")
+                or "no-store" not in response.getheader("Cache-Control", "")
+            )
+        ):
+            raise RuntimeError("IndexNow 확인 파일의 내용과 응답 헤더를 확인하세요.")
         if plain and response.getheader("Location") != f"https://{host}{path}":
             raise RuntimeError("HTTPS 전환 주소를 확인하세요.")
         page = expected == 200 and path in (
@@ -117,19 +133,16 @@ def inspect(
             and b"Sitemap: https://mvpass.kr/sitemap.xml" not in content
         ):
             raise RuntimeError("robots.txt에 사이트맵이 없습니다.")
-        if (
-            path == "/sitemap.xml"
-            and any(
-                f"<loc>https://mvpass.kr{uri}</loc>".encode() not in content
-                for uri in ("/guide", *GUIDES)
-            )
+        if path == "/sitemap.xml" and any(
+            f"<loc>https://mvpass.kr{uri}</loc>".encode() not in content
+            for uri in ("/guide", *GUIDES)
         ):
             raise RuntimeError("사이트맵에서 가이드를 찾을 수 없습니다.")
         if expected in (401, 422) and "no-store" not in response.getheader(
             "Cache-Control", ""
         ):
             raise RuntimeError("인증 응답에 캐시 방지 설정이 필요합니다.")
-        print(host, path, response.status)
+        print(host, label, response.status)
 
 
 def main():
@@ -146,8 +159,28 @@ def main():
         metavar="SLUG",
         help="등록된 기관의 회원 웹, 관리자, 신청, 설치 문서를 확인합니다. 반복 지정 가능",
     )
+    parser.add_argument(
+        "--indexnow-env",
+        type=Path,
+        metavar="FILE",
+        help="IndexNow 전용 설정 파일로 공개 여부를 확인합니다. URL을 제출하지 않습니다.",
+    )
     options = parser.parse_args()
     host = "mvpass.kr"
+    if options.indexnow_env:
+        value = options.indexnow_env.read_text(encoding="utf-8").strip()
+        proof = re.fullmatch(r"FP_INDEXNOW_PROOF=([a-f0-9]{32})", value)
+        if not proof:
+            parser.error("IndexNow 전용 설정에 소문자 16진수 32자만 사용하세요.")
+        key = proof[1]
+        path = f"/{key}.txt"
+        other_key = ("1" if key[0] == "0" else "0") + key[1:]
+        inspect(host, path, 200, local=options.local)
+        inspect(host, f"/{other_key}.txt", 404, local=options.local)
+        for private in (PLATFORM, DEVICES, *dict.fromkeys(options.tenant)):
+            inspect(private, path, 404, local=options.local)
+        if options.www:
+            inspect("www.mvpass.kr", path, 404, local=options.local)
     for path in (
         "/",
         "/home",
