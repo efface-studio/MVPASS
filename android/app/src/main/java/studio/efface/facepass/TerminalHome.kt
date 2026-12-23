@@ -105,6 +105,28 @@ class TerminalHome(
     internal val sideInset get() = maxOf(if (landscape) 32 else if (wide) 48 else 20,
         (host.resources.configuration.screenWidthDp - if (landscape) 1024 else 700) / 2)
 
+    internal fun resultMark(success:Boolean) {
+        val badge = TextView(host).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            text = if (success) "✓" else "!"
+            gravity = Gravity.CENTER
+            setTypeface(null,Typeface.BOLD)
+            includeFontPadding = false
+            textSize = if (wide) 52f else 40f
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(if (success) 0xFF08754D.toInt() else 0xFFB3342C.toInt())
+            }
+        }
+        val side = dp(if (wide) 96 else 76)
+        inner.addView(badge,LinearLayout.LayoutParams(side,side).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = dp(24)
+            bottomMargin = dp(12)
+        })
+    }
+
     internal fun deskTop() { panel.scrollTo(0,0) }
 
     internal fun divider(gap: Int) {
@@ -151,7 +173,7 @@ class TerminalHome(
     private data class MenuItem(val title: String, val icon: Int, val available: Boolean, val action: () -> Unit)
 
     private val illustrations = mutableMapOf<Int,android.graphics.Bitmap>()
-    private fun illustration(resource: Int) = illustrations.getOrPut(resource) {
+    internal fun illustration(resource: Int) = illustrations.getOrPut(resource) {
         val file = when (resource) {
             R.drawable.menu_face -> "face"
             R.drawable.menu_login -> "login"
@@ -512,11 +534,12 @@ class TerminalHome(
             CheckIn.DONE, CheckIn.ERROR -> {
                 val feedback = checkNotNull(result)
                 val color = if (next == CheckIn.DONE) 0xFF08754D.toInt() else 0xFFA52A26.toInt()
-                label(feedback.message,24f,color,true).accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-                feedback.name?.let { label(it,23f,bold=true) }
+                resultMark(next == CheckIn.DONE)
+                label(feedback.message,if (wide) 36f else 27f,color,true).accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+                feedback.name?.let { label(it,if (wide) 30f else 24f,bold=true) }
                 feedback.moment?.let {
                     val whenSeen = Instant.ofEpochSecond(it).atZone(ZoneId.of("Asia/Seoul"))
-                    label(whenSeen.format(DateTimeFormatter.ofPattern("M월 d일 HH:mm:ss")),18f)
+                    label(whenSeen.format(DateTimeFormatter.ofPattern("M월 d일 HH:mm:ss")),if (wide) 24f else 19f)
                 }
             }
         }

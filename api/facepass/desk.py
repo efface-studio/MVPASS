@@ -20,6 +20,13 @@ from .security import canonical, epoch
 router = APIRouter(prefix="/v1/device", tags=["현장 접수"])
 
 
+SERVICE_NOTES = {
+    "room": "장소와 이용 시간을 선택하세요.",
+    "visitor": "참여할 행사를 골라 신청하세요.",
+    "item": "물품과 수량을 선택해 대여하세요.",
+}
+
+
 def home(s: Session):
     t = s.t
     opts = []
@@ -30,11 +37,17 @@ def home(s: Session):
             if active:
                 opts.append(
                     s.action(
-                        "퇴장하기", "depart", when(active["entered"]) + " 입장", ref=active["id"]
+                        "퇴장하기",
+                        "depart",
+                        when(active["entered"]) + " 입장",
+                        graphic="guest",
+                        ref=active["id"],
                     )
                 )
             elif cfg.member_visits:
-                opts.append(s.action("회원 입장", "party"))
+                opts.append(
+                    s.action("회원 입장", "party", "방문 인원을 등록하세요.", graphic="guest")
+                )
         elif cfg.guest_visits or cfg.groups:
             opts.append(
                 s.action(
@@ -44,22 +57,36 @@ def home(s: Session):
                     if cfg.groups
                     else "비회원 입장",
                     "party",
+                    "방문 인원을 등록하세요.",
+                    graphic="guest",
                 )
             )
-    opts.extend(s.action(intake.NAMES[k], "list", kind=k) for k in t.contract.kinds)
+    opts.extend(
+        s.action(intake.NAMES[k], "list", SERVICE_NOTES.get(k, ""), graphic=k, kind=k)
+        for k in t.contract.kinds
+    )
     if s.member and t.contract.has("clubs", "member"):
-        opts.append(s.action("동아리", "clubs", "가입 신청 · 활동 출석"))
+        opts.append(s.action("동아리", "clubs", "가입 신청 · 활동 출석", graphic="clubs"))
     if t.contract.kinds or t.contract.has("frontdesk"):
         if s.member:
-            opts.append(s.action("내 신청 내역", "mine", "예약 확인 · 취소 · 수령 · 반납"))
+            opts.append(
+                s.action(
+                    "내 신청 내역", "mine", "예약 확인 · 취소 · 수령 · 반납", graphic="history"
+                )
+            )
         else:
-            opts.append(s.action("접수번호로 조회", "lookup", "신청 확인 · 이용 처리 · 퇴장"))
+            opts.append(
+                s.action(
+                    "접수번호로 조회", "lookup", "신청 확인 · 이용 처리 · 퇴장", graphic="history"
+                )
+            )
     if not opts:
         raise HTTPException(403, "회원 확인이 필요합니다.")
     return page(
         "현장 접수",
         opts,
         (s.account["name"] + "님 · " if s.account else "") + t.workplace_row["name"],
+        stage="intake",
     )
 
 
@@ -174,6 +201,8 @@ def lookup(s: Session):
         [s.action("확인하기", "find", submit=True)],
         "입장하거나 신청할 때 받은 12자리 접수번호를 입력하세요.",
         [field("ticket", "접수번호", "secret", hint="숫자 12자리")],
+        stage="lookup",
+        kind="history",
     )
 
 
@@ -235,6 +264,7 @@ def mine(s: Session, offset: int = 0):
             r["event_name"] or r["resource_name"] or intake.NAMES[r["kind"]],
             "details",
             when(r["starts"]) + " · " + intake.STATES[applications.status(r, epoch())],
+            graphic=r["kind"],
             ref=r["id"],
         )
         for r in rows[:8]
@@ -245,6 +275,8 @@ def mine(s: Session, offset: int = 0):
         "내 신청 내역",
         opts,
         "이용을 마친 신청은 30일까지 확인할 수 있습니다." if opts else "신청 내역이 없습니다.",
+        stage="history",
+        kind="history",
     )
 
 
@@ -295,7 +327,9 @@ def details(s: Session, row: dict):
         add("신청 취소", "cancel")
     if not opts:
         opts.append(s.action("접수 메뉴", "home"))
-    return page(intake.STATES[state], opts, intake.receipt(result))
+    return page(
+        intake.STATES[state], opts, intake.receipt(result), stage="summary", kind=row["kind"]
+    )
 
 
 def handle(s: Session, ref: str, version: int, op: str, *, confirm=False):
@@ -317,6 +351,8 @@ def handle(s: Session, ref: str, version: int, op: str, *, confirm=False):
                 s.action("돌아가기", "details", ref=ref),
             ],
             intake.receipt(applications.summary(row, epoch(), s.t)),
+            stage="confirm",
+            kind=row["kind"],
         )
     if op in ("attend", "cancel"):
         if op == "attend" and not can_attend(s, row, epoch()):

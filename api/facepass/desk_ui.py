@@ -50,13 +50,16 @@ def field(key: str, label: str, kind="text", *, required=True, initial="", hint=
     }
 
 
-def page(title: str, actions: list, detail="", fields=None):
+def page(title: str, actions: list, detail="", fields=None, *, stage="", kind="", photo=""):
     return {
         "title": title,
         "detail": detail,
         "actions": actions,
         "fields": fields or [],
         "finished": False,
+        **({"stage": stage} if stage else {}),
+        **({"kind": kind} if kind else {}),
+        **({"photo": photo} if photo else {}),
     }
 
 
@@ -102,7 +105,7 @@ class Session:
             + text.encode(),
         ).hex()
 
-    def action(self, label: str, route: str, detail="", *, submit=False, **args):
+    def action(self, label: str, route: str, detail="", *, submit=False, graphic="", **args):
         # Commands contain no submitted answers, secrets or user-supplied labels.
         text = canonical(
             jsonable_encoder(
@@ -118,6 +121,7 @@ class Session:
             "label": label,
             "detail": detail,
             "submit": submit,
+            **({"graphic": graphic} if graphic else {}),
             "command": self.signature(text) + "." + text,
         }
 

@@ -19,7 +19,8 @@ enum class DeskShortcut(val key: String, val title: String) {
 }
 
 data class DeskAction(val label: String, val detail: String, val command: String, val submit: Boolean,
-                      val photo: String = "", val availability: String = "")
+                      val photo: String = "", val availability: String = "",
+                      val graphic: String = "", val summary:String = "", val location:String = "")
 data class DeskField(val key: String, val label: String, val type: String, val hint: String,
                      val required: Boolean, val initial: String, val options: List<String>,
                      val minimum: Int = 0, val maximum: Int = 0, val increment: Int = 0)
@@ -59,7 +60,8 @@ data class DeskPage(val title: String, val detail: String, val fields: List<Desk
             val actions = item.getJSONArray("actions").readItems(24) { row ->
                 require(row.getString("command").length in 1..4000)
                 DeskAction(row.getString("label"),row.getString("detail"),row.getString("command"),
-                    row.getBoolean("submit"),row.optString("photo"),row.optString("availability"))
+                    row.getBoolean("submit"),row.optString("photo"),row.optString("availability"),
+                    row.optString("graphic"),row.optString("summary"),row.optString("location"))
             }
             val finished = item.getBoolean("finished")
             val code = item.optString("ticket")
@@ -129,7 +131,7 @@ internal class DeskTrail {
     val available get() = pages.isNotEmpty()
 
     fun push(page: DeskPage, values: Map<String,String>) {
-        if (page.finished || page.stage !in setOf("catalog","schedule","slots")) {
+        if (page.finished || page.stage !in setOf("catalog","schedule","slots","clubs","intake")) {
             clear()
             return
         }

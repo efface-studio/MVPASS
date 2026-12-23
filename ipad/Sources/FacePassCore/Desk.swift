@@ -27,7 +27,7 @@ struct DeskPage: Decodable, Equatable {
     struct Action: Decodable, Equatable {
         let label, detail, command: String
         let submit: Bool
-        var photo, availability, location: String?
+        var photo, availability, location, graphic, summary: String?
         var starts, ends: Int64?
     }
     struct Field: Decodable, Equatable {
@@ -131,7 +131,7 @@ struct DeskTrail {
     var available: Bool { !history.isEmpty }
 
     mutating func push(_ page: DeskPage, values: [String:String]) {
-        guard !page.finished, let stage = page.stage, ["catalog","schedule","slots"].contains(stage) else {
+        guard !page.finished, let stage = page.stage, ["catalog","schedule","slots","intake","clubs"].contains(stage) else {
             clear()
             return
         }

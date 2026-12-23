@@ -15,7 +15,7 @@ struct OperatorPad: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Text(title+" 입력").font(.title3.weight(.semibold)).tracking(-0.4)
+            Text(title+" 입력").font(.title2.bold()).tracking(-0.4)
             HStack(spacing: ticket ? 8 : 18) {
                 ForEach(0..<length,id: \.self) { index in
                     Circle().fill(index < value.count ? Palette.ink : .clear)
@@ -36,13 +36,13 @@ struct OperatorPad: View {
                 ForEach(digits.indices, id: \.self) { row in
                     HStack(spacing: 22) {
                         ForEach(digits[row],id: \.self) { key in
-                            if key == -1 { Color.clear.frame(width: 70,height: 70).accessibilityHidden(true) }
+                            if key == -1 { Color.clear.frame(width: 78,height: 78).accessibilityHidden(true) }
                             else if key == -2 {
                                 Button {
                                     if !value.isEmpty { value.removeLast() }
                                 } label: {
                                     Image(systemName: "delete.left").font(.system(size: 23))
-                                        .frame(width: 70,height: 70).contentShape(Rectangle())
+                                        .frame(width: 78,height: 78).contentShape(Rectangle())
                                 }.buttonStyle(.plain).accessibilityLabel("한 자리 지우기").disabled(value.isEmpty)
                             } else {
                                 Button {
@@ -56,7 +56,7 @@ struct OperatorPad: View {
                                             Text(letters[key].isEmpty ? " " : letters[key])
                                                 .font(.system(size: 10,weight: .semibold)).tracking(1.55)
                                         }
-                                    }.frame(width: 70,height: 70).contentShape(Circle())
+                                    }.frame(width: 78,height: 78).contentShape(Circle())
                                 }
                                 .buttonStyle(DigitStyle(reduceMotion: reduceMotion))
                                 .accessibilityLabel("\(key)")

@@ -90,12 +90,12 @@ public partial class MainWindow
                 await Desk("", new(), cancel);
                 break;
             case "limited":
-                Receipt("잠시 후 다시 시도해 주세요", "로그인 시도 횟수가 많습니다. 도움이 필요하면 담당자에게 문의해 주세요.");
+                Receipt("잠시 후 다시 시도해 주세요", "로그인 시도 횟수가 많습니다. 도움이 필요하면 담당자에게 문의해 주세요.", success:false);
                 break;
             case "invalid":
                 Receipt("회원 정보를 확인해 주세요", qr
                     ? "회원 웹에서 QR 코드를 다시 발급해 주세요."
-                    : "아이디와 비밀번호를 확인하거나 담당자에게 문의해 주세요.");
+                    : "아이디와 비밀번호를 확인하거나 담당자에게 문의해 주세요.", success:false);
                 break;
             default: throw new InvalidDataException();
         }
@@ -138,13 +138,18 @@ public partial class MainWindow
             ? field with { Initial = saved } : field)).ToList();
         foreach (var step in screen.Actions)
         {
+            bool first = step == screen.Actions[0];
+            if (screen.Stage == "intake" && (first || step.Graphic == "history"))
+                Line(step.Graphic == "history" ? "신청·이용 내역" : "새로 신청하기",20,true,"Secondary")
+                    .Margin = new Thickness(0,24,0,10);
+            bool primary = step.Submit || (screen.Stage == "club" && step.Caption == "가입 신청") ||
+                (screen.Stage == "confirm" && first);
             var button = Choice(step.Caption, () =>
             {
                 Dictionary<string, string>? answers = step.Submit ? Answers(entries) : new();
                 if (answers != null) _ = Run(ct => Desk(step.Command, answers, ct));
-            }, step.Submit, step.Detail);
-            if (screen.Stage == "catalog" && step.Availability != null && !step.Submit)
-                Listing(button, step);
+            }, primary, step.Detail);
+            if (!primary) Listing(button, step);
         }
         if (deskTrail.Available || intakeEntry != null)
         {
@@ -168,11 +173,11 @@ public partial class MainWindow
         }
     }
 
-    private static void Listing(Button button, Step step)
+    private void Listing(Button button, Step step)
     {
         if (button.Content is not StackPanel labels) return;
         button.Content = null;
-        button.MinHeight = 124;
+        button.MinHeight = step.Graphic == null && step.Photo == null ? 94 : 124;
         button.Padding = new Thickness(0, 18, 12, 18);
         button.BorderThickness = new Thickness(0, 1, 0, 0);
         button.Margin = new Thickness(0);
@@ -195,7 +200,8 @@ public partial class MainWindow
                     var image = new Border
                     {
                         Background = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill },
-                        Width = 202, Height = 134, CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 0, 26, 0)
+                        Width = ActualWidth < 700 ? 128 : 202, Height = ActualWidth < 700 ? 98 : 134,
+                        CornerRadius = new CornerRadius(12), Margin = new Thickness(0, 0, 24, 0)
                     };
                     DockPanel.SetDock(image, Dock.Left);
                     row.Children.Add(image);
@@ -203,14 +209,44 @@ public partial class MainWindow
             }
             catch (IOException) { /* Older installations may not have the example. */ }
         }
+        if (row.Children.Count == 0 && step.Graphic is "room" or "visitor" or "item" or "guest" or "history" or "clubs")
+        {
+            var file = step.Graphic == "visitor" ? "event" : step.Graphic;
+            var icon = new Image
+            {
+                Source = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/kiosk/menu/" + file + ".png")),
+                Width = 80, Height = 80, Margin = new Thickness(0,0,24,0)
+            };
+            DockPanel.SetDock(icon,Dock.Left);
+            row.Children.Add(icon);
+        }
         var arrow = new TextBlock { Text = "›", FontSize = 32, VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(arrow, Dock.Right);
         row.Children.Add(arrow);
         labels.VerticalAlignment = VerticalAlignment.Center;
         if (labels.Children[0] is TextBlock title) title.FontSize = 28;
         if (labels.Children.Count > 1 && labels.Children[1] is TextBlock detail) detail.FontSize = 20;
+        if (step.Graphic == "clubs" && step.Availability != null && labels.Children.Count > 1)
+        {
+            var status = (TextBlock)labels.Children[1];
+            labels.Children.RemoveAt(1);
+            labels.Children.Insert(0,status);
+            status.Foreground = (Brush)FindResource(step.Availability == "모집 마감" ? "Secondary" : "Accent");
+            status.FontWeight = FontWeights.SemiBold;
+            status.Margin = new Thickness(0,0,0,6);
+            foreach (var text in new[] { step.Summary, step.Location })
+                if (!string.IsNullOrWhiteSpace(text))
+                    labels.Children.Add(new TextBlock
+                    {
+                        Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,6,0,0),
+                        FontWeight = FontWeights.Normal, FontSize = 19,
+                        Foreground = (Brush)FindResource(text == step.Location ? "Secondary" : "Ink")
+                    });
+        }
         row.Children.Add(labels);
         button.Content = row;
+        System.Windows.Automation.AutomationProperties.SetName(button,string.Join(", ",
+            new[] { T(step.Caption),T(step.Detail),step.Summary,step.Location }.Where(s => !string.IsNullOrEmpty(s))));
     }
 
     private void Unlock()
@@ -311,8 +347,8 @@ public partial class MainWindow
                 switch (reply.Text("action"))
                 {
                     case "registered": Receipt("사용자 등록 완료", "사용자 번호 " + reply.Text("employee_no"), seconds: 8); break;
-                    case "exists": Receipt("이미 등록된 사용자입니다", "이름과 소속을 확인해 주세요."); break;
-                    default: Receipt("등록하지 못했습니다", reply.Optional("reason") ?? "담당자 키와 등록 항목을 확인해 주세요."); break;
+                    case "exists": Receipt("이미 등록된 사용자입니다", "이름과 소속을 확인해 주세요.", success:false); break;
+                    default: Receipt("등록하지 못했습니다", reply.Optional("reason") ?? "담당자 키와 등록 항목을 확인해 주세요.", success:false); break;
                 }
             });
         }, true);
