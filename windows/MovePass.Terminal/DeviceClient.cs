@@ -40,9 +40,11 @@ public sealed record DeviceIdentity(Guid Organization, Guid Device, string Serve
 
 public static class Wire
 {
+    internal static readonly JsonDocumentOptions Options = new() { MaxDepth = 32, AllowDuplicateProperties = false };
+
     public static JsonElement Read(byte[] raw)
     {
-        using var doc = JsonDocument.Parse(raw, new JsonDocumentOptions { MaxDepth = 32, AllowDuplicateProperties = false });
+        using var doc = JsonDocument.Parse(raw, Options);
         return doc.RootElement.Clone();
     }
 
@@ -65,6 +67,9 @@ public sealed class DeviceClient(DeviceIdentity identity, ECDsa key, HttpClient 
 {
     private const DSASignatureFormat Der = DSASignatureFormat.Rfc3279DerSequence;
 
+    private const int MaxResponseBytes = 256 * 1024;
+    private static readonly TimeSpan ResponseTimeout = TimeSpan.FromSeconds(10);
+
     public static HttpClient CreateHttp() => new(new HttpClientHandler
     {
         AllowAutoRedirect = false,
@@ -72,8 +77,8 @@ public sealed class DeviceClient(DeviceIdentity identity, ECDsa key, HttpClient 
         CheckCertificateRevocationList = true
     })
     {
-        Timeout = TimeSpan.FromSeconds(10),
-        MaxResponseContentBufferSize = 256 * 1024
+        Timeout = ResponseTimeout,
+        MaxResponseContentBufferSize = MaxResponseBytes
     };
 
     public async Task PairAsync(string code, CancellationToken cancel)
@@ -107,17 +112,29 @@ public sealed class DeviceClient(DeviceIdentity identity, ECDsa key, HttpClient 
             request.Headers.Add("X-Signature", Convert.ToBase64String(sig));
             request.Content = new ByteArrayContent(raw);
             request.Content.Headers.ContentType = new("application/json");
-            using var response = await http.SendAsync(request, cancel).ConfigureAwait(false);
+            // Headers-only completion lets us reject errors before reading their bodies.
+            // Keep a single deadline across headers, body and decoding.
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            deadline.CancelAfter(ResponseTimeout);
+            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
+                .ConfigureAwait(false);
             if (response.StatusCode != HttpStatusCode.OK)
                 throw new HttpRequestException("기기 연결과 이용 권한을 확인하세요.", null, response.StatusCode);
-            var contents = await response.Content.ReadAsByteArrayAsync(cancel).ConfigureAwait(false);
-            if (contents.Length > 256 * 1024) throw new InvalidDataException();
-            var outer = Wire.Read(contents);
-            byte[] data = Convert.FromBase64String(outer.Text("payload"));
-            using var server = identity.Server();
-            if (!server.VerifyData(data, Convert.FromBase64String(outer.Text("signature")), HashAlgorithmName.SHA256, Der))
-                throw new CryptographicException("서버 응답을 확인할 수 없습니다.");
-            var result = Wire.Read(data);
+            if (response.Content.Headers.ContentLength > MaxResponseBytes) throw new InvalidDataException();
+            await response.Content.LoadIntoBufferAsync(MaxResponseBytes, deadline.Token).ConfigureAwait(false);
+            using var stream = await response.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
+            using var outer = await JsonDocument.ParseAsync(stream, Wire.Options, deadline.Token).ConfigureAwait(false);
+            byte[] data = outer.RootElement.GetProperty("payload").GetBytesFromBase64();
+            JsonElement result;
+            try
+            {
+                var signature = outer.RootElement.GetProperty("signature").GetBytesFromBase64();
+                using var server = identity.Server();
+                if (!server.VerifyData(data, signature, HashAlgorithmName.SHA256, Der))
+                    throw new CryptographicException("서버 응답을 확인할 수 없습니다.");
+                result = Wire.Read(data);
+            }
+            finally { CryptographicOperations.ZeroMemory(data); }
             long issued = result.GetProperty("issued_at").GetInt64();
             long received = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             if (issued < received - 30 || issued > received + 30 || result.Text("nonce") != nonce

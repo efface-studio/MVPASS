@@ -7,6 +7,13 @@ internal static class UpdateChecks
 {
     public static async Task Run(Action<bool,string> check)
     {
+        var hint = JsonSerializer.SerializeToElement(new { ota_current = new { build = UpdateReport.Build, display = 3 } });
+        check(UpdateReport.IsCurrent(hint, 3) && !UpdateReport.IsCurrent(hint, 2) &&
+            !UpdateReport.IsCurrent(JsonSerializer.SerializeToElement(new { }), 3) &&
+            !UpdateReport.IsCurrent(JsonSerializer.SerializeToElement(new { ota_current = false }), 3) &&
+            !UpdateReport.IsCurrent(JsonSerializer.SerializeToElement(new {
+                ota_current = new { build = UpdateReport.Build - 1, display = 3 }
+            }), 3), "동기화된 앱과 화면 일치 시에만 중복 요청 생략");
         var display = new { revision = 3, language = "en", large = true, background = "light",
             en = "Welcome to\n{기관명}", ko = "", zh = "", ja = "" };
         var next = WelcomeEdition.Read(JsonSerializer.SerializeToElement(display));

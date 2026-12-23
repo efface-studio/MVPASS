@@ -229,9 +229,13 @@ final class Station {
             return
         }
         do {
-            var config = try object(Data(raw.utf8))
+            guard raw.utf8.count <= 32768 else { throw Retry("pair_error") }
+            let invite = try object(Data(raw.utf8))
+            guard let code = invite["code"] as? String, code.utf8.count == 43,
+                  code.range(of: "^[A-Za-z0-9_-]{43}$", options: .regularExpression) != nil
+            else { throw Retry("pair_error") }
+            let config = invite.filter { ["url","device_id","org_id","server_key","tls_ca"].contains($0.key) }
             let api = try DeviceAPI(config, store: store)
-            guard let code = config.removeValue(forKey: "code") as? String else { throw Retry("pair_error") }
             let res = try api.post("pair", ["code":code, "public_key":try store.provision(), "platform":platform])
             guard res["action"] as? String == "paired" else { throw Retry("pair_error") }
             try store.write("config",bytes: encode(config))
@@ -329,8 +333,9 @@ final class Station {
         }
     }
 
-    private func checkUpdates(_ api: DeviceAPI) {
+    private func checkUpdates(_ api: DeviceAPI, sync: JSON) {
         guard !checking, build > 0 else { return }
+        if release == nil && offered == applied && hasCurrentReceipt(sync, build:build, display:applied.revision) { return }
         checking = true
         let generation = updateGeneration
         if uptime() >= attemptExpires { attempted = nil }
@@ -421,7 +426,7 @@ final class Station {
             case "blocked", "pending":
                 invalidate(action)
                 for name in ["roster","embedding","pad"] { try store.remove(name) }
-                if action == "pending" { try flush(api); checkUpdates(api) }
+                if action == "pending" { try flush(api); checkUpdates(api, sync:res) }
                 else { clearUpdates() }
                 show(action)
                 return
@@ -441,7 +446,7 @@ final class Station {
             default: throw Retry("format")
             }
             try flush(api)
-            checkUpdates(api)
+            checkUpdates(api, sync:res)
             if uptime() >= nextFrame { show("absent") }
         } catch { invalidate("sync_error"); show("sync_error") }
     }

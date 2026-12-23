@@ -7,7 +7,7 @@ import java.nio.ByteOrder
 import java.security.MessageDigest
 
 fun ByteArray.sha256(): String = MessageDigest.getInstance("SHA-256").digest(this)
-    .joinToString("") { "%02x".format(it) }
+    .toHexString()
 
 private class TensorModel(
     weights: ByteArray, hash: String, private val shape: IntArray, private val outputs: Int

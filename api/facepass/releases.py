@@ -26,6 +26,10 @@ FILES = {
 DOMAIN = b"mvpass-release-v1\n"
 
 
+def platform_for(platform: str) -> Platform:
+    return "ios" if platform == "ipados" else platform
+
+
 class Package(Data):
     platform: Platform
     version: str = Field(pattern=r"^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$")

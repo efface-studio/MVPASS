@@ -4,10 +4,12 @@ import os
 import plistlib
 from dataclasses import replace
 from urllib.parse import urlsplit
+from uuid import UUID
 
 import pytest
 
 from facepass import ota
+from facepass.db import bind
 from facepass.security import epoch
 from tests.support import SYNC, Trial
 from tests.test_install import configured, package
@@ -38,6 +40,45 @@ def launch(t, headers, targets, **kwargs):
     result = t.http.post(PATH, json=data, headers=headers)
     assert result.status_code == 201, result.text[:250]
     return result.json()["revision"]
+
+
+def test_sync_omits_ota_hints_until_display_is_acknowledged(trial):
+    t = trial
+    assert "ota_current" not in t.device.post("sync", SYNC)
+    t.device.post("ota", REPORT)
+    headers = staff(t)
+    hint = {"display": 0, "build": 1}
+    assert t.device.post("sync", SYNC)["ota_current"] == hint
+    launch(t, headers, [target(t, "windows")], kind="display", display={"large": True})
+    assert t.device.post("sync", SYNC)["ota_current"] == hint
+    rev = launch(t, headers, [target(t)], kind="display", display={"language": "en"})
+    assert "ota_current" not in t.device.post("sync", SYNC)
+    t.device.post("ota", REPORT)
+    assert "ota_current" not in t.device.post("sync", SYNC)
+    t.device.post("ota", {**REPORT, "display": rev})
+    assert t.device.post("sync", SYNC)["ota_current"] == {**hint, "display": rev}
+    assert "ota_current" not in t.device.post("sync", {**SYNC, "app_version": "0.6.1"})
+
+
+def test_idle_receipts_expire_and_do_not_hide_pending_updates(trial):
+    t = trial
+    t.device.post("sync", SYNC)
+    t.device.post("ota", REPORT)
+    with t.http.app.state.pool.connection() as db:
+        bind(db, UUID(t.org), UUID(t.site))
+        db.execute(
+            "UPDATE kiosk_receipts SET last_seen=now()-interval '6 minutes' WHERE device_id=%s",
+            (t.device.id,),
+        )
+    assert "ota_current" not in t.device.post("sync", SYNC)
+    t.device.post("ota", REPORT)
+    assert "ota_current" in t.device.post("sync", SYNC)
+    with t.http.app.state.pool.connection() as db:
+        bind(db, UUID(t.org), UUID(t.site))
+        db.execute(
+            "UPDATE kiosk_receipts SET status='installing' WHERE device_id=%s", (t.device.id,)
+        )
+    assert "ota_current" not in t.device.post("sync", SYNC)
 
 
 def test_display_requires_operator_scope_and_current_revision(trial):
@@ -131,8 +172,11 @@ def test_signed_install_is_reviewed_temporary_and_revocable(trial, monkeypatch):
     }
     assert t.http.post(PATH, json=invalid, headers=headers).status_code == 409
     assert t.device.post("ota", REPORT)["app"] is None
+    assert t.device.post("sync", SYNC)["ota_current"] == {"build": 1, "display": 0}
     rev = launch(t, headers, [one], kind="app")
+    assert "ota_current" not in t.device.post("sync", SYNC)
     item = t.device.post("ota", REPORT)["app"]
+    assert "ota_current" not in t.device.post("sync", SYNC)
     url = item["url"]
     assert item["revision"] == rev and item["sha256"] == one["digest"]
     assert t.http.head(url).status_code == 200
@@ -149,6 +193,7 @@ def test_signed_install_is_reviewed_temporary_and_revocable(trial, monkeypatch):
     assert t.device.post("ota", {**REPORT, "build": 3, "version": "0.3.0"})["app"] is None
     device = next(o for o in overview(t)["organizations"] if o["id"] == t.org)["devices"][0]
     assert device["status"] == "installed"
+    assert t.device.post("sync", {**SYNC, "app_version": "0.3.0"})["ota_current"]["build"] == 3
     assert (
         t.http.post(f"{PATH}/{rev}/stop", headers=headers, json={"revision": rev}).status_code
         == 200

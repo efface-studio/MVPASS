@@ -1,9 +1,11 @@
 import SwiftUI
+import ImageIO
 
 struct WelcomeBackground: View {
     let style: String
     private static let photo = Bundle.main.url(forResource:"lobby",withExtension:"jpg",subdirectory:"kiosk")
-        .flatMap { UIImage(contentsOfFile:$0.path) }
+        .flatMap { kioskThumbnail(CGImageSourceCreateWithURL($0 as CFURL, nil), maxPixels:1024) }
+        .map { UIImage(cgImage:$0) }
 
     var body: some View {
         GeometryReader { frame in
