@@ -169,13 +169,13 @@ export function ResourceList({ctx}: {ctx:Context}) {
         {can(ctx.session,"room")&&<button className="btn" onClick={()=>edit({kind:"room"})}><Plus/>장소 등록</button>}
         {can(ctx.session,"item")&&<button className="btn" onClick={()=>edit({kind:"item"})}><Plus/>물품 등록</button>}
       </div>}
-    </div>
-    <div className="inventory-filters">
-      <input type="search" aria-label="장소·물품 검색" placeholder="이름 또는 사업장 검색" value={search} onChange={e=>find(e.target.value)}/>
-      <Picker label="장소·물품 종류" value={kind} onChange={select} options={[
-        {value:"",label:"전체 종류"},...(can(ctx.session,"room")?[{value:"room",label:"장소"}]:[]),...(can(ctx.session,"item")?[{value:"item",label:"물품"}]:[])]}/>
-      <Picker label="접수 상태" value={state} onChange={browse} options={[
-        {value:"current",label:"전체 상태"},{value:"open",label:"접수 중"},{value:"paused",label:"접수 중지"},{value:"archived",label:"보관함"}]}/>
+      <div className="inventory-filters">
+        <input type="search" aria-label="장소·물품 검색" placeholder="이름 또는 사업장 검색" value={search} onChange={e=>find(e.target.value)}/>
+        <Picker label="장소·물품 종류" value={kind} onChange={select} options={[
+          {value:"",label:"전체 종류"},...(can(ctx.session,"room")?[{value:"room",label:"장소"}]:[]),...(can(ctx.session,"item")?[{value:"item",label:"물품"}]:[])]}/>
+        <Picker label="접수 상태" value={state} onChange={browse} options={[
+          {value:"current",label:"전체 상태"},{value:"open",label:"접수 중"},{value:"paused",label:"접수 중지"},{value:"archived",label:"보관함"}]}/>
+      </div>
     </div>
     {!rows.data ? <Loading error={rows.error}/> : !filtered.length ?
       <Empty>{state==="archived"?"해당하는 보관 항목이 없습니다.":rows.data.length?"조건에 맞는 장소나 물품이 없습니다.":"대관 장소나 대여할 물품을 등록하면 여기에서 관리할 수 있습니다."}</Empty> :
