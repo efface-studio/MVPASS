@@ -16,7 +16,7 @@
 }
 .mp-requests .mp-request-text p, .mp-tablet-stage p, .mp-theater .mp-caption p,
 .mp-intro-grid p, .mp-in-person p, .mp-tablet-stage .mp-specs { color: #333e49; }
-.mp-requests .mp-request-kinds button:not([aria-pressed=true]),
+.mp-requests .mp-request-kinds :is(button,a):not([aria-pressed=true],[aria-current]),
 .mp-intro-grid .mp-customize p, .mp-report-controls button:not([aria-pressed=true]),
 .mp-theater .mp-tabs :not([aria-selected=true]), .mp-theater small { color: #414c59; }
 .mp-tablet-stage :is(.mp-tablet, .mp-tab-back, .mp-phone) { box-shadow: 2px 14px 32px -12px #10192355; }

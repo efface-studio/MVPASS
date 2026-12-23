@@ -427,6 +427,33 @@ test("대관·행사·대여는 키오스크 신청서와 처리 내역, 관리�
   expect(calls).toHaveLength(0);
 });
 
+for (const motion of ["reduce","no-preference"] as const) {
+  test("첫 로딩 중 누른 QR 출석이 로그인 시연으로 이어진다 · "+motion,async ({page})=>{
+    await page.setViewportSize({width:390,height:844});
+    await page.emulateMedia({reducedMotion:motion});
+    let resume:()=>void=()=>{};
+    const ready=new Promise<void>(resolve=>{resume=resolve;});
+    await page.route("**/_next/static/**/*.js*",async route=>{
+      await ready;
+      await route.continue();
+    });
+    const stage=page.locator(".mp-attendance-stage");
+    try {
+      await page.goto("/home#attendance",{waitUntil:"commit"});
+      const qr=stage.getByRole("link",{name:"QR 출석",exact:true});
+      await expect(qr).toBeInViewport();
+      await qr.click();
+      await expect(page).toHaveURL(/#member-login$/);
+    } finally {
+      resume();
+    }
+    await expect(stage).toHaveAttribute("data-state","login",{timeout:12000});
+    await expect(stage.locator(".mp-web-login")).toBeVisible();
+    await stage.getByRole("button",{name:"얼굴인식",exact:true}).press("Space");
+    await expect(stage).toHaveAttribute("data-state","face");
+  });
+}
+
 test("회원이 iPhone 웹에서 만든 QR을 키오스크가 읽는 과정을 직접 눌러 볼 수 있다",async ({page})=>{
   await page.setViewportSize({width:390,height:844});
   await page.goto("/home#member-login");

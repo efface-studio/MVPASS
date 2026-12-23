@@ -4,7 +4,8 @@ import { Wordmark } from "../Wordmark";
 import { guidePath, type PublicPage } from "@/lib/publicSite";
 import { preload } from "react-dom";
 import { ArrowUpRight, ChevronDown, Menu, X } from "lucide-react";
-import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useInteractive } from "./useInteractive";
 
 const features = [
   ["#tablets", "키오스크"],
@@ -19,12 +20,11 @@ const links = [
 ] as const;
 const menu = [overview, ...features, ...links];
 const contact = "mailto:contact@efface.dev?subject=MovePass%20도입%20문의";
-const subscribe = () => () => {};
 
 export function SiteHeader({ page = "home" }: { page?: PublicPage }) {
   preload("/fonts/MovePassHome.woff2?v=177", {as: "font", type: "font/woff2", crossOrigin: "anonymous"});
   const home = page === "home" ? "" : "/home";
-  const interactive = useSyncExternalStore(subscribe, () => true, () => false);
+  const interactive = useInteractive();
   const [expanded, setExpanded] = useState(false);
   const [active, setActive] = useState(page === "home" ? "#overview" : "/" + page);
   const [showFeatures, setShowFeatures] = useState(false);
