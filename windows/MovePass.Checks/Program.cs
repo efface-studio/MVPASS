@@ -41,6 +41,27 @@ Check(Refuses(() => DeviceIdentity.ParseInvite(invite.Replace("\"code\":", "\"co
     "중복 필드 거부");
 Check(Refuses(() => DeviceIdentity.ParseInvite(invite.Replace(parsed.Code, ""))), "빈 연결 코드 거부");
 
+Services Offers(params string[] kinds) => Services.Parse(JsonSerializer.SerializeToElement(new
+{
+    action = "pending", purpose = "attendance", features = new[] { "people" },
+    services = new { organization = "기관", site = "테스트", login = true, qr = true, frontdesk = false, kinds }
+}));
+var offered = Offers("room", "visitor", "item", "other");
+Check(offered.Shortcuts().SequenceEqual(new[] { "장소 대관", "행사 신청", "물품 대여", "신청 내역" })
+    && !Offers().Onsite && offered == Offers("visitor", "room", "item", "room"),
+    "기능과 관계없는 변경·중복을 무시하고 허용된 바로가기만 표시");
+DeskPage Menu(params (string label, bool submit)[] choices) => new(JsonSerializer.SerializeToElement(new
+{
+    action = "desk",
+    page = new { title = "현장 접수", detail = "", finished = false, fields = Array.Empty<object>(),
+        actions = choices.Select((x, i) => new { x.label, x.submit, detail = "", command = "link" + i }) }
+}));
+var navigation = Menu(("장소 대관", false), ("내 신청 내역", false), ("접수번호로 조회", false), ("물품 대여", true));
+Check(navigation.Shortcut("장소 대관", false) == "link0" && navigation.Shortcut("신청 내역", true) == "link1"
+    && navigation.Shortcut("신청 내역", false) == "link2" && navigation.Shortcut("물품 대여", false) == null
+    && Menu(("행사 신청", false), ("행사 신청", false)).Shortcut("행사 신청", false) == null,
+    "회원과 비회원의 내역을 구분하고 제출 및 중복 버튼 자동 실행 방지");
+
 var scanner = new MemberReader();
 string? Scan(string payload)
 {

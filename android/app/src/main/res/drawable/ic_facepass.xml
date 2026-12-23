@@ -1,7 +1,4 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#1854ED" android:pathData="M0 0H108V108H0Z"/>
-    <group android:translateX="16" android:translateY="38">
-        <path android:fillColor="#FFFFFF" android:pathData="M0 31L4.05 1L15.05 1L20.89 17L31.05 1L42.05 1L38 31L29 31L31.16 15L21 31L17 31L11.16 15L9 31ZM43.05 1L53.05 1L57.35 21L67.05 1L77.05 1L61 31L51 31Z"/>
-    </group>
-</vector>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@android:color/white"/>
+    <foreground android:drawable="@drawable/mvpass_launcher"/>
+</adaptive-icon>

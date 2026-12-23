@@ -90,7 +90,7 @@ struct StationView: View {
                 }
             }
         }
-        .padding(.horizontal,22).padding(.vertical,16).frame(maxWidth: 650)
+        .padding(.horizontal,22).padding(.vertical,16).frame(maxWidth: 760)
         .frame(maxWidth: .infinity,maxHeight: .infinity).background(.white)
         .foregroundStyle(Palette.ink).preferredColorScheme(.light).tint(screen.brand.ink).environment(\.kioskBrand,screen.brand)
         .sheet(isPresented: $configuring,onDismiss: kiosk.endEditing) {

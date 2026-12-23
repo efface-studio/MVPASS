@@ -33,6 +33,9 @@ struct AttendanceOptions: Equatable {
     let organization, site: String
     let qr, login, face: Bool
     let kinds: [String]
+    var shortcuts: [DeskShortcut] {
+        DeskShortcut.allCases.filter { $0 != .history && kinds.contains($0.rawValue) }
+    }
     var available: Bool { qr || login || !kinds.isEmpty }
     var heading: String { organization == site || site.isEmpty ? organization : [organization,site].joined(separator: " · ") }
 

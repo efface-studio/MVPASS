@@ -5,19 +5,39 @@ using ZXing.Common;
 
 namespace MovePass.Terminal;
 
-public sealed record Services(string Organization, string Site, bool Login, bool Qr, bool Onsite, bool Operator)
+[Flags]
+public enum IntakeKind { None = 0, Room = 1, Event = 2, Item = 4, Desk = 8 }
+
+public sealed record Services(string Organization, string Site, bool Login, bool Qr, IntakeKind Kinds, bool Operator)
 {
+    public bool Onsite => Kinds != IntakeKind.None;
+    public IEnumerable<string> Shortcuts()
+    {
+        if (Kinds.HasFlag(IntakeKind.Room)) yield return "장소 대관";
+        if (Kinds.HasFlag(IntakeKind.Event)) yield return "행사 신청";
+        if (Kinds.HasFlag(IntakeKind.Item)) yield return "물품 대여";
+        if (Onsite) yield return "신청 내역";
+    }
+
     public string Location => Organization == Site ? Organization : Organization + " · " + Site;
     public static Services Parse(JsonElement sync)
     {
         if (sync.Text("action") != "pending" || sync.Text("purpose") != "attendance")
             throw new InvalidDataException();
         var options = sync.GetProperty("services");
-        var kinds = options.GetProperty("kinds").EnumerateArray();
+        var kinds = options.GetProperty("frontdesk").GetBoolean() ? IntakeKind.Desk : IntakeKind.None;
+        foreach (var option in options.GetProperty("kinds").EnumerateArray())
+            kinds |= option.GetString() switch
+            {
+                "room" => IntakeKind.Room,
+                "visitor" => IntakeKind.Event,
+                "item" => IntakeKind.Item,
+                _ => IntakeKind.None
+            };
         var features = sync.GetProperty("features").EnumerateArray();
         return new Services(options.Text("organization"), options.Text("site"),
             options.GetProperty("login").GetBoolean(), options.GetProperty("qr").GetBoolean(),
-            options.GetProperty("frontdesk").GetBoolean() || kinds.Any(k => k.GetString() is "room" or "item" or "visitor"), features.Any(k => k.GetString() == "people"));
+            kinds, features.Any(k => k.GetString() == "people"));
     }
 }
 
