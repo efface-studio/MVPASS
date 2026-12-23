@@ -113,6 +113,10 @@ Services Offers(params string[] kinds) => Services.Parse(JsonSerializer.Serializ
 }));
 Check(Offers().WelcomeName == "기관" && Offers().Location == "기관 · 테스트" &&
     (Offers() with { Organization = "" }).WelcomeName == "테스트", "환영 화면은 기관명 우선, 연결 지점은 메뉴에서 확인");
+var waiting = new Services("기관", "로비", false, false, IntakeKind.None, true);
+Check(!waiting.Available && waiting.WelcomeName == "기관" &&
+    (waiting with { Kinds = IntakeKind.Desk }).Available,
+    "기능이 없으면 환영 화면에서 대기하고 현장 접수가 열리면 시작 가능");
 Check(Enumerable.Range(0, 8).All(mask =>
 {
     bool face = (mask & 4) != 0, login = (mask & 2) != 0, qr = (mask & 1) != 0;
@@ -122,7 +126,8 @@ Check(Enumerable.Range(0, 8).All(mask =>
         services = new { organization = "기관", site = "지점", login, qr, frontdesk = false,
             face = false, kinds = Array.Empty<string>() }
     }));
-    return methods.ShowFaceInfo == face && methods.Login == login && methods.Qr == qr
+    return methods.Available == (mask != 0) &&
+        methods.ShowFaceInfo == face && methods.Login == login && methods.Qr == qr
         && methods.MethodCount == new[] { face, login, qr }.Count(enabled => enabled);
 }), "출석 방법 8개 조합에서 얼굴 기능은 안내 전용");
 var availableKinds = new[] { "room", "visitor", "item" };
@@ -138,7 +143,8 @@ Check(Enumerable.Range(0, 32).All(mask =>
         action = "pending", purpose = "attendance", features = Array.Empty<string>(),
         services = new { organization = "기관", site = "검증", login, qr, frontdesk = false, kinds }
     }));
-    return service.Login == login && service.Qr == qr && service.Shortcuts().SequenceEqual(expected);
+    return service.Available == (mask != 0) &&
+        service.Login == login && service.Qr == qr && service.Shortcuts().SequenceEqual(expected);
 }), "출석과 신청 기능 32가지 조합 확인");
 var clubOnly = Services.Parse(JsonSerializer.SerializeToElement(new
 {

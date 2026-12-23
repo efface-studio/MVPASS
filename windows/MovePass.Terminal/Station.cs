@@ -14,6 +14,7 @@ public sealed record Services(string Organization, string Site, bool Login, bool
     public bool ShowFaceInfo { get; init; }
     public int MethodCount => (Login ? 1 : 0) + (Qr ? 1 : 0) + (ShowFaceInfo ? 1 : 0);
     public bool Onsite => Kinds != IntakeKind.None;
+    public bool Available => MethodCount > 0 || Onsite;
     public bool GuestDesk => (Kinds & ~IntakeKind.Clubs) != IntakeKind.None;
     public IEnumerable<string> Shortcuts()
     {

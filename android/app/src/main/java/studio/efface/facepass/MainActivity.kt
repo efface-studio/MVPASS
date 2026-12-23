@@ -2,6 +2,7 @@ package studio.efface.facepass
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.*
 import android.os.Bundle
@@ -132,9 +133,11 @@ class MainActivity: ComponentActivity() {
         worker.scheduleWithFixedDelay({ if (visible) station.sync() },45,45,TimeUnit.SECONDS)
     }
 
-    override fun onNewIntent(intent: android.content.Intent) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.hasCategory(android.content.Intent.CATEGORY_HOME) && visible && installation==null) {
+        // A singleTask launcher tap can reuse this activity without another onStart.
+        val launch = intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)
+        if ((launch || intent.hasCategory(Intent.CATEGORY_HOME)) && visible && installation == null) {
             panel?.close()
             clearGreeting()
             home.restart()

@@ -19,7 +19,6 @@ public partial class MainWindow
     {
         ResetVisit();
         if (services == null) return;
-        if (services.MethodCount == 0 && !services.Onsite) { ShowMenu(); return; }
         Screen("", welcome: true);
         WelcomeBackdrop.Opacity = Edition.Background switch { "white" => 0, "light" => .35, _ => 1 };
         Body.MaxWidth = 900;
@@ -39,6 +38,26 @@ public partial class MainWindow
         var choices = new StackPanel();
         Grid.SetRow(choices, 1);
         choices.Children.Add(LanguagesRow());
+        if (services.Available)
+        {
+            choices.Children.Add(StartButton());
+        }
+        else
+        {
+            instruction = "이용 준비 중\n기관 담당자에게 문의해 주세요.";
+            choices.Children.Add(new TextBlock
+            {
+                Text = T(instruction), FontSize = largeText ? 30 : 23, FontWeight = FontWeights.SemiBold,
+                TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 8, 0, 12)
+            });
+        }
+        content.Children.Add(choices);
+        Body.Children.Add(content);
+    }
+
+    private Button StartButton()
+    {
         var start = new Button
         {
             Tag = "WelcomeAction", Content = T("시작하기") + "  →", Style = (Style)FindResource("Action"),
@@ -47,8 +66,6 @@ public partial class MainWindow
         };
         BindPress(start, ShowMenu);
         AutomationProperties.SetName(start, T("시작하기"));
-        choices.Children.Add(start);
-        content.Children.Add(choices);
-        Body.Children.Add(content);
+        return start;
     }
 }
