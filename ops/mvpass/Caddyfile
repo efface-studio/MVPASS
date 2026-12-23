@@ -57,9 +57,9 @@
 		path /admin /apply /member /v1/*
 	}
 	@private path /admin /apply /v1/*
-	@publicDocuments {
-		host mvpass.kr www.mvpass.kr
-		path / /home /pricing /guide /guide/*
+	@webDocuments {
+		method GET HEAD
+		not path /v1/*
 	}
 	@plain header X-Forwarded-Proto http
 	@pages {
@@ -100,6 +100,11 @@
 				header_up -Authorization
 			}
 			respond 404
+		}
+		# Keep React markup, contact links and nonce-bearing scripts intact on all web pages.
+		header @webDocuments {
+			match header Content-Type text/html*
+			+Cache-Control "no-transform"
 		}
 		route @platform {
 			header X-Robots-Tag "noindex, nofollow, nosnippet"
@@ -148,11 +153,6 @@
 		}
 		reverse_proxy @api api:8000 {
 			header_up X-Forwarded-Proto https
-		}
-		# Preserve mailto links in the server HTML for React hydration.
-		header @publicDocuments {
-			match header Content-Type text/html*
-			Cache-Control "$" ", no-transform"
 		}
 		reverse_proxy @pages web:3000 {
 			header_up X-Forwarded-Proto https
