@@ -92,7 +92,7 @@ def issue(
         from .center_spaces import mask
 
         name = mask(name)
-    return t.reply("verified", grant=grant, name=name, seconds=WINDOW)
+    return t.reply("verified", grant=grant, name=name, seconds=WINDOW, expires_at=now + WINDOW)
 
 
 def identity(t: Terminal, grant: str, *, face_only: bool = False):

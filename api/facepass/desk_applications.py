@@ -78,11 +78,7 @@ def catalog(s: Session, kind: str, after: str | None = None):
         for row in rows[:PAGE]:
             available = row["units"] - row["registered"]
             label = f"{when(row['starts'])} · {row['location']}"
-            if available > 0:
-                label += f" · 잔여 {available}명"
-            elif row["waiting"] < row["wait_limit"]:
-                label += f" · 대기 {row['waiting']}명"
-            else:
+            if available <= 0 and row["waiting"] >= row["wait_limit"]:
                 continue
             actions.append(
                 {
@@ -143,7 +139,7 @@ def catalog(s: Session, kind: str, after: str | None = None):
                     detail += " · 현장 즉시 이용"
             actions.append(
                 {
-                    **s.action(row["name"], "prepare", detail, kind=kind, ref=row["id"]),
+                    **s.action(row["name"], "prepare", kind=kind, ref=row["id"]),
                     "photo": row["photo"],
                     "availability": detail,
                 }

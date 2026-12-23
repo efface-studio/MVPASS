@@ -51,7 +51,9 @@ def test_verified_application_timeout_replacement_and_end(trial, monkeypatch):
     args = {"kind": "item", "submission": draft}
     login = {**web.auth, "intent": "service"}
     assert d.post("apply", args)["action"] == "rejected"
-    g = d.post("member-login", login)["grant"]
+    first = d.post("member-login", login)
+    assert first["issued_at"] < first["expires_at"] <= first["issued_at"] + terminal_members.WINDOW
+    g = first["grant"]
     second.post("apply", {**args, "grant": g}, 403)
     with monkeypatch.context() as m:
         m.setattr(terminal_members, "epoch", lambda: epoch() + terminal_members.WINDOW)
@@ -64,6 +66,13 @@ def test_verified_application_timeout_replacement_and_end(trial, monkeypatch):
     web.send("POST", "qr")
     verified = d.post("member-qr", {"code": raw[-1], "intent": "service"})
     assert verified["action"] == "verified" and web.send("GET", "qr")["state"] == "verified"
+    assert (
+        verified["issued_at"]
+        < verified["expires_at"]
+        <= verified["issued_at"] + verified["seconds"]
+    )
+    # A late callback from a previous visit cannot close the next visitor’s grant.
+    assert d.post("member-end", {"grant": g})["action"] == "cleared"
     ready = {**args, "grant": verified["grant"]}
     response = d.post("apply", ready)
     assert response["action"] == "submitted"
