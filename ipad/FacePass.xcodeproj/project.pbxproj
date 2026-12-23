@@ -18,6 +18,7 @@
 		4539523D1D4D2604DCCDC3AD /* DeviceAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = E24885879B0E77C58780D880 /* DeviceAPI.swift */; };
 		51429ABB0FD1FC0D9C56E901 /* DeviceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EB5DEDBF5FF14B89D2832FB /* DeviceStore.swift */; };
 		55A461089F32D2C0093C50D5 /* Camera.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1993CAC20682CB00EC45C0A4 /* Camera.swift */; };
+		487A9C8204634B848A4BE081 /* MemberScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DBC4296CFFB462FA2B394B7 /* MemberScanner.swift */; };
 		5B6301B1E7B6709DA87F0ACF /* LiteRT in Frameworks */ = {isa = PBXBuildFile; productRef = 3BD0F1555E13C69B3E02479C /* LiteRT */; };
 		6377DAC8F6E05C24D61CFD80 /* LiteModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6E7A7AF7416F89508C207FE /* LiteModels.swift */; };
 		8D4A2D45A58E33620BA36DD4 /* FacePassApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E73A8D51EB8C72C272F8748D /* FacePassApp.swift */; };
@@ -36,6 +37,7 @@
 
 /* Begin PBXFileReference section */
 		1993CAC20682CB00EC45C0A4 /* Camera.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Camera.swift; sourceTree = "<group>"; };
+		0DBC4296CFFB462FA2B394B7 /* MemberScanner.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MemberScanner.swift; sourceTree = "<group>"; };
 		1F1EC3BA790BFEEA7901B53F /* OperatorPad.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OperatorPad.swift; sourceTree = "<group>"; };
 		358EEB30625DF345092ECD5C /* KioskComponents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KioskComponents.swift; sourceTree = "<group>"; };
 		167B75586F364F029CD08717 /* VisitorSupport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VisitorSupport.swift; sourceTree = "<group>"; };
@@ -113,6 +115,7 @@
 			isa = PBXGroup;
 			children = (
 				1993CAC20682CB00EC45C0A4 /* Camera.swift */,
+				0DBC4296CFFB462FA2B394B7 /* MemberScanner.swift */,
 				E24885879B0E77C58780D880 /* DeviceAPI.swift */,
 				5EB5DEDBF5FF14B89D2832FB /* DeviceStore.swift */,
 				E73A8D51EB8C72C272F8748D /* FacePassApp.swift */,
@@ -222,6 +225,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				55A461089F32D2C0093C50D5 /* Camera.swift in Sources */,
+				487A9C8204634B848A4BE081 /* MemberScanner.swift in Sources */,
 				4539523D1D4D2604DCCDC3AD /* DeviceAPI.swift in Sources */,
 				51429ABB0FD1FC0D9C56E901 /* DeviceStore.swift in Sources */,
 				8D4A2D45A58E33620BA36DD4 /* FacePassApp.swift in Sources */,
