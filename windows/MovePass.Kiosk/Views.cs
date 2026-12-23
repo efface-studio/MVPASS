@@ -287,9 +287,8 @@ public partial class MainWindow
     {
         ResetVisit();
         if (services == null) return;
-        bool any = services.MethodCount > 0 || services.Onsite;
-        Screen(any ? "이용할 서비스를 선택하세요" : "이용 준비 중",
-            any ? "" : "기관 담당자에게 문의해 주세요.", "이용을 마치면 화면이 자동으로 닫힙니다.");
+        if (!services.Available) { ShowWelcome(); return; }
+        Screen("이용할 서비스를 선택하세요", note: "이용을 마치면 화면이 자동으로 닫힙니다.");
         Body.MaxWidth = 900;
         preferenceEnd = Environment.TickCount64 + 60000;
         if (largeText) Line("원하는 메뉴를 누르면 다음 단계가 표시돼요.", 20, false, "Secondary");
