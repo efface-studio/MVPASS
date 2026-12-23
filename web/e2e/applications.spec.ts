@@ -211,6 +211,41 @@ test("행사 신청 취소와 만료된 신청 주소 차단",async ({page,brows
   await user.close();
 });
 
+test("장소·물품 검색과 필터는 제목에 맞춰 정렬되고 좁은 화면에서도 잘리지 않는다", async ({page,browserName})=>{
+  await button(page,"장소·물품 관리").click();
+  const search=page.getByRole("searchbox",{name:"장소·물품 검색"});
+  await search.fill("검색 결과가 없는 조건");
+  for (const width of [1366,1024,768,651,650,390,320]) {
+    await page.setViewportSize({width,height:815});
+    const layout=await search.evaluate(input=>{
+      const list=input.closest("section")!;
+      const card=list.getBoundingClientRect();
+      const title=list.querySelector("h2")!.getBoundingClientRect();
+      const field=input.getBoundingClientRect();
+      const [kind,state]=Array.from(list.querySelectorAll(".inventory-filters button"),b=>b.getBoundingClientRect());
+      if(!kind||!state) throw Error("장소·물품 필터가 없습니다.");
+      return {
+        inset:field.left-card.left, aligned:Math.abs(field.left-title.left)<1,
+        fits:state.right<=card.right-(field.left-card.left)+1 && kind.right<state.left
+          && document.documentElement.scrollWidth<=innerWidth,
+        grouped:innerWidth<=650
+          ? field.bottom<kind.top && Math.abs(state.right-field.right)<1 && Math.abs(kind.left-field.left)<1
+          : field.right<kind.left && Math.abs(kind.top-field.top)<1,
+      };
+    });
+    expect(layout.inset).toBeGreaterThanOrEqual(16);
+    expect(layout,String(width)).toMatchObject({aligned:true,fits:true,grouped:true});
+  }
+  // macOS WebKit includes buttons in keyboard navigation with Option+Tab.
+  await search.press(browserName==="webkit" ? "Alt+Tab" : "Tab");
+  const kind=button(page,"장소·물품 종류");
+  await expect(kind).toBeFocused();
+  await kind.press("ArrowDown");
+  await expect(page.getByRole("listbox")).toBeInViewport({ratio:1});
+  await page.keyboard.press("Escape");
+  await expect(kind).toBeFocused();
+});
+
 test("장소·물품 사진과 접수 설정, 검색, 중지, 보관 및 복구", async ({page,browser})=>{
   const name="센터 촬영용 마이크";
   await button(page,"장소·물품 관리").click();
