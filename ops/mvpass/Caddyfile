@@ -59,12 +59,12 @@
 	@private path /admin /apply /v1/*
 	@publicDocuments {
 		host mvpass.kr www.mvpass.kr
-		path / /home /pricing /guide
+		path / /home /pricing /guide /guide/*
 	}
 	@plain header X-Forwarded-Proto http
 	@pages {
 		method GET HEAD
-		path / /home /home/ /pricing /pricing/ /guide /guide/ /admin /apply /sitemap.xml /robots.txt /llms.txt /favicon.ico /apple-icon.png /icon.svg /mvpass.svg /_next/static/* /_next/image /fonts/* /product/* /catalog/*
+		path / /home /home/ /pricing /pricing/ /guide /guide/ /guide/qr-attendance /guide/entry-exit /guide/youth-center /guide/reports /admin /apply /sitemap.xml /robots.txt /llms.txt /favicon.ico /apple-icon.png /icon.svg /mvpass.svg /_next/static/* /_next/image /fonts/* /product/* /catalog/*
 	}
 	@api {
 		method GET POST PUT PATCH DELETE

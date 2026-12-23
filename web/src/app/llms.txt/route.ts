@@ -1,13 +1,15 @@
-import { publicPages } from "@/lib/publicSite";
+import { handbooks, publicPages, publisher } from "@/lib/publicSite";
 
 export const dynamic = "force-static";
 
 export function GET() {
   const {home, guide, pricing} = publicPages;
   const lines = [
-    "# MVPASS (무브패스)",
+    "# 무브패스 (MovePass, MVPASS)",
     "",
     "> " + home.description,
+    "",
+    `운영사 ${publisher.name}(${publisher.alias}) · 대표자 ${publisher.representative}`,
     "",
     "## 공식 안내",
     "",
@@ -16,9 +18,9 @@ export function GET() {
     "",
     "## 업무별 안내",
     "",
-    "- [회원 웹에서 QR을 발급하고 키오스크에서 출석하는 방법](" + guide.url + "#check-in)",
+    ...Object.values(handbooks).map(page => "- [" + page.label + "](" + page.url + ") " + page.description),
     "- [행사 신청, 대관, 물품 대여 설정](" + guide.url + "#forms)",
-    "- [기관별 실적 집계와 제출 서식](" + guide.url + "#reports)",
+    "- [대관 시간과 대여 수량 점검](" + guide.url + "#booking)",
     "",
     "화면과 수치는 예시입니다. 지원 기능과 비용은 가격 안내를 기준으로 확인하세요.",
     "",

@@ -1,5 +1,6 @@
 "use client";
 
+import { guidePath } from "@/lib/publicSite";
 import { ChevronRight } from "lucide-react";
 import Image from "next/image";
 import { kioskSystems } from "@/lib/install";
@@ -36,7 +37,7 @@ export function TabletScene() {
             <div><dt>갤럭시 폰 · 탭</dt><dd>{kioskSystems.android}</dd></div>
             <div><dt>Windows PC</dt><dd>{kioskSystems.windows}</dd></div>
           </dl>
-          <a href="/guide#check-in">기기별 설치 조건과 출석 방법<ChevronRight aria-hidden size={16}/></a>
+          <a href={guidePath + "#check-in"}>기기별 설치 조건과 출석 방법<ChevronRight aria-hidden size={16}/></a>
         </div>
       </div>
     </div>

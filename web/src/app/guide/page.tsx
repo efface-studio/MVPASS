@@ -4,7 +4,7 @@ import { kioskSystems } from "@/lib/install";
 import { PublicData } from "@/components/home/PublicData";
 import { SiteFooter } from "@/components/home/SiteFooter";
 import { SiteHeader } from "@/components/home/SiteHeader";
-import { publicMetadata } from "@/lib/publicSite";
+import { handbooks, publicMetadata, publisher } from "@/lib/publicSite";
 import "../home.css";
 import "./guide.css";
 
@@ -29,8 +29,12 @@ export default async function Guide() {
     <main id="guide" className="mp-frame mp-handbook">
       <header>
         <h1>무브패스 도입 가이드</h1>
-        <p>청소년센터에서 하루의 출석을 기록하고 분기 실적을 제출하기까지, <br/>
-          담당자가 미리 정해 두면 좋은 사항을 모았습니다.</p>
+        <p>무브패스(MovePass)는 청소년센터와 기관의 출석, 입출입 관리, 행사 접수와 실적 보고를 자동화하는 서비스입니다.</p>
+        <nav id="work" className="mp-work-links" aria-label="업무별 안내">
+          {Object.values(handbooks).map(({url,label}) =>
+            <a key={url} href={new URL(url).pathname}>{label}<ArrowRight aria-hidden/></a>
+          )}
+        </nav>
       </header>
       <div>
         <nav aria-label="도입 가이드 목차">
@@ -103,6 +107,9 @@ export default async function Guide() {
             <p>QR 출석과 행사 신청은 베이직부터, 장소 대관과 물품 대여는 스탠다드부터 지원합니다. 얼굴 등록과 얼굴인식 인증은 기관·단체·센터 등급에서 이용할 수 있습니다.</p>
             <p>소개한 화면과 수치는 예시입니다. 신청 항목은 직접 바꿀 수 있고, 필요한 기능은 협의 후 추가할 수 있습니다.</p>
             <p>가격 안내에서 필요한 기능과 유지보수 기간을 고르면 추천 등급과 일시 구매·분납 예상 합계를 비교할 수 있습니다. 부가세와 서버비는 별도입니다.</p>
+            <h3>무브패스는 누가 운영하나요?</h3>
+            <p id="representative">운영사는 {publisher.name}({publisher.alias})이며 대표자는 {publisher.representative}입니다.
+              서비스 이름은 Move와 Pass를 이어 쓴 MovePass(무브패스)입니다. 로고에는 Move를 MV로 줄여 MVPASS로 표시합니다.</p>
             <a href="/pricing">등급별 기능과 비용 비교<ArrowRight aria-hidden/></a>
             <a href={"mailto:contact@efface.dev?subject=" + encodeURIComponent("무브패스 도입 문의")}>도입 문의<ArrowUpRight aria-hidden/></a>
           </section>

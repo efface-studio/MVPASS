@@ -1,7 +1,7 @@
 "use client";
 
 import { Wordmark } from "../Wordmark";
-import type { PublicPage } from "@/lib/publicSite";
+import { guidePath, type PublicPage } from "@/lib/publicSite";
 import { preload } from "react-dom";
 import { ArrowUpRight, ChevronDown, Menu, X } from "lucide-react";
 import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -161,7 +161,7 @@ export function SiteHeader({ page = "home" }: { page?: PublicPage }) {
         <a className="mp-mobile-contact" href={contact} onClick={close}>도입 문의<ArrowUpRight size={18} aria-hidden/></a>
       </nav>
       <div className="mp-actions">
-        <a className="mp-static-link" href={page === "guide" ? "/pricing" : "/guide"}>
+        <a className="mp-static-link" href={page === "guide" ? "/pricing" : guidePath}>
           {page === "guide" ? "가격 안내" : "도입 가이드"}
         </a>
         <a className="mp-login" href="/admin">관리자 로그인</a>
