@@ -177,3 +177,47 @@ test("기관이 정지되면 이전 이름과 회원 화면을 지우고 기관 
   await expect(page.getByText("이용자님")).toHaveCount(0);
   await expect(page.getByText(room.name)).toHaveCount(0);
 });
+
+test("열어 둔 이용 안내도 회원의 지점별 권한에 따라 바뀌고 닫으면 초점을 돌려준다",async({page})=>{
+  const {resume}=await install(page,{itemTitle:"악기 대여"});
+  const help=button(page,"이용 안내");
+  const dialog=page.getByRole("dialog",{name:"이용 안내"});
+  await help.press("Enter");
+  await expect(dialog).toContainText("본관");
+  await expect(dialog).toContainText("악기 대여");
+  await expect(dialog).toContainText("QR 생성");
+  await expect(dialog).toContainText("비밀번호 변경");
+  await expect(dialog).not.toContainText("회원가입");
+  const equipment=dialog.locator("summary").filter({hasText:"악기 대여"});
+  await equipment.press("Enter");
+  await expect(dialog.getByText(/대여 가능한 수량/)).toBeVisible();
+  await resume({qr:false,kinds:["room"],history:["room","item"]});
+  await expect(dialog).toBeVisible();
+  await expect(dialog).not.toContainText("악기 대여");
+  await expect(dialog.getByText(/대여 가능한 수량/)).toHaveCount(0);
+  await expect(dialog).not.toContainText("QR 생성");
+  await expect(dialog).toContainText("공간 예약");
+  await expect(dialog).toContainText("신청 내역");
+  await page.keyboard.press("Escape");
+  await expect(help).toBeFocused();
+  await resume({qr:true,kinds:["item"],itemTitle:"보조 기기"});
+  await help.click();
+  await expect(dialog).toContainText("보조 기기");
+  await expect(dialog).toContainText("QR 생성");
+  await expect(dialog).not.toContainText("공간 예약");
+  await dialog.getByRole("button",{name:"닫기",exact:true}).first().click();
+  await expect(help).toBeFocused();
+});
+
+test("이전 내역만 볼 수 있는 회원은 새 신청과 출석 대신 기존 신청 확인 방법을 본다",async({page})=>{
+  await install(page,{center:false,kinds:[],history:["visitor"],qr:false});
+  await button(page,"이용 안내").click();
+  const dialog=page.getByRole("dialog");
+  await expect(dialog).toContainText("내 신청 내역");
+  await expect(dialog).toContainText("비밀번호 변경");
+  await expect(dialog).not.toContainText(/QR|회원가입|공간 예약|비회원|물품 대여|동아리/);
+  await dialog.locator("summary").filter({hasText:"비밀번호 변경"}).press("Space");
+  await expect(dialog.getByText(/모든 기기에서 로그아웃/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(button(page,"이용 안내")).toBeFocused();
+});

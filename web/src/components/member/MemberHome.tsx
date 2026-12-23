@@ -99,10 +99,14 @@ function MemberArea({home}:{home:Home}){
     void resume();
     return ()=>abort.abort();
   },[home.slug,home.member]);
-  if(user===undefined)return <PortalLoading error={error}/>;
+  if(user===undefined)return <><PortalHeader/><PortalLoading error={error}/></>;
   if(!home.member){
-    if(center)return screens?<screens.CenterHome home={home}/>:<PortalLoading/>;
-    return <><PortalWelcome home={home}/><GuestSites home={home}/></>;
+    return <>
+      <PortalHeader home={home}/>
+      {center?(screens?<screens.CenterHome home={home}/>:<PortalLoading/>):<>
+        <PortalWelcome home={home}/><GuestSites home={home}/>
+      </>}
+    </>;
   }
   function enter(person:Member,choice?:MemberSelection){
     resumeAt(currentSelection(choice));
@@ -116,6 +120,7 @@ function MemberArea({home}:{home:Home}){
   const Work=center?screens?.CenterWorkspace:Workspace;
   const directory=screens?<screens.CenterHome home={home} login={enter}/>:<PortalLoading/>;
   return <>
+    <PortalHeader home={home} member={user??undefined}/>
     {message&&<p className="notice member-message" role="status" data-success={message.success}>
       {message.success&&<CheckCircle2 aria-hidden size={19}/>}{message.text}
     </p>}
@@ -169,7 +174,6 @@ export function MemberHome() {
     };
   },[revision]);
   return <OrganizationBrand name={home?.name??""} branding={home?.branding}><main className="member-shell">
-    <PortalHeader home={home}/>
-    {home?<MemberArea home={home}/>:<PortalLoading error={error}/>}
+    {home?<MemberArea home={home}/>:<><PortalHeader/><PortalLoading error={error}/></>}
   </main></OrganizationBrand>;
 }

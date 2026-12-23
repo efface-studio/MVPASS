@@ -12,10 +12,16 @@
 .member-bar .brand img { width:118px; }
 .portal-help-link,.portal-filter { gap:6px; min-height:44px; font-size:14px; font-weight:590; color:#475367; }
 .portal-help-link:hover,.portal-filter:hover,.portal-filter[aria-expanded=true] { color:var(--color-sea); }
-.portal-help { line-height:1.7; }
+.portal-help { line-height:1.7; overflow-wrap:anywhere; }
 .portal-help strong { font-size:18px; }
 .portal-help h3 { margin:20px 0 4px; font-weight:660; font-size:16px; }
 .portal-help p { color:#505b70; }
+.portal-help .portal-guide { margin-top:16px; }
+.portal-help .portal-guide+.portal-guide { margin-top:0; }
+.portal-help .portal-guide summary { min-height:54px; color:var(--color-ink); padding:6px 0; line-height:1.45; }
+.portal-help .portal-guide summary:hover { color:var(--color-sea); }
+.portal-help .portal-guide summary:focus-visible { outline-offset:-2px; }
+.portal-help .portal-guide summary :is(img,svg) { flex-shrink:0; }
 .portal-welcome,.portal-person {
   background:color-mix(in srgb,var(--color-sea) 7%,#f4faff);
   border-radius:24px;

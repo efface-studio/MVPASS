@@ -17,7 +17,7 @@ export const instructions: Record<Handbook, Instructions> = {
         id: "issue", label: "회원 QR 발급", title: "QR 코드는 어디서 만드나요?",
         body: <ol>
           <li>휴대폰 브라우저에서 이용하는 기관의 무브패스 회원 페이지를 엽니다. 기관마다 웹 주소가 다릅니다.</li>
-          <li>해당 기관에 가입한 회원 아이디와 비밀번호로 로그인합니다. 이용할 지점이 맞는지 확인하세요.</li>
+          <li>해당 기관의 회원 아이디와 비밀번호로 로그인합니다. 계정에 연결한 간편 로그인 버튼이 보이면 그 방법도 쓸 수 있습니다. 회원 화면에서 기관과 지점을 확인하세요.</li>
           <li><strong>QR 생성</strong>을 누릅니다. 회원 QR 화면에서 남은 시간을 확인합니다.</li>
         </ol>,
       },
@@ -33,6 +33,8 @@ export const instructions: Record<Handbook, Instructions> = {
         body: <dl>
           <div><dt>시간 만료</dt><dd><strong>QR 다시 발급</strong>을 누르세요. 같은 지점에서 새 코드를 발급하면 이전 코드는 사용할 수 없습니다.</dd></div>
           <div><dt>로그아웃</dt><dd>회원 웹에 다시 로그인해 새 코드를 만드세요. 이전 화면을 캡처해 두어도 세션이 끝나면 만료됩니다.</dd></div>
+          <div><dt>아이디·비밀번호 분실</dt><dd>기관 담당자에게 본인 확인을 받고 일회용 코드를 요청하세요. 로그인 화면에서 <strong>아이디 찾기</strong> 또는 <strong>비밀번호 재설정</strong>을 선택해 발급 후 10분 안에 코드를 입력하세요.</dd></div>
+          <div><dt>비밀번호 변경</dt><dd>로그인한 상태라면 회원 화면 아래에서 <strong>비밀번호 변경</strong>을 누르세요. 변경하면 해당 기관에 로그인한 모든 기기에서 로그아웃되고 발급한 회원 QR도 만료됩니다.</dd></div>
           <div><dt>인식 지연</dt><dd>화면 밝기를 높이고 카메라에서 휴대폰을 조금 떨어뜨려 보세요. 이미 출석 처리됐는지 먼저 확인하세요.</dd></div>
         </dl>,
       },
