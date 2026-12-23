@@ -1,4 +1,4 @@
-import {expect,test,type Page} from "@playwright/test";
+import {expect,test,type Page,type Route} from "@playwright/test";
 import {randomUUID} from "node:crypto";
 import {consentVersion} from "../src/lib/applications";
 import {bookingDateAvailable,type SlotQuery} from "../src/lib/booking";
@@ -189,5 +189,65 @@ test("확인창에서 첫 예약 시간이 지나면 기한이 끝난 예약을 
   await expect(starts.getByRole("radio",{name:"09:30"})).toBeVisible();
   await expect(companion).toHaveValue("동반 회원");
   expect(calls).toHaveLength(1);
+  expect(errors).toEqual([]);
+});
+
+test("예약 시간과 다음 시간 조회가 지연돼도 입력한 동반자를 지우지 않고 다시 조회한다",async({page})=>{
+  await page.clock.install({time:new Date(at(day)*1000)});
+  const {errors}=await open(page,"room",390);
+  await byName(page,"동반 회원 추가").click();
+  const companion=page.getByLabel("동반 회원 1",{exact:true});
+  await companion.fill("동반 회원");
+  const pending:Route[]=[];
+  const path="**/v1/member/slots";
+  const stall=async(label:string)=>{
+    await page.route(path,route=>{pending.push(route);});
+    await byName(page,label).click();
+    await expect.poll(()=>pending.length).toBe(1);
+    await page.clock.fastForward(12100);
+    await expect(page.getByText(/응답이 늦어지고 있어요/)).toBeVisible({timeout:2000});
+    await page.unroute(path);
+    await pending.pop()?.abort();
+    await expect(companion).toHaveValue("동반 회원");
+  };
+  await stall("가능 시간 다시 확인");
+  await byName(page,"가능 시간 다시 확인").click();
+  await expect(group(page,"시작 시간")).toBeVisible();
+  await stall("다음 가능 시간 찾기");
+  await byName(page,"닫기").click();
+  await expect(group(page,"시작 시간")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("동반자 확인이 지연되면 선택 시간과 입력을 유지하고 예약 확정은 직접 눌러야 한다",async({page})=>{
+  await page.clock.install({time:new Date(at(day)*1000)});
+  const {errors}=await open(page,"room",390);
+  const pending:Route[]=[];
+  const path="**/v1/member/party";
+  await page.route(path,route=>{pending.push(route);});
+  const first=group(page,"시작 시간").getByRole("radio",{name:"09:00"});
+  await first.check();
+  await byName(page,"동반 회원 추가").click();
+  const companion=page.getByLabel("동반 회원 1",{exact:true});
+  await companion.fill("동반 회원");
+  await page.getByLabel("회원번호",{exact:true}).fill("20281234");
+  await page.locator("input[name=agree]").check();
+  const review=byName(page,"예약 내용 확인");
+  await review.click();
+  await expect.poll(()=>pending.length).toBe(1);
+  await page.clock.fastForward(12100);
+  await expect(page.getByText(/응답이 늦어지고 있어요/)).toBeInViewport({timeout:2000});
+  await expect(page.getByText(/응답이 늦어지고 있어요/)).toBeFocused();
+  await expect(review).toBeEnabled();
+  await expect(first).toBeChecked();
+  await expect(companion).toHaveValue("동반 회원");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.unroute(path);
+  await pending.pop()?.abort();
+  await page.route(path,route=>route.fulfill({json:{
+    attendees:[{name:"예약 회원",last:"123",leader:true},{name:"동반 회원",last:"456",leader:false}],
+  }}));
+  await review.click();
+  await expect(page.getByRole("dialog").getByRole("button",{name:"예약 확정"})).toBeVisible();
   expect(errors).toEqual([]);
 });

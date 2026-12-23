@@ -180,7 +180,10 @@ test("전체 목록과 달력에 마감 제외를 적용해도 대기 접수는 
   const closed=page.getByRole("button",{name:/접수 마감.*음악 교실/});
   await closed.click();
   await expect(page.getByText("접수가 마감되었습니다.")).toBeVisible();
+  await expect(page.getByRole("heading",{name:"음악 교실",exact:true})).toBeFocused();
   await button(page,"겨울 방학 체험 일정").click();
+  await expect(closed).toBeFocused();
+  await expect(closed).toBeInViewport();
   await expect(button(page,"달력 보기")).toBeVisible();
   await filter.check();
   await expect(closed).toHaveCount(0);
