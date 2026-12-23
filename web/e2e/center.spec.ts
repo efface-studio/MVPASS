@@ -44,7 +44,9 @@ test("본인 가입, 동반자 확인, 즉시 예약과 취소, QR, 내 정보, 
   await page.setViewportSize({width:390,height:820});
   const login="member-"+randomBytes(5).toString("hex"),password=randomBytes(10).toString("hex");
   await page.goto(pageUrl);
-  await button(page,"회원가입").click();
+  await page.getByRole("button",{name:/댄스 연습실/}).click();
+  await button(page,"공간 예약하기").click();
+  await button(page.getByRole("dialog"),"회원가입").click();
   await page.locator("input[name=login]").fill(login);
   await page.locator("input[name=password]").fill(password);
   await page.locator("input[name=repeat]").fill(password);
@@ -67,7 +69,7 @@ test("본인 가입, 동반자 확인, 즉시 예약과 취소, QR, 내 정보, 
   await button(page,"QR 생성").click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
-  await page.getByRole("button",{name:/댄스 연습실/}).click();
+  await expect(page.getByRole("heading",{name:"댄스 연습실"})).toBeVisible();
   await button(page,"시작 시간").click();
   await page.getByRole("option").first().click();
   await expect(button(page,"종료 시간")).toBeVisible();

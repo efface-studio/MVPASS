@@ -65,6 +65,7 @@ test("신규 접수가 닫혀도 기존 내역을 검색하고 확정된 이용 
   await expect(page.getByText("조건에 맞는 신청이 없어요")).toBeVisible();
   await button(page,"검색어 지우기").click();
   await summary.click();
+  await expect(summary).toHaveCSS("content","none",{pseudo:"before"});
   const event=page.waitForEvent("download");
   await button(page,"캘린더에 추가").click();
   expect((await event).suggestedFilename()).toBe("MovePass.ics");
