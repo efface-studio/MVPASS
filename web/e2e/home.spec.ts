@@ -433,10 +433,40 @@ test("회원이 iPhone 웹에서 만든 QR을 키오스크가 읽는 과정을 �
   const stage=page.locator(".mp-attendance-stage");
   await expect(stage).toHaveAttribute("data-state","login");
   await expect(stage.locator(".mp-island")).toBeVisible();
-  await stage.getByRole("button",{name:"회원 로그인 시연"}).click();
+  // Read the rendered example behind each transparent tap target. Stale screen
+  // captures or offsets must not send the user to an empty part of the phone.
+  async function tapExample(name:string){
+    const target=stage.getByRole("button",{name,exact:true});
+    const blue=await target.evaluate(async node=>{
+      const pic=node.parentElement?.querySelector("img");
+      if(!pic)throw new Error("시연 화면이 없습니다.");
+      await pic.decode();
+      const canvas=document.createElement("canvas");
+      canvas.width=pic.naturalWidth;
+      canvas.height=pic.naturalHeight;
+      const ctx=canvas.getContext("2d");
+      if(!ctx)throw new Error("시연 화면을 확인할 수 없습니다.");
+      ctx.drawImage(pic,0,0);
+      const css=getComputedStyle(node);
+      const scale=pic.naturalWidth/pic.clientWidth;
+      const x=parseFloat(css.left)*scale;
+      const y=parseFloat(css.top)*pic.naturalHeight/pic.clientHeight;
+      const width=parseFloat(css.width)*scale;
+      const {data}=ctx.getImageData(x,y-4,width,8);
+      let count=0;
+      for(let i=0;i<data.length;i+=4){
+        const red=data[i]??255,green=data[i+1]??255,blue=data[i+2]??0;
+        if(blue>140 && blue>Math.max(red,green)+65)count++;
+      }
+      return count>data.length/8;
+    });
+    expect(blue).toBe(true);
+    await target.click();
+  }
+  await tapExample("회원 로그인 시연");
   await expect(stage).toHaveAttribute("data-state","member");
   await expect(stage.locator(".mp-member-home img")).toHaveAttribute("alt",/장소 대관, 행사 신청, 물품 대여와 동아리/);
-  await stage.getByRole("button",{name:"QR 코드 생성"}).click();
+  await tapExample("QR 생성");
   await expect(stage).toHaveAttribute("data-state","scan");
   await expect(stage.locator(".mp-web-scan img")).toHaveJSProperty("naturalWidth",780);
   await expect(stage.locator(".mp-code-reader img")).toHaveAttribute("src","/product/checkin-example.svg");
@@ -544,7 +574,7 @@ test("동작 줄이기에서 출석 방법과 QR을 스크롤 없이 선택한�
   await expect(scene.locator("[data-pin]")).toHaveCSS("position","static");
   await scene.getByRole("button",{name:"QR 출석",exact:true}).click();
   await scene.getByRole("button",{name:"회원 로그인 시연"}).click();
-  await scene.getByRole("button",{name:"QR 코드 생성"}).click();
+  await scene.getByRole("button",{name:"QR 생성",exact:true}).click();
   await expect(scene.locator(".mp-web-scan")).toHaveCSS("opacity","1");
   await scene.getByRole("button",{name:"출석 결과 보기"}).click();
   await expect(scene.locator(".mp-done")).toHaveCSS("opacity","1");

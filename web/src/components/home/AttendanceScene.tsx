@@ -71,18 +71,18 @@ function WebCheckIn({state,login,generate}: {state:Phase;login:()=>void;generate
       <StatusBar/>
       <div className="mp-member-screen">
         <div className="mp-web-login" inert={state!=="login"}>
-          <Image src="/product/member-login.webp?v=174" width={780} height={1466} alt="청소년센터 회원 로그인과 아이디 찾기, 비밀번호 재설정, 회원가입" unoptimized/>
+          <Image src="/product/member-login.webp?v=206" width={780} height={1466} alt="청소년센터 회원 로그인과 아이디 찾기, 비밀번호 재설정, 회원가입" unoptimized/>
           <button type="button" aria-label="회원 로그인 시연" onClick={login}/>
         </div>
         <div className="mp-member-home" inert={state!=="member"}>
-          <Image src="/product/member-home.webp?v=174" width={780} height={1466} alt="장소 대관, 행사 신청, 물품 대여와 동아리를 이용할 수 있는 회원 웹" unoptimized/>
-          <button type="button" aria-label="QR 코드 생성" onClick={generate}/>
+          <Image src="/product/member-home.webp?v=206" width={780} height={1466} alt="장소 대관, 행사 신청, 물품 대여와 동아리를 이용할 수 있는 회원 웹" unoptimized/>
+          <button type="button" aria-label="QR 생성" onClick={generate}/>
         </div>
         <div className="mp-web-scan" inert={state!=="scan"}>
-          <Image src="/product/member-qr.webp?v=174" width={780} height={1466} alt="키오스크에 보여 줄 회원 QR 코드 예시" unoptimized/>
+          <Image src="/product/member-qr.webp?v=206" width={780} height={1466} alt="키오스크에 보여 줄 회원 QR 코드 예시" unoptimized/>
         </div>
         <div className="mp-done" inert={state!=="result"}>
-          <Image src="/product/member-result.webp?v=174" width={780} height={1466} alt="회원 웹에서 13시 12분 출석 완료 확인" unoptimized/>
+          <Image src="/product/member-result.webp?v=206" width={780} height={1466} alt="회원 웹에서 13시 12분 출석 완료 확인" unoptimized/>
         </div>
       </div>
     </div>

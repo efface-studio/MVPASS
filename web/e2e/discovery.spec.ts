@@ -48,6 +48,9 @@ test("공개 페이지 원문에 대표 주소와 일치하는 서비스 정보�
       const entries = info.hasPart.mainEntity;
       expect(entries).toHaveLength(8);
       await expect(faq).toHaveCount(entries.length);
+      const qr=page.locator("#qr-attendance");
+      await expect(qr).toContainText("‘QR 생성’");
+      await expect(qr).toContainText("‘QR 다시 발급’");
       for (const [i, entry] of entries.entries()) {
         const answer = faq.nth(i).locator("p");
         await expect(faq.nth(i).locator("summary")).toHaveText(entry.name);
@@ -96,6 +99,11 @@ test("스크립트 없이도 모바일에서 가이드와 출석 안내, 제출 
   await expect(page.locator(".mp-attendance-stage")).toHaveCSS("position","static");
   await page.locator(".mp-actions").getByRole("link",{name:"도입 가이드"}).click();
   await expect(page.getByRole("heading",{level:1})).toHaveText("무브패스 도입 가이드");
+  const guide=page.locator("#check-in");
+  await expect(guide.locator("ol strong")).toHaveText(["QR 생성","QR 출석"]);
+  for(const label of ["키오스크 로그인","회원 로그인"]){
+    await expect(guide.getByText(label,{exact:true})).toBeVisible();
+  }
   for (const width of [320,390,768,1440]) {
     await page.setViewportSize({width,height:850});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
