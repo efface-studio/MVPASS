@@ -11,10 +11,18 @@ const config: NextConfig = {
     ],
   },
   async rewrites() {
-    // OrbStack routes allowed API paths at the gateway. Never fall back to a local API there.
-    if (process.env.FP_EDGE_PROXY === "1") return [];
+    // Keep the same three public paths through the gateway, including implicit favicon requests.
+    const beforeFiles = ["/favicon.ico", "/icon.svg", "/apple-icon.png"].flatMap(source => {
+      const destination = "/iris" + source;
+      return [
+        { source, destination, has: [{ type: "host" as const, value: "admin\\.mvpass\\.kr" }] },
+        { source, destination, has: [{ type: "query" as const, key: "brand", value: "iris" }] },
+      ];
+    });
     const api = process.env.FP_API_ORIGIN ?? "http://127.0.0.1:8310";
-    return [{ source: "/v1/:path*", destination: api + "/v1/:path*" }];
+    // OrbStack routes allowed API paths at the gateway. Never fall back to a local API there.
+    const afterFiles = process.env.FP_EDGE_PROXY === "1" ? [] : [{ source: "/v1/:path*", destination: api + "/v1/:path*" }];
+    return { beforeFiles, afterFiles, fallback: [] };
   },
   async headers() {
     return [{ source: "/:path*", headers: [

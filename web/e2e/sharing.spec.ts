@@ -40,8 +40,32 @@ test("모든 공개 화면에서 같은 가로 로고를 사용하고 앱 아이
   }
   const svg=await (await request.get(mark)).body();
   expect(createHash("sha256").update(svg).digest("hex").slice(0,10)).toEqual(mark.split("=")[1]);
-  expect(await (await request.get("/mvpass-operator.svg")).body()).toEqual(svg);
   const icon=await (await request.get("/icon.svg")).text();
   expect(icon).toContain('viewBox="0 0 1024 1024"');
   expect(icon).toContain("#68f3ff");
+  expect(icon).toContain('rx="272"');
+});
+
+test("운영자 화면은 둥근 Iris 아이콘과 보라색 가로 로고를 사용한다",async({page,request})=>{
+  await page.goto("/operator");
+  const src="/mvpass-operator.svg?v=f1b9e3dfab";
+  const wordmark=await (await request.get(src)).text();
+  expect(createHash("sha256").update(wordmark).digest("hex").slice(0,10)).toBe(src.split("=")[1]);
+  expect(wordmark).toContain("#c29cff");
+  expect(wordmark).not.toContain("#19f0d1");
+  for(const path of ["/icon.svg","/favicon.ico","/apple-icon.png"]){
+    const href=await page.locator(`head link[href^="${path}?brand=iris"]`).getAttribute("href");
+    if(!href)throw new Error("운영자 아이콘 링크 누락 "+path);
+    const linked=await request.get(href);
+    expect(linked.headers()["content-type"]).toContain("image/");
+    const operator=await request.get(path,{headers:{host:"admin.mvpass.kr"}});
+    const tenant=await request.get(path,{headers:{host:"sjyc.mvpass.kr"}});
+    expect(await linked.body()).toEqual(await operator.body());
+    expect(await linked.body()).not.toEqual(await tenant.body());
+    if(path==="/icon.svg"){
+      expect(await linked.text()).toContain("#c29cff");
+      expect(await linked.text()).toContain('rx="272"');
+      expect(await tenant.text()).toContain("#68f3ff");
+    }
+  }
 });

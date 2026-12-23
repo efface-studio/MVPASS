@@ -6,6 +6,13 @@ import "./operator.css";
 
 export const metadata = {
   title:"MVPASS · 서비스 운영자",
+  icons:{
+    icon:[
+      {url:"/favicon.ico?brand=iris&v=b30bebc8c4",type:"image/x-icon",sizes:"16x16 32x32 48x48"},
+      {url:"/icon.svg?brand=iris&v=b30bebc8c4",type:"image/svg+xml",sizes:"any"},
+    ],
+    apple:{url:"/apple-icon.png?brand=iris&v=b30bebc8c4",sizes:"180x180",type:"image/png"},
+  },
   robots:{index:false,follow:false,nocache:true},
 };
 

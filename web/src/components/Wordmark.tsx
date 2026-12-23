@@ -8,7 +8,7 @@ interface WordmarkProps {
 }
 
 export function Wordmark({width, alt, eager, operator}: WordmarkProps) {
-  const path = operator ? "/mvpass-operator.svg" : "/mvpass.svg";
-  return <Image src={path + "?v=644a32daea"} width={width} height={Math.round(width * 590 / 2084)}
+  const src = operator ? "/mvpass-operator.svg?v=f1b9e3dfab" : "/mvpass.svg?v=644a32daea";
+  return <Image src={src} width={width} height={Math.round(width * 590 / 2084)}
     alt={alt} loading={eager ? "eager" : "lazy"} unoptimized/>;
 }
