@@ -25,17 +25,29 @@ func sample(_ path: String, _ width: Int, _ height: Int) throws -> CVPixelBuffer
 
 let directory = CommandLine.arguments[1]
 let cases = try String(contentsOfFile: directory + "/cases.tsv", encoding: .ascii).split(separator: "\n")
-for (width, height, retry) in [(640, 480, false), (640, 480, true), (1280, 720, true), (1920, 1080, true)] {
-    let mode = retry ? String(width) : "old"
+let motion = cases.first?.split(separator: "\t").count == 3
+let modes = motion ? [(1920, 1080, true)]
+    : [(640, 480, false), (640, 480, true), (1280, 720, true), (1920, 1080, true)]
+for (width, height, retry) in modes {
+    var confirmation = QRConfirmation()
     for line in cases {
         try autoreleasepool {
             let fields = line.split(separator: "\t")
+            let mode = motion ? String(fields[2]) : (retry ? String(width) : "old")
             let buffer = try sample("\(directory)/\(fields[0])-\(width).y.gz", width, height)
+            if motion && fields[0].hasSuffix("-0") { confirmation = QRConfirmation() }
             let began = DispatchTime.now().uptimeNanoseconds
-            let code = MemberScanner.read(buffer, retrySmall: retry)
+            let code = MemberScanner.read(buffer, retrySmall: retry && (mode != "raw" || confirmation.retryNext))
             let elapsed = (DispatchTime.now().uptimeNanoseconds - began) / 1000
             let outcome = code == nil ? "none" : code == String(fields[1]) ? "read" : "wrong"
-            print("\(fields[0])\t\(mode)\t\(outcome)\t\(elapsed)")
+            var row = "\(fields[0])\t\(mode)\t\(outcome)\t\(elapsed)"
+            if motion {
+                guard let tail = fields[0].split(separator:"-").last, let frame = Int64(tail)
+                    else { throw CocoaError(.fileReadCorruptFile) }
+                let accepted = confirmation.confirm(code, at:frame*400/3, regularRetry:mode == "retry")
+                row += "\t" + (accepted == nil ? "none" : accepted == String(fields[1]) ? "read" : "wrong")
+            }
+            print(row)
         }
     }
 }

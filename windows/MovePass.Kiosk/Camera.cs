@@ -35,6 +35,7 @@ internal sealed class Camera : IAsyncDisposable
             SharingMode = MediaCaptureSharingMode.SharedReadOnly
         }).AsTask(cancel);
         frames = await StartReaderAsync(cancel);
+        var confirmation = new QrConfirmation();
         byte[] data = [];
         long last = Environment.TickCount64;
         while (!cancel.IsCancellationRequested)
@@ -60,7 +61,8 @@ internal sealed class Camera : IAsyncDisposable
                     preview = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgr32, null);
                 preview.WritePixels(new Int32Rect(0, 0, width, height), data, width * 4, 0);
                 draw(preview);
-                string? code = await Task.Run(() => reader.Decode(data, width, height), cancel);
+                string? candidate = await Task.Run(() => reader.Decode(data, width, height), cancel);
+                string? code = confirmation.Confirm(candidate, last);
                 cancel.ThrowIfCancellationRequested();
                 if (code != null) { accept(code); return; }
             }

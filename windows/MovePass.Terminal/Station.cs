@@ -57,6 +57,29 @@ public sealed record Services(string Organization, string Site, bool Login, bool
     }
 }
 
+// Instantiate per camera scan. USB scanners already emit a single complete token.
+public sealed class QrConfirmation
+{
+    private byte[]? pending;
+    private long last;
+
+    public string? Confirm(string? code, long now)
+    {
+        var previous = pending;
+        pending = null;
+        if (code == null || !MemberReader.IsQr(code) || now < 0) return null;
+        var digest = SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(code));
+        if (previous != null)
+        {
+            if (now <= last) return null;
+            if (now - last <= 500 && CryptographicOperations.FixedTimeEquals(previous, digest)) return code;
+        }
+        pending = digest;
+        last = now;
+        return null;
+    }
+}
+
 public sealed class MemberReader
 {
     private readonly BarcodeReaderGeneric decoder = new()

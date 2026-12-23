@@ -219,6 +219,18 @@ string? Scan(string payload)
 }
 var token = "MVP1." + new string('A', 41) + "-_";
 Check(Scan(token) == token, "QR 영상 해독");
+var confirmation = new QrConfirmation();
+var secondToken = "MVP1." + new string('B',43);
+Check(confirmation.Confirm(token,0) == null && confirmation.Confirm(null,120) == null
+    && confirmation.Confirm(token,240) == null && confirmation.Confirm(secondToken,360) == null
+    && confirmation.Confirm(secondToken,480) == secondToken, "QR 누락과 변경 후 연속 일치 요구");
+Check(confirmation.Confirm(token,600) == null && confirmation.Confirm(token,600) == null
+    && confirmation.Confirm(token,720) == null && confirmation.Confirm(token,1221) == null
+    && confirmation.Confirm("invalid",1341) == null && confirmation.Confirm(token,1461) == null,
+    "QR 한 프레임 중복, 오래된 결과와 잘못된 형식 제외");
+confirmation = new QrConfirmation();
+Check(confirmation.Confirm(token,1581) == null && confirmation.Confirm(token,2081) == token,
+    "새 방문에서 이전 확인 결과 폐기");
 bool TwoCodesIgnored(string second)
 {
     var writer = new BarcodeWriterPixelData

@@ -59,6 +59,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     private var visitID = 0
     private var idle: DispatchWorkItem?
     private var scanID: Int?
+    private var qrConfirmation = QRConfirmation()
     private var suppressCamera = true
     private var operationID = 0
     let session = AVCaptureSession()
@@ -168,6 +169,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         endEditing()
         queue.async {
             self.paused = true
+            self.qrConfirmation = QRConfirmation()
             self.station.cameraCheck = self.station.cameraCheck.afterStop
             self.station.resetCapture()
             if self.session.isRunning { self.session.stopRunning() }
@@ -288,6 +290,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         let refresh = commercial && screen.state == "pending"
         queue.async {
             self.scanID = next == .qr ? id : nil
+            self.qrConfirmation = QRConfirmation()
             self.station.choseFace = commercial
             if menu { self.station.resetCapture() }
             self.suppressCamera = !enroll && !commercial && next != .qr
@@ -417,7 +420,8 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     private func readCode(_ image: CVPixelBuffer, _ id: Int, _ time: Int64) {
         let retry = time - lastQRRetry >= 360
         if retry { lastQRRetry = time }
-        guard let value = MemberScanner.read(image, retrySmall: retry) else { return }
+        let code = MemberScanner.read(image, retrySmall: retry || qrConfirmation.retryNext)
+        guard let value = qrConfirmation.confirm(code, at:time, regularRetry:retry) else { return }
         scanID = nil
         DispatchQueue.main.async {
             guard id == self.visitID, self.step == .qr else { return }
@@ -567,6 +571,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
 
     private func configure() {
         guard !paused, !suppressCamera else { return }
+        qrConfirmation = QRConfirmation()
         guard let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front)
         else { problem("camera"); return }
         switch AVCaptureDevice.authorizationStatus(for: .video) {
@@ -634,7 +639,11 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         let time = uptime()
         guard !paused, !suppressCamera else { return }
         if let id = scanID {
-            guard time-lastFrame >= 120, let image = CMSampleBufferGetImageBuffer(buffer) else { return }
+            guard time-lastFrame >= 120 else { return }
+            guard let image = CMSampleBufferGetImageBuffer(buffer) else {
+                qrConfirmation = QRConfirmation()
+                return
+            }
             lastFrame = time
             readCode(image,id,time)
             return

@@ -5,6 +5,39 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AttendanceTest {
+    @Test fun cameraRequiresConsecutiveMatchingQrsInOneVisit() {
+        val a = "MVP1." + "a".repeat(43)
+        val b = "MVP1." + "b".repeat(43)
+        val check = QrConfirmation()
+        assertNull(check.confirm(a,1,0))
+        assertNull(check.confirm(null,1,120))
+        assertNull(check.confirm(a,1,240))
+        assertNull(check.confirm(b,1,360))
+        assertEquals(b,check.confirm(b,1,480))
+        assertNull(check.confirm(b,1,600))
+        assertNull(check.confirm(b,1,600))
+        assertNull(check.confirm(b,1,720))
+        assertNull(check.confirm(b,1,1221))
+        assertNull(check.confirm("invalid",1,1341))
+        assertNull(check.confirm(b,1,1461))
+        assertNull(check.confirm(b,2,1581))
+        assertEquals(b,check.confirm(b,2,2081))
+    }
+
+    @Test fun enhancedQrCanBeConfirmedWithoutTriggeringAChainOfRetries() {
+        val a = "MVP1." + "a".repeat(43)
+        val b = "MVP1." + "b".repeat(43)
+        val check = QrConfirmation()
+        assertNull(check.confirm(a,1,0,true))
+        assertTrue(check.retryNext)
+        assertNull(check.confirm(b,1,120))
+        assertFalse(check.retryNext)
+        assertNull(check.confirm(a,1,360,true))
+        assertTrue(check.retryNext)
+        assertEquals(a,check.confirm(a,1,480))
+        assertFalse(check.retryNext)
+    }
+
     @Test fun standbyIsNeitherAnErrorNorAReadyCamera() {
         for (state in CameraCheck.entries) {
             assertEquals("thermal", state.health(hot = true, lowMemory = true))

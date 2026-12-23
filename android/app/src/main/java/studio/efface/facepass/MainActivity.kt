@@ -202,7 +202,8 @@ class MainActivity: ComponentActivity() {
                     if (!defaultQrSize) builder.setResolutionSelector(FaceCamera.resolution())
                     val feed = view.build().also { it.surfaceProvider = preview.surfaceProvider }
                     val analysis = builder.build()
-                    analysis.setAnalyzer(worker) { analyze(it,meter,epoch) }
+                    val confirmation = QrConfirmation()
+                    analysis.setAnalyzer(worker) { analyze(it,meter,epoch,confirmation) }
                     val camera = provider.bindToLifecycle(this,selector,feed,analysis)
                     val size = analysis.resolutionInfo?.resolution
                     // Some combinations only offer 60 fps on a much smaller
@@ -248,7 +249,7 @@ class MainActivity: ComponentActivity() {
         findViewById<Button>(R.id.setup).text = "다시 시도"
     }
 
-    private fun analyze(proxy: ImageProxy, meter: FaceStreamMeter?, epoch: Long) {
+    private fun analyze(proxy: ImageProxy, meter: FaceStreamMeter?, epoch: Long, confirmation: QrConfirmation) {
         var source: Bitmap? = null
         var used = 0
         try {
@@ -258,14 +259,19 @@ class MainActivity: ComponentActivity() {
             if (visit != null) {
                 if (time-lastFrame < 120) return
                 lastFrame = time
-                val image = proxy.image ?: return
-                val y = if (time-lastQrRetry >= 360 && image.format == ImageFormat.YUV_420_888) {
-                    lastQrRetry = time
+                val image = proxy.image ?: run {
+                    confirmation.confirm(null,visit,time)
+                    return
+                }
+                val retry = time-lastQrRetry >= 360 && image.format == ImageFormat.YUV_420_888
+                if (retry) lastQrRetry = time
+                val y = if (retry || (confirmation.retryNext && image.format == ImageFormat.YUV_420_888)) {
                     image.planes.firstOrNull()?.takeIf { it.pixelStride == 1 }
                 } else null
                 val plane = y?.buffer?.duplicate()
                 val qr = InputImage.fromMediaImage(image,proxy.imageInfo.rotationDegrees)
-                val code = scanner.read(qr,plane,y?.rowStride ?: 0) ?: return
+                val candidate = scanner.read(qr,plane,y?.rowStride ?: 0)
+                val code = confirmation.confirm(candidate,visit,time,retry) ?: return
                 runOnUiThread {
                     if (visible && epoch == cameraEpoch) home.scanned(visit,code)
                 }
