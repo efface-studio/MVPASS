@@ -28,6 +28,8 @@
 
 ## iPhone·iPad 기기 내 출석용 정렬
 
-FacePassLab의 SFace 경로에만 [OpenCV의 정렬 방식](https://github.com/opencv/opencv/blob/4.x/modules/objdetect/src/face_recognize.cpp)과 [경계 밖의 기본 검정색 보간](https://docs.opencv.org/4.x/da/d54/group__imgproc__transform.html)을 적용한다. Vision의 얼굴 사각형과 실제 눈·코·입 다섯 점 중 하나라도 화면 밖이면 거부한다. 정렬 좌표상 양 눈 간격의 절반만큼 안쪽인 중앙부 및 입 아래 영역에 유효 표본이 있어야 한다. 배경만 영상 밖이면 그 부분을 보간하고, 경계와 그 이웃은 휘도·선명도 측정에서 제외한다. 검은 가장자리가 초점 지표를 올리지 못하도록 단색·암부·과노출을 회귀 시험한다. 서명된 공통 모델용 경로는 112×112 모든 점의 실측을 요구한다.
+위 표의 서명된 모델 계약과 별개로, [개발용 iPhone 출석 앱](../ipad/Pilot/README.md)과 [독립형 Lab](../ipad/Lab/README.md)은 기존 3방향과 새 5방향 자료를 함께 읽는다. 방향별 실제 특징을 대조하고, 시간 간격을 둔 세 프레임과 깊이 정보를 확인한다. [비교 자료](results/identity-164.md)는 물리적 출입 제어 승인 근거로 사용할 수 없다.
+
+시험 앱의 SFace 경로에만 [OpenCV의 정렬 방식](https://github.com/opencv/opencv/blob/4.x/modules/objdetect/src/face_recognize.cpp)과 [경계 밖의 기본 검정색 보간](https://docs.opencv.org/4.x/da/d54/group__imgproc__transform.html)을 적용한다. Vision의 얼굴 사각형과 실제 눈·코·입 다섯 점 중 하나라도 화면 밖이면 거부한다. 정렬 좌표상 양 눈 간격의 절반만큼 안쪽인 중앙부 및 입 아래 영역에 유효 표본이 있어야 한다. 배경만 영상 밖이면 그 부분을 보간하고, 경계와 그 이웃은 휘도·선명도 측정에서 제외한다. 검은 가장자리가 초점 지표를 올리지 못하도록 단색·암부·과노출을 회귀 시험한다. 서명된 공통 모델용 경로는 112×112 모든 점의 실측을 요구한다.
 
 [합성 비교](results/alignment.json)는 480×640 격자 무늬와 수학적으로 변환한 좌표 1,080조합을 썼다. 화면 너비의 60~84%를 차지하면서 잘리지 않은 621개 중 정렬을 마친 수가 36개에서 441개로 늘었다. 얼굴 사각형이 잘린 54개는 모두 거부했다. 검출기, 라이브니스, 얼굴 대조를 거치지 않은 기하 시험이다. 실제 FAR·FRR 및 근거리 지원 범위는 현장 데이터로 따로 검증한다.

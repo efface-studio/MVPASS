@@ -77,7 +77,7 @@ def test_curve_empty_and_percentiles():
     assert eer([(0.9, False), (0.2, True)]) == 1
     assert eer([(0.1, False), (0.1, True)]) == 0.5
     assert eer([(0.1, True)]) is None
-    assert summary([None]) == dict(n=0, mean=None, p95=None)
+    assert summary([None]) == {"n": 0, "mean": None, "p95": None}
     assert summary(range(1, 21))["p95"] == 19
     assert rate(0, 0)["rate"] is None
     assert rate(0, 1000)["zero_events_upper95_if_independent"] == pytest.approx(1 - 0.05**0.001)

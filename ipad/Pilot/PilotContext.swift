@@ -25,6 +25,10 @@ struct PilotGallery {
     let templates: [[Vector]]
     let tickets: [String:String]
     let checked: Int64
+
+    // The server accepts a signed roster for 45 seconds. Leave time to send
+    // the signed attendance report, including a retry after a transport error.
+    func deadline(_ permit: PilotPermit) -> Int64 { min(permit.expires, checked+39) }
 }
 
 struct PilotResult {
@@ -94,16 +98,18 @@ struct PilotContext {
         }
         let keys = tickets.keys.sorted()
         let vectors: [[Vector]] = try keys.map { ref in
-            guard let rows = saved.entries[ref], rows.count == 3 else { throw Retry("store") }
+            guard let rows = saved.entries[ref], LocalMatch.validCount(rows.count) else { throw Retry("store") }
             return try rows.map { try Vector(encoded:$0) }
         }
         return PilotGallery(refs:keys,templates:vectors,tickets:tickets,checked:checked)
     }
 
     func register(_ member: PilotMember, samples: [Vector]) throws {
-        guard let grant, LocalMatch.consistent(samples) else { throw Retry("inconsistent") }
+        guard let grant, samples.count == 5, LocalMatch.consistent(samples) else { throw Retry("inconsistent") }
         var saved = try load()
         guard saved.entries.count < 32 else { throw Retry("full") }
+        let known = try saved.entries.values.map { try $0.map(Vector.init(encoded:)) }
+        guard !LocalMatch.overlaps(samples,gallery:known) else { throw Retry("duplicate") }
         let ref = uuid()
         saved.entries[ref] = samples.map(\.encoded)
         // Write first. If the signed reply is lost the next eligibility check
@@ -130,6 +136,7 @@ struct PilotContext {
     }
 
     func attend(_ index: Int, gallery: PilotGallery) throws -> PilotResult {
+        guard permit.valid, (0...44).contains(epoch()-gallery.checked) else { throw Retry("timeout") }
         guard gallery.refs.indices.contains(index), let ticket = gallery.tickets[gallery.refs[index]] else {
             throw Retry("unknown")
         }

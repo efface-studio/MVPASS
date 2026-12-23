@@ -105,15 +105,16 @@ struct CaptureMeters: View {
     let values: [Int]
     @Environment(\.accessibilityReduceMotion) private var reduced
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: titles.count > 3 ? 8 : 14) {
             ForEach(titles.indices, id: \.self) { i in
                 let amount = values.indices.contains(i) ? min(100,max(0,values[i])) : 0
                 let color = amount == 100 ? Palette.green : brand.ink
                 VStack(alignment: .leading, spacing: 5) {
                     Text(titles[i]).font(.subheadline.weight(.medium)).foregroundStyle(Palette.muted)
+                        .lineLimit(1).minimumScaleFactor(0.70)
                     HStack(spacing: 4) {
-                        Text("\(amount)%").font(.title3.monospacedDigit().weight(.semibold))
-                        if amount == 100 { Image(systemName: "checkmark.circle.fill").font(.caption) }
+                        Text("\(amount)%").font((titles.count > 3 ? Font.body : .title3).monospacedDigit().weight(.semibold))
+                        if amount == 100 && titles.count <= 3 { Image(systemName: "checkmark.circle.fill").font(.caption) }
                     }.lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(amount > 0 ? color : Palette.muted)
                     GeometryReader { track in
                         ZStack(alignment: .leading) {
@@ -132,23 +133,31 @@ struct CaptureMeters: View {
 
 // Only the arrow moves. The text stays anchored to the requested side of the preview.
 struct TurnBadge: View {
+    #if MVPASS_STANDALONE_LAB
+    private func t(_ text: String) -> String { text }
+    #else
+    @Environment(\.visitor) private var t
+    #endif
     @Environment(\.kioskBrand) private var brand
     let direction: HeadTurn
     let holding: Bool
     let phase: Double
 
     var body: some View {
-        let left = direction == .left
+        let vertical = direction == .up || direction == .down
+        let decreasing = direction == .left || direction == .up
+        let title: [HeadTurn:String] = [.up:"위",.down:"아래",.left:"왼쪽",.right:"오른쪽"]
         let travel = min(1, phase / 0.65)
         let shift = (travel * travel * (3 - 2 * travel) - 0.5) * 12
         let opacity = min(1, max(0, min(phase / 0.13, (0.92 - phase) / 0.25)))
         VStack(spacing: 4) {
-            Image(systemName: holding ? "checkmark" : left ? "arrow.left" : "arrow.right")
+            Image(systemName: holding ? "checkmark" : "arrow.\(direction.rawValue)")
                 .font(.system(size: 27,weight: .bold))
-                .offset(x: holding ? 0 : left ? -shift : shift)
+                .offset(x: holding || vertical ? 0 : decreasing ? -shift : shift,
+                        y: holding || !vertical ? 0 : decreasing ? -shift : shift)
                 .opacity(holding ? 1 : opacity)
                 .frame(height: 30)
-            Text(holding ? "유지" : left ? "왼쪽" : "오른쪽")
+            Text(t(holding ? "유지" : (title[direction] ?? "")))
                 .font(.system(size: 15, weight: .semibold)).lineLimit(1)
         }
         .foregroundStyle(holding ? Color.white : brand.label)
@@ -214,10 +223,12 @@ struct CameraWindow: View {
                     if let direction {
                         let inset = min(geometry.size.width * 0.134, 56)
                         let scale = min(1,geometry.size.width / 338,geometry.size.height / 225)
+                        let vertical = direction == .up || direction == .down
+                        let bottom = min(geometry.size.height * 0.836,geometry.size.height - 47 * scale)
                         TurnCue(direction: direction,holding: highlight).id(direction)
                             .scaleEffect(scale)
-                            .position(x: direction == .left ? inset : geometry.size.width - inset,
-                                      y: min(geometry.size.height * 0.836,geometry.size.height - 47 * scale))
+                            .position(x: vertical ? geometry.size.width/2 : direction == .left ? inset : geometry.size.width - inset,
+                                      y: direction == .up ? 47 * scale : bottom)
                     }
                 } else {
                     VStack(spacing: 17) {

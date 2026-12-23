@@ -209,7 +209,7 @@ struct LabView: View {
         HStack {
             Button("취소") { camera.finish() }.frame(minWidth: 48,minHeight: 44).foregroundStyle(Palette.muted)
             Spacer()
-            if state.step == .register && !state.frontalOnly {
+            if state.step == .register && !state.frontalOnly && state.progress < 3 {
                 Button(state.progress == 0 ? "정면만 촬영하기" : "남은 단계는 정면으로") { camera.frontOnly() }.font(.subheadline.weight(.semibold)).frame(minHeight: 44)
             }
         }
@@ -219,7 +219,7 @@ struct LabView: View {
         Spacer()
         Image(systemName: "checkmark.circle.fill").font(.system(size: 80)).foregroundStyle(Palette.green)
         Text("얼굴 등록 완료").font(.title.bold())
-        Text("이제 정면을 보면 출석할 수 있습니다.").foregroundStyle(Palette.muted)
+        Text("이제 카메라에 얼굴을 보여 주면 출석할 수 있습니다.").foregroundStyle(Palette.muted)
         Spacer()
         CaptureMeters(titles: state.steps,values: state.percentages)
         Button("지금 출석하기",action: beginAttendance).buttonStyle(MainAction())

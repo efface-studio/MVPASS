@@ -120,6 +120,13 @@ struct TerminalHome: View {
     var body: some View {
         switch kiosk.step {
         case .home:
+            #if MVPASS_FACE_TRIAL
+            if let permit = kiosk.automaticPermit, permit.valid, permit == options.pilot,
+               !kiosk.editing, screen.online, kiosk.helpOverlay == nil {
+                AutomaticCheckIn(kiosk:kiosk,permit:permit)
+                    .id("\(permit.id).\(kiosk.automaticVisit)")
+            }
+            #endif
             WelcomePage(kiosk:kiosk)
         case .menu:
             GeometryReader { proxy in

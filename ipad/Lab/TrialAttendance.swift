@@ -108,6 +108,53 @@ struct DepthSurface {
         evidence(face,videoWidth: videoWidth,videoHeight: videoHeight,sideView: sideView) == .relief
     }
 
+    // At a small inter-ocular span, interpolating to a larger image would
+    // invent evidence. Fit an arc to native, disjoint pixels instead. Remove
+    // the plane through the cheeks in inverse depth and require two genuine
+    // shoulders on either side of the nose across at least five sections.
+    // This path is never sufficient without a temporal confirmation.
+    private func compactEvidence(nose: Point, scale: Double, dx: Double, dy: Double,
+                                 shift: Double) -> DepthEvidence {
+        let span = hypot(dx,dy)
+        let x = nose.x*scale, y = nose.y*scale
+        guard x.isFinite, y.isFinite, x >= 0, y >= 0, x < Double(width), y < Double(height) else { return .format }
+        let asymmetry = max(-0.16,min(0.16,shift))
+        let left = Int(((0.66 + min(0,asymmetry))*span).rounded())
+        let right = Int(((0.66 - max(0,asymmetry))*span).rounded())
+        let xs = [-left,-(left/2),0,right/2,right]
+        var observed = 0, heights = [Double]()
+        var seen = Set<Int>()
+        for j in -3...3 {
+            var section = [Double]()
+            for i in xs {
+                let u = Int((x+(Double(i)*dx-Double(j)*dy)/span).rounded())
+                let v = Int((y+(Double(i)*dy+Double(j)*dx)/span).rounded())
+                guard u >= 0, v >= 0, u < width, v < height, seen.insert(v*stride+u).inserted else { break }
+                let z = Double(pixels[v*stride+u])
+                guard z.isFinite, (0.15...2.5).contains(z) else { break }
+                section.append(1/z)
+            }
+            guard section.count == 5 else { continue }
+            observed += 1
+            guard abs(1/section[0]-1/section[4]) < 0.080 else { continue }
+            func rise(_ i: Int) -> Double {
+                let fraction = Double(xs[i]+left)/Double(left+right)
+                let expected = section[0]*(1-fraction)+section[4]*fraction
+                return 1/expected-1/section[i]
+            }
+            let peak = rise(2), l = rise(1), r = rise(3)
+            guard (0.008...0.060).contains(peak), min(l,r) >= peak*0.15,
+                  max(l,r) <= peak*0.96, abs(l-r) < 0.6*peak else { continue }
+            heights.append(peak)
+        }
+        guard observed >= 5 else { return .sparse }
+        guard heights.count >= 5 else { return heights.isEmpty ? .flat : .uncertain }
+        heights.sort()
+        let mid = heights[heights.count/2]
+        guard heights.filter({ abs($0-mid) <= mid*0.35 }).count >= 5 else { return .uncertain }
+        return .subtle
+    }
+
     func evidence(_ face: Face, videoWidth: Int, videoHeight: Int, sideView: Bool = false) -> DepthEvidence {
         guard width > 0, height > 0, stride >= width, pixels.count >= stride * height,
               videoWidth > 0, videoHeight > 0, width * videoHeight == height * videoWidth,
@@ -119,7 +166,10 @@ struct DepthSurface {
         guard span.isFinite else { return .format }
         // Enough independent sensor samples for the nose and both cheeks.
         // When the depth map is smaller than RGB, enlarging RGB cannot help.
-        guard span >= 14 else { return .tooSmall }
+        guard span >= 10 else { return .tooSmall }
+        if span < 14 {
+            return compactEvidence(nose:nose,scale:scale,dx:dx,dy:dy,shift:sideView ? offset : 0)
+        }
         // Follow the size of the face, not the depth camera resolution. At least
         // half of every patch must be actual finite samples from this same frame.
         let radius = Int(min(8,max(1,(span*0.065).rounded())))
@@ -160,7 +210,9 @@ struct DepthSurface {
             let relief = tip.value - (left.value*(1-mix) + right.value*mix)
             let noise = tip.noise + left.noise*(1-mix) + right.noise*mix
             let precision = Double(Float16.ulpOfOne)*tip.value
-            if relief > max(3*noise,8*precision) { curved += 1 }
+            let metres = 1/(tip.value-relief) - 1/tip.value
+            if relief > max(3*noise,8*precision), metres < 0.065,
+               abs(1/left.value - 1/right.value) < 0.100 { curved += 1 }
         }
         guard observed >= 3 else { return .sparse }
         if curved >= 3 { return .relief }
@@ -204,29 +256,72 @@ struct LocalMatch {
     let index: Int?
     static let reference = 0.363
 
+    // A rejection-only guard for the trial. It never admits anyone below the
+    // reference. Calibrate the joint operating point using independent people.
+    static let separation = 0.05
+
+    static func validCount(_ count: Int) -> Bool { count == 3 || count == 5 }
+
     static func consistent(_ views: [Vector]) -> Bool {
-        guard views.count == 3 else { return false }
-        // Each view must be supported by at least one other view.
+        guard validCount(views.count), let front = views.first else { return false }
+        guard views.dropFirst().allSatisfy({ front.similarity($0) >= reference }) else { return false }
+        guard views.count == 5 else { return true }
+        // Reject a side view that only resembles the anchor. Each real
+        // direction must be backed by two other views in the final set.
         return views.indices.allSatisfy { i in
-            views.indices.contains { j in i != j && views[i].similarity(views[j]) >= reference }
+            views.indices.filter { i != $0 && views[i].similarity(views[$0]) >= reference }.count >= 2
         }
     }
 
-    /// More than one plausible identity, even in just one frame, is a rejection.
-    /// No fallback to the nearest neighbor when all scores are poor.
+    static func overlaps(_ views: [Vector], gallery: [[Vector]]) -> Bool {
+        // Registration must also catch a conflict in a later view. A negative
+        // result on the first orientation does not clear the rest of the set.
+        gallery.contains { records in
+            !validCount(records.count) || views.contains { probe in
+                records.contains { probe.similarity($0) >= reference }
+            }
+        }
+    }
+
+    // Same majority requirement for three legacy views and five new ones.
+    // Never turn an extra angle into an additional independent chance to pass.
+    static func support(_ probe: Vector, against views: [Vector]) -> (majority: Double, peak: Double) {
+        guard validCount(views.count) else { return (-1,-1) }
+        // Only the median and maximum are used. Keep the top three values
+        // without allocating or sorting a new array for each gallery entry.
+        var best = -1.0, second = -1.0, third = -1.0
+        for view in views {
+            let value = probe.similarity(view)
+            if value > best { third = second; second = best; best = value }
+            else if value > second { third = second; second = value }
+            else { third = max(third,value) }
+        }
+        return (views.count == 3 ? second : third, best)
+    }
+
     static func identify(_ probes: [Vector], gallery: [[Vector]]) -> LocalMatch {
-        guard probes.count == 3, consistent(probes) else { return .init(reason: .changed,index: nil) }
+        guard probes.count == 3, consistent(probes), probes[1].similarity(probes[2]) >= reference
+        else { return .init(reason: .changed,index: nil) }
+        guard !gallery.isEmpty, gallery.allSatisfy({ validCount($0.count) })
+        else { return .init(reason: .unknown,index: nil) }
         var selected: Int?
         for probe in probes {
             var winner: Int?
-            for (i, records) in gallery.enumerated() {
-                guard records.count == 3 else { return .init(reason: .unknown,index: nil) }
-                let support = records.reduce(0) { $0 + (probe.similarity($1) >= reference ? 1 : 0) }
-                if support == 0 { continue }
-                guard support >= 2, winner == nil else { return .init(reason: .ambiguous,index: nil) }
+            var evidence = -1.0, competitor = -1.0
+            for (i,records) in gallery.enumerated() {
+                let score = support(probe,against:records)
+                if score.peak < reference {
+                    competitor = max(competitor,score.peak)
+                    continue
+                }
+                guard score.majority >= reference, winner == nil else {
+                    return .init(reason: .ambiguous,index: nil)
+                }
                 winner = i
+                evidence = score.majority
             }
             guard let winner else { return .init(reason: .unknown,index: nil) }
+            guard evidence-competitor >= separation else { return .init(reason: .ambiguous,index: nil) }
             guard selected == nil || selected == winner else { return .init(reason: .changed,index: nil) }
             selected = winner
         }
@@ -241,7 +336,8 @@ struct AttendanceScan {
     let gallery: [[Vector]]
     private(set) var status = TrialStatus(step: .compare,instruction: "카메라를 바라봐 주세요")
     private(set) var issue: String?
-    private var first: Face?
+    private var previousFace: Face?
+    private var firstProbe: Int64?
     private var lastProbe: Int64?
     private var previous: Int64?
     private var probes: [Vector] = []
@@ -251,7 +347,8 @@ struct AttendanceScan {
     init(gallery: [[Vector]]) { self.gallery = gallery }
 
     mutating func reset(_ text: String) {
-        first = nil
+        previousFace = nil
+        firstProbe = nil
         depthTrack = DepthTrack()
         lastProbe = nil
         previous = nil
@@ -282,7 +379,10 @@ struct AttendanceScan {
         }
         if let lastProbe, now-lastProbe > 550 { reset("카메라를 바라봐 주세요") }
         previous = now
-        if let first, hypot(first.center.x-face.center.x,first.center.y-face.center.y) > first.width*0.28 ||
+        // Follow a continuous walk with a bounded inter-frame displacement.
+        // A gap, a second face or a sudden scale change always breaks the track.
+        if let firstProbe, now-firstProbe > 1200 { reset("카메라를 바라봐 주세요") }
+        if let first = previousFace, hypot(first.center.x-face.center.x,first.center.y-face.center.y) > first.width*0.28 ||
             abs(first.width-face.width) > first.width*0.28 {
             reject("motion","잠시 움직이지 말아 주세요")
             return nil
@@ -291,13 +391,13 @@ struct AttendanceScan {
             reject(problem,quality.hint(problem))
             return nil
         }
-        guard let offset = face.noseOffset else {
+        guard let pose = try? TrialPose(face) else {
             reject("landmarks","두 눈과 코가 보이도록 해 주세요",preserve: true)
             return nil
         }
         if !face.yaw.isFinite { face.yaw = 0 }
         let sampleDepth = surface?.evidence(face,videoWidth: rgb.width,videoHeight: rgb.height,
-                                            sideView: abs(offset) >= 0.055) ?? .sparse
+                                            sideView: abs(pose.offset) >= 0.055) ?? .sparse
         let depth = depthTrack.confirm(sampleDepth,face:face,now:now)
         switch depth {
         case .relief: break
@@ -310,6 +410,7 @@ struct AttendanceScan {
         case .flat: reject("plane",depth.hint); return nil
         case .format: reject("format",depth.hint); return nil
         }
+        previousFace = face
         if let lastProbe, now-lastProbe < 180 { return nil }
         var aligned: [Float]
         do { aligned = try rgb.align(face,quality,border: .sfaceContext) }
@@ -318,8 +419,13 @@ struct AttendanceScan {
             return nil
         }
         defer { _ = aligned.withUnsafeMutableBytes { $0.initializeMemory(as: UInt8.self,repeating: 0) } }
+        do { _ = try TrialQuality.score(aligned) }
+        catch let issue as Retry {
+            reject(issue.reason,quality.hint(issue.reason))
+            return nil
+        }
         let sample = try extract(aligned)
-        if first == nil { first = face }
+        if firstProbe == nil { firstProbe = now }
         lastProbe = now
         probes.append(sample)
         status.holding = true
@@ -335,6 +441,7 @@ struct AttendanceScan {
 /// Prefer a detailed, matched pair over a larger color frame with less depth.
 struct TrialResolution: Equatable {
     let videoWidth, videoHeight, depthWidth, depthHeight: Int
+    var horizontalFOV: Double = 0
 
     var isCompatible: Bool {
         videoWidth > 0 && videoHeight > 0 && depthWidth > 0 && depthHeight > 0 &&
@@ -350,12 +457,36 @@ struct TrialResolution: Equatable {
     }
 
     var fitsCaptureBudget: Bool {
-        max(videoWidth,videoHeight) <= 1920 && min(videoWidth,videoHeight) <= 1440
+        // Include recent square front sensors, but avoid 4K BGRA buffers.
+        max(videoWidth,videoHeight) <= 2048 && videoWidth*videoHeight <= 4_194_304
+    }
+
+    // At a fixed distance apparent size depends on both the native samples
+    // and the lens. Prefer a pair that resolves both planes, not digital zoom.
+    var angularDetail: Double? {
+        guard (45...125).contains(horizontalFOV) else { return nil }
+        let span = 2*tan(horizontalFOV * .pi/360)
+        return min(Double(videoWidth)/26,Double(depthWidth)/14)/span
+    }
+
+    func preferred(over other: TrialResolution) -> Bool {
+        if fitsCaptureBudget != other.fitsCaptureBudget { return fitsCaptureBudget }
+        if let a = angularDetail, let b = other.angularDetail, abs(a-b) > 0.0001 { return a > b }
+        return priority > other.priority
     }
 }
 
-#if os(iOS)
+#if os(iOS) || MVPASS_DEVICE_BENCH
 import AVFoundation
+
+func withTrialFrame(_ image: CVPixelBuffer, enrollment: Bool,
+                    _ body: ([Face],RgbFrame) throws -> Void) throws {
+    try withVisionFrame(image,retryMirrored:true,enrollment:enrollment,
+                        retryGeometry:TrialAlignment().retryGeometry,body)
+}
+#endif
+
+#if os(iOS)
 
 private func configureTrialFormats(_ camera: AVCaptureDevice) throws {
     typealias Format = AVCaptureDevice.Format
@@ -374,13 +505,10 @@ private func configureTrialFormats(_ camera: AVCaptureDevice) throws {
             guard sub == kCVPixelFormatType_DepthFloat16 || sub == kCVPixelFormatType_DepthFloat32 else { continue }
             let map = CMVideoFormatDescriptionGetDimensions(depth.formatDescription)
             let pair = TrialResolution(videoWidth:Int(size.width),videoHeight:Int(size.height),
-                                       depthWidth:Int(map.width),depthHeight:Int(map.height))
+                                       depthWidth:Int(map.width),depthHeight:Int(map.height),
+                                       horizontalFOV:Double(image.videoFieldOfView))
             guard pair.isCompatible, pair.fitsCaptureBudget || image == current else { continue }
-            if let best = selected {
-                if pair.fitsCaptureBudget != best.resolution.fitsCaptureBudget {
-                    if !pair.fitsCaptureBudget { continue }
-                } else if best.resolution.priority >= pair.priority { continue }
-            }
+            if let best = selected, !pair.preferred(over:best.resolution) { continue }
             selected = (image,depth,pair)
         }
     }

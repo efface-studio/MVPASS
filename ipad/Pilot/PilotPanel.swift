@@ -83,24 +83,24 @@ struct PilotPanel: View {
     private func review(_ account: PilotMember) -> some View {
         ScrollView {
             VStack(alignment:.leading,spacing:18) {
-                Text(account.name + "님").font(.title.bold())
+                Text(account.name + (t == .ko ? "님" : "")).font(.title.bold())
                 if task == .withdrawal {
-                    Text("이 기기에서 얼굴 정보를 삭제하고 회원 계정과의 연결을 해제합니다. 기존 출석 기록은 유지됩니다.")
+                    Text(t("이 기기에서 얼굴 정보를 삭제하고 회원 계정과의 연결을 해제합니다. 기존 출석 기록은 유지됩니다."))
                         .font(.title3)
-                    Button("얼굴 등록 철회하기",role:.destructive) {
+                    Button(t("얼굴 등록 철회하기"),role:.destructive) {
                         perform({ try $0.withdraw(account) }) { finish() }
                     }.buttonStyle(MainAction())
                 } else {
-                    Text("이 아이폰에서만 쓰는 시험 기능입니다. 본인 얼굴을 직접 등록해 주세요.")
+                    Text(t("이 아이폰에서만 쓰는 시험 기능입니다. 본인 얼굴을 직접 등록해 주세요."))
                         .font(.headline)
-                    Text("정면과 양옆을 차례로 확인합니다. 얼굴 사진과 깊이 영상은 저장하거나 전송하지 않아요. 얼굴 특징값은 이 기기에 암호화해 보관합니다.")
-                    Text("서버에는 회원과 기기를 연결하는 번호, 동의 시각과 출석 기록이 남습니다. 얼굴 등록은 \(KioskTime.validUntil(permit.expires))까지 유효하며, 관리자 메뉴에서 철회할 수 있습니다.")
-                    Text("동의하지 않아도 회원 로그인이나 QR로 출석할 수 있습니다.").foregroundStyle(Palette.muted)
+                    Text(t("정면·왼쪽·오른쪽·위·아래에서 얼굴을 확인합니다. 얼굴 사진과 깊이 영상은 저장하거나 전송하지 않아요. 얼굴 특징값은 이 기기에 암호화해 보관합니다."))
+                    Text(t("서버에는 회원과 기기를 연결하는 번호, 동의 시각과 출석 기록이 남습니다. 얼굴 등록은 {date}까지 유효하며, 관리자 메뉴에서 철회할 수 있습니다.").replacingOccurrences(of:"{date}",with:KioskTime.validUntil(permit.expires)))
+                    Text(t("동의하지 않아도 회원 로그인이나 QR로 출석할 수 있습니다.")).foregroundStyle(Palette.muted)
                     Divider()
-                    Toggle("회원 정보와 출석 기록 처리에 동의합니다",isOn:$personal).accessibilityIdentifier("trial.personal")
+                    Toggle(t("회원 정보와 출석 기록 처리에 동의합니다"),isOn:$personal).accessibilityIdentifier("trial.personal")
                     Divider()
-                    Toggle("얼굴 특징값을 기기에서 처리하는 데 동의합니다",isOn:$biometric).accessibilityIdentifier("trial.biometric")
-                    Button("동의하고 촬영 시작",action:prepare).buttonStyle(MainAction())
+                    Toggle(t("얼굴 특징값을 기기에서 처리하는 데 동의합니다"),isOn:$biometric).accessibilityIdentifier("trial.biometric")
+                    Button(t("동의하고 촬영 시작"),action:prepare).buttonStyle(MainAction())
                         .disabled(!personal || !biometric)
                 }
             }.font(.body).lineSpacing(5).padding(.vertical,8)
@@ -125,13 +125,11 @@ struct PilotPanel: View {
                     .clipShape(RoundedRectangle(cornerRadius:22))
                     .frame(maxWidth:480,maxHeight:560)
                 if task == .enrollment {
-                    CaptureMeters(titles:camera.status.steps,values:camera.status.percentages)
+                    CaptureMeters(titles:camera.status.steps.map { t($0) },values:camera.status.percentages)
                 }
                 Text(t(camera.status.instruction)).font(.title3.bold()).multilineTextAlignment(.center)
                     .fixedSize(horizontal:false,vertical:true).frame(minHeight:60)
-                if task == .enrollment && !camera.status.frontalOnly {
-                    Button("남은 단계는 정면으로") { camera.frontOnly() }.frame(minHeight:48)
-                }
+
             } else { KioskSkeleton(.startup) }
         }.frame(maxWidth:.infinity,maxHeight:.infinity)
     }
@@ -192,17 +190,17 @@ struct PilotPanel: View {
 
     private func start(_ gallery: PilotGallery) {
         guard active, permit.valid else { close(); return }
-        if task == .attendance && epoch() - gallery.checked > 30 { failed(Retry("timeout")); return }
+        if task == .attendance && !(0...30).contains(epoch()-gallery.checked) { failed(Retry("timeout")); return }
         stage = .scanning
-        camera.start(templates:task == .attendance ? gallery.templates : nil) { answer in
+        let deadline = task == .attendance ? gallery.deadline(permit) : permit.expires
+        camera.start(templates:task == .attendance ? gallery.templates : nil,deadline:deadline) { answer in
             guard active else { return }
             switch answer {
             case .failure(let error): failed(error)
             case .success(.enrollment(let vectors)):
                 guard task == .enrollment, let member, personal && biometric else { close(); return }
                 guard LocalMatch.consistent(vectors) else { failed(Retry("inconsistent")); return }
-                let existing = LocalMatch.identify(vectors,gallery:gallery.templates)
-                guard existing.reason == .unknown else { failed(Retry("duplicate")); return }
+                guard !LocalMatch.overlaps(vectors,gallery:gallery.templates) else { failed(Retry("duplicate")); return }
                 perform({ try $0.register(member,samples:vectors) }) { finish() }
             case .success(.matched(let index)):
                 guard task == .attendance else { close(); return }

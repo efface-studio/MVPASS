@@ -6,12 +6,16 @@ enum PilotCapture {
     case matched(Int)
 }
 
-/// A new session is created only after an explicit tap. The receiver never
-/// hands frames or scores to Station, just a local index or enrollment vectors.
+/// Sessions require a manual request or an operator-enabled attendance visit.
+/// Only a local index or enrollment vectors leave this capture pipeline.
 final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchronizerDelegate {
     @Published private(set) var status = TrialStatus()
     @Published private(set) var live = false
     @Published private(set) var captureSize: CGSize?
+    #if MVPASS_FIELD_TEST
+    private var field = FieldTrace()
+    private(set) var measurement: FieldReading?
+    #endif
     let session = AVCaptureSession()
     private let worker = DispatchQueue(label:"studio.efface.pilot.camera",qos:.userInitiated)
     private let video = AVCaptureVideoDataOutput()
@@ -21,16 +25,27 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     private var flow = TrialFlow()
     private var scan: AttendanceScan?
     private var last: Int64 = 0
+    private var idle = false
+    private var automatic = false
     private var previous = CMTime.invalid
     private var previousDepth = CMTime.invalid
     private var started = false
+    private var clearScene: EmptyScene?
+    private var onClear: (() -> Void)?
+    private var expiresAt: Int64?
     private var running = false
     private var callback: ((Result<PilotCapture,Error>) -> Void)?
     private var observer: NSObjectProtocol?
 
-    func start(templates: [[Vector]]?, completion: @escaping (Result<PilotCapture,Error>) -> Void) {
+    func start(templates: [[Vector]]?, deadline: Int64? = nil, automatic: Bool = false,
+               afterDeparture: (() -> Void)? = nil,
+               completion: @escaping (Result<PilotCapture,Error>) -> Void) {
         guard !started else { return }
         started = true
+        self.automatic = automatic && templates != nil
+        expiresAt = deadline
+        onClear = afterDeparture
+        if afterDeparture != nil { clearScene = EmptyScene() }
         callback = completion
         worker.async { [weak self] in
             guard let self else { return }
@@ -54,23 +69,23 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                     self.status = initial
                     self.live = true
                 }
-                self.worker.asyncAfter(deadline:.now() + (templates == nil ? 90 : 30)) { [weak self] in
+                #if MVPASS_FIELD_TEST
+                let lifetime: Int64 = templates == nil ? 90 : 5
+                self.field.started = uptime()
+                #else
+                let lifetime: Int64 = templates == nil ? 90 : 30
+                #endif
+                let remaining = min(lifetime,deadline.map { max(0,$0-epoch()) } ?? lifetime)
+                self.worker.asyncAfter(deadline:.now() + Double(remaining)) { [weak self] in
                     self?.finish(.failure(Retry("timeout")))
                 }
             } catch { self.finish(.failure(error)) }
         }
     }
 
-    func frontOnly() {
-        worker.async {
-            guard self.running, self.scan == nil else { return }
-            self.flow.useFrontOnly()
-            self.update()
-        }
-    }
-
     func cancel() {
         callback = nil
+        onClear = nil
         live = false
         worker.async { self.finish(nil) }
     }
@@ -85,10 +100,18 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         engine = nil
         flow = TrialFlow()
         scan = nil
+        #if MVPASS_FIELD_TEST
+        let reading = field.end(at:uptime())
+        field = FieldTrace()
+        #endif
         if session.isRunning { session.stopRunning() }
         DispatchQueue.main.async {
+            #if MVPASS_FIELD_TEST
+            self.measurement = reading
+            #endif
             let completion = self.callback
             self.callback = nil
+            self.onClear = nil
             self.live = false
             if let outcome { completion?(outcome) }
         }
@@ -104,7 +127,8 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     func dataOutputSynchronizer(_ synchronizer: AVCaptureDataOutputSynchronizer,
                                 didOutput collection: AVCaptureSynchronizedDataCollection) {
         let now = uptime()
-        guard running, let engine, now-last >= 90, scan != nil || flow.wantsFrame(now) else { return }
+        guard running, let engine, now-last >= (idle ? 180 : 90), scan != nil || flow.wantsFrame(now) else { return }
+        if let expiresAt, epoch() >= expiresAt { finish(.failure(Retry("timeout"))); return }
         let thermal = ProcessInfo.processInfo.thermalState
         guard thermal != .serious && thermal != .critical else { finish(.failure(Retry("heat"))); return }
         guard let videoFrame = collection.synchronizedData(for:video) as? AVCaptureSynchronizedSampleBufferData,
@@ -113,6 +137,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
               !map.depthDataWasDropped else { return }
         let stamp = CMSampleBufferGetPresentationTimeStamp(videoFrame.sampleBuffer)
         guard stamp.isNumeric, map.timestamp.isNumeric,
+              abs(CMTimeSubtract(stamp,map.timestamp).seconds) <= 1.0/30.0,
               !previous.isValid || stamp > previous,
               !previousDepth.isValid || map.timestamp > previousDepth else { return }
         if !previous.isValid {
@@ -126,15 +151,39 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         let captured = CMTimeConvertScale(stamp,timescale:1000,method:.roundTowardZero).value
         do {
             var result: LocalMatch?
-            try withVisionFrame(image,retryMirrored: true) { faces, rgb in
+            try withTrialFrame(image,enrollment:scan == nil) { faces, rgb in
+                // Keep full speed when tracking. On an empty welcome screen
+                // avoid repeated full-resolution Vision work between visitors.
+                idle = automatic && faces.isEmpty
+                if clearScene != nil {
+                    if clearScene?.observe(faces:faces.count,at:captured) == true {
+                        clearScene = nil
+                        DispatchQueue.main.async {
+                            self.onClear?()
+                            self.onClear = nil
+                        }
+                    }
+                    return
+                }
                 try withDepthSurface(map.depthData) { surface in
                     if scan != nil {
+                        #if MVPASS_FIELD_TEST
+                        field.observe(faces,frame:rgb,surface:surface,now:now)
+                        result = try scan?.frame(faces,rgb:rgb,surface:surface,now:captured) { input in
+                            let vector = try engine.extract(input)
+                            field.add(vector,at:now)
+                            return vector
+                        }
+                        field.complete(result,scan:scan,at:uptime())
+                        #else
                         result = try scan?.frame(faces,rgb:rgb,surface:surface,now:captured,extract:engine.extract)
+                        #endif
                     } else {
                         try flow.frame(faces,rgb:rgb,surface:surface,now:now,extract:engine.extract)
                     }
                 }
             }
+            if let expiresAt, epoch() >= expiresAt { finish(.failure(Retry("timeout"))); return }
             if let result {
                 if result.reason == .match, let index = result.index { finish(.success(.matched(index))) }
                 else { finish(.failure(Retry(result.reason == .ambiguous ? "ambiguous" : "unknown"))) }

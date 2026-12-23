@@ -1,0 +1,566 @@
+{
+  "date_kst": "2026-12-23",
+  "commits": {
+    "before": "03b0720a6723b31b5de418d67f6366af36794f22",
+    "after": "f8a0e939a9040c3c9d33ca0fa92728eabc45dfb2"
+  },
+  "host": {
+    "cpu": "Apple M2 Pro",
+    "system": "macOS 27.2.1",
+    "xcode": "27.3",
+    "inference": "ONNX Runtime 1.31.1 CPU",
+    "model": "SFace INT8",
+    "model_sha256": "2b0e941e6f16cc048c20aee0c8e31f569118f65d702914540f7bfdc14048d78a"
+  },
+  "input": {
+    "path": "web/public/product/check-in.webp",
+    "sha256": "4485593fba3f0759bd8233edc56204285fdd57605dde3f3bea6016bdeabfcd20",
+    "resolution": [
+      1440,
+      1920
+    ],
+    "orientations": 2,
+    "positions": 30,
+    "widths": [
+      55,
+      75,
+      92,
+      108,
+      132,
+      160,
+      260
+    ],
+    "order": [
+      "before",
+      "after",
+      "after",
+      "before",
+      "before",
+      "after"
+    ]
+  },
+  "mac": {
+    "kind": "fixture_rgb_only",
+    "before": {
+      "runs": 3,
+      "thermal": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "all": {
+        "frames": 1260,
+        "single_face": 1230,
+        "usable": 834
+      },
+      "excluded": {
+        "closer": 330,
+        "landmarks": 66,
+        "no_single_face": 30
+      },
+      "width_px": {
+        "55": {
+          "original": {
+            "frames": 90,
+            "single_face": 78,
+            "usable": 0
+          },
+          "mirrored": {
+            "frames": 90,
+            "single_face": 72,
+            "usable": 0
+          }
+        },
+        "75": {
+          "original": {
+            "frames": 90,
+            "single_face": 90,
+            "usable": 0
+          },
+          "mirrored": {
+            "frames": 90,
+            "single_face": 90,
+            "usable": 0
+          }
+        },
+        "92": {
+          "original": {
+            "frames": 90,
+            "single_face": 90,
+            "usable": 87
+          },
+          "mirrored": {
+            "frames": 90,
+            "single_face": 90,
+            "usable": 90
+          }
+        },
+        "108": {
+          "original": {
+            "frames": 90,
+            "single_face": 90,
+            "usable": 75
+          },
+          "mirrored": {
+            "frames": 90,
+            "single_face": 90,
+            "usable": 90
+          }
+        },
+        "132": {
+          "original": {
+            "frames": 90,
+            "single_face": 90,
+            "usable": 57
+          },
+          "mirrored": {
+            "frames": 90,
+            "single_face": 90,
+            "usable": 81
+          }
+        },
+        "160": {
+          "original": {
+            "frames": 90,
+            "single_face": 90,
+            "usable": 90
+          },
+          "mirrored": {
+            "frames": 90,
+            "single_face": 90,
+            "usable": 90
+          }
+        },
+        "260": {
+          "original": {
+            "frames": 90,
+            "single_face": 90,
+            "usable": 84
+          },
+          "mirrored": {
+            "frames": 90,
+            "single_face": 90,
+            "usable": 90
+          }
+        }
+      },
+      "times_ms": {
+        "model_load": {
+          "n": 3,
+          "mean": 96.66074,
+          "p95": 118.19108
+        },
+        "single_detection_all": {
+          "n": 1260,
+          "mean": 7.21475,
+          "p95": 8.50375
+        },
+        "through_embedding_if_usable": {
+          "n": 834,
+          "mean": 13.33095,
+          "p95": 14.76129
+        },
+        "embedding_if_usable": {
+          "n": 834,
+          "mean": 5.89915,
+          "p95": 6.35904
+        },
+        "embedding_fixed_input": {
+          "n": 300,
+          "mean": 5.77035,
+          "p95": 6.25879
+        },
+        "search_32_mean_of_20": {
+          "n": 105,
+          "mean": 0.02084,
+          "p95": 0.02161
+        }
+      }
+    },
+    "after": {
+      "runs": 3,
+      "thermal": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "all": {
+        "frames": 1260,
+        "single_face": 1230,
+        "usable": 897
+      },
+      "excluded": {
+        "closer": 330,
+        "no_single_face": 30,
+        "landmarks": 3
+      },
+      "width_px": {
+        "55": {
+          "original": {
+            "frames": 90,
+            "single_face": 78,
+            "usable": 0
+          },
+          "mirrored": {
+            "frames": 90,
+            "single_face": 72,
+            "usable": 0
+          }
+        },
+        "75": {
+          "original": {
+            "frames": 90,
+            "single_face": 90,
+            "usable": 0
+          },
+          "mirrored": {
+            "frames": 90,
+            "single_face": 90,
+            "usable": 0
+          }
+        },
+        "92": {
+          "original": {
+            "frames": 90,
+            "single_face": 90,
+            "usable": 90
+          },
+          "mirrored": {
+            "frames": 90,
+            "single_face": 90,
+            "usable": 90
+          }
+        },
+        "108": {
+          "original": {
+            "frames": 90,
+            "single_face": 90,
+            "usable": 90
+          },
+          "mirrored": {
+            "frames": 90,
+            "single_face": 90,
+            "usable": 90
+          }
+        },
+        "132": {
+          "original": {
+            "frames": 90,
+            "single_face": 90,
+            "usable": 87
+          },
+          "mirrored": {
+            "frames": 90,
+            "single_face": 90,
+            "usable": 90
+          }
+        },
+        "160": {
+          "original": {
+            "frames": 90,
+            "single_face": 90,
+            "usable": 90
+          },
+          "mirrored": {
+            "frames": 90,
+            "single_face": 90,
+            "usable": 90
+          }
+        },
+        "260": {
+          "original": {
+            "frames": 90,
+            "single_face": 90,
+            "usable": 90
+          },
+          "mirrored": {
+            "frames": 90,
+            "single_face": 90,
+            "usable": 90
+          }
+        }
+      },
+      "times_ms": {
+        "model_load": {
+          "n": 3,
+          "mean": 89.94599,
+          "p95": 93.52175
+        },
+        "single_detection_all": {
+          "n": 1260,
+          "mean": 7.608,
+          "p95": 13.64996
+        },
+        "through_embedding_if_usable": {
+          "n": 897,
+          "mean": 13.92684,
+          "p95": 20.54554
+        },
+        "embedding_if_usable": {
+          "n": 897,
+          "mean": 5.99129,
+          "p95": 6.38079
+        },
+        "embedding_fixed_input": {
+          "n": 300,
+          "mean": 5.97249,
+          "p95": 6.43108
+        },
+        "search_32_mean_of_20": {
+          "n": 105,
+          "mean": 0.03333,
+          "p95": 0.03573
+        }
+      }
+    }
+  },
+  "depth": {
+    "assumptions": {
+      "depth_width_px": 640,
+      "horizontal_fov_deg": 74,
+      "eye_distance_mm": 63
+    },
+    "before": {
+      "confirmed": 0,
+      "immediate": 0,
+      "plane_frames": 37800,
+      "rows": [
+        {
+          "attempts": 60,
+          "eyes_px": 46.33794254814939,
+          "passed": 60,
+          "range": 0.5,
+          "yaw": -30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 53.50644720773493,
+          "passed": 60,
+          "range": 0.5,
+          "yaw": 0
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 46.33794254814939,
+          "passed": 60,
+          "range": 0.5,
+          "yaw": 30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 23.168971274074696,
+          "passed": 60,
+          "range": 1,
+          "yaw": -30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 26.753223603867465,
+          "passed": 60,
+          "range": 1,
+          "yaw": 0
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 23.168971274074696,
+          "passed": 60,
+          "range": 1,
+          "yaw": 30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 15.445980849383131,
+          "passed": 60,
+          "range": 1.5,
+          "yaw": -30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 17.83548240257831,
+          "passed": 60,
+          "range": 1.5,
+          "yaw": 0
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 15.445980849383131,
+          "passed": 60,
+          "range": 1.5,
+          "yaw": 30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 11.584485637037348,
+          "passed": 0,
+          "range": 2,
+          "yaw": -30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 13.376611801933732,
+          "passed": 0,
+          "range": 2,
+          "yaw": 0
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 11.584485637037348,
+          "passed": 0,
+          "range": 2,
+          "yaw": 30
+        }
+      ],
+      "source": "simulated_depth_only",
+      "weak": 0
+    },
+    "after": {
+      "confirmed": 0,
+      "immediate": 0,
+      "plane_frames": 37800,
+      "rows": [
+        {
+          "attempts": 60,
+          "eyes_px": 46.33794254814939,
+          "passed": 60,
+          "range": 0.5,
+          "yaw": -30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 53.50644720773493,
+          "passed": 60,
+          "range": 0.5,
+          "yaw": 0
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 46.33794254814939,
+          "passed": 60,
+          "range": 0.5,
+          "yaw": 30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 23.168971274074696,
+          "passed": 60,
+          "range": 1,
+          "yaw": -30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 26.753223603867465,
+          "passed": 60,
+          "range": 1,
+          "yaw": 0
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 23.168971274074696,
+          "passed": 60,
+          "range": 1,
+          "yaw": 30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 15.445980849383131,
+          "passed": 60,
+          "range": 1.5,
+          "yaw": -30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 17.83548240257831,
+          "passed": 60,
+          "range": 1.5,
+          "yaw": 0
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 15.445980849383131,
+          "passed": 60,
+          "range": 1.5,
+          "yaw": 30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 11.584485637037348,
+          "passed": 43,
+          "range": 2,
+          "yaw": -30
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 13.376611801933732,
+          "passed": 55,
+          "range": 2,
+          "yaw": 0
+        },
+        {
+          "attempts": 60,
+          "eyes_px": 11.584485637037348,
+          "passed": 48,
+          "range": 2,
+          "yaw": 30
+        }
+      ],
+      "source": "simulated_depth_only",
+      "weak": 0
+    }
+  },
+  "simulator": {
+    "before": {
+      "all": {
+        "frames": 420,
+        "single_face": 418,
+        "usable": 0
+      },
+      "excluded": {
+        "landmarks": 360,
+        "closer": 58,
+        "no_single_face": 2
+      }
+    },
+    "after": {
+      "all": {
+        "frames": 420,
+        "single_face": 418,
+        "usable": 0
+      },
+      "excluded": {
+        "landmarks": 360,
+        "closer": 58,
+        "no_single_face": 2
+      }
+    }
+  },
+  "device": {
+    "model": "iPhone 17 Pro",
+    "camera_trials": 0,
+    "measured_max_distance_m": null,
+    "decision_ms": null,
+    "far": null,
+    "frr": null,
+    "tar": null,
+    "roc": null,
+    "eer": null,
+    "pad": null
+  }
+}

@@ -160,7 +160,7 @@ final class TrialRoster {
         var file: String { "template-" + member.id.uuidString.lowercased() }
 
         func seal(_ vectors: [Vector]) throws -> Data {
-            guard vectors.count == 3 else { throw Retry("vectors") }
+            guard [3, 5].contains(vectors.count) else { throw Retry("vectors") }
             let payload = try JSONEncoder().encode(vectors.map(\.encoded))
             let sealed = try AES.GCM.seal(payload, using: SymmetricKey(data: secret),
                                            authenticating: Data(file.utf8))
@@ -172,7 +172,7 @@ final class TrialRoster {
             let plain = try AES.GCM.open(AES.GCM.SealedBox(combined: bytes),
                                           using: SymmetricKey(data: secret), authenticating: Data(file.utf8))
             let raw = try JSONDecoder().decode([String].self, from: plain)
-            guard raw.count == 3 else { throw Retry("vectors") }
+            guard [3, 5].contains(raw.count) else { throw Retry("vectors") }
             return try raw.map(Vector.init(encoded:))
         }
     }
@@ -241,7 +241,7 @@ final class TrialRoster {
 
     func add(_ member: TrialMember, vectors: [Vector], now: Date = Date()) throws {
         try check(member)
-        guard vectors.count == 3, now < member.expires else { throw Retry("vectors") }
+        guard [3, 5].contains(vectors.count), now < member.expires else { throw Retry("vectors") }
         let record = Record(member: member, secret: SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) },separateHistory:true)
         guard member.saved, let consent = member.consent, consent.validUntil == member.expires,
               consent.agreedAt <= now else { throw Retry("consent") }

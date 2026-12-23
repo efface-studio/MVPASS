@@ -522,6 +522,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         }
         let stamp = CMSampleBufferGetPresentationTimeStamp(rgb.sampleBuffer)
         guard stamp.isNumeric, map.timestamp.isNumeric,
+              abs(CMTimeSubtract(stamp,map.timestamp).seconds) <= 1.0/30.0,
               !lastTimestamp.isValid || stamp > lastTimestamp,
               !lastMapTimestamp.isValid || map.timestamp > lastMapTimestamp else { return }
         lastTimestamp = stamp
@@ -540,7 +541,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         if scan != nil { timing.observe(face:false,at:now) }
         do {
             var decision: LocalMatch?
-            try withVisionFrame(image,retryMirrored: true) { faces, rgb in
+            try withTrialFrame(image,enrollment:scan == nil) { faces, rgb in
                 try withDepthSurface(map.depthData) { surface in
                     if scan != nil {
                         timing.observe(face:faces.count == 1,at:uptime())
@@ -562,15 +563,14 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             }
             switch flow.status.step {
             case .registered:
-                guard let member = registering, flow.samples.count == 3 else { throw Retry("roster") }
+                guard let member = registering, LocalMatch.validCount(flow.samples.count) else { throw Retry("roster") }
                 let vectors = flow.samples
                 guard LocalMatch.consistent(vectors) else {
-                    fail("세 번 촬영한 얼굴이 일치하지 않습니다. 다시 등록해 주세요.")
+                    fail("촬영한 얼굴이 일치하지 않습니다. 다시 등록해 주세요.")
                     return
                 }
                 let existing = try gallery()
-                let duplicate = LocalMatch.identify(vectors,gallery: existing)
-                guard duplicate.reason != .match else {
+                guard !LocalMatch.overlaps(vectors,gallery:existing) else {
                     fail("이미 등록된 얼굴입니다. 출석하기를 눌러 주세요.")
                     return
                 }

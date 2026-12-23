@@ -19,6 +19,14 @@ struct TrialAlignment: AlignmentRules {
         return nil
     }
 
+    // A second landmark pass is useful for oblique faces when the first
+    // geometry cannot be aligned. Never retry a small, hidden or valid face.
+    func retryGeometry(_ face: Face, width: Int) -> Bool {
+        guard distance(face,width:width) == nil, let pose = try? TrialPose(face),
+              abs(pose.offset) > 0.1 else { return false }
+        return (try? RgbFrame.transform(face,self)) == nil
+    }
+
     func hint(_ reason: String) -> String {
         switch reason {
         case "closer": return "조금 더 가까이 와 주세요"
@@ -53,64 +61,176 @@ struct TrialStatus: Equatable {
 
     var steps: [String] {
         if remainingFrontFrom == 2 { return ["정면 1", "왼쪽", "정면 2"] }
-        return frontalOnly ? ["정면 1", "정면 2", "정면 3"] : ["정면", "왼쪽", "오른쪽"]
+        return frontalOnly ? ["정면 1", "정면 2", "정면 3"] : ["정면", "왼쪽", "오른쪽", "위", "아래"]
     }
 
     var direction: HeadTurn? { interrupted ? nil : target }
 
     var target: HeadTurn? {
         guard step == .register, !frontalOnly, !returningToCenter else { return nil }
-        return progress == 1 ? .left : progress == 2 ? .right : nil
+        switch progress {
+        case 1: return .left
+        case 2: return .right
+        case 3: return .up
+        case 4: return .down
+        default: return nil
+        }
     }
 
     var prompt: String {
         if returningToCenter { return "다시 정면을 잠시 바라봐 주세요" }
         switch target {
-        case .left: return "고개를 왼쪽으로 살짝 돌려 주세요"
-        case .right: return "고개를 오른쪽으로 살짝 돌려 주세요"
+        case .left: return "고개를 왼쪽으로 30도 정도 돌려 주세요"
+        case .right: return "고개를 오른쪽으로 30도 정도 돌려 주세요"
+        case .up: return "턱을 살짝 들어 주세요"
+        case .down: return "턱을 살짝 내려 주세요"
         case nil: return "정면을 바라봐 주세요"
         }
     }
 
     var percentages: [Int] {
-        (0..<3).map { $0 < progress ? 100 : $0 == progress ? percent : 0 }
+        steps.indices.map { $0 < progress ? 100 : $0 == progress ? percent : 0 }
     }
 }
 
-// Direction only. The nose position is projected onto the eye line to cancel head roll,
-// divided by eye distance to cancel scale, and compared with the person's first pose.
-private struct Pose {
-    let yaw: Double?
-    let offset: Double
+/// Project onto the eye line and its normal. The nose-to-mouth ratio, unlike
+/// the raw y coordinate, does not change when the person walks or tilts.
+struct TrialPose {
+    let yaw, pitch: Double?
+    let offset, vertical, mouth: Double
+    let roll: Double
 
     init(_ face: Face) throws {
-        guard let value = face.noseOffset else { throw Retry("landmarks") }
-        offset = value
+        guard let horizontal = face.noseOffset, horizontal.isFinite else { throw Retry("landmarks") }
+        let a = face.marks[0], b = face.marks[1], nose = face.marks[2]
+        let l = face.marks[3], r = face.marks[4]
+        let dx = b.x-a.x, dy = b.y-a.y, norm = dx*dx+dy*dy
+        func distance(_ p: Point) -> Double { ((p.y-a.y)*dx-(p.x-a.x)*dy)/norm }
+        let midLip = (distance(l)+distance(r))/2
+        let breadth = ((r.x-l.x)*dx+(r.y-l.y)*dy)/norm
+        let ratio = distance(nose)/midLip
+        guard (0.65...1.95).contains(midLip), (0.35...1.55).contains(breadth),
+              (0.18...0.82).contains(ratio), abs(distance(l)-distance(r)) < 0.42,
+              abs(horizontal) <= 0.55, abs(atan2(dy,dx)) <= 0.61,
+              !face.yaw.isFinite || abs(face.yaw) <= 53,
+              face.pitch.map({ $0.isFinite && abs($0) <= 36 }) ?? true else { throw Retry("landmarks") }
+        offset = horizontal
+        vertical = ratio
+        mouth = breadth
+        roll = atan2(dy,dx)
         yaw = face.yaw.isFinite ? face.yaw : nil
+        pitch = face.pitch
     }
 
     var isFrontal: Bool {
         abs(offset) < 0.08 && (yaw.map { abs($0) <= 12 } ?? true)
+            && (pitch.map { abs($0) <= 13 } ?? true) && (0.32...0.68).contains(vertical)
     }
 
-    func reaches(_ direction: HeadTurn, from neutral: Pose, holding: Bool) -> Bool {
-        // Positive x in the unmirrored frame is the visitor's left. Both the
-        // eye midpoint and the calibrated center must be crossed in this frame.
-        let sign = direction == .left ? 1.0 : -1.0
-        let travel = min(offset * sign, (offset - neutral.offset) * sign)
-        let fraction = holding ? 0.72 : 1.0
-        if travel >= 0.055 * fraction { return true }
-        // Vision yaw can be missing or quantized. It never decides the side.
-        guard travel >= 0.022 * fraction, let yaw, let base = neutral.yaw else { return false }
-        return abs(yaw) >= 7 * fraction && abs(yaw - base) >= 7 * fraction
+    func stable(since previous: TrialPose) -> Bool {
+        abs(offset-previous.offset) <= 0.095 && abs(vertical-previous.vertical) <= 0.075
+            && abs(roll-previous.roll) <= 0.14 && abs(mouth-previous.mouth) <= 0.19
+    }
+
+    func reaches(_ direction: HeadTurn, from neutral: TrialPose, holding: Bool) -> Bool {
+        let fraction = holding ? 0.85 : 1.0
+        switch direction {
+        case .left, .right:
+            // The unmirrored landmarks decide the sign. A missing, quantized or
+            // reversed yaw measurement alone can never choose a side.
+            let sign = direction == .left ? 1.0 : -1.0
+            let travel = min(offset*sign,(offset-neutral.offset)*sign)
+            guard abs(vertical-neutral.vertical) < 0.14, abs(pitch ?? 0) <= 20 else { return false }
+            let turned = abs(yaw ?? 0) >= 24 && abs((yaw ?? 0)-(neutral.yaw ?? 0)) >= 18
+            return travel >= (turned ? 0.115 : 0.175)*fraction
+        case .up, .down:
+            let sign = direction == .up ? -1.0 : 1.0
+            let travel = (vertical-neutral.vertical)*sign
+            guard abs(offset-neutral.offset) < 0.10, abs(yaw ?? 0) <= 16 else { return false }
+            if let pitch, let base = neutral.pitch {
+                // Vision reports nodding down as positive.
+                let delta = (pitch-base)*sign
+                if delta < -4 { return false }
+                if delta >= 8*fraction && travel >= 0.025*fraction { return true }
+            }
+            return travel >= 0.075*fraction
+        }
+    }
+}
+
+/// Inspect the foreground separately from the background. Reject a feature
+/// region without usable texture even when the whole crop is sharp and bright.
+enum TrialQuality {
+    static func score(_ rgb: [Float]) throws -> Double {
+        guard rgb.count == pixelCount else { throw Retry("landmarks") }
+        func light(_ x: Int, _ y: Int) -> Double {
+            let i = (y*side+x)*3
+            return (1 + 0.299*Double(rgb[i]) + 0.587*Double(rgb[i+1]) + 0.114*Double(rgb[i+2]))*127.5
+        }
+        var contrast = 0.0, exposure = 0.0, detail = 0.0
+        for (cx,cy) in [(38,52),(74,52),(56,72),(56,92)] {
+            var sum = 0.0, squared = 0.0, energy = 0.0, clipped = 0
+            for y in (cy-8)...(cy+8) {
+                for x in (cx-10)...(cx+10) {
+                    let l = light(x,y)
+                    if l < 6 || l > 249 { clipped += 1 }
+                    sum += l
+                    squared += l*l
+                    let d = light(x-1,y)+light(x+1,y)+light(x,y-1)+light(x,y+1)-4*l
+                    energy += d*d
+                }
+            }
+            let count = 17.0*21.0
+            let mean = sum/count
+            let variance = squared/count-mean*mean
+            guard (18...241).contains(mean), Double(clipped) < 0.45*count else { throw Retry("light") }
+            guard variance >= 9, energy/count >= 1.5 else { throw Retry("landmarks") }
+            contrast += min(1,sqrt(variance)/40)
+            exposure += 1-abs(mean-128)/128
+            detail += min(1,sqrt(energy/count)/28)
+        }
+        return (contrast+exposure+2*detail)/16
+    }
+}
+
+/// Only embeddings survive a callback. Pick a well-supported actual capture,
+/// not a synthetic angle or an average across unrelated people.
+struct TrialTake {
+    private var frames: [(vector: Vector, quality: Double)] = []
+    private var last: Int64?
+    var count: Int { frames.count }
+
+    mutating func consider(_ rgb: [Float], quality: Double, time: Int64, anchor: Vector?,
+                           extract: ([Float]) throws -> Vector) throws -> Bool {
+        if let last, time-last < 160 { return true }
+        let vector = try extract(rgb)
+        guard anchor.map({ $0.similarity(vector) >= LocalMatch.reference }) ?? true,
+              frames.allSatisfy({ $0.vector.similarity(vector) >= LocalMatch.reference }) else { return false }
+        last = time
+        frames.append((vector,quality))
+        if frames.count > 5 {
+            let worst = frames.indices.min { frames[$0].quality < frames[$1].quality }!
+            frames.remove(at:worst)
+        }
+        return true
+    }
+
+    func selected() -> Vector? {
+        guard count >= 3 else { return nil }
+        return frames.map { sample -> (Vector,Double) in
+            let similarity = frames.reduce(0) { $0 + sample.vector.similarity($1.vector) }/Double(count)
+            return (sample.vector,0.7*similarity + 0.3*sample.quality)
+        }.max { $0.1 < $1.1 }?.0
     }
 }
 
 struct TrialFlow {
     private(set) var status = TrialStatus()
     private(set) var samples: [Vector] = []
-    private var neutral: Pose?
-    private var frontPoses: [Pose] = []
+    private var neutral: TrialPose?
+    private var frontPoses: [TrialPose] = []
+    private var take = TrialTake()
+    private var previousPose: TrialPose?
     private var centeredFrames = 0
     private var validTime: Int64 = 0
     private var lastAccepted: Int64?
@@ -123,6 +243,8 @@ struct TrialFlow {
 
     private mutating func clearHold() {
         depthTrack = DepthTrack()
+        take = TrialTake()
+        previousPose = nil
         frontPoses.removeAll(keepingCapacity: true)
         centeredFrames = 0
         lastAccepted = nil
@@ -133,7 +255,7 @@ struct TrialFlow {
     }
 
     mutating func useFrontOnly() {
-        guard status.step == .register, !status.frontalOnly else { return }
+        guard status.step == .register, samples.count < 3, !status.frontalOnly else { return }
         clearHold()
         status.remainingFrontFrom = samples.count
         status.returningToCenter = false
@@ -175,8 +297,9 @@ struct TrialFlow {
             return
         }
         let turn = status.target
-        let visibility = turn == nil ? "눈과 코, 입이 보이게 해 주세요" : "두 눈이 보이도록 조금 덜 돌려 주세요"
-        guard face.marks.count == 5, let pose = try? Pose(face) else {
+        let lateral = turn == .left || turn == .right
+        let visibility = !lateral ? "눈과 코, 입이 보이게 해 주세요" : "두 눈이 보이도록 조금 덜 돌려 주세요"
+        guard face.marks.count == 5, let pose = try? TrialPose(face) else {
             interrupted(visibility, now: now)
             return
         }
@@ -194,7 +317,7 @@ struct TrialFlow {
         status.interrupted = false
         let target: Bool
         if status.returningToCenter, let neutral {
-            target = pose.isFrontal && !pose.reaches(.left, from: neutral, holding: false)
+            target = pose.isFrontal && abs(pose.vertical-neutral.vertical) < 0.048 && !pose.reaches(.left, from: neutral, holding: false)
                 && !pose.reaches(.right, from: neutral, holding: false)
         } else if let turn, let neutral {
             target = pose.reaches(turn, from: neutral, holding: lastAccepted != nil)
@@ -207,7 +330,7 @@ struct TrialFlow {
             return
         }
         let sampleDepth = surface?.evidence(face,videoWidth: rgb.width,videoHeight: rgb.height,
-                                            sideView: turn != nil) ?? .sparse
+                                            sideView: lateral) ?? .sparse
         let depth = depthTrack.confirm(sampleDepth,face:face,now:now)
         if depth == .subtle {
             // Waiting frames must not contribute to the registration hold.
@@ -218,7 +341,7 @@ struct TrialFlow {
         }
         guard depth == .relief else {
             if depth == .flat || depth == .format { clearHold() }
-            let adjustPose = turn != nil && (depth == .flat || depth == .sparse)
+            let adjustPose = lateral && (depth == .flat || depth == .sparse)
             interrupted(adjustPose ? visibility : depth.hint,now:now)
             return
         }
@@ -230,6 +353,14 @@ struct TrialFlow {
             return
         }
         defer { _ = aligned.withUnsafeMutableBytes { $0.initializeMemory(as: UInt8.self, repeating: 0) } }
+        let score: Double
+        do { score = try TrialQuality.score(aligned) }
+        catch let issue as Retry {
+            interrupted(quality.hint(issue.reason),now:now)
+            return
+        }
+        if let previousPose, !pose.stable(since:previousPose) { clearHold() }
+        previousPose = pose
         // A left-facing person moving back toward the camera is not a right
         // pose. Require consecutive centered, depth-checked frames in between.
         // This transition does not capture a fourth embedding or add hold time.
@@ -240,6 +371,12 @@ struct TrialFlow {
                 status.instruction = status.prompt
                 centeredFrames = 0
             }
+            return
+        }
+        guard try take.consider(aligned,quality:score,time:now,anchor:samples.first,extract:extract) else {
+            clearHold()
+            interrupted("처음 촬영한 분이 같은 방향으로 다시 시도해 주세요",now:now)
+            after = now + 900
             return
         }
         if samples.isEmpty { frontPoses.append(pose) }
@@ -254,25 +391,21 @@ struct TrialFlow {
         let hold: Int64 = 600
         let required = 6
         status.percent = min(99, min(acceptedFrames * 100 / required, Int((validTime+90)*100/(hold+90))))
-        guard validTime >= hold, acceptedFrames >= required else { return }
-        let vector = try extract(aligned)
+        guard validTime >= hold, acceptedFrames >= required, let vector = take.selected() else { return }
         // A last-frame landmark jump must not shift the reference for both turns.
         if samples.isEmpty {
-            let ordered = frontPoses.sorted { $0.offset < $1.offset }
-            neutral = ordered[ordered.count / 2]
+            let mid = frontPoses.count / 2
+            let x = frontPoses.map(\.offset).sorted()[mid]
+            let y = frontPoses.map(\.vertical).sorted()[mid]
+            neutral = frontPoses.min {
+                hypot($0.offset-x,$0.vertical-y) < hypot($1.offset-x,$1.vertical-y)
+            }
         }
         clearHold()
-        // Re-check every new view against the first. A new person can never
-        // contribute a view solely because a previous pose survived a tracking gap.
-        if let front = samples.first, front.similarity(vector) < LocalMatch.reference {
-            interrupted("처음 촬영한 분이 같은 방향으로 다시 시도해 주세요", now: now)
-            after = now + 900
-            return
-        }
         samples.append(vector)
         status.progress = samples.count
-        status.returningToCenter = samples.count == 2 && !status.frontalOnly
-        if samples.count == 3 {
+        status.returningToCenter = (2..<5).contains(samples.count) && !status.frontalOnly
+        if samples.count == status.steps.count {
             status.step = .registered
             status.instruction = "얼굴 등록을 마쳤습니다"
             lastPosition = nil

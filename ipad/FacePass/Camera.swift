@@ -16,7 +16,21 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     @Published private(set) var language = VisitorLanguage.ko
     @Published private(set) var largeText = false
     @Published private(set) var welcome = WelcomeEdition()
-    private var editing = false
+    @Published private(set) var editing = false
+    #if MVPASS_FACE_TRIAL
+    @Published private(set) var automaticPermit: PilotPermit?
+    var needsClearCamera = true
+    var automaticVisit: Int { visitID }
+
+    func automaticAttendance(_ enabled: Bool) {
+        guard enabled else { automaticPermit = nil; return }
+        guard editing, let grant = authorization, grant.expires > epoch(), grant.panel?.face == true,
+              screen.online, screen.purpose == "attendance", let permit = screen.services.pilot, permit.valid,
+              AVCaptureDevice.authorizationStatus(for:.video) == .authorized else { return }
+        needsClearCamera = true
+        automaticPermit = permit
+    }
+    #endif
     var askingPilotCamera = false
     private var customized: Bool {
         language.rawValue != welcome.language || largeText != welcome.large || helpOverlay != nil
@@ -54,6 +68,11 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
             guard let self else { return }
             let previous = self.screen
             self.screen = result
+            #if MVPASS_FACE_TRIAL
+            if self.automaticPermit != result.services.pilot || !result.online || result.purpose != "attendance" {
+                self.automaticPermit = nil
+            }
+            #endif
             if self.helpStatus != "sending" { self.helpStatus = result.assistance }
             if previous.hasMenu != result.hasMenu || previous.services != result.services ||
                 previous.purpose != result.purpose || previous.enrolling != result.enrolling ||
@@ -129,6 +148,9 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     }
 
     func stop() {
+        #if MVPASS_FACE_TRIAL
+        automaticPermit = nil
+        #endif
         helpEpoch += 1
         helpStatus = screen.assistance
         choose(.home)
@@ -219,6 +241,9 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     }
 
     func choose(_ next: AttendanceStep) {
+        #if MVPASS_FACE_TRIAL
+        if next != .home || step != .home { needsClearCamera = true }
+        #endif
         helpOverlay = nil
         passwordStep = false
         if next == .home {
