@@ -19,6 +19,7 @@
 		71137F83BB816EBBF1EEEB9B /* OperatorPad.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40427E051BD96DA5B08C06FB /* OperatorPad.swift */; };
 		90C9BB5158DE41CF6561970B /* LocalOperator.swift in Sources */ = {isa = PBXBuildFile; fileRef = F966CC50A0D0E707F5E5C9FB /* LocalOperator.swift */; };
 		94E7B6492EBCAA2B732C3DCC /* Engine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71FAEA775F972A1A738FC247 /* Engine.swift */; };
+		CB5F41981B214DD18645CA73 /* ResponseBuffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA07A2455E584BA5856D1EC2 /* ResponseBuffer.swift */; };
 		96A2AF0C1038684EC9B9EED0 /* TrialAttendance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D9C8E904B2B8780A88862AF /* TrialAttendance.swift */; };
 		98A017E2C8CF0BD4A622A812 /* Embedder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74CDBA75D0C5550535B03455 /* Embedder.swift */; };
 		9D32548F16E17082A49C8FEA /* TrialRoster.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B3EDAD7D4AEB920DB2D851B /* TrialRoster.swift */; };
@@ -45,6 +46,7 @@
 		40594461D2D936AF3EE86907 /* VisionFrame.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = VisionFrame.swift; path = FacePass/VisionFrame.swift; sourceTree = "<group>"; };
 		52E3D6DE1A8DA30DFF86C0C5 /* ManagerView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ManagerView.swift; sourceTree = "<group>"; };
 		71FAEA775F972A1A738FC247 /* Engine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Engine.swift; path = Sources/FacePassCore/Engine.swift; sourceTree = "<group>"; };
+		AA07A2455E584BA5856D1EC2 /* ResponseBuffer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ResponseBuffer.swift; path = Sources/FacePassCore/ResponseBuffer.swift; sourceTree = "<group>"; };
 		74CDBA75D0C5550535B03455 /* Embedder.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Embedder.swift; sourceTree = "<group>"; };
 		78F26A8558543750F00A00B1 /* LocalLink.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LocalLink.swift; sourceTree = "<group>"; };
 		7E593881497A5F321C9D91F8 /* SFace.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = SFace.h; sourceTree = "<group>"; };
@@ -115,6 +117,7 @@
 			children = (
 				40594461D2D936AF3EE86907 /* VisionFrame.swift */,
 				71FAEA775F972A1A738FC247 /* Engine.swift */,
+				AA07A2455E584BA5856D1EC2 /* ResponseBuffer.swift */,
 				05531892E033DD9AB104695C /* Assets.xcassets */,
 				C691D2583BFBB4FFC42A8D88 /* KioskComponents.swift */,
 				CE83BC50DDFEBC94B605A843 /* DeviceStore.swift */,
@@ -232,6 +235,7 @@
 				A1484D30F297C23FC00C4E69 /* TrialFlow.swift in Sources */,
 				A8CB66531F9AF26537750BD3 /* VisionFrame.swift in Sources */,
 				94E7B6492EBCAA2B732C3DCC /* Engine.swift in Sources */,
+				CB5F41981B214DD18645CA73 /* ResponseBuffer.swift in Sources */,
 				9D32548F16E17082A49C8FEA /* TrialRoster.swift in Sources */,
 				44B4CB60114E47CABD552529 /* KioskComponents.swift in Sources */,
 				DB3653EB60FD1D6206918850 /* DeviceStore.swift in Sources */,
@@ -297,6 +301,7 @@
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) MVPASS_STANDALONE_LAB";
 				SWIFT_OBJC_BRIDGING_HEADER = Lab/SFace.h;
 				SWIFT_VERSION = 5.0;
 				"SYSTEM_HEADER_SEARCH_PATHS[sdk=iphoneos*]" = "$(inherited) $(SRCROOT)/../.local/lab/onnxruntime.xcframework/ios-arm64/onnxruntime.framework/Headers";
@@ -353,6 +358,7 @@
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) MVPASS_STANDALONE_LAB";
 				SWIFT_OBJC_BRIDGING_HEADER = Lab/SFace.h;
 				SWIFT_VERSION = 5.0;
 				"SYSTEM_HEADER_SEARCH_PATHS[sdk=iphoneos*]" = "$(inherited) $(SRCROOT)/../.local/lab/onnxruntime.xcframework/ios-arm64/onnxruntime.framework/Headers";

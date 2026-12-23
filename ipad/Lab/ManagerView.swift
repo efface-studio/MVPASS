@@ -209,7 +209,18 @@ struct ManagerView: View {
     }
 
     @ViewBuilder private var registration: some View {
-        RegistrationFields(name: $name,affiliation: $affiliation)
+        Section("사용자 정보") {
+            LabeledContent("이름") {
+                TextField("사용자 이름",text:$name)
+                    .textContentType(.name).accessibilityLabel("이름")
+            }
+            LabeledContent("소속") {
+                TextField("회사, 팀 또는 반",text:$affiliation)
+                    .accessibilityLabel("소속")
+            }
+        }
+        .multilineTextAlignment(.trailing)
+        .autocorrectionDisabled().textInputAutocapitalization(.never)
         terms
         consentToSync(existing: false)
         if let fieldError { Text(fieldError).foregroundStyle(Palette.warning) }

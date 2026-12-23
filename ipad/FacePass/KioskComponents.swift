@@ -72,7 +72,12 @@ struct MainAction: ButtonStyle {
 }
 
 struct KioskHeader: View {
+    #if MVPASS_STANDALONE_LAB
+    private let adminLabel = "관리자 메뉴"
+    #else
     @Environment(\.visitor) private var t
+    private var adminLabel: String { t("관리자 메뉴") }
+    #endif
     let status: String
     let available: Bool
     let admin: () -> Void
@@ -87,7 +92,7 @@ struct KioskHeader: View {
             Button(action: admin) {
                 Image(systemName: "gearshape").font(.system(size: 21,weight: .medium))
                     .frame(width: 44,height: 44).contentShape(Rectangle())
-            }.foregroundStyle(Palette.ink).accessibilityLabel(t("관리자 메뉴"))
+            }.foregroundStyle(Palette.ink).accessibilityLabel(adminLabel)
         }
     }
 }
@@ -216,16 +221,17 @@ struct CameraWindow: View {
     }
 }
 
-extension FormEntry {
-    static func text(_ key: String,_ label: String,_ value: Binding<String>) -> FormEntry {
-        FormEntry(field:DeskPage.Field(key:key,label:label,type:"text",hint:"",initial:"",options:[],required:true),value:value)
-    }
-}
-
 extension String {
     var clean: String { trimmingCharacters(in: .whitespacesAndNewlines) }
     var validRegistrationField: Bool {
         !clean.isEmpty && clean.count <= 80 && clean.rangeOfCharacter(from: .controlCharacters) == nil
+    }
+}
+
+#if !MVPASS_STANDALONE_LAB
+extension FormEntry {
+    static func text(_ key: String,_ label: String,_ value: Binding<String>) -> FormEntry {
+        FormEntry(field:DeskPage.Field(key:key,label:label,type:"text",hint:"",initial:"",options:[],required:true),value:value)
     }
 }
 
@@ -309,3 +315,4 @@ struct StaffCallSkeleton: View {
             .accessibilityElement(children:.ignore).accessibilityLabel(t("호출 중"))
     }
 }
+#endif
