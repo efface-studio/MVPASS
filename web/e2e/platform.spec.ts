@@ -13,10 +13,13 @@ test("운영자가 기관을 개설하고 사용 중인 기관의 기능과 이�
   const password=randomBytes(4).toString("hex");
   const code="center-"+randomBytes(8).toString("hex");
   await page.goto("/operator");
+  const logo="/mvpass-operator.svg?v=f1b9e3dfab";
+  await expect(page.locator(".sign-brand img")).toHaveAttribute("src",logo);
   await page.getByLabel("운영자 아이디").fill(username);
   await page.getByLabel("비밀번호").fill(key);
   await button(page,"로그인").click();
   await expect(heading(page,"기업·기관 관리")).toBeVisible();
+  await expect(page.locator(".brand-link img")).toHaveAttribute("src",logo);
   await page.getByRole("link",{name:"기관 추가"}).click();
   await page.getByLabel("기업·기관명",{exact:true}).fill("테스트 교육관");
   const slug=page.getByLabel("기관 주소",{exact:true});
