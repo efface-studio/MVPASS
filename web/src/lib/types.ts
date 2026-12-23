@@ -44,6 +44,12 @@ export interface Person {
 }
 
 export interface Device {
+  assistance?: {
+    id: string;
+    requested_at: number;
+    language: "ko" | "zh" | "ja" | "en";
+    accepted: boolean;
+  } | null;
   local_sync: boolean;
   id: string;
   name: string;

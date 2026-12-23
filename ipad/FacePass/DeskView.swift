@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct DeskView: View {
+    @Environment(\.visitor) private var t
     @ObservedObject var kiosk: Kiosk
     let page: DeskPage
     @State private var values: [String:String]
@@ -27,7 +28,7 @@ struct DeskView: View {
                         heading.id("heading")
                         if let ticket = page.ticket, !ticket.isEmpty { receipt(ticket) }
                         if !warning.isEmpty {
-                            Label(warning,systemImage:"exclamationmark.circle")
+                            Label(t(warning),systemImage:"exclamationmark.circle")
                                 .font(.headline).foregroundStyle(Palette.warning)
                         }
                         ForEach(page.fields,id:\.key) { field in
@@ -59,10 +60,10 @@ struct DeskView: View {
                     Image(systemName:"checkmark.circle.fill").font(.system(size:wide ? 68 : 50))
                         .foregroundStyle(Palette.green).accessibilityHidden(true)
                 }
-                Text(page.title).font(wide ? .system(size:38,weight:.bold) : .title.bold())
+                Text(t(page.title)).font(wide ? .system(size:38,weight:.bold) : .title.bold())
                     .tracking(-0.8).accessibilityAddTraits(.isHeader)
                 if !page.detail.isEmpty {
-                    Text(page.detail).font(wide ? .title3 : .body).foregroundStyle(Palette.muted)
+                    Text(t(page.detail)).font(wide ? .title3 : .body).foregroundStyle(Palette.muted)
                         .lineSpacing(5).fixedSize(horizontal:false,vertical:true)
                 }
             }.frame(maxWidth:.infinity,alignment:.leading)
@@ -77,7 +78,7 @@ struct DeskView: View {
         if action.submit {
             Button {
                 if let missing = page.missing(values) {
-                    warning = "필수 입력 확인 · " + missing
+                    warning = t("필수 입력 확인") + " · " + t(missing)
                     kiosk.touch()
                     proxy.scrollTo("heading",anchor:.top)
                     UIAccessibility.post(notification:.announcement,argument:warning)
@@ -86,8 +87,8 @@ struct DeskView: View {
                 }
             } label: {
                 VStack(spacing:6) {
-                    Text(action.label).font(wide ? .title2.bold() : .title3.bold())
-                    if !action.detail.isEmpty { Text(action.detail).font(.body) }
+                    Text(t(action.label)).font(wide ? .title2.bold() : .title3.bold())
+                    if !action.detail.isEmpty { Text(t(action.detail)).font(.body) }
                 }.padding(12)
             }.buttonStyle(MainAction()).padding(.bottom,14)
         } else {
@@ -104,10 +105,10 @@ struct DeskView: View {
 
     private func receipt(_ ticket: String) -> some View {
         VStack(alignment:.leading,spacing:10) {
-            Text("비회원 접수번호").font(.headline)
+            Text(t("비회원 접수번호")).font(.headline)
             Text([String(ticket.prefix(4)),String(ticket.dropFirst(4).prefix(4)),String(ticket.suffix(4))].joined(separator:" "))
                 .font(.largeTitle.bold().monospacedDigit()).minimumScaleFactor(0.6).lineLimit(1)
-            Text("조회와 이용 처리에 필요합니다. 번호를 따로 기록하고 다른 사람에게 보여 주지 마세요.")
+            Text(t("조회와 이용 처리에 필요합니다. 번호를 따로 기록하고 다른 사람에게 보여 주지 마세요."))
                 .font(.callout).foregroundStyle(Palette.muted)
         }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,18)
             .overlay(alignment:.top) { Divider() }.overlay(alignment:.bottom) { Divider() }
@@ -115,6 +116,7 @@ struct DeskView: View {
 }
 
 private struct DeskProgress: View {
+    @Environment(\.visitor) private var t
     let flow: DeskShortcut
     let stage: String
     let wide: Bool
@@ -133,7 +135,7 @@ private struct DeskProgress: View {
         HStack(spacing:wide ? 14 : 6) {
             ForEach(steps.indices,id:\.self) { index in
                 if index != 0 { Image(systemName:"chevron.right").font(.caption2).foregroundStyle(Palette.muted) }
-                Text(steps[index]).font(wide ? .headline : .caption.weight(.semibold))
+                Text(t(steps[index])).font(wide ? .headline : .caption.weight(.semibold))
                     .foregroundStyle(index == selected ? brand.ink : Palette.muted)
                     .accessibilityAddTraits(index == selected ? .isSelected : [])
             }
@@ -165,6 +167,7 @@ private struct DeskPhoto: View {
 }
 
 private struct DeskListing: View {
+    @Environment(\.visitor) private var t
     let action: DeskPage.Action
     let flow: DeskShortcut
     let wide: Bool
@@ -190,7 +193,7 @@ private struct DeskListing: View {
                 if let schedule {
                     Text(schedule).font(wide ? .headline : .caption.weight(.medium)).foregroundStyle(brand.ink)
                 }
-                Text(action.label).font(wide ? .title.bold() : .headline).tracking(-0.6)
+                Text(t(action.label)).font(wide ? .title.bold() : .headline).tracking(-0.6)
                 if let location = action.location {
                     Text(location).font(wide ? .body : .subheadline).foregroundStyle(Palette.muted)
                 }
@@ -227,6 +230,7 @@ private struct DeskLine: View {
 }
 
 struct ServiceEntry: View {
+    @Environment(\.visitor) private var t
     @ObservedObject var kiosk: Kiosk
     @Environment(\.dynamicTypeSize) private var typeSize
     private var history: Bool { kiosk.shortcut == .history }
@@ -239,9 +243,9 @@ struct ServiceEntry: View {
             ScrollView {
                 VStack(alignment:.leading,spacing:wide ? 36 : 24) {
                     VStack(alignment:.leading,spacing:12) {
-                        Text(kiosk.shortcut?.title ?? "현장 접수")
+                        Text(t(kiosk.shortcut?.title ?? "현장 접수"))
                             .font(wide ? .title2.weight(.semibold) : .headline).foregroundStyle(Palette.muted)
-                        Text(history ? "어떻게 조회할까요?" : "어떻게 신청할까요?")
+                        Text(t(history ? "어떻게 조회할까요?" : "어떻게 신청할까요?"))
                             .font(wide ? .system(size:40,weight:.bold) : .title.bold())
                             .tracking(-1).accessibilityAddTraits(.isHeader)
                     }
@@ -265,7 +269,7 @@ struct ServiceEntry: View {
                             }
                         }
                     }
-                    Text(history ? "비회원은 신청할 때 받은 접수번호를 준비해 주세요." : "출석은 첫 화면에서 따로 해 주세요.")
+                    Text(t(history ? "비회원은 신청할 때 받은 접수번호를 준비해 주세요." : "출석은 첫 화면에서 따로 해 주세요."))
                         .font(wide ? .title3 : .body).foregroundStyle(Palette.muted)
                         .frame(maxWidth:.infinity,alignment:.center)
                 }.padding(.vertical,24)
@@ -279,11 +283,12 @@ struct ServiceEntry: View {
                       action: @escaping () -> Void) -> some View {
         Button(action:action) {
             KioskTile(title:title,icon:icon,wide:wide,large:true,horizontal:!across)
-        }.buttonStyle(KioskMenuStyle()).accessibilityHint(hint)
+        }.buttonStyle(KioskMenuStyle()).accessibilityHint(t(hint))
     }
 }
 
 struct DeskFooter: View {
+    @Environment(\.visitor) private var t
     @ObservedObject var kiosk: Kiosk
     let back, done: Bool
     @Environment(\.horizontalSizeClass) private var size
@@ -292,17 +297,17 @@ struct DeskFooter: View {
         HStack(spacing:12) {
             if back {
                 Button(action:kiosk.deskBack) {
-                    Label("이전",systemImage:"chevron.left").font(.title3.bold())
+                    Label(t("이전"),systemImage:"chevron.left").font(.title3.bold())
                         .frame(minWidth:90,minHeight:62).contentShape(Rectangle())
                 }.buttonStyle(KioskMenuStyle())
             }
             Spacer()
             if !done && size == .regular {
-                Text("60초 동안 입력이 없으면 처음으로 돌아갑니다.").font(.callout).foregroundStyle(Palette.muted)
+                Text(t("60초 동안 입력이 없으면 처음으로 돌아갑니다.")).font(.callout).foregroundStyle(Palette.muted)
                 Spacer()
             }
             Button { kiosk.choose(.home) } label: {
-                Label("처음으로",systemImage:"house").font(.title3.bold())
+                Label(t("처음으로"),systemImage:"house").font(.title3.bold())
                     .frame(minWidth:120,minHeight:62).contentShape(Rectangle())
             }.buttonStyle(KioskMenuStyle())
         }.padding(.vertical,8)
@@ -310,6 +315,7 @@ struct DeskFooter: View {
 }
 
 struct DeskControl: View {
+    @Environment(\.visitor) private var t
     let field: DeskPage.Field
     @Binding var value: String
     @FocusState private var active: Bool
@@ -327,7 +333,7 @@ struct DeskControl: View {
     private var wide: Bool { size == .regular }
 
     var body: some View {
-        let label = field.label + (field.required ? "" : " (선택)")
+        let label = t(field.label + (field.required ? "" : " (선택)"))
         VStack(alignment:.leading,spacing:10) {
             if field.type == "check" {
                 Toggle(label,isOn:Binding(get:{ value == "확인" },set:{ value = $0 ? "확인" : "" }))
@@ -366,7 +372,7 @@ struct DeskControl: View {
                 }
             }
             if !field.hint.isEmpty && !["YYYY-MM-DD","24시간 기준 HH:MM"].contains(field.hint) {
-                Text(field.hint).font(wide ? .body : .callout).foregroundStyle(Palette.muted)
+                Text(t(field.hint)).font(wide ? .body : .callout).foregroundStyle(Palette.muted)
             }
         }.textInputAutocapitalization(.never).autocorrectionDisabled().textContentType(.oneTimeCode)
     }
@@ -386,6 +392,7 @@ struct DeskControl: View {
 }
 
 private struct DeskOptions: View {
+    @Environment(\.visitor) private var t
     let field: DeskPage.Field
     @Binding var value: String
     let wide: Bool
@@ -410,7 +417,7 @@ private struct DeskOptions: View {
                         Image(systemName:chosen ? "checkmark.circle.fill" : "circle")
                             .font(.system(size:wide ? 28 : 24,weight:.medium))
                             .foregroundStyle(chosen ? brand.ink : Palette.muted).accessibilityHidden(true)
-                        Text(item).font(wide ? .title3.weight(.semibold) : .body.weight(.semibold))
+                        Text(t(item)).font(wide ? .title3.weight(.semibold) : .body.weight(.semibold))
                             .foregroundStyle(chosen ? brand.ink : Palette.ink)
                             .multilineTextAlignment(.leading).fixedSize(horizontal:false,vertical:true)
                     }.padding(.horizontal,wide ? 16 : 14).padding(.vertical,12)
@@ -426,16 +433,17 @@ private struct DeskOptions: View {
         }
         if !field.required && !value.isEmpty {
             Button { value = "" } label: {
-                Label("선택 해제",systemImage:"xmark.circle")
+                Label(t("선택 해제"),systemImage:"xmark.circle")
                     .font(wide ? .title3.weight(.medium) : .headline)
                     .padding(.horizontal,8).frame(minHeight:wide ? 60 : 52)
                     .contentShape(Rectangle())
-            }.buttonStyle(KioskMenuStyle()).accessibilityLabel(field.label + " 선택 해제")
+            }.buttonStyle(KioskMenuStyle()).accessibilityLabel(t(field.label) + " " + t("선택 해제"))
         }
     }
 }
 
 private struct DeskDate: View {
+    @Environment(\.visitor) private var t
     let field: DeskPage.Field
     @Binding var value: String
     private var zone: TimeZone { TimeZone(identifier:"Asia/Seoul") ?? .current }
@@ -451,18 +459,18 @@ private struct DeskDate: View {
         HStack(spacing:12) {
             Image(systemName:dateOnly ? "calendar" : "clock").accessibilityHidden(true)
             if value.isEmpty {
-                Button(dateOnly ? "날짜 선택" : "시간 선택") { value = format.string(from:Date()) }
+                Button(t(dateOnly ? "날짜 선택" : "시간 선택")) { value = format.string(from:Date()) }
                     .frame(minHeight:44)
             } else {
-                DatePicker(field.label,selection:Binding(
+                DatePicker(t(field.label),selection:Binding(
                     get:{ format.date(from:value) ?? Date() },
                     set:{ value = format.string(from:$0) }
                 ),displayedComponents:dateOnly ? .date : .hourAndMinute)
                     .labelsHidden().datePickerStyle(.compact)
-                    .environment(\.locale,Locale(identifier:"ko_KR")).environment(\.timeZone,zone)
+                    .environment(\.locale,Locale(identifier:t.locale)).environment(\.timeZone,zone)
                 if !field.required {
                     Spacer()
-                    Button("지우기") { value = "" }.frame(minHeight:44)
+                    Button(t("지우기")) { value = "" }.frame(minHeight:44)
                 }
             }
         }

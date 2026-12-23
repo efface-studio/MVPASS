@@ -11,6 +11,12 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     @Published private(set) var submitting = false
     @Published private(set) var registered = false
     @Published private(set) var step = AttendanceStep.home
+    @Published private(set) var language = VisitorLanguage.ko
+    @Published private(set) var largeText = false
+    @Published private(set) var helpStatus = "idle"
+    @Published var passwordStep = false
+    @Published var helpOverlay: HelpOverlay?
+    private var helpEpoch = 0
     @Published private(set) var deskPage: DeskPage?
     private(set) var deskVersion = 0
     @Published private(set) var deskMessage = ""
@@ -40,6 +46,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
             guard let self else { return }
             let previous = self.screen
             self.screen = result
+            if self.helpStatus != "sending" { self.helpStatus = result.assistance }
             if previous.hasMenu != result.hasMenu || previous.services != result.services ||
                 (previous.online && !result.online && self.step != .face) ||
                 (self.step == .face && !result.services.face && result.state != "ready") {
@@ -108,6 +115,8 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     }
 
     func stop() {
+        helpEpoch += 1
+        helpStatus = screen.assistance
         choose(.home)
         screen.greeting = nil
         UIApplication.shared.isIdleTimerDisabled = false
@@ -134,7 +143,8 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     func touch(seconds: Double? = nil) {
         idle?.cancel()
         idle = nil
-        let interval = seconds ?? step.interval
+        let customized = language != .ko || largeText || helpOverlay != nil
+        let interval = seconds ?? (step == .home && customized ? 60 : step.interval)
         guard interval > 0 else { return }
         let id = visitID
         let job = DispatchWorkItem { [weak self] in
@@ -145,7 +155,50 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         DispatchQueue.main.asyncAfter(deadline: .now()+interval,execute: job)
     }
 
+    func setLanguage(_ value: VisitorLanguage) {
+        guard step == .home else { return }
+        language = value
+        touch()
+    }
+
+    func toggleLargeText() {
+        guard step == .home else { return }
+        largeText.toggle()
+        touch()
+    }
+
+    func requestStaff() {
+        guard screen.hasMenu, screen.online, helpStatus == "idle" else { return }
+        let code = language.rawValue
+        let version = helpEpoch
+        helpStatus = "sending"
+        helpOverlay = nil
+        queue.async {
+            let result = try? self.station.terminalPost("help",["language":code])
+            DispatchQueue.main.async {
+                guard version == self.helpEpoch else { return }
+                if result?["action"] as? String == "assistance",
+                   let status = result?["status"] as? String, ["requested","accepted"].contains(status) {
+                    self.helpStatus = status
+                } else {
+                    self.helpStatus = "idle"
+                    if self.screen.hasMenu { self.helpOverlay = .failed }
+                }
+            }
+        }
+    }
+
     func choose(_ next: AttendanceStep) {
+        helpOverlay = nil
+        passwordStep = false
+        if next == .home {
+            language = .ko
+            largeText = false
+            if !screen.hasMenu {
+                helpEpoch += 1
+                helpStatus = "idle"
+            }
+        }
         if next == .home || next == .face {
             clearDesk()
         } else if next == .service {

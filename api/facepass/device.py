@@ -12,7 +12,19 @@ from .approvals import artifact
 from .db import Scope, bind
 from .db import connection as pooled
 from .features import contract_for
-from .schema import Artifact, Attempt, Data, Enroll, History, Pair, Profile, SignedReply, Sync
+from .schema import (
+    HELP_LIFETIME,
+    Artifact,
+    Attempt,
+    Data,
+    Enroll,
+    HelpRequest,
+    History,
+    Pair,
+    Profile,
+    SignedReply,
+    Sync,
+)
 from .security import (
     b64,
     canonical,
@@ -75,6 +87,8 @@ class Terminal(Scope):
                 data["brand_revision"] = version["revision"]
             if self.request.operation == "sync" or action == "connected":
                 data["services"] = self.services()
+                if self.row["purpose"] == "attendance":
+                    data["assistance"] = self.help_status()
         return self.cfg.sign(
             {
                 "org_id": str(self.org),
@@ -87,6 +101,11 @@ class Terminal(Scope):
                 **data,
             }
         )
+
+    def help_status(self) -> str:
+        if not self.row["help_at"] or self.row["help_at"] + HELP_LIFETIME <= epoch():
+            return "idle"
+        return "accepted" if self.row["help_accepted"] else "requested"
 
     def services(self):
         attendance = self.row["purpose"] == "attendance"
@@ -231,12 +250,35 @@ def terminal(
             "member-qr",
             "member-login",
             "member-end",
+            "help",
             "desk",
         }:
             raise HTTPException(403, "출석 전용 단말에서 사용할 수 없는 기능입니다")
         if row["state"] != "paired" and p.operation not in {"sync", "wipe", "local-sync"}:
             raise HTTPException(403, "비활성 단말입니다")
     return t
+
+
+@router.post("/help", response_model=SignedReply)
+def call_staff(data: HelpRequest, t: Terminal = Depends(terminal)):
+    if (
+        t.row["purpose"] != "attendance"
+        or not t.workplace_row["enabled"]
+        or t.workplace_row["deleted_at"]
+    ):
+        raise HTTPException(403, "사용할 수 없는 단말입니다")
+    # terminal() holds the device row lock. Repeated taps cannot pile up or
+    # extend an unattended call indefinitely, even with concurrent requests.
+    status = t.help_status()
+    if status == "idle":
+        t.conn.execute(
+            """UPDATE devices SET help_id=gen_random_uuid(),help_at=%s,help_language=%s,
+               help_accepted=false WHERE org_id=%s AND site_id=%s AND id=%s""",
+            (epoch(), data.language, t.org, t.site, t.actor),
+        )
+        t.audit("device.help", t.actor, t.site)
+        status = "requested"
+    return t.reply("assistance", status=status)
 
 
 @router.post("/branding", response_model=SignedReply)

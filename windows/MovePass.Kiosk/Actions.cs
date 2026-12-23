@@ -16,6 +16,7 @@ public partial class MainWindow
         Screen(service ? "회원 QR 확인" : "QR 출석",
             "휴대폰의 회원 웹에서 QR 코드를 만들고 카메라 또는 스캐너에 보여 주세요.",
             "QR 코드를 읽는 동안에만 카메라를 사용합니다.");
+        instruction = "회원 QR을 카메라에 보여 주세요.";
         var image = new Image { MaxWidth = 436, Height = 230, Stretch = Stretch.Uniform };
         Body.Children.Add(image);
         var scanner = PrivateInput("USB QR 스캐너 입력", 96);

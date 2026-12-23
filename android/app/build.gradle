@@ -24,6 +24,7 @@ android {
 
     sourceSets {
         main.assets.srcDirs += '../../common/catalog'
+        main.assets.srcDirs += '../../common/kiosk'
         test.resources.srcDirs += '../../common'
     }
     lint { abortOnError true }

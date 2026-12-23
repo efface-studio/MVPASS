@@ -49,6 +49,7 @@ def check():
             live = d.post("local-sync", {**PING, "confirm": proposal["confirmation"]})
             assert live["results"] == ["attended"]
             d.post("local-sync", {**PING, "memory_mb": 672})
+            d.post("help", {"language": "ja"})
             env.update(FP_TEST_ORGANIZATION=t.slug, FP_TEST_PASSWORD=t.password)
         server = uvicorn.Server(
             uvicorn.Config(

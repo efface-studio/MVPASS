@@ -9,6 +9,7 @@ struct Screen: Equatable {
     var greeting: String?
     var brand = KioskBrand()
     var services = AttendanceOptions()
+    var assistance = "idle"
     var hasMenu: Bool {
         paired && purpose == "attendance" && ["ready","pending"].contains(state) &&
         services.available && percentages.isEmpty && message != "registered"
@@ -40,13 +41,18 @@ final class Station {
     private var status = "unpaired"
     private var setupMessage = "unpaired"
     private var services = AttendanceOptions()
+    private var assistance = "idle"
     var choseFace = false
 
     func terminalPost(_ operation: String, _ fields: JSON) throws -> JSON {
-        guard ["member-login","member-qr","member-end","apply","desk"].contains(operation),
+        guard ["member-login","member-qr","member-end","apply","desk","help"].contains(operation),
               online, purpose == "attendance", ["ready","pending"].contains(status),
               let client else { throw Retry("offline") }
-        return try client.post(operation,fields)
+        let result = try client.post(operation,fields)
+        if operation == "help", result["action"] as? String == "assistance" {
+            assistance = result["status"] as? String ?? "idle"
+        }
+        return result
     }
     private var purpose = "attendance"
     private var grant: String?
@@ -70,6 +76,7 @@ final class Station {
     private func show(_ message: String, greeting: String? = nil) {
         var screen = Screen(message: message,state: status,online: online,paired: client != nil,purpose: purpose)
         screen.services = services
+        screen.assistance = assistance
         screen.brand = client?.branding ?? KioskBrand()
         screen.greeting = greeting
         if let enrollment {
@@ -264,6 +271,7 @@ final class Station {
                   ["attendance","reservation","access"].contains(service) else { throw Retry("format") }
             purpose = service
             services = AttendanceOptions(res["services"] as? JSON ?? [:])
+            assistance = res["assistance"] as? String ?? "idle"
             if !services.available { choseFace = false }
             switch action {
             case "wipe":

@@ -237,7 +237,7 @@ class MainActivity: ComponentActivity() {
         if (screen.closesOperator(paired)) panel?.close()
         paired = screen.paired
         purpose = screen.purpose
-        findViewById<TextView>(R.id.network).text = if (screen.online) "온라인" else "오프라인"
+        findViewById<TextView>(R.id.network).text = home.t(if (screen.online) "온라인" else "오프라인")
         findViewById<View>(R.id.connectionDot).background = android.graphics.drawable.GradientDrawable().apply {
             shape = android.graphics.drawable.GradientDrawable.OVAL
             setColor(if (screen.online) 0xFF08754D.toInt() else 0xFF7D8998.toInt())

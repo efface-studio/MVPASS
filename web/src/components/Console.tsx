@@ -1,5 +1,6 @@
 "use client";
 
+import { StaffCalls } from "./StaffCalls";
 import { SitePicker, WorkspaceBar } from "./WorkspaceBar";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ListChecks, ChartColumn, ArrowRight, Building2, CalendarDays, ClipboardList, Inbox, House, History, UserRoundCheck, Grip,
@@ -217,6 +218,7 @@ function Workspace({ session, demo, signOut }: { session: Session; demo: boolean
           {can(session,"manual")&&<button className="btn primary" onClick={()=>go("visits",{add:true})}><UserRoundCheck/>직접 출석 확인</button>}
         </div>}</div>
         {(sites.error || devices.error) && <Loading error={sites.error || devices.error} />}
+        {ready && can(session, "kiosk") && <StaffCalls ctx={ctx} />}
         {sites.data && ready && <div key={site + tab + navigation}>
           {tab === "dashboard" && <Dashboard ctx={ctx} />}
           {tab === "visits" && <Visits ctx={ctx} filter={filter} />}

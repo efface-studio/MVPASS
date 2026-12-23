@@ -86,7 +86,7 @@ public sealed class DeviceClient(DeviceIdentity identity, ECDsa key, HttpClient 
     public async Task<JsonElement> SendAsync(string operation, object body, CancellationToken cancel)
     {
         if (operation is not ("pair" or "sync" or "wipe" or "branding" or "operator" or "register"
-            or "member-login" or "member-qr" or "member-end" or "desk"))
+            or "member-login" or "member-qr" or "member-end" or "desk" or "help"))
             throw new ArgumentException("지원하지 않는 단말 요청입니다.", nameof(operation));
 
         var path = "/v1/device/" + operation;

@@ -239,3 +239,12 @@ test("키오스크 앱 설치 링크를 발급하고 QR을 다시 본 뒤 회수
   await button(page,"Windows").click();
   expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBeTruthy();
 });
+
+test("키오스크에서 요청한 언어로 직원 호출을 확인하고 닫는다", async ({page}) => {
+  const calls = page.getByRole("region",{name:"키오스크 직원 호출"});
+  await expect(calls.getByText(/일본어 안내 요청/)).toBeVisible();
+  await calls.getByRole("button",{name:"호출 확인"}).click();
+  await expect(calls.getByText(/응대 중/)).toBeVisible();
+  await calls.getByRole("button",{name:"응대 완료"}).click();
+  await expect(calls).toHaveCount(0);
+});

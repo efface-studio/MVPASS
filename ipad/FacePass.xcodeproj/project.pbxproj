@@ -9,8 +9,10 @@
 /* Begin PBXBuildFile section */
 		1F360C676BAE6EFAA6904F84 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 364D91B518A29B9DCC763697 /* Assets.xcassets */; };
 		13E5DECB4D024B7886612C5B /* catalog in Resources */ = {isa = PBXBuildFile; fileRef = 114D57FA6D7743849B06B5DD /* catalog */; };
+		412C399F9DF1417EB137A671 /* kiosk in Resources */ = {isa = PBXBuildFile; fileRef = 8F8F315AA41A400B97E6FEAD /* kiosk */; };
 		2D878FA959EB66F0CAF226D8 /* OperatorPad.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F1EC3BA790BFEEA7901B53F /* OperatorPad.swift */; };
 		36EF8487CE34CBFECDDA94CF /* KioskComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 358EEB30625DF345092ECD5C /* KioskComponents.swift */; };
+		AE15974C62A14D02944442EA /* VisitorSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 167B75586F364F029CD08717 /* VisitorSupport.swift */; };
 		EE3EE2673A7A4425E084A51B /* DeskView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DCAEEAD6DB1CD6CD401513 /* DeskView.swift */; };
 		EE935F190F39AF4D9C4DA7DD /* TerminalHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D79B3F7D6A32E03A0A681FE /* TerminalHome.swift */; };
 		4539523D1D4D2604DCCDC3AD /* DeviceAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = E24885879B0E77C58780D880 /* DeviceAPI.swift */; };
@@ -34,10 +36,12 @@
 		1993CAC20682CB00EC45C0A4 /* Camera.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Camera.swift; sourceTree = "<group>"; };
 		1F1EC3BA790BFEEA7901B53F /* OperatorPad.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OperatorPad.swift; sourceTree = "<group>"; };
 		358EEB30625DF345092ECD5C /* KioskComponents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KioskComponents.swift; sourceTree = "<group>"; };
+		167B75586F364F029CD08717 /* VisitorSupport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VisitorSupport.swift; sourceTree = "<group>"; };
 		C0DCAEEAD6DB1CD6CD401513 /* DeskView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeskView.swift; sourceTree = "<group>"; };
 		0D79B3F7D6A32E03A0A681FE /* TerminalHome.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TerminalHome.swift; sourceTree = "<group>"; };
 		364D91B518A29B9DCC763697 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		114D57FA6D7743849B06B5DD /* catalog */ = {isa = PBXFileReference; lastKnownFileType = folder; name = catalog; path = ../common/catalog; sourceTree = SOURCE_ROOT; };
+		8F8F315AA41A400B97E6FEAD /* kiosk */ = {isa = PBXFileReference; lastKnownFileType = folder; name = kiosk; path = ../common/kiosk; sourceTree = SOURCE_ROOT; };
 		5EB5DEDBF5FF14B89D2832FB /* DeviceStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeviceStore.swift; sourceTree = "<group>"; };
 		7A73A12F7FF7D4D7A306C32A /* VisionFrame.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VisionFrame.swift; sourceTree = "<group>"; };
 		8A0E616C3FF6D75C6BD651A0 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
@@ -112,8 +116,10 @@
 				CA84D8ECE53BB60EB1203692 /* Station.swift */,
 				364D91B518A29B9DCC763697 /* Assets.xcassets */,
 				114D57FA6D7743849B06B5DD /* catalog */,
+				8F8F315AA41A400B97E6FEAD /* kiosk */,
 				7A73A12F7FF7D4D7A306C32A /* VisionFrame.swift */,
 				358EEB30625DF345092ECD5C /* KioskComponents.swift */,
+				167B75586F364F029CD08717 /* VisitorSupport.swift */,
 				C0DCAEEAD6DB1CD6CD401513 /* DeskView.swift */,
 				0D79B3F7D6A32E03A0A681FE /* TerminalHome.swift */,
 				1F1EC3BA790BFEEA7901B53F /* OperatorPad.swift */,
@@ -198,6 +204,7 @@
 			files = (
 				1F360C676BAE6EFAA6904F84 /* Assets.xcassets in Resources */,
 				13E5DECB4D024B7886612C5B /* catalog in Resources */,
+				412C399F9DF1417EB137A671 /* kiosk in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -222,6 +229,7 @@
 				273BC8062B9F474EAB8E3473 /* MemberPad.swift in Sources */,
 				F3D5DC6C5B4E7FD20633E719 /* VisionFrame.swift in Sources */,
 				36EF8487CE34CBFECDDA94CF /* KioskComponents.swift in Sources */,
+				AE15974C62A14D02944442EA /* VisitorSupport.swift in Sources */,
 				EE3EE2673A7A4425E084A51B /* DeskView.swift in Sources */,
 				EE935F190F39AF4D9C4DA7DD /* TerminalHome.swift in Sources */,
 				2D878FA959EB66F0CAF226D8 /* OperatorPad.swift in Sources */,

@@ -102,6 +102,18 @@ class NewDevice(Data):
         return self
 
 
+class HelpRequest(Data):
+    language: Literal["ko", "zh", "ja", "en"]
+
+
+class HelpUpdate(Data):
+    id: UUID
+    action: Literal["accept", "complete"]
+
+
+HELP_LIFETIME = 300
+
+
 class DeviceCommand(Data):
     command: Literal["block", "resume", "wipe", "reissue"]
 
