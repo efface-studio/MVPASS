@@ -1,0 +1,162 @@
+#if os(macOS) && MVPASS_SEQUENCE_BENCH
+import AVFoundation
+
+// Isolated synthetic workload. No device, attendance or enrollment interfaces.
+// The surface is fixed by the source fixture's coordinates *before* playback.
+// It cannot use the detector's output on the test frames to correct itself.
+private struct Rendered {
+    let image: CVPixelBuffer
+    let map: [Float]
+}
+
+private func render(_ photo: CGImage, _ source: Face, size: Int, position: Int,
+                    mirrored: Bool, shift: Double, flat: Bool) throws -> Rendered {
+    let video = try image(photo,source,size,position,mirrored:mirrored,shift:shift)
+    guard source.marks.count == 5 else { throw Retry("fixture") }
+    let a = source.marks[0], b = source.marks[1], nose = source.marks[2]
+    let k = Double(size)/source.width
+    let x = (nose.x-source.center.x)*k + Double((position%5-2)*11) + shift
+    let y = (nose.y-source.center.y)*k - Double((position%7-3)*9)
+    let cx = 240 + (mirrored ? -x : x)/3
+    let cy = 320 + y/3
+    let span = k*hypot(b.x-a.x,b.y-a.y)/3
+    // Same analytic test family as evaluation/depth, no sensor calibration.
+    // Keep fixed geometry for the flat and the curved case at all positions.
+    var depth = [Float](repeating:1,count:480*640)
+    if !flat {
+        for row in 240..<400 {
+            for col in 160..<320 {
+                let u = Double(col)-cx, v = Double(row)-cy
+                let relief = 0.024*exp(-(u*u+v*v)/(0.15*span*span))
+                depth[row*480+col] = Float(Float16(1-relief))
+            }
+        }
+    }
+    return Rendered(image:video,map:depth)
+}
+
+private func reference(_ photo: CGImage, _ source: Face, engine: Embedder) throws -> Vector {
+    let video = try image(photo,source,260,0,mirrored:false)
+    var vector: Vector?
+    try withVisionFrame(video) { faces, rgb in
+        guard faces.count == 1, var face = faces.first else { throw Retry("reference") }
+        if !face.yaw.isFinite { face.yaw = 0 }
+        let input = try rgb.align(face,TrialAlignment(),border:.sfaceContext)
+        vector = try engine.extract(input)
+    }
+    guard let vector else { throw Retry("reference") }
+    return vector
+}
+
+private func playback(_ frames: [Rendered], gallery: [[Vector]], engine: Embedder,
+                      control: String) throws -> [String:Any] {
+    var scan = AttendanceScan(gallery:gallery)
+    var firstUsable: Double?, firstFace: Double?, result: LocalMatch?
+    var inference = 0.0, samples = 0, delivered = 0
+    var issues = [String:Int]()
+    var smallRGB = 0, smallDepth = 0
+    var measured = 0
+    let start = tick()
+    var due = start, finish = start
+    // Target 10 Hz. Use measured monotonic time, never a synthetic frame
+    // counter or the sum of per-stage latencies, to time the decision.
+    while delivered < 20 {
+        let delay = due-tick()
+        if delay > 0 { Thread.sleep(forTimeInterval:delay/1000) }
+        let frame = frames[delivered % frames.count]
+        let now = tick()
+        if now-start >= 2000 { break }
+        due = now+100
+        delivered += 1
+        try autoreleasepool {
+            try withTrialFrame(frame.image,enrollment:false) { faces, rgb in
+                if firstFace == nil && !faces.isEmpty { firstFace = now }
+                if faces.count == 1, let face = faces.first, face.marks.count == 5 {
+                    let a = face.marks[0], b = face.marks[1]
+                    let span = hypot(a.x-b.x, a.y-b.y)
+                    measured += 1
+                    if face.width < 64 || span < 26 { smallRGB += 1 }
+                    let minimum = variant == "before" ? 14.0 : 10.0
+                    if span*480/Double(rgb.width) < minimum { smallDepth += 1 }
+                }
+                try frame.map.withUnsafeBufferPointer { buffer in
+                    let surface = DepthSurface(width:480,height:640,stride:480,pixels:buffer)
+                    result = try scan.frame(faces,rgb:rgb,surface:control == "missing" ? nil : surface,
+                                            now:Int64(now)) { input in
+                        let vector = try engine.extract(input)
+                        if firstUsable == nil { firstUsable = now }
+                        samples += 1
+                        return vector
+                    }
+                }
+            }
+        }
+        finish = tick()
+        inference += finish-now
+        if let issue = scan.issue { issues[issue,default:0] += 1 }
+        if result != nil { break }
+    }
+    var row: [String:Any] = [
+        "frames":delivered, "samples":samples, "control":control, "issues":issues,
+        "measured":measured, "below_rgb":smallRGB, "below_depth":smallDepth,
+        "work_ms":inference, "elapsed_ms":finish-start,
+        "outcome":result.map { String(describing:$0.reason) } ?? "incomplete"
+    ]
+    if let firstFace { row["first_detected_ms"] = firstFace-start }
+    if let firstUsable {
+        row["first_usable_ms"] = firstUsable-start
+        if result != nil { row["decision_ms"] = finish-firstUsable }
+    }
+    if let index = result?.index, index != 31 || control != "target" {
+        throw Retry("unexpected match in control")
+    }
+    return row
+}
+
+func measureSequences() throws -> [String:Any] {
+    guard let batch = CommandLine.arguments.last, ["smoke","even","odd"].contains(batch)
+    else { throw Retry("batch") }
+    let (photo,source) = try fixture()
+    let engine = try Embedder()
+    let example = try reference(photo,source,engine:engine)
+    let count = variant == "before" ? 3 : 5
+    // Duplicate one reference only to measure the cost of the correct gallery
+    // shape. There are no independent identities or distinct poses here.
+    let basis = try (0..<32).map { index in
+        Array(repeating:try Vector((0..<dim).map { $0 == index ? Float(1) : Float(0) }),count:count)
+    }
+    var rows: [[String:Any]] = []
+    func attempt(_ control: String, width: Int, index: Int, flip: Bool) throws -> [String:Any] {
+        try autoreleasepool {
+            var gallery = basis
+            if control != "absent" { gallery[31] = Array(repeating:example,count:count) }
+            if control == "tie" { gallery[30] = gallery[31] }
+            let frames = try [-6.0,-3,0,3,6,3,0,-3].map {
+                try render(photo,source,size:width,position:index,mirrored:flip,shift:$0,flat:control=="flat")
+            }
+            var row = try playback(frames,gallery:gallery,engine:engine,control:control)
+            row["px"] = width
+            row["mirror"] = flip
+            row["position"] = index
+            return row
+        }
+    }
+    for i in 0..<2 { _ = try attempt("target",width:160,index:2+i,flip:i==1) }
+    let begin = ProcessInfo.processInfo.thermalState.rawValue
+    let positions = batch == "smoke" ? [0] : Array(stride(from:batch == "even" ? 0 : 1,to:30,by:2))
+    for i in positions {
+        for size in [160,108,92] {
+            for flip in [false,true] {
+                rows.append(try attempt("target",width:size,index:i,flip:flip))
+            }
+        }
+    }
+    for control in ["absent","tie","flat","missing"] {
+        for flip in [false,true] {
+            rows.append(try attempt(control,width:160,index:0,flip:flip))
+        }
+    }
+    return ["variant":variant, "kind":"mac-synthetic-sequence-v1", "batch":batch, "rows":rows,
+            "thermal":[begin,ProcessInfo.processInfo.thermalState.rawValue]]
+}
+#endif

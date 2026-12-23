@@ -72,14 +72,18 @@ struct BenchView: View {
 @main
 struct BenchCLI {
     static func main() throws {
+        #if MVPASS_SEQUENCE_BENCH
+        let result = try measureSequences()
+        #else
         let result = try measure()
+        #endif
         let data = try JSONSerialization.data(withJSONObject:result,options:[.sortedKeys])
         FileHandle.standardOutput.write(data)
     }
 }
 #endif
 
-private func tick() -> Double { ProcessInfo.processInfo.systemUptime * 1000 }
+func tick() -> Double { ProcessInfo.processInfo.systemUptime * 1000 }
 
 private func sensorFormats() -> [[Double]] {
     #if os(iOS)
@@ -101,7 +105,8 @@ private func sensorFormats() -> [[Double]] {
     #endif
 }
 
-private func image(_ photo: CGImage, _ face: Face, _ size: Int, _ index: Int, mirrored: Bool) throws -> CVPixelBuffer {
+func image(_ photo: CGImage, _ face: Face, _ size: Int, _ index: Int, mirrored: Bool,
+           shift: Double = 0) throws -> CVPixelBuffer {
     let w = 1440, h = 1920
     var target: CVPixelBuffer?
     let attrs = [kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary,
@@ -121,13 +126,13 @@ private func image(_ photo: CGImage, _ face: Face, _ size: Int, _ index: Int, mi
         g.scaleBy(x:-1,y:1)
     }
     g.interpolationQuality = .high
-    g.draw(photo,in:CGRect(x:Double(w)/2-face.center.x*s + Double((index%5-2)*11),
+    g.draw(photo,in:CGRect(x:Double(w)/2-face.center.x*s + Double((index%5-2)*11) + shift,
                            y:Double(h)/2-(Double(photo.height)-face.center.y)*s + Double((index%7-3)*9),
                            width:Double(photo.width)*s,height:Double(photo.height)*s))
     return dest
 }
 
-private func measure() throws -> [String:Any] {
+func fixture() throws -> (CGImage, Face) {
     guard let url = Bundle.main.url(forResource:"check-in",withExtension:"webp"),
           let source = CGImageSourceCreateWithURL(url as CFURL,nil),
           let photo = CGImageSourceCreateImageAtIndex(source,0,nil) else { throw Retry("fixture") }
@@ -137,7 +142,11 @@ private func measure() throws -> [String:Any] {
     #endif
     try VNImageRequestHandler(cgImage:photo,orientation:.up).perform([request])
     guard let results = request.results, results.count == 1 else { throw Retry("landmarks") }
-    let face = results[0].measurements(width:photo.width,height:photo.height)
+    return (photo, results[0].measurements(width:photo.width,height:photo.height))
+}
+
+private func measure() throws -> [String:Any] {
+    let (photo,face) = try fixture()
     let start = tick()
     let engine = try Embedder()
     let load = tick()-start

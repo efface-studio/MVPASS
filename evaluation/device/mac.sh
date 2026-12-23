@@ -17,8 +17,14 @@ ln -s "$assets/face_recognition_sface_2021dec_int8.onnx" "$out/"
 sed '/^final class FeedView/,$d' ipad/FacePass/VisionFrame.swift > "$out/Vision.swift"
 clang++ -O3 -std=c++17 -I"$assets/onnxruntime.xcframework/ios-arm64/onnxruntime.framework/Headers" \
     -c ipad/Lab/SFace.cpp -o "$out/embed.o"
-swiftc -O -D "$mode" -D MVPASS_DEVICE_BENCH -import-objc-header ipad/Lab/SFace.h \
+args=()
+case "${4:-}" in
+  "") ;;
+  smoke|even|odd) args=(-D MVPASS_SEQUENCE_BENCH "$here/Sequences.swift");;
+  *) exit 2;;
+esac
+swiftc -O -D "$mode" ${args[@]+"${args[@]}"} -D MVPASS_DEVICE_BENCH -import-objc-header ipad/Lab/SFace.h \
     ipad/Sources/FacePassCore/Engine.swift ipad/Lab/{TrialAttendance,TrialFlow,Embedder}.swift \
     "$out/Vision.swift" "$here/Bench.swift" "$out/embed.o" -L"$lib" -lonnxruntime -lc++ \
     -Xlinker -rpath -Xlinker "$out" -o "$out/bench"
-"$out/bench"
+"$out/bench" "${4:-}"
