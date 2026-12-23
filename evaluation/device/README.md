@@ -1,6 +1,6 @@
 # 얼굴 등록과 식별의 전후 시험
 
-[측정 보고서](../../docs/results/identity-164.md) · [iPhone 출석 시험 앱](../../ipad/Pilot/README.md) · [독립 평가와 임계값 보정](../README.md)
+[단일 프레임 측정](../../docs/results/identity-164.md) · [연속 판정 측정](../../docs/results/sequence-168.md) · [iPhone 출석 시험 앱](../../ipad/Pilot/README.md) · [독립 평가와 임계값 보정](../README.md)
 
 측정용 앱은 기관 정보, 출석 API와 운영 명단에 연결하지 않는다. 카메라 없는 예시 이미지 측정과 참여자 동의가 필요한 현장 시험은 각각 다른 번들 ID를 쓴다. 두 앱 모두 서명된 상용 출입 제어기에는 설치하지 않는다.
 
@@ -36,7 +36,7 @@ for n in 1 2 3; do
     bash evaluation/device/mac.sh "$root" "$variant" "$ORT_LIB" > "$out/$variant-$n.json"
   done
 done
-python3 evaluation/capture_report.py --before "$out"/before-*.json --after "$out"/after-*.json
+python3 evaluation/capture_report.py --before "$out"/before-[123].json --after "$out"/after-[123].json
 ```
 
 iPhone에서는 아래 명령으로 임시 프로젝트를 생성한다. 생성할 때마다 같은 경로의 측정용 프로젝트만 교체한다. Xcode에서 `FacePassLab` 스킴과 Release 구성을 선택해 등록된 개발 기기에서 실행한다. 일반 Lab·MovePass의 앱 식별자를 사용하지 않는다.
@@ -57,6 +57,27 @@ xcrun devicectl device copy from --device "$DEVICE" \
 ```
 
 모델 자체는 고정 입력으로 워밍업 후 100회 실행한다. 검색은 합성 벡터 32명에 대해 세 번의 관측을 비교한다. 매번 20회 평균을 35개 기록한다. 따라서 검색 P95의 단위는 20회 묶음 평균이다. 입력 렌더링, 깊이 카메라와 프레임 간 대기, 출석 서버 응답은 예시 이미지 처리 시간에 포함하지 않는다. 시뮬레이터의 CPU 지정은 이 측정 앱에서만 적용된다.
+
+### Mac 연속 입력 시험
+
+단일 프레임 성능과 별도로, 카메라 없이 연속 입력을 처리하는 데 걸리는 시간을 확인한다. 이 경로는 macOS 시험 실행 파일에만 컴파일한다. 앞의 `out`, `ORT_LIB` 설정을 사용한다.
+
+```bash
+bash evaluation/device/mac.sh "$out/base" before "$ORT_LIB" even > "$out/before-even.json"
+bash evaluation/device/mac.sh . after "$ORT_LIB" even > "$out/after-even.json"
+bash evaluation/device/mac.sh . after "$ORT_LIB" odd > "$out/after-odd.json"
+bash evaluation/device/mac.sh "$out/base" before "$ORT_LIB" odd > "$out/before-odd.json"
+python3 evaluation/sequence_report.py \
+  --before "$out/before-even.json" "$out/before-odd.json" \
+  --after "$out/after-even.json" "$out/after-odd.json" > "$out/sequences.json"
+```
+
+- 렌더링을 마친 1,440 × 1,920 입력에서 얼굴 폭을 92, 108, 160픽셀로 맞춘다. 각 크기에서 원본과 좌우 반전 각각 30개 위치를 사용한다. 한 시퀀스 안에서는 중심을 기준으로 좌우 6픽셀 이내에서 위치를 옮긴다. 변경 전후를 번갈아 실행하고 위치별로 한 번씩 대조한다. `smoke` 옵션의 예비 시험은 집계에 넣지 않는다.
+- 같은 예시 사진에서 고정한 한 벡터를 버전별 등록 수만큼 복제하고, 나머지 31칸은 합성 단위벡터로 채운다. 실제 사용자 등록, 다양한 인물 간 비교, 거리나 각도별 식별 능력을 평가하지 않는다.
+- 깊이 지도는 480 × 640 수치 모형이다. 원본 예시에서 얻은 좌표로 평면 또는 곡면을 미리 만든다. 처리 중 검출한 얼굴에 맞춰 깊이 값을 조정하지 않는다. 영상 처리, 깊이 검사, 연속 관측과 최종 비교에는 각 버전의 실제 코드를 사용한다.
+- 각 실행의 준비용 두 시도와 영상 렌더링은 측정에서 제외한다. 각 프레임을 최소 100ms 간격으로 보내고 단조 시계로 경과 시간을 잰다. 시퀀스당 첫 2초에 최대 20개 프레임을 투입한다. 세 번째 유효 프레임에서 판정하면 그때까지의 시간만 집계하고 미완료 시도는 별도로 센다. 기기 열 상태는 각 실행 전후에 기록한다.
+- `match_ms`는 처음으로 임베딩을 얻은 프레임의 처리 시작부터 일치 판정까지, `match_from_start_ms`는 첫 입력부터 같은 판정까지 걸린 실제 시간이다. `match_work_ms`는 입력을 기다린 시간을 빼고 모든 처리 구간을 합한 값이다. `paired`는 같은 크기·위치·반전에서 두 버전이 모두 일치한 경우만 비교한다. 센서 수집과 출석 서버의 응답은 포함하지 않는다.
+- 대조 조건은 참조 제거, 같은 점수의 두 후보, 평면, 깊이 정보 누락이다. 매 실행마다 각 조건에 원본·반전 1건씩 넣는다. 잘못된 일치나 평면·깊이 누락 시 임베딩 추출, 입력 누락, 중복 위치, 버전 혼동이 있으면 비교를 중단한다. 실제 위조 공격이나 오인증률의 표본으로 사용할 수 없다.
 
 ## 2. 깊이 기하 회귀 시험
 
