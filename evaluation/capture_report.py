@@ -3,6 +3,7 @@
 import argparse
 import json
 import math
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -15,6 +16,32 @@ POSITIONS = {
     for i in range(30)
     for mirror in (True, False)
 }
+
+
+def paired_runtime(runs):
+    """Signed build targets label their hardware class, never a device ID.
+
+    Original RGB reports have no runtime tag. They remain readable together
+    but cannot be mixed with the new iOS files or attributed to a device.
+    """
+    if all("runtime" not in r for r in runs):
+        return None
+    runtime = runs[0].get("runtime")
+    if (
+        not isinstance(runtime, dict)
+        or set(runtime) != {"platform", "os", "model"}
+        or not all(isinstance(s, str) for s in runtime.values())
+        or not re.fullmatch(r"[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}", runtime["os"])
+        or any(r.get("runtime") != runtime for r in runs)
+    ):
+        raise ValueError("비교할 실행 환경과 기기의 모델·OS 버전을 확인하세요.")
+    valid = (
+        runtime["platform"] == "ios-device"
+        and re.fullmatch(r"i(?:Phone|Pad)[0-9]{1,3},[0-9]{1,3}", runtime["model"])
+    ) or (runtime["platform"] == "ios-simulator" and runtime["model"] == "simulator")
+    if not valid:
+        raise ValueError("알 수 없는 기기 정보입니다.")
+    return runtime
 
 
 def timings(series):
@@ -108,6 +135,7 @@ def compare(before, after):
         raise ValueError("변경 전후 실행 횟수가 다릅니다.")
     return {
         "kind": "fixture_rgb_only",
+        "runtime": paired_runtime([*before, *after]),
         "before": aggregate(before, "before"),
         "after": aggregate(after, "after"),
     }
