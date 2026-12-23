@@ -56,7 +56,7 @@ def dashboard(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
             WHERE a.org_id=u.org_id AND a.user_id=u.id AND a.site_id=%(site)s))) AS people,
         count(*) FILTER(WHERE state='paired' AND last_seen>now()-interval '135 seconds') AS online,
         count(*) FILTER(WHERE state='paired' AND (last_seen IS NULL OR last_seen<=now()-interval '135 seconds')) AS offline,
-        count(*) FILTER(WHERE state='paired' AND health IS DISTINCT FROM 'ok') AS errors,
+        count(*) FILTER(WHERE state='paired' AND health IN ('camera','thermal','memory')) AS errors,
         count(*) FILTER(WHERE state!='wiped') AS devices
         FROM devices WHERE org_id=%(org)s AND (%(site)s::uuid IS NULL OR site_id=%(site)s)""",
         scope,

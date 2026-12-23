@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import type { Device } from "../src/lib/types";
 
 const button = (page:Page,name:string) => page.getByRole("button",{name,exact:true});
 
@@ -13,6 +14,39 @@ test.beforeEach(async ({page})=>{
   await button(page,"로그인").click();
   await expect(page.getByRole("heading",{name:"운영 현황"})).toBeVisible();
   await expect(page.locator(".demo")).toHaveCount(0);
+});
+
+test("카메라 대기와 장애를 구별하고 오프라인과 호출은 알린다", async ({page}) => {
+  await page.route(/\/v1\/admin\/devices(?:\?.*)?$/, async route => {
+    const response = await route.fetch();
+    const devices: Device[] = await response.json();
+    const sample = devices.find(device => device.name === "연동 단말");
+    if (!sample) throw new Error("연동 단말 누락");
+    const idle: Device = { ...sample, name:"대기 단말", health:"standby", online:true,
+      assistance:null, operator_locked:false, platform:"ios", local_sync:false };
+    const items: Device[] = [
+      idle,
+      {...idle, id:"error", name:"고장 단말", health:"camera"},
+      {...idle, id:"offline", name:"끊긴 단말", online:false},
+      {...idle, id:"help", name:"호출 단말", assistance:{
+        id:"call", requested_at:Date.now()/1000, language:"ko", accepted:false,
+      }},
+    ];
+    await route.fulfill({response, json:items});
+  });
+  await button(page,"새로고침").click();
+  await page.getByRole("link",{name:/^키오스크/}).click();
+  const row = page.getByRole("row").filter({hasText:"대기 단말"});
+  await expect(row).toContainText("카메라 대기");
+  await row.getByRole("button",{name:/상세/}).click();
+  await expect(page.getByRole("dialog",{name:"대기 단말"}).getByText("카메라 대기",{exact:true})).toBeVisible();
+  await page.keyboard.press("Escape");
+  await button(page,"단말 알림").click();
+  const alerts = page.getByRole("dialog",{name:"단말 알림"});
+  await expect(alerts).not.toContainText("대기 단말");
+  await expect(alerts).toContainText("카메라 오류");
+  await expect(alerts).toContainText("오프라인");
+  await expect(alerts).toContainText("직원 호출");
 });
 
 test("서명된 단말 출석과 기기별 이력, 엑셀 및 명단 수정",async ({page})=>{

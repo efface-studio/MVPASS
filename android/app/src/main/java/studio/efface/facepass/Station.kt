@@ -67,7 +67,7 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
     private var grant: String? = null
     private var grantDeadline = 0L
     private var completedUntil = 0L
-    var cameraReady = false
+    var cameraCheck = CameraCheck.STANDBY
     private var lastScreen: Screen? = null
     private fun uptime() = SystemClock.elapsedRealtime()
 
@@ -267,12 +267,10 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
             val previous = cache?.getLong("revision") ?: revision
             val info = ActivityManager.MemoryInfo()
             context.getSystemService(ActivityManager::class.java).getMemoryInfo(info)
-            val health = when {
-                !cameraReady -> "camera"
-                power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE -> "thermal"
-                info.lowMemory -> "memory"
-                else -> "ok"
-            }
+            val health = cameraCheck.health(
+                power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE,
+                info.lowMemory
+            )
             val req = JSONObject().put("app_version",BuildConfig.VERSION_NAME).put("revision",previous)
                 .put("model_version",gallery?.profile?.version).put("health",health)
                 .put("memory_mb",info.availMem/1048576)
@@ -328,7 +326,7 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
     fun resetCapture() = cancelEnrollment()
 
     fun needsFrame(): Boolean {
-        if (!cameraReady || editing || uptime() < nextFrame) return false
+        if (cameraCheck != CameraCheck.READY || editing || uptime() < nextFrame) return false
         if (enrollment == null && !choseFace) return false
         if (power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE) {
             capture?.clear()

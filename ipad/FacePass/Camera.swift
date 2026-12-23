@@ -22,6 +22,13 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     var needsClearCamera = true
     var automaticVisit: Int { visitID }
 
+    func pilotCameraCheck(_ result: CameraCheck, permit: PilotPermit) {
+        queue.async {
+            guard !self.paused else { return }
+            self.station.recordPilotCamera(result, permit:permit)
+        }
+    }
+
     func automaticAttendance(_ enabled: Bool) {
         guard enabled else { automaticPermit = nil; return }
         guard editing, let grant = authorization, grant.expires > epoch(), grant.panel?.face == true,
@@ -159,6 +166,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         endEditing()
         queue.async {
             self.paused = true
+            self.station.cameraCheck = self.station.cameraCheck.afterStop
             self.station.resetCapture()
             if self.session.isRunning { self.session.stopRunning() }
         }
@@ -541,7 +549,8 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     }
 
     private func problem(_ message: String) {
-        station.cameraReady = false
+        guard !paused, !suppressCamera else { return }
+        station.cameraCheck = message == "start" ? .standby : .failed
         station.resetCapture()
         DispatchQueue.main.async { self.cameraIssue = message }
     }
@@ -586,7 +595,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         }
         if !session.isRunning { session.startRunning() }
         guard session.isRunning else { problem("camera"); return }
-        station.cameraReady = true
+        station.cameraCheck = .ready
         DispatchQueue.main.async { self.cameraIssue = nil }
     }
 

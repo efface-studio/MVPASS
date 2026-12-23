@@ -12,7 +12,7 @@ import { ChevronRight, Plus, Search } from "lucide-react";
 import { z } from "zod";
 import { koreanTime, localDate, query, request, segment, stamp, textField, useResource } from "@/lib/api";
 import type { Context, Device, Model, Page, Person, Site } from "@/lib/types";
-import { deviceStatus } from "./Reports";
+import { deviceStatus, deviceTone, healthText } from "@/lib/deviceStatus";
 import { Empty, Loading, Modal, Pager, Pill, Secret } from "./Shared";
 
 const label = z.string().trim().min(1).max(80).regex(/^[^\p{Cc}]+$/u);
@@ -311,7 +311,7 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
         <th>상태</th><th>마지막 통신</th>{can(ctx.session,"face") && <th>모델</th>}<th>앱 버전</th><th>관리</th>
       </tr></thead><tbody>{ctx.devices.map(d => <tr key={d.id}>
         <td><b>{d.name}</b><small>{devicePlatforms[d.platform]}</small></td><td>{purposes[d.purpose]}{can(ctx.session,"face")&&d.local_sync && <small>기기 내 인식</small>}</td><td>{d.site_name}</td>
-        <td><Pill tone={["정상","연결됨"].includes(deviceStatus(d)) ? "good" : "warn"}>{deviceStatus(d)}</Pill>{d.intake_paused && <small>현장 접수 일시 정지</small>}</td>
+        <td><Pill tone={deviceTone(d)}>{deviceStatus(d)}</Pill>{d.intake_paused && <small>현장 접수 일시 정지</small>}</td>
         <td className="nums">{d.last_seen ? stamp(Date.parse(d.last_seen)/1000) : "—"}</td>{can(ctx.session,"face") && <td>{d.platform==="windows"?"해당 없음":d.model_version ?? "미지정"}</td>}<td>{d.app_version ?? "—"}</td>
         <td><button className="link" onClick={() => set(d)}>상세 <ChevronRight size={14}/></button></td>
       </tr>)}</tbody></table></div>}
@@ -354,7 +354,7 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
             !dialog.operator_expires ? "미발급" : dialog.operator_expires <= now ? "만료" : stamp(dialog.operator_expires)+" 만료"}</dd></>}
           <dt>단말 ID</dt><dd>{dialog.id}</dd><dt>공개 키 지문</dt><dd>{dialog.public_key_hash ?? "연결 전"}</dd>
           {can(ctx.session,"face")&&dialog.platform!=="windows"&&!dialog.local_sync && <><dt>무결성 승인 만료</dt><dd>{dialog.trusted_until ? stamp(dialog.trusted_until) : "미승인"}</dd></>}
-          <dt>기기 상태</dt><dd>{{ok:"정상",thermal:"과열",camera:"카메라 오류",memory:"메모리 부족",none:"미수신"}[dialog.health ?? "none"]}</dd>
+          <dt>기기 상태</dt><dd>{dialog.health ? healthText[dialog.health] : "미수신"}</dd>
           <dt>가용 메모리</dt><dd>{dialog.memory_mb != null ? dialog.memory_mb+" MB" : "미수신"}</dd></dl>
         {can(ctx.session,"face")&&dialog.local_sync && <p>이 단말은 동의한 사용자의 명단과 출석 이력을 동기화합니다. 사진과 얼굴 특징값은 기기에만 보관됩니다.</p>}
         <div className="actions wrap">

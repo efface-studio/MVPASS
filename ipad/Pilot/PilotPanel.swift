@@ -193,7 +193,8 @@ struct PilotPanel: View {
         if task == .attendance && !(0...30).contains(epoch()-gallery.checked) { failed(Retry("timeout")); return }
         stage = .scanning
         let deadline = task == .attendance ? gallery.deadline(permit) : permit.expires
-        camera.start(templates:task == .attendance ? gallery.templates : nil,deadline:deadline) { answer in
+        camera.start(templates:task == .attendance ? gallery.templates : nil, deadline:deadline,
+                     didOpen:{ if active { kiosk.pilotCameraCheck(.ready,permit:permit) } }) { answer in
             guard active else { return }
             switch answer {
             case .failure(let error): failed(error)
@@ -219,6 +220,9 @@ struct PilotPanel: View {
     }
 
     private func failed(_ error: Error) {
+        if let reason = (error as? Retry)?.reason, ["permission","camera","depth"].contains(reason) {
+            kiosk.pilotCameraCheck(.failed,permit:permit)
+        }
         let message: String
         switch (error as? Retry)?.reason {
         case "key": message = "관리자 인증 시간이 지났습니다. 다시 인증해 주세요."

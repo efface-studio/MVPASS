@@ -5,25 +5,14 @@ import { CalendarField } from "./CalendarField";
 import { useState, type FormEvent } from "react";
 import { ArrowRight, ChevronRight, Download, Search, Tablet, UserRoundCheck, WifiOff, X } from "lucide-react";
 import { errorText, exportSheet, koreanTime, query, stamp, textField, useResource } from "@/lib/api";
-import type { Audit, Context, Device, Filter, Log, Page, Summary, Visit } from "@/lib/types";
+import { deviceStatus, deviceTone } from "@/lib/deviceStatus";
+import type { Audit, Context, Filter, Log, Page, Summary, Visit } from "@/lib/types";
 import { Empty, Loading, Pager, Pill } from "./Shared";
 import { VisitRows } from "./Services";
 
 const result = {
   approved: ["승인", "good"], denied: ["거부", "bad"], reported: ["오프라인 승인 보고", "info"], unconfirmed: ["미확인", "warn"],
 } as const;
-
-export function deviceStatus(d: Device) {
-  if (d.state === "new") return "연결 대기";
-  if (d.state === "wipe") return "폐기 대기";
-  if (d.state === "wiped") return "폐기 완료";
-  if (d.state === "blocked") return "사용 중지";
-  if (!d.online) return "오프라인";
-  if (d.health && d.health !== "ok") return { camera: "카메라 오류", memory: "메모리 부족", thermal: "과열" }[d.health];
-  if (d.local_sync || d.platform==="windows") return "연결됨";
-  if (!d.trusted_until || d.trusted_until <= Date.now() / 1000) return "검증 대기";
-  return "정상";
-}
 
 function LogRows({ data, concise = false }: { data: Log[]; concise?: boolean }) {
   if (!data.length) return <Empty>조건에 맞는 인증 기록이 없습니다.</Empty>;
@@ -124,7 +113,7 @@ export function Dashboard({ ctx }: { ctx: Context }) {
           {terminals.length ? <ul>{terminals.slice(0,5).map(d=><li key={d.id}><button onClick={()=>ctx.go("devices",{device_id:d.id})}>
             {d.online || d.state === "new" ? <Tablet/> : <WifiOff/>}
             <span>{d.name}<small>{d.site_name}{d.last_seen && " · "+stamp(Date.parse(d.last_seen)/1000,false)}</small></span>
-            <Pill tone={d.state === "new" ? "" : ["연결됨","정상"].includes(deviceStatus(d)) ? "good" : "warn"}>{deviceStatus(d)}</Pill></button></li>)}</ul>
+            <Pill tone={deviceTone(d)}>{deviceStatus(d)}</Pill></button></li>)}</ul>
             : <Empty>연결할 키오스크를 등록해 주세요.</Empty>}
         </section>}
         <div className="scope-count">

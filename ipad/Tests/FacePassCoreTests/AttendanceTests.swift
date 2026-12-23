@@ -2,6 +2,17 @@ import XCTest
 @testable import FacePassCore
 
 final class AttendanceTests: XCTestCase {
+    func testUntestedCameraDoesNotReportAWorkingCameraOrFault() {
+        for state in [CameraCheck.standby, .ready, .failed] {
+            XCTAssertEqual(state.health(overheating:true,memoryPressure:true), "thermal")
+            XCTAssertEqual(state.health(overheating:false,memoryPressure:true), "memory")
+        }
+        XCTAssertEqual(CameraCheck.standby.health(overheating:false,memoryPressure:false), "standby")
+        XCTAssertEqual(CameraCheck.ready.health(overheating:false,memoryPressure:false), "ok")
+        XCTAssertEqual(CameraCheck.ready.afterStop, .standby)
+        XCTAssertEqual(CameraCheck.failed.afterStop.health(overheating:false,memoryPressure:false), "camera")
+    }
+
     func testContractAloneCannotAuthorizeCameraAccess() {
         for mask in 0..<8 {
             let contracted = mask & 4 != 0

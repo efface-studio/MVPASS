@@ -5,6 +5,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AttendanceTest {
+    @Test fun standbyIsNeitherAnErrorNorAReadyCamera() {
+        for (state in CameraCheck.entries) {
+            assertEquals("thermal", state.health(hot = true, lowMemory = true))
+            assertEquals("memory", state.health(hot = false, lowMemory = true))
+        }
+        assertEquals("standby", CameraCheck.STANDBY.health(false, false))
+        assertEquals("ok", CameraCheck.READY.health(false, false))
+        assertEquals("standby", CameraCheck.READY.onStop().health(false, false))
+        assertEquals("camera", CameraCheck.FAILED.onStop().health(false, false))
+    }
+
     @Test fun contractShowsFaceWithoutGrantingCameraAccess() {
         for (mask in 0 until 8) {
             val contracted = mask and 4 != 0

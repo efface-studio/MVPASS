@@ -68,7 +68,7 @@ export interface Device {
   app_version: string | null;
   model_version: string | null;
   approved_model: string | null;
-  health: "ok" | "memory" | "thermal" | "camera" | null;
+  health: "ok" | "memory" | "thermal" | "camera" | "standby" | null;
   memory_mb: number | null;
 }
 
