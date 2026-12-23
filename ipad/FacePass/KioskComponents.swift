@@ -228,3 +228,84 @@ extension String {
         !clean.isEmpty && clean.count <= 80 && clean.rangeOfCharacter(from: .controlCharacters) == nil
     }
 }
+
+// No placeholder is built from the outgoing text or an image of the previous visitor.
+struct KioskSkeleton: View {
+    @Environment(\.visitor) private var t
+    let layout: KioskLoading
+
+    init(_ layout: KioskLoading) { self.layout = layout }
+
+    private func block(_ width: CGFloat, _ height: CGFloat, _ radius: CGFloat = 9) -> some View {
+        RoundedRectangle(cornerRadius:min(radius,height/2),style:.continuous)
+            .fill(Palette.line.opacity(0.54))
+            .frame(width:max(0,width),height:height)
+    }
+
+    var body: some View {
+        GeometryReader { bounds in
+            let w = min(max(1,bounds.size.width),760)
+            let h = max(1,bounds.size.height)
+            let row = min(w*0.22,h*0.14,124)
+            let heading = min(38,h*0.064)
+            VStack(alignment:.leading,spacing:0) {
+                if layout == .result {
+                    VStack(spacing:22) {
+                        block(row,row,row/2)
+                        block(w*0.4,heading)
+                        block(w*0.64,heading*0.6)
+                    }.frame(width:w,height:h*0.8,alignment:.center)
+                } else {
+                    block(w*0.42,heading)
+                    block(w*0.62,heading*0.56).padding(.top,heading*0.45)
+                    Spacer().frame(height:min(42,h*0.07))
+                    switch layout {
+                    case .startup:
+                        block(w*0.74,heading)
+                        Spacer(minLength:12)
+                        HStack(spacing:w*0.02) {
+                            ForEach(0..<3,id:\.self) { _ in block(w*0.27,h*0.067,32) }
+                        }
+                        block(w,h*0.104,20).padding(.top,h*0.04)
+                    case .calendar:
+                        LazyVGrid(columns:Array(repeating:GridItem(.flexible(minimum:0),spacing:w*0.02),count:7),spacing:h*0.02) {
+                            ForEach(0..<35,id:\.self) { _ in block(w*0.12,min(68,h*0.105),12) }
+                        }
+                    case .list:
+                        ForEach(0..<(h > 670 ? 4 : 3),id:\.self) { _ in
+                            HStack(spacing:w*0.04) {
+                                block(w*0.27,row,14)
+                                VStack(alignment:.leading,spacing:row*0.14) {
+                                    block(w*0.33,row*0.20)
+                                    block(w*0.50,row*0.14)
+                                    block(w*0.27,row*0.12)
+                                }
+                            }.padding(.bottom,h*0.042)
+                        }
+                    case .form,.management:
+                        ForEach(0..<3,id:\.self) { _ in
+                            block(w*0.24,heading*0.54)
+                            block(w,min(74,h*0.091),12).padding(.top,h*0.018).padding(.bottom,h*0.036)
+                        }
+                        block(w,min(82,h*0.108),14)
+                    case .result: EmptyView()
+                    }
+                }
+            }.frame(width:w,height:h*0.92,alignment:.topLeading)
+                .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.center)
+        }.clipped().allowsHitTesting(false)
+            .accessibilityElement(children:.ignore).accessibilityLabel(t(layout.message))
+            .accessibilityIdentifier("loading." + layout.rawValue)
+    }
+}
+
+struct StaffCallSkeleton: View {
+    @Environment(\.visitor) private var t
+    var body: some View {
+        HStack(spacing:9) {
+            Circle().fill(Palette.line.opacity(0.65)).frame(width:24,height:24)
+            Capsule().fill(Palette.line.opacity(0.65)).frame(maxWidth:90).frame(height:19)
+        }.frame(maxWidth:.infinity,minHeight:62)
+            .accessibilityElement(children:.ignore).accessibilityLabel(t("호출 중"))
+    }
+}

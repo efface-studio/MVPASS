@@ -69,6 +69,7 @@ internal class VisitorSupport(
     private var serial = 0
     private var online = false
     private var callButton: TextView? = null
+    private var waiting: KioskSkeleton? = null
     var password = false
     var large = false
         private set
@@ -235,7 +236,9 @@ internal class VisitorSupport(
         if (call != "sending" && call != status) { call = status; refreshButton() }
     }
     private fun refreshButton() {
+        waiting?.visibility = if (call == "sending") View.VISIBLE else View.GONE
         callButton?.apply {
+            visibility = if (call == "sending") View.GONE else View.VISIBLE
             text = text(when (call) {
                 "sending" -> "호출 중"
                 "requested" -> "호출 완료"
@@ -262,6 +265,10 @@ internal class VisitorSupport(
         },weight())
         if (phase == CheckIn.MENU) bar.addView(control("처음으로",ui::restart),weight())
         bar.addView(control("이용 안내",::guide),weight())
+        waiting = KioskSkeleton(host).display(LoadingLayout.CALL,::text).also {
+            it.minimumHeight = dp(62)
+            bar.addView(it,weight())
+        }
         callButton = control("직원 호출",::callStaff).also {
             it.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             bar.addView(it,weight())
@@ -282,6 +289,7 @@ internal class VisitorSupport(
         bar.visibility = View.GONE
         bar.removeAllViews()
         callButton = null
+        waiting = null
         voice?.shutdown()
         voice = null
         ready = false

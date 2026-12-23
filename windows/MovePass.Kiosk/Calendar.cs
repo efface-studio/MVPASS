@@ -86,7 +86,7 @@ public partial class MainWindow
         var area = new StackPanel { Margin = new Thickness(-4,10,-4,10) };
         Body.Children.Add(area);
 
-        void Open(string command) => _ = Run(ct => Desk(command, new(), ct));
+        void Open(string command) => _ = Run(ct => Desk(command, new(), ct),LoadingLayout.Calendar);
         UniformGrid Row(int columns)
         {
             var grid = new UniformGrid { Columns = columns };
@@ -169,7 +169,7 @@ public partial class MainWindow
                 {
                     ["day"] = day.ToString(CultureInfo.InvariantCulture),
                     ["minute"] = time.Minute.ToString(CultureInfo.InvariantCulture)
-                },ct)),strike:!time.Enabled);
+                },ct),LoadingLayout.Form),strike:!time.Enabled);
             }
             Scroller.ScrollToTop();
         }

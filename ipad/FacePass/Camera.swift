@@ -9,6 +9,8 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     @Published private(set) var authorization: RegistrationGrant?
     @Published private(set) var operatorError: String?
     @Published private(set) var submitting = false
+    @Published private(set) var linking = false
+    private(set) var loading = KioskLoading.startup
     @Published private(set) var registered = false
     @Published private(set) var step = AttendanceStep.home
     @Published private(set) var language = VisitorLanguage.ko
@@ -129,7 +131,14 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         }
     }
 
-    func pair(_ raw: String) { queue.async { self.station.connect(raw.trimmingCharacters(in: .whitespacesAndNewlines)) } }
+    func pair(_ raw: String) {
+        guard !linking else { return }
+        linking = true
+        queue.async {
+            self.station.connect(raw.trimmingCharacters(in:.whitespacesAndNewlines))
+            DispatchQueue.main.async { self.linking = false }
+        }
+    }
 
     func cameraAccess() {
         if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
@@ -285,6 +294,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
 
     private func submit(_ operation: String, _ fields: JSON) {
         let request = serviceIntent && operation != "desk" ? fields.merging(["intent":"service"]) { _,new in new } : fields
+        loading = .destination(service:serviceIntent,shortcut:shortcut,page:deskPage,command:fields["command"] as? String ?? "")
         choose(.sending)
         let id = visitID
         queue.async {

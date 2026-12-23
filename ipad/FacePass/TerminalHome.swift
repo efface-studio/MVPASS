@@ -181,7 +181,7 @@ struct TerminalHome: View {
             }
             home
         case .sending:
-            ProgressView(t("확인하고 있습니다")).frame(maxHeight:.infinity)
+            KioskSkeleton(kiosk.loading)
         case let .done(message,name,time):
             Spacer()
             Image(systemName:"checkmark.circle.fill").font(.system(size:74)).foregroundStyle(Palette.green)

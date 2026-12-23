@@ -34,7 +34,7 @@ public partial class MainWindow
             }
             image.Source = null;
             stop.Cancel();
-            _ = Run(async ct => await Result(await station!.PresentAsync(code, service, ct), service, true, ct));
+            _ = Run(async ct => await Result(await station!.PresentAsync(code, service, ct), service, true, ct),service ? LoadingLayout.List : LoadingLayout.Result);
         }
         scanner.PreviewKeyDown += (_, e) =>
         {
@@ -147,7 +147,7 @@ public partial class MainWindow
             var button = Choice(step.Caption, () =>
             {
                 Dictionary<string, string>? answers = step.Submit ? Answers(entries) : new();
-                if (answers != null) _ = Run(ct => Desk(step.Command, answers, ct));
+                if (answers != null) _ = Run(ct => Desk(step.Command, answers, ct),KioskSkeleton.Next(screen,step));
             }, primary, step.Detail);
             if (!primary) Listing(button, step);
         }
@@ -278,7 +278,7 @@ public partial class MainWindow
                 }
                 visit!.Operator(session.Expires);
                 OperatorDashboard(session, session.Panel);
-            });
+            },LoadingLayout.Management);
         }
         var pad = MenuRow(3);
         foreach (var key in new[] { "1","2","3","4","5","6","7","8","9","전체 지우기","0","지우기" })
@@ -301,7 +301,7 @@ public partial class MainWindow
             if (state == null) { Unlock(); ShowError("관리자 키를 다시 입력해 주세요."); return; }
             await Refresh();
             if (!ct.IsCancellationRequested) OperatorDashboard(auth, state);
-        });
+        },LoadingLayout.Management);
         if (panel != null)
         {
             if (panel.Checks is int checks) Line($"오늘 출석   {checks}건", 24, true);

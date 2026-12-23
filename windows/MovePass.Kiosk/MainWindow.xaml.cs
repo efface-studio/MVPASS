@@ -36,6 +36,7 @@ public partial class MainWindow : Window
         Loaded += OnLoaded;
         PreviewKeyDown += (_, e) =>
         {
+            if (e.Key == Key.Escape && busy) { e.Handled = true; return; }
             if (e.Key == Key.Escape && HelpOverlay.IsVisible) { CloseSupport(); e.Handled = true; }
             else if (e.Key == Key.Escape && selectedField != null) { DismissPad(); e.Handled = true; }
             else if (e.Key == Key.Escape && (visit != null || services != null)) { Home(); e.Handled = true; }
@@ -104,6 +105,8 @@ public partial class MainWindow : Window
     {
         if (syncing || station == null || vault == null || connecting) return;
         syncing = true;
+        var starting = services == null && !busy;
+        if (starting) SetBusy(true,LoadingLayout.Startup);
         var cancel = lifetime.Token;
         try
         {
@@ -148,6 +151,7 @@ public partial class MainWindow : Window
         }
         finally
         {
+            if (starting && busy && !cancel.IsCancellationRequested) SetBusy(false);
             syncing = false;
             nextSync = Environment.TickCount64 + 30000;
         }
@@ -171,6 +175,7 @@ public partial class MainWindow : Window
         services = null;
         ResetVisit();
         Screen("연결 해제 중", "기기 등록 정보를 지우고 있습니다.");
+        SetBusy(true,LoadingLayout.Startup);
         try { await station!.WipeAsync(cancel); }
         // Erasing is only persisted after a signed wipe instruction. A lost ACK makes retries unauthorized.
         catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.Unauthorized) { }
@@ -247,7 +252,7 @@ public partial class MainWindow : Window
             var text = invite.Text;
             invite.Text = "";
             connecting = true;
-            SetBusy(true);
+            SetBusy(true,LoadingLayout.Startup);
             var cancel = lifetime.Token;
             try
             {

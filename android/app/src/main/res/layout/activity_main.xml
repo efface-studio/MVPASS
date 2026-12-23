@@ -22,8 +22,9 @@
     </LinearLayout>
     <FrameLayout android:id="@+id/starting" android:layout_width="match_parent"
         android:layout_height="0dp" android:layout_weight="1">
-        <ProgressBar android:layout_width="48dp" android:layout_height="48dp"
-            android:layout_gravity="center" android:indeterminate="true"/>
+        <studio.efface.facepass.KioskSkeleton
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:layout_marginHorizontal="24dp" android:layout_marginVertical="12dp"/>
     </FrameLayout>
     <TextView android:id="@+id/heading" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:paddingHorizontal="22dp" android:paddingBottom="14dp" android:text="@string/attendance"

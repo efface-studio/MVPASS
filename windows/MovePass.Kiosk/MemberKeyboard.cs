@@ -58,7 +58,7 @@ public partial class MainWindow
             pad.Consume((id, password) =>
             {
                 Draw();
-                _ = Run(async ct => await Result(await station!.LoginAsync(id, password, service, ct), service, false, ct));
+                _ = Run(async ct => await Result(await station!.LoginAsync(id, password, service, ct), service, false, ct),service ? LoadingLayout.List : LoadingLayout.Result);
             });
         });
         Grid.SetColumn(next, 1);

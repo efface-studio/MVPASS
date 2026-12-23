@@ -55,6 +55,7 @@ class TerminalHome(
     internal var accent = Color.BLUE
         private set
     private var step = CheckIn.HOME
+    private var loading = LoadingLayout.STARTUP
     private var screen: Screen? = null
     private var id = 0L
     private var service = false
@@ -79,6 +80,7 @@ class TerminalHome(
         private set
     private val back = object: OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
+            if (step == CheckIn.SENDING) return
             when {
                 step == CheckIn.DESK -> if (!formDock.close()) deskBack()
                 step == CheckIn.LOGIN -> keyboard?.back()
@@ -479,7 +481,7 @@ class TerminalHome(
         panel.visibility = if (useCamera) View.GONE else View.VISIBLE
         val root = next == CheckIn.HOME || next == CheckIn.MENU
         setting.visibility = if (root) View.VISIBLE else View.GONE
-        heading.visibility = if (root || next in setOf(CheckIn.LOGIN, CheckIn.DESK, CheckIn.TICKET, CheckIn.RECEIPT)) View.GONE else View.VISIBLE
+        heading.visibility = if (root || next in setOf(CheckIn.LOGIN, CheckIn.DESK, CheckIn.TICKET, CheckIn.RECEIPT, CheckIn.SENDING)) View.GONE else View.VISIBLE
         bottom.visibility = if (root || next == CheckIn.SENDING) View.GONE else View.VISIBLE
         bottom.setTextColor(accent)
         heading.text = t(when (next) {
@@ -530,7 +532,10 @@ class TerminalHome(
                     else t("회원 웹에 로그인하고 QR 코드 생성을 눌러 주세요.")
             }
             CheckIn.LOGIN -> login()
-            CheckIn.SENDING -> label("확인하고 있습니다",22f,bold=true)
+            CheckIn.SENDING -> {
+                val height = (host.resources.configuration.screenHeightDp-162).coerceIn(200,850)
+                add(KioskSkeleton(host).display(loading,::t),0,dp(height))
+            }
             CheckIn.DONE, CheckIn.ERROR -> {
                 val feedback = checkNotNull(result)
                 val color = if (next == CheckIn.DONE) 0xFF08754D.toInt() else 0xFFA52A26.toInt()
@@ -653,6 +658,7 @@ class TerminalHome(
 
     private fun submit(operation: String, fields: JSONObject) {
         if(service && operation!="desk") fields.put("intent","service")
+        loading = LoadingLayout.destination(service,shortcut,page,fields.optString("command"))
         select(CheckIn.SENDING)
         val generation = id
         worker.execute {

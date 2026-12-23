@@ -114,12 +114,21 @@ public partial class MainWindow
         Status.Foreground = new SolidColorBrush(Color.FromRgb(170, 42, 28));
     }
 
-    private void SetBusy(bool active)
+    private void SetBusy(bool active, LoadingLayout layout = LoadingLayout.Result)
     {
         busy = active;
-        Working.Visibility = active ? Visibility.Visible : Visibility.Hidden;
-        PreviousButton.IsEnabled = !active;
-        Body.IsEnabled = !active;
+        PreviousButton.IsEnabled = HomeButton.IsEnabled = SettingsButton.IsEnabled = !active;
+        AssistBar.IsEnabled = Body.IsEnabled = !active;
+        ContentArea.Visibility = active ? Visibility.Hidden : Visibility.Visible;
+        Working.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        if (active)
+        {
+            var skeleton = new KioskSkeleton(layout);
+            Working.Child = skeleton;
+            AutomationProperties.SetName(Working,T(skeleton.Message));
+            Working.Focus();
+        }
+        else Working.Child = null;
     }
 
     private void AddInput(Control control, string title, InputScopeNameValue scope = InputScopeNameValue.Default)
@@ -386,7 +395,7 @@ public partial class MainWindow
         if (services.Login) MenuButton(methods, "회원 로그인", () => Login(true), LoginIcon, true);
         if (services.Qr) MenuButton(methods, "회원 QR", () => Qr(true), QrIcon, true);
         if (!clubs) MenuButton(methods, history ? "접수번호 조회" : "비회원 신청",
-            () => _ = Run(ct => Desk("", new(), ct)), history ? "history" : "guest", true);
+            () => _ = Run(ct => Desk("", new(), ct), history ? LoadingLayout.Form : LoadingLayout.List), history ? "history" : "guest", true);
     }
 
     private void ResetVisit(int seconds = 0)
@@ -433,12 +442,12 @@ public partial class MainWindow
         Choice("확인", Home, true);
     }
 
-    private async Task Run(Func<CancellationToken, Task> work)
+    private async Task Run(Func<CancellationToken, Task> work, LoadingLayout layout = LoadingLayout.Result)
     {
         if (busy || visit == null || station == null) return;
         if (visit.Remaining == 0) { Home(); return; }
         var cancel = page.Token;
-        SetBusy(true);
+        SetBusy(true,layout);
         try { await work(cancel); }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
         catch (Exception e) when (CanReport(e))
