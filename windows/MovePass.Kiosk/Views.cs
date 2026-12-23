@@ -55,6 +55,19 @@ public partial class MainWindow
 
     private Button Choice(string caption, Action action, bool primary = false, string detail = "", Panel? container = null)
     {
+        var button = ChoiceButton(caption, primary, detail, container);
+        BindPress(button, action);
+        return button;
+    }
+
+    private void BindPress(Button button, Action action)
+    {
+        var screen = page.Token;
+        button.Click += (_, _) => { if (!busy && !screen.IsCancellationRequested) action(); };
+    }
+
+    private Button ChoiceButton(string caption, bool primary = false, string detail = "", Panel? container = null)
+    {
         var button = new Button
         {
             Margin = new Thickness(0, 10, 0, 0),
@@ -81,8 +94,6 @@ public partial class MainWindow
         });
         button.Content = lines;
         AutomationProperties.SetName(button, (caption + " " + detail).Trim());
-        var screen = page.Token;
-        button.Click += (_, _) => { if (!busy && !screen.IsCancellationRequested) action(); };
         (container ?? Body).Children.Add(button);
         return button;
     }

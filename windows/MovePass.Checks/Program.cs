@@ -22,6 +22,47 @@ bool Refuses(Action action)
     catch (Exception e) when (e is InvalidDataException or JsonException or InvalidOperationException) { return true; }
 }
 
+var keyboard = new MemberPad();
+void TypeKeys(string text) { foreach (char ch in text) keyboard.Press(ch.ToString()); }
+TypeKeys("!ㄱ ");
+keyboard.Advance();
+Check(!keyboard.Secret && !keyboard.Ready, "회원 아이디 문자 제한");
+TypeKeys("K");
+keyboard.Press("123");
+TypeKeys("001");
+Check(keyboard.Rows().Count() == 4, "숫자판 전환");
+keyboard.Advance();
+TypeKeys("7!");
+Check(keyboard.Secret && keyboard.Display == "••", "비밀번호 가림");
+keyboard.Back();
+Check(!keyboard.Secret && keyboard.Display == "K001", "이전 단계 아이디만 복구");
+keyboard.Press("⌫");
+keyboard.Advance();
+Check(!keyboard.Ready, "비밀번호 재진입 시 소거");
+TypeKeys("ㅂㅣㅁㅣㄹ");
+keyboard.Press("공백");
+TypeKeys("ㄱㅏㅂㅅㅇㅣㄱㅘㅏ");
+keyboard.Press("⌫");
+bool consumed = false;
+keyboard.Consume((id, pw) => consumed = id == "K00" && pw == "비밀 값이과" && !keyboard.Secret);
+keyboard.Consume((_, _) => consumed = false);
+Check(consumed && keyboard.Display == "", "두벌식 조합과 일회성 제출");
+TypeKeys(new string('a', 65));
+Check(keyboard.Display.Length == 64, "아이디 크기 제한");
+keyboard.Advance();
+var keycaps = new HashSet<string>();
+foreach (string mode in new[] { "ABC", "⇧", "123", "#+=", "한글" })
+{
+    keyboard.Press(mode);
+    keycaps.UnionWith(keyboard.Rows().SelectMany(row => row));
+}
+Check(Enumerable.Range(33, 94).All(i => keycaps.Contains(((char)i).ToString())) && keycaps.Contains("공백"),
+    "인쇄 가능 기본 문자와 공백 입력 지원");
+TypeKeys(new string('k', 260));
+Check(keyboard.Display.Length == 256, "비밀번호 크기 제한");
+keyboard.Reset();
+Check(!keyboard.Secret && !keyboard.Ready && keyboard.Display == "", "세션 종료 시 초기화");
+
 using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
 var invite = JsonSerializer.Serialize(new
 {

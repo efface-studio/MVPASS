@@ -98,6 +98,11 @@ class MainActivity: ComponentActivity() {
         station = Station(applicationContext) { screen -> runOnUiThread { render(screen) } }
         home = TerminalHome(this,worker,station,::toggleCamera)
         findViewById<Button>(R.id.setup).setOnClickListener { setup() }
+        findViewById<ImageButton>(R.id.headerSettings).setOnClickListener { setup() }
+        findViewById<View>(R.id.topbar).apply {
+            val inset = home.dp(home.sideInset)
+            setPadding(inset, paddingTop, (inset - home.dp(12)).coerceAtLeast(0), paddingBottom)
+        }
         worker.scheduleWithFixedDelay({ if (visible) station.sync() },45,45,TimeUnit.SECONDS)
     }
 
@@ -209,7 +214,7 @@ class MainActivity: ComponentActivity() {
     }
 
     private fun setup() {
-        if (cameraError && paired) {
+        if (cameraError && paired && wantsCamera) {
             if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera()
             else permission.launch(Manifest.permission.CAMERA)
             return
@@ -232,7 +237,12 @@ class MainActivity: ComponentActivity() {
         if (screen.closesOperator(paired)) panel?.close()
         paired = screen.paired
         purpose = screen.purpose
-        findViewById<TextView>(R.id.network).text = if (screen.online) "네트워크 연결됨" else "오프라인"
+        findViewById<TextView>(R.id.network).text = if (screen.online) "온라인" else "오프라인"
+        findViewById<View>(R.id.connectionDot).background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(if (screen.online) 0xFF08754D.toInt() else 0xFF7D8998.toInt())
+        }
+        findViewById<View>(R.id.legacyStatus).visibility = if (screen.hasMenu) View.GONE else View.VISIBLE
         findViewById<TextView>(R.id.state).text = when (screen.state) {
             "ready" -> "단말 정상"; "blocked" -> "단말 정지"
             "pending" -> if (screen.hasMenu) "이용 가능" else "검증 대기"

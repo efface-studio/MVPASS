@@ -1,0 +1,149 @@
+using System.Text;
+
+namespace MovePass.Terminal;
+
+/// <summary>Per-visit input. The password step never returns its raw value for display.</summary>
+public sealed class MemberPad
+{
+    public enum Layout { Letters, Digits, Symbols, Hangul }
+    public Layout Mode { get; private set; }
+    public bool Shifted { get; private set; }
+    public bool Secret { get; private set; }
+    private string account = "", raw = "", value = "";
+    public string Display => Secret ? new string('•', value.Length) : value;
+    public bool Ready => Secret ? MemberReader.IsLogin(account, value) : MemberReader.IsAccount(value);
+
+    public void Reset()
+    {
+        Mode = Layout.Letters;
+        Shifted = Secret = false;
+        account = raw = value = "";
+    }
+
+    public void Advance()
+    {
+        if (Secret || !Ready) return;
+        var id = value;
+        Reset();
+        account = id;
+        Secret = true;
+    }
+
+    public void Back()
+    {
+        if (!Secret) return;
+        string id = account;
+        Reset();
+        raw = value = id;
+    }
+
+    public void Consume(Action<string, string> send)
+    {
+        if (!Secret || !Ready) return;
+        var id = account;
+        var password = value;
+        Reset();
+        send(id, password);
+    }
+
+    public IEnumerable<string[]> Rows()
+    {
+        static string[] Keys(string s) => s.Select(c => c.ToString()).ToArray();
+        if (Mode == Layout.Digits)
+        {
+            yield return Keys("123");
+            yield return Keys("456");
+            yield return Keys("789");
+            yield return ["ABC", "0", "⌫"];
+            yield break;
+        }
+        if (Mode == Layout.Symbols)
+        {
+            yield return Keys("!@#$%^&*()");
+            yield return Keys("-_=+[]{}|\\");
+            yield return Keys(";:'\",.<>/?");
+            yield return ["~", "`", "⌫"];
+        }
+        else
+        {
+            bool ko = Mode == Layout.Hangul;
+            string Letters(string s) => Shifted ? s.ToUpperInvariant() : s;
+            yield return Keys("1234567890");
+            yield return Keys(ko ? Shifted ? "ㅃㅉㄸㄲㅆㅛㅕㅑㅒㅖ" : "ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔ" : Letters("qwertyuiop"));
+            yield return Keys(ko ? "ㅁㄴㅇㄹㅎㅗㅓㅏㅣ" : Letters("asdfghjkl"));
+            yield return ["⇧", .. Keys(ko ? "ㅋㅌㅊㅍㅠㅜㅡ" : Letters("zxcvbnm")), "⌫"];
+        }
+        yield return Secret
+            ? ["123", Mode == Layout.Symbols ? "ABC" : "#+=", Mode == Layout.Hangul ? "ABC" : "한글", "공백", "!", "@", "."]
+            : ["123", ".", "-", "_"];
+    }
+
+    public void Press(string key)
+    {
+        switch (key)
+        {
+            case "ABC": Mode = Layout.Letters; break;
+            case "123": Mode = Layout.Digits; break;
+            case "#+=" when Secret: Mode = Layout.Symbols; break;
+            case "한글" when Secret: Mode = Layout.Hangul; break;
+            case "⇧": Shifted = !Shifted; return;
+            case "지우기": value = raw = ""; break;
+            case "⌫":
+                if (raw.Length > 0) raw = raw[..^1];
+                value = Compose(raw);
+                break;
+            default:
+                string c = key == "공백" ? " " : key;
+                if (c.Length != 1 || (!Secret && !MemberReader.IsAccount(c))) return;
+                string next = Secret ? Compose(raw + c) : value + c;
+                if (next.Length > (Secret ? 256 : 64)) return;
+                raw += c;
+                value = next;
+                break;
+        }
+        Shifted = false;
+    }
+
+    private const string Initial = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
+    private const string Vowels = "ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ";
+    private const string Finals = " ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ";
+    private static readonly Dictionary<string, char> Pairs = new()
+    {
+        ["ㅗㅏ"] = 'ㅘ', ["ㅗㅐ"] = 'ㅙ', ["ㅗㅣ"] = 'ㅚ', ["ㅜㅓ"] = 'ㅝ',
+        ["ㅜㅔ"] = 'ㅞ', ["ㅜㅣ"] = 'ㅟ', ["ㅡㅣ"] = 'ㅢ', ["ㄱㅅ"] = 'ㄳ',
+        ["ㄴㅈ"] = 'ㄵ', ["ㄴㅎ"] = 'ㄶ', ["ㄹㄱ"] = 'ㄺ', ["ㄹㅁ"] = 'ㄻ',
+        ["ㄹㅂ"] = 'ㄼ', ["ㄹㅅ"] = 'ㄽ', ["ㄹㅌ"] = 'ㄾ', ["ㄹㅍ"] = 'ㄿ',
+        ["ㄹㅎ"] = 'ㅀ', ["ㅂㅅ"] = 'ㅄ'
+    };
+
+    // Recompose two-set keystrokes on backspace, including clusters carried across syllables.
+    private static string Compose(string input)
+    {
+        var result = new StringBuilder();
+        char At(int index) => index < input.Length ? input[index] : '\0';
+        int i = 0;
+        while (i < input.Length)
+        {
+            int head = Initial.IndexOf(At(i)), vowel = Vowels.IndexOf(At(i + 1));
+            if (head < 0 || vowel < 0) { result.Append(input[i++]); continue; }
+            i += 2;
+            if (i < input.Length && Pairs.TryGetValue(input.Substring(i - 1, 2), out char merged) && Vowels.Contains(merged))
+            {
+                vowel = Vowels.IndexOf(merged);
+                i++;
+            }
+            int tail = 0;
+            if (Finals.IndexOf(At(i)) > 0 && !Vowels.Contains(At(i + 1)))
+            {
+                tail = Finals.IndexOf(input[i++]);
+                if (i < input.Length && !Vowels.Contains(At(i + 1)) && Pairs.TryGetValue(input.Substring(i - 1, 2), out char cluster))
+                {
+                    tail = Finals.IndexOf(cluster);
+                    i++;
+                }
+            }
+            result.Append((char)(0xAC00 + (head * 21 + vowel) * 28 + tail));
+        }
+        return result.ToString();
+    }
+}
