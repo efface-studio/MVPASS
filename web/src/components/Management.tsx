@@ -139,7 +139,7 @@ function PersonDialog({ action, person, ctx, close }: { action: PersonAction; pe
   const [site, setSite] = useState(ctx.site || person?.permissions[0]?.site_id || ctx.sites[0]?.id || "");
   const [ticket, setTicket] = useState<TicketInfo>();
   const linking = action === "connect";
-  const memberNumber=can(ctx.session,"youth_center")&&person&&/^\d{8}$/.test(person.employee_no)&&person.permissions.some(p=>p.service_only);
+  const memberNumber=can(ctx.session,"member_profile")&&person&&/^\d{8}$/.test(person.employee_no)&&person.permissions.some(p=>p.service_only);
   const custom = action==="add"&&can(ctx.session,"forms")&&!!site;
   const form = useResource<FormDefinition>(custom?"/forms/"+site+"/signup":null,ctx.revision);
   const member = person?.permissions.find(p => p.site_id === site);

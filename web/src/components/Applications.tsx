@@ -191,6 +191,7 @@ function RequestList({ctx,kind,filter,add,event,clearEvent}: {ctx:Context; kind:
   const options=useResource<ManagedAsset[]>(kind==="visitor"?null:"/resources"+query({site_id:ctx.site}),ctx.revision);
   const data=useResource<Page<Application>>("/applications"+query({
     kind,site_id:ctx.site,event_id:event?.id,state:criteria.state,resource_id:criteria.resource_id,
+    legacy:kind==="room"&&can(ctx.session,"facility_visit")?"true":undefined,
     starts:start,ends:start!==undefined ? start+86400 : undefined,limit:size,offset:page*size,
   }),ctx.revision,10000);
   const type=applicationKinds[kind];
@@ -214,7 +215,7 @@ function RequestList({ctx,kind,filter,add,event,clearEvent}: {ctx:Context; kind:
         {(criteria.state || criteria.day || criteria.resource_id) && <button type="button" className="link"
           onClick={()=>{set({state:"",day:"",resource_id:""});turn(0);clear(n=>n+1);}}>초기화</button>}
       </form>
-      {ctx.session.role!=="auditor" && enabledSites(ctx).length>0 && <button className="btn primary" onClick={add}><Plus/>{kind==="visitor"?"참가자":type.title} 등록</button>}
+      {!(kind==="room"&&can(ctx.session,"facility_visit"))&&ctx.session.role!=="auditor" && enabledSites(ctx).length>0 && <button className="btn primary" onClick={add}><Plus/>{kind==="visitor"?"참가자":type.title} 등록</button>}
     </div>
     {options.error && <Loading error={options.error}/>}
     {!data.data ? <Loading error={data.error}/> : data.data.items.length ?
@@ -224,9 +225,20 @@ function RequestList({ctx,kind,filter,add,event,clearEvent}: {ctx:Context; kind:
   </section>;
 }
 
+function LegacyRooms({ctx}:{ctx:Context}){
+  const [open,setOpen]=useState(false);
+  const records=useResource<Page<Application>>("/applications"+query({kind:"room",legacy:"true",site_id:ctx.site,limit:1}),ctx.revision);
+  return records.data?.total?<details className="yc-legacy" onToggle={e=>setOpen(e.currentTarget.open)}>
+    <summary>이전 방식으로 접수한 대관 내역 {records.data.total}건</summary>
+    {open&&<RequestList ctx={ctx} kind="room" filter={{}} add={()=>{}} clearEvent={()=>{}}/>}
+  </details>:records.error?<p role="alert">{records.error}</p>:null;
+}
+
 export function Applications({ctx,filter}: {ctx:Context;filter:Filter}) {
   const kinds=kindOrder.filter(k=>can(ctx.session,k));
-  const center=can(ctx.session,"youth_center");
+  const center=can(ctx.session,"facility_visit");
+  const rules=ctx.session.operations;
+  const calendar=can(ctx.session,"program_calendar");
   const [tab,change]=useState<Kind|"resources"|"events"|"desk"|"facilities">(filter.kind&&kinds.includes(filter.kind)?filter.kind:kinds[0]??"visitor");
   const [event,focus]=useState<ManagedEvent>();
   const enabled=ctx.session.role!=="auditor" && enabledSites(ctx).length>0;
@@ -238,9 +250,9 @@ export function Applications({ctx,filter}: {ctx:Context;filter:Filter}) {
   return <div className={center?"applications yc-apps":"applications"}>
     <div className="application-nav">
       <div className="apply-kinds" role="group" aria-label="신청 관리 구분">
-        {kinds.map(k=><button key={k} aria-pressed={k===tab} onClick={()=>select(k)}>{center&&k==="room"?"공간 이용":center&&k==="visitor"?"프로그램 신청":applicationKinds[k].title}</button>)}
-        {center&&<button aria-pressed={tab==="facilities"} onClick={()=>select("facilities")}>시설 실적</button>}
-        {can(ctx.session,"visitor")&&<button aria-pressed={tab==="events"} onClick={()=>select("events")}>{center?"프로그램 관리":"행사 관리"}</button>}
+        {kinds.map(k=><button key={k} aria-pressed={k===tab} onClick={()=>select(k)}>{center&&k==="room"?rules?.room_title:calendar&&k==="visitor"?rules?.program_title+" 신청":k==="item"&&rules?rules.equipment_title:applicationKinds[k].title}</button>)}
+        {can(ctx.session,"facility_report")&&<button aria-pressed={tab==="facilities"} onClick={()=>select("facilities")}>시설 실적</button>}
+        {can(ctx.session,"visitor")&&<button aria-pressed={tab==="events"} onClick={()=>select("events")}>{calendar?rules?.program_title+" 관리":"행사 관리"}</button>}
         {can(ctx.session,"frontdesk")&&<button aria-pressed={tab==="desk"} onClick={()=>select("desk")}>현장 입퇴장</button>}
         {inventory&&<button aria-pressed={tab==="resources"} onClick={()=>select("resources")}>{resources}</button>}
       </div>
@@ -252,7 +264,10 @@ export function Applications({ctx,filter}: {ctx:Context;filter:Filter}) {
       </div>}
     </div>
     {ctx.session.role!=="auditor" && !enabled && <p className="notice">활성 사업장을 선택하거나 등록하면 신청을 접수할 수 있습니다.</p>}
-    {center&&tab==="room"?<SpaceBoard key={ctx.site} ctx={ctx}/>:tab==="facilities"?<FacilityReport key={ctx.site} ctx={ctx}/>:tab==="desk"?<FrontDesk ctx={ctx} key={ctx.site}/>:tab==="events"?<Events ctx={ctx} select={row=>{change("visitor");focus(row);}}/>:tab==="resources" ? <ResourceList ctx={ctx}/> : <>
+    {center&&tab==="room"?<>
+      <SpaceBoard key={ctx.site} ctx={ctx}/>
+      <LegacyRooms key={"old-"+ctx.site} ctx={ctx}/>
+    </>:tab==="facilities"?<FacilityReport key={ctx.site} ctx={ctx}/>:tab==="desk"?<FrontDesk ctx={ctx} key={ctx.site}/>:tab==="events"?<Events ctx={ctx} select={row=>{change("visitor");focus(row);}}/>:tab==="resources" ? <ResourceList ctx={ctx}/> : <>
       <RequestList ctx={ctx} kind={tab} key={event?.id??tab} filter={filter.kind===tab?filter:{}} event={event} clearEvent={()=>focus(undefined)} add={()=>show("new")}/>
       {modal==="new" && <StaffForm ctx={ctx} kind={tab} close={close} manage={()=>{select(tab==="visitor"?"events":"resources");close();}}/>}
     </>}

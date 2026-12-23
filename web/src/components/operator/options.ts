@@ -1,3 +1,4 @@
+import type {Operations} from "@/lib/servicePolicy";
 import type { Entitlements, Feature, Plan } from "@/lib/features";
 
 export interface Option {
@@ -7,12 +8,15 @@ export interface Option {
   minimum: Plan;
   requires: Feature[];
   any_of: Feature[];
+  opt_in:boolean;
 }
 export interface Operator {
   login: string;
   csrf: string;
   plans: Record<Plan,string>;
   options: Option[];
+  operation_defaults:Operations;
+  operation_presets:{youth:Operations};
 }
 export interface Customer extends Entitlements {
   id: string;
@@ -65,7 +69,25 @@ export function extras(options:Option[],plan:Plan,keys:Feature[]) {
 }
 
 export function preset(options:Option[], plan:Plan) {
-  return options.filter(option=>option.key!=="youth_center" && rankAllows(plan,option)).map(o=>o.key);
+  return options.filter(option=>!option.opt_in && rankAllows(plan,option)).map(o=>o.key);
+}
+
+// A plan change must not silently opt a customer into new modules.
+export function includeFeatures(options:Option[],base:Feature[],requested:Feature[],previous:Feature[]=[]) {
+  const selected=[...base];
+  function add(key:Feature) {
+    if(selected.includes(key))return;
+    const option=options.find(o=>o.key===key);
+    if(!option)return;
+    option.requires.forEach(add);
+    if(option.any_of.length&&!option.any_of.some(k=>selected.includes(k))) {
+      const dependency=option.any_of.find(k=>previous.includes(k))??option.any_of[0];
+      if(dependency)add(dependency);
+    }
+    selected.push(key);
+  }
+  requested.forEach(add);
+  return options.filter(o=>selected.includes(o.key)).map(o=>o.key);
 }
 
 export function toggleOption(options:Option[], selected:Feature[], option:Option) {

@@ -43,9 +43,9 @@ function PublicLink({value}: {value:string}) {
   </>;
 }
 
-export function PortalManager({ctx,close}:ManagementProps) {
+export function PortalManager({ctx,close,initialSite}:ManagementProps & {initialSite?:string}) {
   const sites=enabledSites(ctx);
-  const [site,choose] = useState(sites[0]?.id??"");
+  const [site,choose] = useState(sites.find(s=>s.id===initialSite)?.id??sites[0]?.id??"");
   const [confirm,ask] = useState<"issue"|"close"|"kiosk"|"listing">();
   const path = "/portals/"+segment(site);
   const link = useResource<Portal>(site ? path : null,ctx.revision);
@@ -117,7 +117,7 @@ export function PortalManager({ctx,close}:ManagementProps) {
 function ResourceEditor({ctx,close,kind,asset}: ManagementProps & {kind:AssetKind; asset?:ManagedAsset}) {
   const sites = enabledSites(ctx);
   const [site,choose] = useState(asset?.site_id ?? sites[0]?.id ?? "");
-  const center=kind==="room"&&can(ctx.session,"youth_center");
+  const center=kind==="room"&&can(ctx.session,"facility_visit");
   const noun = center ? "공간" : kind==="room" ? "장소" : "물품";
   const label = noun + (asset?" 수정":" 등록");
   return <Modal title={label} close={close} save={asset?"수정":"등록"} onSave={async data=>{
@@ -170,7 +170,7 @@ export function ResourceList({ctx}: {ctx:Context}) {
     (state!=="open" || row.enabled) && (state!=="paused" || !row.enabled) &&
     (row.name+" "+row.site_name).toLocaleLowerCase().includes(term)
   );
-  const center=can(ctx.session,"youth_center");
+  const center=can(ctx.session,"facility_visit");
   const label=change&&center&&change.asset.kind==="room"?
     ({...resourceChanges,pause:["접수 중지","이 공간의 예약 및 현장 접수를 중지합니다."],
       archive:["삭제","공간을 예약과 현장 이용 목록에서 삭제합니다. 이용 기록과 실적은 유지되며 보관함에서 공간을 복구할 수 있습니다."]})[change.action]:

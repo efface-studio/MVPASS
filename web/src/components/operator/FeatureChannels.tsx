@@ -12,7 +12,17 @@ type Screen=keyof typeof screens;
 const channels:Screen[]=["kiosk","web","admin"];
 
 const usage:Record<Feature,{on:Screen[];text:string}>={
-  youth_center:{on:["kiosk","web","admin"],text:"연령별 가입·법정대리인 증빙 확인, 회원 전용 공간 예약, 현장 이용과 실적 집계를 적용합니다. 별도 선택 항목입니다."},
+  member_profile:{on:["web","admin"],text:"실제 이용자의 생년월일과 거주 여부를 받고, 연령에 따라 동의와 승인 절차를 구분해 회원번호를 발급합니다."},
+  kiosk_join:{on:["kiosk","admin"],text:"휴대전화 없이도 회원 웹과 같은 가입·동의 절차를 진행합니다. 지점별로 접수를 열 수 있습니다."},
+  facility_home:{on:["web"],text:"지점마다 사용 가능한 공간과 물품을 한 메뉴에 모아 보여 줍니다."},
+  program_calendar:{on:["web","admin"],text:"날짜를 선택하면 일정과 장소, 남은 자리를 보고 바로 신청할 수 있습니다."},
+  facility_visit:{on:channels,text:"공간 예약을 회원 전용으로 바꿉니다. 예약이 바로 확정되고 키오스크에서 이용 시작과 종료를 확인합니다."},
+  facility_party:{on:channels,text:"대표자가 동반 회원의 이름과 번호를 입력하고 현장에서 실제 방문자를 확인합니다."},
+  facility_walkin:{on:["kiosk","admin"],text:"예약이 없거나 미방문으로 해제된 공간을 현장에서 이용합니다."},
+  facility_blocks:{on:channels,text:"담당자가 행사나 대관 등으로 사용할 수 없는 날짜와 시간을 지정합니다."},
+  facility_report:{on:["admin"],text:"실제 이용자 수를 지점·분류·공간별로 조회하고 연령·성별·거주지별로 집계합니다."},
+  facility_correct:{on:["admin"],text:"기관 최고 관리자가 이용이 끝난 기록을 고치고 수정 이력과 사유를 남깁니다."},
+  facility_csv:{on:["admin"],text:"시설 이용 실적을 일반 또는 지정 서식 CSV로 저장합니다."},
   people:{on:["admin"],text:"회원 정보와 사업장별 이용 권한을 관리합니다."},
   member:{on:["web","admin"],text:"회원이 가입·로그인하고 관리자가 가입을 승인합니다."},
   kiosk:{on:["kiosk","admin"],text:"기기를 연결하고 사용 상태를 관리합니다."},
@@ -40,6 +50,7 @@ const usage:Record<Feature,{on:Screen[];text:string}>={
 };
 
 function requirement(key:Feature,screen:Screen,selected:Feature[]) {
+  if(key==="facility_visit"&&screen==="web"&&!selected.includes("online"))return "온라인 신청 필요";
   if(key==="clubs"&&screen==="kiosk"){
     if(!selected.includes("onsite"))return "현장 신청 필요";
     if(!selected.includes("qr")&&!selected.includes("kiosk_login"))return "회원 확인 필요";
@@ -98,7 +109,7 @@ export function FeatureChannels({user,plan,selected,toggle}:Props) {
         const checked=selected.includes(o.key);
         const missing=o.any_of.length>0&&!o.any_of.some(k=>selected.includes(k));
         const extra=!rankAllows(plan,o);
-        const note=extra?(checked?"등급 외 추가 기능":user.plans[o.minimum]+" 기본 · 추가 가능"):missing?"연결할 기능 선택 필요":"";
+        const note=o.opt_in&&!checked?(extra?"별도 선택 · 등급 외 추가 가능":"별도 선택"):extra?(checked?"등급 외 추가 기능":user.plans[o.minimum]+" 기본 · 추가 가능"):missing?"연결할 기능 선택 필요":"";
         return <label key={o.key} className="check channel-option">
           <input type="checkbox" aria-label={o.name} aria-describedby={id+o.key} checked={checked} onChange={()=>toggle(o)}/>
           <span><strong>{o.name}</strong>

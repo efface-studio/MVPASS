@@ -1,14 +1,16 @@
+import type { Module, Operations } from "./servicePolicy";
 import type { Kind } from "./applications";
 import type { Session, Tab } from "./types";
 
 export type Plan = "basic" | "standard" | "institution";
 export type Feature = Kind | "people" | "member" | "kiosk" | "multi" | "manual" | "kiosk_login" | "qr" | "reservation" |
-  "face" | "offline" | "room_rules" | "item_rules" | "online" | "onsite" | "frontdesk" | "clubs" | "forms" | "xlsx" | "report_pdf" | "report_excel" | "audit" | "youth_center";
+  "face" | "offline" | "room_rules" | "item_rules" | "online" | "onsite" | "frontdesk" | "clubs" | "forms" | "xlsx" | "report_pdf" | "report_excel" | "audit" | Module;
 
 export interface Entitlements {
   plan: Plan;
   features: Feature[];
   revision: number;
+  operations?: Operations;
 }
 
 export function can(session: Entitlements, ...keys: Feature[]) {

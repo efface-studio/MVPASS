@@ -15,6 +15,7 @@ import {
 } from "@/lib/applications";
 
 import {post} from "@/lib/portal";
+import {usesDirectory} from "@/lib/servicePolicy";
 import {CenterCatalog} from "./center/CenterCatalog";
 
 function ReceiptView({siteKey,nonce,initial}: {siteKey:string;nonce:string;initial?:Receipt}) {
@@ -94,7 +95,7 @@ function PublishedPortal({siteKey,code,update}: { siteKey:string; code?:string; 
       {info.location && <p>{info.location}</p>}
     </div>
     {code ? <ReceiptView key={code} siteKey={siteKey} nonce={code} initial={receipt?.nonce===code ? receipt.row : undefined}/> :
-      info.youth_center?<CenterCatalog siteKey={siteKey} site={info.name} info={info} organization={info.organization} done={showReceipt}/>:
+      usesDirectory(info)?<CenterCatalog siteKey={siteKey} site={info.name} info={info} organization={info.organization} done={showReceipt}/>:
       <ApplyForm info={info} organization={info.organization} loadSlots={loadSlots} send={body=>post<Receipt>("submit",{...body,key:siteKey})} done={showReceipt}/>}
   </OrganizationBrand>;
 }

@@ -50,7 +50,7 @@ function Daily({ctx,site}:{ctx:Context;site:string}){
   const selected=assets.some(r=>r.id===resource)?resource:"";
   const rows=(usage.data??[]).filter(r=>!selected||r.resource_id===selected);
   const write=ctx.session.role!=="auditor";
-  const owner=ctx.session.role==="owner";
+  const owner=ctx.session.role==="owner"&&ctx.session.features.includes("facility_correct");
   const close=()=>ask(undefined);
   const path=action?root+"/usage/"+segment(action.row.id):"";
   return <>
@@ -61,7 +61,7 @@ function Daily({ctx,site}:{ctx:Context;site:string}){
           options={[{label:"전체 공간",value:""},...assets.map(r=>({label:r.name,value:r.id}))]}/></label>
         <span className="yc-count" aria-live="polite">{rows.length}건 · 이용 중 {rows.filter(row=>row.state==="in_use").length}건</span>
       </div>
-      <p className="yc-note">예약은 즉시 확정됩니다. 시작 후 10분까지 키오스크에서 방문을 등록하지 않으면 현장 이용이 가능해집니다.</p>
+      <p className="yc-note">예약은 즉시 확정됩니다. 시작 후 {ctx.session.operations?.release_minutes}분 안에 키오스크에서 방문을 등록해 주세요.</p>
       {(usage.error||rooms.error)&&<p role="alert" className="notice error">{usage.error||rooms.error}</p>}
       {!usage.data?(usage.error?null:<Loading/>):!rows.length?<Empty>선택한 날짜의 예약이나 현장 이용 기록이 없습니다.</Empty>:
         <div className="table-scroll" tabIndex={0} role="region" aria-label="공간 이용 기록"><table>
@@ -83,12 +83,12 @@ function Daily({ctx,site}:{ctx:Context;site:string}){
           </tr>)}</tbody>
         </table></div>}
     </div>
-    <div className="surface yc-panel">
+    {ctx.session.features.includes("facility_blocks")&&<div className="surface yc-panel">
       <div className="yc-controls"><h3><CalendarOff size={19} aria-hidden/>이용불가 일정</h3>
       {write&&<button type="button" className="btn" disabled={!assets.length} onClick={()=>create(true)}><Plus/>일정 추가</button>}</div>
       <p className="yc-note">현재 진행 중이거나 앞으로 예정된 일정입니다. 등록한 시간에는 온라인 예약과 키오스크 현장 이용이 모두 제한됩니다.</p>
       <Blocks root={root} ctx={ctx} rooms={assets} selected={selected} creating={creating} close={()=>create(false)}/>
-    </div>
+    </div>}
     {action?.kind==="correct"?<Correction ctx={ctx} path={path} rooms={assets} close={close}/>:
       action&&<Modal title={action.kind==="finish"?"공간 이용을 종료할까요?":"확정된 예약을 취소할까요?"} close={close}
         save={action.kind==="finish"?"이용 종료":"예약 취소"} danger={action.kind==="cancel"} onSave={async()=>{

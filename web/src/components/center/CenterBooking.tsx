@@ -16,6 +16,7 @@ type Review={attendees:{name:string;last:string;leader:boolean}[]};
 type Body=ReturnType<typeof readSubmission> & {party:{companions:{name:string;number:string}[]}};
 
 export function CenterBooking({room,member,form,done}:Props){
+  const group=member.modules?.includes("facility_party");
   const [ids,select]=useState<number[]>([]);
   const serial=useRef(0);
   const [version,reload]=useState(0);
@@ -68,13 +69,13 @@ export function CenterBooking({room,member,form,done}:Props){
         <div className="yc-party">
           <h3>이용자 {ids.length+1}명</h3>
           <p>대표자 {member.name} 님</p>
-          <p>함께 이용할 분은 이 지점에 가입한 회원이어야 합니다. 회원번호는 각자 내 정보에서 확인할 수 있어요.</p>
+          {group&&<><p>함께 이용할 분은 이 지점에 가입한 회원이어야 합니다. 회원번호는 각자 내 정보에서 확인할 수 있어요.</p>
           {ids.map((id,i)=><div key={id} className="yc-person">
             <label>동반 회원 {i+1}<input name={"name-"+id} required autoComplete="off" placeholder="이름" maxLength={80}/></label>
             <label>회원번호<input name={"number-"+id} required inputMode="numeric" autoComplete="off" pattern="[0-9]{8}" placeholder="숫자 8자리" maxLength={8}/></label>
             <button type="button" className="icon" aria-label={"동반 회원 "+(i+1)+" 삭제"} onClick={()=>select(ids.filter(x=>x!==id))}><X size={18}/></button>
           </div>)}
-          <button type="button" className="link" disabled={ids.length>=500} onClick={()=>select([...ids,++serial.current])}><Plus size={17}/>동반 회원 추가</button>
+          <button type="button" className="link" disabled={ids.length+1>=(member.operations?.party_limit??1)} onClick={()=>select([...ids,++serial.current])}><Plus size={17}/>동반 회원 추가</button></>}
         </div>
         <div className="form-responses">
           <FormNotice form={form}/>
@@ -82,7 +83,7 @@ export function CenterBooking({room,member,form,done}:Props){
           <QuestionFields form={form}/>
           <div className="request-consent">
             <details><summary>예약 정보 수집·이용 안내</summary>
-              <p>대표자와 동반 회원의 이름과 회원번호로 자격을 확인합니다. 예약과 이용 내역 관리에 필요한 일정, 지점, 공간, 회원 구분 정보와 신청 답변을 처리합니다. 연락처와 신청 답변은 이용 예정 종료 후 30일까지 보관하며 취소하면 바로 삭제합니다.</p>
+              <p>{group?"대표자와 동반 회원의":"대표자의"} 이름과 회원번호로 자격을 확인합니다. 예약과 이용 내역 관리에 필요한 일정, 지점, 공간, 회원 구분 정보와 신청 답변을 처리합니다. 연락처와 신청 답변은 이용 예정 종료 후 30일까지 보관하며 취소하면 바로 삭제합니다.</p>
               <p>현장에서 실제 이용자로 확인된 회원만 실적에 포함됩니다. 필수 정보 제공에 동의하지 않으면 예약이 어렵습니다.</p>
             </details>
             <label className="check"><input name="agree" type="checkbox" required/>이용자 정보를 확인했으며 예약 정보 수집·이용에 동의합니다. (필수)</label>
@@ -99,7 +100,7 @@ export function CenterBooking({room,member,form,done}:Props){
         {review.attendees.map((p,i)=><div key={i}><dt>{p.leader?"대표자":"동반 회원"}</dt><dd>{p.name} · ***{p.last}***</dd></div>)}
         <div><dt>필수 동의</dt><dd>동의함</dd></div>
       </dl>
-      <p>예약은 바로 확정됩니다. 예약 시작 후 10분이 지나기 전에 지점 키오스크에서 실제 이용자를 등록하세요. 미등록 시 다른 회원이 이용할 수 있습니다.</p>
+      <p>예약은 바로 확정됩니다. 예약 시작 후 {member.operations?.release_minutes}분이 지나기 전에 지점 키오스크에서 실제 이용자를 등록하세요. 미등록 시 다른 회원이 이용할 수 있습니다.</p>
     </Modal>}
   </section>;
 }

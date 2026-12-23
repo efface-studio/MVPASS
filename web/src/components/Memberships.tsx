@@ -6,18 +6,18 @@ import { errorText, koreanTime, localDate, query, request, stamp, textField, use
 import { can } from "@/lib/features";
 import type { Answer } from "@/lib/forms";
 import type { Context, Page } from "@/lib/types";
-import { enabledSites, SiteChoice } from "./ApplicationSettings";
+import { enabledSites, PortalManager, SiteChoice } from "./ApplicationSettings";
 import { CalendarField } from "./CalendarField";
 import { AnswerRows } from "./QuestionFields";
 import { Empty, Loading, Modal, Pager, Pill } from "./Shared";
 import { MembershipRecovery } from "./MembershipRecovery";
 import {Picker} from "./Picker";
 
-type Account={id:string;name:string;login:string;requested_at:number;employee_no?:string};
-type Review={login:string;name:string;answers:Answer[];agreed_at?:number;channel?:"web"|"kiosk";
-  center?:{birth:string;gender:string;resident:boolean;guardian:{name:string;relationship:string}}};
+type Account={id:string;name:string;login:string;requested_at:number;employee_no?:string;member_number?:string;guardian?:boolean;linked?:boolean};
+type Review={login:string;name:string;answers:Answer[];agreed_at?:number;channel?:"web"|"kiosk"|"existing";
+  center?:{birth:string;gender:string;resident:boolean;area:string;pending_days:number;guardian:{name:string;relationship:string}}};
 type Config={signup_open:boolean;member_intake:boolean};
-type Action={kind:"recovery";account:Account}|{kind:"review";account:Account;details:Review}|{kind:"remove";account:Account}|{kind:"settings";data:Config};
+type Action={kind:"portal"}|{kind:"recovery";account:Account}|{kind:"review";account:Account;details:Review}|{kind:"remove";account:Account}|{kind:"settings";data:Config};
 
 export function Memberships({ctx,close}:{ctx:Context;close:()=>void}){
   const sites=enabledSites(ctx);
@@ -34,9 +34,12 @@ export function Memberships({ctx,close}:{ctx:Context;close:()=>void}){
   const path="/members/"+site;
   const {data,error:loadError}=useResource<Page<Account>&Config>(site?path+query({pending:String(pending),offset:20*page}):null,ctx.revision+refresh);
   const csrf=ctx.session.csrf;
-  const center=can(ctx.session,"youth_center");
+  const center=can(ctx.session,"member_profile");
+  const rules=ctx.session.operations;
+  const registered=action?.kind==="remove"&&!!action.account.member_number;
   function back(){show(undefined);fail("");link(false);}
   function done(msg:string){back();move(0);ctx.refresh(msg);}
+  if(action?.kind==="portal")return <PortalManager ctx={ctx} close={back} initialSite={site}/>;
   if(action?.kind==="recovery")return <MembershipRecovery path={path} account={action.account} csrf={csrf} close={back}/>;
   if(action?.kind==="settings"){
     const {data:settings}=action;
@@ -47,22 +50,24 @@ export function Memberships({ctx,close}:{ctx:Context;close:()=>void}){
     }}>
       <strong>{sites.find(s=>s.id===site)?.name}</strong>
       <label className="check"><input type="checkbox" name="signup" defaultChecked={settings.signup_open}/>회원가입 신청 받기</label>
-      <p>{center?"만 14세 이상은 본인이 동의한 뒤 바로 가입합니다. 만 14세 미만은 법정대리인 동의 증빙을 확인한 뒤 승인하세요.":"이 사업장 이름과 가입 양식을 기관 웹에 공개합니다. 관리자가 승인한 회원만 로그인할 수 있습니다."}</p>
+      {can(ctx.session,"kiosk_join")&&<p className="muted">현장 회원가입은 이 설정과 키오스크 접수를 모두 켜면 사용할 수 있습니다.</p>}
+      <p>{center?`만 ${rules?.guardian_age}세 이상은 본인이 동의한 뒤 바로 가입합니다. 그 미만은 법정대리인 동의 증빙을 확인한 뒤 승인하세요.`:"이 사업장 이름과 가입 양식을 기관 웹에 공개합니다. 관리자가 승인한 회원만 로그인할 수 있습니다."}</p>
       {can(ctx.session,"online")&&<>
         <label className="check"><input type="checkbox" name="intake" defaultChecked={settings.member_intake}/>로그인한 회원의 이용 신청 받기</label>
         <p>대관·행사·대여 중 사용 중인 기능을 회원에게 표시합니다. 비회원용 신청 링크는 신청 관리에서 따로 설정합니다.</p>
       </>}
     </Modal>;
   }
-  if(action?.kind==="remove")return <Modal key="remove" title={pending?"가입 신청을 반려할까요?":center?"회원 탈퇴를 처리할까요?":"웹 계정 연결을 해제할까요?"}
-    close={back} danger save={pending?"신청 반려":center?"탈퇴 처리":"연결 해제"} onSave={async()=>{
+  if(action?.kind==="remove")return <Modal key="remove" title={pending?"가입 신청을 반려할까요?":registered?"회원 탈퇴를 처리할까요?":"웹 계정 연결을 해제할까요?"}
+    close={back} danger save={pending?"신청 반려":registered?"탈퇴 처리":"연결 해제"} onSave={async()=>{
       await request(path+"/"+action.account.id+"?pending="+pending,"DELETE",undefined,csrf);
-      done(pending?"가입 신청을 반려했습니다.":center?"탈퇴 처리했습니다.":"웹 계정 연결을 해제했습니다.");
+      done(pending?"가입 신청을 반려했습니다.":registered?"탈퇴 처리했습니다.":"웹 계정 연결을 해제했습니다.");
     }}>
     <strong>{action.account.name} · {action.account.login}</strong>
-    <p>{pending?"가입 신청 정보가 삭제됩니다. 다시 가입하려면 새로 신청해야 합니다.":center?"회원의 요청을 먼저 확인하세요. 가입 정보와 회원번호가 삭제되고 예정된 공간 예약은 취소됩니다. 계정 복구는 불가능합니다.":"로그인 계정과 발급한 QR이 삭제됩니다. 사용자 정보와 기존 출석·신청 기록은 유지됩니다."}</p>
+    <p>{pending?action.account.linked?"추가 등록 신청만 삭제됩니다. 기존 로그인 계정은 유지됩니다.":"가입 신청 정보가 삭제됩니다. 다시 가입하려면 새로 신청해야 합니다.":registered?"회원의 요청을 먼저 확인하세요. 가입 정보와 회원번호가 삭제되고 예정된 공간 예약은 취소됩니다. 계정 복구는 불가능합니다.":"로그인 계정과 발급한 QR이 삭제됩니다. 사용자 정보와 기존 출석·신청 기록은 유지됩니다."}</p>
   </Modal>;
-  if(action?.kind==="review"&&center){
+  if(action?.kind==="review"&&action.details.center){
+    if(!center)return <Modal title="동의 절차 일시 중지" close={back}><p>회원번호 발급 기능을 다시 켠 뒤 승인할 수 있습니다.</p></Modal>;
     const review=action.details;
     const detail=review.center;
     if(!detail?.guardian)return <Modal title="신청 정보 확인" close={back}><p>법정대리인 동의 정보를 확인할 수 없습니다. 가입을 다시 요청해 주세요.</p></Modal>;
@@ -75,7 +80,7 @@ export function Memberships({ctx,close}:{ctx:Context;close:()=>void}){
       <dl className="application-details">
         <div><dt>이용자</dt><dd>{review.name} · {review.login}</dd></div>
         <div><dt>생년월일</dt><dd>{detail.birth}</dd></div>
-        <div><dt>성별·거주지</dt><dd>{detail.gender} · {detail.resident?"중구":"타 지역"}</dd></div>
+        <div><dt>성별·거주지</dt><dd>{detail.gender} · {detail.resident?detail.area:"타 지역"}</dd></div>
         <div><dt>법정대리인</dt><dd>{detail.guardian.name} ({detail.guardian.relationship})</dd></div>
         <div><dt>동의 일시</dt><dd>{localDate(review.agreed_at??action.account.requested_at).replace("T"," ")} · {review.channel==="kiosk"?"키오스크":"회원 웹"}</dd></div>
         <AnswerRows answers={review.answers}/>
@@ -114,6 +119,7 @@ export function Memberships({ctx,close}:{ctx:Context;close:()=>void}){
       <div className="member-tools">
         <strong>{sites.find(s=>s.id===site)?.name}</strong>
         <Pill tone={data.signup_open?"good":""}>{data.signup_open?"가입 접수 중":"가입 중지"}</Pill>
+        {can(ctx.session,"kiosk_join")&&<button type="button" className="btn" disabled={busy} onClick={()=>show({kind:"portal"})}>키오스크 접수 설정</button>}
         <button type="button" className="btn" disabled={busy} onClick={()=>show({kind:"settings",data})}><Settings/>회원 웹 설정</button>
       </div>
       <div className="apply-kinds" role="group" aria-label="회원 계정 상태">
@@ -121,13 +127,13 @@ export function Memberships({ctx,close}:{ctx:Context;close:()=>void}){
           onClick={()=>{filter(i===0);move(0);fail("");}}>{label}</button>)}
         <button type="button" aria-label="회원 목록 새로고침" disabled={busy} onClick={()=>tick(n=>n+1)}><RefreshCw size={17}/></button>
       </div>
-      {pending&&<p>{center?"만 14세 미만 회원의 법정대리인 동의 증빙을 확인하세요. 30일 이내에 승인하지 않으면 신청 정보가 파기됩니다.":"신청일로부터 30일 이내에 가입을 승인하거나 반려해 주세요."}</p>}
+      {pending&&<p>{center?`만 ${rules?.guardian_age}세 미만은 법정대리인 동의 증빙을 확인하세요. 신규 신청은 ${rules?.pending_days}일 이내에 승인하지 않으면 파기됩니다.`:"신청일로부터 30일 이내에 가입을 승인하거나 반려해 주세요."}</p>}
       {error&&<p className="notice error" role="alert">{error}</p>}
       {data.items.length===0?<Empty>{pending?"승인을 기다리는 신청이 없습니다.":"연결된 웹 계정이 없습니다."}</Empty>:
         <ul className="member-requests">{data.items.map(a=><li key={a.id}>
-          <strong>{a.name} · {a.login}<small>{pending?stamp(a.requested_at)+" 신청":(center?"회원번호 ":"사용자 번호 ")+a.employee_no}</small></strong>
+          <strong>{a.name} · {a.login}<small>{pending?stamp(a.requested_at)+" 신청":a.member_number?"회원번호 "+a.member_number:"사용자 번호 "+a.employee_no}</small></strong>
           {!pending&&<button type="button" className="btn" disabled={busy} onClick={()=>show({kind:"recovery",account:a})}>계정 찾기</button>}
-          <button type="button" className="link" disabled={busy} onClick={()=>show({kind:"remove",account:a})}>{pending?"반려":center?"탈퇴 처리":"연결 해제"}</button>
+          <button type="button" className="link" disabled={busy} onClick={()=>show({kind:"remove",account:a})}>{pending?"반려":a.member_number?"탈퇴 처리":"연결 해제"}</button>
           {pending&&<button type="button" className="btn" disabled={busy} onClick={async()=>{
             wait(true);fail("");
             try{

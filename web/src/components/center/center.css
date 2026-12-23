@@ -13,8 +13,8 @@
 .yc-entry .link { min-height:42px; padding:8px 4px; color:var(--color-muted); }
 .yc-entry .link:hover,.yc-entry .link[aria-pressed=true] { color:var(--color-sea); }
 .yc-entry .btn { min-height:44px; border-radius:10px; }
-.yc-tabs { gap:clamp(15px,4vw,35px); border-bottom:1px solid var(--color-line); margin:0 0 22px; }
-.yc-tabs button { padding:11px 0 13px; margin-bottom:-1px; font-size:clamp(15px,3.7vw,18px); font-weight:640; color:var(--color-muted); border-bottom:3px solid transparent; }
+.yc-tabs { flex-wrap:wrap; row-gap:0; column-gap:clamp(15px,4vw,35px); border-bottom:1px solid var(--color-line); margin:0 0 22px; }
+.yc-tabs button { overflow-wrap:anywhere; word-break:keep-all; padding:11px 0 13px; margin-bottom:-1px; font-size:clamp(15px,3.7vw,18px); font-weight:640; color:var(--color-muted); border-bottom:3px solid transparent; }
 .yc-tabs button[aria-pressed=true] { border-color:currentColor; color:var(--color-sea); }
 .yc-tabs button:hover,.yc-row:hover strong { color:var(--color-sea); }
 .yc-kind { display:inline-flex; gap:3px; padding:4px; border-radius:12px; background:#f2f4f7; }
@@ -70,6 +70,8 @@
 .yc-enrolled,.yc-number { padding:18px 0; margin-bottom:16px; border-block:1px solid var(--color-line); }
 .yc-enrolled p { margin-top:7px; line-height:1.65; }
 .yc-enrolled b,.yc-number b { font-size:23px; color:var(--color-sea); font-variant-numeric:tabular-nums; letter-spacing:.04em; }
+.yc-profile>.btn { margin:10px 0; }
+.yc-profile .member-form { margin-top:16px; }
 .yc-profile .link { min-height:44px; color:var(--color-alert); }
 .yc-number { justify-content:space-between; }
 .yc-number+p { margin-bottom:20px; }

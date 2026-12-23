@@ -10,6 +10,14 @@ import { CalendarField } from "../CalendarField";
 import { Loading, Modal } from "../Shared";
 
 const age={infant:"유아",primary:"초등",middle:"중등",high:"고등",youth:"후기",adult:"성인",unknown:"미확인"};
+function ageLabel(band:keyof typeof age,limits:number[]){
+  const index=Object.keys(age).indexOf(band);
+  if(band==="unknown")return "미확인";
+  const lower=limits[index-1],upper=limits[index];
+  if(lower===undefined)return upper+"세 이하";
+  if(upper===undefined)return (lower+1)+"세 이상";
+  return (lower+1)+"~"+upper+"세";
+}
 interface Counted { key:string; leader:boolean; age_band:keyof typeof age; gender:string; resident:boolean }
 interface Participant extends Counted { name:string; number:string }
 interface RecordData {
@@ -17,6 +25,8 @@ interface RecordData {
   started_at:number; finished_at:number; attendees:Counted[];
 }
 interface Review extends RecordData {
+  area:string;
+  age_limits:number[];
   attendees:Participant[];
   history:{id:string;changed_at:number;reason:string;before:RecordData;after:RecordData}[];
 }
@@ -84,7 +94,7 @@ function Editor({data,path,ctx,rooms,close}:Props&{data:Review}){
           <label className="check"><input name="leader" type="radio" value={id} checked={first?.id===id} onChange={()=>lead(id)} aria-label={(i+1)+"번 이용자 대표 지정"}/>대표</label>
           {original?<div>
             <strong>{original.name} · {original.number||"회원번호 없음"}</strong>
-            <small>{age[original.age_band]} · {original.gender} · {original.resident?"중구":"타 지역"}</small>
+            <small>{ageLabel(original.age_band,data.age_limits)} · {original.gender} · {original.resident?data.area:"타 지역"}</small>
           </div>:<div className="yc-pair">
             <label>이름<input name={id+"-name"} autoComplete="off" required maxLength={80}/></label>
             <label>회원번호<input name={id+"-number"} autoComplete="off" inputMode="numeric" pattern="[0-9]{8}" required maxLength={8}/></label>

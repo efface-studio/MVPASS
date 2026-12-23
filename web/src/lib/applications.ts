@@ -1,3 +1,4 @@
+import type { PortalOptions } from "./servicePolicy";
 import type { Branding } from "./branding";
 import { readAnswers, type Answer, type EventItem, type FormDefinition } from "./forms";
 import { koreanTime, localDate, textField } from "./api";
@@ -49,8 +50,7 @@ export interface Portal {
   enabled: boolean;
   key: string | null;
 }
-export interface Intake {
-  youth_center?:boolean;
+export interface Intake extends PortalOptions {
   kinds: Kind[];
   events: EventItem[];
   forms: Partial<Record<AssetKind,FormDefinition>>;
