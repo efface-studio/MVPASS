@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { localDate, request, useResource } from "@/lib/api";
 import type { Receipt } from "@/lib/applications";
@@ -34,6 +34,22 @@ export function History({member,revision,refresh}:{member:Member;revision:number
   const path="/applications?"+params;
   const {data,error}=useResource<{items:Receipt[];total:number}>(path,revision,0,"member");
   const now=useReceiptClock(data?.items??[]);
+  const rows=data?.items.map(row=>receiptAt(row,now))??[];
+  const ended=({entry,eventEnded}:ReturnType<typeof receiptAt>)=>eventEnded||entry.state==="expired";
+  const visible=period==="open"?rows.filter(row=>!ended(row)):rows;
+
+  // The clock may cross a deadline while the open list is on screen. Refill
+  // the page once, even if the server still reports the previous second.
+  const stale=rows.length===visible.length?"":path+":"+rows.filter(ended).map(row=>row.entry.id).join();
+  const checked=useRef("");
+  const missingPage=offset>0&&data?.items.length===0;
+  useEffect(()=>{
+    if(waiting)return;
+    if(missingPage)move(0);
+    if(checked.current===stale)return;
+    checked.current=stale;
+    if(stale)refresh();
+  },[missingPage,move,refresh,stale,waiting]);
   const filtered=!!value||!!kind||period!=="all";
   function clear(){
     change("");select("");choose("all");move(0);
@@ -57,13 +73,12 @@ export function History({member,revision,refresh}:{member:Member;revision:number
           onClick={()=>{choose(value);move(0);}}>{label}</button>)}
       </div>
     </div>}
-    {waiting||!data?<PortalLoading error={error} retry={refresh}/>:!data.items.length?
+    {waiting||missingPage||!data?<PortalLoading error={error} retry={refresh}/>:!visible.length?
       <EmptyResults icon="history" title={filtered?"조건에 맞는 신청이 없어요":"아직 신청한 내역이 없어요"}
         description={filtered?undefined:"회원으로 신청하면 여기에서 진행 상황을 확인할 수 있어요."}>
         {(filtered||offset>0)&&<button type="button" className="link" onClick={clear}>전체 내역 보기</button>}
       </EmptyResults>:
-      data.items.map(row=>{
-        const {entry,status,eventEnded,canCancel,cancelClosed,reason}=receiptAt(row,now);
+      visible.map(({entry,status,eventEnded,canCancel,cancelClosed,reason})=>{
         return <details key={entry.id} className="history-entry">
           <summary>
             <span><small>{serviceName(entry.kind,member)} · {localDate(entry.starts).replace("T"," ")}</small>
@@ -83,7 +98,7 @@ export function History({member,revision,refresh}:{member:Member;revision:number
           </div>
         </details>;
       })}
-    {data&&data.total>20&&<Pager total={data.total} page={offset/20} size={20} set={page=>move(page*20)}/>}
+    {data&&!waiting&&!missingPage&&data.total>20&&<Pager total={data.total} page={offset/20} size={20} set={page=>move(page*20)}/>}
     {selected&&<CancelReceipt row={selected} now={now} close={()=>cancel(undefined)} submit={async()=>{
       await request("/applications/"+selected.id+"/cancel","POST",{},member.csrf,undefined,"member");
       cancel(undefined);refresh();

@@ -10,7 +10,12 @@
 .application-page fieldset .pick-trigger, .application-page fieldset .calendar-trigger, .application-page fieldset input:not([type="checkbox"]) { min-height: 47px; font-size: 16px; }
 .application-page > form > .btn, .receipt > .btn { padding: 15px 22px; min-height: 54px; font-size: 16px; border-radius: 11px; width: 100%; margin: 8px auto; }
 .application-page .receipt > header { display: flex; align-items: center; justify-content: space-between; }
-.application-page .receipt h2 { font-size: 21px; }
+.application-page .receipt h2 { font-size: 21px; overflow-wrap: anywhere; }
+.application-page .receipt > header .icon { min-width: 44px; min-height: 44px; }
+.receipt-update { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 6px 0 16px; padding: 14px; border-radius: 10px; background: #fff6e6; color: #703c0c; }
+.receipt-update p { flex: 1 1 170px; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.receipt-update strong { display: block; font-weight: 650; }
+.receipt-update .btn { min-height: 44px; width: auto; }
 .application-page .receipt > dl { margin: 26px 0; padding: 26px 0; border-block: 1px solid var(--color-line); }
 .application-page .receipt > p { margin-bottom: 16px; }
 .application-page .receipt > a, .application-page .receipt > .link { display: flex; justify-content: center; align-items:center; width: 100%; min-height: 46px; font-size: 15px; font-weight: 580; }
