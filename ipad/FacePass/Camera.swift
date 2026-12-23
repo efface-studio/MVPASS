@@ -68,6 +68,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     private var timer: DispatchSourceTimer?
     private var started = false
     private var lastFrame: Int64 = 0
+    private var lastQRRetry: Int64 = 0
     private var paused = true
     private var warnings: [NSObjectProtocol] = []
     private let platform = UIDevice.current.userInterfaceIdiom == .phone ? "ios" : "ipados"
@@ -413,8 +414,10 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         }
     }
 
-    private func readCode(_ image: CVPixelBuffer, _ id: Int) {
-        guard let value = MemberScanner.read(image) else { return }
+    private func readCode(_ image: CVPixelBuffer, _ id: Int, _ time: Int64) {
+        let retry = time - lastQRRetry >= 360
+        if retry { lastQRRetry = time }
+        guard let value = MemberScanner.read(image, retrySmall: retry) else { return }
         scanID = nil
         DispatchQueue.main.async {
             guard id == self.visitID, self.step == .qr else { return }
@@ -586,12 +589,6 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
             guard let input = try? AVCaptureDeviceInput(device: camera) else { problem("camera"); return }
             let output = AVCaptureVideoDataOutput()
             output.alwaysDiscardsLateVideoFrames = true
-            // Vision consumes native luminance. Avoid a full HD color conversion on each QR frame.
-            let formats = output.availableVideoPixelFormatTypes
-            let yuv = [kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
-                       kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange].first { formats.contains($0) }
-            let pixelFormat = qr ? (yuv ?? kCVPixelFormatType_32BGRA) : kCVPixelFormatType_32BGRA
-            output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: pixelFormat]
             output.setSampleBufferDelegate(self,queue: queue)
             session.beginConfiguration()
             guard session.canAddInput(input) else { session.commitConfiguration(); problem("camera"); return }
@@ -607,6 +604,12 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
                 session.removeInput(input); session.commitConfiguration(); problem("camera"); return
             }
             session.addOutput(output)
+            // Vision consumes native luminance. Avoid a full HD color conversion on each QR frame.
+            let formats = output.availableVideoPixelFormatTypes
+            let yuv = [kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+                       kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange].first { formats.contains($0) }
+            let pixelFormat = qr ? (yuv ?? kCVPixelFormatType_32BGRA) : kCVPixelFormatType_32BGRA
+            output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: pixelFormat]
             if let connection = output.connection(with: .video) {
                 if connection.isVideoMirroringSupported {
                     connection.automaticallyAdjustsVideoMirroring = false
@@ -633,7 +636,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         if let id = scanID {
             guard time-lastFrame >= 120, let image = CMSampleBufferGetImageBuffer(buffer) else { return }
             lastFrame = time
-            readCode(image,id)
+            readCode(image,id,time)
             return
         }
         guard time-lastFrame >= 16, station.needsFrame(),
