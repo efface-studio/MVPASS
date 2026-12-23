@@ -712,7 +712,10 @@ test.describe("모바일 출석 안내", () => {
   test.use({ viewport: { width:390, height:720 }, hasTouch:true, isMobile:true });
 
   test("화면이 길어져도 관리자 소개에서 바로 얼굴인식으로 이어진다", async ({page}) => {
+    // WebKit touch emulation can expose a coarse pointer with zero touch points.
+    await page.addInitScript(()=>Object.defineProperty(navigator,"maxTouchPoints",{value:0}));
     await page.goto("/home");
+    expect(await page.evaluate(()=>matchMedia("(pointer: coarse)").matches)).toBe(true);
     await expect(page.locator(".mp-stage")).toHaveAttribute("data-state","start");
     await page.evaluate(() => window.scrollTo({top:innerHeight * 2, behavior:"instant"}));
     await page.setViewportSize({width:390,height:844});

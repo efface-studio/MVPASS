@@ -57,10 +57,13 @@ export function useScrollScene(
     return scrollTrack(root, () => {
       let distance=1,entrance=0,departure=0,start=0;
       let previous=NaN,lastEnter=NaN,lastLeave=NaN;
+      // Touch WebKit can report zero touch points with a coarse primary pointer.
+      // Follow the same media query that determines layout and overlap in CSS.
+      const coarse=window.matchMedia("(pointer: coarse)");
       let mobileSteps:typeof steps;
       const offset=(p:number)=>start+entrance+(mobileSteps?mobileSteps.position(p):p)*distance;
       const measure=(y:number)=>{
-        const active=previous>=-.001&&previous<1&&navigator.maxTouchPoints>0;
+        const active=previous>=-.001&&previous<1&&(coarse.matches||navigator.maxTouchPoints>0);
         const frame=Math.max(0,previous);
         const from=offset(frame);
         const oldDistance=distance;
