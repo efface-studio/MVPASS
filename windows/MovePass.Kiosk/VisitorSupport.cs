@@ -42,7 +42,13 @@ public partial class MainWindow
         staffButton = null;
         AssistBar.Children.Clear();
         AssistBar.Visibility = services == null ? Visibility.Collapsed : Visibility.Visible;
-        if (services == null) { ResetOptions(); return; }
+        if (services == null || visit?.Administrative == true)
+        {
+            ResetOptions();
+            AssistBar.Visibility = Visibility.Collapsed;
+            HomeButton.Content = "잠그고 나가기";
+            return;
+        }
         Body.LayoutTransform = largeText ? new ScaleTransform(1.23, 1.23) : Transform.Identity;
         HomeButton.Content = T("처음으로");
         instruction = visit == null ? "화면에서 원하는 서비스를 누르세요." : "표시된 항목을 확인하고 화면 아래의 버튼을 누르세요.";

@@ -16,11 +16,33 @@ struct Screen: Equatable {
     }
 }
 
+struct OperatorState: Equatable {
+    let name: String
+    let checks, requests: Int?
+    let siteEnabled, paused, face: Bool
+
+    init?(_ data: Any?) {
+        guard let state = data as? JSON, let name = state["name"] as? String,
+              let enabled = state["site_enabled"] as? Bool, let paused = state["paused"] as? Bool,
+              let face = state["face"] as? Bool else { return nil }
+        self.name = name
+        checks = state["checks"] as? Int
+        requests = state["requests"] as? Int
+        siteEnabled = enabled
+        self.paused = paused
+        self.face = face
+    }
+}
+
+enum PanelAction: String { case inspect, pause, resume }
+
 struct RegistrationGrant: Equatable {
     let site: String
     let expires, validUntil: Int64
-    let biometric: Bool
+    var biometric: Bool
     let form: SignupForm
+    var panel: OperatorState?
+    let purpose: String
 }
 
 
@@ -100,22 +122,37 @@ final class Station {
 
     func verifyOperator(_ code: String) throws -> RegistrationGrant {
         grant = nil
-        guard online, let client, purpose != "access" else { throw Retry("offline") }
-        editing = true
+        guard online, editing, let client else { throw Retry("offline") }
         let answer = try client.post("operator",["key":code])
-        guard answer["action"] as? String == "unlocked", let token = answer["grant"] as? String,
+        guard answer["purpose"] as? String == purpose,
+              answer["action"] as? String == "unlocked", let token = answer["grant"] as? String,
               let site = answer["site_name"] as? String, let expires = answer["expires_at"] as? Int64,
-              let validUntil = answer["valid_until"] as? Int64, expires > epoch(),
+              let validUntil = answer["valid_until"] as? Int64, expires > epoch(), expires-epoch() <= 210,
               let form = SignupForm.read(answer["form"])
         else { throw Retry("key") }
         grant = token
         grantDeadline = uptime()+min(expires-epoch(),180)*1000
         return RegistrationGrant(site: site,expires: expires,validUntil: validUntil,
-                                 biometric: answer["can_enroll"] as? Bool == true && gallery != nil, form:form)
+                                 biometric: answer["can_enroll"] as? Bool == true && gallery != nil, form:form,
+                                 panel:OperatorState(answer["panel"]),purpose:purpose)
+    }
+
+    func manage(_ session: RegistrationGrant, _ action: PanelAction) throws -> RegistrationGrant {
+        guard online, editing, let client, let token = grant, uptime() < grantDeadline,
+              purpose == session.purpose else { throw Retry("key") }
+        let reply = try client.post("operator-panel",["grant":token,"action":action.rawValue])
+        guard reply["purpose"] as? String == purpose, reply["action"] as? String == "panel",
+              let panel = OperatorState(reply["panel"]) else { throw Retry("key") }
+        sync()
+        guard editing, grant != nil, uptime() < grantDeadline, purpose == session.purpose else { throw Retry("key") }
+        var current = session
+        current.panel = panel
+        current.biometric = session.biometric && gallery != nil && panel.face
+        return current
     }
 
     func createProfile(name: String, affiliation: String, consent: String?, form: JSON) throws -> Bool {
-        guard online, let client, let token = grant, uptime() < grantDeadline else { throw Retry("key") }
+        guard online, editing, purpose != "access", let client, let token = grant, uptime() < grantDeadline else { throw Retry("key") }
         defer { closeOperator() }
         var fields: JSON = ["name":name,"affiliation":affiliation,"grant":token,"form":form]
         fields["consent_ref"] = consent
@@ -163,7 +200,8 @@ final class Station {
 
     func connect(_ raw: String) {
         if client != nil {
-            guard let p = gallery?.profile, online, raw.count == 10, raw.allSatisfy({ $0.isASCII && $0.isNumber })
+            guard editing, grant != nil, uptime() < grantDeadline,
+                  let p = gallery?.profile, online, raw.count == 10, raw.allSatisfy({ $0.isASCII && $0.isNumber })
             else { show("ticket"); return }
             enrollment = Enrollment(p)
             ticket = raw

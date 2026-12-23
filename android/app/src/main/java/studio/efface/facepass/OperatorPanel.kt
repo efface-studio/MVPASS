@@ -57,7 +57,7 @@ class OperatorPanel(
     private fun align(height: Int = ViewGroup.LayoutParams.WRAP_CONTENT) =
         LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,height).apply { topMargin=dp(10) }
 
-    fun open(paired: Boolean, purpose: Purpose) {
+    fun open(paired: Boolean) {
         if (dialog.isShowing) return
         worker.execute { station.edit() }
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -79,9 +79,9 @@ class OperatorPanel(
             clear()
             worker.execute { station.closeOperator() }
         }
-        if (!paired || purpose == Purpose.ACCESS) setup(paired) else unlock()
+        if (paired) unlock() else setup()
         dialog.show()
-        val width = minOf(dp(440),owner.resources.displayMetrics.widthPixels - dp(24))
+        val width = minOf(dp(560),owner.resources.displayMetrics.widthPixels - dp(24))
         dialog.window?.setLayout(width,ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
@@ -100,10 +100,10 @@ class OperatorPanel(
         clear()
         body.postDelayed(expire,seconds.coerceIn(1,180)*1000)
         scroll.scrollTo(0,0)
-        text(title,23,ink).setTypeface(null,Typeface.BOLD)
+        text(title,27,ink).setTypeface(null,Typeface.BOLD)
     }
 
-    private fun text(value: String, size: Int = 15, tint: Int = muted) = TextView(owner).apply {
+    private fun text(value: String, size: Int = 17, tint: Int = muted) = TextView(owner).apply {
         text=value
         textSize=size.toFloat()
         setTextColor(tint)
@@ -135,11 +135,11 @@ class OperatorPanel(
         Button(owner).apply {
             isAllCaps=false
             text=label
-            textSize=if (digit) 24f else 16f
+            textSize=if (digit) 29f else 19f
             setTextColor(if(primary) Color.WHITE else if(digit) ink else blue)
             background=RippleDrawable(ColorStateList.valueOf(0x243568DA),
-                shape(if(primary) blue else if(digit) pale else Color.WHITE,if(digit) 30 else 13),null)
-            minHeight=dp(49)
+                shape(if(primary) blue else if(digit) pale else Color.WHITE,if(digit) 42 else 13),null)
+            minHeight=dp(60)
             minWidth=0
             setPadding(0,0,0,0)
             setOnClickListener { if (!busy) action() }
@@ -153,15 +153,13 @@ class OperatorPanel(
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
 
-    private fun setup(paired: Boolean) {
-        section(if (paired) "얼굴 등록 코드" else "단말 연결")
-        val input = if (paired) field("관리자가 발급한 숫자 10자리",
-            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD,10)
-        else field("일회용 연결 정보",InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,16384)
+    private fun setup() {
+        section("단말 연결")
+        val input = field("일회용 연결 정보",InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,16384)
         val note = errorLabel()
         link("확인",true) {
             val raw = input.text.toString().trim()
-            if (raw.isEmpty() || paired && !raw.matches(Regex("[0-9]{10}"))) {
+            if (raw.isEmpty()) {
                 note.text="입력 내용을 확인해 주세요."
             } else {
                 busy=true
@@ -172,13 +170,18 @@ class OperatorPanel(
         link("취소",action=::close)
     }
 
-    private fun unlock() {
-        section("관리자 키 입력")
-        val dots=text("",25,ink).apply { gravity = Gravity.CENTER; letterSpacing = 0.22f }
+    private fun unlock(ticketFor: RegistrationGrant? = null) {
+        val length = if (ticketFor != null) 10 else 6
+        if (ticketFor == null) section("관리자 키 입력")
+        else section("얼굴 등록 코드 입력",ticketFor.expires-epoch())
+        text(if (ticketFor == null) "관리자 웹에서 발급한 이 기기의 6자리 키를 입력해 주세요."
+            else "본인 확인과 별도 동의를 마친 사용자의 10자리 코드를 입력해 주세요.",16)
+        val keyDiameter = (owner.resources.configuration.screenWidthDp/6).coerceIn(60,82)
+        val dots=text("",if (length == 6) 26 else 20,ink).apply { gravity = Gravity.CENTER; letterSpacing = 0.12f }
         val note=errorLabel().apply { gravity=Gravity.CENTER }
         fun update() {
-            dots.text="●".repeat(code.length)+"○".repeat(6-code.length)
-            dots.contentDescription="6자리 중 "+code.length+"자리 입력"
+            dots.text="●".repeat(code.length)+"○".repeat(length-code.length)
+            dots.contentDescription="${length}자리 중 "+code.length+"자리 입력"
         }
         update()
         val expected=generation
@@ -191,19 +194,22 @@ class OperatorPanel(
                     note.text=""
                     if (label=="⌫") {
                         if(code.isNotEmpty()) code.deleteCharAt(code.lastIndex)
-                    } else if (code.length < 6) code.append(label)
+                    } else if (code.length < length) code.append(label)
                     update()
-                    if (code.length==6) {
+                    if (code.length==length) {
                         busy=true
                         note.text="확인하고 있습니다"
                         val digits = code.toString()
                         code.clear()
-                        worker.execute {
+                        if (ticketFor != null) {
+                            worker.execute { station.connect(digits) }
+                            close()
+                        } else worker.execute {
                             val response=runCatching { station.verifyOperator(digits) }
                             owner.runOnUiThread {
                                 if (!dialog.isShowing || expected!=generation) return@runOnUiThread
                                 busy=false
-                                response.onSuccess(::register).onFailure {
+                                response.onSuccess(::dashboard).onFailure {
                                     update()
                                     note.text=if (it is Retry) "키를 확인해 주세요. 5회 틀리면 잠깁니다."
                                         else "네트워크와 단말 상태를 확인해 주세요."
@@ -214,13 +220,58 @@ class OperatorPanel(
                 }
                 if(label.isEmpty()) button.visibility=View.INVISIBLE
                 if(label=="⌫") button.contentDescription="마지막 숫자 지우기"
-                keys.addView(button,LinearLayout.LayoutParams(dp(60),dp(60)).apply {
+                keys.addView(button,LinearLayout.LayoutParams(dp(keyDiameter),dp(keyDiameter)).apply {
                     marginStart=dp(7); marginEnd=dp(7)
                 })
             }
         }
-        link("이미 발급받은 얼굴 등록 코드 사용") { setup(true) }
-        link("취소",action=::close)
+        if (ticketFor == null) link("취소",action=::close)
+        else link("관리자 메뉴로") { dashboard(ticketFor) }
+    }
+
+    private fun dashboard(session: RegistrationGrant) {
+        if (session.expires <= epoch()) { close(); return }
+        section("관리자 메뉴",session.expires-epoch())
+        val state = session.panel
+        text(listOfNotNull(session.site,state?.name).joinToString("  ·  "),19,ink)
+        val counts = listOfNotNull(state?.checks?.let { "출석 ${it}건" },state?.requests?.let { "현장 접수 ${it}건" })
+        if (counts.isNotEmpty()) text("오늘   "+counts.joinToString("   ·   "),20,ink)
+        if (state != null) {
+            val expected = generation
+            val status = text("관리자 키는 최대 3분간 유효합니다.",15)
+            fun refresh(action: String) {
+                busy=true
+                status.text="기기 정보를 업데이트하고 있습니다."
+                worker.execute {
+                    val result=runCatching { station.manage(session,action) }
+                    owner.runOnUiThread {
+                        if (!dialog.isShowing || expected != generation) return@runOnUiThread
+                        result.onSuccess {
+                            dashboard(it)
+                            if (dialog.isShowing) status.announceForAccessibility("기기 정보가 업데이트되었습니다.")
+                        }.onFailure {
+                            worker.execute { station.edit() }
+                            unlock()
+                            errorLabel().text="연결 상태를 확인하고 다시 인증해 주세요."
+                        }
+                    }
+                }
+            }
+            link("기기 동기화") { refresh("inspect") }
+            if (state.requests != null) {
+                if (state.siteEnabled) {
+                    text(if (state.paused) "이 기기의 현장 접수를 멈췄습니다. 출석은 이용할 수 있습니다."
+                        else "현장 접수를 중지해도 출석과 다른 기기의 접수는 유지됩니다.",16)
+                    link(if (state.paused) "이 기기 현장 접수 재개" else "이 기기 현장 접수 중지") {
+                        refresh(if (state.paused) "resume" else "pause")
+                    }
+                } else text("사업장에서 현장 접수가 꺼져 있습니다.",16)
+            }
+        }
+        if (session.purpose != Purpose.ACCESS) link("사용자 등록") { register(session) }
+        if (session.biometric) link("기존 사용자 얼굴 등록") { unlock(session) }
+        else if (state?.face == true) text("기기와 얼굴인식 모델 검증이 끝나면 얼굴 등록을 이용할 수 있습니다.",16)
+        link("잠그고 나가기",true,::close)
     }
 
     private fun register(grant: RegistrationGrant) {
@@ -276,6 +327,6 @@ class OperatorPanel(
                 }
             }
         }
-        link("취소",action=::close)
+        link("관리자 메뉴로") { dashboard(grant) }
     }
 }

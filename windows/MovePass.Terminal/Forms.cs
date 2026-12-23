@@ -120,6 +120,17 @@ public sealed class DeskTrail
     public void Clear() => pages.Clear();
 }
 
+public sealed record OperatorState(string Name, int? Checks, int? Requests, bool SiteEnabled, bool Paused)
+{
+    public static OperatorState Parse(JsonElement state)
+    {
+        int? Count(string name) => state.TryGetProperty(name, out var n) && n.ValueKind != JsonValueKind.Null
+            ? n.GetInt32() : null;
+        return new(state.Text("name"), Count("checks"), Count("requests"),
+            state.GetProperty("site_enabled").GetBoolean(), state.GetProperty("paused").GetBoolean());
+    }
+}
+
 public sealed class Registration(JsonElement reply)
 {
     public string Site { get; } = reply.Text("site_name");
@@ -129,6 +140,9 @@ public sealed class Registration(JsonElement reply)
     public string Instructions { get; } = reply.GetProperty("form").Optional("instructions") ?? "";
     public Question[] Fields { get; } = Question.Parse(reply.GetProperty("form"), true);
     private readonly string grant = reply.Text("grant");
+    public OperatorState? Panel { get; } = reply.TryGetProperty("panel", out var p) ? OperatorState.Parse(p) : null;
+    internal object PanelRequest(string action) => action is "inspect" or "pause" or "resume"
+        ? new { grant, action } : throw new InvalidDataException();
 
     public object Values(string name, string affiliation, Dictionary<string, string> values)
     {

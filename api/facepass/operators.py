@@ -2,7 +2,10 @@
 
 import hmac
 import secrets
+from datetime import datetime
+from typing import Literal
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field
@@ -27,9 +30,16 @@ class Unlock(Data):
     key: str = Field(pattern=r"^[0-9]{6}$", repr=False)
 
 
-class Registration(Data):
+class Grant(Data):
+    grant: str = Field(pattern=r"^[a-zA-Z0-9_-]{43}$", repr=False)
+
+
+class PanelRequest(Grant):
+    action: Literal["inspect", "pause", "resume"]
+
+
+class Registration(Grant):
     form: FormAnswers = Field(default_factory=FormAnswers)
-    grant: str = Field(pattern=r"^[a-zA-Z0-9_-]{43}$")
     name: Label
     affiliation: Label
     consent_ref: Label | None = None
@@ -47,7 +57,7 @@ def issue(device_id: UUID, data: KeyRequest, ctx: Admin = Depends(admin)):
             """SELECT d.site_id FROM devices d JOIN workplaces w
         ON (w.org_id,w.id)=(d.org_id,d.site_id) JOIN device_credentials c
         ON (c.org_id,c.device_id)=(d.org_id,d.id)
-        WHERE d.org_id=%s AND d.id=%s AND d.state='paired' AND NOT d.local_sync AND d.purpose!='access'
+        WHERE d.org_id=%s AND d.id=%s AND d.state='paired' AND NOT d.local_sync
         AND c.public_key IS NOT NULL AND w.enabled AND w.deleted_at IS NULL FOR UPDATE OF d""",
             (ctx.org, device_id),
         ).fetchone()
@@ -85,11 +95,7 @@ def revoke(device_id: UUID, ctx: Admin = Depends(admin)):
 
 
 def credential(t: Terminal):
-    if (
-        not t.workplace_row["enabled"]
-        or t.workplace_row["deleted_at"]
-        or t.row["purpose"] == "access"
-    ):
+    if not t.workplace_row["enabled"] or t.workplace_row["deleted_at"] or t.row["local_sync"]:
         return None
     return t.conn.execute(
         """SELECT k.* FROM operator_keys k JOIN admins a
@@ -130,23 +136,82 @@ def unlock(data: Unlock, t: Terminal = Depends(terminal)):
         site_name=t.workplace_row["name"],
         valid_until=row["valid_until"],
         can_enroll=t.ready(),
-        form=site_form(t, t.site, "signup"),
+        form=site_form(t, t.site, "signup")
+        if t.row["purpose"] != "access"
+        else {"revision": 0, "fields": [], "instructions": ""},
+        panel=station_details(t),
     )
+
+
+def authorized(t: Terminal, token: str):
+    row = credential(t)
+    if (
+        row
+        and row["grant_hash"]
+        and row["grant_until"] > epoch()
+        and hmac.compare_digest(row["grant_hash"], t.cfg.mac("registration", token.encode()))
+    ):
+        return row
+    return None
+
+
+def station_details(t: Terminal):
+    today = datetime.fromtimestamp(epoch(), ZoneInfo("Asia/Seoul")).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    start = int(today.timestamp())
+    details = t.conn.execute(
+        """SELECT d.name,d.intake_paused,
+            EXISTS (SELECT 1 FROM application_portals p WHERE p.org_id=d.org_id
+                AND p.site_id=d.site_id AND p.kiosk_enabled) AS site_enabled,
+            (SELECT count(*) FROM visits v WHERE (v.org_id,v.site_id,v.device_id)=(d.org_id,d.site_id,d.id)
+                AND v.day=%s AND v.purpose='attendance') AS checks,
+            (SELECT count(*) FROM applications a WHERE (a.org_id,a.site_id,a.intake_device_id)=(d.org_id,d.site_id,d.id)
+                AND a.submitted_at>=%s AND a.submitted_at<%s) AS requests
+            FROM devices d WHERE d.org_id=%s AND d.site_id=%s AND d.id=%s""",
+        (today.date(), start, start + 86400, t.org, t.site, t.actor),
+    ).fetchone()
+    intake = t.contract.has("onsite") and t.row["purpose"] == "attendance"
+    return {
+        "name": details["name"],
+        "checks": details["checks"] if t.row["purpose"] == "attendance" else None,
+        "requests": details["requests"] if intake else None,
+        "site_enabled": intake and details["site_enabled"],
+        "paused": intake and details["intake_paused"],
+        "face": t.contract.has("face") and t.row["platform"] != "windows",
+    }
+
+
+@router.post("/v1/device/operator-panel", response_model=SignedReply)
+def panel(data: PanelRequest, t: Terminal = Depends(terminal)):
+    t.contract.require("people", "kiosk")
+    if not authorized(t, data.grant):
+        return t.reply("rejected")
+    if data.action != "inspect":
+        t.contract.require("onsite")
+        if t.row["purpose"] != "attendance":
+            return t.reply("rejected")
+        paused = data.action == "pause"
+        if paused != t.row["intake_paused"]:
+            t.conn.execute(
+                """UPDATE devices SET intake_paused=%s WHERE org_id=%s AND site_id=%s AND id=%s""",
+                (paused, t.org, t.site, t.actor),
+            )
+            if paused:
+                t.conn.execute(
+                    "DELETE FROM terminal_members WHERE org_id=%s AND site_id=%s AND device_id=%s",
+                    (t.org, t.site, t.actor),
+                )
+            t.audit("operator.intake_" + data.action, t.actor, t.site)
+    return t.reply("panel", panel=station_details(t))
 
 
 @router.post("/v1/device/register", response_model=SignedReply)
 def register(data: Registration, t: Terminal = Depends(terminal)):
     t.contract.require("people", "kiosk")
-    row = credential(t)
+    row = authorized(t, data.grant)
     now = epoch()
-    if (
-        not row
-        or not row["grant_hash"]
-        or row["grant_until"] <= now
-        or not hmac.compare_digest(
-            row["grant_hash"], t.cfg.mac("registration", data.grant.encode())
-        )
-    ):
+    if t.row["purpose"] == "access" or not row:
         return t.reply("rejected")
     t.conn.execute(
         """UPDATE operator_keys SET grant_hash=NULL,grant_until=NULL

@@ -117,6 +117,7 @@ class Terminal(Scope):
         onsite = (
             self.contract.has("onsite")
             and info["kiosk_enabled"]
+            and not self.row["intake_paused"]
             and self.row["purpose"] != "access"
         )
         return {

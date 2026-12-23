@@ -120,6 +120,12 @@ public sealed class Station(DeviceClient client)
         return reply.Text("action") == "unlocked" ? new Registration(reply) : null;
     }
 
+    public async Task<OperatorState?> ManageAsync(Registration auth, string action, CancellationToken cancel)
+    {
+        var reply = await client.SendAsync("operator-panel", auth.PanelRequest(action), cancel);
+        return reply.Text("action") == "panel" ? OperatorState.Parse(reply.GetProperty("panel")) : null;
+    }
+
     public Task<JsonElement> RegisterAsync(Registration auth, string name, string affiliation,
         Dictionary<string, string> values, CancellationToken cancel) =>
         client.SendAsync("register", auth.Values(name, affiliation, values), cancel);

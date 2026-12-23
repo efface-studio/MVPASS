@@ -310,7 +310,7 @@ def kiosk_intake(data: Intake, t: Terminal = Depends(terminal)):
            WHERE p.org_id=%s AND p.site_id=%s AND p.kiosk_enabled FOR SHARE OF p""",
         (t.org, t.site),
     ).fetchone()
-    if not info or not w["enabled"] or w["deleted_at"]:
+    if t.row["intake_paused"] or not info or not w["enabled"] or w["deleted_at"]:
         return t.reply("closed")
     account = identity(t, data.grant) if data.grant else None
     if data.schedule:

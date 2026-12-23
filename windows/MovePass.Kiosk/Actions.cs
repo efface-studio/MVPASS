@@ -208,28 +208,73 @@ public partial class MainWindow
 
     private void Unlock()
     {
-        visit = new Visit(TimeProvider.System);
-        Screen("담당자 확인", "기관 관리자가 이 기기에 발급한 여섯 자리 키를 입력하세요.");
-        var code = PrivateInput("담당자 키", 6, digits: true);
-        Choice("확인", () =>
+        visit = new Visit(TimeProvider.System) { Administrative = true };
+        Screen("관리자 키 입력", "관리자 웹에서 발급한 이 기기의 6자리 키를 입력해 주세요.");
+        var dots = Line("○ ○ ○ ○ ○ ○", 30, true);
+        dots.TextAlignment = TextAlignment.Center;
+        var code = "";
+        cleanups.Add(() => code = "");
+        void Enter(string digit)
         {
-            var key = code.Password;
-            code.Clear();
-            if (key.Length != 6 || !key.All(char.IsAsciiDigit))
-            {
-                ShowError("숫자 여섯 자리를 입력해 주세요.");
-                return;
-            }
+            if (digit == "지우기") { if (code.Length > 0) code = code[..^1]; }
+            else if (digit == "전체 지우기") code = "";
+            else if (code.Length < 6) code += digit;
+            dots.Text = string.Join(" ", Enumerable.Range(0, 6).Select(i => i < code.Length ? "●" : "○"));
+            if (code.Length != 6) return;
+            var key = code;
+            code = "";
             _ = Run(async ct =>
             {
-                var enrollment = await station!.UnlockAsync(key, ct);
+                var session = await station!.UnlockAsync(key, ct);
                 ct.ThrowIfCancellationRequested();
-                if (enrollment == null) { ShowError("담당자 키와 유효 시간을 확인해 주세요."); return; }
-                visit!.Operator(enrollment.Expires);
-                RegistrationForm(enrollment);
+                if (session == null)
+                {
+                    dots.Text = "○ ○ ○ ○ ○ ○";
+                    ShowError("관리자 키와 유효 시간을 확인해 주세요. 5회 실패하면 새 키가 필요합니다.");
+                    return;
+                }
+                visit!.Operator(session.Expires);
+                OperatorDashboard(session, session.Panel);
             });
-        }, true).IsDefault = true;
-        code.Focus();
+        }
+        var pad = MenuRow(3);
+        foreach (var key in new[] { "1","2","3","4","5","6","7","8","9","전체 지우기","0","지우기" })
+        {
+            var button = Choice(key, () => Enter(key), container: pad);
+            button.Margin = new Thickness(5);
+            button.MinHeight = 72;
+            button.HorizontalContentAlignment = HorizontalAlignment.Center;
+        }
+    }
+
+    private void OperatorDashboard(Registration auth, OperatorState? panel)
+    {
+        Screen("관리자 메뉴", panel == null ? auth.Site : $"{auth.Site} · {panel.Name}",
+            "관리자 메뉴는 인증 후 최대 3분간 열려 있습니다.");
+        void RefreshPanel(string action) => _ = Run(async ct =>
+        {
+            var state = await station!.ManageAsync(auth, action, ct);
+            ct.ThrowIfCancellationRequested();
+            if (state == null) { Unlock(); ShowError("관리자 키를 다시 입력해 주세요."); return; }
+            await Refresh();
+            if (!ct.IsCancellationRequested) OperatorDashboard(auth, state);
+        });
+        if (panel != null)
+        {
+            if (panel.Checks is int checks) Line($"오늘 출석   {checks}건", 24, true);
+            if (panel.Requests is int intake) Line($"오늘 현장 접수   {intake}건", 24, true);
+            Choice("기기 동기화", () => RefreshPanel("inspect"));
+            if (panel.Requests != null)
+            {
+                if (panel.SiteEnabled)
+                    Choice(panel.Paused ? "이 기기 현장 접수 재개" : "이 기기 현장 접수 중지",
+                        () => RefreshPanel(panel.Paused ? "resume" : "pause"),
+                        detail: "현장 접수를 중지해도 출석과 다른 기기의 접수는 유지됩니다.");
+                else Line("사업장에서 현장 접수가 꺼져 있습니다.");
+            }
+        }
+        Choice("사용자 등록", () => RegistrationForm(auth));
+        Choice("잠그고 나가기", Home, true);
     }
 
     private void RegistrationForm(Registration registration)

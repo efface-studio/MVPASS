@@ -311,7 +311,7 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
         <th>상태</th><th>마지막 통신</th>{can(ctx.session,"face") && <th>모델</th>}<th>앱 버전</th><th>관리</th>
       </tr></thead><tbody>{ctx.devices.map(d => <tr key={d.id}>
         <td><b>{d.name}</b><small>{devicePlatforms[d.platform]}</small></td><td>{purposes[d.purpose]}{can(ctx.session,"face")&&d.local_sync && <small>기기 내 인식</small>}</td><td>{d.site_name}</td>
-        <td><Pill tone={["정상","연결됨"].includes(deviceStatus(d)) ? "good" : "warn"}>{deviceStatus(d)}</Pill></td>
+        <td><Pill tone={["정상","연결됨"].includes(deviceStatus(d)) ? "good" : "warn"}>{deviceStatus(d)}</Pill>{d.intake_paused && <small>현장 접수 일시 정지</small>}</td>
         <td className="nums">{d.last_seen ? stamp(Date.parse(d.last_seen)/1000) : "—"}</td>{can(ctx.session,"face") && <td>{d.platform==="windows"?"해당 없음":d.model_version ?? "미지정"}</td>}<td>{d.app_version ?? "—"}</td>
         <td><button className="link" onClick={() => set(d)}>상세 <ChevronRight size={14}/></button></td>
       </tr>)}</tbody></table></div>}
@@ -319,7 +319,7 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
       <p>지정한 키오스크에서만 쓸 수 있습니다. 키를 전달한 뒤 이 창을 닫아 주세요.</p>
       <output className="operator-digits" aria-label="발급한 관리자 키">{issued.key}</output>
       <dl className="details"><dt>키 만료</dt><dd>{stamp(issued.expires_at)}</dd>
-        <dt>신규 사용자 이용 종료</dt><dd>{localDate(issued.valid_until).replace("T"," ")}</dd></dl>
+        {typeof dialog === "object" && dialog?.purpose !== "access" && <><dt>신규 사용자 이용 종료</dt><dd>{localDate(issued.valid_until).replace("T"," ")}</dd></>}</dl>
     </Modal> : connection ? <Modal key="connect" title="일회용 단말 연결 정보" close={close}>
       <p>{ctx.demo ? "로컬 테스트용입니다. 실제 키오스크는 HTTPS 환경에서만 연결할 수 있습니다." : "10분 이내에 관리 중인 단말에서만 입력하세요. 이 창을 닫으면 다시 볼 수 없습니다."}</p><Secret value={connection}/>
     </Modal> : dialog === "add" ? <Modal title="단말 등록" close={close} save="연결 정보 발급" onSave={async f => {
@@ -332,7 +332,7 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
         if (cmd === "issue") {
           const key = textField(f,"operator");
           if (key && !/^[0-9]{6}$/.test(key)) throw new Error("관리자 키는 숫자 6자리입니다.");
-          const end = koreanTime(textField(f,"valid_until"));
+          const end = dialog.purpose === "access" ? Math.floor(Date.now()/1000)+86400 : koreanTime(textField(f,"valid_until"));
           if (!(end>Date.now()/1000)) throw new Error("신규 사용자의 이용 종료 시각을 확인해 주세요.");
           const data = await request<{key:string;expires_at:number;valid_until:number}>(operator,"POST",
             {key:key || undefined, valid_until:end, lifetime_minutes:Number(f.get("duration"))},ctx.session.csrf);
@@ -350,7 +350,7 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
         <dl className="details"><dt>운영체제</dt><dd>{devicePlatforms[dialog.platform]}</dd>
           <dt>용도</dt><dd>{purposes[dialog.purpose]}</dd>
           {can(ctx.session,"face")&&dialog.local_sync && <><dt>인식 위치</dt><dd>기기 내 얼굴인식</dd><dt>관리자 키</dt><dd>기기에서 관리</dd></>}
-          {can(ctx.session,"people")&&!dialog.local_sync && dialog.purpose !== "access" && <><dt>관리자 키</dt><dd>{dialog.operator_locked ? "잠김" :
+          {can(ctx.session,"people")&&!dialog.local_sync && <><dt>관리자 키</dt><dd>{dialog.operator_locked ? "잠김" :
             !dialog.operator_expires ? "미발급" : dialog.operator_expires <= now ? "만료" : stamp(dialog.operator_expires)+" 만료"}</dd></>}
           <dt>단말 ID</dt><dd>{dialog.id}</dd><dt>공개 키 지문</dt><dd>{dialog.public_key_hash ?? "연결 전"}</dd>
           {can(ctx.session,"face")&&dialog.platform!=="windows"&&!dialog.local_sync && <><dt>무결성 승인 만료</dt><dd>{dialog.trusted_until ? stamp(dialog.trusted_until) : "미승인"}</dd></>}
@@ -360,7 +360,7 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
         <div className="actions wrap">
           {allowed(ctx.session,"visits")&&dialog.purpose !== "access" && <button type="button" className="btn" onClick={() => ctx.go("visits",{device_id:dialog.id,label:dialog.name})}>출석·이용 기록</button>}
           {can(ctx.session,"face")&&dialog.platform!=="windows"&&!dialog.local_sync && <button type="button" className="btn" onClick={() => ctx.go("logs",{device_id:dialog.id,label:dialog.name})}>인증 기록</button>}
-          {writer && can(ctx.session,"people") && !dialog.local_sync && dialog.purpose !== "access" && dialog.state === "paired" && dialog.public_key_hash && <>
+          {writer && can(ctx.session,"people") && !dialog.local_sync && dialog.state === "paired" && dialog.public_key_hash && <>
             <button type="button" className="btn primary" onClick={()=>command("issue")}>{commands.issue}</button>
             {dialog.operator_expires && <button type="button" className="btn negative" onClick={()=>command("revoke")}>{commands.revoke}</button>}
           </>}
@@ -372,8 +372,9 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
         <label>관리자 키<input name="operator" type="password" autoComplete="new-password" pattern="[0-9]{6}" inputMode="numeric" maxLength={6} placeholder="숫자 6자리 · 비우면 자동 발급"/></label>
         <label>키 유효 시간<Picker name="duration" label="키 유효 시간" defaultValue="60" options={[
           {value:"15",label:"15분"},{value:"60",label:"1시간"},{value:"480",label:"8시간"},{value:"1440",label:"24시간"}]}/></label>
-        <label>신규 사용자 이용 종료 (한국 시간)<CalendarField timed label="신규 사용자 이용 종료" name="valid_until" required/></label>
-        <p>이용 기간은 보관 동의와 별도로 적용됩니다. 발급하면 기존 키와 미사용 등록 승인이 무효가 됩니다. 숫자를 5회 틀리면 잠깁니다.</p>
+        {dialog.purpose !== "access" && <label>신규 사용자 이용 종료 (한국 시간)<CalendarField timed label="신규 사용자 이용 종료" name="valid_until" required/></label>}
+        <p>이 단말에서 설정을 열고 관리자 키를 입력하세요. 인증 후 3분 동안 기기를 점검할 수 있습니다.</p>
+        <p>발급하면 기존 키와 이전 인증이 만료됩니다. 숫자를 5회 틀리면 잠깁니다.</p>
       </> : cmd === "revoke" ? <p>발급한 키와 대기 중인 신규 사용자 등록 승인이 무효가 됩니다.</p> : cmd === "integrity" ? <ApprovalInput /> : cmd === "wipe" ? <><p>{dialog.local_sync ? "다음 통신에서 이 사업장과 연동된 사용자와 얼굴 정보, 미전송 출석 기록을 단말에서 삭제합니다. 기기 전용으로 등록한 사용자와 서버의 기존 기록은 유지됩니다." : "이 작업은 되돌릴 수 없습니다. 연결된 단말은 다음 통신에서 로컬 명단과 미전송 기록, 키를 폐기합니다."}</p>
         <label className="check"><input type="checkbox" required/>대상과 미전송 기록 유실 가능성을 확인했습니다.</label></> :
         <p>{cmd === "reissue" ? "기존 연결 정보는 무효가 됩니다." : dialog.local_sync ? "다음 통신 시 단말에 반영됩니다." : "상태 변경 후에는 단말 무결성을 다시 검증해야 합니다."}</p>}

@@ -11,6 +11,7 @@ public sealed class Visit(TimeProvider clock)
     private int? limit;
     private DateTimeOffset? serverExpiry;
     private bool finished;
+    public bool Administrative { get; init; }
     public string? Grant { get; private set; }
 
     public int Remaining

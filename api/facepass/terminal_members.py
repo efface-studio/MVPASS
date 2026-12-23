@@ -41,7 +41,7 @@ def valid_device(t: Terminal):
 
 def require_intake(t: Terminal):
     t.contract.require("onsite")
-    if not t.conn.execute(
+    if t.row["intake_paused"] or not t.conn.execute(
         "SELECT 1 FROM application_portals WHERE org_id=%s AND site_id=%s AND kiosk_enabled FOR SHARE",
         (t.org, t.site),
     ).fetchone():

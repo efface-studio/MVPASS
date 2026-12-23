@@ -168,11 +168,96 @@ private struct OperatorPanel: View {
     @State private var consent = ""
     @State private var answers = [String:String]()
     @State private var enroll = false
-    @State private var useTicket = false
+    private enum Page { case dashboard, signup, ticket }
+    @State private var page: Page = .dashboard
     @State private var timer = UUID()
 
-    private var validKey: Bool {
-        raw.count == 10 && raw.allSatisfy { $0.isNumber && $0.isASCII }
+    private func reset() {
+        raw = ""
+        name = ""
+        affiliation = ""
+        answers.removeAll()
+        consent = ""
+        enroll = false
+        page = .dashboard
+    }
+
+    @ViewBuilder private func registration(_ grant: RegistrationGrant) -> some View {
+        Section {
+            LabeledContent("사업장",value: grant.site)
+            LabeledContent("이용 종료") {
+                Text(KioskTime.validUntil(grant.validUntil))
+            }
+        }
+        RegistrationFields(name: $name,affiliation: $affiliation)
+        if !grant.form.fields.isEmpty || !grant.form.instructions.isEmpty {
+            Section {
+                if !grant.form.instructions.isEmpty { Text(grant.form.instructions) }
+                ForEach(grant.form.fields,id:\.key) { field in
+                    DeskControl(field:field,value:Binding(get:{ answers[field.key,default:""] },
+                                                         set:{ answers[field.key] = $0 }))
+                }
+            } header: { Text("기관 가입 항목") }
+            footer: {
+                if let problem = grant.form.problem(answers) {
+                    Text(problem).foregroundStyle(Palette.warning)
+                }
+            }.privacySensitive()
+        }
+        if grant.biometric {
+            Section {
+                Toggle("얼굴도 함께 등록",isOn: $enroll)
+                if enroll {
+                    TextField("별도 동의 증빙 번호",text: $consent)
+                        .autocorrectionDisabled().textInputAutocapitalization(.never)
+                }
+            } footer: { Text("본인 확인과 생체정보 별도 동의가 끝난 경우에만 얼굴을 등록하세요.") }
+        } else if grant.panel?.face == true {
+            Section { Text("사용자 정보만 등록합니다. 기기와 모델 검증이 끝나면 얼굴을 등록할 수 있습니다.") }
+        }
+        Button(enroll ? "정보 저장 후 촬영" : "사용자 등록") {
+            kiosk.register(name: name.clean,affiliation: affiliation.clean,consent: enroll ? consent.clean : nil,answers:answers)
+        }.disabled(grant.form.problem(answers) != nil || !name.validRegistrationField || !affiliation.validRegistrationField ||
+                   (enroll && (!grant.biometric || !consent.validRegistrationField)) || kiosk.submitting)
+    }
+
+    @ViewBuilder private func dashboard(_ grant: RegistrationGrant) -> some View {
+        Section {
+            LabeledContent("사업장",value:grant.site)
+            if let state = grant.panel {
+                LabeledContent("기기",value:state.name)
+                if let checks = state.checks { LabeledContent("오늘 출석",value:"\(checks)건") }
+                if let requests = state.requests { LabeledContent("오늘 현장 접수",value:"\(requests)건") }
+                Button { kiosk.manage(.inspect) } label: {
+                    Label("기기 동기화", systemImage:"arrow.triangle.2.circlepath").frame(minHeight:46)
+                }
+            }
+        } header: { Text("이 기기의 운영 현황") }
+        if let state = grant.panel, state.requests != nil {
+            Section {
+                if state.siteEnabled {
+                    Button { kiosk.manage(state.paused ? .resume : .pause) } label: {
+                        Label(state.paused ? "이 기기 현장 접수 재개" : "이 기기 현장 접수 중지",
+                              systemImage:state.paused ? "play.circle" : "pause.circle").frame(minHeight:46)
+                    }
+                } else { Text("사업장에서 현장 접수가 꺼져 있습니다.") }
+            } footer: { Text("현장 접수를 중지해도 출석과 다른 기기의 접수는 유지됩니다.") }
+        }
+        Section {
+            if grant.purpose != "access" {
+                Button { page = .signup } label: {
+                    Label("사용자 등록", systemImage:"person.badge.plus").frame(minHeight:46)
+                }
+            }
+            if grant.biometric {
+                Button { page = .ticket } label: {
+                    Label("기존 사용자 얼굴 등록",systemImage:"faceid").frame(minHeight:46)
+                }
+            } else if grant.panel?.face == true {
+                Label("기기와 얼굴인식 모델 검증이 끝나면 얼굴 등록을 이용할 수 있습니다.",
+                      systemImage:"faceid").foregroundStyle(Palette.muted)
+            }
+        } footer: { Text("관리자 메뉴는 인증 후 최대 3분간 열려 있습니다.") }
     }
 
     var body: some View {
@@ -186,84 +271,50 @@ private struct OperatorPanel: View {
                     }
                     Button("사업장 연결") { kiosk.pair(raw); raw = ""; dismiss() }.disabled(raw.clean.isEmpty)
                 } else if let grant = kiosk.authorization {
-                    Section {
-                        LabeledContent("사업장",value: grant.site)
-                        LabeledContent("이용 종료") {
-                            Text(KioskTime.validUntil(grant.validUntil))
-                        }
-                    }
-                    RegistrationFields(name: $name,affiliation: $affiliation)
-                    if !grant.form.fields.isEmpty || !grant.form.instructions.isEmpty {
+                    switch page {
+                    case .dashboard: dashboard(grant)
+                    case .signup: registration(grant)
+                    case .ticket:
                         Section {
-                            if !grant.form.instructions.isEmpty { Text(grant.form.instructions) }
-                            ForEach(grant.form.fields,id:\.key) { field in
-                                DeskControl(field:field,value:Binding(get:{ answers[field.key,default:""] },
-                                                                     set:{ answers[field.key] = $0 }))
+                            OperatorPad(value:$raw,busy:kiosk.submitting,failure:nil,ticket:true) { code in
+                                kiosk.pair(code)
+                                raw = ""
+                                dismiss()
                             }
-                        } header: { Text("기관 가입 항목") }
-                        footer: {
-                            if let problem = grant.form.problem(answers) {
-                                Text(problem).foregroundStyle(Palette.warning)
-                            }
-                        }.privacySensitive()
+                        } footer: { Text("관리자 웹에서 본인 확인과 별도 동의를 마친 사용자의 코드를 입력하세요.") }
                     }
-                    if grant.biometric {
-                        Section {
-                            Toggle("얼굴도 함께 등록",isOn: $enroll)
-                            if enroll {
-                                TextField("별도 동의 증빙 번호",text: $consent)
-                                    .autocorrectionDisabled().textInputAutocapitalization(.never)
-                            }
-                        } footer: { Text("본인 확인과 생체정보 별도 동의가 끝난 경우에만 얼굴을 등록하세요.") }
-                    } else {
-                        Section { Text("사용자 정보만 등록합니다. 기기와 모델 검증이 끝나면 얼굴을 등록할 수 있습니다.") }
-                    }
-                    Button(enroll ? "정보 저장 후 촬영" : "사용자 등록") {
-                        kiosk.register(name: name.clean,affiliation: affiliation.clean,consent: enroll ? consent.clean : nil,answers:answers)
-                    }.disabled(grant.form.problem(answers) != nil || !name.validRegistrationField || !affiliation.validRegistrationField ||
-                               (enroll && (!grant.biometric || !consent.validRegistrationField)) || kiosk.submitting)
                 } else {
-                    if kiosk.screen.purpose != "access" {
-                        Picker("업무",selection: $useTicket) {
-                            Text("신규 사용자").tag(false)
-                            Text("기존 사용자 얼굴").tag(true)
-                        }.pickerStyle(.segmented).onChange(of: useTicket) { _ in raw = "" }
-                    }
-                    if useTicket {
-                        Section {
-                            SecureField("얼굴 등록 코드 10자리",text: $raw).keyboardType(.numberPad).privacySensitive()
-                        } header: { Text("얼굴 등록") }
-                        footer: { Text("관리자 웹에서 본인이 확인된 사용자에게 발급한 코드를 입력하세요.") }
-                        Button("계속") { kiosk.pair(raw); raw = ""; dismiss() }
-                            .disabled(!validKey || kiosk.submitting)
-                    } else {
-                        Section {
-                            OperatorPad(value: $raw,busy: kiosk.submitting,failure: kiosk.operatorError) { key in
-                                kiosk.unlock(key)
-                            }.padding(.vertical,8)
-                        } footer: { Text("관리자 웹의 키오스크 상세 화면에서 이 단말의 키를 발급하세요.") }
-                    }
+                    Section {
+                        OperatorPad(value:$raw,busy:kiosk.submitting,failure:kiosk.operatorError) { key in
+                            kiosk.unlock(key)
+                        }.padding(.vertical,8)
+                    } footer: { Text("관리자 웹의 키오스크 상세 화면에서 이 단말의 키를 발급하세요.") }
                 }
             }
-            .navigationTitle(kiosk.authorization == nil ? "관리자 메뉴" : "사용자 등록")
+            .privacySensitive()
+            .disabled(kiosk.submitting)
+            .navigationTitle(page == .signup ? "사용자 등록" : page == .ticket ? "얼굴 등록" : "관리자 메뉴")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("닫기") { dismiss() }.disabled(kiosk.submitting)
+                    if page != .dashboard { Button("관리자 메뉴로") { reset() }.disabled(kiosk.submitting) }
+                    else { Button(kiosk.authorization == nil ? "닫기" : "잠그고 나가기") { dismiss() } }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    if kiosk.submitting && kiosk.authorization != nil { ProgressView() }
                 }
             }
-            .onAppear { useTicket = kiosk.screen.purpose == "access" }
             .onChange(of: kiosk.registered) { value in if value { dismiss() } }
-            .onChange(of: kiosk.authorization) { value in
-                name = ""; affiliation = ""; answers.removeAll(); consent = ""; enroll = false
+            .onChange(of: kiosk.authorization?.expires) { expiry in
+                reset()
                 timer = UUID()
-                guard let value else { return }
+                guard let expiry else { return }
                 let token = timer
-                DispatchQueue.main.asyncAfter(deadline: .now()+Double(max(0,value.expires-epoch()))) {
-                    if timer == token && !kiosk.submitting { dismiss() }
+                DispatchQueue.main.asyncAfter(deadline: .now()+Double(min(180,max(0,expiry-epoch())))) {
+                    if timer == token { kiosk.endEditing(); dismiss() }
                 }
             }
-            .onDisappear { raw = ""; name = ""; affiliation = ""; answers.removeAll(); consent = ""; timer = UUID() }
+            .onDisappear { reset(); timer = UUID() }
         }
     }
 }

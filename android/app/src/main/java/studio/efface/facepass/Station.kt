@@ -92,7 +92,7 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
     }
 
     fun verifyOperator(code: String): RegistrationGrant {
-        check(editing && online && purpose != Purpose.ACCESS && status in setOf("pending","ready"))
+        check(editing && online && status in setOf("pending","ready"))
         grant = null
         require(code.matches(Regex("[0-9]{6}")))
         val answer = checkNotNull(client).post("operator",JSONObject().put("key",code))
@@ -102,10 +102,24 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
         val seconds = expires-epoch()
         check(seconds in 1..180L+30)
         val details = RegistrationGrant(answer.getString("site_name"),expires,answer.getLong("valid_until"),
-            answer.getBoolean("can_enroll") && gallery != null, SignupForm.read(answer.optJSONObject("form")))
+            answer.getBoolean("can_enroll") && gallery != null, SignupForm.read(answer.optJSONObject("form")),
+            answer.optJSONObject("panel")?.let(OperatorState::read),purpose)
         grant = answer.getString("grant")
         grantDeadline = uptime()+minOf(180L,seconds)*1000L
         return details
+    }
+
+    fun manage(session: RegistrationGrant, action: String): RegistrationGrant {
+        check(editing && online && uptime() < grantDeadline && session.purpose == purpose)
+        require(action in setOf("inspect","pause","resume"))
+        val payload = JSONObject().put("grant",checkNotNull(grant)).put("action",action)
+        val response = checkNotNull(client).post("operator-panel",payload)
+        check(response.getString("action") == "panel" && response.getString("purpose") == purpose.code)
+        val state = OperatorState.read(response.getJSONObject("panel"))
+        sync()
+        check(editing && grant != null && uptime() < grantDeadline && purpose == session.purpose)
+        if (enrollment == null) show(if (status == "pending") "pending" else "absent")
+        return session.copy(panel=state,biometric=session.biometric && gallery != null && state.face)
     }
 
     fun createProfile(name: String, affiliation: String, evidence: String?, form:JSONObject): Boolean {
@@ -134,7 +148,11 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
     fun connect(json: String) {
         if (client != null) {
             val p = gallery?.profile
-            if (!online || p == null || !json.matches(Regex("[0-9]{10}"))) { show("ticket"); return }
+            if (!editing || grant == null || uptime() >= grantDeadline ||
+                !online || p == null || !json.matches(Regex("[0-9]{10}"))) {
+                show("ticket")
+                return
+            }
             enrollment = Enrollment(p)
             ticket = json
             ticketExpiry = uptime()+90000

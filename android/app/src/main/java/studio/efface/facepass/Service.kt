@@ -45,7 +45,21 @@ fun confirmation(purpose: Purpose, match: String, id: String, reply: JSONObject?
     return Confirmation("attended","환영합니다, "+name+"님"+if (team.isBlank()) "" else " ("+team+")")
 }
 
-data class RegistrationGrant(val site: String, val expires: Long, val validUntil: Long, val biometric: Boolean, val form: SignupForm)
+data class OperatorState(
+    val name: String, val checks: Int?, val requests: Int?, val siteEnabled: Boolean,
+    val paused: Boolean, val face: Boolean,
+) {
+    companion object {
+        fun read(data: JSONObject) = OperatorState(data.getString("name"),
+            data.optInt("checks",-1).takeIf { it >= 0 }, data.optInt("requests",-1).takeIf { it >= 0 },
+            data.getBoolean("site_enabled"), data.getBoolean("paused"), data.getBoolean("face"))
+    }
+}
+
+data class RegistrationGrant(
+    val site: String, val expires: Long, val validUntil: Long, val biometric: Boolean,
+    val form: SignupForm, val panel: OperatorState?, val purpose: Purpose,
+)
 
 fun enrollmentProgress(completed: Int,current: Int): List<Int> {
     require(completed in 0..3 && current in 0..99)

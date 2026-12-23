@@ -4,7 +4,10 @@ struct OperatorPad: View {
     @Binding var value: String
     let busy: Bool
     let failure: String?
+    var ticket = false
     let submit: (String) -> Void
+    private var length: Int { ticket ? 10 : 6 }
+    private var title: String { ticket ? "얼굴 등록 코드" : "관리자 키" }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let letters = ["","","ABC","DEF","GHI","JKL","MNO","PQRS","TUV","WXYZ"]
@@ -12,9 +15,9 @@ struct OperatorPad: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Text("관리자 키 입력").font(.title3.weight(.semibold)).tracking(-0.4)
-            HStack(spacing: 18) {
-                ForEach(0..<6,id: \.self) { index in
+            Text(title+" 입력").font(.title3.weight(.semibold)).tracking(-0.4)
+            HStack(spacing: ticket ? 8 : 18) {
+                ForEach(0..<length,id: \.self) { index in
                     Circle().fill(index < value.count ? Palette.ink : .clear)
                         .overlay(Circle().stroke(Palette.ink,lineWidth: 1.5))
                         .frame(width: 13,height: 13)
@@ -22,12 +25,12 @@ struct OperatorPad: View {
             }
             .frame(height: 24)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("관리자 키").accessibilityValue("6자리 중 \(value.count)자리 입력")
+            .accessibilityLabel(title).accessibilityValue("\(length)자리 중 \(value.count)자리 입력")
             .privacySensitive()
             Group {
                 if busy { ProgressView().accessibilityLabel("확인 중") }
                 else if let failure { Text(failure).foregroundStyle(Palette.warning) }
-                else { Text("숫자 6자리를 입력하세요.").foregroundStyle(Palette.muted) }
+                else { Text("숫자 \(length)자리를 입력하세요.").foregroundStyle(Palette.muted) }
             }.font(.footnote).multilineTextAlignment(.center).frame(minHeight: 24)
             VStack(spacing: 12) {
                 ForEach(digits.indices, id: \.self) { row in
@@ -43,9 +46,9 @@ struct OperatorPad: View {
                                 }.buttonStyle(.plain).accessibilityLabel("한 자리 지우기").disabled(value.isEmpty)
                             } else {
                                 Button {
-                                    guard !busy, value.count < 6 else { return }
+                                    guard !busy, value.count < length else { return }
                                     value.append(String(key))
-                                    if value.count == 6 { submit(value) }
+                                    if value.count == length { submit(value) }
                                 } label: {
                                     VStack(spacing: -1) {
                                         Text("\(key)").font(.system(size: 31,weight: .regular))
