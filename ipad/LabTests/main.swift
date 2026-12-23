@@ -817,6 +817,14 @@ func distanceTest(width: Int, height: Int, pixels: Double, divisor: Int) throws 
 let vga = TrialResolution(videoWidth:640,videoHeight:480,depthWidth:640,depthHeight:480)
 let hd = TrialResolution(videoWidth:1280,videoHeight:960,depthWidth:640,depthHeight:480)
 let full = TrialResolution(videoWidth:1920,videoHeight:1440,depthWidth:640,depthHeight:480)
+var full60 = full
+full60.videoFPS = 60
+var full30 = full
+full30.videoFPS = 30
+var hd60 = hd
+hd60.videoFPS = 60
+precondition(full60.preferred(over:full30) && !full30.preferred(over:full60))
+precondition(full30.preferred(over:hd60))
 precondition(full.isCompatible && full.fitsCaptureBudget && full.priority > hd.priority && hd.priority > vga.priority)
 precondition(!TrialResolution(videoWidth:1280,videoHeight:720,depthWidth:640,depthHeight:480).isCompatible)
 precondition(!TrialResolution(videoWidth:3840,videoHeight:2160,depthWidth:640,depthHeight:360).fitsCaptureBudget)

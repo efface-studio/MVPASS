@@ -7,15 +7,13 @@ import android.content.pm.PackageManager
 import android.graphics.*
 import android.os.Bundle
 import android.os.SystemClock
-import android.util.Size
+import android.util.Range
 import android.view.*
 import android.widget.*
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.*
-import androidx.camera.core.resolutionselector.AspectRatioStrategy
-import androidx.camera.core.resolutionselector.ResolutionSelector
-import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.core.Camera
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
@@ -55,6 +53,8 @@ class MainActivity: ComponentActivity() {
         .setBarcodeFormats(Barcode.FORMAT_QR_CODE).build())
     private lateinit var home: TerminalHome
     private var wantsCamera = false
+    private var faceMode = false
+    @Volatile private var cameraEpoch = 0L
     private lateinit var station: Station
     private var installation: android.app.Dialog?=null
     private var lastTouch=SystemClock.elapsedRealtime()
@@ -109,6 +109,8 @@ class MainActivity: ComponentActivity() {
     private var pixels = IntArray(0)
     private val hideName = Runnable { clearGreeting() }
     private var camera: ProcessCameraProvider? = null
+    private var observed: CameraInfo? = null
+    private var faceMeter: FaceStreamMeter? = null
     private var lastFrame = 0L
     private var cameraError = false
     @Volatile private var visible = false
@@ -157,8 +159,11 @@ class MainActivity: ComponentActivity() {
     }
 
     private fun toggleCamera(active: Boolean) {
-        if (wantsCamera == active) return
+        val face = active && home.scan == null
+        if (wantsCamera == active && faceMode == face) return
         wantsCamera = active
+        faceMode = face
+        cameraEpoch++
         if (!active) {
             camera?.unbindAll()
             cameraError = false
@@ -170,30 +175,49 @@ class MainActivity: ComponentActivity() {
     }
 
     private fun startCamera() {
+        val epoch = ++cameraEpoch
         val task = ProcessCameraProvider.getInstance(this)
         task.addListener({
-            if (!visible || !wantsCamera) return@addListener
+            if (!visible || !wantsCamera || epoch != cameraEpoch) return@addListener
             try {
                 val provider = task.get()
                 camera = provider
                 provider.unbindAll()
-                val feed = Preview.Builder().build().also { it.surfaceProvider = preview.surfaceProvider }
-                val builder = ImageAnalysis.Builder()
-                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                // Leave the QR reader on its economical default. Never upscale
-                // a smaller stream and report it as 1080p to a model.
-                if (home.scan == null) {
-                    builder.setResolutionSelector(ResolutionSelector.Builder()
-                        .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
-                        .setResolutionStrategy(ResolutionStrategy(Size(1920,1080),
-                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
-                        .build())
+                val selector = CameraSelector.DEFAULT_FRONT_CAMERA
+                val meter = if (home.scan == null) FaceStreamMeter().also { faceMeter = it } else null
+                val target = if (meter == null) null else selector.filter(provider.availableCameraInfos)
+                    .firstOrNull()?.let(FaceCamera::rate)
+                fun bind(rate: Range<Int>?): Camera {
+                    val view = Preview.Builder()
+                    val builder = ImageAnalysis.Builder()
+                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    if (meter != null) {
+                        FaceCamera.observe(view,meter)
+                        rate?.let(view::setTargetFrameRate)
+                        builder.setResolutionSelector(FaceCamera.resolution())
+                    }
+                    val feed = view.build().also { it.surfaceProvider = preview.surfaceProvider }
+                    val analysis = builder.build()
+                    analysis.setAnalyzer(worker) { analyze(it,meter,epoch) }
+                    val camera = provider.bindToLifecycle(this,selector,feed,analysis)
+                    val size = analysis.resolutionInfo?.resolution
+                    // Some combinations only offer 60 fps on a much smaller
+                    // stream. Recover spatial detail before chasing frame rate.
+                    if (rate != null && size != null && (maxOf(size.width,size.height) < FaceStream.WIDTH ||
+                        minOf(size.width,size.height) < FaceStream.HEIGHT)) {
+                        throw IllegalArgumentException("FHD unavailable at requested rate")
+                    }
+                    return camera
                 }
-                val analysis = builder.build()
-                analysis.setAnalyzer(worker,::analyze)
-                val bound = provider.bindToLifecycle(this,CameraSelector.DEFAULT_FRONT_CAMERA,feed,analysis)
+                val bound = try { bind(target) } catch (error: IllegalArgumentException) {
+                    if (target == null) throw error
+                    provider.unbindAll()
+                    bind(null)
+                }
+                observed?.cameraState?.removeObservers(this)
+                observed = bound.cameraInfo
                 bound.cameraInfo.cameraState.observe(this) { state ->
-                    if (!wantsCamera || !visible) return@observe
+                    if (!wantsCamera || !visible || epoch != cameraEpoch) return@observe
                     if (state.error != null) cameraFailure()
                     else if (state.type == CameraState.Type.OPEN) {
                         val recovering = cameraError
@@ -220,12 +244,12 @@ class MainActivity: ComponentActivity() {
         findViewById<Button>(R.id.setup).text = "다시 시도"
     }
 
-    private fun analyze(proxy: ImageProxy) {
+    private fun analyze(proxy: ImageProxy, meter: FaceStreamMeter?, epoch: Long) {
         var source: Bitmap? = null
         var used = 0
         try {
             val time = SystemClock.elapsedRealtime()
-            if (!visible) return
+            if (!visible || epoch != cameraEpoch) return
             val visit = home.scan
             if (visit != null) {
                 if (time-lastFrame < 165) return
@@ -235,7 +259,7 @@ class MainActivity: ComponentActivity() {
                 if (AttendanceOptions.isCode(code) && visible) runOnUiThread { home.scanned(visit,code) }
                 return
             }
-            if (time-lastFrame < 70 || !station.needsFrame()) return
+            if (meter == null || time-lastFrame < 1000 / FaceStream.FPS || !station.needsFrame()) return
             lastFrame = time
             val rotation = proxy.imageInfo.rotationDegrees
             // Run ML Kit directly on YUV. Do not allocate, rotate or copy a full
@@ -243,6 +267,7 @@ class MainActivity: ComponentActivity() {
             val image = proxy.image ?: return
             val input = InputImage.fromMediaImage(image,rotation)
             val faces = Tasks.await(detector.process(input)).map { it.toFace() }
+            meter.analyzed(proxy.width,proxy.height,SystemClock.elapsedRealtimeNanos())
             if (!visible || SystemClock.elapsedRealtime()-time > 1500) { station.resetCapture(); return }
             // No fake zero-sized frames. Absent/multiple faces and skipped
             // samples reset or defer the capture before any colour conversion.
@@ -254,9 +279,9 @@ class MainActivity: ComponentActivity() {
                 bitmap.getPixels(pixels,0,w,x,y,w,h)
                 pixels
             }
-            if (visible) station.frame(faces,rgb,time)
+            if (visible && epoch == cameraEpoch) station.frame(faces,rgb,time)
         } catch (_: Exception) {
-            if (visible) runOnUiThread { if (visible) cameraFailure() }
+            if (visible) runOnUiThread { if (visible && epoch == cameraEpoch) cameraFailure() }
         } finally {
             if (used > 0) pixels.fill(0,0,used)
             source?.recycle()
@@ -272,7 +297,7 @@ class MainActivity: ComponentActivity() {
         }
         clearGreeting()
         panel?.close()
-        panel=OperatorPanel(this,worker,station,emphasis).also { it.open(paired) }
+        panel=OperatorPanel(this,worker,station,emphasis,faceMeter?.summary()).also { it.open(paired) }
     }
 
     private fun clearGreeting() {
@@ -397,10 +422,14 @@ class MainActivity: ComponentActivity() {
     override fun onStop() {
         visible = false
         wantsCamera = false
+        faceMode = false
+        cameraEpoch++
         home.close()
         findViewById<View>(R.id.starting).visibility = View.VISIBLE
         findViewById<View>(R.id.legacyStatus).visibility = View.GONE
         clearGreeting()
+        observed?.cameraState?.removeObservers(this)
+        observed = null
         camera?.unbindAll()
         worker.execute {
             station.cameraCheck = station.cameraCheck.onStop()

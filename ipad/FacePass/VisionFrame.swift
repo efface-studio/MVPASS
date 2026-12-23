@@ -3,6 +3,56 @@ import SwiftUI
 import Vision
 import ImageIO
 
+#if os(iOS)
+/// Use a supported duration, including 59.94/29.97 variants, never a
+/// rounded value outside the device's advertised range.
+enum FaceVideo {
+    static func duration(_ format: AVCaptureDevice.Format) -> CMTime? {
+        let ranges = format.videoSupportedFrameRateRanges
+        for hz in [60,30,24] {
+            let period = CMTime(value:1,timescale:CMTimeScale(hz))
+            if ranges.contains(where: { $0.minFrameDuration <= period && period <= $0.maxFrameDuration }) {
+                return period
+            }
+            if let range = ranges.first(where: {
+                $0.maxFrameRate < Double(hz) && $0.maxFrameRate > Double(hz) * 0.998
+            }) { return range.minFrameDuration }
+        }
+        return nil
+    }
+
+    static func fps(_ format: AVCaptureDevice.Format) -> Int {
+        guard let d = duration(format), d.seconds.isFinite, d.seconds > 0 else { return 0 }
+        return Int((1/d.seconds).rounded())
+    }
+
+    // Caller holds lockForConfiguration and has already selected the
+    // video/depth pair, if applicable. Leave the depth rate to AVFoundation.
+    static func setRate(_ camera: AVCaptureDevice) {
+        guard let period = duration(camera.activeFormat) else { return }
+        camera.activeVideoMinFrameDuration = period
+        camera.activeVideoMaxFrameDuration = period
+    }
+
+    static func configureRGB(_ camera: AVCaptureDevice) {
+        let options = camera.formats.filter { format in
+            let dims = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
+            let type = CMFormatDescriptionGetMediaSubType(format.formatDescription)
+            return dims.width == 1920 && dims.height == 1080 &&
+                (type == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange ||
+                 type == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange) && fps(format) > 0
+        }
+        guard let best = options.max(by: { fps($0) < fps($1) }) else { return }
+        do {
+            try camera.lockForConfiguration()
+            defer { camera.unlockForConfiguration() }
+            camera.activeFormat = best
+            setRate(camera)
+        } catch { return } // The negotiated session preset remains usable.
+    }
+}
+#endif
+
 extension VNFaceObservation {
     func measurements(width: Int, height: Int) -> Face {
         let rect = VNImageRectForNormalizedRect(boundingBox, width, height)
