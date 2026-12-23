@@ -112,9 +112,18 @@ struct PilotPanel: View {
             if camera.live {
                 CameraWindow(session:camera.session,active:true,highlight:camera.status.holding,
                              direction: camera.status.direction, fullFrame: true)
-                    .aspectRatio(3.0/4.0, contentMode: .fit)
-                    .frame(maxWidth:480,maxHeight:560)
+                    .aspectRatio(camera.captureSize.map { $0.width / $0.height } ?? 3.0/4.0,contentMode:.fit)
+                    .overlay(alignment:.bottomTrailing) {
+                        if task == .enrollment, let size = camera.captureSize {
+                            Text(verbatim:"TrueDepth  \(Int(size.width)) × \(Int(size.height))")
+                                .font(.caption.monospacedDigit()).foregroundStyle(.white)
+                                .lineLimit(1).minimumScaleFactor(0.72)
+                                .padding(.horizontal,9).padding(.vertical,5)
+                                .background(.black.opacity(0.62),in:Capsule()).padding(12)
+                        }
+                    }
                     .clipShape(RoundedRectangle(cornerRadius:22))
+                    .frame(maxWidth:480,maxHeight:560)
                 if task == .enrollment {
                     CaptureMeters(titles:camera.status.steps,values:camera.status.percentages)
                 }

@@ -566,6 +566,146 @@ let isolatedSpike = plane.enumerated().map { i,v in
 try surfaceTest(isolatedSpike,expected: false)
 print("센서 일시 누락·시간 간격·근접 안내·평면 재시작·단일 돌기 차단·깊이 한 줄 손실 통과")
 
+
+// The same distant face must not be rejected just because the sensor
+// delivered a wider frame. No samples are taken from a planar depth map.
+func distanceTest(width: Int, height: Int, pixels: Double, divisor: Int) throws {
+    let dw = width/divisor, dh = height/divisor
+    let x = Double(width)*0.64, y = Double(height)*0.4
+    let channels = Array(repeating: UInt8(128),count:width*height*4)
+    var colors = channels
+    for i in stride(from:0,to:colors.count,by:4) {
+        colors[i+1] = (i/4 % 4 < 2 ? 228 : 28)
+    }
+    var signup = TrialFlow()
+    var time: Int64 = 0
+    var compare = AttendanceScan(gallery:[samples])
+    for turn in [0.0,1,0,-1] {
+        let scale = pixels/80
+        var points = settings.points.map { Point(x:x+($0.x-56)*scale,y:y+($0.y-56)*scale) }
+        points[2] = Point(x:points[2].x+turn*3*scale,y:points[2].y)
+        let f = Face(center:Point(x:x,y:y),width:pixels,yaw:turn*14,marks:points,height:pixels*1.2)
+        let sx = points[2].x / Double(divisor), sy = points[2].y / Double(divisor)
+        let sigma = 11*scale / Double(divisor)
+        for shape in ["plane","slanted","empty","relief"] {
+            var depths = [Float](repeating:.nan,count:dw*dh)
+            if shape != "empty" {
+                for j in 0..<dh {
+                    for i in 0..<dw {
+                        let u = Double(i)-sx, v = Double(j)-sy
+                        let z = shape == "plane" ? 1.05 : 1.05 + u*0.0006 - v*0.0004
+                        let relief = shape == "relief" ? 0.035*exp(-(u*u+v*v)/(sigma*sigma)) : 0
+                        depths[j*dw+i] = Float(Float16(1/(z+relief)))
+                    }
+                }
+            }
+            try depths.withUnsafeBufferPointer { map in
+                let d = DepthSurface(width:dw,height:dh,stride:dw,pixels:map)
+                let result = d.evidence(f,videoWidth:width,videoHeight:height,sideView:turn != 0)
+                let expected: DepthEvidence = shape == "relief" ? .relief : shape == "empty" ? .sparse : .flat
+                precondition(result == expected,"\(width) \(pixels) \(turn) \(shape) \(result)")
+                try colors.withUnsafeBufferPointer { rgba in
+                    let rgb = RgbFrame(width:width,height:height,stride:width*4,pixels:rgba)
+                    if result == .relief {
+                        for _ in 0..<8 {
+                            time += 100
+                            try signup.frame([f],rgb:rgb,surface:d,now:time) { _ in template }
+                        }
+                    }
+                    if turn != 0 { return }
+                    if result != .relief {
+                        var blocked = TrialFlow()
+                        for tick: Int64 in [0,200,400,600,800,1000] {
+                            try blocked.frame([f],rgb:rgb,surface:d,now:tick) { _ in fatalError("flat registration") }
+                            let check = try compare.frame([f],rgb:rgb,surface:d,now:time+tick) { _ in fatalError("flat attendance") }
+                            precondition(check == nil && blocked.samples.isEmpty && compare.status.percent == 0)
+                        }
+                        time += 1200
+                    } else {
+                        let match = try [Int64(0),200,400].compactMap { t in
+                            try compare.frame([f],rgb:rgb,surface:d,now:time+t) { _ in template }
+                        }
+                        precondition(match.count == 1 && match.first?.index == 0)
+                        time += 600
+                    }
+                }
+            }
+        }
+    }
+    precondition(signup.samples.count == 3 && signup.status.step == .registered)
+}
+
+let vga = TrialResolution(videoWidth:640,videoHeight:480,depthWidth:640,depthHeight:480)
+let hd = TrialResolution(videoWidth:1280,videoHeight:960,depthWidth:640,depthHeight:480)
+let full = TrialResolution(videoWidth:1920,videoHeight:1440,depthWidth:640,depthHeight:480)
+precondition(full.isCompatible && full.fitsCaptureBudget && full.priority > hd.priority && hd.priority > vga.priority)
+precondition(!TrialResolution(videoWidth:1280,videoHeight:720,depthWidth:640,depthHeight:480).isCompatible)
+precondition(!TrialResolution(videoWidth:3840,videoHeight:2160,depthWidth:640,depthHeight:360).fitsCaptureBudget)
+try distanceTest(width:480,height:640,pixels:80,divisor:1)
+try distanceTest(width:960,height:1280,pixels:80,divisor:2)
+try distanceTest(width:1280,height:960,pixels:96,divisor:2)
+try distanceTest(width:1080,height:1920,pixels:112,divisor:3)
+try distanceTest(width:1440,height:1920,pixels:144,divisor:3)
+let tiny = Face(center:tracked.center,width:42,yaw:0,marks:marks)
+precondition(settings.distance(tiny,width:640) == "closer")
+let shortEyes = Face(center:tracked.center,width:82,yaw:0,marks:marks.map { Point(x:$0.x/2,y:$0.y) })
+precondition(settings.distance(shortEyes,width:640) == "closer")
+try plane.withUnsafeBufferPointer { buffer in
+    let d = DepthSurface(width:120,height:120,stride:120,pixels:buffer)
+    precondition(d.evidence(tracked,videoWidth:360,videoHeight:360) == .tooSmall)
+    try bytes.withUnsafeBufferPointer { colors in
+        let rgb = RgbFrame(width:120,height:120,stride:480,pixels:colors)
+        do { _ = try rgb.align(tiny,settings); preconditionFailure("undersampled face") }
+        catch let error as Retry { precondition(error.reason == "closer") }
+    }
+}
+print("영상·깊이 해상도 조합, 원거리 정면·좌우 등록 및 출석, 평면·경사면·깊이 누락·표본 부족 거부 통과")
+
+
+// At 1.2 m a small frontal contour can fall below the single-frame threshold.
+// Two frames, an interrupted track or a gap never confer an extra probe.
+func distantDepthTest() throws {
+    let weak = plane.indices.map { i -> Float in
+        let x = Double(i%120)-marks[2].x, y = Double(i/120)-marks[2].y
+        return Float(Float16(1.2 - 0.010*exp(-(x*x+y*y)/195)))
+    }
+    var history = DepthTrack()
+    let moved = Face(center:Point(x:88,y:60),width:80,yaw:0,marks:marks)
+    for (time,face) in [(0,tracked),(100,tracked),(200,moved),(300,tracked),(300,tracked),(700,tracked)] {
+        precondition(history.confirm(.subtle,face:face,now:Int64(time)) == .subtle)
+    }
+    for failure in [DepthEvidence.flat,.sparse,.uncertain,.format,.tooSmall] {
+        precondition(history.confirm(failure,face:tracked,now:800) == failure)
+        precondition(history.confirm(.subtle,face:tracked,now:900) == .subtle)
+        precondition(history.confirm(.subtle,face:tracked,now:1000) == .subtle)
+    }
+    try weak.withUnsafeBufferPointer { pixels in
+        let surface = DepthSurface(width:120,height:120,stride:120,pixels:pixels)
+        precondition(surface.evidence(tracked,videoWidth:120,videoHeight:120) == .subtle)
+        try bytes.withUnsafeBufferPointer { image in
+            let rgb = RgbFrame(width:120,height:120,stride:480,pixels:image)
+            var flow = TrialFlow(), scan = AttendanceScan(gallery:[samples])
+            var result: LocalMatch?
+            var extracts = 0
+            for tick: Int64 in stride(from:0,through:800,by:100) {
+                try flow.frame([tracked],rgb:rgb,surface:surface,now:tick) { _ in template }
+                if result == nil {
+                    result = try scan.frame([tracked],rgb:rgb,surface:surface,now:tick) { _ in
+                        extracts += 1
+                        return template
+                    }
+                }
+                if tick < 200 { precondition(!flow.status.holding && extracts == 0) }
+                if tick < 600 { precondition(result == nil) }
+                if tick < 800 { precondition(flow.samples.isEmpty) }
+            }
+            precondition(result?.index == 0 && extracts == 3 && flow.samples.count == 1)
+        }
+    }
+}
+try distantDepthTest()
+print("약한 정면 굴곡의 연속 확인, 프레임 재사용·인물 이동·시간 단절·평면 전환 시 초기화 통과")
+
 // Old records can only opt in under their own original retention term.
 let syncDay = start.addingTimeInterval(120)
 let deviceID = UUID()
