@@ -118,17 +118,38 @@ struct DepthSurface {
         let span = hypot(dx,dy)
         let x = nose.x*scale, y = nose.y*scale
         guard x.isFinite, y.isFinite, x >= 0, y >= 0, x < Double(width), y < Double(height) else { return .format }
+        // Select seven distinct sensor rows for each column. Rounding two
+        // coordinates independently after a rotation could otherwise assign
+        // neighbouring sections to the very same pixel.
+        guard dx >= 0.8*span else { return .uncertain }
         let asymmetry = max(-0.16,min(0.16,shift))
         let left = Int(((0.66 + min(0,asymmetry))*span).rounded())
         let right = Int(((0.66 - max(0,asymmetry))*span).rounded())
         let xs = [-left,-(left/2),0,right/2,right]
+        // Keep the nearest cells for a column unless two rows actually
+        // collide. In that case project the same column onto integer rows.
+        let projected = xs.map { i in
+            var rows = Set<Int>()
+            for j in -3...3 {
+                let u = Int((x+(Double(i)*dx-Double(j)*dy)/span).rounded())
+                let v = Int((y+(Double(i)*dy+Double(j)*dx)/span).rounded())
+                if !rows.insert(v*stride+u).inserted { return true }
+            }
+            return false
+        }
         var observed = 0, heights = [Double]()
         var seen = Set<Int>()
         for j in -3...3 {
             var section = [Double]()
-            for i in xs {
-                let u = Int((x+(Double(i)*dx-Double(j)*dy)/span).rounded())
-                let v = Int((y+(Double(i)*dy+Double(j)*dx)/span).rounded())
+            for (n,i) in xs.enumerated() {
+                let u, v: Int
+                if projected[n] {
+                    v = Int((y+Double(i)*dy/span).rounded()) + j
+                    u = Int((x+(Double(i)*span-(Double(v)-y)*dy)/dx).rounded())
+                } else {
+                    u = Int((x+(Double(i)*dx-Double(j)*dy)/span).rounded())
+                    v = Int((y+(Double(i)*dy+Double(j)*dx)/span).rounded())
+                }
                 guard u >= 0, v >= 0, u < width, v < height, seen.insert(v*stride+u).inserted else { break }
                 let z = Double(pixels[v*stride+u])
                 guard z.isFinite, (0.15...2.5).contains(z) else { break }
@@ -331,6 +352,172 @@ struct LocalMatch {
     }
 }
 
+/// Attendance only. With fewer than ten depth pixels between the eyes, one
+/// scan line cannot establish a contour. Require independent native sections
+/// in both axes, both diagonals and a coherent translation over multiple maps.
+/// Do not resize depth or retain any image, patch or model output here.
+private struct NarrowTrack {
+    private struct Profile {
+        let time: Int64
+        let center, anchor, peak: Point
+        let width, range, rise: Double
+        let pose: TrialPose
+        let cell: Int
+    }
+    private var history: [Profile] = []
+    var active: Bool { !history.isEmpty }
+    var waitingForMovement: Bool { history.count >= 4 }
+
+    private static func profile(_ surface: DepthSurface, face: Face, pose: TrialPose,
+                                videoWidth: Int, time: Int64) -> Profile? {
+        // Called only after evidence() checked map dimensions and landmarks.
+        // Both the original and the refined eye spans must cover the full
+        // 26 native RGB pixels and depth must be at least a third of RGB.
+        let a = face.marks[0], b = face.marks[1], nose = face.marks[2]
+        let scale = Double(surface.width) / Double(videoWidth)
+        let span = hypot(b.x-a.x,b.y-a.y)*scale
+        let first = face.originalEyeSpan.map { $0*scale } ?? span
+        guard scale >= 1.0/3, min(span,first) >= 26*scale, max(span,first) < 10,
+              abs(span-first) <= span*0.10, time >= 0 else { return nil }
+        let x = (nose.x*scale).rounded(), y = (nose.y*scale).rounded()
+        guard x >= 6, y >= 6, x+6 < Double(surface.width), y+6 < Double(surface.height) else { return nil }
+        let cell = Int(y)*surface.stride + Int(x)
+        func depth(_ u: Int, _ v: Int) -> Double? {
+            let z = Double(surface.pixels[cell + v*surface.stride + u])
+            return (0.15...2.5).contains(z) ? z : nil
+        }
+        guard let range = depth(0,0) else { return nil }
+
+        // Partition the 13x13 neighbourhood into a core and two concentric
+        // rings. Use opposite pairs of native cells only. A hole drops both
+        // samples, so uneven coverage cannot create relief on a tilted plane.
+        struct Pair {
+            let u, v, positive, negative: Double
+        }
+        func pairs(_ offsets: [(Int,Int)], rotate: Bool) -> [Pair] {
+            offsets.compactMap { a,b in
+                let u = rotate ? -b : a, v = rotate ? a : b
+                guard let p = depth(u,v), let n = depth(-u,-v) else { return nil }
+                return Pair(u:Double(u),v:Double(v),positive:1/p,negative:1/n)
+            }
+        }
+        let center = pairs([(1,0),(0,1),(1,1),(-1,1)],rotate:false)
+        guard center.count >= 3 else { return nil }
+        let crown = 1 / ((1/range + center.reduce(0) { $0+$1.positive+$1.negative }) / Double(1+2*center.count))
+        let axisRim = [(5,-2),(5,2),(6,-2),(6,-1),(6,0),(6,1),(6,2)]
+        let diagonalRim = [(3,5),(3,6),(4,4),(4,5),(5,3),(5,4),(6,3)]
+        let axisMid = [(2,0),(3,-1),(3,0),(3,1),(4,-1),(4,0),(4,1)]
+        let diagonalMid = [(1,2),(2,1),(2,2),(2,3),(2,4),(3,2),(3,3),(4,2)]
+        var rims = [[Pair]](), shoulders = [[Pair]]()
+        for rotate in [false,true] {
+            rims.append(pairs(axisRim,rotate:rotate))
+            rims.append(pairs(diagonalRim,rotate:rotate))
+            shoulders.append(pairs(axisMid,rotate:rotate))
+            shoulders.append(pairs(diagonalMid,rotate:rotate))
+        }
+        guard rims.allSatisfy({ $0.count >= 6 }), shoulders.allSatisfy({ $0.count >= 6 }) else { return nil }
+
+        // Fit inverse range = base + x*gx + y*gy outside the peak. Requiring
+        // comparable positive curvature along all four diameters excludes
+        // the principal flat direction of a rolled sheet.
+        var xx = 0.0, xy = 0.0, yy = 0.0, xz = 0.0, yz = 0.0
+        var base = 0.0, heights: [Double] = []
+        for rim in rims {
+            var level = 0.0
+            for p in rim {
+                let dz = (p.positive-p.negative)/2
+                xx += p.u*p.u; xy += p.u*p.v; yy += p.v*p.v
+                xz += p.u*dz; yz += p.v*dz
+                level += (p.positive+p.negative)/2
+            }
+            level /= Double(rim.count)
+            heights.append(1/level-crown)
+            base += level/4
+        }
+        let det = xx*yy-xy*xy
+        guard det > 0, let low = heights.min(), let high = heights.max(),
+              low >= 0.008, high <= 0.060, low >= 0.48*high else { return nil }
+        let gx = (xz*yy-yz*xy)/det, gy = (yz*xx-xz*xy)/det
+        let h = 1/base-crown
+        guard abs(crown-range) < h*0.65 else { return nil }
+        var residuals = [Double]()
+        for rim in rims {
+            for p in rim {
+                let slope = gx*p.u+gy*p.v
+                guard abs(1/p.positive-1/p.negative) < 0.080, abs(slope) < base else { return nil }
+                residuals.append(abs(1/(base+slope)-1/p.positive))
+                residuals.append(abs(1/(base-slope)-1/p.negative))
+            }
+        }
+        let noise = residuals.sorted()[residuals.count/2]
+        guard h > max(3*noise,4*Double(Float16(crown).ulp)) else { return nil }
+
+        // Both shoulders must lie between the fitted plane and the crown.
+        // Their moments provide an independent location of the depth peak.
+        var weight = 0.0, mx = 0.0, my = 0.0
+        for section in shoulders {
+            var a = 0.0, b = 0.0, support = 0
+            for p in section {
+                let slope = gx*p.u+gy*p.v
+                let l = 1/(base+slope)-1/p.positive
+                let r = 1/(base-slope)-1/p.negative
+                if min(l,r) > 0 && max(l,r) < h*1.4 { support += 1 }
+                a += l; b += r
+                weight += l+r
+                mx += (l-r)*p.u; my += (l-r)*p.v
+            }
+            a /= Double(section.count)
+            b /= Double(section.count)
+            guard support >= 5, min(a,b) >= h*0.15, max(a,b) < h*0.96,
+                  abs(a-b) < h*0.6 else { return nil }
+        }
+        guard weight > 0, hypot(mx,my) < 1.5*weight else { return nil }
+        // The edges of a small bounding box move with detector rounding.
+        // Check translation against the five tracked landmarks, in depth pixels.
+        let anchor = Point(x:face.marks.reduce(0) { $0+$1.x } * scale/5,
+                           y:face.marks.reduce(0) { $0+$1.y } * scale/5)
+        return Profile(time:time,center:face.center,anchor:anchor,
+                       peak:Point(x:x+mx/weight,y:y+my/weight),
+                       width:face.width,range:crown,rise:h,pose:pose,cell:cell)
+    }
+
+    mutating func observe(_ surface: DepthSurface, face: Face, pose: TrialPose,
+                          videoWidth: Int, now: Int64) -> DepthEvidence {
+        guard let next = Self.profile(surface,face:face,pose:pose,videoWidth:videoWidth,time:now)
+        else { return .tooSmall }
+        if let last = history.last {
+            guard now > last.time, (65...300).contains(now-last.time),
+                  hypot(last.center.x-next.center.x,last.center.y-next.center.y) <= last.width*0.18,
+                  abs(last.width-next.width) <= last.width*0.15, pose.stable(since:last.pose),
+                  abs(last.range-next.range) <= 0.12,
+                  abs(last.rise-next.rise) <= last.rise*0.35 else { return .uncertain }
+        }
+        history.append(next)
+        if history.count > 6 { history.removeFirst() }
+        guard let first = history.first, history.count >= 4, now-first.time >= 250,
+              Set(history.map(\.cell)).count >= 3 else { return .subtle }
+        // The measured relief must follow the detected face. Repeated copies
+        // of a map or landmarks sliding over stationary relief are insufficient.
+        var travel = 0.0, tracked = 0.0
+        for sample in history {
+            let dx = sample.peak.x-first.peak.x, dy = sample.peak.y-first.peak.y
+            guard hypot(dx - (sample.anchor.x-first.anchor.x),
+                        dy - (sample.anchor.y-first.anchor.y)) <= 1.25,
+                  abs(sample.rise-first.rise) <= first.rise*0.4 else { return .uncertain }
+            for other in history where other.time < sample.time {
+                let x = sample.anchor.x-other.anchor.x, y = sample.anchor.y-other.anchor.y
+                let distance = hypot(x,y)
+                if distance <= travel { continue }
+                travel = distance
+                // Project the depth peak's displacement on the landmark path.
+                // Magnitude alone would also count uncorrelated sensor noise.
+                tracked = (x*(sample.peak.x-other.peak.x)+y*(sample.peak.y-other.peak.y))/distance
+            }
+        }
+        return travel >= 2.5 && tracked >= 0.8*travel ? .relief : .subtle
+    }
+}
+
 /// A decision always needs three complete, independently timed, depth-supported
 /// probes. A short sensor dropout adds no evidence. A second face, motion outside
 /// the track, a planar sample or a time discontinuity invalidates the track.
@@ -345,6 +532,7 @@ struct AttendanceScan {
     private var previous: Int64?
     private var probes: [Vector] = []
     private var depthTrack = DepthTrack()
+    private var narrow = NarrowTrack()
     private let quality = TrialAlignment()
 
     init(gallery: [[Vector]]) { self.gallery = gallery }
@@ -352,6 +540,7 @@ struct AttendanceScan {
     mutating func reset(_ text: String) {
         previousFace = nil
         firstProbe = nil
+        narrow = NarrowTrack()
         depthTrack = DepthTrack()
         lastProbe = nil
         previous = nil
@@ -361,7 +550,7 @@ struct AttendanceScan {
 
     private mutating func reject(_ reason: String, _ text: String, preserve: Bool = false) {
         issue = reason
-        if preserve {
+        if preserve && !narrow.active {
             depthTrack = DepthTrack()
             status.holding = false
             status.instruction = text
@@ -402,13 +591,27 @@ struct AttendanceScan {
         if !face.yaw.isFinite { face.yaw = 0 }
         let sampleDepth = surface?.evidence(face,videoWidth: rgb.width,videoHeight: rgb.height,
                                             sideView: abs(pose.offset) >= 0.055) ?? .sparse
-        let depth = depthTrack.confirm(sampleDepth,face:face,now:now)
+        let depth: DepthEvidence
+        if sampleDepth == .tooSmall, let surface {
+            if !narrow.active {
+                // Never combine probes taken under different support requirements.
+                reset("카메라를 바라봐 주세요")
+                previous = now
+            }
+            depth = narrow.observe(surface,face:face,pose:pose,videoWidth:rgb.width,now:now)
+        } else {
+            if narrow.active {
+                reset("카메라를 바라봐 주세요")
+                previous = now
+            }
+            depth = depthTrack.confirm(sampleDepth,face:face,now:now)
+        }
         depthCheck = depth
         switch depth {
         case .relief: break
         case .subtle:
             status.holding = false
-            status.instruction = depth.hint
+            status.instruction = narrow.waitingForMovement ? "조금 더 가까이 와 주세요" : depth.hint
             return nil
         case .uncertain, .sparse: reject("depth",depth.hint,preserve:true); return nil
         case .tooSmall: reject("closer",depth.hint); return nil
