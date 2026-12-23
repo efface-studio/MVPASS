@@ -51,7 +51,7 @@ export default async function Guide() {
               <div><dt>Android</dt><dd>{kioskSystems.android}. 하드웨어 기반 키 저장소를 지원하는 기기에서 APK를 설치합니다.</dd></div>
               <div><dt>Windows</dt><dd>{kioskSystems.windows}. ZIP 파일의 압축을 풀고 MVPASS.exe를 실행합니다. 회원 로그인, QR 출석과 현장 접수를 지원합니다. 얼굴인식은 지원하지 않습니다.</dd></div>
             </dl>
-            <p>설치가 끝나면 <strong>단말 등록</strong>에서 발급한 연결 정보를 앱에 입력해 사업장에 연결하세요.</p>
+            <p>기관 관리자 페이지의 <strong>키오스크 → 계정 만들기</strong>에서 기기별 계정을 만드세요. 앱에서 해당 아이디와 비밀번호로 로그인하면 사업장과 사용 가능한 서비스가 표시됩니다.</p>
             <h3>회원은 어떻게 출석하나요?</h3>
             <p>설치용 QR 코드는 앱을 받을 때만 씁니다. 출석하려면 회원 웹에서 개인 QR 코드를 발급하세요.</p>
             <ol>

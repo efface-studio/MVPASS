@@ -216,6 +216,19 @@ dialog footer { border-top: 1px solid var(--color-line); justify-content: flex-e
 .fields p.error { color: #982619; }
 .details { display: grid; grid-template-columns: 116px 1fr; font-size: 14px; gap: 10px; }
 .details dt { color: var(--color-muted); }
+.kiosk-login-id { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; border: 1px solid #d5dbe5; border-radius: 8px; }
+.kiosk-login-id span { padding-left: 12px; min-width: 0; color: var(--color-muted); overflow-wrap: anywhere; }
+.kiosk-login-id input[name="account"] { flex: 1 1 105px; border: 0; padding-left: 2px; text-transform: lowercase; }
+.kiosk-login-id:focus-within { outline: 3px solid #288dff; outline-offset: 3px; }
+.kiosk-login-id input:focus { outline: 0; }
+.kiosk-id-result { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; align-items: end; }
+.kiosk-id-result .btn { min-height: 42px; }
+.kiosk-device-login { max-width: 24ch; white-space: normal; overflow-wrap: anywhere; }
+.kiosk-setup .link { justify-self: start; }
+.kiosk-setup { display: grid; gap: 4px; }
+.kiosk-options { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.kiosk-options p { grid-column: 1 / -1; }
+@media (max-width: 420px) { .kiosk-options { grid-template-columns: minmax(0,1fr); } }
 .ticket-code { display: grid; gap: 6px; text-align: center; padding: 18px 12px; background: #f3f6fc; border-radius: 10px; font-variant-numeric: tabular-nums; }
 .ticket-code output { font-size: clamp(23px,6vw,30px); font-weight: 660; letter-spacing: .08em; word-spacing: .25em; user-select: all; }
 .ticket-code span { color: var(--color-sea); font-size: 13px; }

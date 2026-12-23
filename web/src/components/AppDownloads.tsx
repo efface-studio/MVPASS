@@ -85,7 +85,7 @@ function Manager({csrf,close}:{csrf:string; close:()=>void}) {
       </div>
       {app && <>
         <label>링크 유효 시간<Picker label="링크 유효 시간" value={minutes} options={times} onChange={setMinutes}/></label>
-        <p>설치할 기기에서 링크를 열거나 QR을 스캔하세요. 설치 후에는 단말을 따로 등록해야 합니다.</p>
+        <p>설치할 기기에서 링크를 열거나 QR을 스캔하세요. 처음 연결할 때는 키오스크 계정으로 로그인하세요.</p>
       </>}
       {notice&&<p role="status">{notice}</p>}
       {!!links?.length&&<section className="app-invitations">
