@@ -29,6 +29,21 @@ export function ServiceIcon({service,size=52}:{service:Service|"history"|"login"
     width={size} height={size} alt="" loading="eager" aria-hidden className="portal-symbol"/>;
 }
 
+// Optional breaks between words preserve the exact name when read or copied.
+export function PortalName({text}:{text:string}){
+  const words=text.split(/(?=[A-Z][a-z])/);
+  if(words.length===1)return <span className={/\s/.test(text)?undefined:"portal-unspaced"}>{text}</span>;
+  return <span>{words.flatMap((word,index)=>index?[<wbr key={index}/>,word]:[word])}</span>;
+}
+
+export function ServiceButton({service,title,pressed,open}:{
+  service:Service|"history"|"login";title:string;pressed?:boolean;open:()=>void;
+}){
+  return <button type="button" data-long-title={title.length>7||undefined} aria-pressed={pressed} onClick={open}>
+    <ServiceIcon service={service} size={pressed===undefined?58:44}/><PortalName text={title}/>
+  </button>;
+}
+
 export function serviceName(key:Service,info:PortalOptions){
   switch(key){
     case "qr": return "QR 출석";
@@ -128,7 +143,7 @@ export function PortalWelcome({home,children,login=false}:{home:PortalHome;child
   return <div className={"portal-welcome"+(login?" signin-intro":"")}>
     <div className="portal-caption">
       <p>{login?"회원 서비스":krDate.format(new Date())}</p>
-      <h1>{home.name}</h1>
+      <h1><PortalName text={home.name}/></h1>
       {login&&!!labels?.length&&<span>{labels.slice(0,3).join(" · ")}</span>}
       {children}
     </div>

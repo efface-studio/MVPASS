@@ -6,7 +6,7 @@ import {request} from "@/lib/api";
 import {Modal} from "../Shared";
 import type {Member} from "./Account";
 import {MemberPass} from "./MemberPass";
-import {ServiceIcon} from "./Portal";
+import {PortalName,ServiceIcon} from "./Portal";
 
 export function MemberHeader({member,organization,exit,children}:{
   member:Member;organization:string;exit:()=>void;children?:ReactNode;
@@ -15,9 +15,9 @@ export function MemberHeader({member,organization,exit,children}:{
   return <>
     <div className="portal-person" data-full-name={member.name.length>9||organization.length>15}>
       <div className="portal-person-info">
-        <p>{organization}</p>
-        <h1><strong>{member.name}님</strong></h1>
-        {member.site!==organization&&<span><MapPin size={16} aria-hidden/>{member.site}</span>}
+        <p><PortalName text={organization}/></p>
+        <h1><strong><PortalName text={member.name+"님"}/></strong></h1>
+        {member.site!==organization&&<span><MapPin size={16} aria-hidden/><PortalName text={member.site}/></span>}
       </div>
       {member.qr?<MemberPass member={member}/>:<ServiceIcon service="login" size={78}/>}
     </div>

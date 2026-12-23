@@ -5,7 +5,7 @@ import {useCallback,useEffect,useEffectEvent,useLayoutEffect,useRef,useState} fr
 import {ArrowLeft,ChevronRight,MapPin} from "lucide-react";
 import {request,useResource} from "@/lib/api";
 import {directoryTabs,hasModule,type DirectoryTab} from "@/lib/servicePolicy";
-import {EmptyResults, Guide, PortalLoading, SearchBox, ServiceIcon, serviceName, useView} from "../member/Portal";
+import {EmptyResults, Guide, PortalLoading, SearchBox, ServiceButton, ServiceIcon, serviceName, useView} from "../member/Portal";
 import {post} from "@/lib/portal";
 import {currentSelection,type MemberSelection} from "@/lib/memberSelection";
 import {unavailable} from "../ResourceNotice";
@@ -113,8 +113,9 @@ export function CenterCatalog({info,site,organization,member,siteKey,tab,enter,d
   if(!tabs.length)return <EmptyResults icon="history" title="현재 신청 가능한 서비스가 없어요" description="이용 방법은 지점에 문의해 주세요."/>;
   return <div className="yc-catalog" ref={catalog}>
     {!tab&&tabs.length>0&&<nav className="yc-tabs" aria-label="서비스">
-      {tabs.map(({key,title})=><button type="button" key={key} onClick={()=>{view(key,false,false);open("");search("");notify("");}} aria-pressed={selected===key}>
-        <ServiceIcon service={key==="facilities"?"room":key==="programs"?"visitor":key} size={44}/>{title}</button>)}
+      {tabs.map(({key,title})=><ServiceButton key={key} title={title} pressed={selected===key}
+        open={()=>{view(key,false,false);open("");search("");notify("");}}
+        service={key==="facilities"?"room":key==="programs"?"visitor":key}/>)}
     </nav>}
     {resumeNotice&&<p className="notice" role="status">{resumeNotice}</p>}
     {asset||event?<section className="yc-detail">

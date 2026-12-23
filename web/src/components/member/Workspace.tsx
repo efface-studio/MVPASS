@@ -10,7 +10,7 @@ import { Modal } from "../Shared";
 import type { Member } from "./Account";
 import { MemberHeader } from "./MemberHeader";
 import { History } from "./History";
-import { EmptyResults, PortalLoading, ServiceIcon, serviceName, useView } from "./Portal";
+import { EmptyResults, PortalLoading, ServiceButton, serviceName, useView } from "./Portal";
 import "../clubs/clubs.css";
 
 const Directory=dynamic(()=>import("../center/CenterCatalog").then(m=>m.CenterCatalog),{loading:()=> <PortalLoading/>});
@@ -40,9 +40,7 @@ export function Workspace({member,organization,exit}:{member:Member;organization
     <MemberHeader member={member} organization={organization} exit={exit}/>
     {view==="home"?<>
       {services.length>0&&<nav className="portal-shortcuts" aria-label="회원 서비스">
-        {services.map(key=><button type="button" key={key} onClick={()=>open(key)}>
-          <ServiceIcon service={key} size={58}/>{serviceName(key,member)}
-        </button>)}
+        {services.map(key=><ServiceButton key={key} service={key} title={serviceName(key,member)} open={()=>open(key)}/>)}
       </nav>}
       {showHistory&&<History key={history.join()} member={member} revision={revision} refresh={refresh}/>}
       {!services.length&&!member.qr&&!showHistory&&<EmptyResults icon="login" title="현재 이용 가능한 서비스가 없어요" description="이용할 수 있는 서비스는 소속 지점에 문의해 주세요."/>}

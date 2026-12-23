@@ -9,7 +9,7 @@ import { receiptAt,useReceiptClock } from "./useReceiptClock";
 import { CancelReceipt, ReceiptActions } from "./ReceiptActions";
 import { ApplyForm, ReceiptFacts } from "./ApplicationForm";
 import { Brand } from "./Shared";
-import { PortalLoading } from "./member/Portal";
+import { PortalLoading, PortalName } from "./member/Portal";
 import { Campus } from "./member/Campus";
 import { ScheduleActions } from "./member/ScheduleActions";
 import { errorText } from "@/lib/api";
@@ -143,9 +143,9 @@ function PublishedPortal({siteKey,code,initial,showReceipt}:PublishedProps) {
     <Link href="/" prefetch={false} aria-label="홈으로"><Brand/></Link>
     <div className="portal-site portal-welcome">
       <div className="portal-caption">
-        {info.organization!==info.name&&<p>{info.organization}</p>}
-        <h1>{info.name}</h1>
-        {info.location&&<span>{info.location}</span>}
+        {info.organization!==info.name&&<p><PortalName text={info.organization}/></p>}
+        <h1><PortalName text={info.name}/></h1>
+        {info.location&&<span><PortalName text={info.location}/></span>}
       </div>
       <Campus/>
     </div>

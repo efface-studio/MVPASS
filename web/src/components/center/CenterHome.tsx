@@ -12,7 +12,7 @@ import {selectForLogin,type MemberSelection} from "@/lib/memberSelection";
 import {Account,type Member} from "../member/Account";
 import {History} from "../member/History";
 import {MemberHeader} from "../member/MemberHeader";
-import {AccessLayout, BranchLabel, EmptyResults, PortalLoading, PortalWelcome, ServiceIcon, useView, type PortalHome} from "../member/Portal";
+import {AccessLayout, BranchLabel, EmptyResults, PortalLoading, PortalWelcome, ServiceButton, useView, type PortalHome} from "../member/Portal";
 import {ReceiptFacts} from "../ApplicationForm";
 import {Modal} from "../Shared";
 import {Picker} from "../Picker";
@@ -131,7 +131,8 @@ export function CenterWorkspace({member,organization,exit,selection}:{
       {profile&&<button className="link" type="button" aria-pressed={tab==="info"} onClick={()=>navigate("info")}><UserRound size={16} aria-hidden/>내 정보</button>}
     </MemberHeader>
     {services.length>0&&<nav className="yc-tabs" aria-label="회원 서비스">{services.map(({key,title})=>
-      <button type="button" key={key} aria-pressed={key===tab} onClick={()=>navigate(key)}><ServiceIcon service={key==="facilities"?"room":key==="programs"?"visitor":key==="info"?"login":key} size={44}/>{title}</button>)}</nav>}
+      <ServiceButton key={key} title={title} pressed={key===tab} open={()=>navigate(key)}
+        service={key==="facilities"?"room":key==="programs"?"visitor":key==="info"?"login":key}/>)}</nav>}
     {pending&&!destination&&<p role="status" className="notice">
       {sameBranch?"현재 이 지점은 선택한 서비스의 신청을 받지 않아요.":"선택한 곳과 가입한 지점이 달라요. 가입한 지점에서 이용할 항목을 선택해 주세요."}
     </p>}
