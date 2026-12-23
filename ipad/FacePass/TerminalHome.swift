@@ -141,9 +141,8 @@ struct TerminalHome: View {
                         if options.guestDesk {
                             Divider()
                             HStack(spacing:12) {
-                                deskLink("신청 내역","doc.text.magnifyingglass",.history)
-                                Divider().frame(height:30)
-                                deskLink("현장 접수","person.2",nil)
+                                deskLink("신청 내역","doc.text.magnifyingglass",.history,wide)
+                                deskLink("현장 접수","person",nil,wide)
                             }
                         }
                         if !screen.online {
@@ -222,10 +221,9 @@ struct TerminalHome: View {
         }.buttonStyle(KioskMenuStyle()).disabled(!screen.online)
     }
 
-    private func deskLink(_ title: String, _ image: String, _ destination: DeskShortcut?) -> some View {
+    private func deskLink(_ title: String, _ image: String, _ destination: DeskShortcut?, _ wide: Bool) -> some View {
         Button { kiosk.startService(destination) } label: {
-            Label(t(title),systemImage:image).font(.title3.weight(.semibold))
-                .frame(maxWidth:.infinity,minHeight:72).contentShape(Rectangle())
+            KioskTile(title:title,icon:image,wide:wide,horizontal:wide)
         }.buttonStyle(KioskMenuStyle()).disabled(!screen.online)
     }
 }
@@ -355,8 +353,6 @@ private struct MemberLogin: View {
                                     .background(pad.ready ? brand.fill : Palette.line,in:RoundedRectangle(cornerRadius:14))
                             }.disabled(!pad.ready)
                         }.font(wide ? .system(size:25,weight:.bold) : .headline).buttonStyle(KioskMenuStyle())
-                        Label(t("입력한 정보는 저장하지 않습니다."),systemImage:"lock")
-                            .font(wide ? .title3 : .callout).foregroundStyle(Palette.muted)
                     }
                 }.privacySensitive().padding(.vertical,14).frame(maxWidth:700)
                     .frame(maxWidth:.infinity,minHeight:frame.size.height)

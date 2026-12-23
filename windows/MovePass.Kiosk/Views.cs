@@ -294,8 +294,6 @@ public partial class MainWindow
 
     private const string QrIcon = "qr";
     private const string LoginIcon = "login";
-    private const string HistoryIcon = "M13,20 H5 Q3,20 3,18 V5 Q3,3 5,3 H17 Q19,3 19,5 V11 M7,8 H15 M7,12 H10 M13,16 A3.5,3.5 0,1 0,20,16 A3.5,3.5 0,1 0,13,16 Z M19,19 L22,22";
-    private const string GuestIcon = "M2,20 V18 C2,12 16,12 16,18 V20 M5,7 A4,4 0,1 0,13,7 A4,4 0,1 0,5,7 Z M16,4 C20,5 20,10 16,11 M18,14 Q22,15 22,18 V20";
 
     private void OnHome(object sender, RoutedEventArgs e) => Home();
 
@@ -344,8 +342,8 @@ public partial class MainWindow
         {
             MenuDivider();
             var actions = MenuRow(2);
-            MenuButton(actions, "신청 내역", () => Intake("신청 내역"), HistoryIcon, small: true);
-            MenuButton(actions, "현장 접수", () => Intake(null), GuestIcon, small: true);
+            MenuButton(actions, "신청 내역", () => Intake("신청 내역"), "history");
+            MenuButton(actions, "현장 접수", () => Intake(null), "guest");
         }
 
     }
@@ -363,7 +361,7 @@ public partial class MainWindow
         return row;
     }
 
-    private void MenuButton(UniformGrid row, string caption, Action action, string icon, bool attendance = false, bool small = false)
+    private void MenuButton(UniformGrid row, string caption, Action action, string icon, bool attendance = false)
     {
         var button = Choice(caption, action, container: row);
         button.Tag = "WelcomeAction";
@@ -372,25 +370,18 @@ public partial class MainWindow
         button.BorderBrush = Brushes.Transparent;
         if (attendance) button.Background = new SolidColorBrush(Color.FromRgb(244,245,247));
         bool spacious = ActualHeight >= 960;
-        bool inline = !small && !attendance && row.Columns <= 2 && ActualWidth >= 665;
-        double size = small ? 26 : (attendance ? (spacious ? 110 : 80) : (spacious ? 74 : 60));
-        button.MinHeight = small ? 70 : inline ? 112 : size + (spacious ? 104 : 76);
+        bool inline = !attendance && row.Columns <= 2 && ActualWidth >= 665;
+        double size = attendance ? (spacious ? 110 : 80) : (spacious ? 74 : 60);
+        button.MinHeight = inline ? 112 : size + (spacious ? 104 : 76);
         var content = new DockPanel { LastChildFill = true };
-        FrameworkElement mark = small
-            ? new System.Windows.Shapes.Path
-            {
-                Data = Geometry.Parse(icon), Stretch = Stretch.Uniform, StrokeThickness = 2,
-                StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round,
-                StrokeEndLineCap = PenLineCap.Round, Stroke = (Brush)FindResource("Ink")
-            }
-            : new Image
-            {
-                Source = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/kiosk/menu/" + icon + ".png")),
-                Stretch = Stretch.Uniform
-            };
+        var mark = new Image
+        {
+            Source = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/kiosk/menu/" + icon + ".png")),
+            Stretch = Stretch.Uniform
+        };
         mark.Height = mark.Width = size;
-        mark.Margin = small || inline ? new Thickness(0,0,16,0) : new Thickness(0,0,0,14);
-        DockPanel.SetDock(mark, small || inline ? Dock.Left : Dock.Top);
+        mark.Margin = inline ? new Thickness(0,0,16,0) : new Thickness(0,0,0,14);
+        DockPanel.SetDock(mark, inline ? Dock.Left : Dock.Top);
         content.Children.Add(mark);
         if (inline)
         {
@@ -402,7 +393,7 @@ public partial class MainWindow
         content.Children.Add(new TextBlock
         {
             Text = T(caption), TextAlignment = inline ? TextAlignment.Left : TextAlignment.Center,
-            TextWrapping = TextWrapping.Wrap, FontSize = attendance ? 28 : small ? 21 : 24,
+            TextWrapping = TextWrapping.Wrap, FontSize = attendance ? 28 : 24,
             VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.Bold
         });
         button.Content = content;

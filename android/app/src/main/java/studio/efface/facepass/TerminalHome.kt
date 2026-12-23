@@ -157,15 +157,14 @@ class TerminalHome(
         host.assets.open("menu/$file.png").use { checkNotNull(BitmapFactory.decodeStream(it)) }
     }
 
-    private fun menuRow(entries: List<MenuItem>, attendance: Boolean = false, small: Boolean = false) {
+    private fun menuRow(entries: List<MenuItem>, attendance: Boolean = false) {
         if (entries.isEmpty()) return
         val config = host.resources.configuration
         val space = (config.screenWidthDp - sideInset*2) / entries.size
-        val inline = !small && !attendance && space >= (if (support.large) 338 else 272)
-        val rowLayout = small || inline || (entries.size == 1 && space >= 320) || (landscape && attendance && space > 270)
+        val inline = !attendance && space >= (if (support.large) 338 else 272)
+        val rowLayout = inline || (entries.size == 1 && space >= 320) || (landscape && attendance && space > 270)
         val tall = wide && config.screenHeightDp >= 930
         val size = when {
-            small -> if (wide) 28 else 23
             landscape -> if (attendance) 56 else 47
             attendance -> if (tall) 110 else if (wide) 86 else 68
             inline -> if (tall) 74 else 58
@@ -181,7 +180,6 @@ class TerminalHome(
                 orientation = if (rowLayout) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
                 gravity = if (inline) Gravity.CENTER_VERTICAL or Gravity.START else Gravity.CENTER
                 minimumHeight = dp(when {
-                    small -> if (landscape || !wide) 60 else if (support.large) 88 else 70
                     landscape -> if (rowLayout) 82 else 105
                     attendance -> if (tall) 222 else if (wide) 170 else 136
                     inline -> if (tall) 114 else 92
@@ -199,16 +197,15 @@ class TerminalHome(
                 },null)
                 addView(ImageView(host).apply {
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                    if (small) setImageResource(entry.icon) else setImageBitmap(illustration(entry.icon))
+                    setImageBitmap(illustration(entry.icon))
                 },dp(size),dp(size))
-                val gap = dp(if (landscape) 7 else if (wide && !small) 15 else 9)
+                val gap = dp(if (landscape) 7 else if (wide) 15 else 9)
                 addView(TextView(host).apply {
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     text = t(entry.title)
                     includeFontPadding = false
                     textSize = scale(when {
                         landscape -> if (attendance) 22f else 18f
-                        small -> if (wide) 20f else 16f
                         attendance -> if (wide) 28f else 20f
                         else -> if (wide) 23f else 17f
                     })
@@ -238,16 +235,11 @@ class TerminalHome(
                     }
                 }
             }
-            if (small && row.childCount > 0) row.addView(View(host).apply {
-                setBackgroundColor(0xFFDDE2E9.toInt())
-            },dp(1),dp(24))
-            // A fixed-height divider must not become the row's only height constraint.
-            val height = if (small) LinearLayout.LayoutParams.WRAP_CONTENT else LinearLayout.LayoutParams.MATCH_PARENT
-            row.addView(item,LinearLayout.LayoutParams(0,height,1f).apply {
-                if (!small && row.childCount > 0) marginStart = dp(if (wide) 16 else 10)
+            row.addView(item,LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.MATCH_PARENT,1f).apply {
+                if (row.childCount > 0) marginStart = dp(if (wide) 16 else 10)
             })
         }
-        add(row,if (small) 6 else if (inline || landscape) 4 else if (wide) 12 else 8)
+        add(row,if (inline || landscape) 4 else if (wide) 12 else 8)
     }
 
     private fun welcome(current: Screen) {
@@ -331,7 +323,7 @@ class TerminalHome(
                     select(CheckIn.SERVICE)
                 },
                 MenuItem("현장 접수",R.drawable.menu_desk,current.online) { select(CheckIn.SERVICE) }
-            ),small=true)
+            ))
         }
         if (!current.online) label("회원 확인과 현장 접수는 인터넷 연결이 필요합니다.",17f)
     }

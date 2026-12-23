@@ -11,7 +11,7 @@ public partial class MainWindow
     private void Login(bool service)
     {
         visit ??= new Visit(TimeProvider.System);
-        Screen("", note: "입력한 정보는 저장하지 않습니다.");
+        Screen("");
         Body.MaxWidth = 860;
         var pad = new MemberPad();
         var context = (TextBlock)Body.Children[0];

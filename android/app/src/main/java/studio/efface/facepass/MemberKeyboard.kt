@@ -69,7 +69,6 @@ internal class MemberKeyboard(
             addView(next,LinearLayout.LayoutParams(0,-1,2.5f).apply { marginStart = ui.dp(12) })
         }
         ui.add(actions,if (compact) 18 else 34,ui.dp(if (wide && !compact) 86 else 64))
-        ui.label("입력한 정보는 저장하지 않습니다.",if (wide) 18f else 15f,muted,gap=16)
         render()
     }
 
