@@ -139,6 +139,7 @@ export function AttendanceScene() {
   }
 
   const openStaticFrame = useEffectEvent(() => {
+    if (location.hash === "#attendance") return go(0);
     const target = links.find(([id]) => location.hash === "#" + id);
     if (target) go(target[1]);
   });

@@ -1310,6 +1310,14 @@ html:has(.mp-zoom[open]) { overflow: hidden; }
   .mp-auth-anchor { --at: var(--mobile-time); }
 }
 
+@media (pointer: coarse) and (prefers-reduced-motion: no-preference) {
+  /* One screen from the last admin tab to the face camera. Keep the full
+     reading time for the camera, attendance result and subsequent QR steps. */
+  .mp-tour { --overlap: var(--bridge); }
+  .mp-attendance { --approach: 0px; }
+  html:has(#attendance:target) { scroll-behavior: auto !important; }
+}
+
 .mp-actions .mp-static-link { display:none; }
 @media (scripting: none) {
   .mp-header .mp-menu, .mp-features, .mp-request-actions, .mp-request-kinds,

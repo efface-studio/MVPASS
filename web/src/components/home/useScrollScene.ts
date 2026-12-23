@@ -58,7 +58,8 @@ export function useScrollScene(
     gsap.registerPlugin(ScrollTrigger);
     const media = gsap.matchMedia(root);
     media.add("(prefers-reduced-motion: no-preference)", () => {
-      let distance = 1, entrance = 0, departure = 0;
+      let distance = 1, entrance = 0, departure = 0, height = 0;
+      let viewport = window.innerHeight;
       let mobileSteps: typeof steps;
       const start = () => {
         const style = getComputedStyle(root);
@@ -71,7 +72,9 @@ export function useScrollScene(
         entrance = before ? Math.max(0, -parseFloat(getComputedStyle(before).marginBottom)) : 0;
         const bridge = Math.max(0, entrance - lead);
         departure = Math.max(0, -parseFloat(style.marginBottom));
-        distance = Math.max(1, root.offsetHeight - stage.offsetHeight - departure - lead);
+        viewport = window.innerHeight;
+        height = root.offsetHeight;
+        distance = Math.max(1, height - stage.offsetHeight - departure - lead);
         return "top " + (top + bridge) + "px";
       };
       const total = () => entrance + distance + departure;
@@ -79,6 +82,12 @@ export function useScrollScene(
       // anchor jumps. Both pins must paint from the same actual scroll offset.
       let previous = NaN, lastEnter = NaN, lastLeave = NaN;
       const update = (self: ScrollTrigger) => {
+        // WebKit can clamp scrollY to a shorter page before delivering the
+        // resize. Don't interpret that offset using the old scene geometry.
+        if (ScrollTrigger.isTouch && viewport !== window.innerHeight) {
+          if (root.offsetHeight !== height) return;
+          viewport = window.innerHeight;
+        }
         const px = self.progress * total() - entrance;
         const incoming = entrance ? Math.min(1, 1 + px / entrance) : 1;
         const entering = ramp(incoming, .43, .84);
@@ -110,12 +119,32 @@ export function useScrollScene(
         ScrollTrigger.update();
       };
       controller.current = seek;
+      // ScrollTrigger ignores small, height-only resizes on touch devices.
+      // A change to viewport units can still move later scenes by thousands
+      // of pixels. Remeasure only scenes whose layout actually changed.
+      let restore = 0;
+      const resize = ScrollTrigger.isTouch && new ResizeObserver(([entry]) => {
+        if (!entry || Math.round(entry.contentRect.height) === height) return;
+        const before = distance;
+        const frame = previous;
+        track.refresh();
+        track.update();
+        // Let the other scenes remeasure before updating the shared scroll
+        // position, or a later scene may treat the new offset as its own.
+        if (frame >= -.001 && frame < 1 && Math.abs(before - distance) > 1) {
+          cancelAnimationFrame(restore);
+          restore = requestAnimationFrame(() => seek(Math.max(0, frame)));
+        }
+      });
+      if (resize) resize.observe(root);
       const revealFocus = () => {
         if (stage.style.pointerEvents === "none") seek(0);
       };
       stage.addEventListener("focusin", revealFocus);
       update(track);
       return () => {
+        if (resize) resize.disconnect();
+        cancelAnimationFrame(restore);
         stage.removeEventListener("focusin", revealFocus);
         controller.current = null;
         stage.removeAttribute("style");
