@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowRight, Building2, ClipboardList, CloudUpload, Grip, Home, Layers3, LogOut, Menu, Plus, RefreshCw, Settings2, ShieldCheck, UserCircle2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Building2, ClipboardList, CloudUpload, Grip, Home, KeyRound, Layers3, LogOut, Menu, Plus, RefreshCw, Settings2, ShieldCheck, UserCircle2, X } from "lucide-react";
 import { errorText, request, textField, useResource } from "@/lib/api";
 import { origin } from "@/lib/publicSite";
 import { Brand, Loading, Pill } from "../Shared";
 import { DirectorySearch, ToolPopup } from "../ConsoleTools";
 import { OperatorBrandSettings } from "../BrandSettings";
 import { CustomerLinks } from "./CustomerLinks";
+import { SocialSettings } from "./SocialSettings";
 import { Updates } from "./Updates";
 import { CustomerEditor } from "./CustomerEditor";
 import { OrganizationList, OverviewPage } from "./Directory";
@@ -55,7 +56,7 @@ export function Platform() {
   return user?<Workspace user={user} exit={()=>set(null)}/>:<Login done={set}/>;
 }
 
-const icons={dashboard:Home,list:Building2,features:Layers3,access:Settings2,staff:ShieldCheck,ota:CloudUpload,changes:ClipboardList,account:UserCircle2};
+const icons={dashboard:Home,list:Building2,features:Layers3,access:Settings2,staff:ShieldCheck,oauth:KeyRound,ota:CloudUpload,changes:ClipboardList,account:UserCircle2};
 const sections=[["list","기본 정보·기능"],["branding","로고·강조색"],["access","주소·이용 정책"],["staff","관리자·사업장"],["changes","변경 이력"]] as const;
 function route(hash:string){
   const [path="",search]=hash.slice(1).split("?");
@@ -177,7 +178,7 @@ function Workspace({user,exit}:{user:Operator;exit:()=>void}) {
             </div>
           </>}
         </>:tab==="dashboard"||tab==="features"?<OverviewPage {...props} key={tab} features={tab==="features"}/>:
-          tab==="ota"?<Updates {...props}/>:tab==="changes"?<History {...props}/>:tab==="account"?<MyAccount user={user} logout={logout} exit={leave}/>:
+          tab==="oauth"?<SocialSettings {...props}/>:tab==="ota"?<Updates {...props}/>:tab==="changes"?<History {...props}/>:tab==="account"?<MyAccount user={user} logout={logout} exit={leave}/>:
             <OrganizationList {...props} key={hash} mode={tab} filters={filters}/>}
       </main>
     </div>

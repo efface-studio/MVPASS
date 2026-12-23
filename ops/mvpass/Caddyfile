@@ -66,6 +66,11 @@
 		method GET HEAD
 		path / /home /home/ /pricing /pricing/ /guide /guide/ /guide/qr-attendance /guide/entry-exit /guide/youth-center /guide/reports /admin /apply /sitemap.xml /robots.txt /llms.txt /favicon.ico /apple-icon.png /icon.svg /mvpass.svg /_next/static/* /_next/image /fonts/* /product/* /catalog/*
 	}
+	@oauthCallback {
+		host mvpass.kr
+		method GET
+		path /v1/member/oauth/naver/callback /v1/member/oauth/kakao/callback /v1/member/oauth/google/callback
+	}
 	@api {
 		method GET POST PUT PATCH DELETE
 		path /v1/apply/*
@@ -135,6 +140,11 @@
 			}
 			respond /robots.txt "User-agent: *\nDisallow: /" 200
 			respond 404
+		}
+		reverse_proxy @oauthCallback api:8000 {
+			header_up X-Forwarded-Proto https
+			header_up -Authorization
+			header_up -Cookie
 		}
 		reverse_proxy @api api:8000 {
 			header_up X-Forwarded-Proto https

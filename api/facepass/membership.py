@@ -123,7 +123,9 @@ def signup(
     return register(resolve_scope(request, conn), data, "web")
 
 
-def register(ctx: Scope, data: Signup, channel: Literal["web", "kiosk"]):
+def register(
+    ctx: Scope, data: Signup, channel: Literal["web", "kiosk"], *, account: UUID | None = None
+):
     conn = ctx.conn
     now = epoch()
     center = ctx.contract.has(center_members.CENTER)
@@ -146,7 +148,7 @@ def register(ctx: Scope, data: Signup, channel: Literal["web", "kiosk"]):
     answers = check_answers(open_form(ctx, data.site_id), data.form)
     public_limit(ctx, data.site_id)
     purge_pending(ctx, data.site_id)
-    account, salt = uuid4(), os.urandom(12)
+    account, salt = account or uuid4(), os.urandom(12)
     info = {"name": name, "answers": answers, "consent": data.consent, **details}
     packet = canonical(info)
     box = salt + box_key(ctx, data.site_id).encrypt(salt, packet, account.bytes)

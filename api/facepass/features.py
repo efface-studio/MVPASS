@@ -25,9 +25,15 @@ class Feature:
     opt_in: bool = False
 
 
+SOCIAL = {"oauth_naver": "네이버", "oauth_kakao": "카카오", "oauth_google": "Google"}
+
 FEATURES = (
     Feature("people", "사용자 관리", "회원과 기기"),
     Feature("member", "회원 웹 가입·로그인", "회원과 기기", requires=("people",)),
+    *(
+        Feature(key, label + " 로그인", "간편 로그인", requires=("member",), opt_in=True)
+        for key, label in SOCIAL.items()
+    ),
     Feature("kiosk", "키오스크 연결·관리", "회원과 기기"),
     Feature("multi", "여러 사업장 관리", "회원과 기기", "standard"),
     Feature("manual", "담당자 수동 출석", "출석과 예약", requires=("people",)),
@@ -167,7 +173,7 @@ FEATURES = (
 ALL = tuple(f.key for f in FEATURES)
 # This is an explicit change of operating policy, never an automatic tier upgrade.
 DEFAULTS = tuple(f.key for f in FEATURES if not f.opt_in)
-MODULES = tuple(f.key for f in FEATURES if f.opt_in)
+MODULES = tuple(f.key for f in FEATURES if f.opt_in and f.key not in SOCIAL)
 RANK = {key: i for i, key in enumerate(PLANS)}
 
 

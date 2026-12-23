@@ -12,6 +12,9 @@ type Screen=keyof typeof screens;
 const channels:Screen[]=["kiosk","web","admin"];
 
 const usage:Record<Feature,{on:Screen[];text:string}>={
+  oauth_naver:{on:["web"],text:"네이버 계정으로 이 기관의 회원 웹에 로그인합니다. 운영자 메뉴에서 공통 키를 등록해야 노출됩니다."},
+  oauth_kakao:{on:["web"],text:"카카오 계정으로 이 기관의 회원 웹에 로그인합니다. 운영자 메뉴에서 공통 키를 등록해야 노출됩니다."},
+  oauth_google:{on:["web"],text:"Google 계정으로 이 기관의 회원 웹에 로그인합니다. 운영자 메뉴에서 공통 키를 등록해야 노출됩니다."},
   member_profile:{on:["web","admin"],text:"실제 이용자의 생년월일과 거주 여부를 받고, 연령에 따라 동의와 승인 절차를 구분해 회원번호를 발급합니다."},
   kiosk_join:{on:["kiosk","admin"],text:"휴대전화 없이도 회원 웹과 같은 가입·동의 절차를 진행합니다. 지점별로 접수를 열 수 있습니다."},
   facility_home:{on:["web"],text:"지점마다 사용 가능한 공간과 물품을 한 메뉴에 모아 보여 줍니다."},
