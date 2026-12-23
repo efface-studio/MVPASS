@@ -10,7 +10,7 @@ const room={id:randomUUID(),kind:"room",name:"연습실",units:10,photo:null};
 const catalog={...policy,events:[],resources:[room],forms:{room:{fields:[]}},retention_days:30,consent:consentVersion};
 
 for(const [name,endpoint] of [
-  ["기관 정보","tenant/home"],["로그인 확인","member/session"],
+  ["기관 정보와 로그인 상태","member/home"],
   ["공개 시설 목록","apply/catalog"],["회원 시설 목록","member/catalog"],
 ]){
   test(name+" 응답이 지연되면 다시 시도할 수 있고 다른 신청을 제출하지 않는다",async({page})=>{
@@ -26,8 +26,7 @@ for(const [name,endpoint] of [
       seen.push(path);
       if(req.method()!==(path==="apply/catalog"?"POST":"GET"))unexpected.push(req.method()+" "+path);
       if(paused&&path===endpoint){pending.push(route);return;}
-      if(path==="tenant/home")return route.fulfill({json:home});
-      if(path==="member/session")return route.fulfill({json:signed?member:null});
+      if(path==="member/home")return route.fulfill({json:{home,session:signed?member:null}});
       if(path==="member/oauth")return route.fulfill({json:{enabled:[],linked:[]}});
       if(path===(signed?"member/catalog":"apply/catalog"))return route.fulfill({json:catalog});
       unexpected.push(path);
@@ -38,14 +37,14 @@ for(const [name,endpoint] of [
     await page.clock.fastForward(12100);
     await expect(page.getByRole("main").getByRole("alert")).toContainText("응답이 늦어지고 있어요");
     await expect(page.getByText(room.name,{exact:true})).toHaveCount(0);
-    if(endpoint==="tenant/home")expect(seen).not.toContain("member/session");
-    if(endpoint==="member/session")expect(seen).not.toContain("apply/catalog");
+    if(endpoint==="member/home")expect(seen).toEqual(["member/home"]);
     paused=false;
     await Promise.all(pending.map(route=>route.abort()));
     await retry(page).click();
     await expect(page.getByText(room.name,{exact:true})).toBeVisible();
     await expect(retry(page)).toHaveCount(0);
     expect(unexpected).toEqual([]);
+    expect(seen.filter(path=>path==="member/session"||path==="tenant/home")).toEqual([]);
   });
 }
 
@@ -53,12 +52,12 @@ test("기관별 요청은 지정한 기관으로만 보내고 회원 기능이 �
   const slugs:(string|undefined)[]=[],others:string[]=[];
   await page.route("**/v1/**",route=>{
     const req=route.request();
-    if(!req.url().endsWith("/tenant/home")){
+    if(!req.url().endsWith("/member/home")){
       others.push(new URL(req.url()).pathname);
       return route.abort();
     }
     slugs.push(req.headers()["x-organization"]);
-    return route.fulfill({json:{name:home.name,slug:home.slug,sites:[site]}});
+    return route.fulfill({json:{home:{name:home.name,slug:home.slug,sites:[site]},session:null}});
   });
   await page.goto("/member?org=sample");
   await expect(page.getByRole("link",{name:site.name})).toBeVisible();
@@ -68,9 +67,9 @@ test("기관별 요청은 지정한 기관으로만 보내고 회원 기능이 �
 
 test("기관 조회 오류와 잘못된 응답에 내부 내용을 표시하지 않고 복구할 수 있다",async({page})=>{
   let failure=true;
-  await page.route("**/v1/tenant/home",route=>failure?
+  await page.route("**/v1/member/home",route=>failure?
     route.fulfill({body:"INTERNAL_DIAGNOSTIC",contentType:"application/json"}):
-    route.fulfill({json:{name:home.name,slug:home.slug,sites:[site]}}));
+    route.fulfill({json:{home:{name:home.name,slug:home.slug,sites:[site]},session:null}}));
   await page.goto("/member");
   await expect(page.getByRole("main").getByRole("alert")).toContainText("정보를 불러오지 못했어요");
   await expect(page.locator("body")).not.toContainText("INTERNAL_DIAGNOSTIC");
@@ -83,7 +82,7 @@ test("두 번째 지점 목록을 불러오지 못해도 같은 지점에서 다
   const annex={...site,id:randomUUID(),name:"별관",key:"annex"};
   const branches:string[]=[];
   await page.setViewportSize({width:390,height:844});
-  await page.route("**/v1/tenant/home",r=>r.fulfill({json:{...home,member:false,sites:[site,annex]}}));
+  await page.route("**/v1/member/home",r=>r.fulfill({json:{home:{...home,member:false,sites:[site,annex]},session:null}}));
   await page.route("**/v1/apply/catalog",r=>{
     const key=r.request().postDataJSON().key;
     branches.push(key);
@@ -101,8 +100,7 @@ test("두 번째 지점 목록을 불러오지 못해도 같은 지점에서 다
 });
 
 test("가입 지점 조회에 실패해도 로그인으로 되돌리지 않고 가입 화면에서 다시 조회한다",async({page})=>{
-  await page.route("**/v1/tenant/home",r=>r.fulfill({json:{name:home.name,slug:home.slug,member:true,signup:true,sites:[]}}));
-  await page.route("**/v1/member/session",r=>r.fulfill({json:null}));
+  await page.route("**/v1/member/home",r=>r.fulfill({json:{home:{name:home.name,slug:home.slug,member:true,signup:true,sites:[]},session:null}}));
   await page.route("**/v1/member/oauth",r=>r.fulfill({json:{enabled:[],linked:[]}}));
   let paused=true;
   await page.route("**/v1/member/signup",r=>paused?r.abort("connectionreset"):r.fulfill({json:[site]}));
@@ -114,4 +112,30 @@ test("가입 지점 조회에 실패해도 로그인으로 되돌리지 않고 �
   await retry(page).click();
   await expect(page.locator('input[name="name"]')).toBeVisible({timeout:2700});
   await expect(page.getByRole("button",{name:"로그인",exact:true})).toHaveCount(0);
+});
+
+test("회원 세션이 불완전하면 비회원으로 간주하지 않고 목록 요청을 보류한다",async({page})=>{
+  const seen:string[]=[];
+  let attempts=0;
+  await page.route("**/v1/**",route=>{
+    const path=new URL(route.request().url()).pathname.slice(4);
+    seen.push(path);
+    if(path==="member/home"){
+      attempts++;
+      const session=attempts===1?undefined:attempts===2?{name:"비공개 회원"}:null;
+      return route.fulfill({json:{home,session}});
+    }
+    if(path==="apply/catalog")return route.fulfill({json:catalog});
+    return route.abort();
+  });
+  await page.goto("/member");
+  for(let n=1;n<=2;n++){
+    await expect(page.getByRole("main").getByRole("alert")).toContainText("로그인 상태를 확인하지 못했어요");
+    await expect(page.locator("body")).not.toContainText("비공개 회원");
+    expect(seen).toEqual(Array(n).fill("member/home"));
+    await retry(page).click();
+    await expect.poll(()=>attempts).toBe(n+1);
+  }
+  await expect(page.getByText(room.name,{exact:true})).toBeVisible();
+  expect(seen).toEqual(["member/home","member/home","member/home","apply/catalog"]);
 });

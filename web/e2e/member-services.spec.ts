@@ -18,14 +18,16 @@ async function install(page:Page,overrides:Partial<Plan>={}){
   const errors:string[]=[];
   page.on("pageerror",e=>errors.push(e.name));
   await page.setViewportSize({width:360,height:780});
-  await page.route("**/v1/tenant/home",route=>route.fulfill({json:{
+  const home=()=>({
     ...settings(),slug:"sample",member:true,signup:false,name:"체험관",sites:[],
-  }}));
+  });
   await page.route("**/v1/member/**",route=>{
     const path=new URL(route.request().url()).pathname.slice("/v1/member/".length);
     const send=(json:unknown)=>route.fulfill({json});
-    if(path==="session"||path==="me")return send({...account,...settings(),kinds:plan.kinds,
-      history_kinds:plan.history??plan.kinds,qr:plan.qr});
+    if(path==="home"||path==="me"){
+      const session={...account,...settings(),kinds:plan.kinds,history_kinds:plan.history??plan.kinds,qr:plan.qr};
+      return send(path==="home"?{home:home(),session}:session);
+    }
     if(path==="oauth")return send({enabled:[],linked:[]});
     if(path==="catalog"){
       catalogs++;
@@ -156,9 +158,9 @@ for(const center of [false,true]){
 test("복귀 시 회원 웹이 중단되면 통신 오류 화면에 머물지 않고 비회원용 지점 선택을 연다",async({page})=>{
   const {resume}=await install(page);
   await expect(page.getByText(room.name)).toBeVisible();
-  await page.route("**/v1/tenant/home",r=>r.fulfill({json:{
+  await page.route("**/v1/member/home",r=>r.fulfill({json:{home:{
     slug:"sample",name:"체험관",sites:[{name:"공개 지점",location:"",key:randomUUID()}],
-  }}));
+  },session:null}}));
   await page.route("**/v1/member/me",r=>r.fulfill({status:403,json:{detail:"이 기관에서 사용할 수 없는 기능입니다."}}));
   await resume({});
   await expect(page.getByRole("link",{name:"공개 지점"})).toBeVisible();
@@ -170,7 +172,7 @@ test("복귀 시 회원 웹이 중단되면 통신 오류 화면에 머물지 �
 test("기관이 정지되면 이전 이름과 회원 화면을 지우고 기관 안내를 표시한다",async({page})=>{
   const {resume}=await install(page);
   await expect(page.getByText(room.name)).toBeVisible();
-  await page.route("**/v1/tenant/home",r=>r.fulfill({status:404,json:{}}));
+  await page.route("**/v1/member/home",r=>r.fulfill({status:404,json:{}}));
   await page.route("**/v1/member/me",r=>r.fulfill({status:404,json:{}}));
   await resume({});
   await expect(page.getByRole("main").getByRole("alert")).toContainText("기관 주소를 확인");

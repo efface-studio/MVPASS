@@ -85,7 +85,7 @@ async function history(page:Page,load:(route:Route,params:URLSearchParams)=>Prom
   await page.route("**/v1/**",route=>{
     const url=new URL(route.request().url());
     const path=url.pathname.slice(4);
-    const data:Record<string,unknown>={"tenant/home":home,"member/session":user,"member/me":user,"member/oauth":{enabled:[],linked:[]}};
+    const data:Record<string,unknown>={"member/home":{home,session:user},"member/me":user,"member/oauth":{enabled:[],linked:[]}};
     if(path==="member/applications")return load(route,url.searchParams);
     if(!(path in data)){unexpected.push(path);return route.abort();}
     return route.fulfill({json:data[path],headers:{date:date()}});

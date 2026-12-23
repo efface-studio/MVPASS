@@ -1,7 +1,10 @@
 """Synthetic identities only. No codes, personal details or passwords are logged."""
 
+import os
 import secrets
 from concurrent.futures import ThreadPoolExecutor
+
+import psycopg
 
 from facepass import member_codes
 from facepass.security import epoch
@@ -92,6 +95,47 @@ def test_home_matches_signup_and_available_services(trial):
     assert not home()["signup"] and "room" in home()["services"]
 
 
+def test_member_home_is_private_and_public_home_stays_anonymous(trial):
+    web = Browser(trial)
+    path = "/v1/member/home"
+    public = "/v1/tenant/home"
+    assert trial.http.get(path).status_code == 404
+    guest = trial.http.get(path, headers=web.headers)
+    assert guest.status_code == 200
+    assert guest.headers["cache-control"] == "no-store"
+    assert "cookie" in guest.headers["vary"].lower()
+    assert guest.json() == {
+        "home": trial.http.get(public, headers=web.headers).json(),
+        "session": None,
+    }
+
+    web.active()
+    signed = trial.http.get(path, headers=web.headers)
+    assert signed.status_code == 200
+    assert signed.headers["cache-control"] == "no-store"
+    assert "cookie" in signed.headers["vary"].lower()
+    assert "set-cookie" not in signed.headers
+    home = trial.http.get(public, headers=web.headers).json()
+    assert "session" not in home and "csrf" not in home
+    assert signed.json() == {"home": home, "session": web.send("GET", "session")}
+    assert signed.json()["session"]["csrf"] == web.headers["x-csrf"]
+    web.send("POST", "logout", expect=204)
+    assert web.send("GET", "home") == {"home": home, "session": None}
+
+
+def test_home_after_disabling_members(trial):
+    web = Browser(trial).active()
+    with psycopg.connect(os.environ["FP_ADMIN_URL"]) as db:
+        db.execute(
+            "UPDATE fp.organizations SET features=ARRAY['visitor','online'] WHERE id=%s",
+            (trial.org,),
+        )
+    snapshot = web.send("GET", "home")
+    assert not snapshot["home"].get("member")
+    assert snapshot["session"] is None
+    assert snapshot["home"] == trial.http.get("/v1/tenant/home", headers=web.headers).json()
+
+
 def test_membership_approval_and_custom_fields(trial):
     t = trial
     web = Browser(t)
@@ -179,6 +223,7 @@ def test_member_revocation_and_expiry(trial, monkeypatch):
             204,
         )
     web.send("GET", "me", expect=401)
+    assert web.send("GET", "home")["session"] is None
     assert d.post("member-qr", {"code": raw[-1]})["action"] == "invalid"
 
 
@@ -237,6 +282,9 @@ def test_link_existing_member_and_tenant_separation(trial):
     create_admin(slug, "owner", secrets.token_urlsafe(24), name="별도 기관")
     account.send("GET", "me", expect=401, headers={"x-organization": slug})
     account.send("GET", "applications", expect=401, headers={"x-organization": slug})
+    other = account.send("GET", "home", headers={"x-organization": slug})
+    assert other["home"]["slug"] == slug and other["session"] is None
+    assert account.send("GET", "home")["session"]["name"] == "시험 직원"
     first = account.send("POST", "qr")
     second = account.send("POST", "qr")
     account.send("DELETE", "qr?code_id=" + first["id"], expect=204)

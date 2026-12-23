@@ -11,8 +11,10 @@ async function open(page:Page,respond:(route:Route)=>Promise<void>){
   await page.clock.install({time:new Date(at)});
   const member={name:"테스트 회원",site:"본점",kinds:[],csrf:randomUUID(),clubs:false,qr:true,expires_at:at/1000+3600};
   const session={json:member,headers:{Date:new Date(at).toUTCString()}};
-  await page.route("**/v1/tenant/home",route=>route.fulfill({json:{name:"문화센터",slug:"sample",member:true,sites:[]}}));
-  await page.route("**/v1/member/session",route=>route.fulfill(session));
+  await page.route("**/v1/member/home",route=>route.fulfill({
+    json:{home:{name:"문화센터",slug:"sample",member:true,sites:[]},session:member},
+    headers:{Date:new Date(at).toUTCString()},
+  }));
   await page.route("**/v1/member/me",route=>route.fulfill(session));
   await page.route("**/v1/member/oauth",route=>route.fulfill({json:{enabled:[],linked:[]}}));
   const revoked:string[]=[];

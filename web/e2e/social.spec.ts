@@ -12,12 +12,12 @@ test("휴대전화에서 기관이 허용한 로그인만 표시하고 기존 �
   let signedIn=false;
   let linked=false;
   let redeemed=0;
-  await page.route("**/v1/tenant/home",route=>route.fulfill({json:{member:true,name:"테스트 도서관",slug:"test",sites:[]}}));
+  const home={member:true,name:"테스트 도서관",slug:"test",sites:[]};
   await page.route("**/v1/member/**",async route=>{
     const r=route.request();
     const path=new URL(r.url()).pathname.slice("/v1/member/".length);
     const ok=(json:unknown)=>route.fulfill({json});
-    if(path==="session")return ok(signedIn?profile:null);
+    if(path==="home")return ok({home,session:signedIn?profile:null});
     if(path==="oauth")return ok({enabled:["naver","google"],linked:linked?["naver"]:[]});
     if(path==="oauth/complete"){
       redeemed++;
@@ -103,12 +103,12 @@ test("시설 회원가입은 지점별 질문과 동의 단계를 마친 뒤에�
     pending_days:7,guardian_age:14,today:"2026-12-24"
   }));
   const posts:string[]=[];
-  await page.route("**/v1/tenant/home",route=>route.fulfill({json:{member:true,signup:true,name:"청소년센터",slug:"test",sites:[]}}));
+  const home={member:true,signup:true,name:"청소년센터",slug:"test",sites:[]};
   await page.route("**/v1/member/**",async route=>{
     const request=route.request();
     const path=new URL(request.url()).pathname.slice("/v1/member/".length);
     const ok=(json:unknown)=>route.fulfill({json});
-    if(path==="session")return ok(null);
+    if(path==="home")return ok({home,session:null});
     if(path==="oauth")return ok({enabled:["kakao"],linked:[]});
     if(path==="oauth/complete")return ok({state:"connect",ticket:proof,provider:"kakao",signed_in:false});
     if(request.method()==="POST")posts.push(path);

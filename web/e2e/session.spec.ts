@@ -14,11 +14,9 @@ const waitForValidation=(page:Page)=>page.evaluate(()=>{
 
 async function install(context:BrowserContext,now=Date.now()){
   const profile={name,site:"본점",csrf:randomUUID(),qr:false,clubs:false,kinds:[],expires_at:Math.floor(now/1000)+120};
-  await context.route("**/v1/tenant/home",route=>route.fulfill({json:{
-    member:true,name:"체험관",slug:"sample",sites:[],signup:false,
-  }}));
-  await context.route("**/v1/member/session",route=>route.fulfill({
-    headers:{date:new Date(now).toUTCString()},json:profile,
+  await context.route("**/v1/member/home",route=>route.fulfill({
+    headers:{date:new Date(now).toUTCString()},
+    json:{home:{member:true,name:"체험관",slug:"sample",sites:[],signup:false},session:profile},
   }));
   await context.route(me,route=>route.fulfill({json:profile}));
   await context.route("**/v1/member/oauth",route=>route.fulfill({json:{enabled:[],linked:[]}}));

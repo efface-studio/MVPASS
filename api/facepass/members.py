@@ -249,6 +249,16 @@ def resume(request: Request, conn: Connection = Depends(connection, scope="funct
         raise
 
 
+@router.get("/home")
+def member_home(
+    request: Request, response: Response, conn: Connection = Depends(connection, scope="function")
+):
+    """Keep the public directory anonymous and the session inside the member cookie path."""
+    home = applications.tenant_home(request, conn)
+    response.headers["Vary"] = "Cookie"
+    return {"home": home, "session": resume(request, conn) if home.get("member") else None}
+
+
 @router.get("/me")
 def me(ctx: Member = Depends(member)):
     return ctx.summary()
