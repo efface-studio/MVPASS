@@ -57,7 +57,7 @@ double elapsed(Clock::time_point t) {
     return chrono::duration<double,milli>(Clock::now()-t).count();
 }
 
-void sequence(Pipeline& model, Clip& clip, const Gallery& items, int px, int n, Case scenario, bool full) {
+void sequence(ostream& output, Pipeline& model, Clip& clip, const Gallery& items, int px, int n, Case scenario, bool full) {
     Gallery current=items;
     if (scenario==Case::Missing) current.erase(current.begin());
     if (scenario==Case::Ambiguous) current[1]=current[0];
@@ -102,25 +102,25 @@ void sequence(Pipeline& model, Clip& clip, const Gallery& items, int px, int n, 
     if (total>2000) outcome={Result::Clock};
     int candidate=!outcome.candidate ? 0 : *outcome.candidate==0 && scenario==Case::Shift ? 1 : -1;
     if (candidate<0) throw runtime_error("unexpected candidate");
-    cout<<px<<','<<n<<','<<int(scenario)<<','<<int(full)<<','<<offered<<','<<processed<<','
+    output<<px<<','<<n<<','<<int(scenario)<<','<<int(full)<<','<<offered<<','<<processed<<','
         <<probes<<','<<retries<<','<<name(outcome.result)<<','<<candidate<<','<<total<<','
         <<(first<0 ? -1 : total-first)<<','<<workMS<<','<<searchMS<<'\n';
 }
 } // namespace
 
-void stream(mv::Pipeline& model, mv::File seed, int trials) {
+void stream(ostream& output, mv::Pipeline& model, mv::File seed, int trials) {
     Clip clip(seed);
     auto items=reference(model,clip);
-    cout << fixed << setprecision(4)
+    output << fixed << setprecision(4)
          << "px,sample,scene,full,offered,processed,embeddings,retries,result,candidate,ms,from_usable,work,search\n";
-    sequence(model,clip,items,132,-1,Case::Shift,false);
+    sequence(output,model,clip,items,132,-1,Case::Shift,false);
     for (int n=0; n<trials; ++n) {
         for (int px:{50,55,60,92,132}) {
             // Alternate order for a paired comparison with full inference.
-            sequence(model,clip,items,px,n,Case::Shift,n%2);
-            sequence(model,clip,items,px,n,Case::Shift,!(n%2));
+            sequence(output,model,clip,items,px,n,Case::Shift,n%2);
+            sequence(output,model,clip,items,px,n,Case::Shift,!(n%2));
         }
         for (auto control:{Case::Still,Case::Missing,Case::Ambiguous,Case::Multiple})
-            sequence(model,clip,items,n%2==0 ? 55 : 132,n,control,false);
+            sequence(output,model,clip,items,n%2==0 ? 55 : 132,n,control,false);
     }
 }

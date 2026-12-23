@@ -14,7 +14,10 @@ LAB = "FacePassLab.xcodeproj"
 BUNDLE = "studio.efface.facepass.benchmark"
 
 
-def prepare(root: Path, variant: str, field: bool):
+def prepare(root: Path, variant: str, field: bool, rgb_range: bool = False):
+    if rgb_range and (field or variant != "after" or root != SOURCE):
+        raise ValueError("RGB 측정은 현재 트리에서 after --range로 실행하세요.")
+    rgb = HERE.parent / "range"
     ipad = root / "ipad"
     src = ipad / LAB
     out = ipad / NAME
@@ -92,9 +95,30 @@ def prepare(root: Path, variant: str, field: bool):
         )
         sources["files"].remove(selected["VisionFrame.swift"])
         add(copy, "sourcecode.swift", sources)
-        for name in ("Bench.swift", "BenchApp.swift", "Sequences.swift"):
+        for name in ("Bench.swift", "BenchApp.swift"):
             add(HERE / name, "sourcecode.swift", sources)
-        add(SOURCE / "web/public/product/check-in.webp", "file", resources)
+        if rgb_range:
+            for name in ("Apple.swift", "RangeApp.swift"):
+                add(rgb / name, "sourcecode.swift", sources)
+            for name in ("Fixture", "Checks", "TrialChecks", "Compare", "Stream"):
+                add(rgb / f"{name}.cpp", "sourcecode.cpp.cpp", sources)
+            for name in ("Alignment", "Detector", "Range", "Trial"):
+                add(
+                    SOURCE / "common/vision" / f"{name}.cpp",
+                    "sourcecode.cpp.cpp",
+                    sources,
+                )
+            for name in (
+                "sample.bgra",
+                "pad.onnx",
+                "yunet.onnx",
+                "PAD-LICENSE.txt",
+                "YuNet-LICENSE.txt",
+            ):
+                add(SOURCE / ".local/range/assets" / name, "file", resources)
+        else:
+            add(HERE / "Sequences.swift", "sourcecode.swift", sources)
+            add(SOURCE / "web/public/product/check-in.webp", "file", resources)
     for node in nodes.values():
         bs = node.get("buildSettings", {})
         if bs.get("PRODUCT_BUNDLE_IDENTIFIER") != "studio.efface.facepass.lab":
@@ -115,6 +139,16 @@ def prepare(root: Path, variant: str, field: bool):
                 INFOPLIST_KEY_NSCameraUsageDescription="동의한 참여자의 얼굴 등록과 기기 내 성능 측정에만 사용합니다.",
             )
             bs["SWIFT_ACTIVE_COMPILATION_CONDITIONS"] += " MVPASS_FIELD_TEST"
+        elif rgb_range:
+            bs.update(
+                CURRENT_PROJECT_VERSION="1",
+                PRODUCT_BUNDLE_IDENTIFIER="studio.efface.facepass.range",
+                INFOPLIST_KEY_CFBundleDisplayName="MVPASS RGB 측정",
+                SWIFT_OBJC_BRIDGING_HEADER=str(rgb / "RangeApp.h"),
+                HEADER_SEARCH_PATHS=["$(inherited)", "$(SRCROOT)/../common/vision"],
+                GCC_PREPROCESSOR_DEFINITIONS=["$(inherited)", "MVPASS_RANGE_BENCH=1"],
+            )
+            bs["SWIFT_ACTIVE_COMPILATION_CONDITIONS"] += " MVPASS_RANGE_BENCH"
         else:
             bs["CURRENT_PROJECT_VERSION"] = "12"
             bs["SWIFT_ACTIVE_COMPILATION_CONDITIONS"] += " MVPASS_SEQUENCE_BENCH"
@@ -129,6 +163,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("variant", choices=("before", "after"))
     parser.add_argument("--source", type=Path, default=SOURCE)
-    parser.add_argument("--field", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--field", action="store_true")
+    mode.add_argument("--range", action="store_true")
     args = parser.parse_args()
-    prepare(args.source.resolve(), args.variant, args.field)
+    prepare(args.source.resolve(), args.variant, args.field, args.range)

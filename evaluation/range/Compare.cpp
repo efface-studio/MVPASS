@@ -12,7 +12,7 @@ using namespace mv;
 
 void checkRange(Pipeline&,File);
 void checkTrial();
-void stream(Pipeline&,File,int);
+void stream(std::ostream&,Pipeline&,File,int);
 namespace {
 using Clock = std::chrono::steady_clock;
 struct Bytes {
@@ -27,7 +27,7 @@ struct Bytes {
     operator File() const { return File{b.data(),b.size()}; }
 };
 
-void compare(Pipeline& model, const Bytes& seed, int width, int height, int trials, bool controls) {
+void compare(std::ostream& output, Pipeline& model, const Bytes& seed, int width, int height, int trials, bool controls) {
     using namespace std;
     vector<uint8_t> pixels(width*height*4);
     Frame frame{pixels.data(),pixels.size(),width,height,4*width};
@@ -56,14 +56,63 @@ void compare(Pipeline& model, const Bytes& seed, int width, int height, int tria
         double elapsed = chrono::duration<double,milli>(Clock::now()-start).count();
         if (n < 0) continue;
         float sim = o.vector ? cosine(*near.vector,*o.vector) : -1;
-        cout << width << ',' << height << ',' << px << ',' << n << ',' << o.count << ','
+        output << width << ',' << height << ',' << px << ',' << n << ',' << o.count << ','
              << label(o.issue) << ',' << elapsed << ',' << scene << ',' << o.face.width << ','
              << o.eyeSpan << ',' << o.face.confidence << ',' << o.quality << ',' << o.passive << ','
              << sim << ',' << o.detectMs << ',' << o.refineMs << ',' << o.padMs << ',' << o.extractMs << '\n';
     }
 }
+
+void measure(std::ostream& output, const std::string& base, const char* encoder,
+             const std::string& mode, int count) {
+    using namespace std;
+    Bytes seed(base+"sample.bgra");
+    Pipeline engine(Bytes(base+"yunet.onnx"),Bytes(base+encoder),Bytes(base+"pad.onnx"));
+    if (mode == "stream") { stream(output,engine,seed,count); return; }
+    if (mode == "checks") {
+        checkRange(engine,seed);
+        checkTrial();
+        output << "Frame, geometry, quality, model and temporal checks passed\n";
+        return;
+    }
+    output << fixed << setprecision(4)
+           << "width,height,px,sample,count,reason,ms,scene,box,eyes,confidence,quality,passive,similarity,detect,refine,pad,extract\n";
+    compare(output,engine,seed,1080,1920,count,mode=="controls");
+    if (mode == "standard") compare(output,engine,seed,720,1280,count,false);
+}
 } // namespace
 
+#if defined(MVPASS_RANGE_BENCH)
+#include "RangeApp.h"
+namespace {
+// Delivery and cancellation occur between measured frames or trials.
+class Lines final : public std::streambuf {
+    MVWriteRow writeRow;
+    void* user;
+    std::string line;
+public:
+    Lines(MVWriteRow sink, void* context):writeRow(sink),user(context) {}
+    int_type overflow(int_type c) override {
+        if (traits_type::eq_int_type(c,traits_type::eof())) return traits_type::not_eof(c);
+        if (c=='\n') {
+            if (!writeRow(user,line.c_str())) return traits_type::eof();
+            line.clear();
+        } else line.push_back(traits_type::to_char_type(c));
+        return c;
+    }
+};
+}
+bool measureRange(const char* folder, int stage, MVWriteRow writeRow, void* context) try {
+    if (!folder || !writeRow || !context || stage<0 || stage>2) return false;
+    Lines sink(writeRow,context);
+    std::ostream output(&sink);
+    output.exceptions(std::ios::badbit | std::ios::failbit);
+    constexpr const char* modes[]{"standard","controls","stream"};
+    measure(output,std::string(folder)+"/","face_recognition_sface_2021dec_int8.onnx",
+            modes[stage],stage==2 ? 30 : 60);
+    return true;
+} catch (...) { return false; }
+#else
 int main(int argc,char** argv) try {
     using namespace std;
     if (argc<3 || argc>4) return 2;
@@ -75,24 +124,10 @@ int main(int argc,char** argv) try {
         return 2;
     const int count = stoi(amount);
     if (count < 1 || count > 180) return 2;
-    Bytes seed(base+"sample.bgra");
-    Pipeline engine(Bytes(base+"yunet.onnx"),Bytes(base+"sface.onnx"),Bytes(base+"pad.onnx"));
-    if (mode == "stream") {
-        stream(engine,seed,count);
-        return 0;
-    }
-    if (mode == "checks") {
-        checkRange(engine,seed);
-        checkTrial();
-        cout << "Frame, geometry, quality, model and temporal checks passed\n";
-        return 0;
-    }
-    cout << fixed << setprecision(4)
-         << "width,height,px,sample,count,reason,ms,scene,box,eyes,confidence,quality,passive,similarity,detect,refine,pad,extract\n";
-    compare(engine,seed,1080,1920,count,mode=="controls");
-    if (mode == "standard") compare(engine,seed,720,1280,count,false);
+    measure(cout,base,"sface.onnx",mode,count);
     return 0;
 } catch(const std::exception& error) {
     std::cerr<<error.what()<<'\n';
     return 1;
 }
+#endif

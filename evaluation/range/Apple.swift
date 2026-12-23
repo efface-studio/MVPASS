@@ -2,15 +2,23 @@ import AVFoundation
 import Foundation
 import Vision
 
+#if !MVPASS_RANGE_BENCH
 @main
+#endif
 struct AppleReference {
+    #if !MVPASS_RANGE_BENCH
     static func main() throws {
+        guard CommandLine.arguments.count == 3 else { throw Retry("arguments") }
         let seed = try Data(contentsOf:URL(fileURLWithPath:CommandLine.arguments[1]))
+        try measure(seed:seed,trials:Int(CommandLine.arguments[2]) ?? 0) { print($0) }
+    }
+    #endif
+
+    static func measure(seed: Data, trials: Int, emit: (String) throws -> Void) throws {
         let model = try Embedder()
         let quality = TrialAlignment()
-        let trials = Int(CommandLine.arguments[2]) ?? 0
         guard (1...180).contains(trials) else { throw Retry("count") }
-        print("width,height,px,sample,count,reason,ms")
+        try emit("width,height,px,sample,count,reason,ms")
         for (w,h,targets) in [(1080,1920,[50,55,60,75,92,132,200]),(720,1280,[33,37,40,55,92])] {
             var target: CVPixelBuffer?
             let options = [kCVPixelBufferIOSurfacePropertiesKey:[:] as CFDictionary,
@@ -50,7 +58,7 @@ struct AppleReference {
                             }
                         }
                         let ms = (ProcessInfo.processInfo.systemUptime - start) * 1000
-                        if n >= 0 { print("\(w),\(h),\(px),\(n),\(count),\(reason),\(ms)") }
+                        if n >= 0 { try emit("\(w),\(h),\(px),\(n),\(count),\(reason),\(ms)") }
                     }
                 }
             }
