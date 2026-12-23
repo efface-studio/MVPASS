@@ -70,9 +70,15 @@ test("본인 가입, 동반자 확인, 즉시 예약과 취소, QR, 내 정보, 
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("heading",{name:"댄스 연습실"})).toBeVisible();
-  await button(page,"시작 시간").click();
-  await page.getByRole("option").first().click();
-  await expect(button(page,"종료 시간")).toBeVisible();
+  const starts=page.getByRole("group",{name:"시작 시간"});
+  const ends=page.getByRole("group",{name:"종료 시간"});
+  await expect(starts).toBeVisible();
+  await starts.getByRole("radio").first().check();
+  await expect(ends.getByRole("radio").first()).toBeChecked();
+  await button(page,"동반 회원 추가").click();
+  await expect(page.locator(".yc-person input").first()).toBeFocused();
+  await button(page,"동반 회원 1 삭제").click();
+  await expect(button(page,"동반 회원 추가")).toBeFocused();
   await button(page,"동반 회원 추가").click();
   await page.locator(".yc-person input").first().fill("윤동행");
   await page.locator(".yc-person input").last().fill(process.env.FP_TEST_COMPANION??"");

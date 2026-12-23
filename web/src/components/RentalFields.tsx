@@ -46,7 +46,7 @@ export function RentalFields({asset,items,member,channel,load}:Props){
     <label>대여 수량<input name="quantity" type="number" aria-label="대여 수량" min={r?.minimum??1} max={max} step={r?.step??1}
       inputMode="numeric" defaultValue={r?.minimum??1} onChange={e=>{change(Number(e.target.value));choose(0);}} required/>
       <small>{scheduled?"시간별 최대":"현재 신청 가능"} {max}개{(r?.step??1)>1&&" · "+r?.step+"개 단위"}</small></label>
-    {scheduled&&!waiting&&<BookingSlots key={linked+"-"+quantity} resource={asset.id} kind="item" linked={linked}
+    {scheduled&&!waiting&&<BookingSlots memberView={channel==="member"} key={linked+"-"+quantity} resource={asset.id} kind="item" linked={linked}
       quantity={quantity} policy={asset.booking} load={load} onMinutes={choose} cancelable={r?.allow_cancel!==false&&other?.conditions?.allow_cancel!==false}/>}
     {other&&<ResourceNotice key={other.id} asset={other} linked/>}
     <FeeNotice asset={asset} quantity={quantity} extra={other} minutes={scheduled?minutes:offer.duration_minutes}/>

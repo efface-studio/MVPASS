@@ -1,6 +1,6 @@
 /* Center member home and the public, branch-specific application link */
 .yc-main,.yc-catalog { min-width:0; }
-.yc-catalog { scroll-margin-top:20px; }
+.yc-catalog { scroll-margin-top:12px; }
 .yc-entry,.yc-tabs,.yc-tabs button,.yc-month,.yc-detail>p:has(svg),.yc-row,.yc-person,.yc-number { display:flex; align-items:center; }
 .yc-detail>p:has(svg) { gap:6px; font-size:16px; }
 .yc-detail>p svg { flex:none; color:var(--color-sea); }
@@ -54,7 +54,20 @@
 .yc-detail>.link { min-height:40px; }
 .yc-detail>.btn { width:100%; margin:16px 0; min-height:50px; }
 .yc-detail .asset-photo { max-height:260px; }
-.yc-party { grid-column:1/-1; border-block:1px solid var(--color-line); padding:20px 0 13px; }
+/* Leave room for the schedule while the profile and availability load. */
+.yc-detail:has(.yc-selection + .portal-placeholder,.member-booking) { min-height:calc(100svh - 40px); }
+.yc-selection,.party-overview { display:flex; align-items:center; gap:15px; }
+.yc-selection { margin:12px 0 18px; }
+.yc-selection>div { min-width:0; overflow-wrap:anywhere; }
+.yc-selection .asset-thumb { width:80px; height:78px; object-fit:cover; border-radius:13px; flex:none; }
+.yc-selection h2 { margin:0 0 5px; line-height:1.3; }
+.yc-selection p,.party-overview p { display:flex; align-items:center; gap:4px; color:var(--color-muted); font-size:14px; line-height:1.55; }
+.yc-selection p svg { color:var(--color-sea); flex:none; }
+.yc-selection + .application-page form>fieldset { margin-top:0; }
+.party-overview { justify-content:space-between; flex-wrap:wrap; gap:2px 10px; margin-bottom:5px; }
+.yc-party .party-overview h3 { margin:0 0 3px; }
+.yc-party .party-overview .link { margin:0; }
+.yc-party { grid-column:1/-1; border-top:1px solid var(--color-line); padding:20px 0 0; }
 .yc-person { align-items:flex-end; gap:10px; margin:16px 0 6px; }
 .yc-person label { min-width:0; flex:1; }
 .yc-person input { min-width:0; width:100%; }
@@ -83,6 +96,9 @@
 .yc-age:empty { display:none; }
 .yc-age { margin-top:-10px; color:var(--color-sea); }
 @media(max-width:820px) {
+  .yc-selection { gap:12px; }
+  .yc-selection .asset-thumb { width:66px; height:68px; }
+  .yc-selection h2 { font-size:21px; }
   .yc-calendar { grid-template-columns:minmax(0,1fr); gap:14px; margin-top:18px; }
   .yc-schedule { padding-top:22px; border-top:1px solid var(--color-line); }
   .yc-tabs { gap:12px; justify-content:flex-start; }

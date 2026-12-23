@@ -254,3 +254,59 @@
 .listbox :is(.asset-thumb,.portal-symbol)+span { flex:1; }
 .listbox button .asset-thumb { width:52px; height:44px; border-radius:8px; object-fit:cover; flex:none; }
 .listbox button .portal-symbol { margin-inline:8px; }
+
+/* Keep the member's pass within reach while reserving space for the schedule. */
+.yc-main:has(.yc-selection) .portal-person { min-height:88px; padding:15px 22px; border-radius:16px; }
+.yc-main:has(.yc-selection) .portal-person h1 { font-size:22px; }
+.yc-main:has(.yc-selection) .portal-person .portal-symbol { width:50px; }
+.member-booking { display:grid; grid-column:1/-1; gap:15px; min-width:0; }
+.member-booking>*,.booking-switch { min-width:0; }
+.booking-switch { display:grid; grid-template-columns:46px minmax(0,1fr) 46px; gap:8px; }
+.booking-switch button { display:flex; justify-content:center; align-items:center; }
+.booking-switch button:not(.calendar-trigger) { color:#34455e; background:#f3f5f8; border-radius:11px; min-height:46px; }
+.booking-switch button:disabled { color:#929cab; cursor:not-allowed; }
+.booking-switch .calendar-trigger { padding-inline:10px; }
+.booking-switch .calendar-trigger span { flex:0 1 auto; font-variant-numeric:tabular-nums; }
+.booking-caption,.booking-tools { display:flex; gap:6px; justify-content:space-between; align-items:center; flex-wrap:wrap; }
+.booking-caption { margin-bottom:8px; min-height:24px; }
+.booking-caption strong { font-size:16px; font-weight:660; }
+.booking-caption>span { font-size:14px; color:var(--color-muted); }
+.booking-caption .link { min-height:44px; margin-block:-10px; padding-inline:0; }
+.booking-caption .link[aria-expanded=true] svg { transform:rotate(180deg); }
+.booking-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px; font-variant-numeric:tabular-nums; }
+.booking-grid[data-compact] { max-height:104px; overflow:auto; padding:4px; margin:-4px; }
+.booking-grid[data-duration][data-compact] { max-height:140px; }
+.booking-grid label { cursor:pointer; position:relative; min-width:0; }
+.application-page form>fieldset .booking-grid input[type=radio] {
+  position:absolute; inset:0; width:100%; height:100%; min-height:100%; margin:0; padding:0; opacity:0; cursor:pointer;
+}
+.booking-grid label span { display:grid; align-content:center; justify-items:center; gap:1px; border:1px solid var(--color-line);
+  font-size:16px; color:#28384f; border-radius:10px; min-height:44px; font-weight:560; }
+.booking-grid label small { font-size:13px; color:var(--color-muted); font-weight:500; }
+.booking-grid[data-duration] label span { min-height:62px; }
+.booking-grid :checked+span { border-color:var(--color-sea); color:var(--color-sea); font-weight:720;
+  background:color-mix(in srgb,var(--color-sea) 6%,white); box-shadow:inset 0 0 0 1px var(--color-sea); }
+.booking-grid :checked+span small { color:inherit; }
+.booking-grid :focus-visible+span { outline:2px solid #288dff; outline-offset:2px; }
+.booking-result { text-align:right; color:var(--color-sea); font-size:15px; font-variant-numeric:tabular-nums; }
+.booking-result:empty { display:none; }
+.booking-tools { gap:0 8px; }
+.booking-tools>.link { min-height:44px; padding-inline:0; }
+.booking-tools>.link:last-child { color:var(--color-muted); margin-left:auto; }
+.booking-tools .booking-alternate { width:100%; }
+.member-booking .booking-guidance { margin:0; line-height:1.65; }
+@media (hover:hover) {
+  .booking-grid label:hover span,.booking-switch button:not(:disabled):hover { border-color:var(--color-sea); color:var(--color-sea); }
+}
+@media (max-width:640px) {
+  .yc-main:has(.yc-selection) .portal-person { min-height:78px; padding:12px 16px; }
+  .yc-main:has(.yc-selection) .portal-person h1 { font-size:20px; }
+  .booking-switch { grid-template-columns:44px minmax(0,1fr) 44px; gap:6px; }
+  .booking-grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
+  .booking-grid[data-compact] { max-height:152px; }
+  .booking-grid[data-duration][data-compact] { max-height:206px; }
+}
+@media (max-width:360px) {
+  .booking-switch .calendar-trigger { gap:4px; padding-inline:5px; }
+  .booking-grid label span { font-size:15px; }
+}

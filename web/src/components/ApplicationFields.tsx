@@ -27,7 +27,7 @@ interface FieldsProps {
   loadSlots:LoadSlots;
 }
 
-function RoomFields({asset,load}:{asset:Asset;load:LoadSlots}){
+function RoomFields({asset,load,memberView}:{asset:Asset;load:LoadSlots;memberView:boolean}){
   const r=asset.conditions;
   const [quantity,set]=useState(r?.minimum??1);
   const [minutes,choose]=useState(0);
@@ -35,7 +35,7 @@ function RoomFields({asset,load}:{asset:Asset;load:LoadSlots}){
     <label>이용 인원<input name="quantity" type="number" inputMode="numeric" min={r?.minimum??1} max={r?.maximum||asset.units-(r?.reserve??0)}
       step={r?.step??1} required defaultValue={r?.minimum??1} onChange={e=>{set(Number(e.target.value));choose(0);}}/>
       <small>최소 {r?.minimum??1}명 · 최대 {r?.maximum||asset.units-(r?.reserve??0)}명{(r?.step??1)>1&&" · "+r?.step+"명 단위"}</small></label>
-    <BookingSlots key={quantity} resource={asset.id} policy={asset.booking} load={load} quantity={quantity} onMinutes={choose} cancelable={r?.allow_cancel!==false}/>
+    <BookingSlots memberView={memberView} key={quantity} resource={asset.id} policy={asset.booking} load={load} quantity={quantity} onMinutes={choose} cancelable={r?.allow_cancel!==false}/>
     <FeeNotice asset={asset} quantity={quantity} minutes={minutes}/>
   </>;
 }
@@ -82,7 +82,7 @@ export function ApplicationFields({kind,selected,children,onChoose,intake,organi
           </div>:<p className="notice error">정원이 마감되었습니다. 다른 행사를 선택하세요.</p>)}
       </>}
     </> : <>
-      <CatalogPhoto photo={asset?.photo}/>
+      {(!selected||channel!=="member")&&<CatalogPhoto photo={asset?.photo}/>}
       {selected&&asset?<input type="hidden" name="resource_id" value={asset.id}/>:<label>{type.object}
         <Picker label={type.object} name="resource_id" value={resource} onChange={pick} required placeholder={type.object+" 선택"}
           options={choices.map(r => ({ value:r.id, icon:icon(r), disabled:r.rental_closed,label:r.name+" · "+
@@ -90,7 +90,7 @@ export function ApplicationFields({kind,selected,children,onChoose,intake,organi
       </label>}
       {!started?null:blocked?<><p className="notice" role="status">{blocked}</p><input type="hidden" name="unavailable" value={blocked}/></>:
         asset?.rental?<RentalFields key={asset.id} asset={asset} items={choices} member={member} channel={channel} load={loadSlots}/>:
-        asset?.booking?<RoomFields key={resource} asset={asset} load={loadSlots}/>:<>
+        asset?.booking?<RoomFields memberView={channel==="member"} key={resource} asset={asset} load={loadSlots}/>:<>
       <label>{type.units}<input type="text" inputMode="numeric" defaultValue="1" name="quantity" pattern="[1-9][0-9]{0,5}" maxLength={6} required/></label>
     <label>시작 일시 (한국 시간)<CalendarField name="starts" label="시작 일시" defaultValue={localDate(now)} timed required/></label>
     <label>종료 일시 (한국 시간)<CalendarField name="ends" label="종료 일시" defaultValue={localDate(now+3600)} timed required/></label>

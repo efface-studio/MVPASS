@@ -30,11 +30,16 @@ function TimePart({label,raw,limit,change}:{label:string;raw:string;limit:number
     }}}/>;
 }
 
-interface FieldProps { name:string; label:string; defaultValue?:string; onChange?:(value:string)=>void; timed?:boolean; required?:boolean }
+type Availability=(day:string)=>boolean;
+interface FieldProps {
+  name:string; label:string; defaultValue?:string; onChange?:(value:string)=>void; timed?:boolean; required?:boolean;
+  value?:string; available?:Availability;
+}
 
-export function CalendarField({name,label,defaultValue="",onChange,timed=false,required=false}:FieldProps){
+export function CalendarField({name,label,defaultValue="",value:controlled,available,onChange,timed=false,required=false}:FieldProps){
   const id = useId();
-  const [value, set] = useState(defaultValue);
+  const [internal, set] = useState(defaultValue);
+  const value=controlled??internal;
   const display=value?readable(value.slice(0,10))+(timed?" "+value.slice(11):""):timed?"날짜와 시간 선택":label;
   const [trigger,open] = useState<HTMLButtonElement|null>(null);
   return <>
@@ -47,7 +52,7 @@ export function CalendarField({name,label,defaultValue="",onChange,timed=false,r
       <ChevronDown size={15} aria-hidden="true"/>
     </button>
     {trigger && <Layer id={id} label={label} trigger={trigger} role="dialog" close={()=>open(null)}>
-      <Calendar initial={value} timed={timed} required={required} finish={result=>{
+      <Calendar initial={value} available={available} timed={timed} required={required} finish={result=>{
         if(result!==undefined){set(result);onChange?.(result);}
         open(null);
         trigger.focus({preventScroll:true});
@@ -56,7 +61,8 @@ export function CalendarField({name,label,defaultValue="",onChange,timed=false,r
   </>;
 }
 
-function Calendar({initial,timed,required,finish}:{
+function Calendar({initial,timed,required,finish,available}:{
+  available?:Availability;
   initial:string;timed:boolean;required:boolean;finish:(value?:string)=>void
 }) {
   const [now] = useState(()=>localDate(Date.now()/1000));
@@ -92,6 +98,7 @@ function Calendar({initial,timed,required,finish}:{
     }
   };
   const choose=(key:string)=>{
+    if (available&&!available(key))return;
     if (!timed) { finish(key);return; }
     setDay(key);move(key);show("day");
   };
@@ -112,6 +119,7 @@ function Calendar({initial,timed,required,finish}:{
           return <button key={key} type="button" onKeyDown={keyboard} tabIndex={key===cursor?0:-1}
             onFocus={()=>{ if (d.getUTCMonth()===month) move(key); }}
             aria-label={key+" "+week[d.getUTCDay()]+"요일"} aria-pressed={chosen}
+            aria-disabled={available&&!available(key)||undefined}
             data-focus={key===cursor || undefined} data-outside={d.getUTCMonth()!==month || undefined}
             aria-current={key===today ? "date" : undefined}
             onClick={()=>choose(key)}>{d.getUTCDate()}</button>;
@@ -129,7 +137,7 @@ function Calendar({initial,timed,required,finish}:{
       </button>)}
     </div>}
     <div className="calendar-actions">
-      <button type="button" className="link" onClick={()=>choose(today)}>오늘</button>
+      <button type="button" className="link" disabled={available&&!available(today)} onClick={()=>choose(today)}>오늘</button>
       {!required && <button type="button" className="link clear" onClick={()=>finish("")}>지우기</button>}
       {timed && <><button type="button" className="btn" onClick={()=>finish()}>취소</button>
         <button type="button" className="btn primary" onClick={()=>finish(day+"T"+pad(Number(hour))+":"+pad(Number(minute)))}>적용</button></>}
