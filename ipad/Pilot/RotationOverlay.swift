@@ -13,17 +13,7 @@ struct RotationOverlay: View {
             let radius = diameter * 0.414
             let thickness = max(6,diameter * 0.033)
             let center = CGPoint(x:bounds.size.width/2,y:bounds.size.height/2)
-            let progressRadius = radius - max(5,thickness*0.55)
             ZStack {
-                // The inner arc reflects every accepted sample, including
-                // the initial frontal frames before the sector ticks fill.
-                Circle()
-                    .trim(from:0,to:CGFloat(guide.percent)/100)
-                    .stroke(.mint,style:StrokeStyle(lineWidth:3,lineCap:.round))
-                    .frame(width:2*progressRadius,height:2*progressRadius)
-                    .rotationEffect(.degrees(-90))
-                    .animation(reduced || guide.percent == 0 ? nil : .easeOut(duration:0.15),value:guide.percent)
-                    .position(center)
                 Canvas { context, _ in
                     for (i, turn) in turns.enumerated() {
                         let collected = guide.counts[turn,default:0]
@@ -48,7 +38,7 @@ struct RotationOverlay: View {
                     }
                 }
                 if let angle = guide.marker {
-                    let distance = progressRadius - 10
+                    let distance = radius - 18
                     let position = CGPoint(x:center.x+distance*CGFloat(cos(angle)),
                                            y:center.y+distance*CGFloat(sin(angle)))
                     Circle().fill(.white)
@@ -64,7 +54,7 @@ struct RotationOverlay: View {
                         .frame(width:34,height:34)
                         .background(Palette.blue,in:Circle())
                         .overlay { Circle().strokeBorder(.white,lineWidth:1.5) }
-                        .position(x:center.x+radius*CGFloat(cos(a)),y:center.y+radius*CGFloat(sin(a)))
+                        .position(x:center.x+(radius-38)*CGFloat(cos(a)),y:center.y+(radius-38)*CGFloat(sin(a)))
                 }
             }
         }

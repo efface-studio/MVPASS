@@ -6,7 +6,7 @@ import Foundation
 private struct CheekDepth {
     let left, right, across: Double
 
-    init?(_ map: DepthSurface?, _ face: Face, _ rgb: RgbFrame) {
+    init?(_ map: DepthSurface?, _ face: Face, _ rgb: RgbFrame, belowLenses: Bool = false) {
         guard let map, map.width > 0, map.height > 0, map.stride >= map.width,
               map.pixels.count >= map.height*map.stride, rgb.width > 0, rgb.height > 0,
               map.width*rgb.height == map.height*rgb.width, face.marks.count == 5 else { return nil }
@@ -17,7 +17,7 @@ private struct CheekDepth {
         // A pose cue is not a depth decision. At smaller scales the four
         // 3x3 patches still have to be distinct and agree on both cheeks.
         guard span >= TrialAlignment.minimumEyeSpan/3, span <= Double(map.width) else { return nil }
-        let radius = max(1,min(4,Int(span*0.055)))
+        let radius = max(1,min(4,Int(span*(belowLenses ? 0.10 : 0.055))))
         var centers: [(Int,Int)] = []
         func patch(_ u: Double, _ v: Double) -> Double? {
             let x = ((a.x+b.x)*(1-v)/2 + (l.x+r.x)*v/2 + u*dx)*scale
@@ -39,8 +39,12 @@ private struct CheekDepth {
             guard z[3*z.count/4]-z[z.count/4] <= 0.012 else { return nil }
             return Double(z[z.count/2])
         }
-        guard let topL = patch(-0.40,0.15), let lowL = patch(-0.40,0.96),
-              let topR = patch(0.40,0.15), let lowR = patch(0.40,0.96) else { return nil }
+        // A frame or reflective lenses can hide both patches under the eyes.
+        // Track a second pair lower on the cheeks against its own reference.
+        let u = belowLenses ? 0.46 : 0.40
+        let top = belowLenses ? 0.44 : 0.15, bottom = belowLenses ? 1.04 : 0.96
+        guard let topL = patch(-u,top), let lowL = patch(-u,bottom),
+              let topR = patch(u,top), let lowR = patch(u,bottom) else { return nil }
         left = lowL-topL
         right = lowR-topR
         across = ((topR-topL)+(lowR-lowL))/2
@@ -86,11 +90,59 @@ private struct CheekDepth {
         let halfGap = (right-left)/2
         return max(abs(across+halfGap),abs(across-halfGap)) <= 0.010
     }
+
+    // Angles from a detector can remain unchanged during a small arc. Verify
+    // that the signed motion of *both* measured rows (or columns) agrees with
+    // the nose relative to the eye line and mouth. Translation alone fails.
+    func movement(from base: CheekDepth?, pose: TrialPose, neutral: TrialPose) -> HeadTurn? {
+        guard let base else { return nil }
+        let x = pose.offset-neutral.offset
+        let y = pose.vertical-neutral.vertical
+        let center = pose.noseFromMidline-neutral.noseFromMidline
+        let rise = left-base.left, fall = right-base.right
+        let pitch = (rise+fall)/2, yaw = across-base.across
+        let top = yaw-(fall-rise)/2, bottom = yaw+(fall-rise)/2
+        guard max(abs(rise),abs(fall),abs(top),abs(bottom)) < 0.050,
+              abs(pose.roll-neutral.roll) < 0.32 else { return nil }
+        let horizontal = abs(x) >= 0.032 && abs(center) >= 0.025 && center*x > 0 &&
+            top*x > 0 && bottom*x > 0 && min(abs(top),abs(bottom)) >= 0.0035 &&
+            abs(yaw) >= 0.0065 && abs(y) < 0.065 && abs(yaw) > 1.65*abs(pitch)
+        let vertical = abs(y) >= 0.014 && rise*y > 0 && fall*y > 0 &&
+            min(abs(rise),abs(fall)) >= 0.002 && abs(pitch) >= 0.0035 &&
+            abs(x) < 0.095
+        if horizontal && (!vertical || abs(yaw) > 2*abs(pitch)) { return x > 0 ? .left : .right }
+        if vertical { return y < 0 ? .up : .down }
+        return nil
+    }
+
+    // A single noisy patch must not dominate a small nod. Require nose
+    // motion in both RGB coordinate systems as well as compatible changes
+    // in the measured surface. Moving the mouth or translating cannot pass.
+    func nod(from base: CheekDepth?, pose: TrialPose, neutral: TrialPose) -> HeadTurn? {
+        guard let base, abs(pose.offset-neutral.offset) < 0.08,
+              abs(pose.roll-neutral.roll) < 0.21 else { return nil }
+        let y = pose.vertical-neutral.vertical, drop = pose.noseHeight-neutral.noseHeight
+        guard y*drop > 0, abs(y) >= 0.023, abs(drop) >= 0.021 else { return nil }
+        let sign = y < 0 ? -1.0 : 1.0
+        let a = (left-base.left)*sign, b = (right-base.right)*sign
+        guard min(a,b) > -0.0015, max(a,b) >= 0.003, max(a,b) < 0.048,
+              a+b >= 0.003, abs(a-b) < 0.014, abs(across-base.across) < 0.012 else { return nil }
+        return y < 0 ? .up : .down
+    }
 }
 
 private extension TrialPose {
     func frontFacing(_ cheeks: CheekDepth?, measuredDepth: Bool) -> Bool {
         if isFrontal { return true }
+        // A low or high mount changes both vertical facial proportions and
+        // cheek depth. An aligned face can still set its own neutral pose.
+        // Require symmetry of both measured rows and the facial midline.
+        if measuredDepth, let cheeks, cheeks.levelOnBothRows,
+           abs(cheeks.left-cheeks.right) <= 0.010,
+           max(abs(cheeks.left),abs(cheeks.right)) <= 0.034,
+           abs(yaw ?? 0) <= 12, abs(pitch ?? 0) <= 27,
+           abs(offset) <= 0.075, abs(lipOffset) <= 0.12,
+           abs(noseFromMidline) <= 0.070, (0.28...0.72).contains(vertical) { return true }
         // The camera can be above/below eye level. Require agreement of
         // facial features and balanced depth before accepting a biased angle.
         guard let cheeks, abs(cheeks.across) < 0.014,
@@ -113,7 +165,7 @@ private extension TrialPose {
     }
 
     func covers(_ turn: HeadTurn, from neutral: TrialPose, tilt: Double?, lateral: Double?,
-                levelRows: Bool, continuing: Bool, previousNod: Double?) -> Bool {
+                secondTilt: Double?, levelRows: Bool, continuing: Bool, previousNod: Double?) -> Bool {
         if turn == .left || turn == .right, let lateral {
             let sign = turn == .left ? 1.0 : -1.0
             // Small circles may miss the nominal yaw. Only use this route
@@ -143,6 +195,21 @@ private extension TrialPose {
         if turn == .up || turn == .down {
             let sign = turn == .up ? -1.0 : 1.0
             let travel = (vertical-neutral.vertical)*sign
+            // A short diagonal at the top of a circle can end before the
+            // visitor has looked straight ahead. Verify vertical travel on
+            // both facial axes and on each of two independent cheek pairs.
+            if let tilt, let secondTilt, min(tilt*sign,secondTilt*sign) >= 0.003,
+               abs(tilt-secondTilt) <= 0.014, abs(roll-neutral.roll) <= 0.32,
+               abs(offset-neutral.offset) < 0.25, abs(yaw ?? 0) <= 35 {
+                let height = (noseHeight-neutral.noseHeight)*sign
+                let nod = pitch.flatMap { angle in neutral.pitch.map { (angle-$0)*sign } }
+                if travel >= 0.015, height >= 0.018, nod.map({ $0 >= -2 }) ?? true { return true }
+                // A small face can move less than a pixel on the trailing
+                // frame. Require a previous real nod and measured pitch.
+                if continuing, let previousNod, previousNod*sign >= 0.018,
+                   (nod ?? 0) >= 4, travel > 0, height >= 0.015,
+                   travel+previousNod*sign >= 0.026 { return true }
+            }
             // A persistent yaw bias must not block both nods after a verified
             // frontal reference. Require a measured vertical slope below,
             // little lateral displacement and level depth on both rows.
@@ -208,6 +275,7 @@ struct RotationGuide: Equatable {
     var counts: [HeadTurn: Int] = [:]
     var marker: Double?
     var cue: HeadTurn?
+    var distanceCM: Int?
 
     var ready: Bool { front == TrialTake.requiredSamples }
     var missing: [HeadTurn] { Self.turns.filter { counts[$0] != TrialTake.requiredSamples } }
@@ -282,6 +350,7 @@ struct CircularEnrollment {
     private(set) var status = TrialStatus()
     private(set) var guide = RotationGuide()
     private(set) var samples: [Vector] = []
+    private(set) var hasSubject = false
 
     private let quality = TrialAlignment()
     private var depthTrack = DepthTrack()
@@ -293,14 +362,18 @@ struct CircularEnrollment {
     private var comparison = EnrollmentComparison()
     private var repeatedSector = false
     private var neutralDepth: CheekDepth?
+    private var lowerFront: [CheekDepth?] = []
+    private var lowerReference: CheekDepth?
     private var lastNod: (time: Int64, travel: Double)?
     private var neutral: TrialPose?
     private var anchor: Vector?
     private var takes: [HeadTurn: TrialTake] = [:]
     private var lastStamp: Int64?
     private var missedMap = false
-    private var tracked: (center: Point, width: Double, time: Int64)?
+    private var tracked: (subject: ForegroundFace, time: Int64)?
     private var needsFrontCheck = false
+    private var interruptedByCrowd = false
+    private var returning: (time: Int64, sample: Vector)?
     private var lastProgress: Int64?
     private var interruptedAt: Int64?
     private var rejected: (time: Int64, turn: HeadTurn?, candidate: Vector?)?
@@ -310,6 +383,17 @@ struct CircularEnrollment {
 
     mutating func restart() {
         self = CircularEnrollment(gallery:gallery)
+    }
+
+    // Keep already verified views. A new sensor orientation changes the
+    // image coordinates, so require the original visitor again before
+    // contributing another sample. Do not combine short-lived depth tracks.
+    mutating func cameraRotated() {
+        breakTrack()
+        guide.distanceCM = nil
+        guide.cue = nil
+        status.holding = false
+        prompt(at:lastStamp ?? 0)
     }
 
     func wantsFrame(_ now: Int64) -> Bool { status.step == .register }
@@ -355,6 +439,7 @@ struct CircularEnrollment {
 
     private mutating func breakTrack() {
         comparison = EnrollmentComparison()
+        returning = nil
         lastNod = nil
         depthTrack = DepthTrack()
         narrow = NarrowTrack()
@@ -368,6 +453,7 @@ struct CircularEnrollment {
             front = TrialTake()
             frontPoses.removeAll()
             frontDepths.removeAll()
+            lowerFront.removeAll()
             guide.front = 0
             status.percent = 0
         }
@@ -391,16 +477,20 @@ struct CircularEnrollment {
         if let rejected, now-rejected.time > 550 { self.rejected = nil }
         status.holding = false
         status.captureCheck = nil
-        if faces.count > 1 {
-            let repeated = repeatedSector
-            self = CircularEnrollment(gallery:gallery)
-            repeatedSector = repeated
-            lastStamp = now
-            pause("한 분만 화면에 서 주세요",at:now,immediate:true)
+        let foreground = ForegroundFace(faces,rgb:rgb,surface:surface)
+        hasSubject = foreground != nil
+        if foreground == nil && !faces.isEmpty {
+            breakTrack()
+            interruptedByCrowd = anchor != nil
+            guide.distanceCM = nil
+            pause("등록할 분만 한 걸음 앞으로 와 주세요",at:now,immediate:true)
             return
         }
+        if let returning, now-returning.time > 550 { self.returning = nil }
         if let tracked, now - tracked.time > 1200 { breakTrack() }
-        guard var face = faces.first else {
+        guard let foreground else {
+            returning = nil
+            guide.distanceCM = nil
             comparison = EnrollmentComparison()
             depthTrack = DepthTrack()
             narrow = NarrowTrack()
@@ -408,14 +498,26 @@ struct CircularEnrollment {
             if status.interrupted { guide.marker = nil }
             return
         }
-        if let issue = quality.distance(face,width:rgb.width) {
+        var face = foreground.face
+        if let tracked, foreground.changed(from:tracked.subject,singleMotion:0.45) {
+            breakTrack()
+            if faces.count > 1 { interruptedByCrowd = anchor != nil }
+        }
+        let distance = foreground.distance
+        guide.distanceCM = distance.map { Int(($0*20).rounded())*5 }
+        let sizeIssue = quality.distance(face,width:rgb.width)
+        if let issue = sizeIssue {
             if issue == "closer", narrow.skipJitter(surface,face:face,rgb:rgb,now:now) {
                 depthTrack = DepthTrack()
                 return
             }
             depthTrack = DepthTrack()
             narrow = NarrowTrack()
-            pause(quality.hint(issue),at:now)
+            if issue == "closer", let distance, distance <= 1.05 {
+                pause(distance < 0.28 ? quality.hint("farther") : "얼굴이 잘리지 않게 해 주세요",at:now)
+            } else {
+                pause(quality.hint(issue),at:now)
+            }
             return
         }
         guard let pose = try? TrialPose(face) else {
@@ -426,9 +528,7 @@ struct CircularEnrollment {
             pause(incomplete ? hint : "카메라 렌즈를 정면으로 바라봐 주세요",at:now)
             return
         }
-        if let tracked, hypot(face.center.x-tracked.center.x,face.center.y-tracked.center.y) > tracked.width*0.45
-            || abs(face.width-tracked.width) > tracked.width*0.45 { breakTrack() }
-        tracked = (face.center,face.width,now)
+        tracked = (foreground,now)
         if !face.yaw.isFinite { face.yaw = pose.offset*65 }
 
         // The synchronizer may omit one depth map while both colour and
@@ -446,17 +546,25 @@ struct CircularEnrollment {
         }
         missedMap = false
         let cheeks = CheekDepth(surface,face,rgb)
-        let tilt = cheeks?.tilt(from:neutralDepth)
-        let lateral = cheeks?.turn(from:neutralDepth)
+        let lower = CheekDepth(surface,face,rgb,belowLenses:true)
+        let upperTilt = cheeks?.tilt(from:neutralDepth)
+        let lowerTilt = lower?.tilt(from:lowerReference)
+        let tilt = upperTilt ?? lowerTilt
+        let lateral = cheeks?.turn(from:neutralDepth) ?? lower?.turn(from:lowerReference)
         // Keep depth confirmation continuous over transition frames. Only
         // synchronized, well-shaped surfaces of the same track can contribute.
         let sideView = abs(pose.offset) >= 0.11
-        let evidence = surface?.evidence(face,videoWidth:rgb.width,videoHeight:rgb.height,
-                                         sideView:sideView) ?? .sparse
+        let evidence = surface?.captureEvidence(face,rgb:rgb,sideView:sideView) ?? .sparse
         let normal = depthTrack.confirm(evidence,face:face,now:now)
         let depth = narrow.enrollment(normal,surface:surface,face:face,pose:pose,videoWidth:rgb.width,now:now)
-        let sweep = tilt != nil || lateral != nil ? pose : nil
-        let measuredDepth = evidence == .relief && cheeks != nil
+        let observed = neutral.flatMap { reference in
+            lower?.movement(from:lowerReference,pose:pose,neutral:reference)
+                ?? cheeks?.movement(from:neutralDepth,pose:pose,neutral:reference)
+                ?? cheeks?.nod(from:neutralDepth,pose:pose,neutral:reference)
+                ?? lower?.nod(from:lowerReference,pose:pose,neutral:reference)
+        }
+        let sweep = tilt != nil || lateral != nil || observed != nil ? pose : nil
+        let measuredDepth = normal == .relief && (cheeks != nil || lower != nil)
         // Classify by actual displacement from the original neutral pose,
         // never by movement direction or by the sector the UI suggests.
         let turn: HeadTurn?
@@ -473,7 +581,9 @@ struct CircularEnrollment {
                 lastNod = (now,pose.vertical-neutral.vertical)
             }
             let candidates = guide.missing.filter {
-                pose.covers($0,from:neutral,tilt:tilt,lateral:lateral,
+                if $0 == observed { return true }
+                return pose.covers($0,from:neutral,tilt:tilt,lateral:lateral,
+                            secondTilt:upperTilt != nil && measuredDepth ? lowerTilt : nil,
                             levelRows:measuredDepth && cheeks?.levelOnBothRows == true,
                             continuing:lastTurn == $0 && takes[$0] != nil,previousNod:previousNod)
             }
@@ -493,7 +603,8 @@ struct CircularEnrollment {
         } else {
             // A missing depth observation has its own actionable hint below.
             // At this point both eyes have already passed the landmark checks.
-            if depth == .relief && !pose.frontFacing(cheeks,measuredDepth:measuredDepth) {
+            if depth == .relief && !pose.frontFacing(cheeks,measuredDepth:measuredDepth)
+                && !pose.frontFacing(lower,measuredDepth:measuredDepth) {
                 let horizontal = abs(pose.offset) >= 0.08 || abs(pose.yaw ?? 0) > 12
                 pause(horizontal ? "카메라 렌즈를 정면으로 바라봐 주세요" : "카메라와 눈높이를 맞춰 주세요",at:now)
                 return
@@ -505,8 +616,18 @@ struct CircularEnrollment {
                 pause(narrow.waitingForMovement ? "얼굴을 옆으로 살짝 움직여 주세요" : "얼굴을 확인하고 있어요",at:now)
                 return
             }
-            let hint = depth == .subtle || depth == .uncertain
-                ? (guide.ready ? "조금 더 천천히 돌려 주세요" : "조금 더 가까이 와 주세요") : depth.hint
+            let hint: String
+            if let distance, distance < 0.28 {
+                hint = quality.hint("farther")
+            } else if depth == .tooSmall, let distance, distance <= 1.05 {
+                hint = "카메라 렌즈를 정면으로 바라봐 주세요"
+            } else if depth == .subtle {
+                hint = "얼굴을 확인하고 있어요"
+            } else if depth == .uncertain || depth == .sparse {
+                hint = guide.ready ? "조금 더 천천히 돌려 주세요" : "정면을 보며 턱을 살짝 움직여 주세요"
+            } else {
+                hint = depth.hint
+            }
             pause(hint,at:now)
             return
         }
@@ -536,6 +657,7 @@ struct CircularEnrollment {
             // A different visitor entering the frame is not evidence about
             // the member who started this sweep.
             comparison = EnrollmentComparison()
+            returning = nil
             pause("정면을 한 번 더 확인할게요",at:now,immediate:true)
             return
         }
@@ -543,12 +665,31 @@ struct CircularEnrollment {
             // Keep only previously cleared samples. Vary the pose a little
             // rather than treating repeated weak hits as independent people.
             rejected = nil
+            returning = nil
             let hint = turn == nil ? "정면을 보며 턱을 살짝 움직여 주세요" : "고개를 조금 덜 돌려 주세요"
             pause(comparison.needsHelp(at:now) ? "조명이나 각도를 바꿔 보세요. 다시하기로 촬영을 새로 시작할 수 있어요." : hint,at:now)
             if status.interrupted { guide.cue = turn }
             return
         }
         if needsFrontCheck {
+            // After a bystander enters, require two fresh, live frontal
+            // observations. Both must match the original visitor and each
+            // other. Neither can fill a missing directional sample.
+            if interruptedByCrowd {
+                guard let first = returning else {
+                    returning = (now,vector)
+                    prompt(at:now)
+                    return
+                }
+                guard now-first.time >= 160 else { return }
+                guard first.sample.similarity(vector) >= LocalMatch.reference else {
+                    returning = nil
+                    prompt(at:now)
+                    return
+                }
+                interruptedByCrowd = false
+                returning = nil
+            }
             needsFrontCheck = false
             rejected = nil
             prompt(at:now)
@@ -584,13 +725,16 @@ struct CircularEnrollment {
             front = take
             frontPoses.append(pose)
             frontDepths.append(cheeks)
+            lowerFront.append(lower)
             guide.front = take.count
             if let vector = take.selected() {
                 neutral = TrialPose.reference(in:frontPoses)
                 neutralDepth = CheekDepth.reference(in:frontDepths)
+                lowerReference = CheekDepth.reference(in:lowerFront)
                 anchor = vector
                 frontPoses.removeAll()
                 frontDepths.removeAll()
+                lowerFront.removeAll()
                 front = TrialTake()
             }
         }

@@ -103,6 +103,7 @@ struct DepthTrack {
 struct DepthSurface {
     let width, height, stride: Int
     let pixels: UnsafeBufferPointer<Float>
+    var absolute = true
 
     func supports(_ face: Face, videoWidth: Int, videoHeight: Int, sideView: Bool = false) -> Bool {
         evidence(face,videoWidth: videoWidth,videoHeight: videoHeight,sideView: sideView) == .relief
@@ -319,6 +320,294 @@ struct DepthSurface {
         guard valid >= 3 else { return .sparse }
         if contours >= 3 { return .subtle }
         return uncertain || curved > 0 ? .uncertain : .flat
+    }
+}
+
+/// Resolve the subject before evaluating credentials, face quality or
+/// liveness. A rejected foreground visitor never promotes a bystander.
+struct ForegroundFace {
+    let face: Face
+    let distance: Double?
+    private let crowded: Bool
+
+    init?(_ faces: [Face], rgb: RgbFrame, surface: DepthSurface?) {
+        guard let first = faces.first else { return nil }
+        crowded = faces.count > 1
+        guard crowded else {
+            face = first
+            distance = surface?.range(of:first,in:rgb)?.median
+            return
+        }
+        guard let surface else { return nil }
+        // One pass over all detections. Even a face without landmarks
+        // must be accounted for. Never resolve ties using detection order.
+        var nearest = first, runnerUp = Double.infinity
+        var best = (near: Double.infinity, median: Double.infinity, far: Double.infinity)
+        for candidate in faces {
+            guard let band = surface.range(of:candidate,in:rgb) else { return nil }
+            if band.median < best.median {
+                runnerUp = min(runnerUp,best.near)
+                nearest = candidate
+                best = band
+            } else {
+                runnerUp = min(runnerUp,band.near)
+            }
+        }
+        guard runnerUp - best.far >= 0.035 else { return nil }
+        face = nearest
+        distance = best.median
+    }
+
+    func changed(from prior: ForegroundFace, singleMotion: Double) -> Bool {
+        let previous = prior.face
+        let limit = crowded || prior.crowded ? min(previous.width,face.width)*0.24 : previous.width*singleMotion
+        guard hypot(previous.center.x-face.center.x,previous.center.y-face.center.y) <= limit,
+              abs(previous.width-face.width) <= limit else { return true }
+        guard crowded || prior.crowded else { return false }
+        guard let distance, let old = prior.distance else { return true }
+        return abs(distance-old) > max(0.05,min(distance,old)*0.12)
+    }
+}
+
+extension DepthSurface {
+    // Use the central facial region, never the size of the head box or
+    // distance from the image centre. A relative map has no scale.
+    fileprivate func range(of face: Face, in rgb: RgbFrame) -> (near: Double, median: Double, far: Double)? {
+        guard absolute, width > 0, height > 0, stride >= width,
+              height <= pixels.count/stride, rgb.width > 0, rgb.height > 0,
+              face.width.isFinite, face.width > 0,
+              width*rgb.height == height*rgb.width else { return nil }
+        let scale = Double(width)/Double(rgb.width)
+        let p = face.marks.count == 5 ? face.marks[2] : face.center
+        let step = max(1,face.width*scale/16)
+        var readings: [Float] = []
+        for j in -2...2 {
+            for i in -2...2 {
+                let x = (p.x*scale+Double(i)*step).rounded(), y = (p.y*scale+Double(j)*step).rounded()
+                guard x >= 0, y >= 0, x < Double(width), y < Double(height) else { continue }
+                let z = pixels[Int(y)*stride+Int(x)]
+                if (0.08...2.5).contains(z) { readings.append(z) }
+            }
+        }
+        guard readings.count >= 13 else { return nil }
+        readings.sort()
+        guard readings[readings.count*3/4]-readings[readings.count/4] < 0.065 else { return nil }
+        return (Double(readings[readings.count/4]), Double(readings[readings.count/2]),
+                Double(readings[readings.count*3/4]))
+    }
+
+    // A cylindrical surface may look convex across several parallel rows.
+    // Estimate the two principal curvatures independently of in-plane tilt.
+    // Keep the quadratic fit local and bounded even at very close range.
+    private func roundedInTwoDirections(x: Double, y: Double, span: Double) -> Bool {
+        guard span.isFinite, span > 0, span <= Double(max(width,height)) else { return false }
+        let radius = 0.56*span
+        let step = max(1,Int(span/21))
+        let limit = Int(radius)/step
+        guard limit >= 4, x >= radius, y >= radius,
+              x+radius < Double(width), y+radius < Double(height) else { return false }
+        let origin = Int(y)*stride+Int(x)
+        var system = Array(repeating:SIMD8<Double>.zero,count:6)
+        var seen = 0, expected = 0
+        for j in -limit...limit {
+            for i in -limit...limit {
+                let u = Double(i*step)/radius, v = Double(j*step)/radius
+                let squared = u*u+v*v
+                if squared > 1 { continue }
+                expected += 1
+                let z = Double(pixels[origin+(i+j*stride)*step])
+                guard (0.15...2.5).contains(z) else { continue }
+                let row = SIMD8<Double>(1,u,v,squared,u*u-v*v,2*u*v,1/z,0)
+                for k in 0..<6 { system[k] += row*row[k] }
+                seen += 1
+            }
+        }
+        guard seen >= 36, seen*2 >= expected else { return false }
+        // Eliminate the constant and linear terms before comparing the two
+        // principal curvatures of the measured inverse-depth surface.
+        for k in 0..<6 {
+            let pivot = system[k][k]
+            guard pivot > 1e-6 else { return false }
+            let row = system[k]/pivot
+            for j in 0..<6 where j != k { system[j] -= row*system[j][k] }
+            system[k] = row
+        }
+        let curve = -system[3][6]
+        let directional = hypot(system[4][6],system[5][6])
+        return curve > 0 && directional < 0.75*curve
+    }
+
+    // Vision's last nose-crest landmark moves toward the nostrils on a
+    // nod. Locate a single physical tip within a small region around it.
+    // Compare symmetric patches in reciprocal metres to cancel plane tilt.
+    // Never use this translation to alter the RGB crop or identity score.
+    private func measuredTip(x: Double, y: Double, span: Double) -> (x: Double,y: Double)? {
+        guard (14...120).contains(span) else { return nil }
+        let step = max(1,Int((span/11).rounded()))
+        let r = min(3,(step-1)/2)
+        let extent = 6*step+r
+        guard x >= Double(extent), x < Double(width-extent),
+              y >= Double(extent), y < Double(height-extent) else { return nil }
+        let center = Int(y)*stride+Int(x)
+        var z = [Double](repeating:.nan,count:13*13)
+        var patch = [Float]()
+        patch.reserveCapacity((2*r+1)*(2*r+1))
+        for j in -6...6 {
+            for i in -6...6 {
+                patch.removeAll(keepingCapacity:true)
+                let at = center+(j*stride+i)*step
+                for v in -r...r {
+                    for u in -r...r {
+                        let d = pixels[at+u+v*stride]
+                        if (0.15...2.5).contains(d) { patch.append(d) }
+                    }
+                }
+                if patch.count*2 > (2*r+1)*(2*r+1) {
+                    patch.sort()
+                    z[(j+6)*13+i+6] = 1/Double(patch[patch.count/2])
+                }
+            }
+        }
+        var best = 0.0, tip: (Double,Double)?
+        for j in -3...3 {
+            for i in -3...3 where Double(i*i+j*j)*Double(step*step) <= 0.27*0.27*span*span {
+                let k = (j+6)*13+i+6
+                guard z[k].isFinite else { continue }
+                var total = 0.0, pairs = 0, shoulders = 0
+                for delta in [3,39,24,28] {
+                    let mean = (z[k-delta]+z[k+delta])/2
+                    guard mean.isFinite else { continue }
+                    let rise = 1/mean-1/z[k]
+                    total += rise
+                    pairs += 1
+                    let offset = delta == 3 ? 1 : delta == 39 ? 13 : delta/2
+                    let inside = (z[k-offset]+z[k+offset])/2
+                    if inside > mean, 1/mean-1/inside > 0.0015 { shoulders += 1 }
+                }
+                guard pairs >= 3, shoulders >= 3 else { continue }
+                let mean = total/Double(pairs)
+                if mean > best {
+                    best = mean
+                    tip = (x+Double(i*step),y+Double(j*step))
+                }
+            }
+        }
+        guard (0.005...0.042).contains(best) else { return nil }
+        return tip
+    }
+
+    func captureEvidence(_ face: Face, rgb: RgbFrame, sideView: Bool) -> DepthEvidence {
+        let value = observedEvidence(face,rgb:rgb,sideView:sideView)
+        guard value == .relief || value == .subtle || value == .uncertain || value == .sparse else { return value }
+        let a = face.marks[0], b = face.marks[1], nose = face.marks[2]
+        let scale = Double(width)/Double(rgb.width)
+        let x = ((nose.x+0.08*(b.y-a.y))*scale).rounded()
+        let y = ((nose.y-0.08*(b.x-a.x))*scale).rounded()
+        let span = hypot(b.x-a.x,b.y-a.y)*scale
+        if (value == .relief || value == .subtle), roundedInTwoDirections(x:x,y:y,span:span) { return value }
+        let original = face.originalEyeSpan.map { $0*scale } ?? span
+        guard original >= 14, abs(span-original) <= span*0.10,
+              let tip = measuredTip(x:x,y:y,span:span),
+              roundedInTwoDirections(x:tip.x,y:tip.y,span:span*0.63) else {
+            return value == .sparse ? .sparse : .uncertain
+        }
+        var marks = face.marks
+        marks[2] = Point(x:tip.x/scale,y:tip.y/scale)
+        let aligned = Face(center:face.center,width:face.width,yaw:face.yaw,
+                           marks:marks,originalEyeSpan:face.originalEyeSpan)
+        let local = evidence(aligned,videoWidth:rgb.width,videoHeight:rgb.height,sideView:sideView)
+        if local == .relief && value == .relief { return .relief }
+        if value == .relief || value == .subtle || local == .relief || local == .subtle { return .subtle }
+        return .uncertain
+    }
+
+    // Missing IR returns can erase entire horizontal strips, particularly
+    // near glasses. Check the measured area around the bridge instead.
+    // Only supply weak evidence, which still requires multiple timed frames.
+    private func observedEvidence(_ face: Face, rgb: RgbFrame, sideView: Bool) -> DepthEvidence {
+        let raw = evidence(face,videoWidth:rgb.width,videoHeight:rgb.height,sideView:sideView)
+        guard raw == .uncertain || raw == .sparse else { return raw }
+        let a = face.marks[0], b = face.marks[1], nose = face.marks[2]
+        let scale = Double(width)/Double(rgb.width)
+        let dx = (b.x-a.x)*scale, dy = (b.y-a.y)*scale
+        let span = hypot(dx,dy)
+        let original = face.originalEyeSpan.map { $0*scale } ?? span
+        guard (10...120).contains(span), original >= 10, abs(span-original) <= span*0.10,
+              (span < 14) == (original < 14) else { return raw }
+        // With the chin up the lowest RGB point of the nose crest can
+        // project below the raised part. Test one anatomically bounded
+        // strip towards the bridge. Keep RGB alignment entirely unchanged.
+        if span >= 14 {
+            var marks = face.marks
+            marks[2] = Point(x:nose.x+0.17*(b.y-a.y),y:nose.y-0.17*(b.x-a.x))
+            let bridge = Face(center:face.center,width:face.width,yaw:face.yaw,
+                              marks:marks,originalEyeSpan:face.originalEyeSpan)
+            let upper = evidence(bridge,videoWidth:rgb.width,videoHeight:rgb.height,sideView:sideView)
+            if upper == .relief { return .subtle }
+        }
+        // The landmark can fall just below the tip, especially on a nod.
+        // Fix the sampling centre relative to the eyes before reading the
+        // map. Use distinct native sensor cells, never resized depth.
+        let px = (nose.x*scale+0.10*dy).rounded(), py = (nose.y*scale-0.10*dx).rounded()
+        let step = max(1,Int(span/18))
+        let radius = Int(0.65*span)/step
+        guard px >= Double(radius*step), py >= Double(radius*step),
+              px < Double(width-radius*step), py < Double(self.height-radius*step) else { return raw }
+        struct Cell {
+            let x,y,z: Double
+            var side: Int { abs(x) > abs(y) ? (x < 0 ? 0:1) : (y < 0 ? 2:3) }
+        }
+        let center = Int(py)*stride+Int(px)
+        var core = [Cell](), band = [Cell](), rim = [Cell]()
+        var rimCount = [0,0,0,0], expected = 0, central = 0
+        for j in -radius...radius {
+            for i in -radius...radius {
+                let x = Double(i*step)/span, y = Double(j*step)/span
+                let rr = x*x+y*y
+                guard rr <= 0.65*0.65 else { continue }
+                if rr >= 0.47*0.47 { expected += 1 }
+                if rr <= 0.16*0.16 { central += 1 }
+                let z = Double(pixels[center+(i+j*stride)*step])
+                guard (0.15...2.5).contains(z) else { continue }
+                let cell = Cell(x:x,y:y,z:1/z)
+                if rr >= 0.47*0.47 {
+                    rim.append(cell)
+                    rimCount[cell.side] += 1
+                } else if rr <= 0.16*0.16 { core.append(cell) }
+                else if (0.20*0.20...0.38*0.38).contains(rr) { band.append(cell) }
+            }
+        }
+        guard rim.count*2 >= expected, rimCount.allSatisfy({ $0 >= 3 }),
+              core.count >= 4, core.count*2 >= central else { return raw }
+
+        // A tilted plane remains affine in inverse depth. Fit the reference
+        // only to the outer ring; no point used to prove relief is in the fit.
+        let n = Double(rim.count)
+        let mx = rim.reduce(0){$0+$1.x}/n, my = rim.reduce(0){$0+$1.y}/n, mz = rim.reduce(0){$0+$1.z}/n
+        var xx = 0.0, xy = 0.0, yy = 0.0, xz = 0.0, yz = 0.0
+        for p in rim {
+            let x = p.x-mx, y = p.y-my, z = p.z-mz
+            xx += x*x; yy += y*y; xy += x*y; xz += x*z; yz += y*z
+        }
+        let det = xx*yy-xy*xy
+        guard det > 0, abs(mx) < 0.20, abs(my) < 0.20 else { return raw }
+        let gx = (xz*yy-yz*xy)/det, gy = (yz*xx-xz*xy)/det
+        let origin = mz-mx*gx-my*gy
+        guard origin > 0, hypot(gx,gy) < 0.075*origin*origin else { return raw }
+        func height(_ p: Cell) -> Double { 1/(origin+p.x*gx+p.y*gy)-1/p.z }
+        let noise = rim.map { abs(height($0)) }.sorted()[rim.count/2]
+        let tip = core.map(height).sorted()[core.count/2]
+        guard (0.008...0.055).contains(tip), tip > max(3*noise,6*Double(Float16(1/origin).ulp)),
+              core.filter({ height($0) >= tip*0.5 }).count*3 >= core.count*2 else { return raw }
+        // Require a shoulder in all four sectors, including above and below
+        // the tip. A hole, single spike or a one-axis roll is not a nose.
+        for side in 0..<4 {
+            let values = band.filter { $0.side == side }.map(height).sorted()
+            guard values.count >= 3 else { return raw }
+            let rise = values[values.count/2]
+            guard rise > max(0.0015,tip*0.09), rise < tip*0.92 else { return raw }
+        }
+        return .subtle
     }
 }
 
@@ -645,14 +934,14 @@ struct NarrowTrack {
 }
 
 /// A decision always needs three complete, independently timed, depth-supported
-/// probes. A short sensor dropout adds no evidence. A second face, motion outside
-/// the track, a planar sample or a time discontinuity invalidates the track.
+/// probes. An ambiguous foreground, a new visitor, a planar sample or a
+/// time discontinuity invalidates the track.
 struct AttendanceScan {
     let gallery: [[Vector]]
     private(set) var status = TrialStatus(step: .compare,instruction: "카메라를 바라봐 주세요")
     private(set) var issue: String?
     private(set) var depthCheck: DepthEvidence?
-    private var previousFace: Face?
+    private var previousFace: ForegroundFace?
     private var firstProbe: Int64?
     private var lastProbe: Int64?
     private var previous: Int64?
@@ -687,11 +976,12 @@ struct AttendanceScan {
                         now: Int64, extract: ([Float]) throws -> Vector) throws -> LocalMatch? {
         issue = nil
         depthCheck = nil
-        guard faces.count == 1, var face = faces.first else {
+        guard let subject = ForegroundFace(faces,rgb:rgb,surface:surface) else {
             if faces.isEmpty { reject("absent","카메라를 바라봐 주세요") }
-            else { reject("multiple","한 분만 화면에 서 주세요") }
+            else { reject("multiple","인증할 분만 한 걸음 앞으로 와 주세요") }
             return nil
         }
+        var face = subject.face
         if let previous, now <= previous {
             reject("clock","잠시 멈춰 주세요")
             return nil
@@ -699,10 +989,9 @@ struct AttendanceScan {
         if let lastProbe, now-lastProbe > 550 { reset("카메라를 바라봐 주세요") }
         previous = now
         // Follow a continuous walk with a bounded inter-frame displacement.
-        // A gap, a second face or a sudden scale change always breaks the track.
+        // A gap, an ambiguous selection or a sudden scale change breaks the track.
         if let firstProbe, now-firstProbe > 1200 { reset("카메라를 바라봐 주세요") }
-        if let first = previousFace, hypot(first.center.x-face.center.x,first.center.y-face.center.y) > first.width*0.28 ||
-            abs(first.width-face.width) > first.width*0.28 {
+        if let previousFace, subject.changed(from:previousFace,singleMotion:0.28) {
             reject("motion","잠시 움직이지 말아 주세요")
             return nil
         }
@@ -720,8 +1009,7 @@ struct AttendanceScan {
             return nil
         }
         if !face.yaw.isFinite { face.yaw = 0 }
-        let sampleDepth = surface?.evidence(face,videoWidth: rgb.width,videoHeight: rgb.height,
-                                            sideView: abs(pose.offset) >= 0.055) ?? .sparse
+        let sampleDepth = surface?.captureEvidence(face,rgb:rgb,sideView:abs(pose.offset) >= 0.055) ?? .sparse
         let depth: DepthEvidence
         if sampleDepth == .tooSmall, let surface {
             if !narrow.active {
@@ -749,7 +1037,7 @@ struct AttendanceScan {
         case .flat: reject("plane",depth.hint); return nil
         case .format: reject("format",depth.hint); return nil
         }
-        previousFace = face
+        previousFace = subject
         if let lastProbe, now-lastProbe < 180 { return nil }
         var aligned: [Float]
         do { aligned = try rgb.align(face,quality,border: .sfaceContext) }
@@ -827,7 +1115,7 @@ import AVFoundation
 func withTrialFrame(_ image: CVPixelBuffer, enrollment: Bool,
                     detail: (DetailOutcome) -> Void = { _ in },
                     _ body: ([Face],RgbFrame) throws -> Void) throws {
-    try withVisionFrame(image,retryMirrored:true,enrollment:enrollment,
+    try withVisionFrame(image,retryMirrored:true,enrollment:enrollment,alignToEyes:true,
                         retryGeometry:TrialAlignment().retryGeometry,rules:TrialAlignment(),detail:detail,body)
 }
 #endif
@@ -934,6 +1222,7 @@ func withDepthSurface(_ depth: AVDepthData, body: (DepthSurface?) throws -> Void
     let height = CVPixelBufferGetHeight(buffer)
     let stride = CVPixelBufferGetBytesPerRow(buffer) / MemoryLayout<Float>.stride
     let pixels = UnsafeBufferPointer(start: base.assumingMemoryBound(to: Float.self),count: height*stride)
-    try body(DepthSurface(width: CVPixelBufferGetWidth(buffer),height: height,stride: stride,pixels: pixels))
+    try body(DepthSurface(width: CVPixelBufferGetWidth(buffer),height: height,stride: stride,pixels: pixels,
+                          absolute:converted.depthDataAccuracy == .absolute))
 }
 #endif
