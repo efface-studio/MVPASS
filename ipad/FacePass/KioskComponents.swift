@@ -60,6 +60,51 @@ struct MovePassMark: View {
     }
 }
 
+// A short tap in a ScrollView can finish before SwiftUI draws isPressed.
+// Keep only the most recent key lit, without delaying its action or repeating it.
+struct KeyFlash: Equatable {
+    let row: Int
+    let column: Int
+    var preview: String?
+    let id = UUID()
+}
+
+extension View {
+    func clearKeyFlash(_ flash: Binding<KeyFlash?>) -> some View {
+        task(id:flash.wrappedValue?.id) {
+            guard let id = flash.wrappedValue?.id else { return }
+            try? await Task.sleep(nanoseconds:140_000_000)
+            guard !Task.isCancelled, flash.wrappedValue?.id == id else { return }
+            flash.wrappedValue = nil
+        }
+    }
+}
+
+struct KioskKeyStyle<Surface: Shape>: ButtonStyle {
+    let shape: Surface
+    let fill: Color
+    let flashed: Bool
+    var selected = false
+    var preview: String?
+    @Environment(\.kioskBrand) private var brand
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed || flashed
+        return configuration.label
+            .foregroundStyle(pressed ? .white : selected ? brand.label : Palette.ink)
+            .background(pressed ? brand.ink : selected ? brand.fill : fill, in:shape)
+            .overlay(alignment:.top) {
+                if pressed, let preview {
+                    Text(verbatim:preview).font(.system(size:28,weight:.semibold))
+                        .foregroundStyle(.white).frame(width:48,height:50)
+                        .background(brand.ink,in:RoundedRectangle(cornerRadius:12))
+                        .fixedSize().offset(y:-54)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+    }
+}
+
 struct MainAction: ButtonStyle {
     @Environment(\.kioskBrand) private var brand
     @Environment(\.isEnabled) private var enabled

@@ -370,11 +370,47 @@ extension DeskShortcut {
     }
 }
 
+struct PasswordEntry<Content: View>: View {
+    let active: Bool
+    let empty: Bool
+    let touch: () -> Void
+    @ViewBuilder let content: (Bool) -> Content
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.visitor) private var t
+    @Environment(\.kioskBrand) private var brand
+    @State private var revealed = false
+
+    var body: some View {
+        let showing = revealed && active && phase == .active
+        HStack(spacing:0) {
+            content(showing)
+            Button {
+                touch()
+                revealed.toggle()
+            } label: {
+                Image(systemName:showing ? "eye.slash" : "eye")
+                    .font(.system(size:23,weight:.medium))
+                    .foregroundStyle(showing ? brand.ink : Palette.muted)
+                    .frame(width:50,height:50).contentShape(Rectangle())
+            }
+            .buttonStyle(KioskMenuStyle())
+            .accessibilityLabel(t(showing ? "비밀번호 숨기기" : "비밀번호 보기"))
+            .accessibilityIdentifier("password.visibility")
+        }
+        .privacySensitive()
+        .onChange(of:active) { if !$0 { revealed = false } }
+        .onChange(of:empty) { if $0 { revealed = false } }
+        .onChange(of:phase) { if $0 != .active { revealed = false } }
+        .onDisappear { revealed = false }
+    }
+}
+
 struct MemberLogin: View {
     let confirm: ((String,String) -> Void)?
     let cancel: (() -> Void)?
     let connecting: Bool
     @Environment(\.visitor) private var t
+    @Environment(\.horizontalSizeClass) private var size
     @ObservedObject var kiosk: Kiosk
     @State private var pad: MemberPad
 
@@ -425,54 +461,80 @@ struct MemberLogin: View {
         GeometryReader { frame in
             let wide = frame.size.width >= 540
             let tall = wide && frame.size.height >= 780
-            ScrollView {
-                VStack(spacing:tall ? 32 : 16) {
-                    VStack(spacing:12) {
-                        Text(t(purpose) + (pad.secret ? "   2 / 2" : "   1 / 2"))
-                            .font(wide ? .title2.bold() : .headline).foregroundStyle(brand.ink)
-                        Text(t(prompt))
-                            .font(wide ? .system(size:kiosk.largeText ? 46 : 38,weight:.bold) : .title2.bold())
-                            .accessibilityAddTraits(.isHeader).accessibilityFocused($prompting)
-                            .multilineTextAlignment(.center)
+            let compact = frame.size.height < 560
+            let gap: CGFloat = compact ? 8 : tall ? 32 : 16
+            let actionHeight: CGFloat = compact ? 52 : tall ? 86 : 60
+            VStack(spacing:gap) {
+                ScrollView {
+                    VStack(spacing:gap) {
+                        VStack(spacing:compact ? 4 : 10) {
+                            Text(t(purpose) + (pad.secret ? "   2 / 2" : "   1 / 2"))
+                                .font(wide ? .title2.bold() : .headline).foregroundStyle(brand.ink)
+                            Text(t(prompt))
+                                .font(wide ? .system(size:kiosk.largeText ? 46 : 38,weight:.bold) : .title2.bold())
+                                .accessibilityAddTraits(.isHeader).accessibilityFocused($prompting)
+                                .multilineTextAlignment(.center)
+                        }
+                        display(wide:wide,height:compact ? 52 : tall ? 92 : 66)
+                        MemberKeys(pad:$pad,wide:wide,tall:tall,touch:{ kiosk.touch() },compact:compact)
                     }
-                    display(wide:wide,tall:tall)
-                    MemberKeys(pad:$pad,wide:wide,tall:tall,touch:{ kiosk.touch() })
-                    VStack(spacing:16) {
-                        HStack(spacing:12) {
-                            Button(action:previous) {
-                                Text(t("이전")).frame(minWidth:wide ? 165 : 76,minHeight:tall ? 86 : 64)
-                                    .background(Color(.secondarySystemBackground),in:RoundedRectangle(cornerRadius:14))
-                            }
-                            Button(action:proceed) {
-                                Text(t(action))
-                                    .frame(maxWidth:.infinity,minHeight:tall ? 86 : 64)
-                                    .foregroundStyle(pad.ready ? brand.label : Palette.muted)
-                                    .background(pad.ready ? brand.fill : Palette.line,in:RoundedRectangle(cornerRadius:14))
-                            }.disabled(!pad.ready)
-                        }.font(wide ? .system(size:25,weight:.bold) : .headline).buttonStyle(KioskMenuStyle())
+                    .frame(maxWidth:.infinity,minHeight:max(0,frame.size.height-actionHeight-gap))
+                }
+                HStack(spacing:12) {
+                    Button(action:previous) {
+                        Text(t("이전")).frame(minWidth:wide ? 165 : 76,minHeight:actionHeight)
+                            .background(Color(.secondarySystemBackground),in:RoundedRectangle(cornerRadius:14))
                     }
-                }.privacySensitive().padding(.vertical,14).frame(maxWidth:700)
-                    .frame(maxWidth:.infinity,minHeight:frame.size.height)
+                    Button(action:proceed) {
+                        Text(t(action)).multilineTextAlignment(.center)
+                            .frame(maxWidth:.infinity,minHeight:actionHeight)
+                            .foregroundStyle(pad.ready ? brand.label : Palette.muted)
+                            .background(pad.ready ? brand.fill : Palette.line,in:RoundedRectangle(cornerRadius:14))
+                    }.disabled(!pad.ready)
+                }.font(wide ? .system(size:25,weight:.bold) : .headline).buttonStyle(KioskMenuStyle())
+                    .fixedSize(horizontal:false,vertical:true)
             }
+            .privacySensitive().frame(maxWidth:700).frame(maxWidth:.infinity)
         }
         .onDisappear { pad = MemberPad(connecting:connecting) }
-        if confirm == nil { DeskFooter(kiosk:kiosk,back:false,done:false) }
+        if confirm == nil && size == .regular { DeskFooter(kiosk:kiosk,back:false,done:false) }
     }
 
-    private func display(wide: Bool,tall: Bool) -> some View {
-        let field = t(pad.secret ? "비밀번호" : "아이디")
-        return HStack(spacing:0) {
-            Color.clear.frame(width:50,height:1)
-            Text(pad.display.isEmpty ? (connecting && !pad.secret ? "예) youth.lobby" : field) : pad.display)
-                .lineLimit(1).truncationMode(.head).font(.system(size:wide ? (kiosk.largeText ? 50 : 40) : 29,weight:.semibold))
-                .foregroundStyle(pad.display.isEmpty ? Palette.muted.opacity(0.75) : .primary)
-                .frame(maxWidth:.infinity,minHeight:tall ? 92 : 66)
-                .accessibilityLabel(pad.secret ? field : pad.display.isEmpty ? field : pad.display)
+    private func display(wide: Bool,height: CGFloat) -> some View {
+        HStack(spacing:0) {
+            if pad.secret {
+                PasswordEntry(active:true,empty:pad.display.isEmpty,touch:{ kiosk.touch() }) { showing in
+                    inputText(wide:wide,height:height,reveal:showing)
+                }
+            } else {
+                inputText(wide:wide,height:height,reveal:false)
+            }
             Button { pad.press("지우기"); kiosk.touch() } label: {
-                Image(systemName:"xmark.circle.fill").font(.system(size:29)).foregroundStyle(Palette.muted)
+                Image(systemName:"xmark.circle.fill").font(.system(size:24)).foregroundStyle(Palette.muted)
                     .frame(width:50,height:50).contentShape(Rectangle())
-            }.buttonStyle(KioskMenuStyle()).accessibilityLabel(t("전체 지우기"))
+            }.buttonStyle(KioskMenuStyle()).disabled(pad.display.isEmpty).accessibilityLabel(t("전체 지우기"))
         }.overlay(alignment:.bottom) { Rectangle().fill(brand.ink).frame(height:2) }
+    }
+
+    private func inputText(wide: Bool,height: CGFloat,reveal: Bool) -> some View {
+        let field = t(pad.secret ? "비밀번호" : "아이디")
+        let text = pad.loginDisplay(revealPassword:reveal)
+        let hint = connecting && !pad.secret ? "예) youth.lobby" : field
+        let caret = Capsule().fill(brand.ink).frame(width:2,height:wide ? 40 : 30)
+        return HStack(spacing:3) {
+            if text.isEmpty { caret }
+            Text(verbatim:text.isEmpty ? hint : text)
+                .lineLimit(1).truncationMode(.head).font(.system(size:wide ? (kiosk.largeText ? 50 : 40) : 29,weight:.semibold))
+                .foregroundStyle(text.isEmpty ? Palette.muted.opacity(0.75) : Palette.ink)
+                .accessibilityLabel(pad.secret || text.isEmpty ? field : text)
+                .accessibilityHidden(true)
+            if !text.isEmpty { caret }
+        }
+        .padding(.leading,8)
+        .frame(maxWidth:.infinity,minHeight:height,alignment:.leading)
+        .accessibilityElement(children:.ignore)
+        .accessibilityLabel(pad.secret || text.isEmpty ? field : text)
+        .accessibilityIdentifier("login.input")
     }
 }
 
@@ -483,38 +545,46 @@ struct MemberKeys: View {
     let wide: Bool
     let tall: Bool
     let touch: () -> Void
-    @Environment(\.kioskBrand) private var brand
+    var compact = false
+    @State private var flash: KeyFlash?
 
     var body: some View {
         let rows = pad.rows
         VStack(spacing:wide ? 8 : 4) {
             ForEach(rows.indices,id:\.self) { i in
                 HStack(spacing:wide ? 8 : 4) {
-                    ForEach(rows[i],id:\.self) { symbol in key(symbol) }
+                    ForEach(rows[i].indices,id:\.self) { j in key(rows[i][j],row:i,column:j) }
                 }.padding(.horizontal,wide && rows[i].count == 9 && rows[i].first != "⇧" ? 34 : 0)
             }
-        }
+        }.clearKeyFlash($flash)
+            .onChange(of:pad.secret) { _ in flash = nil }
     }
 
-    private func key(_ symbol: String) -> some View {
+    private func key(_ symbol: String,row: Int,column: Int) -> some View {
         let mode = symbol.count > 1 || symbol == "⌫" || symbol == "⇧"
         let active = symbol == "⇧" && pad.shifted
         let numbers = pad.layout == .digits
         let size: CGFloat = mode ? (wide ? 21 : 16) : (numbers ? (wide ? 36 : 28) : (wide ? 25 : 19))
-        let height: CGFloat = numbers ? (tall ? 94 : 65) : (tall ? 74 : 54)
-        let color = active ? brand.fill : Color(.secondarySystemBackground).opacity(mode ? 1 : 0.72)
-        return Button { pad.press(symbol); touch() } label: {
+        let height: CGFloat = compact ? (numbers ? 54 : 44) : numbers ? (tall ? 94 : 65) : (tall ? 74 : 54)
+        let color = Color(.secondarySystemBackground).opacity(mode ? 1 : 0.72)
+        let lit = flash?.row == row && flash?.column == column
+        let preview = pad.allowsKeyPreview && !mode && symbol != "↵" ? symbol : nil
+        return Button {
+            let layout = pad.layout
+            pad.press(symbol)
+            flash = pad.layout == layout ? KeyFlash(row:row,column:column,preview:preview) : nil
+            touch()
+        } label: {
             Group {
                 if symbol == "⌫" { Image(systemName:"delete.left") }
                 else if symbol == "⇧" { Image(systemName:active ? "shift.fill" : "shift") }
                 else { Text(t(symbol)).lineLimit(1).minimumScaleFactor(0.8) }
             }
             .font(.system(size:size * min(keyScale,1.28),weight:.medium))
-            .foregroundStyle(active ? brand.label : .primary)
             .frame(maxWidth:.infinity,minHeight:height)
-            .background(color,in:RoundedRectangle(cornerRadius:wide ? 13 : 9))
             .contentShape(Rectangle())
-        }.buttonStyle(KioskMenuStyle())
+        }.buttonStyle(KioskKeyStyle(shape:RoundedRectangle(cornerRadius:wide ? 13 : 9),fill:color,
+                                    flashed:lit,selected:active,preview:lit ? flash?.preview : preview))
             .accessibilityLabel(t(symbol == "⌫" ? "한 글자 지우기" : symbol == "⇧" ? "시프트" : symbol == "↵" ? "줄바꿈" : symbol))
     }
 }
