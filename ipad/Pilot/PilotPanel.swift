@@ -93,7 +93,7 @@ struct PilotPanel: View {
                 } else {
                     Text(t("이 아이폰에서만 쓰는 시험 기능입니다. 본인 얼굴을 직접 등록해 주세요."))
                         .font(.headline)
-                    Text(t("정면·왼쪽·오른쪽·위·아래에서 얼굴을 확인합니다. 얼굴 사진과 깊이 영상은 저장하거나 전송하지 않아요. 얼굴 특징값은 이 기기에 암호화해 보관합니다."))
+                    Text(t("정면을 본 뒤 코끝으로 천천히 원을 그려 주세요. 얼굴 사진과 깊이 영상은 저장하거나 전송하지 않아요. 얼굴 특징값은 이 기기에 암호화해 보관합니다."))
                     Text(t("서버에는 회원과 기기를 연결하는 번호, 동의 시각과 출석 기록이 남습니다. 얼굴 등록은 {date}까지 유효하며, 관리자 메뉴에서 철회할 수 있습니다.").replacingOccurrences(of:"{date}",with:KioskTime.validUntil(permit.expires)))
                     Text(t("동의하지 않아도 회원 로그인이나 QR로 출석할 수 있습니다.")).foregroundStyle(Palette.muted)
                     Divider()
@@ -110,27 +110,46 @@ struct PilotPanel: View {
     private var capture: some View {
         VStack(spacing:16) {
             if camera.live {
-                CameraWindow(session:camera.session,active:true,highlight:camera.status.holding,
-                             direction: camera.status.direction, fullFrame: true)
+                CameraWindow(session:camera.session,active:true,
+                             highlight:task == .attendance && camera.status.holding,fullFrame:true)
                     .aspectRatio(camera.captureSize.map { $0.width / $0.height } ?? 3.0/4.0,contentMode:.fit)
+                    .overlay {
+                        if task == .enrollment { RotationOverlay(guide:camera.guide) }
+                    }
                     .overlay(alignment:.bottomTrailing) {
                         if task == .enrollment, let size = camera.captureSize {
-                            let check = camera.status.captureCheck.map { " · " + t($0) } ?? ""
-                            Text(verbatim:"TrueDepth  \(Int(size.width)) × \(Int(size.height))\(check)")
-                                .font(.caption.monospacedDigit()).foregroundStyle(.white)
+                            Text(verbatim:"TrueDepth  \(Int(size.width)) × \(Int(size.height))")
+                                .font(.caption2.monospacedDigit()).foregroundStyle(.white)
                                 .lineLimit(1).minimumScaleFactor(0.72)
                                 .padding(.horizontal,9).padding(.vertical,5)
-                                .background(.black.opacity(0.62),in:Capsule()).padding(12)
+                                .background(.black.opacity(0.58),in:Capsule()).padding(12)
+                                .accessibilityHidden(true)
                         }
                     }
                     .clipShape(RoundedRectangle(cornerRadius:22))
                     .frame(maxWidth:480,maxHeight:560)
-                if task == .enrollment {
-                    CaptureMeters(titles:camera.status.steps.map { t($0) },values:camera.status.percentages)
+                VStack(spacing:8) {
+                    if task == .enrollment {
+                        Text(verbatim:"\(camera.guide.percent)%")
+                            .font(.title2.weight(.bold).monospacedDigit())
+                            .foregroundStyle(brand.ink)
+                            .accessibilityLabel(t("얼굴 등록 진행률"))
+                            .accessibilityValue("\(camera.guide.percent)%")
+                    }
+                    Text(t(camera.status.instruction)).font(.title3.bold())
+                        .accessibilityIdentifier("trial.instruction")
+                        .onChange(of:camera.status.instruction) { message in
+                            if task == .enrollment && UIAccessibility.isVoiceOverRunning {
+                                UIAccessibility.post(notification:.announcement,argument:t(message))
+                            }
+                        }
+                    if task == .enrollment && !camera.status.interrupted && camera.guide.cue == nil {
+                        Text(t(camera.guide.ready ? "어느 방향으로 시작해도 돼요" : "정면을 확인하면 바로 시작해요"))
+                            .foregroundStyle(Palette.muted).font(.body)
+                    }
                 }
-                Text(t(camera.status.instruction)).font(.title3.bold()).multilineTextAlignment(.center)
-                    .fixedSize(horizontal:false,vertical:true).frame(minHeight:60)
-
+                .multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true)
+                .frame(minHeight:task == .attendance ? 60 : 114,alignment:.top)
             } else { KioskSkeleton(.startup) }
         }.frame(maxWidth:.infinity,maxHeight:.infinity)
     }

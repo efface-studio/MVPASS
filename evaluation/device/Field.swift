@@ -245,7 +245,11 @@ private struct FieldCapture: View {
                     .frame(maxWidth:520,maxHeight:620)
                 Text(camera.status.instruction).font(.title3.bold())
                 if enrollment {
+                    #if BEFORE || MVPASS_SMALL_BASELINE
                     Text("\(min(camera.status.progress+1,camera.status.steps.count)) / \(camera.status.steps.count)")
+                    #else
+                    Text(verbatim:"\(camera.status.percent)%").monospacedDigit()
+                    #endif
                 }
             } else {
                 Spacer()

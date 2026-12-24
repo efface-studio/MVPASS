@@ -85,8 +85,8 @@ def make():
                 target[key] = value
         target.update(
             SWIFT_ACTIVE_COMPILATION_CONDITIONS="$(inherited) MVPASS_FACE_TRIAL",
-            MARKETING_VERSION="0.5.5",
-            CURRENT_PROJECT_VERSION="20",
+            MARKETING_VERSION="0.5.6",
+            CURRENT_PROJECT_VERSION="22",
             CODE_SIGN_IDENTITY="Apple Development",
             SKIP_INSTALL="YES",
             PRODUCT_NAME="FacePassPilot",

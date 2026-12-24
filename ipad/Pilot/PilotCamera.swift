@@ -1,6 +1,12 @@
 import AVFoundation
 import SwiftUI
 
+#if BEFORE || MVPASS_SMALL_BASELINE
+private typealias CameraEnrollment = TrialFlow
+#else
+private typealias CameraEnrollment = CircularEnrollment
+#endif
+
 enum PilotCapture {
     case enrollment([Vector])
     case matched(Int)
@@ -10,6 +16,9 @@ enum PilotCapture {
 /// Only a local index or enrollment vectors leave this capture pipeline.
 final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchronizerDelegate {
     @Published private(set) var status = TrialStatus()
+    #if MVPASS_FACE_TRIAL
+    @Published private(set) var guide = RotationGuide()
+    #endif
     @Published private(set) var live = false
     @Published private(set) var captureSize: CGSize?
     #if MVPASS_FIELD_TEST
@@ -22,7 +31,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     private let depth = AVCaptureDepthDataOutput()
     private var link: AVCaptureDataOutputSynchronizer?
     private var engine: Embedder?
-    private var flow = TrialFlow()
+    private var flow = CameraEnrollment()
     private var scan: AttendanceScan?
     private var last: Int64 = 0
     private var idle = false
@@ -102,7 +111,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         link?.setDelegate(nil,queue:nil)
         link = nil
         engine = nil
-        flow = TrialFlow()
+        flow = CameraEnrollment()
         scan = nil
         #if MVPASS_FIELD_TEST
         let reading = field.end(at:uptime())
@@ -136,8 +145,15 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             }
         }
         #endif
+        #if MVPASS_FACE_TRIAL
+        let guide = flow.guide
+        #endif
         DispatchQueue.main.async {
-            if self.callback != nil && self.status != value { self.status = value }
+            guard self.callback != nil else { return }
+            #if MVPASS_FACE_TRIAL
+            if self.guide != guide { self.guide = guide }
+            #endif
+            if self.status != value { self.status = value }
         }
     }
 
@@ -162,7 +178,14 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             }
         }
         #endif
-        guard running, let engine, now-last >= (idle ? 180 : 90), scan != nil || flow.wantsFrame(now) else { return }
+        #if BEFORE || MVPASS_SMALL_BASELINE
+        let interval: Int64 = idle ? 180 : 90
+        #else
+        // Sample moving poses more frequently. The per-view extraction
+        // interval is still measured on distinct synchronized camera frames.
+        let interval: Int64 = scan == nil ? 60 : (idle ? 180 : 90)
+        #endif
+        guard running, let engine, now-last >= interval, scan != nil || flow.wantsFrame(now) else { return }
         if let expiresAt, epoch() >= expiresAt { finish(.failure(Retry("timeout"))); return }
         let thermal = ProcessInfo.processInfo.thermalState
         guard thermal != .serious && thermal != .critical else { finish(.failure(Retry("heat"))); return }
@@ -217,7 +240,11 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                         result = try scan?.frame(faces,rgb:rgb,surface:surface,now:captured,extract:engine.extract)
                         #endif
                     } else {
+                        #if BEFORE || MVPASS_SMALL_BASELINE
                         try flow.frame(faces,rgb:rgb,surface:surface,now:now,extract:engine.extract)
+                        #else
+                        try flow.frame(faces,rgb:rgb,surface:surface,now:captured,extract:engine.extract)
+                        #endif
                     }
                 }
             }
@@ -226,6 +253,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                 if result.reason == .match, let index = result.index { finish(.success(.matched(index))) }
                 else { finish(.failure(Retry(result.reason == .ambiguous ? "ambiguous" : "unknown"))) }
             } else if flow.status.step == .registered {
+                update()
                 finish(.success(.enrollment(flow.samples)))
             } else { update() }
         } catch { finish(.failure(error)) }

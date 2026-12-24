@@ -130,6 +130,17 @@ struct TrialPose {
             && (pitch.map { abs($0) <= 13 } ?? true) && (0.32...0.68).contains(vertical)
     }
 
+    // Choose an observed pose near the median, so a single landmark jump
+    // at the end of calibration cannot decide which side is reachable.
+    static func reference(in poses: [TrialPose]) -> TrialPose? {
+        guard !poses.isEmpty else { return nil }
+        let mid = poses.count / 2
+        let x = poses.map(\.offset).sorted()[mid], y = poses.map(\.vertical).sorted()[mid]
+        return poses.min {
+            hypot($0.offset-x,$0.vertical-y) < hypot($1.offset-x,$1.vertical-y)
+        }
+    }
+
     func stable(since previous: TrialPose) -> Bool {
         abs(offset-previous.offset) <= 0.095 && abs(vertical-previous.vertical) <= 0.075
             && abs(roll-previous.roll) <= 0.14 && abs(mouth-previous.mouth) <= 0.19
@@ -214,13 +225,19 @@ enum TrialQuality {
 /// Only embeddings survive a callback. Pick a well-supported actual capture,
 /// not a synthetic angle or an average across unrelated people.
 struct TrialTake {
+    static let requiredSamples = 3
     private var frames: [(vector: Vector, quality: Double)] = []
     private var last: Int64?
     var count: Int { frames.count }
 
+    func canSample(at time: Int64) -> Bool {
+        guard let last else { return true }
+        return time > last && time-last >= 160
+    }
+
     mutating func consider(_ rgb: [Float], quality: Double, time: Int64, anchor: Vector?,
                            extract: ([Float]) throws -> Vector) throws -> Bool {
-        if let last, time-last < 160 { return true }
+        guard canSample(at: time) else { return true }
         let vector = try extract(rgb)
         guard anchor.map({ $0.similarity(vector) >= LocalMatch.reference }) ?? true,
               frames.allSatisfy({ $0.vector.similarity(vector) >= LocalMatch.reference }) else { return false }
@@ -234,7 +251,7 @@ struct TrialTake {
     }
 
     func selected() -> Vector? {
-        guard count >= 3 else { return nil }
+        guard count >= Self.requiredSamples else { return nil }
         return frames.map { sample -> (Vector,Double) in
             let similarity = frames.reduce(0) { $0 + sample.vector.similarity($1.vector) }/Double(count)
             return (sample.vector,0.7*similarity + 0.3*sample.quality)
@@ -425,14 +442,8 @@ struct TrialFlow {
         let required = 6
         status.percent = min(99, min(acceptedFrames * 100 / required, Int((validTime+90)*100/(hold+90))))
         guard validTime >= hold, acceptedFrames >= required, let vector = take.selected() else { return }
-        // A last-frame landmark jump must not shift the reference for both turns.
         if samples.isEmpty {
-            let mid = frontPoses.count / 2
-            let x = frontPoses.map(\.offset).sorted()[mid]
-            let y = frontPoses.map(\.vertical).sorted()[mid]
-            neutral = frontPoses.min {
-                hypot($0.offset-x,$0.vertical-y) < hypot($1.offset-x,$1.vertical-y)
-            }
+            neutral = TrialPose.reference(in: frontPoses)
         }
         clearHold()
         samples.append(vector)

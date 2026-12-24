@@ -69,6 +69,8 @@ def prepare(
     if field:
         for name in ("PilotCamera.swift", "EmptyScene.swift"):
             add(SOURCE / "ipad/Pilot" / name, "sourcecode.swift", sources)
+        if variant == "after":
+            add(SOURCE / "ipad/Pilot/CircularEnrollment.swift", "sourcecode.swift", sources)
         for name in ("Field.swift", "FieldTrace.swift"):
             add(HERE / name, "sourcecode.swift", sources)
     else:
