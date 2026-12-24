@@ -18,6 +18,9 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     @Published private(set) var status = TrialStatus()
     #if MVPASS_FACE_TRIAL
     @Published private(set) var guide = RotationGuide()
+    private var presence = EnrollmentSession.Presence(started:0)
+    private var timing = EnrollmentSession.Timing()
+    private(set) var completedTiming: EnrollmentSession.Timing?
     #endif
     @Published private(set) var live = false
     @Published private(set) var captureSize: CGSize?
@@ -87,13 +90,17 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                     didOpen?()
                 }
                 #if MVPASS_FACE_TRIAL
-                if templates == nil { self.checkDepthStream() }
+                if templates == nil {
+                    self.presence = .init(started:uptime())
+                    self.checkDepthStream()
+                    return
+                }
                 #endif
                 #if MVPASS_FIELD_TEST
                 let lifetime: Int64 = templates == nil ? 90 : 5
                 self.field.started = uptime()
                 #else
-                let lifetime: Int64 = templates == nil ? 90 : 30
+                let lifetime: Int64 = 30
                 #endif
                 let remaining = min(lifetime,deadline.map { max(0,$0-epoch()) } ?? lifetime)
                 self.worker.asyncAfter(deadline:.now() + Double(remaining)) { [weak self] in
@@ -111,11 +118,31 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     }
 
     #if MVPASS_FACE_TRIAL
+    // Keep the synchronized capture session warm. All mutable collector
+    // state belongs to the same serial queue as the frame callbacks.
+    func restartEnrollment() {
+        worker.async { [weak self] in
+            guard let self, self.running, self.scan == nil else { return }
+            self.flow.restart()
+            self.presence = .init(started:uptime())
+            self.timing = .init()
+            self.update()
+        }
+    }
+
     // The preview can still be moving while no synchronized pair reaches
     // the worker. Do not leave a stale pose instruction on screen at 0%.
     private func checkDepthStream() {
         worker.asyncAfter(deadline:.now()+1.5) { [weak self] in
             guard let self, self.running, self.scan == nil else { return }
+            if let deadline = self.expiresAt, epoch() >= deadline {
+                self.finish(.failure(Retry("timeout")))
+                return
+            }
+            if self.presence.unattended(at:uptime()) {
+                self.finish(.failure(Retry("unattended")))
+                return
+            }
             if self.last == 0 || uptime()-self.last >= 1500 {
                 var stalled = self.flow.status
                 stalled.instruction = "깊이 카메라 신호를 기다리고 있어요"
@@ -138,6 +165,9 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         link?.setDelegate(nil,queue:nil)
         link = nil
         engine = nil
+        #if MVPASS_FACE_TRIAL
+        let recorded = flow.status.step == .registered ? timing : nil
+        #endif
         flow = CameraEnrollment()
         scan = nil
         #if MVPASS_FIELD_TEST
@@ -146,6 +176,9 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         #endif
         if session.isRunning { session.stopRunning() }
         DispatchQueue.main.async {
+            #if MVPASS_FACE_TRIAL
+            self.completedTiming = recorded
+            #endif
             #if MVPASS_FIELD_TEST
             self.measurement = reading
             #endif
@@ -242,6 +275,12 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         do {
             var result: LocalMatch?
             try analyze(image) { faces, rgb in
+                #if MVPASS_FACE_TRIAL
+                if scan == nil {
+                    presence.observe(faces:faces.count,at:now)
+                    timing.observe(faces:faces.count,at:now)
+                }
+                #endif
                 // Keep full speed when tracking. On an empty welcome screen
                 // avoid repeated full-resolution Vision work between visitors.
                 idle = automatic && faces.isEmpty
@@ -276,6 +315,9 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                         try flow.frame(faces,rgb:rgb,surface:surface,now:now,extract:engine.extract)
                         #else
                         try flow.frame(faces,rgb:rgb,surface:surface,now:captured,extract:engine.extract)
+                        #if MVPASS_FACE_TRIAL
+                        timing.progress(ready:flow.guide.ready,complete:flow.status.step == .registered,at:uptime())
+                        #endif
                         #endif
                     }
                 }

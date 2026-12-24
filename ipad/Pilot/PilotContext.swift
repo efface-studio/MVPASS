@@ -18,6 +18,8 @@ struct PilotPermit: Equatable {
 struct PilotMember {
     let ticket: String
     let name: String
+    let login: String
+    let expires: Int64
 }
 
 struct PilotGallery {
@@ -56,10 +58,11 @@ struct PilotContext {
         guard grant != nil else { throw Retry("key") }
         let reply = try client.post("member-login", ["login":name, "password":password, "intent":"trial-face"])
         guard reply["action"] as? String == "verified", let ticket = reply["grant"] as? String,
-              let name = reply["name"] as? String else {
+              let memberName = reply["name"] as? String, let expires = reply["expires_at"] as? Int64,
+              expires > epoch() else {
             throw Retry(reply["action"] as? String == "limited" ? "limited" : "credentials")
         }
-        return PilotMember(ticket:ticket, name:name)
+        return PilotMember(ticket:ticket,name:memberName,login:name.lowercased(),expires:expires)
     }
 
     func end(_ member: PilotMember) {

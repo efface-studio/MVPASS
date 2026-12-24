@@ -524,7 +524,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         }
     }
 
-    func unlock(_ key: String) {
+    func unlock(_ key: String, onVerified: (() -> Void)? = nil) {
         guard !submitting else { return }
         submitting = true
         operatorError = nil
@@ -535,7 +535,9 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
                 guard id == self.operationID else { return }
                 self.submitting = false
                 switch response {
-                case .success(let grant): self.authorization = grant
+                case .success(let grant):
+                    self.authorization = grant
+                    onVerified?()
                 case .failure(let error):
                     self.operatorError = (error as? Retry)?.reason == "key"
                         ? "관리자 키가 맞지 않거나 만료되었습니다. 5회 실패하면 새 키가 필요합니다."
