@@ -21,19 +21,22 @@ private struct Setup {
 private func projectSweep(eyeSpan: Double, horizontal: Double, vertical: Double,
                           phase: Double, rate: Double, reverse: Bool, hasPitch: Bool,
                           rotation: Double? = nil, holes: Bool = false,
-                          setup: Setup? = nil) throws -> (complete: Bool, guide: RotationGuide) {
+                          setup: Setup? = nil, begin: Double? = nil,
+                          observe: ((Int64, RotationGuide) -> Void)? = nil) throws -> (complete: Bool, guide: RotationGuide) {
     var run = CircularEnrollment()
     let distance = rotation == nil ? 0.67 : 60/eyeSpan
-    let start = rotation == nil ? 0.6 : 0.8
+    let start = begin ?? (rotation == nil ? 0.6 : 0.8)
     let seconds = rotation ?? 3.9
     let focal = eyeSpan*distance/0.063
     let tip = setup?.tip ?? 0.023, lips = setup?.lips ?? 0.005
     let noiseScale = setup != nil ? 0.0015 : (rotation == nil ? 0.0006 : 0.001)
     let dropoutInterval = setup == nil ? 15 : 13
-    for i in 0...Int((start+seconds)*rate) {
+    let duration = begin == nil ? start+seconds : 5.0
+    for i in 0...Int(duration*rate) {
         let t = Double(i)/rate
         let angle = phase + (reverse ? 1.0 : -1.0)*2 * .pi*(t-start)/seconds
-        let sweep = min(1,max(0,(t-(rotation == nil ? 0.5 : 0.7))/0.1))
+        let ramp = begin == nil ? 0.10 : 0.13
+        let sweep = min(1,max(0,(t-(start-ramp))/ramp))
         let yaw = (setup?.initialYaw ?? 0)+horizontal*sweep*cos(angle)+0.8*sin(Double(i))
         let pitch = (setup?.initialPitch ?? 0)+vertical*sweep*sin(angle)+0.5*sin(Double(i)*0.93)
         let ya = yaw * .pi/180, pa = pitch * .pi/180
@@ -79,12 +82,47 @@ private func projectSweep(eyeSpan: Double, horizontal: Double, vertical: Double,
                 try run.frame([face],rgb:rgb,surface:i%dropoutInterval == 7 ? nil : map,now:now) { _ in fixed }
             }
         }
+        observe?(now,run.guide)
         if run.status.step == .registered {
             precondition(run.samples.count == 5 && run.guide.percent == 100)
             return (true,run.guide)
         }
     }
     return (false,run.guide)
+}
+
+// A visitor starts moving almost immediately. Allow any rotation direction
+// and keep moving for five seconds from the first simulated camera frame.
+if CommandLine.arguments.contains("--five-seconds") {
+    for span in [45.0,60,84,105] {
+        for (yaw,pitch) in [(12.0,6.0),(16,8),(22,11),(29,15)] {
+            for (rate,start) in [(12.0,0.32),(20,0.48),(30,0.28)] {
+                for length in [2.0,2.8,3.6] {
+                    for direction in [-1.0,1.0] {
+                        for (i,phase) in [0.0,1.15,2.65,5.31].enumerated() {
+                            let bias = i < 2 ? -5.0 : 5.0
+                            let setup = Setup(initialYaw:i%2 == 0 ? -3 : 3,initialPitch:bias,
+                                              tip:i%2 == 0 ? 0.019 : 0.025,lips:0.005)
+                            var completed: Int64 = 0, ready: Int64 = 0
+                            let sample = try projectSweep(eyeSpan:span,horizontal:yaw,vertical:pitch,
+                                phase:phase,rate:rate,reverse:direction > 0,hasPitch:i<2,rotation:length,
+                                holes:true,setup:setup,begin:start) { time,guide in
+                                    if guide.ready && ready == 0 { ready = time }
+                                    if guide.percent == 100 { completed = time }
+                                }
+                            let counts = RotationGuide.turns.map { String(sample.guide.counts[$0] ?? 0) }.joined()
+                            print(Int(span),Int(yaw),Int(rate),length,Int(direction),i,ready,completed,counts)
+                            #if !ENROLLMENT_BASELINE
+                            precondition(ready > 0 && ready <= 500)
+                            if yaw >= 16 { precondition(sample.complete && (1...5000).contains(completed)) }
+                            #endif
+                        }
+                    }
+                }
+            }
+        }
+    }
+    exit(0)
 }
 
 private struct Coverage {

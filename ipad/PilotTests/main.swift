@@ -117,6 +117,79 @@ struct Exercise {
     }
 }
 
+// Repeat identical detector and embedding sequences against multiple gallery sizes.
+// Angles here are positions in a synthetic vector space, not measured biometric scores.
+private func gallerySweep() throws {
+    func view(_ radians: Double, axis: Int = 1) throws -> Vector {
+        var data = [Float](repeating:0,count:dim)
+        data[0] = Float(cos(radians))
+        data[axis] = Float(sin(radians))
+        return try Vector(data)
+    }
+    let clean = try view(-0.19), edge = try view(0), other = try view(.pi/2)
+    let match = try view(acos(0.382)), close = try view(acos(0.395)), high = try view(acos(0.48))
+    let poses = [(0.0,0.0),(-1,0),(1,0),(0,-1),(0,1)]
+    var results: [String:[String:Int]] = [:]
+    for size in [1,2,8,32] {
+        for views in [3,5] {
+            let extras = try (0..<(size-1)).map { index in
+                Array(repeating:try view(.pi/2,axis:index+2),count:views)
+            }
+            for scenario in ["clean","one","twoViews","twoFrames","twoAngles","strongSingle","persistent","duplicate","tie"] {
+                for slot in poses.indices {
+                    var existing = Array(repeating:other,count:views)
+                    existing[0] = scenario == "strongSingle" ? high : match
+                    if scenario == "twoViews" { existing[1] = close }
+                    if scenario == "duplicate" || scenario == "tie" { existing = Array(repeating:clean,count:views) }
+                    let roster = scenario == "tie" ? Array(extras.prefix(30)) + [existing,existing] : extras + [existing]
+                    var run = Exercise()
+                    run.scan = CircularEnrollment(gallery:roster)
+                    var outcome = "pending"
+                    do {
+                        for (index,pose) in poses.enumerated() {
+                            for i in 0..<8 {
+                                let conflict: Bool
+                                switch scenario {
+                                case "one","twoViews","strongSingle": conflict = index == slot && i == 1
+                                case "twoFrames": conflict = index == slot && (i == 1 || i == 2)
+                                case "twoAngles": conflict = (index == slot || index == (slot+1)%5) && i == 1
+                                case "persistent": conflict = index == slot
+                                default: conflict = false
+                                }
+                                try run.show(pose.0,pose.1,after:205,sample:conflict ? edge : clean)
+                            }
+                        }
+                        if !run.scan.samples.isEmpty {
+                            precondition(run.scan.samples.count == 5 && LocalMatch.consistent(run.scan.samples))
+                            precondition(!LocalMatch.overlaps(run.scan.samples,gallery:roster))
+                            outcome = "saved"
+                        }
+                    } catch let stop as Retry {
+                        precondition(run.scan.samples.isEmpty)
+                        outcome = stop.reason
+                    }
+                    results[scenario,default:[:]][outcome,default:0] += 1
+                }
+            }
+        }
+    }
+    for name in results.keys.sorted() {
+        print(name,results[name]!)
+        #if !ENROLLMENT_BASELINE
+        let expected = name == "duplicate" ? "enrolled" :
+            (name == "tie" || name == "persistent" ? "pending" : "saved")
+        precondition(results[name] == [expected:40])
+        #endif
+    }
+}
+#if ENROLLMENT_BASELINE
+try gallerySweep()
+#else
+if CommandLine.arguments.contains("--conflicts") {
+    try gallerySweep()
+    exit(0)
+}
+
 var passed = 0, total = 0, baselinePassed = 0
 for reverse in [false,true] {
     for angle in stride(from:0, to:360, by:45) {
@@ -197,26 +270,35 @@ print("촬영 도중 다른 인물의 자료 혼합 차단·원래 회원 복귀
 
 // A hurried pass may skip sectors. Retrying just those sectors, in an
 // arbitrary order, must finish without another frontal or full-circle pass.
-var fastPasses = 0
-for angle in stride(from:0,to:360,by:45) {
-    for reverse in [true,false] {
-        var run = Exercise()
-        try run.start()
-        try run.arc(degrees:Double(angle),duration:1600,interval:100,reverse:reverse,drop:true)
-        let missing = run.scan.guide.missing
-        precondition(!missing.isEmpty && run.scan.samples.isEmpty)
-        let poses: [HeadTurn:(Double,Double)] = [.left:(-1,0),.right:(1,0),.up:(0,-1),.down:(0,1)]
-        for side in missing.reversed() {
-            let (x,y) = poses[side]!
-            for radius in [0.96,1.02,0.89] {
-                try run.show(x*radius,y*radius,after:175)
+private func fastPasses(duration: Int64) throws -> Int {
+    var recovered = 0
+    for angle in stride(from:0,to:360,by:45) {
+        for reverse in [true,false] {
+            var run = Exercise()
+            try run.start()
+            try run.arc(degrees:Double(angle),duration:duration,interval:100,reverse:reverse,drop:true)
+            let missing = run.scan.guide.missing
+            if !missing.isEmpty {
+                precondition(run.scan.samples.isEmpty)
+                recovered += 1
             }
+            let poses: [HeadTurn:(Double,Double)] = [.left:(-1,0),.right:(1,0),.up:(0,-1),.down:(0,1)]
+            for side in missing.reversed() {
+                let (x,y) = poses[side]!
+                for radius in [0.96,1.02,0.89] {
+                    try run.show(x*radius,y*radius,after:175)
+                }
+            }
+            run.verify()
         }
-        run.verify()
-        fastPasses += 1
     }
+    return recovered
 }
-print("빠른 1.6초 회전 뒤 부족한 방향만 움직여 보완 \(fastPasses)회 통과")
+// A 1.6 s sweep can now finish directly. At 0.9 s, fewer than the
+// required twelve side exposures fit, so every run must exercise recovery.
+let rushed = try fastPasses(duration:900)
+precondition(rushed == 16)
+print("0.9초 회전 후 보완",rushed,"회 · 1.6초 회전 후 보완",try fastPasses(duration:1600),"회")
 
 var axis = Exercise()
 try axis.start()
@@ -373,8 +455,23 @@ try sweep.show(0.74,after:2,lateral:-0.021)
 precondition(sweep.scan.guide.counts[.right] == 3)
 print("15Hz 회전에서 세 번째 관측 시간과 움직임 검증 통과")
 
-// A single ambiguous representative must never be persisted. The other two
-// observations are independent and distinguishable from the entire gallery.
+var early = Exercise()
+try early.show(after:100)
+try early.show(after:79)
+precondition(early.scan.guide.front == 1)
+try early.show(after:1)
+try early.show(after:115)
+precondition(early.scan.guide.front == 2)
+try early.show(after:1)
+precondition(early.scan.guide.ready && early.calls == 3)
+var ordinary = TrialTake()
+_ = try ordinary.consider([],quality:1,time:100,anchor:nil) { _ in
+    try Vector([1]+Array(repeating:0,count:dim-1))
+}
+precondition(!ordinary.canSample(at:259) && ordinary.canSample(at:260))
+
+// A conflicted frame must never be part of a take. Count distinct observations,
+// not the number of stored angles that look similar to a single camera frame.
 private func conflictChecks() throws {
     func feature(_ x: Float, _ y: Float) throws -> Vector {
         try Vector([x,y]+Array(repeating:0,count:dim-2))
@@ -392,43 +489,77 @@ private func conflictChecks() throws {
         }
         return group
     }
-    func mustStop(_ group: TrialTake, _ existing: [[Vector]], allowed: Bool = true) throws {
-        var take = group
-        do {
-            _ = try take.remeasure(in:existing,allowed:allowed)
-            preconditionFailure("Repeated or corroborated conflict reached storage")
-        } catch let error as Retry { precondition(error.reason == "similar") }
+    // A single observation must never vote twice, even if it resembles many views.
+    let duplicate = [[near,near,near]]
+    func blocked(_ gate: inout EnrollmentComparison, _ v: Vector, _ time: Int64,
+                 _ roster: [[Vector]], _ direction: HeadTurn? = nil) throws {
+        let accepted = try gate.accepts(v,at:time,turn:direction,in:roster)
+        precondition(!accepted)
     }
-    let ambiguous = try makeTake([clear,near,clear])
-    try mustStop(ambiguous,gallery,allowed:false)
-    try mustStop(ambiguous,[[known,known,other]])
-    try mustStop(ambiguous,[[try feature(0.45,0.89),other,other]])
-    try mustStop(ambiguous,[[known]])
-    try mustStop(makeTake([near,near,clear]),gallery)
-    try mustStop(makeTake([near,clear,near]),gallery)
-    var boundary = try makeTake([near,clear,clear])
-    let dropped = try boundary.remeasure(in:gallery,allowed:true)
-    precondition(dropped == 0 && boundary.count == 2 && boundary.verifying)
-    var take = ambiguous
-    let rejected = try take.remeasure(in:gallery,allowed:true)
-    precondition(rejected == 1 && take.count == 2 && take.verifying && take.selected() == nil)
-    precondition(!take.canSample(at:499))
-    var repeated = take
-    _ = try repeated.consider([],quality:0.01,time:530,anchor:nil) { _ in near }
-    try mustStop(repeated,gallery,allowed:false)
-    _ = try take.consider([],quality:0.3,time:530,anchor:nil) { _ in clear }
-    let removed = try take.remeasure(in:gallery,allowed:false)
-    precondition(removed == nil && !take.verifying && take.selected()!.similarity(clear) > 0.99)
-    // A multi-face reset cannot discard the list of people already on the device.
-    var attempt = Exercise()
-    attempt.scan = CircularEnrollment(gallery:[[near,near,near]])
-    try attempt.show(fault:.crowd)
+    func detects(_ gate: inout EnrollmentComparison, at time: Int64) throws {
+        do {
+            _ = try gate.accepts(near,at:time,turn:nil,in:duplicate)
+            preconditionFailure("A corroborated duplicate was not detected")
+        } catch let error as Retry { precondition(error.reason == "enrolled") }
+    }
+    var gate = EnrollmentComparison()
+    try blocked(&gate,near,0,duplicate)
+    try blocked(&gate,near,179,duplicate)
+    try blocked(&gate,near,180,duplicate)
+    try blocked(&gate,near,181,duplicate)
+    try detects(&gate,at:360)
+    for roster in [gallery,[[known,known,other]],[[try feature(0.50,0.866),other,other]],
+                   [[known,known,known]],duplicate+duplicate] {
+        var uncertain = EnrollmentComparison()
+        for i in 0..<8 { try blocked(&uncertain,near,Int64(i)*180,roster) }
+    }
+    var side = EnrollmentComparison()
+    for i in 0..<4 { try blocked(&side,near,Int64(i)*180,duplicate,.up) }
+    for i in [720,900,1500,1690] { try blocked(&side,near,Int64(i),duplicate) }
+    try detects(&side,at:1870)
+    var persistent = EnrollmentComparison()
+    for i in 0...10 { try blocked(&persistent,near,Int64(i)*200,gallery) }
+    precondition(persistent.needsHelp(at:2000))
+    let resumed = try persistent.accepts(clear,at:2200,turn:nil,in:gallery)
+    precondition(resumed && !persistent.needsHelp(at:2200))
+    var malformed = EnrollmentComparison()
     do {
-        for _ in 0..<4 { try attempt.show(after:170) }
+        _ = try malformed.accepts(clear,at:0,turn:nil,in:[[near]])
+        preconditionFailure("Malformed gallery was used")
+    } catch let issue as Retry { precondition(issue.reason == "store") }
+    // A fresh attempt and a multi-face reset must retain the existing gallery.
+    var attempt = Exercise()
+    attempt.scan = CircularEnrollment(gallery:duplicate)
+    try attempt.show(fault:.crowd)
+    for _ in 0..<2 { try attempt.show(after:200) }
+    attempt.scan.restart()
+    precondition(attempt.scan.guide.percent == 0 && attempt.scan.samples.isEmpty)
+    for _ in 0..<2 { try attempt.show(after:200) }
+    do {
+        try attempt.show(after:200)
         preconditionFailure("A real duplicate was not stopped")
     } catch let error as Retry {
-        precondition(error.reason == "similar" && attempt.scan.samples.isEmpty)
+        precondition(error.reason == "enrolled" && attempt.scan.samples.isEmpty)
     }
+    var restarted = Exercise()
+    try restarted.start()
+    try restarted.show(1,0,after:200)
+    precondition(restarted.scan.guide.percent > 20)
+    restarted.scan.restart()
+    precondition(restarted.scan.guide.percent == 0 && !restarted.scan.guide.ready)
+    try restarted.start()
+    precondition(restarted.scan.guide.percent == 20)
+
+    // If the original visitor steps away, a previously registered member
+    // stepping into the preview cannot take over or trigger a duplicate.
+    var interrupted = Exercise()
+    interrupted.scan = CircularEnrollment(gallery:[[other,other,other]])
+    try interrupted.start()
+    try interrupted.show(after:1250,fault:.noFace)
+    for _ in 0..<5 { try interrupted.show(after:200,sample:other) }
+    precondition(interrupted.scan.guide.percent == 20 && interrupted.scan.samples.isEmpty)
+    try interrupted.show(after:200,sample:near)
+    precondition(interrupted.scan.guide.ready && !interrupted.scan.status.interrupted)
 
     // All three pictures of one sector resemble the frontal anchor but
     // none of the other directions. Re-capture only that sector, once.
@@ -481,4 +612,5 @@ private func conflictChecks() throws {
     precondition(LocalMatch.consistent(missing.scan.samples))
 }
 try conflictChecks()
-print("한 표본만 경계에 있을 때 해당 방향 재촬영 · 반복 충돌과 다중 얼굴 이후 중복 저장 차단 통과")
+print("촬영 재시작·회원 교체 방지·일시적 충돌 복구·중복 및 불확실한 얼굴의 저장 차단 통과")
+#endif
