@@ -414,6 +414,42 @@ for size in [CGSize(width:1080,height:1920), CGSize(width:1920,height:1080)] {
     }
 }
 print("얼굴별 회색 표시·앞사람 단독 초록/빨강 표시·가로세로 크기와 좌우 반전 검증 통과")
+private func liveFeedbackChecks() {
+    let size = CGSize(width:1080,height:1920)
+    let bounds = CGRect(origin:.zero,size:size)
+    func visitor(_ x: Double, _ width: Double = 140) -> Face {
+        Face(center:Point(x:x,y:480),width:width,yaw:0,marks:[],height:width*1.2)
+    }
+    let other = visitor(820,90)
+    for result: FaceBox.State in [.verified,.rejected] {
+        let boxes = FaceBox.detections([visitor(300),other],in:bounds,subject:0,state:result)
+        var feedback = FaceFeedback(size:size,boxes:boxes)!
+        precondition(feedback.verified == (result == .verified))
+        precondition(FaceFeedback(size:size,boxes:[boxes[0],boxes[0]]) == nil)
+        precondition(FaceFeedback(size:size,boxes:[boxes[1]]) == nil)
+        for frame in 1...12 {
+            let x = 300 + Double(frame)*10, width = 140 + Double(frame)*2
+            let person = visitor(x,width)
+            feedback.follow(frame.isMultiple(of:2) ? [person,other] : [other,person])
+            let colored = feedback.boxes.filter { $0.state == result }
+            precondition(colored.count == 1 && colored[0].rect.midX == x && colored[0].rect.width == width)
+            precondition(feedback.boxes.filter { $0.state == .detected }.count == 1)
+        }
+        feedback.follow([visitor(410),visitor(430)])
+        precondition(feedback.boxes.allSatisfy { $0.state == .detected })
+        feedback.follow([visitor(420)])
+        precondition(feedback.boxes[0].state == .detected)
+        for lost in [[],[other],[visitor(300,75)]] {
+            var track = FaceFeedback(size:size,boxes:boxes)!
+            track.follow(lost)
+            precondition(track.boxes.allSatisfy { $0.state == .detected })
+            track.follow([visitor(300)])
+            precondition(track.boxes[0].state == .detected)
+        }
+    }
+}
+liveFeedbackChecks()
+print("결과 표시 중 이동·크기 변경·교차·추적 손실과 재등장 검증 통과")
 // Exercise the capture scheduler separately from Vision and camera latency.
 private func probeSchedule(hz: Int64, adaptive: Bool) -> [Int64] {
     var frames: [Int64] = [0]

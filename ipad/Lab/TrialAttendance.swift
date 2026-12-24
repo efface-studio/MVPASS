@@ -969,7 +969,7 @@ struct NarrowTrack {
 struct FaceBox: Equatable {
     enum State { case detected, verified, rejected }
     let rect: CGRect
-    let state: State
+    fileprivate(set) var state: State
 
     init?(_ face: Face, within image: CGRect, state: State) {
         let height = face.height ?? face.width
@@ -1000,6 +1000,46 @@ struct FaceBox: Equatable {
         let sx = preview.width/image.width, sy = preview.height/image.height
         return CGRect(x:preview.maxX-rect.maxX*sx,y:preview.minY+rect.minY*sy,
                       width:rect.width*sx,height:rect.height*sy)
+    }
+}
+
+/// Presentation only. A result owns geometry, never an image or an
+/// identity. Once continuity is lost no later face inherits its color.
+struct FaceFeedback {
+    static let duration = 0.75
+    let size: CGSize
+    let verified: Bool
+    private(set) var boxes: [FaceBox]
+
+    init?(size: CGSize, boxes: [FaceBox]) {
+        let decisions = boxes.filter { $0.state != .detected }
+        guard decisions.count == 1, size.width > 0, size.height > 0 else { return nil }
+        self.size = size
+        self.verified = decisions[0].state == .verified
+        self.boxes = boxes
+    }
+
+    mutating func follow(_ faces: [Face]) {
+        let image = CGRect(origin:.zero,size:size)
+        let next = FaceBox.detections(faces,in:image,subject:nil,state:.detected)
+        guard let prior = boxes.first(where:{ $0.state != .detected }) else {
+            boxes = next
+            return
+        }
+        // Match by overlap in both directions. A crossing, a lost track or
+        // an abrupt change of scale ends the highlight, not the live feed.
+        func overlaps(_ a: CGRect, _ b: CGRect) -> Bool {
+            let common = a.intersection(b)
+            return !common.isNull && common.width*common.height >= 0.55*max(a.width*a.height,b.width*b.height)
+        }
+        let candidates = next.indices.filter { overlaps(prior.rect,next[$0].rect) }
+        guard candidates.count == 1, let i = candidates.first,
+              !boxes.contains(where:{ $0.state == .detected && overlaps($0.rect,next[i].rect) }) else {
+            boxes = next
+            return
+        }
+        boxes = next
+        boxes[i].state = prior.state
     }
 }
 

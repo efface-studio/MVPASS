@@ -1,8 +1,8 @@
 import AVFoundation
 import SwiftUI
 
-/// Live detections are always gray. A frozen, matched frame alone can use green.
-final class FaceReticle: UIImageView {
+/// Transparent outlines over the live camera layer, including during feedback.
+final class FaceReticle: UIView {
     private var targets: [CGRect] = []
     private var feedback: FaceFeedback?
     private var outlines: [CAShapeLayer] = []
@@ -10,15 +10,13 @@ final class FaceReticle: UIImageView {
     override init(frame: CGRect) {
         super.init(frame:frame)
         isUserInteractionEnabled = false
-        contentMode = .scaleAspectFit
+        isOpaque = false
+        backgroundColor = .clear
     }
 
     required init?(coder: NSCoder) { nil }
 
     func display(_ targets: [CGRect], feedback: FaceFeedback?, on preview: AVCaptureVideoPreviewLayer) {
-        if self.feedback?.image !== feedback?.image {
-            image = feedback.map { UIImage(cgImage:$0.image,scale:1,orientation:.upMirrored) }
-        }
         self.targets = targets
         self.feedback = feedback
         place(on:preview)
@@ -47,7 +45,7 @@ final class FaceReticle: UIImageView {
             let rect: CGRect
             let state: FaceBox.State
             if let feedback {
-                let size = CGSize(width:feedback.image.width,height:feedback.image.height)
+                let size = feedback.size
                 let box = feedback.boxes[index]
                 rect = box.mirrored(from:size,into:AVMakeRect(aspectRatio:size,insideRect:bounds))
                 state = box.state
@@ -145,6 +143,7 @@ struct FaceCaptureView: View {
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
         .privacySensitive()
+        .onDisappear { if camera.feedback != nil { camera.cancel() } }
         .onChange(of:instruction) { message in
             if UIAccessibility.isVoiceOverRunning {
                 UIAccessibility.post(notification:.announcement,argument:message)

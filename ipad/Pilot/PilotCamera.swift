@@ -1,26 +1,7 @@
 import AVFoundation
 import SwiftUI
 #if MVPASS_FACE_TRIAL
-import VideoToolbox
-
-/// Only the frame that produced the final decision may carry a colored outline.
-struct FaceFeedback {
-    static let duration = 0.75
-    let image: CGImage
-    let boxes: [FaceBox]
-    let verified: Bool
-
-    init?(_ buffer: CVPixelBuffer, boxes: [FaceBox]) {
-        var frame: CGImage?
-        let decisions = boxes.filter { $0.state != .detected }
-        guard decisions.count == 1,
-              VTCreateCGImageFromCVPixelBuffer(buffer,options:nil,imageOut:&frame) == noErr,
-              let frame else { return nil }
-        image = frame
-        verified = decisions[0].state == .verified
-        self.boxes = boxes
-    }
-}
+import Vision
 #endif
 
 #if BEFORE || MVPASS_SMALL_BASELINE
@@ -44,6 +25,8 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     @Published private(set) var feedback: FaceFeedback?
     private var targetExpiry: DispatchWorkItem?
     private var crowdNotice = FaceSound.CrowdNotice()
+    // Only the capture queue may read or update this short-lived track.
+    private var previewOnly: FaceFeedback?
 
     // Clear the overlay even when the next camera frame never arrives.
     private func showTargets(_ rects: [CGRect] = []) {
@@ -173,7 +156,10 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         showTargets()
         feedback = nil
         #endif
-        worker.async { self.finish(nil) }
+        worker.async {
+            if self.running { self.finish(nil) }
+            else { self.stopPreview() }
+        }
     }
 
     #if MVPASS_FACE_TRIAL
@@ -294,7 +280,51 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     }
     #endif
 
-    private func finish(_ outcome: Result<PilotCapture, Error>?, decisionFrame: CVPixelBuffer? = nil,
+    private func stopPreview() {
+        #if MVPASS_FACE_TRIAL
+        previewOnly = nil
+        #endif
+        link?.setDelegate(nil,queue:nil)
+        link = nil
+        if session.isRunning { session.stopRunning() }
+    }
+
+    #if MVPASS_FACE_TRIAL
+    // The preview layer draws the live video at camera speed. Only refresh
+    // rectangles here. Never run the embedder or send another attendance.
+    private func trackPreview(_ collection: AVCaptureSynchronizedDataCollection) {
+        guard var current = previewOnly,
+              let frame = collection.synchronizedData(for:video) as? AVCaptureSynchronizedSampleBufferData,
+              !frame.sampleBufferWasDropped,
+              let image = CMSampleBufferGetImageBuffer(frame.sampleBuffer) else { return }
+        let stamp = CMSampleBufferGetPresentationTimeStamp(frame.sampleBuffer)
+        guard stamp.isNumeric, stamp > previous else { return }
+        let elapsed = CMTimeSubtract(stamp,previous).seconds
+        guard elapsed >= 0.05 else { return }
+        previous = stamp
+        let width = CVPixelBufferGetWidth(image), height = CVPixelBufferGetHeight(image)
+        if elapsed > 0.25 || current.size != CGSize(width:width,height:height) {
+            current.follow([])
+        } else {
+            let rectangles = VNDetectFaceRectanglesRequest()
+            let handler = VNImageRequestHandler(cvPixelBuffer:image,orientation:.up)
+            do {
+                try handler.perform([rectangles])
+                current.follow((rectangles.results ?? []).map {
+                    $0.measurements(width:width,height:height)
+                })
+            } catch { current.follow([]) }
+        }
+        previewOnly = current
+        let updated = current
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.feedback != nil else { return }
+            self.feedback = updated
+        }
+    }
+    #endif
+
+    private func finish(_ outcome: Result<PilotCapture, Error>?, decisionSize: CGSize? = nil,
                         enrollmentFaces: [Face] = []) {
         guard running else { return }
         running = false
@@ -309,17 +339,15 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         if let deviceObserver { NotificationCenter.default.removeObserver(deviceObserver) }
         deviceObserver = nil
         #endif
-        link?.setDelegate(nil,queue:nil)
-        link = nil
         engine = nil
         #if MVPASS_FACE_TRIAL
         let recorded = flow.status.step == .registered ? timing : nil
-        let feedback = automatic ? nil : decisionFrame.flatMap { buffer in
-            let size = CGRect(x:0,y:0,width:CVPixelBufferGetWidth(buffer),height:CVPixelBufferGetHeight(buffer))
-            let boxes = scan?.boxes ?? FaceBox.detections(enrollmentFaces,in:size,
+        let feedback = automatic ? nil : decisionSize.flatMap { size in
+            let boxes = scan?.boxes ?? FaceBox.detections(enrollmentFaces,in:CGRect(origin:.zero,size:size),
                                                           subject:flow.subjectIndex,state:.rejected)
-            return FaceFeedback(buffer,boxes:boxes)
+            return FaceFeedback(size:size,boxes:boxes)
         }
+        previewOnly = feedback
         #if MVPASS_FACE_CHECK
         let totals = runSummary
         #endif
@@ -330,7 +358,15 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         let reading = field.end(at:uptime())
         field = FieldTrace()
         #endif
-        if session.isRunning { session.stopRunning() }
+        #if MVPASS_FACE_TRIAL
+        if feedback != nil {
+            // The view stops the session on dismissal. Bound its lifetime
+            // even if the result view is never mounted or the UI stalls.
+            worker.asyncAfter(deadline:.now()+FaceFeedback.duration+0.15) { self.stopPreview() }
+        } else { stopPreview() }
+        #else
+        stopPreview()
+        #endif
         DispatchQueue.main.async {
             #if MVPASS_FACE_TRIAL
             self.completedTiming = recorded
@@ -417,6 +453,12 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     func dataOutputSynchronizer(_ synchronizer: AVCaptureDataOutputSynchronizer,
                                 didOutput collection: AVCaptureSynchronizedDataCollection) {
         guard synchronizer === link else { return }
+        #if MVPASS_FACE_TRIAL
+        if previewOnly != nil {
+            trackPreview(collection)
+            return
+        }
+        #endif
         let now = uptime()
         #if MVPASS_FIELD_TEST
         if running && scan != nil {
@@ -480,6 +522,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         previous = stamp
         previousDepth = map.timestamp
         last = now
+        let decisionSize = CGSize(width:CVPixelBufferGetWidth(image),height:CVPixelBufferGetHeight(image))
         var enrollmentFaces: [Face] = []
         do {
             var result: LocalMatch?
@@ -543,17 +586,17 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             if let expiresAt, epoch() >= expiresAt { finish(.failure(Retry("timeout"))); return }
             if let result {
                 if result.reason == .match, let index = result.index {
-                    finish(.success(.matched(index)),decisionFrame:image)
+                    finish(.success(.matched(index)),decisionSize:decisionSize)
                 } else {
                     let reason = result.reason == .ambiguous ? "ambiguous" : "unknown"
-                    finish(.failure(Retry(reason)),decisionFrame:image)
+                    finish(.failure(Retry(reason)),decisionSize:decisionSize)
                 }
             } else if flow.status.step == .registered {
                 update()
                 finish(.success(.enrollment(flow.samples)))
             } else { update() }
         } catch let problem as Retry where ["enrolled","similar","inconsistent"].contains(problem.reason) {
-            finish(.failure(problem),decisionFrame:image,enrollmentFaces:enrollmentFaces)
+            finish(.failure(problem),decisionSize:decisionSize,enrollmentFaces:enrollmentFaces)
         } catch { finish(.failure(error)) }
     }
 }
