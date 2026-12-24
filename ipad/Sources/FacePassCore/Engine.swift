@@ -379,14 +379,22 @@ struct RgbFrame {
                 else { throw Retry("center") }
             }
         }
+        var checkCoverage = false
         if !full {
             // Only a local SFace pass may pad peripheral pixels. All five
             // landmarks and the full central crop must be observed.
             guard border != .reject, face.height != nil else { throw Retry("center") }
             let inset = floor((p.points[1].x-p.points[0].x)/2)
             let bottom = max(last-inset,max(p.points[3].y,p.points[4].y)+inset)
+            // Near the camera the upper corners can contain just hair or
+            // background. For enrollment only, allow this margin to clip
+            // while keeping 3/4 of an eye span above the eyes, both cheeks
+            // and the entire lower face. Check actual coverage below.
+            checkCoverage = border == .sfaceEnrollment && !visible(inset,last-inset,inset,bottom)
+            let eyes = min(p.points[0].y,p.points[1].y)
+            let top = checkCoverage ? max(inset,eyes-1.5*inset) : inset
             guard inset > 0, inset < last/2, bottom <= last,
-                  visible(inset,last-inset,inset,bottom) else {
+                  visible(inset,last-inset,top,bottom) else {
                 let coreWidth = abs(a)*(last-2*inset) + abs(b)*(bottom-inset)
                 throw Retry(coreWidth >= Double(width-1) ? "farther" : "center")
             }
@@ -413,7 +421,7 @@ struct RgbFrame {
                 observed += 1
             }
         }
-        guard observed > 0 else { throw Retry("center") }
+        guard observed > 0, !checkCoverage || 5*observed >= 4*side*side else { throw Retry("center") }
         let mean = total/Double(observed)
         guard (p.minLuma...p.maxLuma).contains(mean) else { throw Retry("light") }
         var sum = 0.0, squared = 0.0, n = 0.0

@@ -571,7 +571,7 @@ final class TrialCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                 }
                 let existing = try gallery()
                 guard !LocalMatch.overlaps(vectors,gallery:existing) else {
-                    fail("이미 등록된 얼굴입니다. 출석하기를 눌러 주세요.")
+                    fail("다른 얼굴과 구분하기 어려워 등록을 멈췄어요. 관리자에게 확인을 요청해 주세요.")
                     return
                 }
                 do { try roster.add(member, vectors: vectors) }
