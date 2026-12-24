@@ -24,6 +24,8 @@
 
 [빌드 27과 28의 5초 촬영 비교 및 재시도 검증](../../docs/results/sequence-256.md)에서 조건별 결과와 재현 방법을 확인할 수 있다. 실제 사용자의 촬영과 저장 시간은 기기에서 별도로 측정한다.
 
+빌드 29부터 눈·코·입이 모두 검출되면 눈이 가려졌다는 안내를 반복하지 않는다. 좌우 각도 추정치가 정면에서 벗어난 경우, 현재 프레임의 입체감과 양쪽 볼의 위아래 깊이, 눈과 입을 잇는 중심선에 대한 코의 위치를 함께 확인한다. 깊이 신호가 부족할 때와 실제로 고개를 돌려야 할 때는 안내를 구분한다.
+
 안내 원은 미리보기 중앙에 고정된다. 원에 얼굴을 맞출 필요는 없다. 화면의 점은 얼굴 방향, 안쪽 선과 퍼센트는 정면부터 확보한 유효 표본의 비율을 나타낸다. 바깥쪽 눈금은 각 방향에서 촬영한 양을 보여 준다. 15개 중 첫 표본부터 진행률이 올라가며, 다섯 방향의 표본이 모두 모인 뒤에도 동일인 검사와 저장이 끝나야 등록이 완료된다.
 
 카메라 높이 때문에 정면 각도 추정치가 조금 벗어나면 양쪽 볼 깊이와 눈·코·입의 배치를 추가로 확인한다. 확인한 정면 표본을 기준으로 얼굴 방향을 구분한다. 턱을 들거나 내릴 때는 양쪽 볼의 위아래 깊이 차이가 함께 바뀌는지, 좌우로 돌릴 때는 볼의 위쪽과 아래쪽에서 측정한 좌우 거리 차이가 같은 방향으로 바뀌는지 확인한다. 이 보완 경로는 코의 움직임까지 일치해야 사용한다. 깊이 기울기로 입체감 검사나 본인 확인을 대체하지 않는다.
@@ -41,6 +43,7 @@
 ```sh
 swiftc -O ipad/Sources/FacePassCore/Engine.swift ipad/Lab/{TrialFlow,TrialAttendance}.swift ipad/Pilot/CircularEnrollment.swift ipad/PilotTests/main.swift -o /tmp/mvpass-enrollment-test
 /tmp/mvpass-enrollment-test
+/tmp/mvpass-enrollment-test --frontal
 /tmp/mvpass-enrollment-test --conflicts
 swiftc -O ipad/Pilot/EnrollmentSession.swift ipad/PilotTests/Session/main.swift -o /tmp/mvpass-session-test
 /tmp/mvpass-session-test
@@ -68,6 +71,32 @@ swiftc -O -D ENROLLMENT_BASELINE ipad/Sources/FacePassCore/Engine.swift ipad/Lab
 swiftc -O ipad/Sources/FacePassCore/Engine.swift ipad/Lab/{TrialFlow,TrialAttendance}.swift ipad/Pilot/CircularEnrollment.swift ipad/PilotTests/Projection/main.swift -o "$out/after"
 "$out/before"
 "$out/after"
+```
+
+### 정면인데도 눈 안내가 반복될 때
+
+빌드 28(`e2905c7`)과 29에 같은 합성 입력을 넣었다. 정면 72건은 좌우 각도 추정치 오차 54건과 코·입이 같은 쪽으로 치우쳐 보이는 경우 18건이다. 회전 256건은 실제 투영 위치와 깊이를 유지하고 검출기가 보고하는 좌우 각도에만 ±22.5°를 더했다. 반대로 얼굴을 27° 돌린 채 각도를 0°로 보고한 16건도 확인했다.
+
+| 모의 촬영 결과 | 빌드 28 | 빌드 29 |
+|---|---:|---:|
+| 정면 표본 확보 | 0/72 | 72/72 |
+| 정면에서 잘못된 눈 안내 표시 | 72/72 | 0/72 |
+| 각도 오차가 있는 회전에서 350ms 이내 정면 확보 | 0/256 | 256/256 |
+| 같은 회전에서 5초 이내 촬영 완료 | 1/256 | 256/256 |
+| 측면을 정면으로 잘못 수집 | 0/16 | 0/16 |
+| 별도 5초 회전 시험에서 촬영 완료 | 1,143/1,152 | 1,143/1,152 |
+
+아래 명령은 위의 `--frontal` 시험에 이어 회전 사례를 재현한다. 모의 시계와 고정된 특징 벡터로 촬영 절차만 검사한다. 실제 사람의 등록 시간, 서버 저장, 본인 식별과 오인증률은 별도로 검증해야 한다.
+
+```sh
+out=$(mktemp -d)
+git show e2905c7:ipad/Pilot/CircularEnrollment.swift > "$out/CircularEnrollment.swift"
+swiftc -O -D FRONTAL_BASELINE ipad/Sources/FacePassCore/Engine.swift ipad/Lab/{TrialFlow,TrialAttendance}.swift "$out/CircularEnrollment.swift" ipad/PilotTests/Projection/main.swift -o "$out/before"
+swiftc -O ipad/Sources/FacePassCore/Engine.swift ipad/Lab/{TrialFlow,TrialAttendance}.swift ipad/Pilot/CircularEnrollment.swift ipad/PilotTests/Projection/main.swift -o "$out/after"
+for run in "$out/before" "$out/after"; do
+  "$run" --biased-sweep
+  "$run" --five-seconds | awk 'NF == 9 {n++; if ($8 > 0 && $8 <= 5000 && $9 == 3333) success++} END {print success, "/", n}'
+done
 ```
 
 ## 손대지 않고 출석하기

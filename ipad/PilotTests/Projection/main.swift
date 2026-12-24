@@ -21,7 +21,7 @@ private struct Setup {
 private func projectSweep(eyeSpan: Double, horizontal: Double, vertical: Double,
                           phase: Double, rate: Double, reverse: Bool, hasPitch: Bool,
                           rotation: Double? = nil, holes: Bool = false,
-                          setup: Setup? = nil, begin: Double? = nil,
+                          setup: Setup? = nil, begin: Double? = nil, yawBias: Double = 0,
                           observe: ((Int64, RotationGuide) -> Void)? = nil) throws -> (complete: Bool, guide: RotationGuide) {
     var run = CircularEnrollment()
     let distance = rotation == nil ? 0.67 : 60/eyeSpan
@@ -58,7 +58,7 @@ private func projectSweep(eyeSpan: Double, horizontal: Double, vertical: Double,
             project(-0.0315,-0.033,0),project(0.0315,-0.033,0),
             project(0,0,-tip),project(-0.025,0.036,-lips),project(0.025,0.036,-lips)
         ]
-        let face = Face(center:Point(x:cx,y:cy),width:eyeSpan*2.4,yaw:yaw,marks:marks,
+        let face = Face(center:Point(x:cx,y:cy),width:eyeSpan*2.4,yaw:yaw+yawBias,marks:marks,
                         height:eyeSpan*2.8,pitch:hasPitch ? pitch : nil)
         var samples = [Float](repeating:0,count:depthWidth*depthWidth)
         for row in 0..<depthWidth {
@@ -89,6 +89,46 @@ private func projectSweep(eyeSpan: Double, horizontal: Double, vertical: Double,
         }
     }
     return (false,run.guide)
+}
+
+// Add a detector bias to the reported yaw only. The actual head rotation,
+// the projected landmarks, depth and the clock are unchanged.
+if CommandLine.arguments.contains("--biased-sweep") {
+    for bias in [-22.5,22.5] {
+        var ready = 0, complete = 0, wrong = 0, total = 0
+        for span in [45.0,60,84,105] {
+            for sign in [-1.0,1.0] {
+                let setup = Setup(initialYaw:3*sign,initialPitch:5*sign,tip:0.022,lips:0.005)
+                for (yaw,pitch) in [(16.0,8.0),(22,11)] {
+                    for phase in [0.0,1.15,2.65,5.31] {
+                        for reverse in [false,true] {
+                            var frontTime: Int64?
+                            let result = try projectSweep(eyeSpan:span,horizontal:yaw,vertical:pitch,
+                                phase:phase,rate:20,reverse:reverse,hasPitch:sign > 0,rotation:2.8,
+                                holes:true,setup:setup,begin:0.48,yawBias:bias) { time,guide in
+                                    if guide.ready && frontTime == nil { frontTime = time }
+                                }
+                            if let frontTime, frontTime <= 350 { ready += 1 }
+                            if result.complete { complete += 1 }
+                            total += 1
+                        }
+                    }
+                }
+                // A real profile with a misleadingly neutral detector angle
+                // cannot be the reference view, even after repeated frames.
+                let turned = Setup(initialYaw:sign*27,initialPitch:0,tip:0.022,lips:0.005)
+                let side = try projectSweep(eyeSpan:span,horizontal:0,vertical:0,phase:0,rate:20,
+                    reverse:false,hasPitch:true,rotation:0.4,setup:turned,yawBias:-sign*27)
+                if side.guide.front != 0 { wrong += 1 }
+            }
+        }
+        print(bias,"정면",ready,"회전 완료",complete,"/",total,"측면을 정면으로 수집",wrong)
+        precondition(wrong == 0)
+        #if !FRONTAL_BASELINE
+        precondition(total == 128 && ready == total && complete == total)
+        #endif
+    }
+    exit(0)
 }
 
 // A visitor starts moving almost immediately. Allow any rotation direction
