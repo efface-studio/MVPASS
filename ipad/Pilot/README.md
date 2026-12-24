@@ -29,6 +29,28 @@ swiftc -O ipad/Sources/FacePassCore/Engine.swift ipad/Lab/{TrialFlow,TrialAttend
 
 회전 시작 위치 8개, 회전 방향 2개, 입력 간격 4개를 조합한다. 정면 확인 뒤 4.2초 동안 한 바퀴 도는 합성 입력에 작은 흔들림과 11프레임마다 한 번의 깊이 누락을 포함한다. 추가 시험은 정면 각도 편차, 작은 턱 움직임, 각도 누락 및 부호 충돌, 3.4초 동안의 작은 원과 좌우 이동, 화면 외곽에서의 촬영을 다룬다. 이 시험은 등록 흐름을 검증한다. 실제 카메라의 검출률, 사용자별 소요 시간과 오인증률은 동의한 참여자가 있는 기기 시험으로 별도 측정한다.
 
+### 작은 원을 그릴 때의 등록 비교
+
+얼굴 특징점 다섯 개를 3차원에서 회전한 뒤 360×360 영상 좌표에 투영했다. 별도로 120×120 깊이 지도를 계산했다. 각 조건에서 눈 사이 간격 3개, 시작 위치와 프레임 속도 조합 2개, 회전 방향 2개, 상하 각도 제공 여부 2개를 조합했다. 방향을 바꾸는 도중에도 위치가 이동하고, 15프레임에 한 번씩 깊이 정보가 빠진다.
+
+| 좌우 회전 | 상하 회전 | 0.5.6 등록 완료 | 0.5.7 등록 완료 |
+|---|---|---|---|
+| 21° | 9° | 0/24 | 24/24 |
+| 21° | 14° | 0/24 | 24/24 |
+| 30° | 9° | 12/24 | 24/24 |
+| 30° | 14° | 24/24 | 24/24 |
+
+같은 합성 벡터를 사용해 등록 절차가 끝까지 진행되는지만 비교했다. 이 결과로 실사용자의 성공률, 인증 시간, 위변조 방지 성능을 추정할 수 없다. 변경 전 비교에서는 등록 로직만 교체하고 입력과 공통 처리 코드를 동일하게 유지한다.
+
+```sh
+out=$(mktemp -d)
+git show 6bf93db:ipad/Pilot/CircularEnrollment.swift > "$out/CircularEnrollment.swift"
+swiftc -O -D ENROLLMENT_BASELINE ipad/Sources/FacePassCore/Engine.swift ipad/Lab/{TrialFlow,TrialAttendance}.swift "$out/CircularEnrollment.swift" ipad/PilotTests/Projection/main.swift -o "$out/before"
+swiftc -O ipad/Sources/FacePassCore/Engine.swift ipad/Lab/{TrialFlow,TrialAttendance}.swift ipad/Pilot/CircularEnrollment.swift ipad/PilotTests/Projection/main.swift -o "$out/after"
+"$out/before"
+"$out/after"
+```
+
 ## 손대지 않고 출석하기
 
 관리자 인증 후 **환영 화면에서 자동 출석**을 켠다. 기기의 카메라 권한, 시험 승인, 온라인 상태와 유효한 등록이 필요하다. 관리자 화면을 닫고 잠시 카메라 밖으로 나간다. 화면에 자동 출석 안내가 나온 다음 한 명씩 접근한다. 수동 출석과 같은 자격 검사와 얼굴 판정을 적용한다. 판정이 모호하면 기록하지 않고 다른 출석 방법을 안내한다. 재시작할 때 얼굴이 감지되지 않는 연속 5프레임 이상을 850ms 이상 확인한다. 한 프레임만 사라졌을 때 바로 재승인하지 않는다.
