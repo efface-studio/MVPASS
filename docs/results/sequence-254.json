@@ -1,0 +1,1343 @@
+{
+  "max_93_pairs": {
+    "before": {
+      "max_detected_width": 92.98,
+      "mean_detected_width": 90.43,
+      "mean_depth_span": 8.89,
+      "match_by_2s_from_start": 40,
+      "attempts": 45,
+      "outcomes": {
+        "incomplete": 5,
+        "match": 40
+      },
+      "usable": 40,
+      "incomplete_no_sample": 5,
+      "incomplete_all_depth_short": 5,
+      "frames": 415,
+      "measured": 415,
+      "below_rgb": 29,
+      "below_depth": 415,
+      "within_2s": 40,
+      "match_ms": {
+        "n": 40,
+        "mean": 439.59956,
+        "p95": 452.24342
+      },
+      "match_from_start_ms": {
+        "n": 40,
+        "mean": 756.73484,
+        "p95": 772.86104
+      },
+      "match_work_ms": {
+        "n": 40,
+        "mean": 96.76496,
+        "p95": 126.15821
+      }
+    },
+    "after": {
+      "max_detected_width": 92.98,
+      "mean_detected_width": 90.45,
+      "mean_depth_span": 8.9,
+      "match_by_2s_from_start": 44,
+      "attempts": 45,
+      "outcomes": {
+        "match": 44,
+        "incomplete": 1
+      },
+      "usable": 44,
+      "incomplete_no_sample": 1,
+      "incomplete_all_depth_short": 1,
+      "frames": 378,
+      "measured": 378,
+      "below_rgb": 17,
+      "below_depth": 378,
+      "within_2s": 44,
+      "match_ms": {
+        "n": 44,
+        "mean": 450.2857,
+        "p95": 468.71808
+      },
+      "match_from_start_ms": {
+        "n": 44,
+        "mean": 784.94338,
+        "p95": 893.666
+      },
+      "match_work_ms": {
+        "n": 44,
+        "mean": 115.08168,
+        "p95": 163.08375
+      }
+    }
+  },
+  "kind": "mac-synthetic-small-sequence-v1",
+  "resolution": [
+    1080,
+    1920,
+    360,
+    640
+  ],
+  "scope": "Fixed image and mathematical depth only. No camera or real identity trials.",
+  "before": {
+    "thermal": {
+      "even": [
+        0,
+        0
+      ],
+      "odd": [
+        0,
+        0
+      ]
+    },
+    "all": {
+      "max_detected_width": 171.77,
+      "mean_detected_width": 108.64,
+      "mean_depth_span": 10.67,
+      "match_by_2s_from_start": 411,
+      "attempts": 420,
+      "outcomes": {
+        "match": 411,
+        "incomplete": 9
+      },
+      "usable": 412,
+      "incomplete_no_sample": 8,
+      "incomplete_all_depth_short": 9,
+      "frames": 3259,
+      "measured": 3259,
+      "below_rgb": 46,
+      "below_depth": 2026,
+      "within_2s": 411,
+      "match_ms": {
+        "n": 411,
+        "mean": 441.9189,
+        "p95": 454.02233
+      },
+      "match_from_start_ms": {
+        "n": 411,
+        "mean": 704.85762,
+        "p95": 774.172
+      },
+      "match_work_ms": {
+        "n": 411,
+        "mean": 94.58921,
+        "p95": 127.51008
+      }
+    },
+    "by_width": {
+      "160": {
+        "original": {
+          "max_detected_width": 169.57,
+          "mean_detected_width": 161.31,
+          "mean_depth_span": 15.89,
+          "match_by_2s_from_start": 30,
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 198,
+          "measured": 198,
+          "below_rgb": 0,
+          "below_depth": 0,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 441.24811,
+            "p95": 452.63
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 609.70521,
+            "p95": 664.73325
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 86.20456,
+            "p95": 113.64808
+          }
+        },
+        "mirrored": {
+          "max_detected_width": 171.77,
+          "mean_detected_width": 163.15,
+          "mean_depth_span": 16.1,
+          "match_by_2s_from_start": 30,
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 189,
+          "measured": 189,
+          "below_rgb": 0,
+          "below_depth": 0,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 439.00737,
+            "p95": 453.41658
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 576.60659,
+            "p95": 659.40217
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 78.14357,
+            "p95": 96.68783
+          }
+        }
+      },
+      "132": {
+        "original": {
+          "max_detected_width": 139.54,
+          "mean_detected_width": 131.85,
+          "mean_depth_span": 13.13,
+          "match_by_2s_from_start": 30,
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 213,
+          "measured": 213,
+          "below_rgb": 0,
+          "below_depth": 0,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 452.63004,
+            "p95": 455.59567
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 664.21477,
+            "p95": 667.55738
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 111.59068,
+            "p95": 158.45054
+          }
+        },
+        "mirrored": {
+          "max_detected_width": 139.23,
+          "mean_detected_width": 132.42,
+          "mean_depth_span": 13.27,
+          "match_by_2s_from_start": 30,
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 213,
+          "measured": 213,
+          "below_rgb": 0,
+          "below_depth": 0,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 450.88778,
+            "p95": 457.72279
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 660.91924,
+            "p95": 665.15962
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 96.69493,
+            "p95": 134.17071
+          }
+        }
+      },
+      "108": {
+        "original": {
+          "max_detected_width": 113.71,
+          "mean_detected_width": 109.2,
+          "mean_depth_span": 10.81,
+          "match_by_2s_from_start": 30,
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 210,
+          "measured": 210,
+          "below_rgb": 0,
+          "below_depth": 0,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 439.13773,
+            "p95": 451.25142
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 652.99546,
+            "p95": 667.20488
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 88.39231,
+            "p95": 109.84296
+          }
+        },
+        "mirrored": {
+          "max_detected_width": 118.16,
+          "mean_detected_width": 110.71,
+          "mean_depth_span": 10.79,
+          "match_by_2s_from_start": 30,
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 210,
+          "measured": 210,
+          "below_rgb": 0,
+          "below_depth": 0,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 440.17801,
+            "p95": 454.02233
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 651.3378,
+            "p95": 665.11967
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 85.17793,
+            "p95": 97.40825
+          }
+        }
+      },
+      "93": {
+        "original": {
+          "max_detected_width": 100.46,
+          "mean_detected_width": 95.19,
+          "mean_depth_span": 9.42,
+          "match_by_2s_from_start": 30,
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 241,
+          "measured": 241,
+          "below_rgb": 0,
+          "below_depth": 241,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 439.00158,
+            "p95": 450.32096
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 757.943,
+            "p95": 768.53887
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 96.46775,
+            "p95": 120.389
+          }
+        },
+        "mirrored": {
+          "max_detected_width": 101.11,
+          "mean_detected_width": 96.23,
+          "mean_depth_span": 9.27,
+          "match_by_2s_from_start": 30,
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 240,
+          "measured": 240,
+          "below_rgb": 0,
+          "below_depth": 240,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 440.66317,
+            "p95": 454.46096
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 758.1903,
+            "p95": 780.21496
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 94.41286,
+            "p95": 113.89875
+          }
+        }
+      },
+      "92": {
+        "original": {
+          "max_detected_width": 100.11,
+          "mean_detected_width": 94.04,
+          "mean_depth_span": 9.31,
+          "match_by_2s_from_start": 30,
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 241,
+          "measured": 241,
+          "below_rgb": 0,
+          "below_depth": 241,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 441.82382,
+            "p95": 457.27167
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 765.25722,
+            "p95": 800.97083
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 100.80373,
+            "p95": 131.39179
+          }
+        },
+        "mirrored": {
+          "max_detected_width": 99.39,
+          "mean_detected_width": 95.03,
+          "mean_depth_span": 9.15,
+          "match_by_2s_from_start": 30,
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 240,
+          "measured": 240,
+          "below_rgb": 0,
+          "below_depth": 240,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 440.87249,
+            "p95": 452.52187
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 758.01649,
+            "p95": 773.17808
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 96.12749,
+            "p95": 119.97279
+          }
+        }
+      },
+      "90": {
+        "original": {
+          "max_detected_width": 96.77,
+          "mean_detected_width": 91.61,
+          "mean_depth_span": 9.11,
+          "match_by_2s_from_start": 30,
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 240,
+          "measured": 240,
+          "below_rgb": 0,
+          "below_depth": 240,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 438.37818,
+            "p95": 452.24342
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 755.26334,
+            "p95": 775.96304
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 99.91055,
+            "p95": 122.91767
+          }
+        },
+        "mirrored": {
+          "max_detected_width": 96.76,
+          "mean_detected_width": 92.97,
+          "mean_depth_span": 8.98,
+          "match_by_2s_from_start": 30,
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 241,
+          "measured": 241,
+          "below_rgb": 0,
+          "below_depth": 241,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 437.32853,
+            "p95": 447.26383
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 756.59185,
+            "p95": 770.78129
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 93.40726,
+            "p95": 104.24767
+          }
+        }
+      },
+      "88": {
+        "original": {
+          "max_detected_width": 95.97,
+          "mean_detected_width": 90.28,
+          "mean_depth_span": 8.86,
+          "match_by_2s_from_start": 26,
+          "attempts": 30,
+          "outcomes": {
+            "match": 26,
+            "incomplete": 4
+          },
+          "usable": 27,
+          "incomplete_no_sample": 3,
+          "incomplete_all_depth_short": 4,
+          "frames": 285,
+          "measured": 285,
+          "below_rgb": 17,
+          "below_depth": 285,
+          "within_2s": 26,
+          "match_ms": {
+            "n": 26,
+            "mean": 445.344,
+            "p95": 456.47492
+          },
+          "match_from_start_ms": {
+            "n": 26,
+            "mean": 761.44657,
+            "p95": 776.68254
+          },
+          "match_work_ms": {
+            "n": 26,
+            "mean": 98.98561,
+            "p95": 143.32546
+          }
+        },
+        "mirrored": {
+          "max_detected_width": 95.5,
+          "mean_detected_width": 91.18,
+          "mean_depth_span": 8.77,
+          "match_by_2s_from_start": 25,
+          "attempts": 30,
+          "outcomes": {
+            "incomplete": 5,
+            "match": 25
+          },
+          "usable": 25,
+          "incomplete_no_sample": 5,
+          "incomplete_all_depth_short": 5,
+          "frames": 298,
+          "measured": 298,
+          "below_rgb": 29,
+          "below_depth": 298,
+          "within_2s": 25,
+          "match_ms": {
+            "n": 25,
+            "mean": 440.60082,
+            "p95": 455.61537
+          },
+          "match_from_start_ms": {
+            "n": 25,
+            "mean": 755.50528,
+            "p95": 772.86104
+          },
+          "match_work_ms": {
+            "n": 25,
+            "mean": 99.30121,
+            "p95": 139.52779
+          }
+        }
+      }
+    },
+    "max_93": {
+      "max_detected_width": 92.98,
+      "mean_detected_width": 90.43,
+      "mean_depth_span": 8.89,
+      "match_by_2s_from_start": 40,
+      "attempts": 45,
+      "outcomes": {
+        "incomplete": 5,
+        "match": 40
+      },
+      "usable": 40,
+      "incomplete_no_sample": 5,
+      "incomplete_all_depth_short": 5,
+      "frames": 415,
+      "measured": 415,
+      "below_rgb": 29,
+      "below_depth": 415,
+      "within_2s": 40,
+      "match_ms": {
+        "n": 40,
+        "mean": 439.59956,
+        "p95": 452.24342
+      },
+      "match_from_start_ms": {
+        "n": 40,
+        "mean": 756.73484,
+        "p95": 772.86104
+      },
+      "match_work_ms": {
+        "n": 40,
+        "mean": 96.76496,
+        "p95": 126.15821
+      }
+    },
+    "controls_93": {
+      "absent": {
+        "unknown": 4
+      },
+      "tie": {
+        "ambiguous": 4
+      },
+      "flat": {
+        "incomplete": 4
+      },
+      "missing": {
+        "incomplete": 4
+      },
+      "tilt": {
+        "incomplete": 4
+      },
+      "spike": {
+        "incomplete": 4
+      },
+      "cylinder": {
+        "incomplete": 4
+      }
+    },
+    "controls": {
+      "absent": {
+        "unknown": 4
+      },
+      "tie": {
+        "ambiguous": 4
+      },
+      "flat": {
+        "incomplete": 4
+      },
+      "missing": {
+        "incomplete": 4
+      }
+    }
+  },
+  "after": {
+    "thermal": {
+      "even": [
+        0,
+        0
+      ],
+      "odd": [
+        0,
+        0
+      ]
+    },
+    "all": {
+      "max_detected_width": 171.77,
+      "mean_detected_width": 109.09,
+      "mean_depth_span": 10.72,
+      "match_by_2s_from_start": 419,
+      "attempts": 420,
+      "outcomes": {
+        "match": 419,
+        "incomplete": 1
+      },
+      "usable": 419,
+      "incomplete_no_sample": 1,
+      "incomplete_all_depth_short": 1,
+      "frames": 3177,
+      "measured": 3177,
+      "below_rgb": 24,
+      "below_depth": 1944,
+      "within_2s": 419,
+      "match_ms": {
+        "n": 419,
+        "mean": 447.87546,
+        "p95": 466.44454
+      },
+      "match_from_start_ms": {
+        "n": 419,
+        "mean": 715.80019,
+        "p95": 789.15633
+      },
+      "match_work_ms": {
+        "n": 419,
+        "mean": 106.27964,
+        "p95": 164.47696
+      }
+    },
+    "by_width": {
+      "160": {
+        "original": {
+          "max_detected_width": 169.57,
+          "mean_detected_width": 161.31,
+          "mean_depth_span": 15.89,
+          "match_by_2s_from_start": 30,
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 198,
+          "measured": 198,
+          "below_rgb": 0,
+          "below_depth": 0,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 442.50688,
+            "p95": 458.15862
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 612.11313,
+            "p95": 667.25567
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 93.98445,
+            "p95": 147.15583
+          }
+        },
+        "mirrored": {
+          "max_detected_width": 171.77,
+          "mean_detected_width": 163.15,
+          "mean_depth_span": 16.1,
+          "match_by_2s_from_start": 30,
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 189,
+          "measured": 189,
+          "below_rgb": 0,
+          "below_depth": 0,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 445.13247,
+            "p95": 462.43737
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 582.63093,
+            "p95": 669.43671
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 86.60646,
+            "p95": 139.01
+          }
+        }
+      },
+      "132": {
+        "original": {
+          "max_detected_width": 139.54,
+          "mean_detected_width": 131.85,
+          "mean_depth_span": 13.13,
+          "match_by_2s_from_start": 30,
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 213,
+          "measured": 213,
+          "below_rgb": 0,
+          "below_depth": 0,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 460.06157,
+            "p95": 475.55213
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 674.18115,
+            "p95": 693.93063
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 122.19921,
+            "p95": 186.92658
+          }
+        },
+        "mirrored": {
+          "max_detected_width": 139.23,
+          "mean_detected_width": 132.42,
+          "mean_depth_span": 13.27,
+          "match_by_2s_from_start": 30,
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 213,
+          "measured": 213,
+          "below_rgb": 0,
+          "below_depth": 0,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 454.34014,
+            "p95": 469.89287
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 666.60611,
+            "p95": 685.99212
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 106.86268,
+            "p95": 168.83775
+          }
+        }
+      },
+      "108": {
+        "original": {
+          "max_detected_width": 113.71,
+          "mean_detected_width": 109.2,
+          "mean_depth_span": 10.81,
+          "match_by_2s_from_start": 30,
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 210,
+          "measured": 210,
+          "below_rgb": 0,
+          "below_depth": 0,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 445.95834,
+            "p95": 468.38479
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 658.20776,
+            "p95": 682.27929
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 97.37408,
+            "p95": 146.35367
+          }
+        },
+        "mirrored": {
+          "max_detected_width": 118.16,
+          "mean_detected_width": 110.71,
+          "mean_depth_span": 10.79,
+          "match_by_2s_from_start": 30,
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 210,
+          "measured": 210,
+          "below_rgb": 0,
+          "below_depth": 0,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 444.13763,
+            "p95": 466.68333
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 656.00213,
+            "p95": 683.76621
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 95.64712,
+            "p95": 144.22687
+          }
+        }
+      },
+      "93": {
+        "original": {
+          "max_detected_width": 100.46,
+          "mean_detected_width": 95.19,
+          "mean_depth_span": 9.42,
+          "match_by_2s_from_start": 30,
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 241,
+          "measured": 241,
+          "below_rgb": 0,
+          "below_depth": 241,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 445.64446,
+            "p95": 466.02746
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 766.39615,
+            "p95": 789.15633
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 112.25826,
+            "p95": 164.12129
+          }
+        },
+        "mirrored": {
+          "max_detected_width": 101.11,
+          "mean_detected_width": 96.23,
+          "mean_depth_span": 9.27,
+          "match_by_2s_from_start": 30,
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 240,
+          "measured": 240,
+          "below_rgb": 0,
+          "below_depth": 240,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 445.31867,
+            "p95": 459.69208
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 764.5484,
+            "p95": 781.40992
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 108.99329,
+            "p95": 163.52583
+          }
+        }
+      },
+      "92": {
+        "original": {
+          "max_detected_width": 100.11,
+          "mean_detected_width": 94.04,
+          "mean_depth_span": 9.31,
+          "match_by_2s_from_start": 30,
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 241,
+          "measured": 241,
+          "below_rgb": 0,
+          "below_depth": 241,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 447.93162,
+            "p95": 466.44454
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 769.95324,
+            "p95": 792.449
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 112.06572,
+            "p95": 164.47696
+          }
+        },
+        "mirrored": {
+          "max_detected_width": 99.39,
+          "mean_detected_width": 95.03,
+          "mean_depth_span": 9.15,
+          "match_by_2s_from_start": 30,
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 240,
+          "measured": 240,
+          "below_rgb": 0,
+          "below_depth": 240,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 448.58944,
+            "p95": 464.91662
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 766.99471,
+            "p95": 789.47862
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 110.17005,
+            "p95": 163.97854
+          }
+        }
+      },
+      "90": {
+        "original": {
+          "max_detected_width": 96.77,
+          "mean_detected_width": 91.61,
+          "mean_depth_span": 9.11,
+          "match_by_2s_from_start": 30,
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 240,
+          "measured": 240,
+          "below_rgb": 0,
+          "below_depth": 240,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 446.2483,
+            "p95": 460.69467
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 767.12847,
+            "p95": 786.05554
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 110.36927,
+            "p95": 173.12954
+          }
+        },
+        "mirrored": {
+          "max_detected_width": 96.76,
+          "mean_detected_width": 92.97,
+          "mean_depth_span": 8.98,
+          "match_by_2s_from_start": 30,
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 241,
+          "measured": 241,
+          "below_rgb": 0,
+          "below_depth": 241,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 445.6073,
+            "p95": 464.82533
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 768.25674,
+            "p95": 787.02571
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 105.31733,
+            "p95": 158.39875
+          }
+        }
+      },
+      "88": {
+        "original": {
+          "max_detected_width": 95.97,
+          "mean_detected_width": 90.27,
+          "mean_depth_span": 8.87,
+          "match_by_2s_from_start": 29,
+          "attempts": 30,
+          "outcomes": {
+            "match": 29,
+            "incomplete": 1
+          },
+          "usable": 29,
+          "incomplete_no_sample": 1,
+          "incomplete_all_depth_short": 1,
+          "frames": 253,
+          "measured": 253,
+          "below_rgb": 11,
+          "below_depth": 253,
+          "within_2s": 29,
+          "match_ms": {
+            "n": 29,
+            "mean": 449.36174,
+            "p95": 470.7075
+          },
+          "match_from_start_ms": {
+            "n": 29,
+            "mean": 775.01851,
+            "p95": 869.32854
+          },
+          "match_work_ms": {
+            "n": 29,
+            "mean": 113.23659,
+            "p95": 159.99962
+          }
+        },
+        "mirrored": {
+          "max_detected_width": 95.5,
+          "mean_detected_width": 91.05,
+          "mean_depth_span": 8.78,
+          "match_by_2s_from_start": 30,
+          "attempts": 30,
+          "outcomes": {
+            "match": 30
+          },
+          "usable": 30,
+          "incomplete_no_sample": 0,
+          "incomplete_all_depth_short": 0,
+          "frames": 248,
+          "measured": 248,
+          "below_rgb": 13,
+          "below_depth": 248,
+          "within_2s": 30,
+          "match_ms": {
+            "n": 30,
+            "mean": 449.46738,
+            "p95": 462.76583
+          },
+          "match_from_start_ms": {
+            "n": 30,
+            "mean": 795.13914,
+            "p95": 973.65671
+          },
+          "match_work_ms": {
+            "n": 30,
+            "mean": 113.06241,
+            "p95": 182.57421
+          }
+        }
+      }
+    },
+    "max_93": {
+      "max_detected_width": 92.98,
+      "mean_detected_width": 90.45,
+      "mean_depth_span": 8.9,
+      "match_by_2s_from_start": 44,
+      "attempts": 45,
+      "outcomes": {
+        "match": 44,
+        "incomplete": 1
+      },
+      "usable": 44,
+      "incomplete_no_sample": 1,
+      "incomplete_all_depth_short": 1,
+      "frames": 378,
+      "measured": 378,
+      "below_rgb": 17,
+      "below_depth": 378,
+      "within_2s": 44,
+      "match_ms": {
+        "n": 44,
+        "mean": 450.2857,
+        "p95": 468.71808
+      },
+      "match_from_start_ms": {
+        "n": 44,
+        "mean": 784.94338,
+        "p95": 893.666
+      },
+      "match_work_ms": {
+        "n": 44,
+        "mean": 115.08168,
+        "p95": 163.08375
+      }
+    },
+    "controls_93": {
+      "absent": {
+        "unknown": 4
+      },
+      "tie": {
+        "ambiguous": 4
+      },
+      "flat": {
+        "incomplete": 4
+      },
+      "missing": {
+        "incomplete": 4
+      },
+      "tilt": {
+        "incomplete": 4
+      },
+      "spike": {
+        "incomplete": 4
+      },
+      "cylinder": {
+        "incomplete": 4
+      }
+    },
+    "controls": {
+      "absent": {
+        "unknown": 4
+      },
+      "tie": {
+        "ambiguous": 4
+      },
+      "flat": {
+        "incomplete": 4
+      },
+      "missing": {
+        "incomplete": 4
+      }
+    }
+  },
+  "paired": {
+    "gained": 8,
+    "lost": 0,
+    "before": {
+      "max_detected_width": 171.77,
+      "mean_detected_width": 109.63,
+      "mean_depth_span": 10.78,
+      "match_by_2s_from_start": 411,
+      "attempts": 411,
+      "outcomes": {
+        "match": 411
+      },
+      "usable": 411,
+      "incomplete_no_sample": 0,
+      "incomplete_all_depth_short": 0,
+      "frames": 3085,
+      "measured": 3085,
+      "below_rgb": 0,
+      "below_depth": 1852,
+      "within_2s": 411,
+      "match_ms": {
+        "n": 411,
+        "mean": 441.9189,
+        "p95": 454.02233
+      },
+      "match_from_start_ms": {
+        "n": 411,
+        "mean": 704.85762,
+        "p95": 774.172
+      },
+      "match_work_ms": {
+        "n": 411,
+        "mean": 94.58921,
+        "p95": 127.51008
+      }
+    },
+    "after": {
+      "max_detected_width": 171.77,
+      "mean_detected_width": 109.64,
+      "mean_depth_span": 10.78,
+      "match_by_2s_from_start": 411,
+      "attempts": 411,
+      "outcomes": {
+        "match": 411
+      },
+      "usable": 411,
+      "incomplete_no_sample": 0,
+      "incomplete_all_depth_short": 0,
+      "frames": 3084,
+      "measured": 3084,
+      "below_rgb": 0,
+      "below_depth": 1851,
+      "within_2s": 411,
+      "match_ms": {
+        "n": 411,
+        "mean": 447.64954,
+        "p95": 466.02746
+      },
+      "match_from_start_ms": {
+        "n": 411,
+        "mean": 712.20636,
+        "p95": 783.94079
+      },
+      "match_work_ms": {
+        "n": 411,
+        "mean": 105.75929,
+        "p95": 163.97854
+      }
+    }
+  }
+}
