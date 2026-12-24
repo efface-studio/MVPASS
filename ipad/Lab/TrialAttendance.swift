@@ -555,10 +555,14 @@ extension DepthSurface {
         // Fix the sampling centre relative to the eyes before reading the
         // map. Use distinct native sensor cells, never resized depth.
         let px = (nose.x*scale+0.10*dy).rounded(), py = (nose.y*scale-0.10*dx).rounded()
+        return hasContour(px:px,py:py,span:span,recenter:span <= 26) ? .subtle : raw
+    }
+
+    private func hasContour(px: Double, py: Double, span: Double, recenter: Bool) -> Bool {
         let step = max(1,Int(span/18))
         let radius = Int(0.65*span)/step
         guard px >= Double(radius*step), py >= Double(radius*step),
-              px < Double(width-radius*step), py < Double(self.height-radius*step) else { return raw }
+              px < Double(width-radius*step), py < Double(self.height-radius*step) else { return false }
         struct Cell {
             let x,y,z: Double
             var side: Int { abs(x) > abs(y) ? (x < 0 ? 0:1) : (y < 0 ? 2:3) }
@@ -584,7 +588,7 @@ extension DepthSurface {
             }
         }
         guard rim.count*2 >= expected, rimCount.allSatisfy({ $0 >= 3 }),
-              core.count >= 4, core.count*2 >= central else { return raw }
+              core.count >= 4, core.count*2 >= central else { return false }
 
         // A tilted plane remains affine in inverse depth. Fit the reference
         // only to the outer ring; no point used to prove relief is in the fit.
@@ -596,24 +600,46 @@ extension DepthSurface {
             xx += x*x; yy += y*y; xy += x*y; xz += x*z; yz += y*z
         }
         let det = xx*yy-xy*xy
-        guard det > 0, abs(mx) < 0.20, abs(my) < 0.20 else { return raw }
+        guard det > 0, abs(mx) < 0.20, abs(my) < 0.20 else { return false }
         let gx = (xz*yy-yz*xy)/det, gy = (yz*xx-xz*xy)/det
         let origin = mz-mx*gx-my*gy
-        guard origin > 0, hypot(gx,gy) < 0.075*origin*origin else { return raw }
+        guard origin > 0, hypot(gx,gy) < 0.075*origin*origin else { return false }
         func height(_ p: Cell) -> Double { 1/(origin+p.x*gx+p.y*gy)-1/p.z }
-        let noise = rim.map { abs(height($0)) }.sorted()[rim.count/2]
-        let tip = core.map(height).sorted()[core.count/2]
-        guard (0.008...0.055).contains(tip), tip > max(3*noise,6*Double(Float16(1/origin).ulp)),
-              core.filter({ height($0) >= tip*0.5 }).count*3 >= core.count*2 else { return raw }
-        // Require a shoulder in all four sectors, including above and below
-        // the tip. A hole, single spike or a one-axis roll is not a nose.
-        for side in 0..<4 {
-            let values = band.filter { $0.side == side }.map(height).sorted()
-            guard values.count >= 3 else { return raw }
-            let rise = values[values.count/2]
-            guard rise > max(0.0015,tip*0.09), rise < tip*0.92 else { return raw }
+        func supported() -> Bool {
+            let noise = rim.map { abs(height($0)) }.sorted()[rim.count/2]
+            let tip = core.map(height).sorted()[core.count/2]
+            guard (0.008...0.055).contains(tip), tip > max(3*noise,6*Double(Float16(1/origin).ulp)),
+                  core.filter({ height($0) >= tip*0.5 }).count*3 >= core.count*2 else { return false }
+            // Require a shoulder in all four sectors, including above and below
+            // the tip. A hole, single spike or a one-axis roll is not a nose.
+            for side in 0..<4 {
+                let values = band.filter { $0.side == side }.map(height).sorted()
+                guard values.count >= 3 else { return false }
+                let rise = values[values.count/2]
+                guard rise > max(0.0015,tip*0.09), rise < tip*0.92 else { return false }
+            }
+            return true
         }
-        return .subtle
+        if supported() { return true }
+        // A colour landmark can land below the depth peak during a nod.
+        // Estimate one bounded offset from the inner region after removing
+        // tilt. Check both curvatures, then repeat every support test once
+        // on the native map. The original RGB alignment never changes.
+        guard recenter else { return false }
+        var dx = 0.0, dy = 0.0, total = 0.0
+        for region in [core,band] {
+            for cell in region {
+                let weight = min(0.055,max(0,height(cell)))
+                dx += cell.x*weight
+                dy += cell.y*weight
+                total += weight
+            }
+        }
+        guard total > 0 else { return false }
+        let x = (2*span*dx/total).rounded(), y = (2*span*dy/total).rounded()
+        guard (1...0.16*span).contains(hypot(x,y)),
+              roundedInTwoDirections(x:px+x,y:py+y,span:span) else { return false }
+        return hasContour(px:px+x,py:py+y,span:span,recenter:false)
     }
 }
 
@@ -1002,6 +1028,22 @@ struct AttendanceScan {
 
     init(gallery: [[Vector]]) { self.gallery = gallery }
 
+    // Keep the empty-scene cadence. Once tracking, don't skip the first
+    // independent map at a probe deadline just because the previous
+    // tracking update arrived a little late.
+    static let probeSpacing: Int64 = 180
+    static func shouldProcess(elapsed: Int64, sinceProbe: Int64?, collectingDepth: Bool) -> Bool {
+        if elapsed >= 90 { return true }
+        guard elapsed >= 65 else { return false }
+        if let sinceProbe { return sinceProbe >= probeSpacing }
+        return collectingDepth
+    }
+
+    func shouldProcess(elapsed: Int64, captured: Int64) -> Bool {
+        Self.shouldProcess(elapsed:elapsed,sinceProbe:lastProbe.map { captured-$0 },
+                           collectingDepth:narrow.active || depthCheck == .subtle)
+    }
+
     mutating func reset(_ text: String) {
         boxes.removeAll(keepingCapacity:true)
         previousFace = nil
@@ -1105,7 +1147,7 @@ struct AttendanceScan {
         case .format: reject("format",depth.hint); return nil
         }
         previousFace = subject
-        if let lastProbe, now-lastProbe < 180 { return nil }
+        if let lastProbe, now-lastProbe < Self.probeSpacing { return nil }
         var aligned: [Float]
         do { aligned = try rgb.align(face,quality,border: .sfaceContext) }
         catch let issue as Retry {
