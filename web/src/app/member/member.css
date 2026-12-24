@@ -98,8 +98,6 @@ dialog:has(.member-ticket) .fields { padding:14px 10px; }
 .member-ticket strong { font-size:17px; color:var(--color-sea); font-variant-numeric:tabular-nums; }
 .member-ticket [role="status"] svg { color:#14754d; }
 @media(max-width:540px){
-  .member-shell .application-page fieldset { grid-template-columns:minmax(0,1fr); }
-  .member-shell .application-page fieldset>label { grid-column:1; }
   .member-shell .apply-kinds { justify-content:space-between; gap:4px; }
   .member-shell .apply-kinds button { font-size:15px; }
 }
