@@ -330,6 +330,7 @@ struct DepthSurface {
 /// liveness. A rejected foreground visitor never promotes a bystander.
 struct ForegroundFace {
     let face: Face
+    let detectionIndex: Int
     let distance: Double?
     private let crowded: Bool
 
@@ -338,26 +339,28 @@ struct ForegroundFace {
         crowded = faces.count > 1
         guard crowded else {
             face = first
+            detectionIndex = 0
             distance = surface?.range(of:first,in:rgb)?.median
             return
         }
         guard let surface else { return nil }
         // One pass over all detections. Even a face without landmarks
         // must be accounted for. Never resolve ties using detection order.
-        var nearest = first, runnerUp = Double.infinity
+        var nearest = 0, runnerUp = Double.infinity
         var best = (near: Double.infinity, median: Double.infinity, far: Double.infinity)
-        for candidate in faces {
+        for (index,candidate) in faces.enumerated() {
             guard let band = surface.range(of:candidate,in:rgb) else { return nil }
             if band.median < best.median {
                 runnerUp = min(runnerUp,best.near)
-                nearest = candidate
+                nearest = index
                 best = band
             } else {
                 runnerUp = min(runnerUp,band.near)
             }
         }
         guard runnerUp - best.far >= 0.035 else { return nil }
-        face = nearest
+        detectionIndex = nearest
+        face = faces[nearest]
         distance = best.median
     }
 
@@ -936,6 +939,44 @@ struct NarrowTrack {
     }
 }
 
+/// Display coordinates in this frame only. A detection index is not a gallery index.
+struct FaceBox: Equatable {
+    enum State { case detected, verified, rejected }
+    let rect: CGRect
+    let state: State
+
+    init?(_ face: Face, within image: CGRect, state: State) {
+        let height = face.height ?? face.width
+        guard face.width.isFinite, height.isFinite, face.width > 0, height > 0,
+              face.center.x.isFinite, face.center.y.isFinite else { return nil }
+        let detected = CGRect(x:face.center.x-face.width/2,y:face.center.y-height/2,
+                              width:face.width,height:height)
+        let clipped = detected.intersection(image)
+        guard !clipped.isEmpty else { return nil }
+        self.rect = clipped
+        self.state = state
+    }
+
+    static func detections(_ faces: [Face], in image: CGRect, subject: Int?, state: State) -> [FaceBox] {
+        faces.enumerated().compactMap { index, face in
+            FaceBox(face,within:image,state:subject == index ? state : .detected)
+        }
+    }
+
+    static func outline(_ rect: CGRect, in bounds: CGRect) -> CGRect? {
+        guard !rect.isEmpty, !rect.isInfinite, bounds.width > 8, bounds.height > 8 else { return nil }
+        let margin = min(rect.width,rect.height)*0.035
+        let box = rect.insetBy(dx:-margin,dy:-margin).intersection(bounds.insetBy(dx:3,dy:3))
+        return !box.isNull && box.width > 8 && box.height > 8 ? box : nil
+    }
+
+    func mirrored(from image: CGSize, into preview: CGRect) -> CGRect {
+        let sx = preview.width/image.width, sy = preview.height/image.height
+        return CGRect(x:preview.maxX-rect.maxX*sx,y:preview.minY+rect.minY*sy,
+                      width:rect.width*sx,height:rect.height*sy)
+    }
+}
+
 /// A decision always needs three complete, independently timed, depth-supported
 /// probes. An ambiguous foreground, a new visitor, a planar sample or a
 /// time discontinuity invalidates the track.
@@ -946,7 +987,7 @@ struct AttendanceScan {
     private(set) var depthCheck: DepthEvidence?
     // Display only. Pixel bounds on the upright, unmirrored video output.
     // Never use the preview to choose a visitor or decide a match.
-    private(set) var targetBounds: CGRect?
+    private(set) var boxes: [FaceBox] = []
     #if MVPASS_FACE_CHECK
     private(set) var reading = CaptureReading()
     #endif
@@ -962,7 +1003,7 @@ struct AttendanceScan {
     init(gallery: [[Vector]]) { self.gallery = gallery }
 
     mutating func reset(_ text: String) {
-        targetBounds = nil
+        boxes.removeAll(keepingCapacity:true)
         previousFace = nil
         firstProbe = nil
         narrow = NarrowTrack()
@@ -986,8 +1027,14 @@ struct AttendanceScan {
                         now: Int64, extract: ([Float]) throws -> Vector) throws -> LocalMatch? {
         issue = nil
         depthCheck = nil
-        targetBounds = nil
         let selected = ForegroundFace(faces,rgb:rgb,surface:surface)
+        var decision = FaceBox.State.detected
+        // A retry or a distance tie is not a final decision. Never reuse an
+        // index after Vision returns a different detection order.
+        defer {
+            let image = CGRect(x:0,y:0,width:rgb.width,height:rgb.height)
+            boxes = FaceBox.detections(faces,in:image,subject:selected?.detectionIndex,state:decision)
+        }
         #if MVPASS_FACE_CHECK
         reading = CaptureReading(selected, count:faces.count)
         defer {
@@ -1014,19 +1061,6 @@ struct AttendanceScan {
         if let previousFace, subject.changed(from:previousFace,singleMotion:0.28) {
             reject("motion","잠시 움직이지 말아 주세요")
             return nil
-        }
-        // A quality retry resets the matching history, but should not blink
-        // the frame for a person who is still in view.
-        var visible: CGRect?
-        defer { targetBounds = visible }
-        let height = face.height ?? face.width
-        if face.width.isFinite, height.isFinite, face.width > 0, height > 0,
-           face.center.x.isFinite, face.center.y.isFinite {
-            let x = face.center.x - face.width * 0.5
-            let y = face.center.y - height * 0.5
-            let detected = CGRect(x:x,y:y,width:face.width,height:height)
-            let rect = detected.intersection(CGRect(x:0,y:0,width:rgb.width,height:rgb.height))
-            if !rect.isEmpty { visible = rect }
         }
         if let problem = quality.distance(face, width: rgb.width) {
             if problem == "closer", narrow.skipJitter(surface,face:face,rgb:rgb,now:now) {
@@ -1102,6 +1136,7 @@ struct AttendanceScan {
         status.instruction = "얼굴을 확인하고 있습니다"
         guard probes.count == 3 else { return nil }
         let match = LocalMatch.identify(probes,gallery: gallery)
+        decision = match.reason == .match && match.index != nil ? .verified : .rejected
         reset("카메라를 바라봐 주세요")
         return match
     }

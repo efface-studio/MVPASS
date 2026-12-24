@@ -1,82 +1,73 @@
 import AVFoundation
 import SwiftUI
 
-/// The preview layer accounts for its actual aspect fit, mirroring and rotation.
-/// Only the already selected subject's bounds reach this layer.
-final class FaceReticle: UIView {
-    private var target: CGRect?
-    private var lastBounds = CGRect.zero
-
-    func display(_ target: CGRect?, on preview: AVCaptureVideoPreviewLayer) {
-        self.target = target
-        place(on:preview)
-    }
-
-    func place(on preview: AVCaptureVideoPreviewLayer) {
-        guard let target, !target.isEmpty, !preview.bounds.isEmpty else {
-            layer.removeAllAnimations()
-            isHidden = true
-            return
-        }
-        let raw = preview.layerRectConverted(fromMetadataOutputRect:target)
-        guard !raw.isEmpty, !raw.isInfinite else { isHidden = true; return }
-        let margin = max(4,min(raw.width,raw.height)*0.08)
-        let box = raw.insetBy(dx:-margin,dy:-margin).intersection(preview.bounds.insetBy(dx:4,dy:4))
-        guard !box.isNull, box.width > 12, box.height > 12 else { isHidden = true; return }
-        move(to:box,within:preview.bounds)
-    }
-
-    func move(to box: CGRect, within bounds: CGRect) {
-        let animate = !isHidden && !frame.isEmpty && lastBounds == bounds &&
-            !UIAccessibility.isReduceMotionEnabled && frame.intersects(box)
-        lastBounds = bounds
-        isHidden = false
-        guard !frame.equalTo(box) else { return }
-        if animate {
-            UIView.animate(withDuration:0.09,delay:0,options:[.beginFromCurrentState,.curveEaseOut,.allowUserInteraction]) {
-                self.frame = box
-            }
-        } else {
-            layer.removeAllAnimations()
-            frame = box
-        }
-    }
+/// Live detections are always gray. A frozen, matched frame alone can use green.
+final class FaceReticle: UIImageView {
+    private var targets: [CGRect] = []
+    private var feedback: FaceFeedback?
+    private var outlines: [CAShapeLayer] = []
 
     override init(frame: CGRect) {
         super.init(frame:frame)
-        isHidden = true
         isUserInteractionEnabled = false
-        isOpaque = false
-        contentMode = .redraw
-        layer.shadowColor = UIColor.black.cgColor
-        layer.shadowRadius = 2
-        layer.shadowOffset = .zero
-        layer.shadowOpacity = 0.55
+        contentMode = .scaleAspectFit
     }
 
     required init?(coder: NSCoder) { nil }
 
-    override func draw(_ rect: CGRect) {
-        let inset = bounds.insetBy(dx:2,dy:2)
-        let side = min(inset.width,inset.height)
-        let r = min(19,side*0.12)
-        let inner = UIBezierPath(roundedRect:inset,cornerRadius:r)
-        UIColor.white.withAlphaComponent(0.6).setStroke()
-        inner.lineWidth = 1
-        inner.stroke()
-        let length = min(44,side*0.24)
-        guard let ctx = UIGraphicsGetCurrentContext() else { return }
-        ctx.saveGState()
-        for x in [bounds.minX,bounds.maxX-length] {
-            for y in [bounds.minY,bounds.maxY-length] {
-                ctx.addRect(CGRect(x:x,y:y,width:length,height:length))
-            }
+    func display(_ targets: [CGRect], feedback: FaceFeedback?, on preview: AVCaptureVideoPreviewLayer) {
+        if self.feedback?.image !== feedback?.image {
+            image = feedback.map { UIImage(cgImage:$0.image,scale:1,orientation:.upMirrored) }
         }
-        ctx.clip()
-        UIColor.white.setStroke()
-        inner.lineWidth = min(3.6,max(2,side*0.019))
-        inner.stroke()
-        ctx.restoreGState()
+        self.targets = targets
+        self.feedback = feedback
+        place(on:preview)
+    }
+
+    func place(on preview: AVCaptureVideoPreviewLayer) {
+        CATransaction.begin()
+        // Detection order can change at every frame. Never tween between people.
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        frame = preview.bounds
+        let count = feedback?.boxes.count ?? targets.count
+        while outlines.count < count {
+            let line = CAShapeLayer()
+            line.fillColor = nil
+            line.shadowColor = UIColor.black.cgColor
+            line.shadowOpacity = 0.55
+            line.shadowOffset = .zero
+            line.shadowRadius = 1.5
+            layer.addSublayer(line)
+            outlines.append(line)
+        }
+        for (index,line) in outlines.enumerated() {
+            line.isHidden = true
+            guard index < count, !bounds.isEmpty else { continue }
+            let rect: CGRect
+            let state: FaceBox.State
+            if let feedback {
+                let size = CGSize(width:feedback.image.width,height:feedback.image.height)
+                let box = feedback.boxes[index]
+                rect = box.mirrored(from:size,into:AVMakeRect(aspectRatio:size,insideRect:bounds))
+                state = box.state
+            } else {
+                rect = preview.layerRectConverted(fromMetadataOutputRect:targets[index])
+                state = .detected
+            }
+            guard let box = FaceBox.outline(rect,in:bounds) else { continue }
+            let radius = min(16,min(box.width,box.height)*0.12)
+            line.frame = bounds
+            line.path = UIBezierPath(roundedRect:box,cornerRadius:radius).cgPath
+            switch state {
+            case .detected: line.strokeColor = UIColor(white:0.72,alpha:0.96).cgColor
+            case .verified: line.strokeColor = UIColor.systemGreen.cgColor
+            case .rejected: line.strokeColor = UIColor.systemRed.cgColor
+            }
+            line.lineWidth = state == .detected ? 2 : 3.5
+            line.zPosition = state == .detected ? 0 : 1
+            line.isHidden = false
+        }
     }
 }
 
@@ -94,6 +85,10 @@ struct FaceCaptureView: View {
     private var scanning: Bool { camera.live && camera.captureSize != nil }
     private var rotating: Bool { enrolling && guide.ready }
     private var instruction: String {
+        if let feedback = camera.feedback {
+            if feedback.verified { return text("인증됨") }
+            return text(enrolling ? "등록 중단" : "인증 실패")
+        }
         guard scanning else { return text("카메라 준비 중") }
         if camera.status.instruction == "코끝으로 원을 그려 주세요" {
             return text("고개를 천천히 돌려 주세요")
@@ -134,7 +129,7 @@ struct FaceCaptureView: View {
                     .frame(minHeight:wide ? 0 : compact ? 96 : 152)
                     .layoutPriority(1)
                 }
-                if let stop {
+                if let stop, camera.feedback == nil {
                     Button(action:stop) {
                         Label("촬영 중단",systemImage:"stop.fill")
                             .font(.body.weight(.medium)).foregroundStyle(.white.opacity(0.9))
@@ -167,7 +162,7 @@ struct FaceCaptureView: View {
             Text(title).font(.headline).lineLimit(2).minimumScaleFactor(0.75)
                 .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
             Spacer(minLength:0)
-            if enrolling {
+            if enrolling && camera.feedback == nil {
                 Button { camera.restartEnrollment() } label: {
                     Image(systemName:"arrow.counterclockwise").frame(width:46,height:46)
                         .background(Color.white.opacity(0.09),in:Circle())
@@ -183,8 +178,9 @@ struct FaceCaptureView: View {
     private func preview(wide: Bool) -> some View {
         let aspect = camera.captureSize.map { $0.width / $0.height } ?? (wide ? 4.0/3 : 3.0/4)
         return ZStack {
-            if camera.live {
-                Feed(session:camera.session,fullFrame:true,target:enrolling ? nil : camera.target)
+            if camera.live || camera.feedback != nil {
+                Feed(session:camera.session,fullFrame:true,targets:enrolling ? [] : camera.targets,
+                     feedback:camera.feedback)
                     .accessibilityHidden(true)
                 if enrolling && scanning { RotationOverlay(guide:guide) }
             } else {
@@ -202,7 +198,14 @@ struct FaceCaptureView: View {
     private func instructions(compact: Bool) -> some View {
         let size = min(compact ? 23:36,headline)
         return VStack(spacing:10) {
-            Text(instruction)
+            HStack(spacing:8) {
+                if let feedback = camera.feedback {
+                    Image(systemName:feedback.verified ? "checkmark.circle.fill" : "xmark.circle.fill")
+                        .foregroundStyle(feedback.verified ? Color.green : Color.red)
+                        .accessibilityHidden(true)
+                }
+                Text(instruction)
+            }
                 .font(.system(size:size,weight:.bold))
                 .tracking(-size*0.035)
                 .multilineTextAlignment(.center)
@@ -214,7 +217,7 @@ struct FaceCaptureView: View {
                     hint("흰 선이 남은 방향으로 가볍게 움직여 주세요")
                 } else if enrolling && !guide.ready {
                     hint("정면을 확인하면 바로 시작해요")
-                } else if !enrolling && camera.target == nil && camera.status.instruction == "카메라를 바라봐 주세요" {
+                } else if !enrolling && camera.targets.isEmpty && camera.status.instruction == "카메라를 바라봐 주세요" {
                     hint("카메라와 가장 가까운 한 분을 확인해요")
                 }
             }
