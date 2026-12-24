@@ -14,18 +14,31 @@ private let texture: [UInt8] = {
 }()
 private let fixed = try Vector([1]+Array(repeating:0,count:dim-1))
 
-private func completes(eyeSpan: Double, horizontal: Double, vertical: Double,
-                       phase: Double, rate: Double, reverse: Bool, hasPitch: Bool) throws -> Bool {
+private struct Setup {
+    let initialYaw, initialPitch, tip, lips: Double
+}
+
+private func projectSweep(eyeSpan: Double, horizontal: Double, vertical: Double,
+                          phase: Double, rate: Double, reverse: Bool, hasPitch: Bool,
+                          rotation: Double? = nil, holes: Bool = false,
+                          setup: Setup? = nil) throws -> (complete: Bool, guide: RotationGuide) {
     var run = CircularEnrollment()
-    let distance = 0.67
+    let distance = rotation == nil ? 0.67 : 60/eyeSpan
+    let start = rotation == nil ? 0.6 : 0.8
+    let seconds = rotation ?? 3.9
     let focal = eyeSpan*distance/0.063
-    for i in 0...Int(4.5*rate) {
+    let tip = setup?.tip ?? 0.023, lips = setup?.lips ?? 0.005
+    let noiseScale = setup != nil ? 0.0015 : (rotation == nil ? 0.0006 : 0.001)
+    let dropoutInterval = setup == nil ? 15 : 13
+    for i in 0...Int((start+seconds)*rate) {
         let t = Double(i)/rate
-        let angle = phase + (reverse ? 1.0 : -1.0)*2 * .pi*(t-0.6)/3.9
-        let sweep = min(1,max(0,(t-0.5)/0.1))
-        let yaw = horizontal*sweep*cos(angle)+0.8*sin(Double(i))
-        let pitch = vertical*sweep*sin(angle)+0.5*sin(Double(i)*0.93)
+        let angle = phase + (reverse ? 1.0 : -1.0)*2 * .pi*(t-start)/seconds
+        let sweep = min(1,max(0,(t-(rotation == nil ? 0.5 : 0.7))/0.1))
+        let yaw = (setup?.initialYaw ?? 0)+horizontal*sweep*cos(angle)+0.8*sin(Double(i))
+        let pitch = (setup?.initialPitch ?? 0)+vertical*sweep*sin(angle)+0.5*sin(Double(i)*0.93)
         let ya = yaw * .pi/180, pa = pitch * .pi/180
+        let roll = setup.map { $0.initialPitch/55+0.045*cos(t*5) } ?? 0
+        let cr = cos(roll), sr = sin(roll)
         let cx = 179+13*cos(2.5*t), cy = 165+14*sin(3.3*t)
 
         // Rotate first in 3D, then apply perspective. Neither the projected
@@ -33,11 +46,14 @@ private func completes(eyeSpan: Double, horizontal: Double, vertical: Double,
         func project(_ x: Double, _ y: Double, _ z: Double) -> Point {
             let u = x*cos(ya)-z*sin(ya), w = x*sin(ya)+z*cos(ya)
             let v = y*cos(pa)-w*sin(pa), depth = distance+w*cos(pa)+y*sin(pa)
-            return Point(x:cx+focal*u/depth,y:cy+focal*v/depth)
+            let j = (t+37*x+97*y)*45
+            let jitter = setup == nil ? 0.0 : 0.30
+            return Point(x:cx+focal*(u*cr-v*sr)/depth+jitter*sin(j),
+                         y:cy+focal*(u*sr+v*cr)/depth+jitter*cos(j*1.33))
         }
         let marks = [
             project(-0.0315,-0.033,0),project(0.0315,-0.033,0),
-            project(0,0,-0.023),project(-0.025,0.036,-0.005),project(0.025,0.036,-0.005)
+            project(0,0,-tip),project(-0.025,0.036,-lips),project(0.025,0.036,-lips)
         ]
         let face = Face(center:Point(x:cx,y:cy),width:eyeSpan*2.4,yaw:yaw,marks:marks,
                         height:eyeSpan*2.8,pitch:hasPitch ? pitch : nil)
@@ -46,10 +62,13 @@ private func completes(eyeSpan: Double, horizontal: Double, vertical: Double,
             let py = Double(row*3), dy = py-marks[2].y
             for col in 0..<depthWidth {
                 let px = Double(col*3), dx = px-marks[2].x
-                let plane = distance/(1-((px-cx)*tan(ya)+(py-cy)*tan(pa))/focal)
-                let ridge = 0.024*exp(-(dx*dx+dy*dy*0.66)/(0.097*eyeSpan*eyeSpan))
-                let noise = 0.0006*cos(Double(row*11+col*17+i))
-                samples[row*depthWidth+col] = Float(plane-ridge+noise)
+                let u = (px-cx)*cr+(py-cy)*sr, v = (py-cy)*cr-(px-cx)*sr
+                let plane = distance/(1-(u*tan(ya)+v*tan(pa))/focal)
+                let ridge = (setup?.tip ?? 0.024)*exp(-(dx*dx+dy*dy*0.66)/(0.097*eyeSpan*eyeSpan))
+                let noise = noiseScale*cos(Double(row*11+col*17+i))
+                let depth = plane-ridge+noise
+                let dropout = holes && (col*37+row*71+i*13)%23 == 0
+                samples[row*depthWidth+col] = dropout ? .nan : (rotation == nil ? Float(depth) : Float(Float16(depth)))
             }
         }
         let now = Int64((t*1000).rounded())
@@ -57,15 +76,91 @@ private func completes(eyeSpan: Double, horizontal: Double, vertical: Double,
             let map = DepthSurface(width:depthWidth,height:depthWidth,stride:depthWidth,pixels:pixels)
             try texture.withUnsafeBufferPointer { bytes in
                 let rgb = RgbFrame(width:width,height:width,stride:width*4,pixels:bytes)
-                try run.frame([face],rgb:rgb,surface:i%15 == 7 ? nil : map,now:now) { _ in fixed }
+                try run.frame([face],rgb:rgb,surface:i%dropoutInterval == 7 ? nil : map,now:now) { _ in fixed }
             }
         }
         if run.status.step == .registered {
             precondition(run.samples.count == 5 && run.guide.percent == 100)
-            return true
+            return (true,run.guide)
         }
     }
-    return false
+    return (false,run.guide)
+}
+
+private struct Coverage {
+    private(set) var complete = 0
+    private var front = 0
+    private var turns = [Int](repeating:0,count:RotationGuide.turns.count)
+
+    mutating func add(_ result: (complete: Bool,guide: RotationGuide)) {
+        if result.complete { complete += 1 }
+        if result.guide.ready { front += 1 }
+        for (index,turn) in RotationGuide.turns.enumerated() where !result.guide.missing.contains(turn) {
+            turns[index] += 1
+        }
+    }
+
+    var row: String { ([complete,front]+turns).map(String.init).joined(separator:" ") }
+}
+
+// A tilted camera changes how the mouth projects relative to the two eyes.
+// Vary camera pitch, landmark noise, roll, depth and facial proportions.
+if CommandLine.arguments.contains("--tilted") {
+    for span in [40.0,52,72,105] {
+        var passed = 0
+        for (yaw,pitch) in [(18.0,9.0),(24,13),(30,16)] {
+            for (tip,lips) in [(0.016,0.001),(0.021,0.006),(0.026,0.008)] {
+                for bias in [-6.0,6.0] {
+                    var counts = Coverage()
+                    for (phase,rate) in [(0.25,12.0),(1.7,20.0)] {
+                        for start in [-3.0,4.0] {
+                            let setup = Setup(initialYaw:start,initialPitch:bias,tip:tip,lips:lips)
+                            for length in [2.4,3.6] {
+                                for reverse in [true,false] {
+                                    try counts.add(projectSweep(eyeSpan:span,horizontal:yaw,vertical:pitch,
+                                        phase:phase,rate:rate,reverse:reverse,hasPitch:start>0,rotation:length,
+                                        holes:true,setup:setup))
+                                }
+                            }
+                        }
+                    }
+                    passed += counts.complete
+                    print(Int(span),Int(yaw),Int(tip*1000),Int(bias),counts.row)
+                }
+            }
+        }
+        #if !ENROLLMENT_BASELINE
+        precondition(passed >= (span == 40 ? 240 : 270))
+        #endif
+    }
+    exit(0)
+}
+
+// One uninterrupted sweep per trial. Columns are eye span, yaw, seconds,
+// holes, completions, then filled front/left/right/up/down sectors out of 8.
+if CommandLine.arguments.contains("--motion") {
+    for span in [76.0,54,45,41,38,34,31,29,28,27] {
+        for (yaw,pitch) in [(16.0,8.0),(21,10),(28,14),(36,17)] {
+            for seconds in [1.8,2.8,4.2] {
+                for holes in [false,true] {
+                    var counts = Coverage()
+                    for (phase,rate) in [(0.0,30.0),(1.2,15.0)] {
+                        for reverse in [true,false] {
+                            for hasPitch in [true,false] {
+                                try counts.add(projectSweep(eyeSpan:span,horizontal:yaw,vertical:pitch,
+                                    phase:phase,rate:rate,reverse:reverse,hasPitch:hasPitch,rotation:seconds,holes:holes))
+                            }
+                        }
+                    }
+                    print(Int(span),Int(yaw),seconds,holes ? 1 : 0,counts.row)
+                    #if !ENROLLMENT_BASELINE
+                    if span >= 45 && seconds >= 2.8 { precondition(counts.complete == 8) }
+                    #endif
+                }
+            }
+        }
+    }
+    exit(0)
 }
 
 var passed = 0
@@ -76,8 +171,8 @@ for yaw in [21.0,30.0] {
             for (phase,rate) in [(0.0,30.0),(1.2,24.0)] {
                 for reverse in [true,false] {
                     for hasPitch in [true,false] {
-                        if try completes(eyeSpan:span,horizontal:yaw,vertical:pitch,
-                                         phase:phase,rate:rate,reverse:reverse,hasPitch:hasPitch) {
+                        if try projectSweep(eyeSpan:span,horizontal:yaw,vertical:pitch,
+                                            phase:phase,rate:rate,reverse:reverse,hasPitch:hasPitch).complete {
                             count += 1
                         }
                     }
