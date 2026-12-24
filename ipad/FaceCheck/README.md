@@ -1,4 +1,4 @@
-# iPhone 얼굴인식 테스트
+# MVPASS Face — iPhone 얼굴인식 테스트
 
 TrueDepth 카메라에서 얼굴 등록과 1인 비교를 확인하는 별도 앱이다. MovePass 키오스크와 같은 기기에 설치할 수 있다. 테스트 앱의 번들 ID는 `kr.mvpass.face`다.
 

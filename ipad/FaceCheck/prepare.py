@@ -113,7 +113,7 @@ def make():
             MARKETING_VERSION="1.0",
             CURRENT_PROJECT_VERSION="6",
             SKIP_INSTALL="NO",
-            INFOPLIST_KEY_CFBundleDisplayName="얼굴인식 테스트",
+            INFOPLIST_KEY_CFBundleDisplayName="MVPASS Face",
             INFOPLIST_KEY_NSCameraUsageDescription="얼굴 등록과 비교를 시험할 때만 전면 카메라를 사용해요. 사진과 깊이 영상은 저장하지 않아요.",
             INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone=ORIENTATIONS,
             INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad=ORIENTATIONS,
