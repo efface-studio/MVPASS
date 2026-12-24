@@ -12,12 +12,18 @@ struct RotationOverlay: View {
             let diameter = min(bounds.size.width,bounds.size.height)
             let radius = diameter * 0.414
             let thickness = max(6,diameter * 0.033)
-            let margin = min(diameter/2,radius+max(19,thickness*1.6))
-            let center = CGPoint(
-                x:max(margin,min(bounds.size.width-margin,bounds.size.width*guide.center.x)),
-                y:max(margin,min(bounds.size.height-margin,bounds.size.height*guide.center.y))
-            )
+            let center = CGPoint(x:bounds.size.width/2,y:bounds.size.height/2)
+            let progressRadius = radius - max(5,thickness*0.55)
             ZStack {
+                // The inner arc reflects every accepted sample, including
+                // the initial frontal frames before the sector ticks fill.
+                Circle()
+                    .trim(from:0,to:CGFloat(guide.percent)/100)
+                    .stroke(.mint,style:StrokeStyle(lineWidth:3,lineCap:.round))
+                    .frame(width:2*progressRadius,height:2*progressRadius)
+                    .rotationEffect(.degrees(-90))
+                    .animation(reduced || guide.percent == 0 ? nil : .easeOut(duration:0.15),value:guide.percent)
+                    .position(center)
                 Canvas { context, _ in
                     for (i, turn) in turns.enumerated() {
                         let collected = guide.counts[turn,default:0]
@@ -42,14 +48,14 @@ struct RotationOverlay: View {
                     }
                 }
                 if let angle = guide.marker {
-                    let distance = radius - thickness
+                    let distance = progressRadius - 10
                     let position = CGPoint(x:center.x+distance*CGFloat(cos(angle)),
                                            y:center.y+distance*CGFloat(sin(angle)))
                     Circle().fill(.white)
                         .overlay { Circle().strokeBorder(Palette.blue,lineWidth:3) }
                         .frame(width:17,height:17)
                         .position(position)
-                        .animation(reduced ? nil : .linear(duration:0.075),value:position)
+                        .animation(reduced ? nil : .linear(duration:0.06),value:position)
                 }
                 if let cue = guide.cue, let index = turns.firstIndex(of:cue) {
                     let a = Double(index) * .pi / 2

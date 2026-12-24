@@ -82,6 +82,9 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                     self.live = true
                     didOpen?()
                 }
+                #if MVPASS_FACE_TRIAL
+                if templates == nil { self.checkDepthStream() }
+                #endif
                 #if MVPASS_FIELD_TEST
                 let lifetime: Int64 = templates == nil ? 90 : 5
                 self.field.started = uptime()
@@ -102,6 +105,26 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         live = false
         worker.async { self.finish(nil) }
     }
+
+    #if MVPASS_FACE_TRIAL
+    // The preview can still be moving while no synchronized pair reaches
+    // the worker. Do not leave a stale pose instruction on screen at 0%.
+    private func checkDepthStream() {
+        worker.asyncAfter(deadline:.now()+1.5) { [weak self] in
+            guard let self, self.running, self.scan == nil else { return }
+            if self.last == 0 || uptime()-self.last >= 1500 {
+                var stalled = self.flow.status
+                stalled.instruction = "깊이 카메라 신호를 기다리고 있어요"
+                stalled.interrupted = true
+                let value = stalled
+                DispatchQueue.main.async {
+                    if self.callback != nil, self.status != value { self.status = value }
+                }
+            }
+            self.checkDepthStream()
+        }
+    }
+    #endif
 
     private func finish(_ outcome: Result<PilotCapture, Error>?) {
         guard running else { return }
@@ -183,7 +206,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         #else
         // Sample moving poses more frequently. The per-view extraction
         // interval is still measured on distinct synchronized camera frames.
-        let interval: Int64 = scan == nil ? 60 : (idle ? 180 : 90)
+        let interval: Int64 = scan == nil ? 0 : (idle ? 180 : 90)
         #endif
         guard running, let engine, now-last >= interval, scan != nil || flow.wantsFrame(now) else { return }
         if let expiresAt, epoch() >= expiresAt { finish(.failure(Retry("timeout"))); return }
@@ -198,6 +221,11 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
               abs(CMTimeSubtract(stamp,map.timestamp).seconds) <= 1.0/30.0,
               !previous.isValid || stamp > previous,
               !previousDepth.isValid || map.timestamp > previousDepth else { return }
+        #if !BEFORE && !MVPASS_SMALL_BASELINE
+        // Use sample time, not delegate arrival time. A slow inference must
+        // not suppress the next good frame on a 24/30 Hz depth stream.
+        if scan == nil, previous.isValid, CMTimeSubtract(stamp,previous).seconds < 0.030 { return }
+        #endif
         if !previous.isValid {
             // Report the buffers that actually arrived, after device rotation.
             let size = CGSize(width:CVPixelBufferGetWidth(image),height:CVPixelBufferGetHeight(image))

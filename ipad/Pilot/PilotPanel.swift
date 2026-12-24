@@ -114,7 +114,9 @@ struct PilotPanel: View {
                              highlight:task == .attendance && camera.status.holding,fullFrame:true)
                     .aspectRatio(camera.captureSize.map { $0.width / $0.height } ?? 3.0/4.0,contentMode:.fit)
                     .overlay {
-                        if task == .enrollment { RotationOverlay(guide:camera.guide) }
+                        if task == .enrollment, camera.captureSize != nil {
+                            RotationOverlay(guide:camera.guide)
+                        }
                     }
                     .overlay(alignment:.bottomTrailing) {
                         if task == .enrollment, let size = camera.captureSize {
