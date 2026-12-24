@@ -2,6 +2,47 @@ import XCTest
 @testable import FacePassCore
 
 final class MemberPadTests: XCTestCase {
+    func testExplicitLoginRevealDoesNotChangeInputOrPublishPassword() {
+        for connecting in [false,true] {
+            var pad = MemberPad(connecting:connecting)
+            let user = connecting ? "school.front" : "member"
+            user.forEach { pad.press(String($0)) }
+            XCTAssertTrue(pad.allowsKeyPreview)
+            pad.advance()
+            XCTAssertTrue(pad.secret)
+            XCTAssertFalse(pad.allowsKeyPreview)
+            "Aa1!ㅂㅣㅁㅣㄹ123".forEach { pad.press(String($0)) }
+            let expected = "Aa1!비밀123"
+            XCTAssertEqual(pad.display,String(repeating:"•",count:expected.count))
+            XCTAssertEqual(pad.loginDisplay(revealPassword:true),expected)
+            XCTAssertEqual(pad.loginDisplay(revealPassword:false),pad.display)
+            XCTAssertNil(pad.response)
+            pad.press("⌫")
+            XCTAssertEqual(pad.loginDisplay(revealPassword:true),String(expected.dropLast()))
+            XCTAssertTrue(pad.ready)
+            var submitted = false
+            pad.consume { account,password in
+                XCTAssertEqual(account,user)
+                XCTAssertEqual(password,String(expected.dropLast()))
+                submitted = true
+            }
+            XCTAssertTrue(submitted)
+            XCTAssertTrue(pad.allowsKeyPreview)
+            XCTAssertEqual(pad.loginDisplay(revealPassword:true),"")
+        }
+    }
+
+    func testNoPreviewOrLoginRevealForPrivateFormFields() {
+        for type in ["password","secret","invite"] {
+            let pad = MemberPad(field:type,initial:"1234",korean:false)
+            XCTAssertFalse(pad.allowsKeyPreview)
+            XCTAssertEqual(pad.loginDisplay(revealPassword:true),"••••")
+        }
+        for type in ["login","text","phone","number"] {
+            XCTAssertTrue(MemberPad(field:type,initial:"",korean:true).allowsKeyPreview)
+        }
+    }
+
     func testKioskAccountFormsAndClearing() {
         var pad = MemberPad(connecting:true)
         "youth".forEach { pad.press(String($0)) }
