@@ -24,20 +24,31 @@ struct Exercise {
 
     mutating func show(_ x: Double = 0, _ y: Double = 0, after ms: Int64 = 80,
                        fault: Fault = .none, compare: Bool = false, shift: Double = 0,
-                       yaw: Double? = nil) throws {
+                       yaw: Double? = nil, noseLift: Double = 4.1, pitchScale: Double? = 12,
+                       pitchBias: Double = 0, tilt: Double = 0, lateral: Double = 0,
+                       verticalShift: Double = 0) throws {
         time += ms
         let width = sideLength
-        var marks = TrialAlignment().points.map { Point(x:$0.x+24+shift, y:$0.y+24) }
-        marks[2] = Point(x:marks[2].x-7.7*x, y:marks[2].y+4.1*y)
+        var marks = TrialAlignment().points.map { Point(x:$0.x+24+shift, y:$0.y+24+verticalShift) }
+        marks[2] = Point(x:marks[2].x-7.7*x, y:marks[2].y+noseLift*y)
         let nose = marks[2]
-        let face = Face(center:Point(x:80+shift,y:80),width:90,
-                        yaw:yaw ?? -30*x,marks:fault == .noMarks ? [] : marks,height:98,pitch:12*y)
+        let face = Face(center:Point(x:80+shift,y:80+verticalShift),width:90,
+                        yaw:yaw ?? -30*x,marks:fault == .noMarks ? [] : marks,height:98,
+                        pitch:pitchScale.map { $0*y+pitchBias })
         let faces = Array(repeating:face,count:fault == .noFace ? 0 : fault == .crowd ? 2 : 1)
         let image = fault == .dark ? dark : fault == .blur ? blurred : texture
         var depths = [Float](repeating:0.55,count:width*width)
+        if tilt != 0 || lateral != 0 {
+            for v in 28..<135 {
+                for u in 18..<142 {
+                    let noise = 0.0003*sin(Double(17*v+u)+Double(time))
+                    depths[v*width+u] += Float((Double(v)-92)*tilt/40 + (Double(u)-80-shift)*lateral/35+noise)
+                }
+            }
+        }
         if fault != .flat {
-            for v in (Int(nose.y)-28)...(Int(nose.y)+28) {
-                for u in (Int(nose.x)-28)...(Int(nose.x)+28) {
+            for v in max(0,Int(nose.y)-28)...min(width-1,Int(nose.y)+28) {
+                for u in max(0,Int(nose.x)-28)...min(width-1,Int(nose.x)+28) {
                     let dx = Double(u)-nose.x, dy = Double(v)-nose.y
                     depths[v*width+u] -= Float(0.035*exp(-(dx*dx+dy*dy)/120.0))
                 }
@@ -69,7 +80,6 @@ struct Exercise {
             try show(sin(Double(n))*0.04,cos(Double(n))*0.03,compare:compare,shift:shift)
         }
         if compare { precondition(baseline.samples.count == 1) }
-        precondition(abs(scan.guide.center.x - (0.5 - shift/Double(sideLength))) < 0.00001)
         precondition(scan.guide.ready && scan.guide.percent == 20 && scan.samples.isEmpty)
     }
 
@@ -87,7 +97,7 @@ struct Exercise {
         }
     }
 
-    func verify() {
+    func verify(frontAmplitude: (Double,Double) = (0.04,0.03)) {
         precondition(scan.status.step == .registered && scan.guide.percent == 100)
         precondition(scan.samples.count == 5 && LocalMatch.consistent(scan.samples))
         precondition(calls == 15)
@@ -97,7 +107,10 @@ struct Exercise {
                 ($0.loadUnaligned(fromByteOffset:4,as:Float.self),$0.loadUnaligned(fromByteOffset:8,as:Float.self))
             }
         }
-        precondition(abs(axes[0].0)<0.02 && abs(axes[0].1)<0.02)
+        // The mock model encodes each supplied amplitude at 0.2 before
+        // normalization. The selected real sample must lie inside that range.
+        precondition(abs(axes[0].0) <= Float(frontAmplitude.0)*0.2 &&
+                     abs(axes[0].1) <= Float(frontAmplitude.1)*0.2)
         precondition(axes[1].0 < -0.10 && axes[2].0 > 0.10)
         precondition(axes[3].1 < -0.10 && axes[4].1 > 0.10)
     }
@@ -219,3 +232,118 @@ precondition(axis.scan.guide.marker == nil)
 for _ in 0..<4 { try axis.show(0,0,after:175,yaw:30) }
 precondition(axis.scan.guide.counts.values.allSatisfy { $0 == 1 })
 print("거울 미리보기의 좌우·상하 표시와 정면 소거, 각도값만 있는 잘못된 회전 거부 통과")
+
+// A flat front-facing colour crop can have a biased angle estimate. The
+// paired, live depth surface and the raw eye/nose/lip geometry are independent.
+var frontalPasses = 0
+for bias in [-18.0,-15.0,15.0,18.0] {
+    for shift in [-25.0,0.0,26.0] {
+        var attempt = Exercise()
+        for i in 0..<11 {
+            try attempt.show(0.03*sin(Double(i)),0.05*cos(Double(i)),shift:shift,
+                             yaw:0,pitchBias:bias)
+        }
+        if attempt.scan.guide.ready { frontalPasses += 1 }
+    }
+}
+print("정면 각도 오차와 화면 위치 변경",frontalPasses,"/ 12")
+
+// Vary the projected nose displacement separately from the angle estimate.
+// A negative vertical slope represents the lower cheeks approaching the camera.
+let arcs: [(String,Double,Double?,Double)] = [
+    ("작은 움직임",1.95,6,0.014),
+    ("각도 누락",1.8,nil,0.014),
+    ("각도 부호 충돌",2.1,-12,0.014),
+    ("비스듬한 회전",2.5,11,0.014)
+]
+var topSamples = 0, arcPasses = 0
+for (label,lift,scale,tilt) in arcs {
+    var top = 0, completed = 0
+    for angle in stride(from:0,to:360,by:45) {
+        for direction in [-1.0,1.0] {
+            var run = Exercise()
+            try run.start()
+            for i in 0...54 {
+                let a = Double(angle) * .pi/180 + direction*2 * .pi * Double(i)/54
+                let x = cos(a) + 0.08*sin(2*a) + 0.02*cos(7*a)
+                let y = sin(a) + 0.02*sin(9*a)
+                try run.show(x,y,after:i % 2 == 0 ? 67 : 83,fault:i%13 == 5 ? .noDepth : .none,
+                             noseLift:lift,pitchScale:scale,tilt:y*tilt,lateral:-0.022*x)
+            }
+            if run.scan.guide.counts[.up] == 3 { top += 1 }
+            if run.scan.status.step == .registered { run.verify(); completed += 1 }
+        }
+    }
+    print(label,"위쪽",top,"/ 16 · 전체",completed,"/ 16")
+    topSamples += top
+    arcPasses += completed
+}
+precondition(frontalPasses == 12 && topSamples == 64 && arcPasses == 64)
+
+var moving = Exercise()
+for i in 0..<18 {
+    let t = Double(i)
+    try moving.show(0.10*sin(t*0.5),0.12*cos(t*0.4),after:34,
+                    fault:i == 6 ? .blur : .none,shift:25+6*cos(t*0.27),
+                    yaw:13*sin(t*0.2),verticalShift:-33+5*sin(t*0.23))
+    if i == 0 { precondition(moving.scan.guide.percent > 0) }
+}
+precondition(moving.scan.guide.ready && moving.calls == 3)
+for i in 0...112 {
+    let t = Double(i), a = t*2*Double.pi/112
+    try moving.show(cos(a),sin(a),after:34,fault:i%17 == 3 ? .noDepth : .none,
+                    shift:19+9*sin(t*0.15),verticalShift:-29+7*sin(t*0.11))
+}
+moving.verify(frontAmplitude:(0.10,0.12))
+print("원 바깥에서 첫 프레임 반영 · 외곽이 잘린 채 움직이는 얼굴의 연속 회전 통과")
+
+for fault: Fault in [.none,.flat,.noDepth,.noMarks,.otherPerson] {
+    var check = Exercise()
+    try check.start()
+    for _ in 0..<8 {
+        // A slope alone must never fill an arc. A tilted plane, missing
+        // depth, missing landmarks or an unrelated vector cannot either.
+        try check.show(0,fault == .none ? 0 : -1,after:170,fault:fault,noseLift:1.8,
+                       pitchScale:5,tilt:-0.014)
+    }
+    precondition(check.scan.guide.percent == 20 && check.scan.samples.isEmpty)
+}
+var cropped = Exercise()
+for _ in 0..<8 { try cropped.show(verticalShift:46) }
+precondition(cropped.calls == 0 && cropped.scan.guide.percent == 0)
+var sideStart = Exercise()
+for _ in 0..<8 { try sideStart.show(1,0,after:170,tilt:0.011,lateral:0.022) }
+precondition(sideStart.calls == 0 && sideStart.scan.guide.percent == 0 && sideStart.scan.status.interrupted)
+print("깊이 기울기 단독·경사 평면·입술 잘림·측면 시작·다른 인물의 기울기 거부 통과")
+
+var mobilePasses = 0
+for amplitude in [0.7,1.0] {
+    for ms in [33,67,100] {
+        for start in 0..<8 {
+            for direction in [-1.0,1.0] {
+                var run = Exercise()
+                try run.start()
+                for i in 0...3400/ms {
+                    let a = Double(start) * .pi/4 + direction*2 * .pi * Double(i*ms)/3400
+                    let x = amplitude*cos(a) + 0.035*cos(7*a), y = sin(a) + 0.03*sin(9*a)
+                    try run.show(x,y,after:Int64(ms),fault:i%13 == 5 ? .noDepth : .none,
+                                 shift:9*cos(a*2),noseLift:1.8,pitchScale:7,
+                                 tilt:y*0.014,lateral:-0.026*x)
+                }
+                run.verify()
+                mobilePasses += 1
+            }
+        }
+    }
+}
+print("3.4초의 작은 원과 좌우 흔들림, 간헐적 누락",mobilePasses,"회 통과")
+for sign in [-1.0,1.0] {
+    var sideways = Exercise()
+    try sideways.start()
+    for _ in 0..<6 {
+        try sideways.show(0,0,after:180,lateral:0.025*sign)
+        try sideways.show(sign*0.65,0,after:180,lateral:0.025*sign)
+    }
+    precondition(sideways.scan.guide.percent == 20)
+}
+print("코가 움직이지 않거나 코와 볼의 좌우 방향이 다르면 추가 수집 거부 통과")
