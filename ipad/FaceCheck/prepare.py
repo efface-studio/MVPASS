@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "FacePassLab.xcodeproj"
 OUT = ROOT / "FaceCheck.xcodeproj"
 PRODUCT = "FaceCheck"
-APP_ID = "studio.efface.facepass.check"
+APP_ID = "kr.mvpass.face"
 MODEL = "face_recognition_sface_2021dec_int8.onnx"
 ORIENTATIONS = " ".join(
     "UIInterfaceOrientation" + side

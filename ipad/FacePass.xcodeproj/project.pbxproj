@@ -274,7 +274,7 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 0.6.4;
-				PRODUCT_BUNDLE_IDENTIFIER = studio.efface.facepass;
+				PRODUCT_BUNDLE_IDENTIFIER = kr.mvpass.kiosk;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -366,7 +366,7 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 0.6.4;
-				PRODUCT_BUNDLE_IDENTIFIER = studio.efface.facepass;
+				PRODUCT_BUNDLE_IDENTIFIER = kr.mvpass.kiosk;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;

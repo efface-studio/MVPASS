@@ -73,7 +73,7 @@ def make():
         if node.get("path") == "FacePass.app":
             node["path"] = "FacePassPilot.app"
         target = node.get("buildSettings", {})
-        if target.get("PRODUCT_BUNDLE_IDENTIFIER") != "studio.efface.facepass":
+        if target.get("PRODUCT_BUNDLE_IDENTIFIER") != "kr.mvpass.kiosk":
             continue
         for key, value in settings.items():
             if key.startswith(
