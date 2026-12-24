@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 // Exercise the real registration gates without a camera, photos or member
 // records. Only the detector output, depth field, texture and model are synthetic.
@@ -321,7 +324,7 @@ private func foregroundChecks() throws {
                 }
             }
         }
-        let shift = Int(now/180) % faces.count
+        let shift = Int(now/180) % max(1,faces.count)
         let ordered = Array(faces[shift...])+Array(faces[..<shift])
         return try bytes.withUnsafeBufferPointer { pixels in
             try map.withUnsafeBufferPointer { field in
@@ -333,10 +336,17 @@ private func foregroundChecks() throws {
                     calls += 1
                     return id ?? original
                 }
-                return try scan.frame(ordered,rgb:rgb,surface:depth,now:now) { _ in
+                let match = try scan.frame(ordered,rgb:rgb,surface:depth,now:now) { _ in
                     calls += 1
                     return id ?? original
                 }
+                if let box = scan.targetBounds {
+                    precondition(box.midX == selected?.face.center.x && box.midY == 80)
+                    precondition(box.width == selected?.face.width && box.height == 100)
+                } else if selected != nil {
+                    precondition(scan.issue == "motion")
+                }
+                return match
             }
         }
     }
@@ -351,8 +361,10 @@ private func foregroundChecks() throws {
     }
     precondition(calls == 0 && enrollment.guide.percent == 0 && scan.status.percent == 0)
     for _ in 0..<2 { _ = try step(group,closest:4) }
+    precondition(scan.targetBounds == CGRect(x:4*side+35,y:30,width:90,height:100))
     let swapped: [Float] = [0.30,0.82,0.66,1.10,0.42]
     let changed = try step(swapped,closest:0,id:other)
+    precondition(scan.targetBounds == nil)
     precondition(changed == nil && scan.status.percent == 0 && !enrollment.guide.ready)
     enrollment.restart()
     for _ in 0..<2 { _ = try step(group,closest:4) }
@@ -369,6 +381,8 @@ private func foregroundChecks() throws {
     }
     precondition(enrollment.samples.count == 5)
     precondition(enrollment.samples.allSatisfy { $0.similarity(original) > 0.99 })
+    _ = try step([],closest:nil)
+    precondition(scan.targetBounds == nil)
     print("여러 사람의 거리순 선택·동거리 보류·앞사람 변경과 뒤쪽 대리 인증 차단 통과")
 }
 depthOrderChecks()

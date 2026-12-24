@@ -18,12 +18,34 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     @Published private(set) var status = TrialStatus()
     #if MVPASS_FACE_TRIAL
     @Published private(set) var guide = RotationGuide()
+    @Published private(set) var target: CGRect?
+    private var targetExpiry: DispatchWorkItem?
+
+    // Clear the overlay even when the next camera frame never arrives.
+    private func showTarget(_ rect: CGRect?) {
+        targetExpiry?.cancel()
+        targetExpiry = nil
+        if target != rect { target = rect }
+        guard rect != nil else { return }
+        let expiry = DispatchWorkItem { [weak self] in self?.target = nil }
+        targetExpiry = expiry
+        DispatchQueue.main.asyncAfter(deadline:.now()+0.55,execute:expiry)
+    }
     private var presence = EnrollmentSession.Presence(started:0)
     private var timing = EnrollmentSession.Timing()
     private(set) var completedTiming: EnrollmentSession.Timing?
     #endif
     @Published private(set) var live = false
     @Published private(set) var captureSize: CGSize?
+    #if MVPASS_FACE_CHECK
+    @Published private(set) var reading = CaptureReading()
+    private var runSummary = CaptureSummary()
+    private(set) var summary = CaptureSummary()
+    private var sampleStart: Int64?
+    private var frameCount = 0
+    private var processedFPS: Double?
+    private var lastDisplay: Int64?
+    #endif
     #if MVPASS_FIELD_TEST
     private var field = FieldTrace()
     private(set) var measurement: FieldReading?
@@ -123,6 +145,9 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         callback = nil
         onClear = nil
         live = false
+        #if MVPASS_FACE_TRIAL
+        showTarget(nil)
+        #endif
         worker.async { self.finish(nil) }
     }
 
@@ -186,6 +211,10 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                 self.previousDepth = .invalid
                 self.flow.cameraRotated()
                 self.scan?.reset("카메라를 바라봐 주세요")
+                DispatchQueue.main.async {
+                    self.showTarget(nil)
+                    self.captureSize = nil
+                }
                 let sync = AVCaptureDataOutputSynchronizer(dataOutputs:[self.video,self.depth])
                 self.link = sync
                 sync.setDelegate(self,queue:self.worker)
@@ -203,6 +232,10 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         worker.async { [weak self] in
             guard let self, self.running, self.scan == nil else { return }
             self.flow.restart()
+            #if MVPASS_FACE_CHECK
+            self.lastDisplay = nil
+            self.runSummary = CaptureSummary()
+            #endif
             self.presence = .init(started:uptime())
             self.timing = .init()
             self.update()
@@ -255,6 +288,9 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         engine = nil
         #if MVPASS_FACE_TRIAL
         let recorded = flow.status.step == .registered ? timing : nil
+        #if MVPASS_FACE_CHECK
+        let totals = runSummary
+        #endif
         #endif
         flow = CameraEnrollment()
         scan = nil
@@ -266,6 +302,10 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         DispatchQueue.main.async {
             #if MVPASS_FACE_TRIAL
             self.completedTiming = recorded
+            #if MVPASS_FACE_CHECK
+            self.summary = totals
+            #endif
+            self.showTarget(nil)
             #endif
             #if MVPASS_FIELD_TEST
             self.measurement = reading
@@ -295,15 +335,41 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         #endif
         #if MVPASS_FACE_TRIAL
         let guide = flow.guide
+        // Convert on the capture queue, before a rotation can change the
+        // connection. The preview layer applies its own mirroring and fit.
+        let bounds = automatic ? nil : scan?.targetBounds.map { video.metadataOutputRectConverted(fromOutputRect:$0) }
+        #endif
+        #if MVPASS_FACE_CHECK
+        let report = currentReading()
+        let totals = runSummary
         #endif
         DispatchQueue.main.async {
             guard self.callback != nil else { return }
+            #if MVPASS_FACE_CHECK
+            if let report {
+                self.reading = report
+                self.summary = totals
+            }
+            #endif
             #if MVPASS_FACE_TRIAL
             if self.guide != guide { self.guide = guide }
+            self.showTarget(bounds)
             #endif
             if self.status != value { self.status = value }
         }
     }
+
+    #if MVPASS_FACE_CHECK
+    private func currentReading() -> CaptureReading? {
+        let now = uptime()
+        // Limit diagnostics refresh independently from capture and matching.
+        var snapshot = scan?.reading ?? flow.reading
+        if let lastDisplay, now - lastDisplay < 140, snapshot.score == nil { return nil }
+        lastDisplay = now
+        snapshot.fps = processedFPS
+        return snapshot
+    }
+    #endif
 
     private func analyze(_ image: CVPixelBuffer, _ body: ([Face],RgbFrame) throws -> Void) throws {
         #if BEFORE
@@ -353,10 +419,25 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         if previous.isValid, CMTimeSubtract(stamp,previous).seconds < interval { return }
         #endif
         if !previous.isValid {
+            #if MVPASS_FACE_CHECK
+            sampleStart = now
+            frameCount = 0
+            processedFPS = nil
+            #endif
             // Report the buffers that actually arrived, after device rotation.
             let size = CGSize(width:CVPixelBufferGetWidth(image),height:CVPixelBufferGetHeight(image))
             DispatchQueue.main.async { if self.callback != nil { self.captureSize = size } }
         }
+        #if MVPASS_FACE_CHECK
+        if let start = sampleStart, now > start {
+            frameCount += 1
+            if now - start >= 750 {
+                processedFPS = Double(frameCount) * 1000 / Double(now - start)
+                frameCount = 0
+                sampleStart = now
+            }
+        }
+        #endif
         previous = stamp
         previousDepth = map.timestamp
         last = now
@@ -408,6 +489,9 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                     }
                 }
             }
+            #if MVPASS_FACE_CHECK
+            runSummary.observe(scan?.reading ?? flow.reading)
+            #endif
             if let expiresAt, epoch() >= expiresAt { finish(.failure(Retry("timeout"))); return }
             if let result {
                 if result.reason == .match, let index = result.index { finish(.success(.matched(index))) }

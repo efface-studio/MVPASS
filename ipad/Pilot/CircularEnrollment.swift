@@ -378,6 +378,9 @@ struct CircularEnrollment {
     private var interruptedAt: Int64?
     private var rejected: (time: Int64, turn: HeadTurn?, candidate: Vector?)?
     private var lastTurn: HeadTurn?
+    #if MVPASS_FACE_CHECK
+    private(set) var reading = CaptureReading()
+    #endif
 
     init(gallery: [[Vector]] = []) { self.gallery = gallery }
 
@@ -429,6 +432,9 @@ struct CircularEnrollment {
     // A single lost camera frame should not make the instructions flicker.
     // No rejected frame can fill the ring or contribute to a template.
     private mutating func pause(_ message: String, at now: Int64, immediate: Bool = false) {
+        #if MVPASS_FACE_CHECK
+        if reading.issue == nil { reading.issue = message }
+        #endif
         status.holding = false
         if interruptedAt == nil { interruptedAt = now }
         guard immediate || now - (interruptedAt ?? now) >= 300 else { return }
@@ -478,6 +484,9 @@ struct CircularEnrollment {
         status.holding = false
         status.captureCheck = nil
         let foreground = ForegroundFace(faces,rgb:rgb,surface:surface)
+        #if MVPASS_FACE_CHECK
+        reading = CaptureReading(foreground, count:faces.count)
+        #endif
         hasSubject = foreground != nil
         if foreground == nil && !faces.isEmpty {
             breakTrack()
@@ -557,6 +566,9 @@ struct CircularEnrollment {
         let evidence = surface?.captureEvidence(face,rgb:rgb,sideView:sideView) ?? .sparse
         let normal = depthTrack.confirm(evidence,face:face,now:now)
         let depth = narrow.enrollment(normal,surface:surface,face:face,pose:pose,videoWidth:rgb.width,now:now)
+        #if MVPASS_FACE_CHECK
+        reading.depth = depth
+        #endif
         let observed = neutral.flatMap { reference in
             lower?.movement(from:lowerReference,pose:pose,neutral:reference)
                 ?? cheeks?.movement(from:neutralDepth,pose:pose,neutral:reference)
@@ -646,7 +658,13 @@ struct CircularEnrollment {
         do {
             aligned = try rgb.align(face,quality,border:.sfaceEnrollment)
             score = try TrialQuality.score(aligned)
+            #if MVPASS_FACE_CHECK
+            reading.score = score
+            #endif
         } catch let issue as Retry {
+            #if MVPASS_FACE_CHECK
+            reading.issue = issue.reason
+            #endif
             let hint = guide.ready ? "조금 더 천천히 돌려 주세요" : "얼굴에 빛이 고르게 닿도록 해 주세요"
             pause(issue.reason == "blur" ? hint : quality.hint(issue.reason),at:now)
             return

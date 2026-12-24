@@ -413,8 +413,8 @@ private struct OperatorPanel: View {
             .fullScreenCover(item:$pilotTask, onDismiss:{ kiosk.endEditing(); dismiss() }) { task in
                 if let permit = kiosk.screen.services.pilot {
                     PilotPanel(kiosk:kiosk,permit:permit,task:task) { pilotTask = nil }
-                        .padding(.horizontal,20).padding(.vertical,12)
-                        .foregroundStyle(Palette.ink).background(Color.white)
+                        .frame(maxWidth:.infinity,maxHeight:.infinity)
+                        .foregroundStyle(Palette.ink)
                         .interactiveDismissDisabled()
                 } else {
                     Text("기기의 얼굴 등록 권한이 만료됐습니다.").onAppear { pilotTask = nil }
