@@ -1,4 +1,4 @@
-"""Generate a development-only variant of the SAME app, without changing the release target."""
+"""Generate the shared kiosk with the permission-gated camera pilot."""
 
 import hashlib
 import json
@@ -61,6 +61,7 @@ def make():
     for source in sorted((ROOT / "Pilot").glob("*.swift")):
         add("Pilot/" + source.name, "sourcecode.swift")
     add("Lab/SFace.cpp", "sourcecode.cpp.cpp")
+    add("PrivacyInfo.xcprivacy", "text.xml", "PBXResourcesBuildPhase")
     for name in (
         MODEL,
         "ORT-LICENSE.txt",
@@ -88,7 +89,7 @@ def make():
             MARKETING_VERSION="0.5.8",
             CURRENT_PROJECT_VERSION="34",
             CODE_SIGN_IDENTITY="Apple Development",
-            SKIP_INSTALL="YES",
+            SKIP_INSTALL="NO",
             PRODUCT_NAME="FacePassPilot",
             INFOPLIST_KEY_MVPASSFaceTrial="1",
             INFOPLIST_KEY_NSCameraUsageDescription="회원이 선택한 얼굴 등록과 출석, QR 확인에 전면 카메라를 사용합니다.",
