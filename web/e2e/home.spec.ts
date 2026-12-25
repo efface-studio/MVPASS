@@ -770,3 +770,23 @@ for (const width of [390,1440]) {
     await expect.poll(()=>images.has("/product/foyer.webp")).toBeTruthy();
   });
 }
+
+test("모바일에서는 고정 시연의 스크롤 거리만 두 배로 늘린다", async ({page})=>{
+  await page.goto("/");
+  await expect(page.locator("#start [data-pin]")).toHaveAttribute("data-state","start");
+  for (const [width,height,factor] of [[390,844,2],[844,390,2],[1440,880,1]] as const) {
+    await page.setViewportSize({width,height});
+    const sections = [
+      ["#start",110],[".mp-chart-track",155],[".mp-book-track",172],
+      ["#tablets [data-track]",160],["#applications",285],["#attendance",220],["#kiosk",175],
+      ...(factor===2 ? [["#console",205] as const] : []),
+    ] as const;
+    for (const [selector,units] of sections) {
+      const travel=await page.locator(selector).evaluate(el=>parseFloat(getComputedStyle(el,"::after").height));
+      expect(travel,selector).toBeCloseTo(height*units*factor/100,0);
+    }
+    const film=page.locator("#desk");
+    const distance=await film.evaluate(el=>el.getBoundingClientRect().height-el.firstElementChild!.getBoundingClientRect().height);
+    expect(distance).toBeCloseTo(height*2.6*factor,0);
+  }
+});
