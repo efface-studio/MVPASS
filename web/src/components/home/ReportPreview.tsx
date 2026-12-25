@@ -3,7 +3,7 @@
 import { words, type Language } from "@/lib/publicLocale";
 import { useState } from "react";
 import {
-  AlignCenter, AlignLeft, Bold, ChevronDown, FileSpreadsheet, Funnel,
+  AlignCenter, AlignLeft, Bold, ChevronDown, FileSpreadsheet, Funnel, MousePointer2,
   Grid2X2, Italic, PaintBucket, Sigma, Underline,
 } from "lucide-react";
 
@@ -27,12 +27,17 @@ const summary=ageGroups.map(age=>{
 });
 const male=participants.filter(person=>person[4]==="남").length;
 const total=participants.length;
+// Totals, chart and workbook all use the same illustrative monthly rows.
+function metric(name: string, first: string, a: number[], second: string, b: number[]) {
+  return {name, counts:a.map((n,i)=>n+(b[i] ?? 0)), details:[{name:first, counts:a},{name:second, counts:b}]};
+}
 const metrics=[
-  {name:"출석 건수",counts:[1032,1128,1248]},
-  {name:"행사 참가자",counts:[126,145,168]},
-  {name:"장소 대관",counts:[36,42,48]},
-  {name:"물품 대여",counts:[58,74,82]},
+  metric("출석 건수","얼굴인식",[628,686,753],"QR·기타",[404,442,495]),
+  metric("행사 참가자","사전 신청",[98,113,132],"현장 접수",[28,32,36]),
+  metric("장소 대관","연습실",[22,25,31],"회의실",[14,17,17]),
+  metric("물품 대여","음향 장비",[36,49,55],"촬영 장비",[22,25,27]),
 ];
+const performanceRows = metrics.flatMap(metric => [metric,...metric.details]);
 const numbers=new Intl.NumberFormat("ko-KR");
 
 function Mask() {
@@ -57,7 +62,7 @@ const sheets=[
   {
     name:"분기 실적",title:"운영 실적 보고서",
     columns:["구분","10월","11월","12월","합계"], widths:[28,18,18,18,18],
-    rows:metrics.map(({name,counts})=>[name,...[...counts,counts.reduce((a,b)=>a+b,0)].map(n=>numbers.format(n))]),
+    rows:performanceRows.map(({name,counts})=>[name,...[...counts,counts.reduce((a,b)=>a+b,0)].map(n=>numbers.format(n))]),
   },
 ] as const;
 
@@ -72,7 +77,15 @@ function Ribbon({title, quarter}:{title:string; quarter:boolean}) {
   </div>;
 }
 
-export function QuarterGraph({lang}: {lang: Language}) {
+function DemoPointer() {
+  return <span className="mp-demo-pointer" aria-hidden><MousePointer2 fill="currentColor"/></span>;
+}
+
+type DemoProps = {lang: Language; demo: number};
+
+export function QuarterGraph({lang, demo}: DemoProps) {
+  const [selected, select] = useState<number | null>(null);
+  const current = selected ?? demo;
   const t = words(lang);
   const labels = [
     t("출석 건수","Check-ins","签到次数","出席件数"),
@@ -80,29 +93,32 @@ export function QuarterGraph({lang}: {lang: Language}) {
     t("장소 대관","Bookings","场地预约","施設予約"),
     t("물품 대여","Loans","物品借用","備品貸出"),
   ];
+  const months = [t("10월","Oct","10月","10月"),t("11월","Nov","11月","11月"),t("12월","Dec","12月","12月")];
   return <div className="mp-totals">
     <div className="mp-period">{t("2026년 4분기 · 예시","Q4 2026 · Sample","2026 年第四季度 · 示例","2026年第4四半期 · 例")}</div>
     <dl>{metrics.map(({name, counts},i)=>
       <div key={name}>
         <dt>{labels[i]}</dt>
-        <dd>{numbers.format(counts.reduce((a,b)=>a+b,0))}</dd>
+        <dd key={current}>{numbers.format(counts[current] ?? counts.reduce((a,b)=>a+b,0))}</dd>
       </div>
     )}</dl>
-    <div className="mp-months" aria-hidden="true">
-      {[t("10월","Oct","10月","10月"),t("11월","Nov","11月","11月"),t("12월","Dec","12月","12月")].map((month,i)=>
-        <div key={month}>
-          <div>{metrics.map(({name,counts})=>
+    <div className="mp-months" role="group" aria-label={t("월별 실적","Monthly totals","月度业绩","月別実績")}>
+      {months.map((month,i)=>
+        <button type="button" key={month} aria-pressed={current===i} onClick={()=>select(current===i ? -1 : i)}>
+          <span aria-hidden>{metrics.map(({name,counts})=>
             <i key={name} style={{height:(counts[i] ?? 0)/Math.max(...counts)*100+"%"}}/>
-          )}</div>
-          {month}
-        </div>)}
+          )}</span>
+          <strong>{month}</strong>
+        </button>)}
+      {selected===null && <DemoPointer/>}
     </div>
   </div>;
 }
 
-export function ReportPreview({lang = "ko"}: {lang?: Language}) {
+export function ReportPreview({lang, demo}: DemoProps) {
   const t = words(lang);
-  const [index, show] = useState(2);
+  const [selected, show] = useState<number | null>(null);
+  const index = selected ?? demo;
   const sheet = sheets[index] ?? sheets[2];
   const quarter = index === 2;
   const tabs = [
@@ -126,15 +142,10 @@ export function ReportPreview({lang = "ko"}: {lang?: Language}) {
             <tr className="mp-sheet-title"><td aria-hidden>1</td><th colSpan={sheet.columns.length}>{sheet.title}</th></tr>
             <tr className="mp-column-names"><td aria-hidden>2</td>{sheet.columns.map(col=><th key={col} scope="col">{col}</th>)}</tr>
           </thead>
-          <tbody>{sheet.rows.map((row,i)=><tr key={i}>
+          <tbody>{sheet.rows.map((row,i)=><tr key={i} data-subtotal={quarter && i%3===0 ? "" : undefined}>
             <td aria-hidden>{i+3}</td>
             {row.map((cell,j)=><td key={j}>{cell}</td>)}
           </tr>)}</tbody>
-          {quarter && <tfoot aria-hidden>
-            {[7,8,9].map(n=><tr key={n}>
-              <td aria-hidden>{n}</td>{sheet.columns.map(column=><td key={column}/>)}
-            </tr>)}
-          </tfoot>}
         </table>
         <div className="mp-sheet-note">
           <span>{quarter?"단위　건 · 명":"남 "+male+"명　여 "+(total-male)+"명　총 "+total+"명"}</span>
@@ -143,6 +154,7 @@ export function ReportPreview({lang = "ko"}: {lang?: Language}) {
       </div>
       <div className="mp-sheet-tabs" role="group" aria-label={t("워크시트 선택","Select sheet","选择页面","ページ選択")}>
         {tabs.map((name,i)=><button key={name} type="button" aria-pressed={index===i} onClick={()=>show(i)}>{name}</button>)}
+        {selected===null && <DemoPointer/>}
         <small>{t("예시","Sample","示例","例")}</small>
       </div>
     </div>

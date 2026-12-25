@@ -365,7 +365,8 @@ test("보고서는 Excel 시트만 보여주고 PDF 지원은 문구로 안내�
     .toHaveText(["7세 이하","초등","중등","고등","20~24","25세 이상","합계"]);
   await expect(report.locator("tbody tr:last-child td:not([aria-hidden])")).toHaveText(["합계","6","6","12"]);
   await report.getByRole("button",{name:"분기 실적"}).click();
-  await expect(report.locator("tbody td:last-child")).toHaveText(["3,408","439","126","214"]);
+  await expect(report.locator("tbody tr")).toHaveCount(12);
+  await expect(report.locator("tbody [data-subtotal] td:last-child")).toHaveText(["3,408","439","126","214"]);
 });
 
 test("가로형 보고서의 리본, 셀과 시트가 화면 크기와 관계없이 겹치지 않는다",async ({page})=>{
@@ -572,7 +573,7 @@ test("분기 예시 합계는 보고서와 같고 모든 기기 선택에서 해
   const values = await page.locator(".mp-totals dd").allTextContents();
   expect(values).toEqual(["3,408","439","126","214"]);
   await page.getByRole("button",{name:"분기 실적"}).click();
-  await expect(page.locator(".mp-paper tbody td:last-child")).toHaveText(values);
+  await expect(page.locator(".mp-paper tbody [data-subtotal] td:last-child")).toHaveText(values);
   const section = page.locator("#tablets");
   for (const width of [1440,390,320]) {
     await page.setViewportSize({width,height:820});
@@ -646,4 +647,32 @@ test("동작 줄이기는 추가 영상 없이 문서와 기기 사양, 출석 �
     await expect(stage.locator("video")).not.toHaveAttribute("src",/.+/);
   }
   expect(sources).toEqual([]);
+});
+
+test("월별 집계와 Excel 시연은 직접 선택한 항목을 유지한다",async ({page})=>{
+  await page.goto("/");
+  const chart=page.locator(".mp-chart-track");
+  const book=page.locator("#report-sample");
+  const seek=async (selector:string, progress:number)=>{
+    await page.locator(selector).evaluate((track,p)=>{
+      const travel=track.getBoundingClientRect().height-track.firstElementChild!.getBoundingClientRect().height;
+      scrollBy({top:track.getBoundingClientRect().top+travel*p, behavior:"instant"});
+    },progress);
+  };
+  await seek(".mp-chart-track",.36);
+  await expect(chart.locator("dd")).toHaveText(["1,032","126","36","58"]);
+  await seek(".mp-chart-track",.52);
+  await expect(chart.locator("dd")).toHaveText(["1,128","145","42","74"]);
+  await chart.getByRole("button",{name:"12월"}).click();
+  await seek(".mp-chart-track",.97);
+  await expect(chart.locator("dd")).toHaveText(["1,248","168","48","82"]);
+  await seek("#report-sample",.34);
+  await expect(book.locator("table")).toHaveAccessibleName("행사 참가자 명단");
+  await seek("#report-sample",.56);
+  await expect(book.locator("table")).toHaveAccessibleName("연령 및 성별 참가 현황");
+  await seek("#report-sample",.8);
+  await expect(book.locator("table")).toHaveAccessibleName("운영 실적 보고서");
+  await book.getByRole("button",{name:"참가자 명단"}).click();
+  await seek("#report-sample",.6);
+  await expect(book.locator("table")).toHaveAccessibleName("행사 참가자 명단");
 });

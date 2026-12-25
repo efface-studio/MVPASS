@@ -931,11 +931,12 @@ html:has(.mp-site dialog[open]) { overflow: hidden; }
 .mp-paper:not([data-sheet="2"]) .mp-sheet-title th,
 .mp-paper[data-sheet="2"] tbody tr:first-child td:last-child { outline:2px solid #208252; outline-offset:-2px; }
 .mp-paper[data-sheet="2"] :is(.mp-column-letters td:last-child,tbody tr:first-child td:first-child) { background:#dcefe4; color:#135f39; font-weight:650; }
-.mp-paper[data-sheet="2"] tbody { font-size:1.12em; }
+.mp-paper[data-sheet="2"] tbody td:nth-child(2) { text-align:left; padding-left:3.5cqw; color:#52605b; }
+.mp-paper[data-sheet="2"] tbody [data-subtotal] td:not([aria-hidden]) { background:#eef6f2; color:#123f2b; font-weight:680; }
+.mp-paper[data-sheet="2"] tbody [data-subtotal] td:nth-child(2) { padding-left:1.5cqw; }
 .mp-paper[data-sheet="2"] tbody td:nth-child(n+3) { text-align:right; padding-right:2.2cqw; }
-.mp-paper[data-sheet="2"] tfoot td { height:2.6cqw; }
 .mp-paper[data-sheet="2"] tbody td:last-child { position:relative; isolation:isolate; }
-.mp-paper[data-sheet="2"] tbody td:last-child::before { content:""; position:absolute; inset:0; background:#e0f2e6; z-index:-1; transform-origin:left; }
+.mp-paper[data-sheet="2"] tbody [data-subtotal] td:last-child::before { content:""; position:absolute; inset:0; background:#e0f2e6; z-index:-1; transform-origin:left; }
 .mp-paper[data-sheet="2"] tbody tr:first-child td:last-child::after { content:""; position:absolute; bottom:0; right:0; background:#208252; width:6px; height:6px; border:1px solid white; }
 .mp-paper .mp-column-names th { color:#154732; background:#dcefe4; height:2.65cqw; font-weight:670; }
 .mp-paper[data-sheet="1"] tbody tr:last-child td:not([aria-hidden]),.mp-paper[data-sheet="2"] tbody td:last-child { color:var(--accent); font-weight:720; background:#f0f6f2; }
@@ -963,8 +964,7 @@ html:has(.mp-site dialog[open]) { overflow: hidden; }
   .mp-workbook,.mp-formula { height:5.7cqw; }
   .mp-dossier svg { width:2.8cqw; height:2.8cqw; }
   .mp-ribbon .mp-tools { display:none; }
-  .mp-paper[data-sheet="2"] tbody { font-size:3.3cqw; }
-  .mp-paper[data-sheet="2"] tfoot td { height:4.3cqw; }
+  .mp-paper[data-sheet="2"] tbody { font-size:2.8cqw; }
   .mp-paper[data-sheet="2"] .mp-sheet-note { font-size:2.85cqw; }
   .mp-menus { height:5.2cqw; gap:4.5cqw; }
   .mp-formula span { height:4.3cqw; }
