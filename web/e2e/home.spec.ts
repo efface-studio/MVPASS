@@ -156,6 +156,9 @@ test("대관·행사·대여는 키오스크 신청서와 처리 내역, 관리�
     await expect(enlarge).toBeFocused();
     await section.getByRole("button",{name:done+" 화면 보기"}).click();
     await expect(section.getByRole("button",{name:label==="행사 신청"?"행사 신청 완료 크게 보기":label+" 처리 결과 크게 보기"})).toBeVisible();
+    await section.locator(".mp-request-display").click();
+    await expect(modal.locator(".mp-receipt-summary strong")).toHaveText(done);
+    await page.keyboard.press("Escape");
     await section.getByRole("button",{name:"관리자 화면 보기"}).click();
     await expect(modal).toHaveAccessibleName(label+" 관리자 화면");
     await expect(modal.getByRole("img")).toHaveJSProperty("naturalWidth",1995);
@@ -621,6 +624,13 @@ for (const [width,height] of [[1440,880],[390,844]] as const) {
           return (tap.top+tap.height/2-image.top)/image.height;
         })).toBeCloseTo(step===4 ? .606 : .585, 2);
         await expect(applications.locator(".mp-request-kinds")).toBeInViewport({ratio:.99});
+      } else {
+        await expect.poll(()=>preview.locator(".mp-receipt-summary").evaluate(el=>{
+          const content=el.getBoundingClientRect();
+          const glass=el.closest(".mp-request-glass")!.getBoundingClientRect();
+          return Math.max(Math.abs(content.left+content.right-glass.left-glass.right),
+            Math.abs(content.top+content.bottom-glass.top-glass.bottom))/2;
+        })).toBeLessThan(1);
       }
     }
     const attendance = page.locator("#attendance");
