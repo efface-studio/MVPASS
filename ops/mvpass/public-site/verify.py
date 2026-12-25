@@ -1,20 +1,27 @@
 """Smoke-test the public worker, without sending credentials or changing state."""
 import argparse
 import concurrent.futures
+import gzip
 import re
 import urllib.request
 from urllib.parse import urlparse
 from build import FILES, PAGES
 
 
-def check(url):
+def check(url, encoding='identity'):
     request = urllib.request.Request(url, headers={"User-Agent": "MovePass-Deploy-Check/1.0 (+https://mvpass.kr)"})
+    request.add_header("Accept-Encoding", encoding)
     with urllib.request.urlopen(request, timeout=18) as response:
         body = response.read()
         headers = response.headers
         if headers.get("X-MovePass-Source") != "cloudflare" or not body:
             raise RuntimeError("Missing Worker response for " + url)
         if headers.get_content_type() == "text/html":
+            compressed = headers.get("Content-Encoding") == "gzip"
+            if compressed != (encoding == "gzip") or "no-transform" not in headers["Cache-Control"]:
+                raise RuntimeError("Unexpected HTML encoding or transformation policy on " + url)
+            if compressed:
+                body = gzip.decompress(body)
             match = re.search(r"'nonce-([^']+)'", headers["Content-Security-Policy"])
             if (not match or b'__MVPASS_REQUEST_NONCE__' in body or
                     b'nonce="' + match[1].encode() + b'"' not in body or
@@ -36,6 +43,8 @@ if __name__ == "__main__":
              origin + "/_next/image?url=%2Fproduct%2Fcheck-in.webp&w=640&q=75", origin + "/"]
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         results = list(pool.map(check, urls))
-    if results[0] == results[-1]:
+    results.append(check(origin + "/", "gzip"))
+    results.append(check(origin + "/", "gzip;q=0"))
+    if len({results[0], *results[-3:]}) != 4:
         raise RuntimeError("Reused document nonce")
     print(origin, len(results), "checks passed")

@@ -15,12 +15,27 @@ function documentResponse(request, page, live) {
   const fill = text => text.replaceAll("__MVPASS_REQUEST_NONCE__", nonce);
   const windows = /Windows NT/i.test(request.headers.get("User-Agent") || "");
   const html = windows && page.windows ? page.windows : page.html;
-  return new Response(request.method === "HEAD" ? null : fill(html), {
+  // Keep the edge from rewriting the nonce-bearing document. Compress only
+  // after substitution and only when the original client accepts gzip.
+  const encodings = request.cf?.clientAcceptEncoding ?? "";
+  const gzip = encodings.split(",").some(entry => {
+    const [name, quality] = entry.trim().toLowerCase().split(/\s*;\s*q=/);
+    return name === "gzip" && (quality === undefined || Number(quality) > 0);
+  });
+  let body = null;
+  if (request.method !== "HEAD") {
+    const text = fill(html);
+    body = gzip ? new Blob([text]).stream().pipeThrough(new CompressionStream("gzip")) : text;
+  }
+  return new Response(body, {
+    encodeBody: "manual",
     headers: {
       ...safety,
       "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": "private, no-store",
+      "Cache-Control": "private, no-store, no-transform",
       "Content-Security-Policy": fill(page.policy),
+      Vary: "Accept-Encoding",
+      ...(gzip && {"Content-Encoding": "gzip"}),
       ...(!live && {"X-Robots-Tag": "noindex, nofollow"}),
     },
   });
