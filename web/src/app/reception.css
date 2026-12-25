@@ -319,6 +319,14 @@
   .mp-flow [data-track] > :is([data-take],[data-demo]) { position:sticky; top:min(var(--nav-h), 100svh - var(--take-height,0px)); }
   .mp-flow [data-track]::after { content:""; display:block; height:115svh; }
   .mp-flow #applications::after { height:285svh; }
+  .mp-flow #applications .mp-request-kiosk { max-width:min(395px,(var(--apply-h) - 56px) * .58); }
+  @media (max-width:800px) and (orientation:portrait), (max-width:600px) {
+    .mp-flow #applications .mp-requests { gap:12px; }
+    .mp-flow #applications .mp-request-kiosk { max-width:min(310px,(var(--apply-h) - 304px) * .58); }
+  }
+  @media (max-height:732px) and (orientation:portrait) {
+    .mp-flow #applications .mp-request-kiosk { max-width:min(310px,(var(--apply-h) - 251px) * .58); }
+  }
   .mp-flow #attendance { --demo-travel:220svh; }
   .mp-flow #attendance::after { height:var(--demo-travel); }
 }
@@ -428,11 +436,11 @@
 
 /* Positions are relative to the captured kiosk form, including on narrow phones. */
 @media (prefers-reduced-motion:no-preference) and (scripting:enabled) {
-  #request-preview[data-finished=false] .mp-request-pages[aria-hidden=false] {
+  #request-preview {
     --switch-y:58.45%;
     --submit-y:70.4%;
   }
-  #request-preview[data-kind=item][data-finished=false] .mp-request-pages[aria-hidden=false] {
+  #request-preview[data-kind=item] {
     --switch-y:60.64%;
     --submit-y:72.45%;
   }
@@ -444,8 +452,9 @@
     box-shadow:0 1px 5px #0e213874,0 0 0 calc(4cqw * var(--press,0)) #82b1ff88;
     transform:translate(-50%,-50%) scale(calc(1 - .31 * var(--press,0)));
   }
+  .mp-demo-switch { display:none; }
   .mp-application-stage:not([data-consent]) #request-preview[data-finished=false] .mp-request-pages[aria-hidden=false] .mp-demo-switch {
-    position:absolute; left:85.1%; top:var(--switch-y); width:8.7%; aspect-ratio:2.32; border-radius:99px;
+    display:block; position:absolute; left:85.1%; top:var(--switch-y); width:8.7%; aspect-ratio:2.32; border-radius:99px;
     background:#cbd1d9; box-shadow:0 0 0 1px white; transform:translateY(-50%);
   }
   .mp-demo-switch::after { content:""; display:block; border-radius:50%; background:white; margin:4%; width:35%; aspect-ratio:1; }

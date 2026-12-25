@@ -604,12 +604,21 @@ for (const [width,height] of [[1440,880],[390,844]] as const) {
       await applications.evaluate((el,progress)=>{
         const stage=el.querySelector<HTMLElement>("[data-demo]")!;
         const top=el.getBoundingClientRect().top-parseFloat(getComputedStyle(stage).top);
-        scrollBy({top:top+(el.offsetHeight-stage.offsetHeight)*progress,behavior:"instant"});
+        scrollBy({top:top+(el.getBoundingClientRect().height-stage.offsetHeight)*progress,behavior:"instant"});
       },p);
       const preview=applications.locator("#request-preview");
       await expect(preview).toHaveAttribute("data-kind",["room","visitor","item"][Math.floor(step/2)]!);
       await expect(preview).toHaveAttribute("data-finished",String(step%2===1));
-      if (step%2===0) await expect(preview.locator(".mp-request-pages[aria-hidden=false] .mp-demo-touch")).toHaveCSS("opacity","1");
+      if (step%2===0) {
+        const sheet=preview.locator(".mp-request-pages[aria-hidden=false]");
+        await expect(sheet.locator(".mp-demo-touch")).toHaveCSS("opacity","1");
+        await expect.poll(()=>sheet.evaluate(el=>{
+          const image=el.querySelector("img")!.getBoundingClientRect();
+          const tap=el.querySelector(".mp-demo-touch")!.getBoundingClientRect();
+          return (tap.top+tap.height/2-image.top)/image.height;
+        })).toBeCloseTo(step===4 ? .606 : .585, 2);
+        await expect(applications.locator(".mp-request-kinds")).toBeInViewport({ratio:.99});
+      }
     }
     const attendance = page.locator("#attendance");
     await expect(attendance.locator("video")).toHaveCount(0);
