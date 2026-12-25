@@ -3,7 +3,7 @@
 import { useEffect, type RefObject } from "react";
 import { ramp } from "./useScrollScene";
 
-type Film = "desk" | "paperwork" | "hardware" | "optics" | "enroll";
+type Film = "desk" | "hardware" | "optics" | "enroll";
 
 export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
   useEffect(()=>{
@@ -11,7 +11,6 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
     const movie=root?.querySelector("video");
     if(!root || !movie) return;
     const stage = root.querySelector<HTMLElement>("[data-take]");
-    const bars = stage?.querySelectorAll<HTMLElement>(".mp-months i");
     const reduce=matchMedia("(prefers-reduced-motion: reduce)");
     const portrait=matchMedia("(max-aspect-ratio:1/1)");
     let raf=0, visible=false, target=0;
@@ -28,15 +27,7 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
         const inset = parseFloat(getComputedStyle(stage).top) || 0;
         const travel = Math.max(1, rect.height - stage.offsetHeight);
         target = Math.max(0, Math.min(1, (inset - rect.top) / (travel * .96)));
-        if (name === "paperwork") {
-          stage.style.setProperty("--lift", String(ramp(target,.23,.63)));
-          bars?.forEach((bar,index)=>{
-            // Finish all twelve bars before the report starts rising at .23.
-            const start = index * .005;
-            bar.style.transform = "scaleY(" + (.12 + .88 * ramp(target,start,start+.14)) + ")";
-          });
-          target = ramp(target,.48,.97);
-        } else if (name === "hardware") {
+        if (name === "hardware") {
           stage.style.setProperty("--pull", String(ramp(target,.14,.48)));
         }
         if (name === "enroll") {

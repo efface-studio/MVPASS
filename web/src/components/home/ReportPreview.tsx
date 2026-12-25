@@ -3,7 +3,7 @@
 import { words, type Language } from "@/lib/publicLocale";
 import { useState } from "react";
 import {
-  AlignCenter, AlignLeft, Bold, ChevronDown, FileSpreadsheet, FileText, Funnel,
+  AlignCenter, AlignLeft, Bold, ChevronDown, FileSpreadsheet, Funnel,
   Grid2X2, Italic, PaintBucket, Sigma, Underline,
 } from "lucide-react";
 
@@ -34,7 +34,6 @@ const metrics=[
   {name:"물품 대여",counts:[58,74,82]},
 ];
 const numbers=new Intl.NumberFormat("ko-KR");
-const formats=[["Excel",FileSpreadsheet],["PDF",FileText]] as const;
 
 function Mask() {
   return <span className="mp-redaction" role="img" aria-label="가림"/>;
@@ -62,14 +61,14 @@ const sheets=[
   },
 ] as const;
 
-function Ribbon({title}:{title:string}) {
+function Ribbon({title, quarter}:{title:string; quarter:boolean}) {
   return <div className="mp-ribbon" aria-hidden>
-    <div className="mp-workbook"><i/><FileSpreadsheet/>청소년센터 · 2026년 4분기</div>
+    <div className="mp-workbook"><i/><FileSpreadsheet/>청소년센터 · 2026년 4분기.xlsx</div>
     <div className="mp-menus"><b>홈</b> <span>삽입</span> <span>페이지 레이아웃</span> <span>수식</span> <span>데이터</span> <span>검토</span> <span>보기</span></div>
     <div className="mp-tools"><span>맑은 고딕<ChevronDown/></span><span>11<ChevronDown/></span>
       <Bold/><Italic/><Underline/><i/><Grid2X2/><PaintBucket/><i/><AlignLeft/><AlignCenter/><i/><Sigma/><Funnel/>
     </div>
-    <div className="mp-formula"><span>A1<ChevronDown/></span><em>fx</em>{title}</div>
+    <div className="mp-formula"><span>{quarter ? "E3" : "A1"}<ChevronDown/></span><em>fx</em>{quarter ? "=SUM(B3:D3)" : title}</div>
   </div>;
 }
 
@@ -103,43 +102,48 @@ export function QuarterGraph({lang}: {lang: Language}) {
 
 export function ReportPreview({lang = "ko"}: {lang?: Language}) {
   const t = words(lang);
-  const [format,select]=useState<"Excel"|"PDF">("Excel");
-  const [index,show]=useState(0);
-  const sheet=sheets[index]??sheets[0];
-  const excel=format==="Excel";
-  return <div className="mp-report" data-focus data-format={format}>
-    <div className="mp-report-controls" role="group" aria-label={t("실적 보고서 예시 형식","Report format","报表格式","報告書形式")}>
-      {formats.map(([label,Icon])=><button type="button" key={label} aria-pressed={label===format}
-        aria-controls="performance-example" onClick={()=>select(label)}><Icon aria-hidden size={18}/>{label}</button>)}
-    </div>
-    <div className="mp-workstation" key={format}>
-      <div id="performance-example" className="mp-dossier" role="group" aria-label={format+" 실적 보고서 예시"}>
-        {excel ? <Ribbon title={sheet.title}/> :
-          <div className="mp-pdf-title"><FileText/>청소년센터 · 2026년 4분기<span>{index+1} / {sheets.length}</span></div>}
-        <div className="mp-paper" data-sheet={index}>
-          {!excel && <div className="mp-document-label"><span>청소년센터</span><span>2026년 4분기</span></div>}
-          <table aria-label={sheet.title}>
-            <colgroup>{excel && <col style={{width:"5%"}}/>}{sheet.widths.map((width,i)=>
-              <col key={i} style={{width:width*(excel ? .95 : 1)+"%"}}/>)}</colgroup>
-            <thead>
-              {excel && <tr className="mp-column-letters" aria-hidden><td/>{sheet.columns.map((_,i)=><td key={i}>{String.fromCharCode(65+i)}</td>)}</tr>}
-              <tr className="mp-sheet-title">{excel && <td aria-hidden>1</td>}<th colSpan={sheet.columns.length}>{sheet.title}</th></tr>
-              <tr className="mp-column-names">{excel && <td aria-hidden>2</td>}{sheet.columns.map(col=><th key={col} scope="col">{col}</th>)}</tr>
-            </thead>
-            <tbody>{sheet.rows.map((row,i)=><tr key={i}>
-              {excel && <td aria-hidden>{i+3}</td>}{row.map((cell,j)=><td key={j}>{cell}</td>)}
-            </tr>)}</tbody>
-          </table>
-          <div className="mp-sheet-note">
-            <span>{index===2?"단위　건 · 명":"남 "+male+"명　여 "+(total-male)+"명　총 "+total+"명"}</span>
-            <span>{index===0?"개인정보 가림 처리":"청소년센터"}</span>
-          </div>
+  const [index, show] = useState(2);
+  const sheet = sheets[index] ?? sheets[2];
+  const quarter = index === 2;
+  const tabs = [
+    t("참가자 명단","Participants","参加者","名簿"),
+    t("연령·성별","Age & sex","年龄与性别","年齢・性別"),
+    t("분기 실적","Quarter","季度","四半期"),
+  ];
+  return <div className="mp-report" data-format="Excel">
+    <div className="mp-dossier" role="group" aria-label={t("Excel 실적 보고서 예시","Excel report example","Excel 报表示例","Excel 報告書の例")}>
+      <Ribbon title={sheet.title} quarter={quarter}/>
+      <div className="mp-paper" data-sheet={index} key={index}>
+        <table aria-label={sheet.title}>
+          <colgroup>
+            <col style={{width:"5%"}}/>
+            {sheet.widths.map((width,i)=><col key={i} style={{width:width*.95+"%"}}/>)}
+          </colgroup>
+          <thead>
+            <tr className="mp-column-letters" aria-hidden>
+              <td/>{sheet.columns.map((_,i)=><td key={i}>{String.fromCharCode(65+i)}</td>)}
+            </tr>
+            <tr className="mp-sheet-title"><td aria-hidden>1</td><th colSpan={sheet.columns.length}>{sheet.title}</th></tr>
+            <tr className="mp-column-names"><td aria-hidden>2</td>{sheet.columns.map(col=><th key={col} scope="col">{col}</th>)}</tr>
+          </thead>
+          <tbody>{sheet.rows.map((row,i)=><tr key={i}>
+            <td aria-hidden>{i+3}</td>
+            {row.map((cell,j)=><td key={j}>{cell}</td>)}
+          </tr>)}</tbody>
+          {quarter && <tfoot aria-hidden>
+            {[7,8,9].map(n=><tr key={n}>
+              <td aria-hidden>{n}</td>{sheet.columns.map(column=><td key={column}/>)}
+            </tr>)}
+          </tfoot>}
+        </table>
+        <div className="mp-sheet-note">
+          <span>{quarter?"단위　건 · 명":"남 "+male+"명　여 "+(total-male)+"명　총 "+total+"명"}</span>
+          <span>{index===0?"개인정보 가림 처리":"청소년센터"}</span>
         </div>
-        <div className="mp-sheet-tabs" role="group" aria-label={t(excel?"워크시트 선택":"PDF 페이지 선택","Select sheet","选择页面","ページ選択")}>
-          {sheets.map(({name},i)=><button key={name} type="button" aria-pressed={index===i}
-            onClick={()=>show(i)}>{[t(name,"Participants","参加者","名簿"),t(name,"Age & sex","年龄与性别","年齢・性別"),t(name,"Quarter","季度","四半期")][i]}</button>)}
-          <small>{t("예시","Sample","示例","例")}</small>
-        </div>
+      </div>
+      <div className="mp-sheet-tabs" role="group" aria-label={t("워크시트 선택","Select sheet","选择页面","ページ選択")}>
+        {tabs.map((name,i)=><button key={name} type="button" aria-pressed={index===i} onClick={()=>show(i)}>{name}</button>)}
+        <small>{t("예시","Sample","示例","例")}</small>
       </div>
     </div>
   </div>;
