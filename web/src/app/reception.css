@@ -307,35 +307,26 @@
 
 /* A film follows only the scroll distance inside its own section. */
 .mp-flow [data-track] { position:relative; }
-.mp-flow [data-track] > [data-take] {
+.mp-flow [data-track] > :is([data-take],[data-demo]) {
   height:auto; min-height:calc(100svh - var(--nav-h)); padding-block:26px;
 }
-.mp-optics-film {
-  position:absolute; top:50%; left:50%; translate:-50% -50%;
-  pointer-events:none; max-width:none; visibility:hidden; object-fit:cover;
-}
-.mp-optics-film {
-  width:120%; aspect-ratio:1.26; border-radius:26px; object-position:center;
-}
 @media (prefers-reduced-motion:no-preference) {
-  .mp-flow [data-track] > [data-take] { position:sticky; top:min(var(--nav-h), 100svh - var(--take-height,0px)); }
+  .mp-flow [data-track] > :is([data-take],[data-demo]) { position:sticky; top:min(var(--nav-h), 100svh - var(--take-height,0px)); }
   .mp-flow [data-track]::after { content:""; display:block; height:115svh; }
-  .mp-flow #attendance::after { height:148svh; }
-  [data-loaded] [data-screen=face] .mp-optics-film { visibility:visible; }
-  [data-loaded] [data-screen=face] .mp-request-kiosk { opacity:0; }
+  .mp-flow #attendance { --demo-travel:220svh; }
+  .mp-flow #attendance::after { height:var(--demo-travel); }
 }
 @media (max-width:860px) {
-  .mp-flow [data-track] > [data-take] { padding-block:20px; }
-  .mp-optics-film { width:min(88vw,51svh); aspect-ratio:1.12; }
+  .mp-flow [data-track] > :is([data-take],[data-demo]) { padding-block:20px; }
 }
 @media (prefers-reduced-motion:reduce), (scripting:none) {
   .mp-flow [data-track]::after,.mp-flow #attendance::after { display:none; }
-  .mp-flow [data-track] > [data-take] { position:static; min-height:0; padding-block:70px; }
+  .mp-flow [data-track] > :is([data-take],[data-demo]) { position:static; min-height:0; padding-block:70px; }
 }
 
 .mp-flow [data-track]:has(> [data-still])::after { display:none; }
 @media (max-height:700px) and (orientation:portrait) {
-  .mp-flow [data-track] > [data-take] { padding-block:10px; }
+  .mp-flow [data-track] > :is([data-take],[data-demo]) { padding-block:10px; }
   .mp-flow .mp-attendance-stage .mp-requests { gap:10px; }
   .mp-device-copy { padding-top:1.5svh; }
   .mp-flow .mp-tablet-stage h2 { font-size:26px; }
@@ -345,9 +336,7 @@
   .mp-flow .mp-tablet-stage h2 { font-size:26px; }
   .mp-flow .mp-device-copy p,.mp-flow .mp-story-words p { font-size:14px; margin-top:10px; }
   .mp-flow .mp-story-words :is(h2,h3) { font-size:22px; }
-  .mp-flow [data-track] > [data-take] { padding-block:10px; }
-
-  .mp-optics-film { width:min(40vw,81svh); }
+  .mp-flow [data-track] > :is([data-take],[data-demo]) { padding-block:10px; }
 }
 
 .mp-flow #tablets .mp-tablet-stage { height:calc(100svh - var(--nav-h)); min-height:430px; padding-block:18px; }

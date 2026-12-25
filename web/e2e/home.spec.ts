@@ -597,7 +597,17 @@ for (const [width,height] of [[1440,880],[390,844]] as const) {
     await page.setViewportSize({width,height});
     await page.goto("/");
     const films = page.locator("[data-take] video");
-    await expect(films).toHaveCount(3);
+    await expect(films).toHaveCount(2);
+    const attendance = page.locator("#attendance");
+    await expect(attendance.locator("video")).toHaveCount(0);
+    for (const [progress,state] of [[.12,"face"],[.34,"matched"],[.5,"login"],[.65,"member"],[.85,"scan"],[.96,"result"],[.15,"face"]] as const) {
+      await attendance.evaluate((el,p)=>{
+        const stage = el.querySelector<HTMLElement>("[data-demo]")!;
+        const top = el.getBoundingClientRect().top - parseFloat(getComputedStyle(stage).top);
+        scrollBy({top:top + (el.offsetHeight-stage.offsetHeight)*p,behavior:"instant"});
+      },progress);
+      await expect(attendance.locator("[data-demo]")).toHaveAttribute("data-state",state);
+    }
     const chart = page.locator(".mp-chart-track");
     const bar = chart.locator(".mp-months i").last();
     for (const progress of [0,1,0]) {

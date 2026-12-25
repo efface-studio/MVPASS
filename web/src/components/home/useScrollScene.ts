@@ -17,13 +17,15 @@ export function useScrollScene<T extends HTMLElement = HTMLElement>(
     const root = scene.current;
     const stage = root?.querySelector<HTMLElement>("[data-pin]");
     if (!root || !stage) return;
+    const demo = stage.hasAttribute("data-demo");
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     let frame = 0, visible = false, last = -1;
     const draw = () => {
       frame = 0;
       const {top, height} = root.getBoundingClientRect();
       const distance = Math.max(1, height - stage.offsetHeight);
-      const p = motion.matches ? 0 : Math.min(1, Math.max(0, -top / distance));
+      const inset = demo ? parseFloat(getComputedStyle(stage).top) || 0 : 0;
+      const p = motion.matches ? 0 : Math.min(1, Math.max(0, (inset - top) / distance));
       if (p === last) return;
       last = p;
       render(stage, p);
@@ -35,7 +37,10 @@ export function useScrollScene<T extends HTMLElement = HTMLElement>(
       visible = Boolean(entry?.isIntersecting);
       schedule();
     }, {rootMargin:"120px"});
-    const size = new ResizeObserver(schedule);
+    const size = new ResizeObserver(() => {
+      if (demo) stage.style.setProperty("--take-height", stage.offsetHeight + "px");
+      schedule();
+    });
     observer.observe(root);
     size.observe(root);
     size.observe(stage);
@@ -54,7 +59,17 @@ export function useScrollScene<T extends HTMLElement = HTMLElement>(
       cancelAnimationFrame(frame);
     };
   }, []);
-  return {scene};
+  // Keep manual selections in sync with the scroll position. The pinned
+  // content stays in place, so the next wheel/touch continues from this step.
+  function align(progress: number) {
+    const root = scene.current;
+    const stage = root?.querySelector<HTMLElement>("[data-demo]");
+    if (!root || !stage || getComputedStyle(stage).position !== "sticky") return;
+    const inset = parseFloat(getComputedStyle(stage).top) || 0;
+    const top = root.getBoundingClientRect().top - inset + (root.offsetHeight - stage.offsetHeight) * progress;
+    window.scrollBy({top, behavior:"instant"});
+  }
+  return {scene, align};
 }
 
 export function sceneSteps(...cuts:number[]) {

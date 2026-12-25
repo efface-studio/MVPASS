@@ -2,14 +2,12 @@
 
 import { words, type Language } from "@/lib/publicLocale";
 import Image from "next/image";
-import { ChevronRight, Scan, Smartphone } from "lucide-react";
+import { Check, ChevronRight, Scan, Smartphone } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { TerminalBar } from "./TerminalBar";
 import { useInteractive } from "./useInteractive";
 import { StatusBar } from "./PhoneScene";
-import { ramp, sceneSteps } from "./useScrollScene";
-
-import { useScrollFilm } from "./useScrollFilm";
+import { ramp, sceneSteps, useScrollScene } from "./useScrollScene";
 
 const timing = sceneSteps(.28, .435, .57, .748, .91);
 const phases = ["face", "matched", "login", "member", "scan", "result"] as const;
@@ -41,18 +39,27 @@ function SampleCode() {
   return <Image src="/product/checkin-example.svg" width={297} height={297} alt="" unoptimized/>;
 }
 
-function CheckInScreens() {
-  return <>
-    <div className="mp-terminal mp-recognize">
-      <TerminalBar/>
-      <div className="mp-terminal-heading">출석 체크</div>
-      <div className="mp-camera">
-        <Image src="/product/check-in.webp" alt="" width={1536} height={1024} sizes="(max-width: 800px) 100vw, 790px"/>
-        <div className="mp-face-window"><i/></div>
-      </div>
-      <strong>카메라를 바라봐 주세요.</strong>
+function FacePreview({lang, matched}: {lang:Language; matched:boolean}) {
+  const t = words(lang);
+  return <div className="mp-recognize">
+    <div className="mp-camera">
+      <Image src="/product/check-in.webp" alt="" width={1536} height={1024} unoptimized/>
+      <svg className="mp-face-window" viewBox="0 0 180 210" fill="none" aria-hidden>
+        <path d="M35 2H19Q2 2 2 19V35 M145 2H161Q178 2 178 19V35 M2 175V191Q2 208 19 208H35 M145 208H161Q178 208 178 191V175" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"/>
+      </svg>
     </div>
-    <Image className="mp-matched" src="/product/checked-in.webp?v=174" width={1188} height={1838} alt="" unoptimized/>
+    <div className="mp-camera-caption" aria-live="polite">
+      {matched ? <div className="mp-matched">
+        <Check aria-hidden strokeWidth={3}/>
+        <strong>{t("이서윤님, 출석 완료", "Seoyun Lee checked in", "李瑞允已签到", "イ・ソユンさん、出席完了")}</strong>
+        <span>{t("정기 회원","Member","正式会员","定期会員")} · 13:10:41</span>
+      </div> : <span>{t("얼굴 확인 중", "Checking your face", "正在核验人脸", "顔を確認中")}</span>}
+    </div>
+  </div>;
+}
+
+function CodeScreen() {
+  return (
     <div className="mp-terminal mp-code">
       <TerminalBar/>
       <div className="mp-terminal-heading">QR 출석</div>
@@ -63,7 +70,7 @@ function CheckInScreens() {
       <strong><span>회원 QR을 카메라에 보여 주세요.</span><span>QR 코드를 확인하고 있어요.</span></strong>
       <Image className="mp-kiosk-complete" src="/product/qr-checked.webp?v=174" width={1188} height={1838} alt="박지훈님, 정기 회원, 13:12:00 출석 완료" unoptimized/>
     </div>
-  </>;
+  );
 }
 
 type Phase = ReturnType<typeof phase>;
@@ -109,8 +116,11 @@ export function AttendanceScene({lang = "ko"}: {lang?: Language}) {
       setState(next);
     }
   }
-  const scene = useRef<HTMLElement>(null);
-  useScrollFilm(scene, "optics");
+  const {scene, align} = useScrollScene((stage, p) => {
+    if (manual.current) cancelAnimationFrame(manual.current);
+    presentKiosk(stage,p);
+    update(p);
+  });
   function seek(p:number) {
     const stage = scene.current?.querySelector<HTMLElement>("[data-pin]");
     if (stage) presentKiosk(stage,p);
@@ -119,11 +129,15 @@ export function AttendanceScene({lang = "ko"}: {lang?: Language}) {
   function go(p:number) {
     cancelAnimationFrame(manual.current);
     seek(p);
+    align(p);
   }
 
   const openStaticFrame = useEffectEvent(() => {
     const target = links.find(([id]) => location.hash === "#" + id);
-    if (target || location.hash === "#attendance") go(target?.[1] ?? .16);
+    if (target || location.hash === "#attendance") {
+      cancelAnimationFrame(manual.current);
+      seek(target?.[1] ?? 0);
+    }
   });
   useEffect(() => {
     openStaticFrame();
@@ -147,13 +161,14 @@ export function AttendanceScene({lang = "ko"}: {lang?: Language}) {
         ?from+(.749-from)*(1-(1-t)**2)
         :.749+.216*Math.min(1,(elapsed-480)/3200);
       seek(value);
-      if(elapsed<3680)manual.current=requestAnimationFrame(step);
+      if(elapsed<3680) manual.current=requestAnimationFrame(step);
+      else align(.97);
     };
     manual.current=requestAnimationFrame(step);
   }
 
   return <section ref={scene} data-track className="mp-attendance" id="attendance" aria-label={t("출석 방법", "Check-in", "签到方式", "チェックイン方法")}>
-    <div className="mp-attendance-stage" data-pin data-take>
+    <div className="mp-attendance-stage" data-pin data-demo>
       <div className="mp-frame mp-requests">
         <div className="mp-request-text">
           <div className="mp-request-kinds" role="group" aria-label={t("출석 방법 선택", "Choose check-in method", "选择签到方式", "チェックイン方法を選択")}>
@@ -187,18 +202,17 @@ export function AttendanceScene({lang = "ko"}: {lang?: Language}) {
           </div>
         </div>
         <div className="mp-auth-preview" data-method={qr ? "qr" : "face"} data-screen={state}>
-          <div className="mp-request-kiosk" role="img"
-            aria-label={qr ? "키오스크가 회원 QR을 읽고 출석을 확인합니다." : "이서윤님, 정기 회원, 오후 1:10:41 출석 완료"}>
+          <FacePreview lang={lang} matched={state==="matched"}/>
+          <div className="mp-request-kiosk" role="img" aria-label={t("키오스크가 회원 QR을 읽고 출석을 확인합니다.", "The kiosk reads your QR code.", "终端扫描会员二维码。", "端末が会員QRコードを読み取ります。")}>
             <div className="mp-request-display">
-              <div className="mp-request-glass"><CheckInScreens/></div>
+              <div className="mp-request-glass"><CodeScreen/></div>
             </div>
             <span className="mp-request-base" aria-hidden/>
           </div>
-          <video className="mp-optics-film" muted playsInline preload="auto" aria-hidden="true"/>
           <WebCheckIn state={state} login={()=>go(.635)} generate={generate}/>
         </div>
       </div>
     </div>
-    {links.map(([id]) => <div key={id} id={id} className="mp-auth-anchor" aria-hidden="true"/>)}
+    {links.map(([id,p]) => <div key={id} id={id} style={{top:"calc(var(--demo-travel, 0px) * "+p+" - var(--nav-h))"}} className="mp-auth-anchor" aria-hidden="true"/>)}
   </section>;
 }
