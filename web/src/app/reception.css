@@ -491,3 +491,51 @@
 @media (prefers-reduced-motion:no-preference) {
   .mp-receipt-summary { animation:mp-step-in .28s ease-out; }
 }
+
+/* One title and three synchronized views on narrow displays. */
+@media (max-width:850px) and (prefers-reduced-motion:no-preference) and (scripting:enabled) {
+  .mp-flow #console { padding:0; }
+  #console::after { content:""; display:block; height:205svh; }
+  #console>.mp-frame {
+    position:sticky; top:min(var(--nav-h),100svh - var(--take-height,0px));
+    display:flex; flex-direction:column; justify-content:center;
+    min-height:calc(100svh - var(--nav-h)); padding-block:12px;
+  }
+  #console #tour-title { margin:10px 0 clamp(16px,4svh,44px); font-size:clamp(24px,6.7vw,42px); }
+  .mp-console-story>div:first-child { display:grid; }
+  .mp-console-story article {
+    grid-area:1/1; margin:0; justify-content:start; visibility:hidden; opacity:0;
+    transform:translateY(12px); transition:opacity .28s, transform .4s, visibility 0s .28s;
+  }
+  #console:not([data-index]) article:first-child,
+  #console[data-index="0"] article:nth-child(1),
+  #console[data-index="1"] article:nth-child(2),
+  #console[data-index="2"] article:nth-child(3) {
+    visibility:visible; opacity:1; transform:none; transition-delay:0s;
+  }
+  .mp-console-story article h3 { font-size:clamp(20px,5.5vw,29px); }
+  .mp-console-story article p { font-size:clamp(14px,3.85vw,18px); line-height:1.55; }
+  .mp-console-story article button { font-size:14px; margin:14px 0 18px; }
+  .mp-console-story article figure { margin:auto auto 0; width:min(100%,66svh); }
+  .mp-console-story article figure img { transform:scale(.94); transition:transform .52s cubic-bezier(.2,.75,.25,1); }
+  #console:not([data-index]) article:first-child img,
+  #console[data-index="0"] article:nth-child(1) img,
+  #console[data-index="1"] article:nth-child(2) img,
+  #console[data-index="2"] article:nth-child(3) img { transform:none; }
+  .mp-console-story article figcaption { margin-top:9px; font-size:12px; }
+  @media (max-height:730px) {
+    #console #tour-title { margin:4px 0 14px; font-size:clamp(20px,5.9vw,26px); }
+    #console header>span,#console article>span { font-size:13px; }
+    .mp-console-story article h3 { margin:5px 0; font-size:18px; }
+    .mp-console-story article p { font-size:13px; line-height:1.45; }
+    .mp-console-story article button { margin:8px 0 10px; padding:9px 15px; }
+    .mp-console-story article figure { max-width:46svh; }
+  }
+  @media (orientation:landscape) {
+    #console header>span { display:none; }
+    #console #tour-title br { display:none; }
+    #console #tour-title { word-spacing:.04em; font-size:min(3.55vw,6svh); }
+    .mp-console-story article { display:grid; grid-template-columns:46% 50%; column-gap:4%; justify-items:start; align-content:center; }
+    .mp-console-story article figure { grid-column:2; grid-row:1/5; align-self:center; margin:auto; max-width:72svh; }
+  }
+}

@@ -504,6 +504,18 @@ test("구간 탐색과 관리자 예시가 세로 스크롤과 역방향 이동�
   }
   await page.setViewportSize({width:390,height:844});
   await expect(section.locator(".mp-console-demo")).toBeHidden();
+  for (const index of [0,1,2,1,0]) {
+    await section.evaluate((el,i)=>{
+      const stage=el.querySelector<HTMLElement>("[data-demo]")!;
+      const top=el.getBoundingClientRect().top-parseFloat(getComputedStyle(stage).top);
+      scrollBy({top:top+(el.getBoundingClientRect().height-stage.offsetHeight)*(i+.5)/3,behavior:"instant"});
+    },index);
+    await expect(section).toHaveAttribute("data-index",String(index));
+    await expect(section.locator("article").nth(index)).toHaveCSS("opacity","1");
+    await expect(section.locator("figure").nth(index)).toBeInViewport({ratio:.99});
+    await expect(section.locator("h2")).toBeInViewport({ratio:.99});
+  }
+  await page.emulateMedia({reducedMotion:"reduce"});
   for (const figure of await section.locator("figure").all()) {
     await expect(figure).toContainText("이페이스 · 예시 데이터");
     await expect(figure).toBeVisible();
