@@ -1,7 +1,8 @@
 "use client";
 
+import { navigation, prefix, words, type Language } from "@/lib/publicLocale";
 import { Wordmark } from "../Wordmark";
-import { guidePath, type PublicPage } from "@/lib/publicSite";
+import { adminPath, guidePath, type PublicPage } from "@/lib/publicSite";
 import { preload } from "react-dom";
 import { ArrowUpRight, ChevronDown, Menu, X } from "lucide-react";
 import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
@@ -21,9 +22,16 @@ const links = [
 const menu = [overview, ...features, ...links];
 const contact = "mailto:contact@efface.dev?subject=MovePass%20도입%20문의";
 
-export function SiteHeader({ page = "home" }: { page?: PublicPage }) {
+export function SiteHeader({ page = "home", lang = "ko" }: { page?: PublicPage | "policies"; lang?: Language }) {
   preload("/fonts/MovePassHome.woff2?v=177", {as: "font", type: "font/woff2", crossOrigin: "anonymous"});
-  const home = page === "home" ? "" : "/home";
+  const base = prefix(lang);
+  const home = page === "home" ? "" : base || "/home";
+  const n = navigation(lang);
+  const t = words(lang);
+  const names: Record<string,string> = {
+    "#overview":n.home, "#tablets":n.kiosk, "#applications":n.apply, "#console":n.admin,
+    "#attendance":n.check, "#faq":n.faq, "/pricing":n.prices,
+  };
   const interactive = useInteractive();
   const [expanded, setExpanded] = useState(false);
   const [active, setActive] = useState(page === "home" ? "#overview" : "/" + page);
@@ -93,7 +101,7 @@ export function SiteHeader({ page = "home" }: { page?: PublicPage }) {
     };
   }, [page]);
 
-  const close = useCallback(() => { setExpanded(false); setShowFeatures(false); }, []);
+  const close = useCallback(() => { setExpanded(false); setShowFeatures(false); }, [setExpanded,setShowFeatures]);
 
   useEffect(() => {
     if (!expanded && !showFeatures) return;
@@ -136,38 +144,38 @@ export function SiteHeader({ page = "home" }: { page?: PublicPage }) {
     requestAnimationFrame(()=>items[next]?.focus());
   }
   const link = ([href, label]: typeof menu[number]) =>
-    <a key={href} href={href.startsWith("#") ? home + href : href}
+    <a key={href} href={href.startsWith("#") ? home + href : base + href}
        aria-current={active === href ? (page === "home" ? "location" : "page") : undefined}
-       onClick={close}>{label}</a>;
+       onClick={close}>{names[href] ?? label}</a>;
 
   return <header className="mp-header" ref={bar}>
     <div className="mp-mast">
-      <a className="mp-wordmark" href={home + "#start"} aria-label="MovePass 처음으로" onClick={close}>
+      <a className="mp-wordmark" href={home + "#start"} aria-label={lang==="ko"?"MovePass 처음으로":"MovePass"} onClick={close}>
         <Wordmark width={142} alt="MVPASS" eager/>
       </a>
       <button className="mp-menu" ref={toggle} type="button" disabled={!interactive} onClick={() => setExpanded(!expanded)}
-        aria-label={expanded ? "메뉴 닫기" : "메뉴 열기"} aria-expanded={expanded} aria-controls="site-menu">
+        aria-label={expanded ? t("메뉴 닫기","Close menu","关闭菜单","メニューを閉じる") : t("메뉴 열기","Open menu","打开菜单","メニューを開く")} aria-expanded={expanded} aria-controls="site-menu">
         {expanded ? <X /> : <Menu />}
       </button>
-      <nav id="site-menu" aria-label="서비스 소개 메뉴" className={expanded ? "expanded" : ""}>
+      <nav id="site-menu" aria-label={t("서비스 소개 메뉴","Main navigation","主菜单","メインメニュー")} className={expanded ? "expanded" : ""}>
         {link(overview)}
         <div ref={featureGroup} className="mp-features" onKeyDown={moveFeature}>
           <button ref={featureToggle} type="button" aria-expanded={showFeatures} aria-controls="feature-links"
             data-current={features.some(([href])=>active===href)} disabled={!interactive}
             onClick={()=>setShowFeatures(!showFeatures)}>
-            주요 기능<ChevronDown size={16} aria-hidden/>
+            {n.features}<ChevronDown size={16} aria-hidden/>
           </button>
           <div id="feature-links" hidden={!showFeatures}>{features.map(link)}</div>
         </div>
         {links.map(link)}
-        <a className="mp-mobile-contact" href={contact} onClick={close}>도입 문의<ArrowUpRight size={18} aria-hidden/></a>
+        <a className="mp-mobile-contact" href={lang==="ko"?contact:"mailto:contact@efface.dev?subject=MovePass"} onClick={close}>{n.contact}<ArrowUpRight size={18} aria-hidden/></a>
       </nav>
       <div className="mp-actions">
-        <a className="mp-static-link" href={page === "guide" ? "/pricing" : guidePath}>
-          {page === "guide" ? "가격 안내" : "도입 가이드"}
+        <a className="mp-static-link" href={base + (page === "guide" ? "/pricing" : guidePath)}>
+          {page === "guide" ? n.prices : n.guide}
         </a>
-        <a className="mp-login" href="/admin">관리자 로그인</a>
-        <a className="mp-contact" href={contact}>도입 문의<ArrowUpRight size={17} strokeWidth={2} aria-hidden/></a>
+        <a className="mp-login" href={adminPath}>{n.login}</a>
+        <a className="mp-contact" href={lang==="ko"?contact:"mailto:contact@efface.dev?subject=MovePass"}>{n.contact}<ArrowUpRight size={17} strokeWidth={2} aria-hidden/></a>
       </div>
     </div>
   </header>;

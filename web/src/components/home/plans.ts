@@ -5,3 +5,14 @@ export const plans = [
 ] as const;
 export const monthlyCare = 100000;
 export const websiteFees = { 12: 175000, 36: 150000 } as const;
+
+import { words, type Language } from "@/lib/publicLocale";
+
+export function planNames(lang:Language) {
+  const t=words(lang);
+  return [
+    t(plans[0].name,"Basic","基础版","ベーシック"),
+    t(plans[1].name,"Standard","标准版","スタンダード"),
+    t(plans[2].name,"Institution","机构版","団体・施設"),
+  ] as const;
+}

@@ -4,7 +4,7 @@ import { kioskSystems } from "@/lib/install";
 import { PublicData } from "@/components/home/PublicData";
 import { SiteFooter } from "@/components/home/SiteFooter";
 import { SiteHeader } from "@/components/home/SiteHeader";
-import { handbooks, publicMetadata, publisher } from "@/lib/publicSite";
+import { homePath, handbooks, pricingPath, publicMetadata, publisher } from "@/lib/publicSite";
 import "../home.css";
 import "./guide.css";
 
@@ -61,8 +61,8 @@ export default async function Guide() {
             </ol>
             <p>Windows에서는 키보드 방식 USB QR 스캐너로도 회원 코드를 읽을 수 있습니다. 휴대폰이 없거나 카메라를 쓰기 어렵다면 키오스크에 <strong>회원 로그인</strong>이 표시되는지 확인하세요. 이 메뉴에서 회원 웹과 같은 아이디와 비밀번호로 출석할 수 있습니다. 회원 로그인과 QR 출석에는 인터넷 연결이 필요합니다.</p>
             <p>얼굴인식을 쓰려면 도입 전에 모바일 기기의 전면 카메라와 인식 모델이 호환되는지 확인하세요. 얼굴인식을 지원하는 단말에서 처음 한 번 얼굴을 등록하면 다음부터는 카메라를 바라보고 출석할 수 있습니다.</p>
-            <a href="/home#tablets">기기별 권장 사양 보기<ArrowRight aria-hidden/></a>
-            <a href="/home#member-login">QR 출석 시연 보기<ArrowRight aria-hidden/></a>
+            <a href={homePath+"#tablets"}>기기별 권장 사양 보기<ArrowRight aria-hidden/></a>
+            <a href={homePath+"#member-login"}>QR 출석 시연 보기<ArrowRight aria-hidden/></a>
           </section>
           <section id="forms">
             <h2>어떤 정보를 신청서에 넣을까요?</h2>
@@ -73,7 +73,7 @@ export default async function Guide() {
               <div><dt>장소 대관</dt><dd>세미나실 정원이 16명이면 이용 시간과 인원을 받고, 추가로 필요한 장비를 묻습니다.</dd></div>
               <div><dt>물품 대여</dt><dd>무선 마이크 8개를 등록한 뒤 대여 기간과 수량을 받습니다. 반납 예정일을 기준으로 재고를 확인합니다.</dd></div>
             </dl>
-            <a href="/home#applications">신청 화면 보기<ArrowRight aria-hidden/></a>
+            <a href={homePath+"#applications"}>신청 화면 보기<ArrowRight aria-hidden/></a>
           </section>
           <section id="booking">
             <h2>접수를 열기 전에 예약 규칙을 시험해 볼 수 있나요?</h2>
@@ -99,7 +99,7 @@ export default async function Guide() {
             <p>출석과 대관은 이용 건수로, 행사 참여는 참석을 확인한 인원으로 구분하면 신청만 하고 오지 않은 사람을 실적에서 제외할 수 있습니다. 한 명이 여러 번 참여했다면 기관의 기준에 따라 실인원과 연인원을 구분하세요.</p>
             <p>예를 들어 4분기 보고서에는 10월부터 12월까지의 월별 건수와 합계를 넣습니다. 숫자를 검토하거나 다시 계산할 때는 Excel, 서식을 유지해 제출할 때는 PDF를 선택합니다.</p>
             <p>기관이 지정한 PDF 서식은 모든 등급에서, Excel 서식은 스탠다드부터 맞춤 제작할 수 있습니다. 서식에 들어갈 항목과 집계 기준은 도입 시 협의합니다.</p>
-            <a href="/home#overview">Excel·PDF 예시 보기<ArrowRight aria-hidden/></a>
+            <a href={homePath+"#overview"}>Excel·PDF 예시 보기<ArrowRight aria-hidden/></a>
           </section>
           <section id="plans">
             <h2>도입 전에 무엇을 준비하면 될까요?</h2>
@@ -110,7 +110,7 @@ export default async function Guide() {
             <h3>무브패스는 누가 운영하나요?</h3>
             <p id="representative">운영사는 {publisher.name}({publisher.alias})이며 대표자는 {publisher.representative}입니다.
               서비스 이름은 Move와 Pass를 이어 쓴 MovePass(무브패스)입니다. 로고에는 Move를 MV로 줄여 MVPASS로 표시합니다.</p>
-            <a href="/pricing">등급별 기능과 비용 비교<ArrowRight aria-hidden/></a>
+            <a href={pricingPath}>등급별 기능과 비용 비교<ArrowRight aria-hidden/></a>
             <a href={"mailto:contact@efface.dev?subject=" + encodeURIComponent("무브패스 도입 문의")}>도입 문의<ArrowUpRight aria-hidden/></a>
           </section>
         </article>

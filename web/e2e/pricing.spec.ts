@@ -27,10 +27,10 @@ test("구매 비용과 유지보수비를 구분하고 화면 크기가 바뀌�
   await page.goto("/home");
   await expect(page.locator("#pricing,.mp-plans,.mp-website")).toHaveCount(0);
   await expect(page.getByRole("contentinfo").getByRole("link",{name:"가격 안내"})).toHaveAttribute("href","/pricing");
-  await page.getByRole("navigation").getByRole("link",{name:"가격 안내"}).click();
+  await page.locator("#site-menu").getByRole("link",{name:"가격 안내"}).click();
   await expect(page).toHaveURL(/\/pricing$/);
   await expect(page.getByRole("heading",{level:1})).toHaveText("서비스 구매와 유지보수");
-  await expect(page.getByRole("navigation").getByRole("link",{name:"가격 안내"})).toHaveAttribute("aria-current","page");
+  await expect(page.locator("#site-menu").getByRole("link",{name:"가격 안내"})).toHaveAttribute("aria-current","page");
   const matrix=page.getByRole("table",{name:"등급별 구매 비용 및 기능 비교"});
   await expect(matrix.getByRole("columnheader")).toHaveCount(4);
   await expect(page.locator(".mp-plan-key small")).toHaveText("예시 금액 · 부가세(VAT) 별도");
@@ -94,12 +94,12 @@ test("가격 안내는 모바일에서도 별도 주소로 열리고 홈의 지�
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.goto("/home");
   await page.getByRole("button",{name:"메뉴 열기"}).click();
-  await page.getByRole("navigation").getByRole("link",{name:"가격 안내"}).click();
+  await page.locator("#site-menu").getByRole("link",{name:"가격 안내"}).click();
   await expect(page).toHaveURL(/\/pricing$/);
   await expect(page.locator("main #pricing")).toBeVisible();
   await expect(page.locator("[data-pin]")).toHaveCount(0);
   await page.getByRole("button",{name:"메뉴 열기"}).click();
-  await page.getByRole("navigation").getByRole("link",{name:"자주 묻는 질문"}).click();
+  await page.locator("#site-menu").getByRole("link",{name:"자주 묻는 질문"}).click();
   await expect(page).toHaveURL(/\/home#faq$/);
   await expect(page.locator("#faq")).toBeInViewport();
   await expect(page.getByRole("table",{name:"등급별 구매 비용 및 기능 비교"})).toHaveCount(0);

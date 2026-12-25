@@ -1,6 +1,7 @@
 """Export only anonymous public documents from the running MovePass release."""
 import http.client
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -10,7 +11,11 @@ from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parent
 PAGES = ("/", "/home", "/pricing", "/guide", "/guide/entry-exit",
-         "/guide/reports", "/guide/qr-attendance", "/guide/youth-center")
+         "/guide/reports", "/guide/qr-attendance", "/guide/youth-center",
+         "/policies", "/policies/privacy", "/policies/terms", "/policies/cookies", "/policies/face")
+LOCALES = ("/en", "/zh", "/ja")
+PAGES += tuple(lang + path.rstrip("/") for lang in LOCALES for path in PAGES if path != "/home")
+LOCAL = os.environ.get("MVPASS_PUBLIC_DIR")
 FILES = ("robots.txt", "sitemap.xml", "llms.txt", "icon.svg", "favicon.ico", "apple-icon.png")
 MARKER = "__MVPASS_REQUEST_NONCE__"
 
@@ -18,7 +23,7 @@ MARKER = "__MVPASS_REQUEST_NONCE__"
 def read(path, windows=False):
     # Force metadata into the initial head, including for link preview bots.
     agent = "Mozilla/5.0 " + ("(Windows NT 10.0; Win64; x64) " if windows else "") + "Twitterbot"
-    conn = http.client.HTTPConnection("127.0.0.1", 3418, timeout=20)
+    conn = http.client.HTTPConnection("127.0.0.1", int(os.environ.get("MVPASS_PUBLIC_PORT", "3418")), timeout=20)
     try:
         conn.request("GET", path, headers={"Host": "mvpass.kr", "User-Agent": agent})
         response = conn.getresponse()
@@ -47,18 +52,25 @@ def render(path, windows=False):
 def build(out):
     assets = out / "assets"
     docker = ["docker", "--context", "orbstack"]
-    container = subprocess.check_output(docker + ["inspect", "--format", "{{.Id}}", "mvpass-web-1"],
+    container = "" if LOCAL else subprocess.check_output(docker + ["inspect", "--format", "{{.Id}}", "mvpass-web-1"],
                                         text=True).strip()
     # Only publicly served static directories. No server bundle, environment or DB.
     for folder in ("product", "fonts", "catalog", "mvpass.svg", "_next/static"):
         source = ".next/static" if folder == "_next/static" else "public/" + folder
         target = assets / folder
         target.parent.mkdir(exist_ok=True, parents=True)
+        if LOCAL:
+            src = Path(LOCAL) / source
+            if src.is_dir():
+                shutil.copytree(src, target, symlinks=True)
+            else:
+                shutil.copyfile(src, target)
+            continue
         subprocess.run(docker + ["cp", container + ":/app/" + source, str(target)], check=True)
     for name in FILES:
         (assets / name).write_bytes(read("/" + name)[0])
     pages = {path: render(path) for path in PAGES}
-    for path in ("/", "/home"):
+    for path in ("/", "/home", *LOCALES):
         pages[path]["windows"] = render(path, True)["html"]
     for page in pages.values():
         for url in re.findall(r'(?:href|src)="(/_next/static/[^"?]+)', page["html"]):
@@ -75,7 +87,7 @@ def build(out):
 /_next/static/*
   Cache-Control: public, max-age=31536000, immutable
 """)
-    if subprocess.check_output(docker + ["inspect", "--format", "{{.Id}}", "mvpass-web-1"],
+    if not LOCAL and subprocess.check_output(docker + ["inspect", "--format", "{{.Id}}", "mvpass-web-1"],
                                text=True).strip() != container:
         raise RuntimeError("Web release changed during export")
     (out / "pages.json").write_text(json.dumps(pages, ensure_ascii=False))

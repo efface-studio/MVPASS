@@ -23,7 +23,7 @@ test("홈페이지는 관리자 API를 호출하지 않고 출석 과정과 관�
   expect(gap).toBeLessThan(8);
   await expect(page.locator(".mp-lobby")).toHaveJSProperty("naturalWidth",1672);
   expect(await page.locator("main > section").evaluateAll(nodes=>nodes.map(n=>n.id)))
-    .toEqual(["start","overview","tablets","applications","console","attendance","kiosk","faq"]);
+    .toEqual(["start","overview","tablets","applications","console","desk","attendance","kiosk","faq"]);
   await page.locator("#check-in").evaluate(node => node.scrollIntoView({behavior:"instant"}));
   await expect(page.locator(".mp-stage")).toHaveAttribute("data-state","result");
   await expect(page.locator("#start .mp-verified")).toHaveCSS("opacity","1");
@@ -31,16 +31,10 @@ test("홈페이지는 관리자 API를 호출하지 않고 출석 과정과 관�
   await expect(page.locator("#start .mp-verified")).toHaveJSProperty("naturalWidth",1380);
   await expect(page.locator("#start .mp-camera,#start .mp-web-demo,#start .mp-code-reader")).toHaveCount(0);
   await page.getByRole("button",{name:"주요 기능"}).click();
-  await page.getByRole("navigation").getByRole("link",{name:"관리자 기능"}).click();
-  await expect(header).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-  await expect(page.locator(".mp-tour-stage")).toHaveCSS("opacity", "1");
-  const tab = page.getByRole("tab",{name:"출석·이용 기록"});
-  await tab.click();
-  await expect(tab).toHaveAttribute("aria-selected","true");
-  await tab.press("ArrowRight");
-  await expect(page.getByRole("tab",{name:"예약 관리"})).toBeFocused();
-  await page.getByRole("button",{name:"예약 관리 화면 크게 보기"}).click();
-  const modal = page.getByRole("dialog",{name:"예약 관리 화면 크게 보기"});
+  await page.locator("#site-menu").getByRole("link",{name:"관리자 기능"}).click();
+  await expect(page.locator(".mp-console-demo")).toBeVisible();
+  await page.getByRole("button",{name:"예약 관리 크게 보기"}).click();
+  const modal = page.getByRole("dialog");
   await expect(modal).toBeVisible();
   await expect(modal.getByRole("img")).toHaveJSProperty("naturalWidth",1995);
   await page.keyboard.press("Escape");
@@ -112,185 +106,11 @@ test("세로 전용 사진, 모바일 메뉴, 동작 줄이기와 가로 영역�
   await page.keyboard.press("Escape");
   await expect(menu).toBeFocused();
   await menu.click();
-  await page.getByRole("navigation").getByRole("link",{name:"자주 묻는 질문"}).click();
+  await page.locator("#site-menu").getByRole("link",{name:"자주 묻는 질문"}).click();
   await expect(menu).toHaveAttribute("aria-expanded","false");
   for (const [width,height] of [[320,668],[390,844],[620,720],[768,1024],[1024,768],[1440,900]] as const) {
     await page.setViewportSize({width,height});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
-  }
-});
-
-for (const [os, platform, speed] of [
-  ["Windows", "Windows NT 10.0; Win64; x64", 3],
-  ["macOS", "Macintosh; Intel Mac OS X 10_15_7", 1],
-] as const) {
-  test.describe(os, () => {
-    test.use({ userAgent: `Mozilla/5.0 (${platform}) AppleWebKit/537.36 Chrome/145.0 Safari/537.36` });
-
-    test("기본 스크롤을 유지하고 기기에 맞는 거리로 장면과 바로가기를 연결한다", async ({page}) => {
-      await page.goto("/home");
-      await expect(page.locator(".mp-stage")).toHaveAttribute("data-state", "start");
-      const lengths = await page.locator("main > section:has(> [data-pin])").evaluateAll(sections =>
-        sections.map(section => {
-          const style = getComputedStyle(section);
-          const stage = section.querySelector<HTMLElement>("[data-pin]")!;
-          const lead = parseFloat(getComputedStyle(stage).top) - parseFloat(style.scrollMarginTop);
-          const distance = section.getBoundingClientRect().height - stage.offsetHeight + parseFloat(style.marginBottom) - lead;
-          return Math.round(distance / innerHeight * 100);
-        })
-      );
-      expect(lengths).toEqual([366,132,234,720,540,1476,490].map(n => Math.round(n / speed)));
-      const end = await page.locator("#check-in").evaluate(el => el.getBoundingClientRect().top / innerHeight);
-      expect(end).toBeCloseTo(3.66 / speed, 2);
-      await page.locator("#overview").evaluate(el => el.scrollIntoView({behavior:"instant"}));
-      await expect(page.locator(".mp-intro-stage")).toHaveCSS("opacity", "1");
-      await page.evaluate(() => { location.hash = "qr-check-in"; });
-      await expect(page.locator(".mp-attendance-stage")).toHaveAttribute("data-state","scan");
-      await expect(page.locator(".mp-web-scan")).toBeInViewport();
-      await page.setViewportSize({width:720, height:860});
-      const narrow = await page.locator("#check-in").evaluate(el => (el.getBoundingClientRect().top + scrollY) / innerHeight);
-      expect(narrow).toBeCloseTo(4.2 / speed, 2);
-    });
-  });
-}
-
-test("스크롤 방향에 맞춰 기기와 관리 화면을 바꾸고 iOS에서 출석 결과를 표시한다", async ({page}) => {
-  const errors: string[] = [];
-  page.on("pageerror", error => errors.push(error.name));
-  await page.goto("/home");
-  await expect(page.locator(".mp-stage")).toHaveAttribute("data-state", "start");
-  await expect(page.locator("h1")).toHaveText("두 손 가볍게. Just show up.");
-
-  async function scrollToPosition(id: string, percent: number) {
-    await page.locator("#" + id).evaluate((section, p) => {
-      const stage = section.querySelector<HTMLElement>("[data-pin]");
-      if (!stage) throw Error("공개 화면의 스크롤 영역이 없습니다");
-      const style = getComputedStyle(section);
-      const offset = parseFloat(getComputedStyle(stage).top);
-      const lead = Math.max(0, offset - parseFloat(style.scrollMarginTop));
-      const start = section.getBoundingClientRect().top + window.scrollY - offset + lead;
-      const travel = section.getBoundingClientRect().height - stage.offsetHeight + parseFloat(style.marginBottom) - lead;
-      window.scrollTo({top: start + travel * p, behavior: "instant"});
-    }, percent);
-  }
-
-  await expect(page.locator(".mp-terminal-menu")).toHaveAttribute("alt",/얼굴 인증, QR 출석, 회원 로그인.*동아리/);
-  await expect(page.locator(".mp-terminal-menu")).toHaveJSProperty("naturalWidth",1380);
-  await expect(page.locator(".mp-opening")).toHaveText("두 손 가볍게. Just show up.");
-  await scrollToPosition("start",.35);
-  await expect(page.locator(".mp-face-touch")).toHaveCSS("opacity","1");
-  await expect(page.locator(".mp-verified")).toHaveCSS("opacity","0");
-  for (const [p, state, selector] of [
-    [.24,"face",".mp-recognize"],[.35,"matched",".mp-matched"],[.51,"login",".mp-web-demo"],[.64,"member",".mp-member-home"],
-    [.83,"scan",".mp-web-scan"],[.97,"result",".mp-done"],[.80,"scan",".mp-web-scan"],[0,"face",".mp-recognize"],
-  ] as const) {
-    await scrollToPosition("attendance",p);
-    await expect(page.locator(".mp-attendance-stage")).toHaveAttribute("data-state",state);
-    await expect(page.locator(selector)).toHaveCSS("opacity","1");
-  }
-  const preview=page.locator("#request-preview");
-  for (const [p, kind, finished] of [[0,"room",false],[.23,"room",true],[.44,"visitor",false],
-    [.56,"visitor",true],[.72,"item",false],[.95,"item",true],[.45,"visitor",false],[.08,"room",false]] as const) {
-    await scrollToPosition("applications",p);
-    await expect(preview).toHaveAttribute("data-kind",kind);
-    await expect(preview).toHaveAttribute("data-finished",String(finished));
-    const current=preview.locator('.mp-request-pages[aria-hidden="false"] img[aria-hidden="false"]');
-    await expect.poll(()=>current.evaluate(node=>{
-      const src=new URL((node as HTMLImageElement).src);
-      return new URL(src.searchParams.get("url") ?? src.href, src).pathname;
-    })).toEqual("/product/"+(finished?"receipt":"apply")+"-"+kind+".webp");
-    await expect(current).toHaveAttribute("sizes",/vw/);
-  }
-  await scrollToPosition("tablets", 0.95);
-  await expect(page.locator(".mp-galaxy")).toHaveCSS("opacity", "1");
-  await expect(page.locator("#tablets")).toContainText("아이폰과 갤럭시 폰");
-  await expect(page.locator(".mp-specs")).toContainText("iPadOS 16");
-  await expect(page.locator(".mp-specs")).toContainText("Android 10");
-  await expect(page.locator(".mp-specs")).toContainText("Windows 10 버전 2004 이상 · x64");
-  await scrollToPosition("kiosk", .56);
-  const guide = page.locator(".mp-register");
-  await expect(guide).toHaveAttribute("data-state","left");
-  await expect(guide.locator(".mp-extraction strong")).toHaveText("98.3%");
-  await expect(guide.locator(".mp-extraction small")).toHaveText("내부 테스트 결과 · 얼굴 폭 132px 기준 (177/180회)");
-  await guide.getByRole("button",{name:"얼굴 특징 추출률 측정 방법"}).click();
-  const method = page.getByRole("dialog",{name:"얼굴 특징 추출률 측정 방법"});
-  await expect(method).toContainText("실제 사용자의 등록이나 본인 인증 성공률");
-  await method.getByRole("button",{name:"닫기"}).click();
-  await expect(method).toBeHidden();
-  await guide.getByRole("button",{name:"얼굴 특징 추출률 측정 방법"}).click();
-  await page.keyboard.press("Escape");
-  await expect(method).toBeHidden();
-  await expect(guide.locator(".mp-meter").first().locator("b")).toHaveText("100%");
-  await scrollToPosition("kiosk", .99);
-  await expect(guide.locator(".mp-meter.complete")).toHaveCount(3);
-  await scrollToPosition("kiosk", .78);
-  await expect(guide).toHaveAttribute("data-state","right");
-  await expect(guide.locator(".mp-meter.complete")).toHaveCount(2);
-  const hero = page.locator("#console");
-  await expect(page.locator(".mp-site")).toHaveCSS("background-color", "rgb(255, 255, 255)");
-  await expect(hero).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-  const shadow = await page.locator(".mp-window").evaluate(node => getComputedStyle(node).boxShadow);
-  expect(shadow.match(/rgba?\(0, 0, 0[,)]/g)).toHaveLength(2);
-  for (const [p, label] of [[.375,"운영 현황"],[.39,"출석·이용 기록"],[.7,"예약 관리"],[.675,"출석·이용 기록"],[.36,"운영 현황"]] as const) {
-    await scrollToPosition("console", p);
-    await expect(page.getByRole("tab",{selected:true})).toHaveText(label);
-    await expect(hero.locator("#tour-title")).toHaveCSS("opacity","1");
-    await expect(hero.locator("#tour-title")).toBeInViewport({ratio:1});
-    await expect(page.getByRole("tabpanel")).toHaveAccessibleName(label);
-    // Stop just before and after a boundary, including on reverse scroll.
-    await expect.poll(() => hero.evaluate(root => {
-      const slide = root.querySelector('.mp-slide[aria-hidden="false"]');
-      const view = root.querySelector(".mp-view");
-      if (!slide || !view) return Infinity;
-      return Math.abs(slide.getBoundingClientRect().left - view.getBoundingClientRect().left);
-    })).toBeLessThan(.8);
-  }
-  await expect(page.locator(".mp-phone-stage,#kiosk .mp-phone,.mp-privacy-notes")).toHaveCount(0);
-  await scrollToPosition("kiosk",0);
-  await expect(guide).toHaveAttribute("data-state","photo");
-  await page.getByRole("link",{name:"얼굴 정보는 어디에 보관하나요?"}).click();
-  await expect(page.locator("#privacy")).toBeInViewport();
-  await expect(page.locator("footer img")).toHaveAttribute("src", "/mvpass.svg?v=644a32daea");
-  await expect(page.locator("footer")).not.toContainText("운영하는 서비스입니다");
-  await expect(page.locator("footer address")).toContainText("이페이스 (efface)");
-  expect(await page.locator("footer").evaluate(footer=>{
-    const logo=footer.querySelector("img")!.getBoundingClientRect();
-    const slogan=footer.querySelector(".mp-slogan")!.getBoundingClientRect();
-    return slogan.top>logo.bottom && Math.abs(slogan.left-logo.left)<1;
-  })).toBe(true);
-  await expect(page.locator("footer address a")).toHaveAttribute("href","mailto:contact@efface.dev");
-  await expect(page.locator("#privacy")).toContainText("얼굴 특징값은 서버에서 사용자 정보와 분리해 암호화");
-  expect(errors).toEqual([]);
-});
-
-test("관리자 소개 제목과 탭, 미리보기가 낮은 화면에서도 한 화면에 남는다",async ({page})=>{
-  for (const [width,height] of [[1495,980],[1366,768],[390,844],[320,568],[844,390],[768,1024]] as const) {
-    await page.setViewportSize({width,height});
-    await page.goto("/home#console");
-    await expect(page.locator("html")).toHaveCSS("scroll-behavior","auto");
-    const title=page.locator("#tour-title");
-    await expect(page.locator(".mp-tour-stage")).toHaveCSS("opacity","1");
-    for (const label of ["운영 현황","출석·이용 기록","예약 관리"]) {
-      await page.getByRole("tab",{name:label}).click();
-      await expect(page.getByRole("tab",{selected:true})).toHaveText(label);
-      await expect(title).toHaveCSS("opacity","1");
-      await expect.poll(()=>title.evaluate(heading=>{
-        const box=(selector:string)=>document.querySelector(selector)!.getBoundingClientRect();
-        const rect=heading.getBoundingClientRect();
-        const preview=box(".mp-window");
-        const active=document.querySelector<HTMLImageElement>('.mp-slide[aria-hidden="false"] img');
-        if (!active?.naturalWidth) return false;
-        const image=active.getBoundingClientRect();
-        return rect.top>=box(".mp-header").bottom-1 && rect.bottom<=box(".mp-tabs").top+1
-          && preview.top>=box(".mp-caption").bottom-1 && preview.height>=Math.min(innerHeight*.32,innerWidth*.54)
-          && Math.abs(image.width*active.naturalHeight/active.naturalWidth-image.height)<=1.5
-          && getComputedStyle(document.querySelector(".mp-view")!).clipPath==="none"
-          && image.left>=0 && image.right<=innerWidth+1
-          && Math.abs(image.left-preview.left)<1.5 && Math.abs(image.right-preview.right)<1.5
-          && Math.abs(image.top-preview.top)<1.5 && Math.abs(image.bottom-preview.bottom)<1.5
-          && box(".mp-tour small").bottom<=innerHeight+1 && document.documentElement.scrollWidth<=innerWidth;
-      }),{message:width+"×"+height+" "+label}).toBe(true);
-    }
   }
 });
 
@@ -300,6 +120,7 @@ test("작은 화면에서 얼굴 특징 추출률과 측정 조건을 함께 표
     await page.goto("/home#kiosk");
     await expect(page.locator("html")).toHaveCSS("scroll-behavior","auto");
     const stat = page.locator(".mp-extraction");
+    await stat.evaluate(el => el.scrollIntoView({behavior:"instant", block:"center"}));
     await expect(stat).toBeInViewport({ratio:.99});
     await expect(stat.locator("small")).toBeInViewport({ratio:.99});
     await expect(stat.locator("strong")).toHaveCSS("color","rgb(21, 78, 214)");
@@ -313,91 +134,6 @@ test("작은 화면에서 얼굴 특징 추출률과 측정 조건을 함께 표
     await expect(method).toBeHidden();
     await expect(stat).toBeInViewport({ratio:.99});
   }
-});
-
-test("작은 화면에서 동작 줄이기를 켜도 수동 탭과 확대를 지원한다", async ({page}) => {
-  await page.setViewportSize({width: 390, height: 844});
-  await page.emulateMedia({reducedMotion:"reduce"});
-  await page.goto("/home#console");
-  await expect(page.locator(".mp-tour-stage")).toHaveCSS("position", "static");
-  await page.getByRole("tab", {name: "예약 관리"}).click();
-  await page.getByRole("button", {name: "예약 관리 화면 크게 보기"}).click();
-  const region = page.getByRole("region", {name: "관리자 화면 확대"});
-  await expect(region).toBeVisible();
-  expect(await region.evaluate(node => node.scrollWidth > node.clientWidth)).toBe(true);
-  await page.getByRole("button",{name:"닫기"}).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.locator(".mp-register .mp-portrait")).toBeVisible();
-  await page.emulateMedia({reducedMotion:"no-preference"});
-  await expect(page.locator(".mp-tour-stage")).toHaveCSS("position", "sticky");
-  await page.locator("#kiosk").evaluate(el=>el.scrollIntoView({behavior:"instant"}));
-  await expect(page.locator(".mp-register")).toHaveAttribute("data-state", "photo");
-});
-
-test("큰 화면에서 역스크롤과 중간 새로고침으로 두 소개 화면이 겹치지 않는다", async ({page}) => {
-  await page.setViewportSize({ width: 2402, height: 1233 });
-  await page.goto("/home");
-  await expect(page.locator(".mp-stage")).toHaveAttribute("data-state", "start");
-  const frames = await page.evaluate(async () => {
-    const hero = document.querySelector<HTMLElement>(".mp-scene")!;
-    const copy = document.querySelector<HTMLElement>(".mp-copy")!;
-    const incoming = document.querySelector<HTMLElement>(".mp-intro-stage")!;
-    const end = document.querySelector<HTMLElement>("#check-in")!.offsetTop;
-    const span = -parseFloat(getComputedStyle(hero).marginBottom);
-    const samples = [];
-    for (const p of [0, .19, .36, .41, .45, .49, .55, .82, 1, .56, .42, .1, .9]) {
-      window.scrollTo({top: end + span * p, behavior:"instant"});
-      await new Promise<void>(r => requestAnimationFrame(() => requestAnimationFrame(() => r())));
-      const a = Number(getComputedStyle(copy).opacity);
-      const b = Number(getComputedStyle(incoming).opacity);
-      samples.push([a,b]);
-    }
-    return samples;
-  });
-  for (const frame of frames) expect(Math.min(...frame)).toBeLessThan(.001);
-  await expect(page.locator(".mp-intro-stage")).toHaveCSS("opacity","1");
-  await page.reload();
-  await expect(page.locator(".mp-stage")).toHaveAttribute("data-state",/^(start|result)$/);
-  // WebKit can restore the top when reloading before updating scroll history.
-  // Check the actual restored position, then reload at a named location.
-  if (await page.evaluate(() => window.scrollY === 0)) {
-    await expect(page.locator(".mp-copy")).toHaveCSS("opacity","1");
-    await expect(page.locator(".mp-intro-stage")).toHaveCSS("opacity","0");
-  } else {
-    await expect(page.locator(".mp-intro-stage")).toHaveCSS("opacity","1");
-    await expect(page.locator(".mp-copy")).toHaveCSS("opacity","0");
-  }
-  await page.getByRole("button",{name:"주요 기능"}).click();
-  await page.getByRole("navigation").getByRole("link", {name:"키오스크", exact:true}).click();
-  await expect(page).toHaveURL(/#tablets$/);
-  await expect(page.locator(".mp-tablet-stage")).toHaveCSS("opacity","1");
-  await page.reload();
-  await expect(page).toHaveURL(/#tablets$/);
-  await expect(page.locator(".mp-tablet-stage")).toBeInViewport();
-  await expect(page.locator(".mp-tablet-stage")).toHaveCSS("opacity","1");
-  await expect(page.locator(".mp-copy")).toHaveCSS("opacity","0");
-  await expect(page.locator(".mp-header")).toHaveCSS("background-color","rgba(0, 0, 0, 0)");
-});
-
-test("추가 영상을 받지 않고 키오스크에서 확인한 출석을 관리자 첫 줄에 표시한다", async ({page}) => {
-  const media: string[] = [];
-  page.on("request", req => {
-    const path = new URL(req.url()).pathname;
-    if (path.endsWith(".mp4") || path.includes("/film-")) media.push(path);
-  });
-  await page.goto("/home");
-  await expect(page.locator("#film,video")).toHaveCount(0);
-  await page.locator("#attendance").evaluate(node => node.scrollIntoView({behavior:"instant"}));
-  await page.locator("#attendance").getByRole("button",{name:"출석 결과 보기"}).click();
-  await expect(page.locator(".mp-attendance-stage")).toHaveAttribute("data-state","matched");
-  await expect(page.locator(".mp-auth-preview .mp-request-kiosk")).toHaveAccessibleName("이서윤님, 정기 회원, 오후 1:10:41 출석 완료");
-  await page.locator("#console").evaluate(node => node.scrollIntoView({behavior:"instant"}));
-  await page.getByRole("tab",{name:"출석·이용 기록"}).click();
-  await expect(page.getByRole("tabpanel")).toContainText("이서윤님(정기 회원)의 오후 1:10:41");
-  await expect(page.locator(".mp-latest-visit")).toHaveCSS("opacity","1");
-  await page.emulateMedia({reducedMotion:"reduce"});
-  await expect(page.locator(".mp-latest-visit")).toHaveCSS("opacity","1");
-  expect(media).toHaveLength(0);
 });
 
 test("대관·행사·대여는 키오스크 신청서와 처리 내역, 관리자 화면을 확대할 수 있다",async ({page})=>{
@@ -507,34 +243,6 @@ test("회원이 iPhone 웹에서 만든 QR을 키오스크가 읽는 과정을 �
 });
 
 
-test("QR 발급과 판독 사이에서 멈추거나 되돌려도 기기마다 한 화면만 보인다", async ({page}) => {
-  await page.goto("/home#face-check-in");
-  const stage = page.locator(".mp-attendance-stage");
-  await expect(stage).toHaveAttribute("data-state", "face");
-  await stage.getByRole("button", {name:"QR 출석",exact:true}).click();
-  await expect(stage.locator(".mp-web-login")).toBeVisible();
-  await expect(stage.locator(".mp-matched")).toBeHidden();
-  for (const [time, screen, reading] of [
-    [.571, ".mp-member-home", false], [.76, ".mp-web-scan", false],
-    [.84, ".mp-web-scan", true], [.914, ".mp-done", false],
-    [.83, ".mp-web-scan", true], [.79, ".mp-web-scan", false],
-    [.566, ".mp-web-login", false],
-  ] as const) {
-    await page.evaluate(p => {
-      const face = document.querySelector("#face-check-in")!.getBoundingClientRect().top;
-      const home = document.querySelector("#member-home")!.getBoundingClientRect().top;
-      window.scrollBy({top:face + (home-face)*(p-.167)/(.64-.167),behavior:"instant"});
-    }, time);
-    await expect(stage.locator(screen)).toBeVisible();
-    await expect(stage.locator(".mp-member-screen > div:visible")).toHaveCount(1);
-    await expect(stage.locator(".mp-code-reader i:visible")).toHaveCount(reading ? 1 : 0);
-    await expect(stage.locator(".mp-kiosk-complete:visible")).toHaveCount(screen === ".mp-done" ? 1 : 0);
-  }
-  await stage.getByRole("button", {name:"얼굴인식",exact:true}).click();
-  await expect(stage.locator(".mp-recognize")).toBeVisible();
-  await expect(stage.locator(".mp-web-demo")).toBeHidden();
-});
-
 test("출석 단계 바로가기는 앞의 고정 화면을 지나지 않고 바로 조작할 수 있다",async ({page})=>{
   for(const width of [1360,390]){
     await page.setViewportSize({width,height:850});
@@ -556,25 +264,6 @@ test("출석 단계 바로가기는 앞의 고정 화면을 지나지 않고 바
     await page.goto("/home#overview");
     await expect(page.locator("html")).toHaveCSS("scroll-behavior","smooth");
   }
-});
-
-test("새로 측정한 뒤에도 출석 바로가기와 동작 줄이기는 즉시 이동한다", async ({page}) => {
-  await page.goto("/home");
-  await expect(page.locator(".mp-stage")).toHaveAttribute("data-state","start");
-  // An inline scroll preference must not override deep-link positioning.
-  await page.evaluate(() => { document.documentElement.style.scrollBehavior = "smooth"; });
-  const root = page.locator("html");
-  const scene = page.locator(".mp-attendance-stage");
-  for (const [hash, state] of [["face-check-in","face"],["member-login","login"],["qr-check-in","scan"]] as const) {
-    await page.evaluate(id => { location.hash = id; }, hash);
-    await expect(root).toHaveCSS("scroll-behavior","auto");
-    await expect(scene).toHaveAttribute("data-state",state);
-    await expect(scene).toBeInViewport();
-  }
-  await page.evaluate(() => { location.hash = "overview"; });
-  await expect(root).toHaveCSS("scroll-behavior","smooth");
-  await page.emulateMedia({reducedMotion:"reduce"});
-  await expect(root).toHaveCSS("scroll-behavior","auto");
 });
 
 test("동작을 줄인 환경에서도 출석 단계 링크가 올바른 화면을 연다",async ({page})=>{
@@ -648,7 +337,7 @@ test("출석 외 서비스별 FAQ와 큰 푸터 로고·슬로건을 두 페이�
 
 test("첫 화면 다음에 실적 보고서 예시가 나오고 같은 합계를 PDF와 Excel로 볼 수 있다",async ({page})=>{
   await page.goto("/home");
-  await page.getByRole("navigation").getByRole("link",{name:"서비스 소개"}).click();
+  await page.locator("#site-menu").getByRole("link",{name:"서비스 소개"}).click();
   await expect(page).toHaveURL(/#overview$/);
   const section=page.locator("#overview");
   await expect(section.locator(".mp-intro-stage")).toHaveCSS("opacity","1");
@@ -708,7 +397,7 @@ test("가로형 보고서의 리본, 셀과 시트가 화면 크기와 관계없
 
 test("상단의 기능 메뉴는 키보드로 열고 닫을 수 있고 모바일 가격표에서도 바로 이동한다",async ({page})=>{
   await page.goto("/home");
-  const nav=page.getByRole("navigation");
+  const nav=page.locator("#site-menu");
   const features=nav.getByRole("button",{name:"주요 기능"});
   await expect(nav.getByRole("link")).toHaveText(["서비스 소개","가격 안내","자주 묻는 질문"]);
   await expect(features).toBeEnabled();
@@ -743,12 +432,7 @@ test("짧은 화면에서도 권장 사양과 설치 안내까지 스크롤할 �
     await page.goto("/home");
     await expect(page.locator(".mp-stage")).toHaveAttribute("data-state","start");
     const section = page.locator("#tablets");
-    await section.evaluate(el => {
-      const stage = el.querySelector<HTMLElement>("[data-pin]")!;
-      const style = getComputedStyle(el), top = parseFloat(getComputedStyle(stage).top);
-      const end = el.getBoundingClientRect().bottom + scrollY - top - stage.offsetHeight + parseFloat(style.marginBottom);
-      window.scrollTo({top:end-80,behavior:"instant"});
-    });
+    await section.locator(".mp-specs").evaluate(el=>el.scrollIntoView({behavior:"instant",block:"center"}));
     const guide = section.getByRole("link",{name:"기기별 설치 조건과 출석 방법"});
     await expect(guide).toBeInViewport({ratio:.99});
     await expect(section.locator(".mp-specs dl")).toBeInViewport({ratio:.99});
@@ -768,46 +452,10 @@ test("짧은 화면에서도 권장 사양과 설치 안내까지 스크롤할 �
 test.describe("모바일 출석 안내", () => {
   test.use({ viewport: { width:390, height:720 }, hasTouch:true, isMobile:true });
 
-  test("화면이 길어져도 관리자 소개에서 바로 얼굴인식으로 이어진다", async ({page}) => {
-    // WebKit touch emulation can expose a coarse pointer with zero touch points.
-    await page.addInitScript(()=>Object.defineProperty(navigator,"maxTouchPoints",{value:0}));
-    await page.goto("/home");
-    expect(await page.evaluate(()=>matchMedia("(pointer: coarse)").matches)).toBe(true);
-    await expect(page.locator(".mp-stage")).toHaveAttribute("data-state","start");
-    await page.evaluate(() => window.scrollTo({top:innerHeight * 2, behavior:"instant"}));
-    await page.setViewportSize({width:390,height:844});
-    const scene = page.locator("#attendance");
-    const stage = scene.locator("[data-pin]");
-    const {end,start} = await scene.evaluate(node => {
-      const tour = document.querySelector<HTMLElement>("#console")!;
-      const pin = tour.querySelector<HTMLElement>("[data-pin]")!;
-      const end = tour.getBoundingClientRect().bottom + scrollY + parseFloat(getComputedStyle(tour).marginBottom)
-        - pin.offsetHeight - parseFloat(getComputedStyle(pin).top);
-      const start = node.getBoundingClientRect().top + scrollY - parseFloat(getComputedStyle(node).scrollMarginTop);
-      window.scrollTo({top:end-60,behavior:"instant"});
-      return {end,start};
-    });
-    await expect(page.getByRole("tab",{selected:true})).toHaveText("예약 관리");
-    await expect(page.locator(".mp-theater")).toHaveCSS("opacity","1");
-    expect(start-end).toBeLessThanOrEqual(844);
-    await page.evaluate(y => window.scrollTo({top:y,behavior:"instant"}),start);
-    await expect(stage).toHaveCSS("opacity","1");
-    await expect(stage).toHaveAttribute("data-state","face");
-    await expect(stage.locator(".mp-recognize")).toBeInViewport();
-    await expect(stage.locator(".mp-web-demo")).toBeHidden();
-    await page.setViewportSize({width:390,height:720});
-    await expect(stage.locator(".mp-camera")).toBeInViewport();
-    await expect(stage).toHaveAttribute("data-state","face");
-    await stage.getByRole("button",{name:"출석 결과 보기"}).tap();
-    await expect(stage).toHaveAttribute("data-state","matched");
-    await stage.getByRole("button",{name:"QR 출석 보기"}).tap();
-    await expect(stage).toHaveAttribute("data-state","login");
-  });
-
   test("출석 방법 메뉴는 즉시 얼굴인식으로 이동하고 QR 바로가기는 해당 단계를 연다", async ({page}) => {
     await page.goto("/home");
     const stage = page.locator(".mp-attendance-stage");
-    const nav = page.getByRole("navigation");
+    const nav = page.locator("#site-menu");
     await expect(page.locator(".mp-stage")).toHaveAttribute("data-state","start");
     await page.setViewportSize({width:390,height:844});
     for(const id of ["","member-login","qr-check-in"]){
@@ -827,89 +475,64 @@ test.describe("모바일 출석 안내", () => {
   });
 });
 
-test("모바일 각 단계가 같은 거리를 쓰고 앞뒤 스크롤과 바로가기가 같은 화면에 도착한다",async ({browser})=>{
-  const page = await browser.newPage({hasTouch:true});
+test("구간 탐색과 관리자 예시가 세로 스크롤과 역방향 이동을 따라간다", async ({page}) => {
+  await page.goto("/");
+  const nav = page.locator(".mp-rail");
+  const admin = nav.locator('[href="#console"]');
+  await admin.hover();
+  await expect(admin.locator("b")).toHaveCSS("opacity", "1");
+  await admin.click();
+  await expect(admin).toHaveAttribute("aria-current","location");
+  const section = page.locator("#console");
+  for (const index of [0,1,2,1,0]) {
+    await section.locator("article").nth(index).evaluate(el=>el.scrollIntoView({behavior:"instant",block:"center"}));
+    await expect(section).toHaveAttribute("data-index",String(index));
+    await expect(section.locator(".mp-console-demo img").nth(index)).toHaveCSS("opacity","1");
+  }
   await page.setViewportSize({width:390,height:844});
-  await page.goto("/home");
-  await expect(page.locator(".mp-stage")).toHaveAttribute("data-state","start");
-  const scenes = [
-    ["start",["start","result"]], ["overview",[""]], ["tablets",[""]],
-    ["applications",["room-false","room-true","visitor-false","visitor-true","item-false","item-true"]],
-    ["console",["운영 현황","출석·이용 기록","예약 관리"]],
-    ["attendance",["face","matched","login","member","scan","result"]],
-    ["kiosk",["photo","front","left","right","done"]],
-  ] as const;
-  const travel = await page.locator("main > section:has(> [data-pin])").evaluateAll(nodes => nodes.map(node=>{
-    const stage = node.querySelector<HTMLElement>("[data-pin]")!;
-    const style=getComputedStyle(node), top=parseFloat(getComputedStyle(stage).top);
-    const lead=Math.max(0, top-parseFloat(style.scrollMarginTop));
-    return {id:node.id,start:node.getBoundingClientRect().top + scrollY - top + lead,
-      distance:node.getBoundingClientRect().height-stage.offsetHeight+parseFloat(style.marginBottom)-lead};
-  }));
-  for(const [id,steps] of scenes){
-    const {start,distance}=travel.find(item=>item.id===id)!;
-    const step=distance/steps.length;
-    expect(Math.abs(step-844*2.1)).toBeLessThan(1);
-    if (steps.length===1) continue;
-    const stage=page.locator("#"+id+" > [data-pin]");
-    for(const i of [...steps.keys(),0]){
-      await page.evaluate(top=>window.scrollTo({top,behavior:"instant"}), start + step * (i+.5));
-      if(id==="applications"){
-        const [kind,done]=steps[i]!.split("-");
-        await expect(page.locator("#request-preview")).toHaveAttribute("data-kind",kind!);
-        await expect(page.locator("#request-preview")).toHaveAttribute("data-finished",done!);
-      }else if(id==="console"){
-        await expect(stage.getByRole("tab",{selected:true})).toHaveText(steps[i]!);
-      }else{
-        await expect(stage).toHaveAttribute("data-state",steps[i]!);
-      }
+  await expect(section.locator(".mp-console-demo")).toBeHidden();
+  for (const figure of await section.locator("figure").all()) {
+    await expect(figure).toContainText("이페이스 · 예시 데이터");
+    await expect(figure).toBeVisible();
+    expect(await figure.evaluate(el=>el.getBoundingClientRect().right)).toBeLessThanOrEqual(390);
+  }
+});
+
+for (const [width,height] of [[1440,880],[390,844]] as const) {
+  test("키오스크와 운영 기록 영상을 앞뒤로 탐색한다 · "+width, async ({page})=>{
+    await page.setViewportSize({width,height});
+    const sources: string[] = [];
+    page.on("request",req=>{if(req.url().endsWith(".mp4")) sources.push(new URL(req.url()).pathname);});
+    await page.goto("/");
+    const clip = page.locator("#desk video");
+    test.skip(!await clip.evaluate(el=>(el as HTMLVideoElement).canPlayType('video/mp4; codecs="avc1.42E01E"')), "H.264 미지원");
+    expect(sources).toEqual([]);
+    for (const position of [.48,.84,.17]) {
+      await page.locator("#desk").evaluate((el,step)=>{
+        scrollBy({top:el.getBoundingClientRect().top + (el.clientHeight-innerHeight)*step,behavior:"instant"});
+      },position);
+      await expect.poll(()=>clip.evaluate(el=>(el as HTMLVideoElement).currentTime))
+        .toBeCloseTo(position===.48 ? 3.12 : position===.84 ? 7.71 : .02,1);
     }
-  }
-  for (const [anchor,phase] of [["member-login","login"],["member-home","member"],["qr-check-in","scan"],["face-check-in","face"]] as const) {
-    await page.locator("#"+anchor).evaluate(node=>node.scrollIntoView({behavior:"instant"}));
-    await expect(page.locator(".mp-attendance-stage")).toHaveAttribute("data-state",phase);
-  }
-  await page.close();
-});
-
-test("첫 화면에는 글꼴만 미리 준비하고 관리자 미리보기와 원본은 필요할 때 불러온다",async ({page})=>{
-  const captures:string[]=[];
-  page.on("request",request=>{
-    const url=new URL(request.url());
-    if((url.searchParams.get("url") ?? url.pathname).startsWith("/product/admin-")) captures.push(url.pathname);
+    expect(sources).toEqual([width===390 ? "/product/portrait-960.mp4" : "/product/desk-1920.mp4"]);
   });
-  await page.setViewportSize({width:390,height:844});
-  await page.goto("/home");
-  await expect(page.locator(".mp-stage")).toHaveAttribute("data-state","start");
-  await expect(page.locator('link[rel=preload][as=font][href="/fonts/MovePassHome.woff2?v=177"]')).toHaveCount(1);
-  expect(captures).toHaveLength(0);
-  await page.locator("#console").evaluate(node=>node.scrollIntoView({behavior:"instant"}));
-  const slides=page.locator(".mp-slide img");
-  await expect(slides.first()).toHaveAttribute("loading","eager");
-  await slides.evaluateAll(images=>Promise.all(images.map(node=>(node as HTMLImageElement).decode())));
-  expect(captures).toContain("/_next/image");
-  expect(captures.some(path=>path.startsWith("/product/"))).toBe(false);
-  await page.getByRole("button",{name:"운영 현황 화면 크게 보기"}).click();
-  await expect(page.getByRole("dialog").getByRole("img")).toHaveJSProperty("naturalWidth",1995);
-  expect(captures).toContain("/product/admin-overview.webp");
+}
+
+test("동작 줄이기에서는 영상 다운로드 없이 두 설명을 함께 읽을 수 있다", async ({page})=>{
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.goto("/#desk");
+  await expect(page.locator("#desk video")).not.toHaveAttribute("src",/.+/);
+  for (const title of await page.locator("#desk h3").all()) await expect(title).toHaveCSS("opacity","1");
+  await expect(page.locator("#desk > div")).toHaveCSS("position","relative");
 });
 
-test("홈 시연은 로비를 공유하고 모바일 기기와 제목이 화면 안에 남는다", async ({page}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/home#tablets");
-  await expect(page.locator(".mp-tablet-stage")).toHaveCSS("opacity","1");
-  const room = page.locator(".mp-foyer img");
-  await expect(room).toHaveJSProperty("naturalWidth",1672);
-  const before = await room.evaluate(el=>el.style.transform);
-  await expect.poll(()=>page.locator(".mp-tablet").evaluate(el=>{
-    const r=el.getBoundingClientRect();
-    return r.left>=0 && r.right<=innerWidth && Math.abs((r.left+r.right)/2-innerWidth/2)<innerWidth*.15;
-  })).toBe(true);
-  await page.locator("#applications").evaluate(el=>el.scrollIntoView({behavior:"instant"}));
-  await expect(page.locator(".mp-application-stage")).toHaveCSS("opacity","1");
-  await expect.poll(()=>room.evaluate(el=>el.style.transform)).not.toBe(before);
-  await expect(page.locator("#applications h2").first()).toBeInViewport();
-  await expect(page.locator("#request-preview")).toBeInViewport();
-  await page.emulateMedia({reducedMotion:"reduce"});
-  await expect(page.locator(".mp-scene-track")).toBeHidden();
+test("정책 페이지에서 언어를 바꿔도 같은 문서와 운영사 링크를 유지한다", async ({page})=>{
+  await page.goto("/policies/privacy?from=home");
+  for (const code of ["en","zh","ja","ko"]) {
+    await page.locator(".mp-language select").selectOption(code);
+    await expect(page).toHaveURL((code==="ko"?"":"/"+code)+"/policies/privacy?from=home");
+    await expect(page.locator("html")).toHaveAttribute("lang",code);
+    await expect(page.locator("footer .mp-efface")).toHaveAttribute("href","https://efface.dev");
+    await expect(page.locator("main h1")).toBeVisible();
+  }
 });

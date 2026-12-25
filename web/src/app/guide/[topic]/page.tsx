@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { PublicData } from "@/components/home/PublicData";
 import { SiteFooter } from "@/components/home/SiteFooter";
 import { SiteHeader } from "@/components/home/SiteHeader";
-import { guidePath, handbooks, publicMetadata, type Handbook } from "@/lib/publicSite";
+import { guidePath, handbooks, pricingPath, publicMetadata, type Handbook } from "@/lib/publicSite";
 import { instructions } from "./instructions";
 import "../../home.css";
 import "../guide.css";
@@ -53,7 +53,7 @@ export default async function WorkGuide({params}: Props) {
           <section>
             <h2>이어서 보기</h2>
             <a href={guidePath + "/" + more}>{handbooks[more].label}<ArrowRight aria-hidden/></a>
-            <a href="/pricing">등급별 기능과 비용<ArrowRight aria-hidden/></a>
+            <a href={pricingPath}>등급별 기능과 비용<ArrowRight aria-hidden/></a>
           </section>
         </article>
       </div>

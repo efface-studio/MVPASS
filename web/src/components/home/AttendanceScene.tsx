@@ -1,12 +1,13 @@
 "use client";
 
+import { words, type Language } from "@/lib/publicLocale";
 import Image from "next/image";
 import { ChevronRight, Scan, Smartphone } from "lucide-react";
-import { type CSSProperties, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { TerminalBar } from "./TerminalBar";
 import { useInteractive } from "./useInteractive";
 import { StatusBar } from "./PhoneScene";
-import { ramp, sceneSteps, useScrollScene } from "./useScrollScene";
+import { ramp, sceneSteps } from "./useScrollScene";
 
 const timing = sceneSteps(.28, .435, .57, .748, .91);
 const phases = ["face", "matched", "login", "member", "scan", "result"] as const;
@@ -90,7 +91,8 @@ function WebCheckIn({state,login,generate}: {state:Phase;login:()=>void;generate
   </div>;
 }
 
-export function AttendanceScene() {
+export function AttendanceScene({lang = "ko"}: {lang?: Language}) {
+  const t = words(lang);
   const [state, setState] = useState<Phase>("face");
   const interactive = useInteractive();
   const active = useRef<Phase>("face");
@@ -105,61 +107,28 @@ export function AttendanceScene() {
       setState(next);
     }
   }
-  const { scene, seek } = useScrollScene(presentKiosk, update, timing);
-  function go(p: number) {
-    cancelAnimationFrame(manual.current);
+  const scene = useRef<HTMLElement>(null);
+  function seek(p:number) {
     const stage = scene.current?.querySelector<HTMLElement>("[data-pin]");
-    if (stage && matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      presentKiosk(stage, p);
-      update(p);
-    } else {
-      seek(p);
-    }
+    if (stage) presentKiosk(stage,p);
+    update(p);
+  }
+  function go(p:number) {
+    cancelAnimationFrame(manual.current);
+    seek(p);
   }
 
   const openStaticFrame = useEffectEvent(() => {
-    if (location.hash === "#attendance") return go(0);
     const target = links.find(([id]) => location.hash === "#" + id);
-    if (target) go(target[1]);
+    if (target || location.hash === "#attendance") go(target?.[1] ?? .16);
   });
-
   useEffect(() => {
-    const motion = matchMedia("(prefers-reduced-motion: reduce)");
-    const stop = () => cancelAnimationFrame(manual.current);
-    const navigation = "navigation" in window && window.navigation instanceof EventTarget ? window.navigation : null;
-    let traversing = false;
-    const navigate = (event:Event) => {
-      traversing = "navigationType" in event && event.navigationType === "traverse";
-    };
-    const linked = (event?:Event) => {
-      stop();
-      if (motion.matches) return openStaticFrame();
-      // Preserve the browser's reading position on back/forward and on load.
-      if (!(event instanceof HashChangeEvent) || traversing || event.newURL !== location.href) return;
-      const anchor = document.getElementById(location.hash.slice(1));
-      if (!anchor?.classList.contains("mp-auth-anchor")) return;
-      // A previous smooth scroll may finish after the fragment jump, especially
-      // on rotation. Reconcile once, unless the visitor has already moved on.
-      manual.current = requestAnimationFrame(() => {
-        if (location.href === event.newURL && Math.abs(anchor.getBoundingClientRect().top) > 2)
-          anchor.scrollIntoView({behavior:"instant"});
-      });
-    };
-    linked();
-    motion.addEventListener("change", linked);
-    navigation?.addEventListener("navigate", navigate);
+    openStaticFrame();
+    const linked = () => openStaticFrame();
     window.addEventListener("hashchange", linked);
-    window.addEventListener("wheel", stop, {passive:true});
-    window.addEventListener("touchstart", stop, {passive:true});
-    window.addEventListener("keydown", stop);
     return () => {
-      stop();
-      motion.removeEventListener("change", linked);
-      navigation?.removeEventListener("navigate", navigate);
       window.removeEventListener("hashchange", linked);
-      window.removeEventListener("wheel", stop);
-      window.removeEventListener("touchstart", stop);
-      window.removeEventListener("keydown", stop);
+      cancelAnimationFrame(manual.current);
     };
   }, []);
 
@@ -180,38 +149,38 @@ export function AttendanceScene() {
     manual.current=requestAnimationFrame(step);
   }
 
-  return <section ref={scene} className="mp-attendance" id="attendance" aria-label="출석 방법">
+  return <section ref={scene} className="mp-attendance" id="attendance" aria-label={t("출석 방법", "Check-in", "签到方式", "チェックイン方法")}>
     <div className="mp-attendance-stage" data-pin>
       <div className="mp-frame mp-requests">
         <div className="mp-request-text">
-          <div className="mp-request-kinds" role="group" aria-label="출석 방법 선택">
+          <div className="mp-request-kinds" role="group" aria-label={t("출석 방법 선택", "Choose check-in method", "选择签到方式", "チェックイン方法を選択")}>
             {/* Fragment navigation also works while the script is still loading. */}
             {interactive ? <>
-              <button type="button" aria-pressed={!qr} onClick={() => go(.16)}>얼굴인식</button>
-              <button type="button" aria-pressed={qr} onClick={() => go(.51)}>QR 출석</button>
+              <button type="button" aria-pressed={!qr} onClick={() => go(.16)}>{t("얼굴인식", "Face", "人脸识别", "顔認証")}</button>
+              <button type="button" aria-pressed={qr} onClick={() => go(.51)}>{t("QR 출석", "QR code", "扫码签到", "QRコード")}</button>
             </> : <>
-              <a href="#face-check-in" aria-current="location">얼굴인식</a>
-              <a href="#member-login">QR 출석</a>
+              <a href="#face-check-in" aria-current="location">{t("얼굴인식", "Face", "人脸识别", "顔認証")}</a>
+              <a href="#member-login">{t("QR 출석", "QR code", "扫码签到", "QRコード")}</a>
             </>}
           </div>
           <div className="mp-request-content" key={String(qr)}>
             {qr ? <>
-              <h2>얼굴 등록 없이 <br/>QR로 출석하세요.</h2>
-              <p>휴대폰으로 웹에 로그인해 QR 코드를 만들고<br className="mp-break"/> 키오스크에 보여 주세요.</p>
+              <h2>{lang==="ko" ? <>얼굴 등록 없이 <br/>QR로 출석하세요.</> : t("", "Check in with a QR code.", "无需录入人脸，扫码即可签到。", "顔登録なしでQRチェックイン。")}</h2>
+              <p>{lang==="ko" ? <>휴대폰으로 웹에 로그인해 QR 코드를 만들고<br className="mp-break"/> 키오스크에 보여 주세요.</> : t("", "Sign in on your phone, generate a QR code and show it to the kiosk.", "用手机登录网站，生成二维码并向终端出示。", "スマホでログインし、QRコードを発行して端末にかざします。")}</p>
             </> : <>
-              <h2>카메라를 보면 <br/>출석 완료.</h2>
-              <p>등록한 얼굴을 확인하면 이름과 소속,<br/>출석 시간이 잠시 표시돼요.</p>
+              <h2>{lang==="ko" ? <>카메라를 보면 <br/>출석 완료.</> : t("", "Look at the camera to check in.", "看向摄像头即可签到。", "カメラを見るだけでチェックイン。")}</h2>
+              <p>{lang==="ko" ? <>등록한 얼굴을 확인하면 이름과 소속,<br/>출석 시간이 잠시 표시돼요.</> : t("", "After a match, your name, group and check-in time briefly appear.", "识别成功后，短暂显示姓名、所属机构和签到时间。", "照合後に名前、所属、時刻が短く表示されます。")}</p>
             </>}
           </div>
           <div className="mp-request-actions">
             {state==="face" && (interactive
-              ? <button type="button" onClick={()=>go(.35)}>출석 결과 보기<ChevronRight size={17} aria-hidden/></button>
-              : <a href="#face-result">출석 결과 보기<ChevronRight size={17} aria-hidden/></a>)}
-            {state==="matched" && <button type="button" onClick={()=>go(.51)}>QR 출석 보기<ChevronRight size={17} aria-hidden/></button>}
-            {state==="login" && <button type="button" onClick={()=>go(.64)}>로그인 후 화면 보기<ChevronRight size={17} aria-hidden/></button>}
-            {state==="member" && <button type="button" onClick={generate}>QR 생성 시연<ChevronRight size={17} aria-hidden/></button>}
-            {state==="scan" && <button type="button" onClick={()=>go(.97)}>출석 결과 보기<ChevronRight size={17} aria-hidden/></button>}
-            {state==="result" && <button type="button" onClick={()=>go(.51)}>다시 보기<ChevronRight size={17} aria-hidden/></button>}
+              ? <button type="button" onClick={()=>go(.35)}>{t("출석 결과 보기", "See confirmation", "查看签到结果", "結果を見る")}<ChevronRight size={17} aria-hidden/></button>
+              : <a href="#face-result">{t("출석 결과 보기", "See confirmation", "查看签到结果", "結果を見る")}<ChevronRight size={17} aria-hidden/></a>)}
+            {state==="matched" && <button type="button" onClick={()=>go(.51)}>{t("QR 출석 보기", "Try QR check-in", "查看扫码签到", "QRで試す")}<ChevronRight size={17} aria-hidden/></button>}
+            {state==="login" && <button type="button" onClick={()=>go(.64)}>{t("로그인 후 화면 보기", "See the member page", "查看会员页面", "ログイン後の画面")}<ChevronRight size={17} aria-hidden/></button>}
+            {state==="member" && <button type="button" onClick={generate}>{t("QR 생성 시연", "Generate a sample QR", "模拟生成二维码", "QR発行の例")}<ChevronRight size={17} aria-hidden/></button>}
+            {state==="scan" && <button type="button" onClick={()=>go(.97)}>{t("출석 결과 보기", "See confirmation", "查看签到结果", "結果を見る")}<ChevronRight size={17} aria-hidden/></button>}
+            {state==="result" && <button type="button" onClick={()=>go(.51)}>{t("다시 보기", "Replay", "重播", "もう一度見る")}<ChevronRight size={17} aria-hidden/></button>}
           </div>
         </div>
         <div className="mp-auth-preview" data-method={qr ? "qr" : "face"} data-screen={state}>
@@ -226,7 +195,6 @@ export function AttendanceScene() {
         </div>
       </div>
     </div>
-    {links.map(([id, time]) => <div key={id} id={id} className="mp-auth-anchor" aria-hidden="true"
-      style={{"--time": time, "--mobile-time": timing.position(time)} as CSSProperties}/>)}
+    {links.map(([id]) => <div key={id} id={id} className="mp-auth-anchor" aria-hidden="true"/>)}
   </section>;
 }

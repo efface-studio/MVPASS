@@ -1,44 +1,72 @@
-import { guidePath, publisher } from "@/lib/publicSite";
+import { publisher } from "@/lib/publicSite";
+import { navigation, prefix, words, type Language } from "@/lib/publicLocale";
 import { Wordmark } from "../Wordmark";
-import { Globe } from "lucide-react";
+import { LanguagePicker } from "./LanguagePicker";
 
-export const slogan = <span className="mp-slogan">두 손 가볍게. <span lang="en">Just show up.</span></span>;
+export function Slogan({ lang = "ko" }: { lang?: Language }) {
+  return <span className="mp-slogan">{words(lang)("두 손 가볍게.", "", "轻松出行。", "手ぶらで、軽やかに。")}
+    <span lang="en">Just show up.</span></span>;
+}
+export const slogan = <Slogan/>;
 
-export function SiteFooter({ home = "" }: { home?: string }) {
+export function SiteFooter({ home = "", lang = "ko" }: { home?: string; lang?: Language }) {
+  const t = words(lang);
+  const n = navigation(lang);
+  const base = prefix(lang);
+  const mail = "mailto:" + publisher.email;
+  const groups = [
+    [t("서비스", "MovePass", "服务", "サービス"), [
+      [n.home, home+"#overview"], [n.devices, home+"#tablets"], [n.apply, home+"#applications"],
+      [n.admin, home+"#console"], [n.check, home+"#attendance"],
+    ]],
+    [t("이용 안내", "Resources", "使用帮助", "ご利用案内"), [
+      [n.guide, base+"/guide"], [t("업무별 안내","Workflows","业务指南","業務別ガイド"), base+"/guide#work"],
+      [n.prices, base+"/pricing"], [n.faq, home+"#faq"], [n.login, "/admin"],
+    ]],
+    [t("약관 및 정책","Legal & privacy","条款与政策","規約・ポリシー"), [
+      [n.policies, base+"/policies"], [n.privacy, base+"/policies/privacy"], [n.terms, base+"/policies/terms"],
+      [n.cookies, base+"/policies/cookies"], [n.face, base+"/policies/face"],
+    ]],
+    [t("문의", "Contact", "联系", "お問い合わせ"), [
+      [n.contact, mail+"?subject="+encodeURIComponent("MovePass "+n.contact)],
+      [t("제휴 문의","Partnerships","商务合作","提携のご相談"), mail+"?subject=MovePass%20Partnership"],
+      [t("이페이스 홈페이지","Visit efface","efface 官网","efface 公式サイト"), "https://efface.dev"],
+    ]],
+  ] as const;
   return <footer className="mp-footer">
     <div className="mp-frame">
-      <a className="mp-footer-brand" href={home + "#start"} aria-label="MovePass 홈으로">
-        <Wordmark width={196} alt="MVPASS"/>
-      </a>
-      {slogan}
-      <address>
-        <dl>
-          <div><dt>상호</dt><dd>{publisher.name} ({publisher.alias})</dd></div>
-          <div><dt>대표자</dt><dd>{publisher.representative}</dd></div>
-          <div><dt>주소</dt><dd>서울특별시 구로구 디지털로32가길 96</dd></div>
-          <div><dt>사업자등록번호</dt><dd>245-08-03396</dd></div>
-          <div><dt>문의</dt><dd><a href={"mailto:" + publisher.email}>{publisher.email}</a></dd></div>
-        </dl>
-      </address>
-      <small>Copyright © 이페이스 (efface). All rights reserved.</small>
-      <div className="mp-footer-bottom">
-        <div className="mp-footer-links">
-          <a href={home + "#overview"}>서비스 소개</a>
-          <a href={home + "#tablets"}>키오스크 권장 사양</a>
-          <a href={home + "#applications"}>대관·행사·대여</a>
-          <a href={home + "#console"}>관리자 기능</a>
-          <a href={home + "#attendance"}>출석 방법</a>
-          <a href={home + "#privacy"}>얼굴 정보 처리 안내</a>
-          <a href={guidePath}>도입 가이드</a>
-          <a href={guidePath + "#work"}>업무별 안내</a>
-          <a href="/pricing">가격 안내</a>
-          <a href={home + "#faq"}>자주 묻는 질문</a>
-          <a href="/admin">관리자 로그인</a>
+      <div className="mp-foot-grid">
+        <div className="mp-foot-id">
+          <a className="mp-footer-brand" href={home + "#start"} aria-label={"MovePass " + n.home}>
+            <Wordmark width={196} alt="MVPASS"/>
+          </a>
+          <Slogan lang={lang}/>
         </div>
-        <div className="mp-footer-contact">
-          <a href="mailto:contact@efface.dev?subject=MovePass%20제휴%20문의">제휴 문의</a>
-          <span><Globe size={15} strokeWidth={1.65} aria-hidden="true"/>한국어</span>
-        </div>
+        {groups.map(([title, links]) => <nav key={title} aria-label={title}>
+          <h3>{title}</h3>
+          {links.map(([name, href]) => <a key={href} href={href}>
+            {name === n.privacy ? <strong>{name}</strong> : name}
+          </a>)}
+        </nav>)}
+      </div>
+      <div className="mp-foot-info">
+        <address>
+          <dl>
+            <div><dt>{t("상호","Operator","运营方","運営者")}</dt><dd>
+              <a className="mp-efface" href="https://efface.dev">
+                <svg viewBox="5 5 22 22" width="18" height="18" aria-hidden="true">
+                  <rect x="5.5" y="5.5" width="13" height="13" rx="3.6" fill="#0a0a0b"/>
+                  <rect x="13.5" y="13.5" width="13" height="13" rx="3.6" fill="#3b62e5"/>
+                </svg>{publisher.name} ({publisher.alias})
+              </a></dd></div>
+            <div><dt>{t("대표자","Representative","代表","代表者")}</dt><dd>{lang==="ko" ? publisher.representative : "Jiwan Seo"}</dd></div>
+            <div><dt>{t("주소","Address","地址","所在地")}</dt><dd>{lang==="ko" ? "서울특별시 구로구 디지털로32가길 96" : "96, Digital-ro 32ga-gil, Guro-gu, Seoul, Korea"}</dd></div>
+            <div><dt>{t("사업자등록번호","Business registration","营业登记号","事業者登録番号")}</dt><dd>245-08-03396</dd></div>
+            <div><dt>{t("문의","Contact","邮箱","連絡先")}</dt><dd><a href={mail}>{publisher.email}</a></dd></div>
+          </dl>
+          <small>Copyright © efface. All rights reserved.</small>
+        </address>
+        <LanguagePicker lang={lang}/>
       </div>
     </div>
   </footer>;

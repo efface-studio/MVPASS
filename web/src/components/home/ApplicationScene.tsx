@@ -3,33 +3,35 @@
 import Image from "next/image";
 import { ArrowRight, Expand, X } from "lucide-react";
 import { useRef, useState } from "react";
-import { ramp, sceneSteps, useScrollScene } from "./useScrollScene";
+import { words, type Language } from "@/lib/publicLocale";
 
 const kioskPreview = "(max-width: 600px) 79vw, (max-width: 800px) 450px, (max-width: 1100px) 38vw, 480px";
 
-const services = [
+function servicesFor(lang:Language) {
+  const t = words(lang);
+  return [
   {
-    key: "room", name: "장소 대관",
-    title: <>원하는 공간을 <br/>미리 예약하세요.</>,
-    body: <>장소와 이용 시간, 인원을 선택해 신청하세요.<br/>원하는 날이 찼다면 다음 가능 시간을 찾아보세요.</>,
+    key: "room", name: t("장소 대관", "Rooms", "场地预约", "施設予約"),
+    title: lang==="ko" ? <>원하는 공간을 <br/>미리 예약하세요.</> : t("" , "Book a space in advance.", "提前预订场地。", "スペースを事前予約。"),
+    body: lang==="ko" ? <>장소와 이용 시간, 인원을 선택해 신청하세요.<br/>원하는 날이 찼다면 다음 가능 시간을 찾아보세요.</> : t("" , "Choose a room, time and group size. If it’s booked, find the next available time.", "选择场地、时段和人数，若已满可查找下一个可用时段。", "場所と時間、人数を選択。満室でも次の空き時間を探せます。"),
     form: "세미나실 A의 이용 인원과 시간을 확인하고 이름과 이용 목적을 입력하는 대관 신청서",
     receipt: "세미나실 A의 이용 시간과 인원이 기록된 대관 완료 내역",
     admin: "대관을 승인한 세미나실과 이용 인원, 사용 시작 버튼",
     done: "사용 완료",
   },
   {
-    key: "visitor", name: "행사 신청",
-    title: <>참가자 명단과 <br/>응답을 한눈에.</>,
-    body: <>행사에 맞춰 필요한 질문을 정하세요.<br/>신청이 들어오면 명단과 응답을 모아 볼 수 있어요.</>,
+    key: "visitor", name: t("행사 신청", "Events", "活动报名", "イベント"),
+    title: lang==="ko" ? <>참가자 명단과 <br/>응답을 한눈에.</> : t("" , "All your responses in one place.", "查看名单和回答。", "参加者と回答を一覧に。"),
+    body: lang==="ko" ? <>행사에 맞춰 필요한 질문을 정하세요.<br/>신청이 들어오면 명단과 응답을 모아 볼 수 있어요.</> : t("" , "Set your own event questions, then view the participant list and answers together.", "按活动设置问题，集中查看参加者名单及回答。", "イベント別に質問を設定し、参加者の名簿と回答をまとめて確認できます。"),
     form: "청소년센터 로봇 만들기 체험 참가자의 이름과 관심 분야를 받는 행사 신청서",
     receipt: "청소년 로봇 만들기 체험 참가 신청 완료와 행사 일시",
     admin: "로봇 만들기 체험 참가자의 관심 분야와 제작 경험 응답 집계",
     done: "신청 완료",
   },
   {
-    key: "item", name: "물품 대여",
-    title: <>필요한 수량만큼 <br/>빌리고 반납하세요.</>,
-    body: <>빌릴 물품과 수량, 이용 기간을 선택하세요.<br/>담당자는 수령 대기와 반납 지연을 바로 확인해요.</>,
+    key: "item", name: t("물품 대여", "Equipment", "物品借用", "備品貸出"),
+    title: lang==="ko" ? <>필요한 수량만큼 <br/>빌리고 반납하세요.</> : t("" , "Track equipment loans.", "轻松借还物品。", "備品の貸出と返却を管理。"),
+    body: lang==="ko" ? <>빌릴 물품과 수량, 이용 기간을 선택하세요.<br/>담당자는 수령 대기와 반납 지연을 바로 확인해요.</> : t("" , "Select items, quantities and dates. Staff can see pending pickups and overdue returns.", "选择物品、数量和借用时间。工作人员可查看待领取和逾期物品。", "品目、数量、期間を選択。受取待ちや返却遅れも確認できます。"),
     form: "무선 마이크 수량과 대여 시간, 수령 및 반납 장소를 확인하고 대여 목적을 적는 신청서",
     receipt: "무선 마이크 2개의 이용 기간과 반납 장소가 표시된 완료 내역",
     admin: "대여한 무선 마이크 수량과 대여 중 상태, 반납 처리 버튼",
@@ -37,15 +39,11 @@ const services = [
   },
 ] as const;
 
-// Form and confirmation for each service.
-const timing = sceneSteps(...services.flatMap((_, i) =>
-  [i / services.length, (i + .58) / services.length]).slice(1));
-
-function present(stage: HTMLElement, p: number) {
-  stage.style.setProperty("--arrival", ramp(p, -.55, .03).toFixed(4));
 }
 
-export function ApplicationScene() {
+export function ApplicationScene({lang="ko"}: {lang?:Language}) {
+  const t = words(lang);
+  const services = servicesFor(lang);
   const [step, setStep] = useState(0);
   const [zoom, setZoom] = useState<"admin"|"kiosk">();
   const last = useRef(0);
@@ -54,7 +52,7 @@ export function ApplicationScene() {
   const completed = step % 2 === 1;
   const item = services[index] ?? services[0];
 
-  const previewLabel = item.key === "visitor" ? (completed ? "행사 신청 완료" : "행사 신청서") : item.name + (completed ? " 처리 결과" : " 신청서");
+  const previewLabel = lang!=="ko" ? item.name + (completed ? t(""," · Result","结果","結果") : t(""," · Form","申请表","申請書")) : item.key === "visitor" ? (completed ? "행사 신청 완료" : "행사 신청서") : item.name + (completed ? " 처리 결과" : " 신청서");
 
   function expand(target: "admin"|"kiosk") {
     setZoom(target);
@@ -67,14 +65,11 @@ export function ApplicationScene() {
     setStep(next);
   }
 
-  const { scene, seek } = useScrollScene(present, p => change(timing.index(p)), timing);
-
   function select(i: number, done = false) {
     change(i * 2 + Number(done));
-    seek((i + (done ? .8 : .18)) / services.length);
   }
 
-  return <section ref={scene} className="mp-applications" id="applications" aria-label="장소 대관·행사 신청·물품 대여">
+  return <section className="mp-applications" id="applications" aria-label="장소 대관·행사 신청·물품 대여">
     <div className="mp-application-stage" data-pin>
       <div className="mp-frame mp-requests">
         <div className="mp-request-text">
@@ -88,15 +83,15 @@ export function ApplicationScene() {
           </div>
           <div className="mp-request-actions">
             <button type="button" onClick={() => select(index, !completed)} aria-controls="request-preview">
-              {completed ? "신청서 보기" : item.done + " 화면 보기"}<ArrowRight size={17} aria-hidden/>
+              {completed ? t("신청서 보기","Show form","查看表单","申請書を見る") : t(item.done+" 화면 보기","Show result","查看结果","結果を見る")}<ArrowRight size={17} aria-hidden/>
             </button>
             <button type="button" aria-haspopup="dialog" onClick={() => expand("admin")}>
-              관리자 화면 보기<Expand size={15} aria-hidden/>
+              {t("관리자 화면 보기","Admin view","管理画面","管理画面を見る")}<Expand size={15} aria-hidden/>
             </button>
           </div>
         </div>
         <div id="request-preview" className="mp-request-kiosk" data-kind={item.key} data-finished={completed}>
-          <button type="button" aria-label={previewLabel+" 크게 보기"} className="mp-request-display"
+          <button type="button" aria-label={previewLabel+t(" 크게 보기"," · Zoom","放大","拡大")} className="mp-request-display"
             aria-haspopup="dialog" onClick={() => expand("kiosk")}>
             <span className="mp-request-glass">
               {services.map(({key,form,receipt},i) => <span key={key} className="mp-request-pages" aria-hidden={index !== i}>
@@ -112,8 +107,8 @@ export function ApplicationScene() {
     <dialog className={"mp-zoom"+(zoom==="kiosk"?" mp-request-zoom":"")} ref={dialog}
       aria-labelledby="request-zoom-title" onClose={()=>setZoom(undefined)}>
       <header>
-        <h3 id="request-zoom-title">{zoom==="admin" ? item.name+" 관리자 화면" : previewLabel}</h3>
-        <button type="button" aria-label="닫기" onClick={() => dialog.current?.close()}><X/></button>
+        <h3 id="request-zoom-title">{zoom==="admin" ? item.name+t(" 관리자 화면"," · Admin","管理","管理画面") : previewLabel}</h3>
+        <button type="button" aria-label={t("닫기","Close","关闭","閉じる")} onClick={() => dialog.current?.close()}><X/></button>
       </header>
       <div tabIndex={0} role="region" aria-label="신청 화면 확대">
         {zoom==="admin" && <Image src={"/product/admin-"+item.key+".webp?v=174"} alt={item.admin} width={1995} height={1275} unoptimized/>}

@@ -65,6 +65,10 @@ export const publicPages = {
 } as const;
 
 // Public documents need a full navigation so the HTML and its CSP nonce stay together.
+// Public HTML is delivered independently from the private Next.js server.
+export const adminPath = "/admin";
+export const pricingPath = new URL(publicPages.pricing.url).pathname;
+export const homePath = "/home";
 export const guidePath = new URL(publicPages.guide.url).pathname;
 
 export type PublicPage = keyof typeof publicPages;

@@ -1,25 +1,20 @@
 "use client";
 
+import { words, type Language } from "@/lib/publicLocale";
 import { ReportPreview } from "./ReportPreview";
 import { Customization } from "./Customization";
-import { ramp, useScrollScene } from "./useScrollScene";
-
-function reveal(stage:HTMLElement,p:number) {
-  stage.style.setProperty("--pan",ramp(p,.05,.9).toFixed(4));
-}
-
-export function ServiceIntro() {
-  const {scene}=useScrollScene(reveal);
-  return <section ref={scene} className="mp-intro" id="overview" aria-labelledby="overview-title">
+export function ServiceIntro({lang = "ko"}: {lang?: Language}) {
+  const t = words(lang);
+  return <section className="mp-intro" id="overview" aria-labelledby="overview-title">
     <div className="mp-intro-stage" data-pin>
       <div className="mp-frame mp-intro-grid">
         <div className="mp-intro-copy">
-          <h2 id="overview-title">출석부터 실적 보고까지.</h2>
-          <p>무브패스는 출석 기록과 행사 참가자 정보, 대관·대여 내역을 자동 집계해요.</p>
-          <p>기관에서 쓰는 서식에 맞춰 제출용 Excel과 PDF 문서를 자동으로 만들어요.</p>
+          <h2 id="overview-title">{t("출석부터 실적 보고까지.", "From check-in to reporting.", "从签到到业绩报告。", "出席管理から実績報告まで。")}</h2>
+          <p>{t("무브패스는 출석 기록과 행사 참가자 정보, 대관·대여 내역을 자동 집계해요.", "MovePass brings attendance, event responses, bookings and loans together.", "MovePass 自动汇总签到、活动参加者、场地和物品借用记录。", "出席、イベント参加者、施設予約、備品貸出の記録を自動集計します。")}</p>
+          <p>{t("기관에서 쓰는 서식에 맞춰 제출용 Excel과 PDF 문서를 자동으로 만들어요.", "Generate Excel and PDF reports in your organization’s own format.", "按机构指定的格式自动生成可提交的 Excel 和 PDF 文件。", "指定の書式で提出用の Excel と PDF を自動作成します。")}</p>
         </div>
-        <ReportPreview/>
-        <Customization/>
+        <ReportPreview lang={lang}/>
+        <Customization lang={lang}/>
       </div>
     </div>
   </section>;
