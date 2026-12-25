@@ -598,6 +598,19 @@ for (const [width,height] of [[1440,880],[390,844]] as const) {
     await page.goto("/");
     const films = page.locator("[data-take] video");
     await expect(films).toHaveCount(2);
+    const applications = page.locator("#applications");
+    for (const step of [0,1,2,3,4,5,2,0]) {
+      const p=(Math.floor(step/2)+(step%2 ? .81 : .23))/3;
+      await applications.evaluate((el,progress)=>{
+        const stage=el.querySelector<HTMLElement>("[data-demo]")!;
+        const top=el.getBoundingClientRect().top-parseFloat(getComputedStyle(stage).top);
+        scrollBy({top:top+(el.offsetHeight-stage.offsetHeight)*progress,behavior:"instant"});
+      },p);
+      const preview=applications.locator("#request-preview");
+      await expect(preview).toHaveAttribute("data-kind",["room","visitor","item"][Math.floor(step/2)]!);
+      await expect(preview).toHaveAttribute("data-finished",String(step%2===1));
+      if (step%2===0) await expect(preview.locator(".mp-request-pages[aria-hidden=false] .mp-demo-touch")).toHaveCSS("opacity","1");
+    }
     const attendance = page.locator("#attendance");
     await expect(attendance.locator("video")).toHaveCount(0);
     for (const [progress,state] of [[.12,"face"],[.34,"matched"],[.5,"login"],[.65,"member"],[.85,"scan"],[.96,"result"],[.15,"face"]] as const) {

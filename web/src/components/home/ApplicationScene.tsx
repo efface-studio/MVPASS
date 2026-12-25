@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { ArrowRight, Expand, X } from "lucide-react";
 import { useRef, useState } from "react";
+import { ramp, useScrollScene } from "./useScrollScene";
 import { words, type Language } from "@/lib/publicLocale";
 
 const kioskPreview = "(max-width: 600px) 79vw, (max-width: 800px) 450px, (max-width: 1100px) 38vw, 480px";
@@ -65,12 +66,29 @@ export function ApplicationScene({lang="ko"}: {lang?:Language}) {
     setStep(next);
   }
 
+  const {scene,align} = useScrollScene((stage, progress) => {
+    if (dialog.current?.open) return;
+    const section = progress * services.length;
+    const current = Math.min(services.length - 1, Math.floor(section));
+    const p = section - current;
+    change(2 * current + Number(p >= .68));
+    // Shared touch path across the three captured forms. Their fields
+    // differ slightly in height, but the consent and submit controls align.
+    const submit = ramp(p, .29, .54);
+    const press = (start:number) => ramp(p,start,start+.085) - ramp(p,start+.085,start+.16);
+    stage.style.setProperty("--move", String(submit));
+    stage.style.setProperty("--press", String(press(.15)+press(.54)));
+    stage.style.setProperty("--touch", String(ramp(p,.05,.14)-ramp(p,.635,.68)));
+    stage.toggleAttribute("data-consent",p>=.235);
+  });
+
   function select(i: number, done = false) {
     change(i * 2 + Number(done));
+    align((i + (done ? .81 : .35)) / services.length);
   }
 
-  return <section className="mp-applications" id="applications" aria-label="장소 대관·행사 신청·물품 대여">
-    <div className="mp-application-stage" data-pin>
+  return <section ref={scene} data-track className="mp-applications" id="applications" aria-label="장소 대관·행사 신청·물품 대여">
+    <div className="mp-application-stage" data-pin data-demo>
       <div className="mp-frame mp-requests">
         <div className="mp-request-text">
           <div className="mp-request-kinds" role="group" aria-label="신청 종류 선택">
@@ -97,6 +115,8 @@ export function ApplicationScene({lang="ko"}: {lang?:Language}) {
               {services.map(({key,form,receipt},i) => <span key={key} className="mp-request-pages" aria-hidden={index !== i}>
                 <Image src={"/product/apply-"+key+".webp?v=174"} alt={form} aria-hidden={completed} width={1488} height={2168} sizes={kioskPreview}/>
                 <Image src={"/product/receipt-"+key+".webp?v=174"} alt={receipt} aria-hidden={!completed} width={1488} height={2168} sizes={kioskPreview}/>
+                <span className="mp-demo-switch" aria-hidden="true"/>
+                <span className="mp-demo-touch" aria-hidden="true"/>
               </span>)}
             </span>
           </button>

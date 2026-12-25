@@ -313,6 +313,7 @@
 @media (prefers-reduced-motion:no-preference) {
   .mp-flow [data-track] > :is([data-take],[data-demo]) { position:sticky; top:min(var(--nav-h), 100svh - var(--take-height,0px)); }
   .mp-flow [data-track]::after { content:""; display:block; height:115svh; }
+  .mp-flow #applications::after { height:285svh; }
   .mp-flow #attendance { --demo-travel:220svh; }
   .mp-flow #attendance::after { height:var(--demo-travel); }
 }
@@ -417,4 +418,29 @@
   .mp-flow .mp-register h2 br { display:none; }
   .mp-flow .mp-register p { font-size:14px; line-height:1.4; max-width:none; }
   .mp-flow .mp-register .mp-extraction,.mp-flow .mp-register a { margin-top:8px; }
+}
+
+/* Positions are relative to the captured kiosk form, including on narrow phones. */
+@media (prefers-reduced-motion:no-preference) and (scripting:enabled) {
+  #request-preview[data-finished=false] .mp-request-pages[aria-hidden=false] {
+    --switch-y:58.45%;
+    --submit-y:70.4%;
+  }
+  #request-preview[data-kind=item][data-finished=false] .mp-request-pages[aria-hidden=false] {
+    --switch-y:60.64%;
+    --submit-y:72.45%;
+  }
+  #request-preview[data-finished=false] .mp-request-pages[aria-hidden=false] .mp-demo-touch {
+    position:absolute; pointer-events:none; width:9%; aspect-ratio:1; border-radius:50%;
+    left:calc(89.5% - 32% * var(--move,0));
+    top:calc(var(--switch-y) + (var(--submit-y) - var(--switch-y)) * var(--move,0));
+    opacity:var(--touch,0); background:#ffffffba; border:1px solid #fff;
+    box-shadow:0 1px 5px #0e213874,0 0 0 calc(4cqw * var(--press,0)) #82b1ff88;
+    transform:translate(-50%,-50%) scale(calc(1 - .31 * var(--press,0)));
+  }
+  .mp-application-stage:not([data-consent]) #request-preview[data-finished=false] .mp-request-pages[aria-hidden=false] .mp-demo-switch {
+    position:absolute; left:85.1%; top:var(--switch-y); width:8.7%; aspect-ratio:2.32; border-radius:99px;
+    background:#cbd1d9; box-shadow:0 0 0 1px white; transform:translateY(-50%);
+  }
+  .mp-demo-switch::after { content:""; display:block; border-radius:50%; background:white; margin:4%; width:35%; aspect-ratio:1; }
 }
