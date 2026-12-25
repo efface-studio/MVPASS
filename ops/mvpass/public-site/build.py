@@ -1,0 +1,91 @@
+"""Export only anonymous public documents from the running MovePass release."""
+import http.client
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+from urllib.parse import unquote
+
+ROOT = Path(__file__).resolve().parent
+PAGES = ("/", "/home", "/pricing", "/guide", "/guide/entry-exit",
+         "/guide/reports", "/guide/qr-attendance", "/guide/youth-center")
+FILES = ("robots.txt", "sitemap.xml", "llms.txt", "icon.svg", "favicon.ico", "apple-icon.png")
+MARKER = "__MVPASS_REQUEST_NONCE__"
+
+
+def read(path, windows=False):
+    # Force metadata into the initial head, including for link preview bots.
+    agent = "Mozilla/5.0 " + ("(Windows NT 10.0; Win64; x64) " if windows else "") + "Twitterbot"
+    conn = http.client.HTTPConnection("127.0.0.1", 3418, timeout=20)
+    try:
+        conn.request("GET", path, headers={"Host": "mvpass.kr", "User-Agent": agent})
+        response = conn.getresponse()
+        body = response.read()
+        if response.status != 200 or response.getheader("Set-Cookie") or not body:
+            raise RuntimeError("Unexpected response for " + path)
+        return body, response.getheader("Content-Security-Policy", "")
+    finally:
+        conn.close()
+
+
+def render(path, windows=False):
+    body, policy = read(path, windows)
+    html = body.decode()
+    nonce = re.search(r"'nonce-([a-zA-Z0-9+/=]+)'", policy)
+    canonical = "" if path in ("/", "/home") else path
+    head = html.partition("</head>")[0]
+    if (not nonce or nonce[1] not in html or MARKER in html
+            or 'href="https://mvpass.kr' + canonical + '"' not in head
+            or 'application/ld+json' not in html
+            or ('data-os="windows"' in html) != windows):
+        raise RuntimeError("Invalid document or policy for " + path)
+    return {"html": html.replace(nonce[1], MARKER), "policy": policy.replace(nonce[1], MARKER)}
+
+
+def build(out):
+    assets = out / "assets"
+    docker = ["docker", "--context", "orbstack"]
+    container = subprocess.check_output(docker + ["inspect", "--format", "{{.Id}}", "mvpass-web-1"],
+                                        text=True).strip()
+    # Only publicly served static directories. No server bundle, environment or DB.
+    for folder in ("product", "fonts", "catalog", "mvpass.svg", "_next/static"):
+        source = ".next/static" if folder == "_next/static" else "public/" + folder
+        target = assets / folder
+        target.parent.mkdir(exist_ok=True, parents=True)
+        subprocess.run(docker + ["cp", container + ":/app/" + source, str(target)], check=True)
+    for name in FILES:
+        (assets / name).write_bytes(read("/" + name)[0])
+    pages = {path: render(path) for path in PAGES}
+    for path in ("/", "/home"):
+        pages[path]["windows"] = render(path, True)["html"]
+    for page in pages.values():
+        for url in re.findall(r'(?:href|src)="(/_next/static/[^"?]+)', page["html"]):
+            if not (assets / unquote(url[1:])).is_file():
+                raise RuntimeError("Missing static dependency " + url)
+    if any(p.is_symlink() or p.suffix in (".map", ".env", ".pem") for p in assets.rglob("*")):
+        raise RuntimeError("Unexpected asset in public files")
+    (assets / "_headers").write_text("""/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Strict-Transport-Security: max-age=86400
+  X-MovePass-Source: cloudflare
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable
+""")
+    if subprocess.check_output(docker + ["inspect", "--format", "{{.Id}}", "mvpass-web-1"],
+                               text=True).strip() != container:
+        raise RuntimeError("Web release changed during export")
+    (out / "pages.json").write_text(json.dumps(pages, ensure_ascii=False))
+    print(len(pages), "public pages,", sum(p.is_file() for p in assets.rglob("*")), "assets")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        output = Path(tmp) / "build"
+        build(output)
+        if (ROOT / "build").exists():
+            shutil.rmtree(ROOT / "build")
+        output.rename(ROOT / "build")
