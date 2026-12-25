@@ -27,9 +27,14 @@
 .mp-requests .mp-request-kiosk { scale: .9; }
 .mp-requests .mp-auth-preview .mp-request-kiosk { transform-origin: center; }
 
-/* Each demo keeps its own scroll range within the page. */
-.mp-flow .mp-header { transition:background .25s; }
-.mp-flow:has(.mp-rail[data-scrolled]):not(:has(.mp-rail [href="#start"][aria-current])) .mp-header { background:rgba(255,255,255,.96); }
+/* Keep the navigation transparent over light and dark sections. */
+.mp-flow .mp-header, .mp-flow .mp-header:has(.expanded) { background:transparent; }
+.mp-header[data-dark] :is(.mp-login,.mp-menu,.mp-static-link),
+.mp-header[data-dark] nav:not(.expanded) > a,
+.mp-header[data-dark] nav:not(.expanded) .mp-features > button { color:white; }
+.mp-header[data-dark] .mp-wordmark img { filter:brightness(0) invert(1); }
+.mp-header[data-dark] .mp-contact { color:#141518; background:white; }
+.mp-header[data-dark] .mp-contact:hover { background:#e6ebf2; }
 @media (prefers-reduced-motion:no-preference) and (scripting:enabled) {
   .mp-flow .mp-scene { --intro-travel:110svh; }
   .mp-flow .mp-scene::after { content:""; display:block; height:var(--intro-travel); }

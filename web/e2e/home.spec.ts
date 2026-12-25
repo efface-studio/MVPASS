@@ -650,6 +650,8 @@ for (const [width,height] of [[1440,880],[390,844]] as const) {
           scrollBy({top:top + (track.offsetHeight - el.getBoundingClientRect().height)*p,behavior:"instant"});
         },progress);
         await expect(stage).toHaveAttribute("data-loaded","");
+        await expect(page.locator(".mp-header")).toHaveCSS("background-color","rgba(0, 0, 0, 0)");
+        await expect(page.locator(".mp-header")).toHaveAttribute("data-dark","");
         await expect(clip).toBeInViewport({ratio:.8});
         if (await stage.evaluate(el=>el.classList.contains("mp-register"))) {
           await expect(stage).toHaveAttribute("data-phase", progress===1 ? "complete" : progress===.54 ? "depth" : "landmarks");
