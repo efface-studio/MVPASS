@@ -21,7 +21,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     @Published private(set) var status = TrialStatus()
     #if MVPASS_FACE_TRIAL
     @Published private(set) var guide = RotationGuide()
-    @Published private(set) var targets: [CGRect] = []
+    @Published private(set) var targets: FaceOverlay?
     @Published private(set) var feedback: FaceFeedback?
     private var targetExpiry: DispatchWorkItem?
     private var crowdNotice = FaceSound.CrowdNotice()
@@ -29,12 +29,12 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     private var previewOnly: FaceFeedback?
 
     // Clear the overlay even when the next camera frame never arrives.
-    private func showTargets(_ rects: [CGRect] = []) {
+    private func showTargets(_ overlay: FaceOverlay? = nil) {
         targetExpiry?.cancel()
         targetExpiry = nil
-        if targets != rects { targets = rects }
-        guard !rects.isEmpty else { return }
-        let expiry = DispatchWorkItem { [weak self] in self?.targets = [] }
+        if targets != overlay { targets = overlay }
+        guard overlay != nil else { return }
+        let expiry = DispatchWorkItem { [weak self] in self?.targets = nil }
         targetExpiry = expiry
         DispatchQueue.main.asyncAfter(deadline:.now()+0.55,execute:expiry)
     }
@@ -387,7 +387,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         }
     }
 
-    private func update() {
+    private func update(frameSize: CGSize? = nil) {
         #if BEFORE
         let value = scan?.status ?? flow.status
         #else
@@ -404,10 +404,9 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         #endif
         #if MVPASS_FACE_TRIAL
         let guide = flow.guide
-        // Convert on the capture queue, before a rotation can change the
-        // connection. The preview layer applies its own mirroring and fit.
-        let bounds = automatic ? [] : (scan?.boxes ?? []).map {
-            video.metadataOutputRectConverted(fromOutputRect:$0.rect)
+        let overlay = frameSize.flatMap { size -> FaceOverlay? in
+            guard !automatic, let boxes = scan?.boxes, !boxes.isEmpty else { return nil }
+            return FaceOverlay(size:size,boxes:boxes)
         }
         #endif
         #if MVPASS_FACE_CHECK
@@ -424,7 +423,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             #endif
             #if MVPASS_FACE_TRIAL
             if self.guide != guide { self.guide = guide }
-            self.showTargets(bounds)
+            self.showTargets(overlay)
             #endif
             if self.status != value { self.status = value }
         }
@@ -594,7 +593,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             } else if flow.status.step == .registered {
                 update()
                 finish(.success(.enrollment(flow.samples)))
-            } else { update() }
+            } else { update(frameSize:decisionSize) }
         } catch let problem as Retry where ["enrolled","similar","inconsistent"].contains(problem.reason) {
             finish(.failure(problem),decisionSize:decisionSize,enrollmentFaces:enrollmentFaces)
         } catch { finish(.failure(error)) }

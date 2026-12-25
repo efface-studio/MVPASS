@@ -414,6 +414,43 @@ for size in [CGSize(width:1080,height:1920), CGSize(width:1920,height:1080)] {
     }
 }
 print("얼굴별 회색 표시·앞사람 단독 초록/빨강 표시·가로세로 크기와 좌우 반전 검증 통과")
+private func overlayProjectionChecks() {
+    let views = [CGRect(x:0,y:0,width:390,height:550),
+                 CGRect(x:0,y:0,width:900,height:360),
+                 CGRect(x:12,y:34,width:320,height:320)]
+    for size in [CGSize(width:1080,height:1920), CGSize(width:1920,height:1080)] {
+        let image = CGRect(origin:.zero,size:size)
+        for width: Double in [93,132,240,420] {
+            let face = Face(center:Point(x:size.width*0.4,y:size.height*0.55),
+                            width:width,yaw:0,marks:[],height:width*1.2)
+            for view in views {
+                let scale = min(view.width/size.width,view.height/size.height)
+                var initial: CGRect?
+                for state: FaceBox.State in [.detected,.verified,.rejected] {
+                    let box = FaceBox(face,within:image,state:state)!
+                    let frame = FaceOverlay(size:size,boxes:[box])
+                    let rect = frame.outline(at:0,in:view)!
+                    precondition(abs(rect.midX - (view.midX+size.width*0.1*scale)) < 0.001)
+                    precondition(abs(rect.midY - (view.midY+size.height*0.05*scale)) < 0.001)
+                    precondition(abs(rect.width - width*scale*1.07) < 0.001)
+                    precondition(abs(rect.height - width*scale*1.27) < 0.001)
+                    if let initial { precondition(initial == rect) }
+                    initial = rect
+                    precondition(frame.outline(at:0,in:.zero) == nil)
+                }
+            }
+        }
+        let partial = Face(center:Point(x:330,y:0),width:160,yaw:0,marks:[],height:190)
+        let valid = Face(center:Point(x:600,y:500),width:120,yaw:0,marks:[],height:145)
+        let boxes = FaceBox.detections([partial,valid],in:image,subject:0,state:.verified)
+        let frame = FaceOverlay(size:size,boxes:boxes)
+        precondition(frame.outline(at:0,in:views[0]) == nil)
+        precondition(frame.outline(at:1,in:views[0]) != nil && boxes[1].state == .detected)
+        precondition(FaceOverlay(size:.zero,boxes:boxes).outline(at:1,in:views[0]) == nil)
+    }
+}
+overlayProjectionChecks()
+print("화면 전환, 종횡비 유지, 검출·인증 결과 일치, 가장자리 잘림 검증 통과")
 private func liveFeedbackChecks() {
     let size = CGSize(width:1080,height:1920)
     let bounds = CGRect(origin:.zero,size:size)
