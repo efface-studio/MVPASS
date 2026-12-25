@@ -259,14 +259,14 @@
   .mp-sheet-tabs:focus-within .mp-demo-pointer,.mp-months:focus-within .mp-demo-pointer { display:none; }
 }
 
-/* The hardware film has its own black stage, with copy outside the moving silhouettes. */
-.mp-tablets { background:#040507; color:white; }
+/* The hardware film has its own charcoal stage, with copy outside the moving silhouettes. */
+.mp-tablets { background:#181a1d; color:white; }
 .mp-flow .mp-tablet-stage {
   display:grid; grid-template-rows:auto minmax(0,1fr) auto; justify-items:center;
   align-items:center; text-align:center; padding-inline:18px;
 }
 .mp-device-copy { padding-top:clamp(6px,3.6svh,44px); }
-.mp-flow .mp-tablet-stage h2 { color:white; font-size:clamp(34px,min(4.3vw,7svh),68px); text-wrap:balance; }
+.mp-flow .mp-tablet-stage h2 { color:#f4f5f6; font-size:clamp(34px,min(4.3vw,7svh),68px); text-wrap:balance; }
 .mp-device-copy br { display:none; }
 .mp-flow .mp-device-copy p { color:#d5d8de; margin:14px auto 0; font-size:clamp(16px,1.4vw,21px); text-wrap:balance; }
 .mp-device-art { container-type:size; display:grid; grid-template-columns:minmax(0,1fr); place-items:center; width:100%; height:100%; }
