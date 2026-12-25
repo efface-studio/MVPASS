@@ -382,7 +382,7 @@ test("가로형 보고서의 리본, 셀과 시트가 화면 크기와 관계없
         const sheet=el(".mp-paper");
         const rect=(name:string)=>el(name).getBoundingClientRect();
         return {
-          stacked:rect(".mp-intro-copy").bottom<=rect(".mp-report-controls").top,
+          stacked:rect("#overview-title").bottom<=rect(".mp-report-controls").top,
           titleRow:!root.querySelector(".mp-workbook") || rect(".mp-workbook").height<rect(".mp-dossier").height/8,
           visible:rect(".mp-sheet-note").bottom<=rect(".mp-sheet-tabs").top+1
             &&rect(".mp-sheet-tabs").bottom<=rect(".mp-dossier").bottom+1,
@@ -502,7 +502,7 @@ for (const [width,height] of [[1440,880],[390,844]] as const) {
   test("키오스크와 운영 기록 영상을 앞뒤로 탐색한다 · "+width, async ({page})=>{
     await page.setViewportSize({width,height});
     const sources: string[] = [];
-    page.on("request",req=>{if(req.url().endsWith(".mp4")) sources.push(new URL(req.url()).pathname);});
+    page.on("request",req=>{if(/\/(desk|portrait)-\d+\.mp4$/.test(req.url())) sources.push(new URL(req.url()).pathname);});
     await page.goto("/");
     const clip = page.locator("#desk video");
     test.skip(!await clip.evaluate(el=>(el as HTMLVideoElement).canPlayType('video/mp4; codecs="avc1.42E01E"')), "H.264 미지원");
@@ -545,7 +545,14 @@ test("첫 화면은 가만히 있을 때 시작 상태를 유지하고 스크롤
   await page.clock.fastForward(5000);
   await expect(hero).toHaveAttribute("data-state","start");
   await expect(hero.locator(".mp-verified")).toHaveCSS("opacity","0");
-  await page.evaluate(()=>scrollTo({top:innerHeight*.3,behavior:"instant"}));
+  const travel = await hero.evaluate(el=>el.parentElement!.offsetHeight-el.getBoundingClientRect().height);
+  expect(travel).toBeGreaterThan(0);
+  await page.evaluate(y=>scrollTo({top:y*.35,behavior:"instant"}),travel);
+  await expect(hero.locator(".mp-face-touch")).toHaveCSS("opacity","1");
+  await expect(hero.locator(".mp-verified")).toHaveCSS("opacity","0");
+  await page.evaluate(y=>scrollTo({top:y*.65,behavior:"instant"}),travel);
+  await expect.poll(()=>hero.evaluate(el=>el.style.getPropertyValue("--zoom"))).toBe("1.2100");
+  expect(await hero.evaluate(el=>el.getBoundingClientRect().top)).toBe(0);
   await expect(hero.locator(".mp-verified")).toHaveCSS("opacity","1");
   await page.evaluate(()=>scrollTo({top:0,behavior:"instant"}));
   await expect(hero).toHaveAttribute("data-state","start");
@@ -571,4 +578,53 @@ test("분기 예시 합계는 보고서와 같고 모든 기기 선택에서 해
       expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
     }
   }
+});
+
+for (const [width,height] of [[1440,880],[390,844]] as const) {
+  test("보고서·기기·출석·등록은 스크롤에 맞춰 정방향과 역방향으로 움직인다 · "+width, async ({page})=>{
+    await page.setViewportSize({width,height});
+    await page.goto("/");
+    const films = page.locator("[data-take] video");
+    await expect(films).toHaveCount(4);
+    test.skip(!await films.first().evaluate(el=>(el as HTMLVideoElement).canPlayType("video/mp4")), "H.264 미지원");
+    for (const stage of await page.locator("[data-take]").all()) {
+      const clip = stage.locator("video");
+      const report = await stage.evaluate(el=>el.classList.contains("mp-intro-stage"));
+      for (const progress of (report ? [.12,.72,1,.22] : [.1,.54,1,.23])) {
+        await stage.evaluate((el,p)=>{
+          const track = el.parentElement!;
+          const top = track.getBoundingClientRect().top - parseFloat(getComputedStyle(el).top);
+          scrollBy({top:top + (track.offsetHeight - el.getBoundingClientRect().height)*p,behavior:"instant"});
+        },progress);
+        await expect(stage).toHaveAttribute("data-loaded","");
+        if (report && progress < .3) {
+          await expect(stage.locator(".mp-totals")).toBeInViewport({ratio:.9});
+          if (progress === .22) {
+            await expect(stage.locator(".mp-months i").last()).toHaveCSS("transform","matrix(1, 0, 0, 1, 0, 0)");
+          }
+        } else {
+          await expect(clip).toBeInViewport({ratio:.8});
+        }
+        const expected = report ? (progress < .3 ? 0 : progress === 1 ? 1 : .58) : Math.min(1,progress/.96);
+        await expect.poll(()=>clip.evaluate(el=>{
+          const movie = el as HTMLVideoElement;
+          return movie.seeking || !movie.paused ? -1 : movie.currentTime / movie.duration;
+        })).toBeCloseTo(expected,1);
+      }
+    }
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+  });
+}
+
+test("동작 줄이기는 추가 영상 없이 문서와 기기 사양, 출석 예시를 유지한다", async ({page})=>{
+  await page.emulateMedia({reducedMotion:"reduce"});
+  const sources:string[]=[];
+  page.on("request",req=>{if(req.url().endsWith(".mp4")) sources.push(req.url());});
+  await page.goto("/");
+  for (const stage of await page.locator("[data-take]").all()) {
+    await stage.scrollIntoViewIfNeeded();
+    await expect(stage).not.toHaveCSS("position","sticky");
+    await expect(stage.locator("video")).not.toHaveAttribute("src",/.+/);
+  }
+  expect(sources).toEqual([]);
 });
