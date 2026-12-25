@@ -107,6 +107,11 @@ export function AttendanceScene({lang = "ko"}: {lang?: Language}) {
   const active = useRef<Phase>("face");
   const position = useRef(0);
   const manual = useRef(0);
+  const manualTop = useRef(0);
+  function stopPlayback() {
+    cancelAnimationFrame(manual.current);
+    manual.current = 0;
+  }
   const qr = state !== "face" && state !== "matched";
   function update(p: number) {
     position.current = p;
@@ -117,7 +122,10 @@ export function AttendanceScene({lang = "ko"}: {lang?: Language}) {
     }
   }
   const {scene, align} = useScrollScene((stage, p) => {
-    if (manual.current) cancelAnimationFrame(manual.current);
+    // Tapping the handset can cause the browser to scroll it into view.
+    // Ignore that same-position event, but let a real scroll take over.
+    if (manual.current && Math.abs(window.scrollY-manualTop.current) < 2) return;
+    stopPlayback();
     presentKiosk(stage,p);
     update(p);
   });
@@ -127,7 +135,7 @@ export function AttendanceScene({lang = "ko"}: {lang?: Language}) {
     update(p);
   }
   function go(p:number) {
-    cancelAnimationFrame(manual.current);
+    stopPlayback();
     seek(p);
     align(p);
   }
@@ -135,7 +143,7 @@ export function AttendanceScene({lang = "ko"}: {lang?: Language}) {
   const openStaticFrame = useEffectEvent(() => {
     const target = links.find(([id]) => location.hash === "#" + id);
     if (target || location.hash === "#attendance") {
-      cancelAnimationFrame(manual.current);
+      stopPlayback();
       seek(target?.[1] ?? 0);
     }
   });
@@ -151,7 +159,9 @@ export function AttendanceScene({lang = "ko"}: {lang?: Language}) {
 
   function generate() {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return go(.83);
-    cancelAnimationFrame(manual.current);
+    stopPlayback();
+    align(.64);
+    manualTop.current = window.scrollY;
     const from=position.current;
     const start=performance.now();
     const step=(now:number)=>{
@@ -162,7 +172,10 @@ export function AttendanceScene({lang = "ko"}: {lang?: Language}) {
         :.749+.216*Math.min(1,(elapsed-480)/3200);
       seek(value);
       if(elapsed<3680) manual.current=requestAnimationFrame(step);
-      else align(.97);
+      else {
+        manual.current = 0;
+        align(.97);
+      }
     };
     manual.current=requestAnimationFrame(step);
   }

@@ -617,7 +617,7 @@ for (const [width,height] of [[1440,880],[390,844]] as const) {
       await attendance.evaluate((el,p)=>{
         const stage = el.querySelector<HTMLElement>("[data-demo]")!;
         const top = el.getBoundingClientRect().top - parseFloat(getComputedStyle(stage).top);
-        scrollBy({top:top + (el.offsetHeight-stage.offsetHeight)*p,behavior:"instant"});
+        scrollBy({top:top + (el.getBoundingClientRect().height-stage.offsetHeight)*p,behavior:"instant"});
       },progress);
       await expect(attendance.locator("[data-demo]")).toHaveAttribute("data-state",state);
     }

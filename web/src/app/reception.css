@@ -334,6 +334,7 @@
 @media (max-height:700px) and (orientation:portrait) {
   .mp-flow [data-track] > :is([data-take],[data-demo]) { padding-block:10px; }
   .mp-flow .mp-attendance-stage .mp-requests { gap:10px; }
+  .mp-flow .mp-attendance-stage .mp-auth-preview { max-width:calc((var(--apply-h) - 254px) * .78); }
   .mp-device-copy { padding-top:1.5svh; }
   .mp-flow .mp-tablet-stage h2 { font-size:26px; }
 }
