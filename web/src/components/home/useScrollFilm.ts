@@ -28,9 +28,9 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
         const travel = Math.max(1, rect.height - stage.offsetHeight);
         target = Math.max(0, Math.min(1, (inset - rect.top) / (travel * .96)));
         if (name === "enroll") {
-          stage.style.setProperty("--front", String(ramp(target, 0, .28)));
-          stage.style.setProperty("--left", String(ramp(target, .28, .47)));
-          stage.style.setProperty("--right", String(ramp(target, .5, .79)));
+          stage.style.setProperty("--scan", String(target));
+          const phase = target < .34 ? "landmarks" : target < .64 ? "depth" : target < .93 ? "angles" : "complete";
+          if (stage.dataset.phase !== phase) stage.dataset.phase = phase;
         }
         seek();
         return;
