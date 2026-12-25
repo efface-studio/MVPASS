@@ -52,7 +52,7 @@ export function SectionRail({lang = "ko"}: {lang?: Language}) {
         (parseFloat(getComputedStyle(el).scrollMarginTop) || 0));
       const index = points.reduce((last, y, i) => y <= scrollY + innerHeight * .35 ? i : last, 0);
       for (const {block,cut} of cuts) {
-        const clip = cut > .5 ? "inset(" + cut.toFixed(1) + "px -100vw -100vh)" : "";
+        const clip = cut > .5 ? "inset(" + Math.round(cut) + "px -100vw -100vh)" : "";
         if (block.style.clipPath !== clip) block.style.clipPath = clip;
       }
       if (current !== index) {

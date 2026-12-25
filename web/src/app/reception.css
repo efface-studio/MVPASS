@@ -163,7 +163,7 @@
   :is(.mp-chart-track,.mp-book-track)::after { content:""; display:block; height:155svh; }
   .mp-book-track::after { height:172svh; }
   .mp-book-track .mp-paper[data-sheet="2"] tbody td:last-child::before { transform:scaleX(var(--fill,1)); }
-  .mp-examples .mp-report { transform:translateY(calc((1 - var(--lift,1)) * 18px)); }
+
   .mp-flow .mp-intro-stage { position:sticky; top:min(12svh,100svh - 590px); min-height:76svh; padding-block:34px; }
 }
 .mp-ledger {
@@ -470,6 +470,7 @@
 }
 @media (max-height:732px) and (orientation:portrait) {
   .mp-flow #applications #request-preview { width:min(100%,(var(--apply-h) - 235px) * .77); }
+  .mp-flow #applications .mp-request-content h2 { font-size:clamp(19px,5.85vw,26px); }
 }
 .mp-receipt {
   position:relative; grid-area:1/1; container-type:inline-size; width:100%;
@@ -538,4 +539,22 @@
     .mp-console-story article { display:grid; grid-template-columns:46% 50%; column-gap:4%; justify-items:start; align-content:center; }
     .mp-console-story article figure { grid-column:2; grid-row:1/5; align-self:center; margin:auto; max-width:72svh; }
   }
+}
+
+@media (scripting:none) {
+  .mp-hardware-film { background:center / contain no-repeat url("/product/hardware.webp"); }
+  .mp-enroll-film video { background:center / cover no-repeat url("/product/enroll.webp"); }
+  .mp-film video { background:center / cover no-repeat url("/product/desk.webp"); }
+  @media (max-aspect-ratio:1/1) {
+    .mp-film video { background-image:url("/product/portrait.webp"); }
+  }
+}
+@media (max-width:600px) and (orientation:landscape) {
+  .mp-flow #applications { --apply-h:calc(100svh - var(--nav-h)); }
+  .mp-flow #applications .mp-requests { grid-template-columns:60% 38%; gap:2%; text-align:left; }
+  .mp-flow #applications .mp-request-content h2 { margin:7px 0; font-size:19px; }
+  #applications .mp-request-text h2 br { display:none; }
+  #applications .mp-request-text p { font-size:13px; }
+  .mp-flow #applications :is(.mp-request-kinds,.mp-request-actions) { justify-content:start; gap:10px; }
+  .mp-flow #applications #request-preview { width:min(100%,(var(--apply-h) - 26px) * .77); }
 }

@@ -12,7 +12,7 @@ export function DeskFilm({lang}: {lang:Language}) {
     <div>
       <h2 id="desk-title">{t("키오스크에서 관리자 화면까지","From kiosk to dashboard","从终端到管理页面","端末から管理画面へ")}</h2>
       <div className="mp-film">
-        <video muted playsInline preload="auto" aria-hidden="true"/>
+        <video muted playsInline preload="none" aria-hidden="true"/>
         <div className="mp-frame">
           <div><span>{t("현장 키오스크","Kiosk","自助终端","キオスク")}</span>
             <h3>{t("로비에서 출석하면","Check in at the door","在大厅签到","ロビーで受付")}</h3>
@@ -24,7 +24,7 @@ export function DeskFilm({lang}: {lang:Language}) {
           </div>
           <div><span>{t("이페이스 · 관리자 화면 예시","efface · Admin example","efface · 管理示例","efface · 管理画面例")}</span>
             <h3>{t("기록은 한곳에","One shared record","统一管理记录","記録をひとつに")}</h3>
-            <p>{t("방금 출석한 홍길동님의 이름과 시각이 관리자의 기록 맨 위에 표시돼요.","Hong’s name and check-in time appear at the top of the attendance log.","洪吉童的姓名和签到时间显示在列表顶部。","洪吉童さんの名前と時刻が記録の先頭に表示されます。")}</p></div>
+            <p>{t("오늘 출석이 86건으로 늘었어요. 전체 보기를 누르면 홍길동님의 출석 시각을 확인할 수 있어요.","Today’s total reaches 86. Select View all to see when Hong checked in.","今日签到增至86次。点击查看全部，即可确认洪吉童的签到时间。","今日の出席が86件に。すべて表示を押すと洪吉童さんの出席時刻を確認できます。")}</p></div>
         </div>
       </div>
     </div>

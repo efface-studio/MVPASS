@@ -19,7 +19,7 @@ export function TabletScene({lang = "ko"}: {lang?: Language}) {
           <p>{t("지금 쓰는 기기에 무브패스를 설치하면 바로 출석을 받을 수 있어요.", "Install MovePass to check people in on a device you already use.", "在现有设备上安装 MovePass 即可签到。", "お使いの端末に MovePass をインストールして出席を記録できます。")}</p>
         </div>
         <div className="mp-device-art">
-          <video className="mp-hardware-film" muted playsInline preload="none" aria-hidden="true" poster="/product/hardware.webp"/>
+          <video className="mp-hardware-film" muted playsInline preload="none" aria-hidden="true"/>
         </div>
         <div className="mp-specs">
           <h3>{t("권장 사양","Requirements","设备要求","推奨環境")}</h3>
