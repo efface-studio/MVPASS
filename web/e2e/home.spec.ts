@@ -521,6 +521,9 @@ for (const [width,height] of [[1440,880],[390,844]] as const) {
       await page.locator("#desk").evaluate((el,step)=>{
         scrollBy({top:el.getBoundingClientRect().top + (el.clientHeight-innerHeight)*step,behavior:"instant"});
       },position);
+      await expect(page.locator(".mp-header")).toHaveCSS("background-color","rgba(0, 0, 0, 0)");
+      await expect.poll(()=>clip.evaluate(el=>el.getBoundingClientRect().top)).toBeCloseTo(0,0);
+      await expect(page.locator("#desk")).toHaveAttribute("data-full","");
       await expect.poll(()=>clip.evaluate(el=>(el as HTMLVideoElement).currentTime))
         .toBeCloseTo(position===.48 ? 3.12 : position===.84 ? 7.71 : .02,1);
     }
