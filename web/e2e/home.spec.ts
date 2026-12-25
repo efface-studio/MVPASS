@@ -444,7 +444,7 @@ test("짧은 화면에서도 권장 사양과 설치 안내까지 스크롤할 �
     await section.locator(".mp-specs").evaluate(el=>el.scrollIntoView({behavior:"instant",block:"center"}));
     const guide = section.getByRole("link",{name:"기기별 설치 조건과 출석 방법"});
     await expect(guide).toBeInViewport({ratio:.99});
-    await expect(section.locator(".mp-specs dl")).toBeInViewport({ratio:.99});
+    await expect(section.locator(".mp-specs ul")).toBeInViewport({ratio:.99});
     await expect(guide).toHaveAttribute("href","/guide#check-in");
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(size.width);
     await guide.click();
@@ -568,7 +568,7 @@ test("첫 화면은 가만히 있을 때 시작 상태를 유지하고 스크롤
   await expect(hero.locator(".mp-verified")).toHaveCSS("opacity","0");
 });
 
-test("분기 예시 합계는 보고서와 같고 모든 기기 선택에서 해당 사양을 강조한다", async ({page})=>{
+test("분기 예시 합계는 보고서와 같고 권장 사양은 영상 하단에 표시한다", async ({page})=>{
   await page.goto("/#overview");
   const values = await page.locator(".mp-totals dd").allTextContents();
   expect(values).toEqual(["3,408","439","126","214"]);
@@ -577,15 +577,17 @@ test("분기 예시 합계는 보고서와 같고 모든 기기 선택에서 해
   const section = page.locator("#tablets");
   for (const width of [1440,390,320]) {
     await page.setViewportSize({width,height:820});
-    for (const [index,label] of ["iOS","Android","Windows","전체"].entries()) {
-      const button = section.getByRole("button",{name:label,exact:true});
-      await button.click();
-      await expect(button).toHaveAttribute("aria-pressed","true");
-      if(index<3) await expect(section.locator("dl div").nth(index)).toHaveAttribute("data-active","true");
-      await expect(section.locator('[data-active=true]')).toHaveCount(index===3 ? 3 : 1);
-      await expect(section.locator(".mp-notebook")).toHaveCount(label==="Windows" ? 1 : 0);
-      expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
-    }
+    const specs=section.locator("[data-take] .mp-specs");
+    await expect(specs.locator("li")).toHaveText([/iOS.*16/,/Android 10/,/Windows 10/]);
+    await expect(specs).toHaveCSS("color","rgb(255, 255, 255)");
+    await expect(section.getByRole("button")).toHaveCount(0);
+    expect(await section.evaluate(el=>{
+      const stage=el.querySelector("[data-take]")!.getBoundingClientRect();
+      const video=el.querySelector("video")!.getBoundingClientRect();
+      const specs=el.querySelector(".mp-specs")!.getBoundingClientRect();
+      return video.bottom<=specs.top+1 && specs.bottom<=stage.bottom && video.height>150;
+    })).toBe(true);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
   }
 });
 

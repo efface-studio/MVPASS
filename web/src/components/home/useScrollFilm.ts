@@ -27,9 +27,6 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
         const inset = parseFloat(getComputedStyle(stage).top) || 0;
         const travel = Math.max(1, rect.height - stage.offsetHeight);
         target = Math.max(0, Math.min(1, (inset - rect.top) / (travel * .96)));
-        if (name === "hardware") {
-          stage.style.setProperty("--pull", String(ramp(target,.14,.48)));
-        }
         if (name === "enroll") {
           stage.style.setProperty("--front", String(ramp(target, 0, .28)));
           stage.style.setProperty("--left", String(ramp(target, .28, .47)));
@@ -86,8 +83,7 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
       }
     };
     const check=()=>{
-      const cut = name === "hardware" && portrait.matches ? "hardware-mobile" : name;
-      const poster = name !== "desk" ? `/product/${cut}.webp` : portrait.matches ? "/product/portrait.webp" : "/product/desk.webp";
+      const poster = name !== "desk" ? `/product/${name}.webp` : portrait.matches ? "/product/portrait.webp" : "/product/desk.webp";
       if ((visible || reduce.matches) && movie.getAttribute("poster") !== poster) movie.poster = poster;
       if (reduce.matches || !movie.canPlayType("video/mp4")) {
         stage?.setAttribute("data-still", "");
@@ -96,7 +92,7 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
         return;
       }
       stage?.removeAttribute("data-still");
-      const src = name !== "desk" ? `/product/${cut}.mp4` : portrait.matches ? "/product/portrait-960.mp4" :
+      const src = name !== "desk" ? `/product/${name}.mp4` : portrait.matches ? "/product/portrait-960.mp4" :
         innerWidth<=960 ? "/product/desk-960.mp4" : "/product/desk-1920.mp4";
       if (visible && active !== src) {
         release();
