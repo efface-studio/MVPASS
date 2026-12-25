@@ -98,7 +98,7 @@ function enroll(stage: HTMLElement, p: number) {
 export function EnrollmentScene({lang = "ko"}: {lang?: Language}) {
   const t = words(lang);
   const methodTitle = t("얼굴 특징 추출률 측정 방법","How we measured extraction","特征提取率的测量方法","特徴抽出率の測定方法");
-  const { scene } = useScrollScene(enroll, 4600);
+  const { scene } = useScrollScene(enroll, "enrollment");
   const method = useRef<HTMLDialogElement>(null);
   return <section className="mp-enrollment" id="kiosk" aria-labelledby="kiosk-title" ref={scene}>
     <div className="mp-register" data-pin>
