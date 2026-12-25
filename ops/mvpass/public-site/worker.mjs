@@ -19,7 +19,7 @@ function documentResponse(request, page, live) {
     headers: {
       ...safety,
       "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": "private, no-store, no-transform",
+      "Cache-Control": "private, no-store",
       "Content-Security-Policy": fill(page.policy),
       ...(!live && {"X-Robots-Tag": "noindex, nofollow"}),
     },

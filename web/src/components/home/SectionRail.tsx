@@ -18,12 +18,21 @@ export function SectionRail({lang = "ko"}: {lang?: Language}) {
     const header = site?.querySelector<HTMLElement>(".mp-header");
     if (!nav || !site || !header) return;
     // Clip foreground content only. Photos and film stay behind the transparent masthead.
-    const content = site.querySelectorAll<HTMLElement>("main .mp-frame, .mp-footer > .mp-frame, .mp-tablet-stage, #desk-title");
+    // The hero and desk film intentionally move inside a pinned parent.
+    // Use their actual coordinates even where view timelines are available.
+    const nativeClip = CSS.supports("animation-timeline: view(block 1px 0px)") &&
+      CSS.supports("animation-range: exit-crossing 0% exit-crossing 100%");
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    const content = () => site.querySelectorAll<HTMLElement>(nativeClip && !reduced.matches
+      ? "#start .mp-frame, #desk .mp-frame, #desk-title"
+      : "main .mp-frame, .mp-footer > .mp-frame, .mp-tablet-stage, #desk-title");
     const crossing = new Set<HTMLElement>();
     let boundary: IntersectionObserver;
     let edge = 0;
     const watchEdge = () => {
       boundary?.disconnect();
+      crossing.forEach(block => block.style.removeProperty("clip-path"));
+      crossing.clear();
       edge = header.offsetHeight;
       boundary = new IntersectionObserver(entries => {
         for (const entry of entries) {
@@ -36,7 +45,7 @@ export function SectionRail({lang = "ko"}: {lang?: Language}) {
         }
         schedule();
       }, {rootMargin:"100px 0px " + (edge + 120 - innerHeight) + "px 0px"});
-      content.forEach(block => boundary.observe(block));
+      content().forEach(block => boundary.observe(block));
     };
     const anchors = Array.from(nav.querySelectorAll("a"));
     const targets = anchors.map(a => document.getElementById(a.hash.slice(1))!);
@@ -68,6 +77,7 @@ export function SectionRail({lang = "ko"}: {lang?: Language}) {
     addEventListener("scroll",schedule,{passive:true});
     const resize = () => { watchEdge(); measure(); };
     watchEdge();
+    reduced.addEventListener("change",resize);
     addEventListener("resize",resize);
     addEventListener("pageshow",measure);
     paint();
@@ -77,6 +87,7 @@ export function SectionRail({lang = "ko"}: {lang?: Language}) {
       removeEventListener("scroll",schedule);
       boundary.disconnect();
       crossing.forEach(block => block.style.removeProperty("clip-path"));
+      reduced.removeEventListener("change",resize);
       removeEventListener("resize",resize);
       removeEventListener("pageshow",measure);
     };

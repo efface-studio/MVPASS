@@ -741,3 +741,32 @@ test("월별 집계와 Excel 시연은 직접 선택한 항목을 유지한다",
   await seek("#report-sample",.6);
   await expect(book.locator("table")).toHaveAccessibleName("행사 참가자 명단");
 });
+
+for (const width of [390,1440]) {
+  test("첫 화면에서는 하단 배경을 요청하지 않고 스크롤 시 상단바 경계를 유지한다 · "+width,async ({page})=>{
+    await page.setViewportSize({width,height:844});
+    const images = new Set<string>();
+    page.on("request",req=>images.add(new URL(req.url()).pathname));
+    await page.goto("/");
+    await expect(page.locator("#start [data-pin]")).toHaveAttribute("data-state","start");
+    expect(images.has("/product/foyer.webp")).toBeFalsy();
+    if (width===1440) expect(images.has("/product/reception-tall.webp")).toBeFalsy();
+    for (const motion of ["no-preference","reduce"] as const) {
+      await page.emulateMedia({reducedMotion:motion});
+      const row = page.locator("#applications .mp-requests");
+      await row.evaluate(el=>{
+        const section=el.closest("section")!;
+        scrollBy({top:section.getBoundingClientRect().bottom-el.getBoundingClientRect().height-25,behavior:"instant"});
+      });
+      await expect.poll(()=>row.evaluate(el=>{
+        const rect = el.getBoundingClientRect();
+        const top = document.querySelector(".mp-header")!.getBoundingClientRect().bottom;
+        const value = getComputedStyle(el).clipPath.match(/^inset\(([\d.]+)(%|px)/);
+        if (!value) return Infinity;
+        return Math.abs(rect.top+Number(value[1])*(value[2]==="%" ? rect.height/100 : 1)-top);
+      })).toBeLessThan(2);
+    }
+    await page.locator("#attendance").evaluate(el=>el.scrollIntoView({behavior:"instant"}));
+    await expect.poll(()=>images.has("/product/foyer.webp")).toBeTruthy();
+  });
+}
