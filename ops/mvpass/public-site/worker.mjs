@@ -35,6 +35,7 @@ function documentResponse(request, page, live) {
       "Cache-Control": "private, no-store, no-transform",
       "Content-Security-Policy": fill(page.policy),
       Vary: "Accept-Encoding",
+      ...(page.preload && {Link: page.preload}),
       ...(gzip && {"Content-Encoding": "gzip"}),
       ...(!live && {"X-Robots-Tag": "noindex, nofollow"}),
     },

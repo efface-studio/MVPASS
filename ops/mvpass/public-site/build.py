@@ -30,13 +30,13 @@ def read(path, windows=False):
         body = response.read()
         if response.status != 200 or response.getheader("Set-Cookie") or not body:
             raise RuntimeError("Unexpected response for " + path)
-        return body, response.getheader("Content-Security-Policy", "")
+        return body, response.getheader("Content-Security-Policy", ""), response.getheader("Link", "")
     finally:
         conn.close()
 
 
 def render(path, windows=False):
-    body, policy = read(path, windows)
+    body, policy, links = read(path, windows)
     html = body.decode()
     nonce = re.search(r"'nonce-([a-zA-Z0-9+/=]+)'", policy)
     canonical = "" if path in ("/", "/home") else path
@@ -46,7 +46,18 @@ def render(path, windows=False):
             or 'application/ld+json' not in html
             or ('data-os="windows"' in html) != windows):
         raise RuntimeError("Invalid document or policy for " + path)
-    return {"html": html.replace(nonce[1], MARKER), "policy": policy.replace(nonce[1], MARKER)}
+    page = {"html": html.replace(nonce[1], MARKER), "policy": policy.replace(nonce[1], MARKER)}
+    # Next sends the font hint as a response header, outside the exported HTML.
+    # Rebuild only the same-origin font hint, never forward arbitrary Link values.
+    font = re.search(r'<(/fonts/MovePassHome\.woff2(?:\?v=[a-zA-Z0-9_-]+)?)>;\s*rel=preload\b', links)
+    styles = re.findall(r'<link rel="stylesheet" href="(/_next/static/css/[a-zA-Z0-9_-]+\.css)"', head)
+    hints = [f"<{url}>; rel=preload; as=style" for url in styles]
+    # On the landing page the hero photo is the largest paint. Let the
+    # stylesheet request its font after the responsive picture has started.
+    if font and path not in ("/", "/home", *LOCALES):
+        hints.append(f'<{font[1]}>; rel=preload; as=font; type="font/woff2"; crossorigin; fetchpriority=low')
+    page["preload"] = ", ".join(hints)
+    return page
 
 
 def build(out):
@@ -84,6 +95,12 @@ def build(out):
   Referrer-Policy: no-referrer
   Strict-Transport-Security: max-age=86400
   X-MovePass-Source: cloudflare
+/product/*
+  Cache-Control: public, max-age=3600
+/fonts/MovePassHome.woff2
+  Cache-Control: public, max-age=86400
+/mvpass.svg
+  Cache-Control: public, max-age=86400
 /_next/static/*
   Cache-Control: public, max-age=31536000, immutable
 """)
