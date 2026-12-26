@@ -790,3 +790,16 @@ test("모바일에서는 고정 시연의 스크롤 거리만 두 배로 늘린�
     expect(distance).toBeCloseTo(height*2.6*factor,0);
   }
 });
+
+test("홈페이지가 활성화된 뒤에도 본문 글꼴은 한 번만 요청한다", async ({page}) => {
+  const fonts: string[] = [];
+  page.on("request", request => {
+    const path = new URL(request.url()).pathname;
+    if (path === "/fonts/MovePassHome.woff2") fonts.push(path);
+  });
+  await page.goto("/");
+  await expect(page.locator("#start [data-pin]")).toHaveAttribute("data-state", "start");
+  await page.evaluate(() => document.fonts.ready);
+  expect(fonts).toEqual(["/fonts/MovePassHome.woff2"]);
+  await expect(page.locator('link[rel="preload"][as="font"][href*="MovePassHome"]')).toHaveCount(0);
+});
