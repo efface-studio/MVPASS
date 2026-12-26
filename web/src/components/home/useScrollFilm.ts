@@ -1,5 +1,6 @@
 "use client";
 
+import { cancelScroll, scheduleScroll } from "./scrollFrame";
 import { useEffect, type RefObject } from "react";
 import { ramp } from "./useScrollScene";
 
@@ -13,7 +14,7 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
     const stage = root.querySelector<HTMLElement>("[data-take]");
     const reduce=matchMedia("(prefers-reduced-motion: reduce)");
     const portrait=matchMedia("(max-aspect-ratio:1/1)");
-    let raf=0, visible=false, target=0;
+    let visible=false, target=0;
     let inset: number | undefined;
     function seek(){
       if (!movie || movie.seeking || movie.readyState<1 || !Number.isFinite(movie.duration)) return;
@@ -22,35 +23,39 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
       const time=Math.round((movie.duration*fps-1)*target)/fps;
       if (Math.abs(movie.currentTime-time)>.012) movie.currentTime=time;
     }
-    const draw=()=>{
-      raf=0;
+    const film = movie.closest(".mp-film");
+    const read=()=>{
       if (!visible || reduce.matches) return;
       const rect=root.getBoundingClientRect();
       if (stage) {
         inset ??= parseFloat(getComputedStyle(stage).top) || 0;
         const travel = Math.max(1, rect.height - stage.offsetHeight);
-        target = Math.max(0, Math.min(1, (inset - rect.top) / (travel * .96)));
-        if (name === "enroll") {
-          stage.style.setProperty("--scan", String(target));
-          const phase = target < .34 ? "landmarks" : target < .64 ? "depth" : target < .93 ? "angles" : "complete";
-          if (stage.dataset.phase !== phase) stage.dataset.phase = phase;
-        }
-        seek();
-        return;
+        const progress = Math.max(0, Math.min(1, (inset - rect.top) / (travel * .96)));
+        return () => {
+          target = progress;
+          if (name === "enroll") {
+            stage.style.setProperty("--scan", String(target));
+            const phase = target < .34 ? "landmarks" : target < .64 ? "depth" : target < .93 ? "angles" : "complete";
+            if (stage.dataset.phase !== phase) stage.dataset.phase = phase;
+          }
+          seek();
+        };
       }
-      const distance=rect.height-(movie.closest(".mp-film")?.clientHeight ?? innerHeight);
+      const distance=rect.height-(film?.clientHeight ?? innerHeight);
       const p=Math.max(0,Math.min(1,-rect.top/Math.max(1,distance)));
-      const reveal=ramp(p,0,.18)*(1-ramp(p,.91,1));
-      target=ramp(p,.145,.93);
-      root.toggleAttribute("data-full",reveal > .89);
-      root.style.setProperty("--open",reveal.toFixed(4));
-      root.style.setProperty("--front",String(ramp(p,.13,.19)*(1-ramp(target,.32,.46))));
-      root.style.setProperty("--back",String(ramp(target,.70,.80)*(1-ramp(p,.92,1))));
-      root.style.setProperty("--sync",String(ramp(target,.42,.47)*(1-ramp(target,.58,.65))));
-      root.style.setProperty("--aim",String(Math.sin(Math.PI*ramp(target,.31,.79))));
-      seek();
+      return () => {
+        const reveal=ramp(p,0,.18)*(1-ramp(p,.91,1));
+        target=ramp(p,.145,.93);
+        root.toggleAttribute("data-full",reveal > .89);
+        root.style.setProperty("--open",reveal.toFixed(4));
+        root.style.setProperty("--front",String(ramp(p,.13,.19)*(1-ramp(target,.32,.46))));
+        root.style.setProperty("--back",String(ramp(target,.70,.80)*(1-ramp(p,.92,1))));
+        root.style.setProperty("--sync",String(ramp(target,.42,.47)*(1-ramp(target,.58,.65))));
+        root.style.setProperty("--aim",String(Math.sin(Math.PI*ramp(target,.31,.79))));
+        seek();
+      };
     };
-    const schedule=()=>{ if (!raf && visible) raf=requestAnimationFrame(draw); };
+    const schedule=()=>{ if (visible) scheduleScroll(read); };
     // Static edge responses can lack byte ranges. A local URL gives the decoder
     // random access in both directions after a single request for the chosen cut.
     let active = "", url = "";
@@ -141,7 +146,7 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
       movie.removeEventListener("loadeddata",ready);
       movie.removeEventListener("loadedmetadata",schedule);
       movie.removeEventListener("seeked",seek);
-      cancelAnimationFrame(raf);
+      cancelScroll(read);
       release();
     };
   },[host, name]);
