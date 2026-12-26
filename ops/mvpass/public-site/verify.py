@@ -38,7 +38,11 @@ def check(url, encoding='identity'):
                 raise RuntimeError("Invalid HTML or CSP on " + url)
             if urlparse(url).hostname in ("mvpass.kr", "www.mvpass.kr") and "noindex" in headers.get("X-Robots-Tag", ""):
                 raise RuntimeError("Unexpected noindex on " + url)
-            return match[1]
+            chunks = re.findall(rb'(?:href|src)="(/_next/static/[^"?]+)', body)
+            return match[1], {chunk.decode() for chunk in chunks}
+        if urlparse(url).path.startswith("/_next/static/"):
+            if "immutable" not in headers.get("Cache-Control", ""):
+                raise RuntimeError("Missing immutable cache policy on " + url)
         if urlparse(url).path.startswith(("/product/", "/fonts/", "/mvpass.svg")):
             ttl = re.search(r"max-age=(\d+)", headers.get("Cache-Control", ""))
             if not ttl or int(ttl[1]) < 3600:
@@ -58,6 +62,11 @@ if __name__ == "__main__":
         results = list(pool.map(check, urls))
     results.append(check(origin + "/", "gzip"))
     results.append(check(origin + "/", "gzip;q=0"))
-    if len({results[0], *results[-3:]}) != 4:
+    if len({result[0] for result in (results[0], *results[-3:])}) != 4:
         raise RuntimeError("Reused document nonce")
-    print(origin, len(results), "checks passed")
+    # During edge propagation HTML and its hashed dependencies may reach
+    # different releases. Verify the files referenced by the served HTML.
+    chunks = {path for result in results if result for path in result[1]}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(check, sorted(origin + path for path in chunks)))
+    print(origin, len(results) + len(chunks), "checks passed")
