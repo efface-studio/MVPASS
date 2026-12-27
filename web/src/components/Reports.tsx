@@ -17,14 +17,14 @@ const result = {
 function LogRows({ data, concise = false }: { data: Log[]; concise?: boolean }) {
   if (!data.length) return <Empty>조건에 맞는 인증 기록이 없습니다.</Empty>;
   return <div className="table-scroll" role="region" aria-label="인증 기록 표" tabIndex={0}>
-    <table><thead><tr><th>인증 시각</th><th>사용자</th><th>사업장</th><th>키오스크</th><th>결과</th>
+    <table className="record-list"><thead><tr><th>인증 시각</th><th>사용자</th><th>사업장</th><th>키오스크</th><th>결과</th>
       {!concise && <><th>사유</th><th>인증 방식</th></>}<th>연결</th></tr></thead>
       <tbody>{data.map(item => <tr key={item.device_id + item.id}>
-        <td className="nums">{stamp(item.occurred_at)}</td><td>{item.user_name ?? "—"}</td>
-        <td>{item.site_name}</td><td>{item.device_name}</td>
-        <td><Pill tone={result[item.result][1]}>{result[item.result][0]}</Pill></td>
-        {!concise && <><td>{item.explanation}</td><td>얼굴인식</td></>}
-        <td className="muted">{item.mode === "online" ? "온라인" : "오프라인"}</td>
+        <td data-label="인증 시각" className="nums">{stamp(item.occurred_at)}</td><td data-label="사용자">{item.user_name ?? "—"}</td>
+        <td data-label="사업장">{item.site_name}</td><td data-label="키오스크">{item.device_name}</td>
+        <td data-label="결과"><Pill tone={result[item.result][1]}>{result[item.result][0]}</Pill></td>
+        {!concise && <><td data-label="사유">{item.explanation}</td><td data-label="인증 방식">얼굴인식</td></>}
+        <td data-label="연결" className="muted">{item.mode === "online" ? "온라인" : "오프라인"}</td>
       </tr>)}</tbody></table>
   </div>;
 }
@@ -226,10 +226,10 @@ export function AuditPage({ ctx }: { ctx: Context }) {
   const data = useResource<Audit[]>("/audit" + query({site_id:ctx.site}),ctx.revision);
   if (!data.data) return <Loading error={data.error}/>;
   return <section className="surface"><div className="section-head"><h2>최근 관리 작업</h2><span className="muted">최대 100건</span></div>
-    <div className="table-scroll" role="region" tabIndex={0} aria-label="감사 기록 표"><table>
+    <div className="table-scroll" role="region" tabIndex={0} aria-label="감사 기록 표"><table className="record-list">
       <thead><tr><th>작업 시각</th><th>작업</th><th>실행자 ID</th><th>대상 ID</th></tr></thead>
-      <tbody>{data.data.map(a => <tr key={a.id}><td>{stamp(Date.parse(a.created_at)/1000)}</td><td>{actions[a.action] ?? a.action}</td>
-        <td>{source(a.actor_id)}</td><td>{source(a.target_id)}</td></tr>)}</tbody>
+      <tbody>{data.data.map(a => <tr key={a.id}><td data-label="작업 시각">{stamp(Date.parse(a.created_at)/1000)}</td><td data-label="작업">{actions[a.action] ?? a.action}</td>
+        <td data-label="실행자 ID">{source(a.actor_id)}</td><td data-label="대상 ID">{source(a.target_id)}</td></tr>)}</tbody>
     </table></div>
   </section>;
 }

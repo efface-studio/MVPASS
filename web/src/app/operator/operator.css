@@ -286,3 +286,43 @@
 .op-redirect code { overflow-wrap:anywhere;user-select:all; }
 .op-redirect small { display:block;min-height:24px;color:var(--color-muted); }
 .op-client-actions small { font-size:13px;color:var(--color-muted); }
+
+.op-jump { display: none; }
+@media (max-width: 800px) {
+  .op-edit .op-jump {
+    position: sticky; top: var(--bar); z-index: 4;
+    display: flex; background: white; border-bottom: 1px solid var(--edge);
+    min-width: 0;
+  }
+  .op-jump button {
+    flex: 1 1 auto; font-size: 14px; font-weight: 600; min-height: 46px; color: #4f596e;
+  }
+  .op-jump button:last-child { color: var(--color-sea); }
+  .op-jump button:is(:hover,:focus-visible) { background: var(--op-light); }
+  .op-shell .op-edit :is([tabindex="-1"],input,textarea,select,button) {
+    scroll-margin-top: calc(var(--bar) + 60px);
+  }
+  .op-shell .op-edit :is(.check,summary) { min-height: 44px; }
+  .op-shell .op-tools [role="group"] button { min-height: 44px; }
+  .op-shell .op-name, .op-shell .op-name > span { min-width: 0; }
+  .op-shell .op-name small { word-break: break-all; }
+  .op-shell .op-block .actions { flex-wrap: wrap; }
+}
+@media (max-width: 600px) {
+  .op-shell .op-row:not(.op-columns) {
+    grid-template-columns: minmax(0,1fr) auto 16px; gap: 8px; align-items: center;
+  }
+  .op-shell .op-row .op-name { grid-column: 1 / -1; grid-row: 1; padding-right: 20px; }
+  .op-shell .op-row > svg { grid-column: 3; grid-row: 1; }
+  .op-shell .op-row > span:nth-child(2) { grid-column: 1; grid-row: 2; }
+  .op-shell .op-row > span:nth-child(4) { grid-column: 2 / -1; grid-row: 2; justify-self: end; }
+  .op-shell .op-row > span:nth-child(3) { grid-column: 1; grid-row: 3; }
+  .op-shell .op-row time { grid-row: 3; grid-column: 2 / -1; text-align: right; }
+  .op-shell .op-block .op-setting-title .link { min-height: 40px; }
+  .op-shell .op-title .actions { width: 100%; }
+  .op-shell .op-title .actions > .btn { flex: 1 1 auto; }
+}
+@media (max-height: 500px) {
+  .op-edit .op-jump { position: static; }
+  .op-edit .op-review { max-height: none; position: static; }
+}

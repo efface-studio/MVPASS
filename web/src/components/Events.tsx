@@ -84,18 +84,18 @@ export function Events({ctx,select}:{ctx:Context;select:(event:ManagedEvent)=>vo
     <div className="toolbar"><SiteChoice value={site} sites={sites} choose={choose}/>
       {writer&&<button className="btn primary" onClick={()=>edit("new")}><Plus/>행사 등록</button>}</div>
     {!events.data?<Loading error={events.error}/>:!events.data.length?<Empty>등록한 행사가 없습니다.</Empty>:
-      <div className="table-scroll" role="region" aria-label="행사 목록" tabIndex={0}><table>
+      <div className="table-scroll" role="region" aria-label="행사 목록" tabIndex={0}><table className="record-list">
         <thead><tr><th>행사</th><th>일정과 장소</th><th>신청 / 정원</th><th>참석</th><th>접수</th><th>관리</th></tr></thead>
         <tbody>{events.data.map(event=>{
           const ended=event.ends*1000<=(events.updated??0);
           return <tr key={event.id}>
-            <td><div className="actions"><CatalogPhoto photo={event.photo} small/><strong>{event.name}</strong></div></td>
-            <td>{requestTimes(event)}<small>{event.location}</small></td>
-            <td>{event.registered} / {event.units}명{event.waiting>0&&<small>대기 {event.waiting}명</small>}</td>
-            <td>{event.attended}명{event.group_total>0&&<small>인원 접수 {event.group_total}명 포함</small>}</td>
-            <td><Pill tone={event.enabled&&!ended&&event.registered<event.units?"good":""}>
+            <td data-label="행사"><div className="actions"><CatalogPhoto photo={event.photo} small/><strong>{event.name}</strong></div></td>
+            <td data-label="일정과 장소">{requestTimes(event)}<small>{event.location}</small></td>
+            <td data-label="신청 / 정원">{event.registered} / {event.units}명{event.waiting>0&&<small>대기 {event.waiting}명</small>}</td>
+            <td data-label="참석">{event.attended}명{event.group_total>0&&<small>인원 접수 {event.group_total}명 포함</small>}</td>
+            <td data-label="접수"><Pill tone={event.enabled&&!ended&&event.registered<event.units?"good":""}>
               {ended?"종료":!event.enabled?"중지":event.registered<event.units?"접수 중":event.wait_limit>event.waiting?"대기 접수":"마감"}</Pill></td>
-            <td><div className="actions">
+            <td data-label="관리"><div className="actions">
               <button className="link" onClick={()=>select(event)}>참가자</button>
               {writer&&can(ctx.session,"forms")&&<button className="link" onClick={()=>show(event)}>응답 집계</button>}
               {writer&&<button className="link" onClick={()=>edit(event)}>수정</button>}

@@ -94,19 +94,19 @@ function Ledger({site,ctx}:{site:string;ctx:Context}){
           onClick={()=>{filter(value);skip(0);}}>{value?"이용 중":"전체 내역"}</button>)}
       </div>
       {data.items.length?<div className="table-scroll" role="region" aria-label="현장 접수 내역" tabIndex={0}>
-        <table><thead><tr><th>접수 일시</th><th>접수 유형</th><th>인원</th><th>키오스크</th><th>퇴장 시각</th><th>상태</th>{canEdit&&<th>처리</th>}</tr></thead>
+        <table className="record-list"><thead><tr><th>접수 일시</th><th>접수 유형</th><th>인원</th><th>키오스크</th><th>퇴장 시각</th><th>상태</th>{canEdit&&<th>처리</th>}</tr></thead>
         <tbody>{data.items.map(row=>{
           const open=!row.departed&&row.expires>data.now;
           return <tr key={row.id}>
-            <td>{clock(row.entered)}</td>
-            <td>{row.event??(row.member?"회원":row.headcount>1?"비회원 단체":"비회원")}</td>
-            <td>{row.headcount}명{row.distribution&&<details><summary>인원 구성</summary>
+            <td data-label="접수 일시">{clock(row.entered)}</td>
+            <td data-label="접수 유형">{row.event??(row.member?"회원":row.headcount>1?"비회원 단체":"비회원")}</td>
+            <td data-label="인원">{row.headcount}명{row.distribution&&<details><summary>인원 구성</summary>
               {row.distribution.map((n,i)=>n>0&&<small key={i}>{config.data?.columns[i]} {n}명</small>)}
             </details>}</td>
-            <td>{row.device}</td>
-            <td>{row.event?"행사 참석":clock(row.departed??row.expires)}{open&&<small>자동 퇴장 예정</small>}</td>
-            <td><Pill tone={open?"good":""}>{row.event?"참석":open?"이용 중":row.departed?"퇴장":"자동 퇴장"}</Pill></td>
-            {canEdit&&<td>{open&&<button type="button" className="link" onClick={()=>leave(row)}>퇴장 처리</button>}</td>}
+            <td data-label="키오스크">{row.device}</td>
+            <td data-label="퇴장 시각">{row.event?"행사 참석":clock(row.departed??row.expires)}{open&&<small>자동 퇴장 예정</small>}</td>
+            <td data-label="상태"><Pill tone={open?"good":""}>{row.event?"참석":open?"이용 중":row.departed?"퇴장":"자동 퇴장"}</Pill></td>
+            {canEdit&&<td data-label="처리">{open&&<button type="button" className="link" onClick={()=>leave(row)}>퇴장 처리</button>}</td>}
           </tr>;
         })}</tbody></table>
       </div>:<Empty>{active?"현재 이용 중인 입장 기록이 없습니다.":"현장 접수 내역이 없습니다."}</Empty>}

@@ -45,6 +45,10 @@ type Props = {user:Operator; details?:Details; saved:(org:Customer)=>void; reloa
 
 export function CustomerEditor({user,details,saved,reload}:Props){
   const org=details?.organization;
+  const basics=useRef<HTMLElement>(null);
+  const tierBlock=useRef<HTMLElement>(null);
+  const optionsBlock=useRef<HTMLElement>(null);
+  const review=useRef<HTMLElement>(null);
   const options=user.options;
   const initial={...user.operation_defaults,...org?.operations};
   const [rules,setRules]=useState(initial);
@@ -107,8 +111,15 @@ export function CustomerEditor({user,details,saved,reload}:Props){
       <p>기관 주소와 첫 사업장, 관리자 계정을 한 번에 만듭니다.</p>
     </div></div>}
     <form className="op-edit" method="post" onSubmit={submit}>
+      <nav className="op-jump" aria-label="기관 설정 바로가기">
+        {([["기본 정보",basics],["등급",tierBlock],["기능",optionsBlock],["저장 검토",review]] as const).map(([label,ref])=>
+          <button type="button" key={label} onClick={()=>{
+            ref.current?.focus({preventScroll:true});
+            ref.current?.scrollIntoView({block:"start"});
+          }}>{label}</button>)}
+      </nav>
       <div>
-        <section className="op-block"><h2>기본 정보</h2>
+        <section ref={basics} tabIndex={-1} className="op-block"><h2>기본 정보</h2>
           <div className="op-fields">
             <label>기업·기관명<input required name="name" value={name} onChange={e=>rename(e.target.value)} maxLength={80} placeholder="예시 청소년센터" autoComplete="off"/></label>
             <OrganizationAddress label="기관 주소" value={slug} onChange={identify} readOnly={!!org}
@@ -122,7 +133,7 @@ export function CustomerEditor({user,details,saved,reload}:Props){
           {org&&<a className="op-link" href={"#"+org.id+"/access"}>주소·이용 정책 변경</a>}
         </section>
         {!org&&<OwnerFields/>}
-        <section className="op-block"><h2>이용 등급</h2>
+        <section ref={tierBlock} tabIndex={-1} className="op-block"><h2>이용 등급</h2>
           <p>등급을 바꾸면 해당 등급의 기본 기능이 선택됩니다. 다른 등급의 기능도 개별적으로 추가할 수 있습니다.</p>
           <div className="op-tiers" role="group" aria-label="이용 등급">
             {tiers.map(t=><button type="button" key={t} aria-pressed={t===plan} onClick={()=>{
@@ -130,7 +141,7 @@ export function CustomerEditor({user,details,saved,reload}:Props){
             }}>{t===plan&&<Check aria-hidden size={16}/>}{user.plans[t]}</button>)}
           </div>
         </section>
-        <section className="op-block">
+        <section ref={optionsBlock} tabIndex={-1} className="op-block">
           <div className="op-setting-title">
             <h2>사용 기능 <span>{features.length}개</span></h2>
             <div className="actions"><button type="button" className="link" onClick={()=>apply(defaults(plan))}>기본값</button>
@@ -156,7 +167,7 @@ export function CustomerEditor({user,details,saved,reload}:Props){
           {changed&&<p className="op-hint">설정을 먼저 저장한 뒤 이용 상태를 변경하세요.</p>}
         </section>}
       </div>
-      <aside className="op-review">
+      <aside ref={review} tabIndex={-1} className="op-review">
         <h2>{org?"기관 설정":"생성할 기관"}</h2>
         <strong>{name||"기업·기관명"}</strong>
         <span>{address?slug+".mvpass.kr":"기관 주소"}</span>

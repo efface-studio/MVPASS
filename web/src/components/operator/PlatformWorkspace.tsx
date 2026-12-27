@@ -108,6 +108,7 @@ export default function Workspace({user,exit}:{user:Operator;exit:()=>void}) {
       <div className="op-profile"><strong>{user.login}</strong><span>MVPASS 서비스 운영자</span></div>
       {links}
       <a href="#new" className="btn primary" onClick={()=>drawer.current?.close()}><Plus/>기관 추가</a>
+      <button className="btn" onClick={()=>{drawer.current?.close();reload("최신 정보를 불러왔습니다.");}}>새로고침</button>
       <button className="btn" onClick={()=>{drawer.current?.close();void logout();}}>로그아웃</button>
     </dialog>
     <div className="workarea">
