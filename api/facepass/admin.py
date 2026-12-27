@@ -184,7 +184,10 @@ def people(
                      'local_enrolled',EXISTS (SELECT 1 FROM local_members l
                        WHERE (l.org_id,l.site_id,l.user_id)=(p.org_id,p.site_id,p.user_id)
                        AND NOT l.retired AND l.expires_at>extract(epoch FROM now())),
-                     'enrolled',f.version IS NOT NULL AND f.version IS NOT DISTINCT FROM w.model_version)
+                     'enrolled',(f.version IS NOT NULL AND f.version IS NOT DISTINCT FROM w.model_version)
+                       OR EXISTS (SELECT 1 FROM trial_face_templates ft
+                         WHERE (ft.org_id,ft.site_id,ft.user_id)=(p.org_id,p.site_id,p.user_id)
+                         AND ft.expires>extract(epoch FROM now())))
                      ORDER BY w.name)
                   FROM access_permissions p JOIN workplaces w ON (w.org_id,w.id)=(p.org_id,p.site_id)
                   LEFT JOIN face_templates f ON (f.org_id,f.site_id,f.user_id)=(p.org_id,p.site_id,p.user_id)
@@ -327,7 +330,7 @@ def erase_face(person_id: UUID, site_id: UUID, ctx: Admin = Depends(admin)):
     key = (ctx.org, site_id, person_id)
     needed(
         ctx.conn.execute(
-            """UPDATE access_permissions SET basis=NULL,basis_ref=NULL,basis_at=NULL
+            """UPDATE access_permissions SET face_blocked=true,basis=NULL,basis_ref=NULL,basis_at=NULL
                               WHERE org_id=%s AND site_id=%s AND user_id=%s RETURNING user_id""",
             key,
         ).fetchone()
@@ -337,6 +340,9 @@ def erase_face(person_id: UUID, site_id: UUID, ctx: Admin = Depends(admin)):
     )
     ctx.conn.execute(
         "DELETE FROM face_templates WHERE org_id=%s AND site_id=%s AND user_id=%s", key
+    )
+    ctx.conn.execute(
+        "DELETE FROM trial_face_templates WHERE org_id=%s AND site_id=%s AND user_id=%s", key
     )
     ctx.bump(site_id)
     end_local_registration(ctx, site_id, person_id)
@@ -375,7 +381,11 @@ def issue_ticket(person_id: UUID, site_id: UUID, data: Ticket, ctx: Admin = Depe
             (data.basis, data.basis_ref, ctx.org, site_id, person_id, epoch()),
         ).fetchone()
     )
-    return store_ticket(ctx, site_id, person_id, device["id"], local=False)
+    if data.share_org != ctx.contract.operations.face_sharing:
+        raise HTTPException(409, "공유 범위가 변경되었습니다. 동의 범위를 확인하세요.")
+    return store_ticket(
+        ctx, site_id, person_id, device["id"], local=False, share_org=data.share_org
+    )
 
 
 @router.post("/people/{person_id}/sites/{site_id}/local-ticket")
@@ -404,18 +414,27 @@ def issue_local_ticket(
     return store_ticket(ctx, site_id, person_id, data.device_id, local=True)
 
 
-def store_ticket(ctx: Admin, site_id: UUID, person_id: UUID, device_id: UUID, *, local: bool):
+def store_ticket(
+    ctx: Admin,
+    site_id: UUID,
+    person_id: UUID,
+    device_id: UUID,
+    *,
+    local: bool,
+    share_org: bool = False,
+):
     code = f"{secrets.randbelow(10**10):010d}"
     ctx.conn.execute(
-        """INSERT INTO enrollment_tickets(org_id,site_id,user_id,device_id,ticket_hash,expires_at)
-        VALUES (%s,%s,%s,%s,%s,now()+interval '5 minutes') ON CONFLICT(org_id,site_id,user_id) DO UPDATE SET
-        device_id=excluded.device_id,ticket_hash=excluded.ticket_hash,expires_at=excluded.expires_at,local_attempts=0""",
+        """INSERT INTO enrollment_tickets(org_id,site_id,user_id,device_id,ticket_hash,expires_at,share_org)
+        VALUES (%s,%s,%s,%s,%s,now()+interval '5 minutes',%s) ON CONFLICT(org_id,site_id,user_id) DO UPDATE SET
+        device_id=excluded.device_id,ticket_hash=excluded.ticket_hash,expires_at=excluded.expires_at,local_attempts=0,share_org=excluded.share_org""",
         (
             ctx.org,
             site_id,
             person_id,
             device_id,
             ctx.cfg.mac("local-ticket" if local else "ticket", code.encode()),
+            share_org,
         ),
     )
     ctx.audit("local.ticket" if local else "face.ticket", person_id, site_id)

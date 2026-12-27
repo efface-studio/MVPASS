@@ -8,6 +8,7 @@ export const modules = [
 export type Module = typeof modules[number];
 export type Hours = {start:number;end:number} | null;
 export type Operations = {
+  face_sharing:boolean;
   area:string;
   guardian_age:number;
   pending_days:number;

@@ -82,7 +82,8 @@ class DeviceTarget(Data):
 
 
 class Ticket(DeviceTarget):
-    basis: Literal["consent", "law"]
+    share_org: bool = Field(default=False, strict=True)
+    basis: Literal["consent"]
     basis_ref: Label
 
 

@@ -52,7 +52,8 @@ export function CustomerEditor({user,details,saved,reload}:Props){
   const [plan,choose]=useState<Plan>(org?.plan??"basic");
   const [features,set]=useState<Feature[]>(()=>org?.features??preset(options,plan));
   const hasModules=modules.some(key=>features.includes(key));
-  const policyChanged=hasModules&&JSON.stringify(initial)!==JSON.stringify(rules);
+  const hasRules=hasModules||features.includes("face");
+  const policyChanged=hasRules&&JSON.stringify(initial)!==JSON.stringify(rules);
   const [busy,pending]=useState(false);
   const [error,fail]=useState("");
   const [change,confirm]=useState(false);
@@ -88,7 +89,7 @@ export function CustomerEditor({user,details,saved,reload}:Props){
     pending(true);
     fail("");
     try {
-      const base={name:name.trim(),features,plan,confirmed_extras:additions,...(hasModules?{operations:rules}:{})};
+      const base={name:name.trim(),features,plan,confirmed_extras:additions,...(hasRules?{operations:rules}:{})};
       const record = org ? await request<Customer>("/organizations/"+org.id,"PUT",{...base,enabled:active,revision:org.revision},user.csrf,undefined,"platform")
         : await request<Customer>("/organizations","POST",{...base,slug:address?.slug,site:textField(values,"site")||name.trim(),owner:textField(values,"owner"),password:values.get("password")},user.csrf,undefined,"platform");
       saved(record);
@@ -140,6 +141,13 @@ export function CustomerEditor({user,details,saved,reload}:Props){
           <FeatureChannels user={user} plan={plan} selected={features} toggle={toggle}/>
           <p role="status" className="op-feedback">{features.length?note:"사용할 기능을 하나 이상 선택하세요."}</p>
         </section>
+        {features.includes("face")&&<section className="op-block">
+          <h2>얼굴 등록 공유 범위</h2>
+          <p>같은 지점의 승인된 키오스크에서 등록 정보를 함께 사용합니다.</p>
+          <label className="check"><input type="checkbox" checked={rules.face_sharing}
+            onChange={e=>setRules({...rules,face_sharing:e.target.checked})}/>기관 내 다른 지점에서도 사용</label>
+          <p>지점 간 공유에 동의한 회원만 이용 권한이 있는 지점에서 인증할 수 있습니다. 같은 얼굴 인식 모델을 사용하는 키오스크에 적용됩니다.</p>
+        </section>}
         {hasModules&&<ServiceRules selected={features} rules={rules} update={setRules} advanceDays={org?.advance_days}/>}
         {org&&<section className="op-block">
           <h2>이용 상태</h2>

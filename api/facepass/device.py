@@ -11,6 +11,7 @@ from . import branding, kiosk_accounts
 from .approvals import artifact
 from .db import Scope, bind
 from .db import connection as pooled
+from .face_roster import eligible
 from .features import contract_for
 from .releases import platform_for
 from .schema import (
@@ -200,7 +201,15 @@ class Terminal(Scope):
             # Keep the old boolean strictly tied to authorization for earlier apps.
             "face": face_status == "ready",
             **(
-                {"face_trial": {"id": str(trial["id"]), "expires": trial["expires"]}}
+                {
+                    "face_trial": {
+                        "id": str(trial["id"]),
+                        "expires": trial["expires"],
+                        "sharing": "organization"
+                        if self.contract.operations.face_sharing
+                        else "site",
+                    }
+                }
                 if trial
                 else {}
             ),
@@ -273,20 +282,7 @@ class Terminal(Scope):
         return Profile.model_validate(self.workplace_row["profile"])
 
     def participants(self):
-        return self.conn.execute(
-            """SELECT p.user_id,p.starts,p.ends,f.nonce,f.ciphertext
-            FROM access_permissions p JOIN users u ON (u.org_id,u.id)=(p.org_id,p.user_id)
-            JOIN face_templates f ON (f.org_id,f.site_id,f.user_id)=(p.org_id,p.site_id,p.user_id)
-            WHERE p.org_id=%s AND p.site_id=%s AND p.enabled AND u.enabled AND p.basis IS NOT NULL
-            AND f.version=%s AND p.ends>%s AND (NOT p.service_only OR %s!='access') ORDER BY p.user_id""",
-            (
-                self.org,
-                self.site,
-                self.workplace_row["model_version"],
-                epoch(),
-                self.row["purpose"],
-            ),
-        ).fetchall()
+        return eligible(self, self.workplace_row["model_version"], self.row["purpose"])
 
 
 def terminal(
@@ -310,7 +306,8 @@ def terminal(
         else " FOR SHARE OF w"
     )
     w = conn.execute(
-        """SELECT w.*,m.profile,m.disabled,m.approved_until FROM workplaces w
+        """SELECT w.*,m.profile,m.disabled,m.approved_until,coalesce(e.generation,0) AS face_epoch FROM workplaces w
+        LEFT JOIN face_epochs e ON e.org_id=w.org_id
         LEFT JOIN model_versions m ON (m.org_id,m.version)=(w.org_id,w.model_version)
         WHERE w.org_id=%s AND w.id=%s"""
         + lock,
@@ -325,6 +322,7 @@ def terminal(
     ).fetchone()
     if not row or not w or row["state"] == "wiped":
         raise HTTPException(401, unauthorized)
+    w["revision"] += w["face_epoch"]
     t = Terminal(
         conn, request.app.state.settings, p.org, p.device, site, p, row, w, contract=policy
     )
@@ -450,10 +448,14 @@ def wipe(_: Data, t: Terminal = Depends(terminal)):
 
 
 def roster(t: Terminal, rows: list[dict]):
-    box = t.cfg.box(t.org, t.site)
+    boxes = {}
     people = []
     for r in rows:
-        aad = template_aad(t.org, t.site, r["user_id"], t.workplace_row["model_version"])
+        source = r["site_id"]
+        if source not in boxes:
+            boxes[source] = t.cfg.box(t.org, source)
+        box = boxes[source]
+        aad = template_aad(t.org, source, r["user_id"], t.workplace_row["model_version"])
         raw = box.decrypt(r["nonce"], r["ciphertext"], aad)
         people.append(
             {
@@ -557,15 +559,17 @@ def enroll(data: Enroll, t: Terminal = Depends(terminal)):
         raise HTTPException(409, "명단을 다시 동기화해 주세요")
     ticket = t.conn.execute(
         """DELETE FROM enrollment_tickets WHERE org_id=%s AND site_id=%s
-        AND device_id=%s AND ticket_hash=%s AND expires_at>now() RETURNING user_id""",
+        AND device_id=%s AND ticket_hash=%s AND expires_at>now() RETURNING user_id,share_org""",
         (t.org, t.site, t.actor, t.cfg.mac("ticket", data.ticket.encode())),
     ).fetchone()
     if not ticket:
         raise HTTPException(403, "유효한 등록 코드가 필요합니다")
+    if ticket["share_org"] != t.contract.operations.face_sharing:
+        raise HTTPException(409, "공유 설정이 변경되어 새 등록 코드가 필요합니다.")
     user = ticket["user_id"]
     permission = t.conn.execute(
         """SELECT 1 FROM access_permissions a JOIN users u ON (u.org_id,u.id)=(a.org_id,a.user_id)
-        WHERE a.org_id=%s AND a.site_id=%s AND a.user_id=%s AND a.enabled AND a.basis IS NOT NULL AND a.ends>%s
+        WHERE a.org_id=%s AND a.site_id=%s AND a.user_id=%s AND a.enabled AND a.basis='consent' AND a.ends>%s
         AND u.enabled""",
         (t.org, t.site, user, epoch()),
     ).fetchone()
@@ -592,10 +596,14 @@ def enroll(data: Enroll, t: Terminal = Depends(terminal)):
         nonce, b"".join(vectors), template_aad(t.org, t.site, user, p.version)
     )
     t.conn.execute(
-        """INSERT INTO face_templates(org_id,site_id,user_id,version,key_id,nonce,ciphertext)
-        VALUES (%s,%s,%s,%s,'v1',%s,%s) ON CONFLICT(org_id,site_id,user_id) DO UPDATE SET
-        version=excluded.version,key_id=excluded.key_id,nonce=excluded.nonce,ciphertext=excluded.ciphertext,enrolled_at=now()""",
-        (t.org, t.site, user, p.version, nonce, encrypted),
+        """INSERT INTO face_templates(org_id,site_id,user_id,version,key_id,nonce,ciphertext,share_org)
+        VALUES (%s,%s,%s,%s,'v1',%s,%s,%s) ON CONFLICT(org_id,site_id,user_id) DO UPDATE SET
+        version=excluded.version,key_id=excluded.key_id,nonce=excluded.nonce,ciphertext=excluded.ciphertext,share_org=excluded.share_org,enrolled_at=now()""",
+        (t.org, t.site, user, p.version, nonce, encrypted, ticket["share_org"]),
+    )
+    t.conn.execute(
+        "UPDATE access_permissions SET face_blocked=false WHERE org_id=%s AND site_id=%s AND user_id=%s",
+        (t.org, t.site, user),
     )
     t.bump(t.site)
     t.audit("face.enrolled", user)
@@ -643,35 +651,17 @@ def decide_result(t: Terminal, event: Attempt, history: bool) -> tuple[str, str,
     ):
         return "denied", "evidence", None
     valid_at = event.at if history else now
-    permission = t.conn.execute(
-        """SELECT 1 FROM access_permissions a JOIN users u
-        ON (u.org_id,u.id)=(a.org_id,a.user_id)
-        JOIN face_templates f ON (f.org_id,f.site_id,f.user_id)=(a.org_id,a.site_id,a.user_id)
-        WHERE a.org_id=%s AND a.site_id=%s AND a.user_id=%s AND a.basis IS NOT NULL AND a.enabled
-        AND a.starts<=%s AND a.ends>%s AND u.enabled AND f.version=%s AND (NOT a.service_only OR %s!='access')""",
-        (
-            t.org,
-            t.site,
-            event.user_id,
-            min(valid_at, event.at),
-            max(valid_at, event.at),
-            p.version,
-            t.row["purpose"],
-        ),
-    ).fetchone()
-    if not permission:
-        return "denied", "forbidden", None
+    rows = eligible(
+        t, p.version, t.row["purpose"], candidate=event.user_id, since=lease["issued_at"]
+    )
     if (
-        event.next is None
-        and t.conn.execute(
-            """SELECT 1 FROM face_templates f
-          JOIN access_permissions a USING(org_id,site_id,user_id)
-          JOIN users u ON (u.org_id,u.id)=(a.org_id,a.user_id)
-          WHERE f.org_id=%s AND f.site_id=%s AND f.version=%s AND f.user_id<>%s
-          AND a.enabled AND a.basis IS NOT NULL AND a.ends>%s AND u.enabled AND (NOT a.service_only OR %s!='access') LIMIT 1""",
-            (t.org, t.site, p.version, event.user_id, lease["issued_at"], t.row["purpose"]),
-        ).fetchone()
+        not rows
+        or rows[0]["user_id"] != event.user_id
+        or rows[0]["starts"] > min(valid_at, event.at)
+        or rows[0]["ends"] <= max(valid_at, event.at)
     ):
+        return "denied", "forbidden", None
+    if event.next is None and len(rows) > 1:
         return "denied", "evidence", None
     return (
         ("reported", "offline", event.user_id)
