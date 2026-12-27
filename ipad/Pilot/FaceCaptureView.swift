@@ -69,6 +69,8 @@ struct FaceCaptureView: View {
     static let background = Color(red:0.045,green:0.055,blue:0.075)
     private var guide: RotationGuide { camera.guide }
     private var scanning: Bool { camera.live && camera.captureSize != nil }
+    @State private var displayedFront = 0
+    @State private var showDirections = false
     private var rotating: Bool { enrolling && guide.ready }
     private var instruction: String {
         if let feedback = camera.feedback {
@@ -106,7 +108,7 @@ struct FaceCaptureView: View {
                         #if MVPASS_FACE_CHECK
                         CaptureReadout(camera:camera,enrolling:enrolling)
                         #else
-                        if enrolling && scanning { progress }
+                        if enrolling && scanning && camera.feedback == nil { progress }
                         #endif
                     }
                     .padding(.horizontal,wide ? 0:18)
@@ -209,7 +211,7 @@ struct FaceCaptureView: View {
                 if rotating && guide.cue == nil {
                     hint("흰 선이 남은 방향으로 가볍게 움직여 주세요")
                 } else if enrolling && !guide.ready {
-                    hint("정면을 확인하면 바로 시작해요")
+                    hint("정면 확인이 끝나면 고개를 돌릴 때를 알려드려요")
                 } else if !enrolling && camera.targets == nil && camera.status.instruction == "카메라를 바라봐 주세요" {
                     hint("카메라와 가장 가까운 한 분을 확인해요")
                 }
@@ -224,33 +226,61 @@ struct FaceCaptureView: View {
     }
 
     @ViewBuilder private var progress: some View {
-        if rotating {
-            HStack(spacing:0) {
-                ForEach(RotationGuide.turns,id:\.self) { direction in
-                    let done = !guide.missing.contains(direction)
-                    let key = [HeadTurn.left:"왼쪽",.right:"오른쪽",.up:"위",.down:"아래"][direction] ?? direction.rawValue
-                    HStack(spacing:5) {
-                        Image(systemName:done ? "checkmark.circle.fill":"arrow."+direction.rawValue)
-                            .accessibilityHidden(true)
-                        Text(text(key)).lineLimit(1).minimumScaleFactor(0.7)
-                    }
-                    .foregroundStyle(done ? RotationOverlay.accepted : .white.opacity(guide.cue == direction ? 1:0.68))
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth:.infinity,minHeight:26)
-                    .accessibilityElement(children:.combine)
-                    .accessibilityValue("\(guide.counts[direction,default:0])/\(TrialTake.requiredSamples)")
+        Group {
+            if rotating && showDirections {
+                directions
+            } else {
+                HStack(spacing:12) {
+                    Text(text(displayedFront == 100 ? "정면 확인 완료" : "정면 확인 중"))
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                    ProgressView(value:Double(displayedFront),total:100)
+                        .tint(RotationOverlay.accepted)
+                        .accessibilityHidden(true)
+                    Text("\(displayedFront)%")
+                        .monospacedDigit()
+                        .foregroundStyle(RotationOverlay.accepted)
+                        .accessibilityIdentifier("trial.front.percent")
                 }
-            }.frame(maxWidth:420)
-        } else {
-            HStack(spacing:7) {
-                ForEach(0..<TrialTake.requiredSamples,id:\.self) { i in
-                    Capsule().fill(i < guide.front ? RotationOverlay.accepted : .white.opacity(0.24))
-                        .frame(width:31,height:5)
-                }
+                .font(.subheadline.weight(.semibold))
+                .accessibilityElement(children:.combine)
             }
-            .frame(height:26).accessibilityElement(children:.ignore)
-            .accessibilityLabel(text("정면 확인"))
-            .accessibilityValue("\(guide.front)/\(TrialTake.requiredSamples)")
+        }
+        .frame(maxWidth:420,minHeight:26)
+        .task(id:guide.frontPercent) {
+            // Interpolate accepted frames only. Never advance on a timer while waiting for a frame.
+            let target = guide.frontPercent
+            if target < displayedFront || target == 0 {
+                displayedFront = target
+                showDirections = false
+            }
+            while displayedFront < target {
+                do { try await Task.sleep(nanoseconds:7_000_000) }
+                catch { return }
+                guard !Task.isCancelled else { return }
+                displayedFront += 1
+            }
+            guard target == 100 else { return }
+            try? await Task.sleep(nanoseconds:220_000_000)
+            if !Task.isCancelled { showDirections = true }
+        }
+    }
+
+    private var directions: some View {
+        HStack(spacing:0) {
+            ForEach(RotationGuide.turns,id:\.self) { direction in
+                let done = !guide.missing.contains(direction)
+                let key = [HeadTurn.left:"왼쪽",.right:"오른쪽",.up:"위",.down:"아래"][direction] ?? direction.rawValue
+                HStack(spacing:5) {
+                    Image(systemName:done ? "checkmark.circle.fill":"arrow."+direction.rawValue)
+                        .accessibilityHidden(true)
+                    Text(text(key)).lineLimit(1).minimumScaleFactor(0.7)
+                }
+                .foregroundStyle(done ? RotationOverlay.accepted : .white.opacity(guide.cue == direction ? 1:0.68))
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth:.infinity,minHeight:26)
+                .accessibilityElement(children:.combine)
+                .accessibilityValue("\(guide.counts[direction,default:0])/\(TrialTake.requiredSamples)")
+            }
         }
     }
 }

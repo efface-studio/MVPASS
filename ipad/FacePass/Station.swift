@@ -144,7 +144,7 @@ final class Station {
         guard platform == "ios", status == "pending", online, purpose == "attendance",
               services.pilot == permit, permit.valid, let client else { throw Retry("offline") }
         guard !admin || (editing && grant != nil && uptime() < grantDeadline) else { throw Retry("key") }
-        return PilotContext(permit:permit, client:client, store:store, grant:admin ? grant : nil)
+        return PilotContext(permit:permit, client:client, grant:admin ? grant : nil)
     }
     #endif
 
@@ -458,7 +458,7 @@ final class Station {
                 }
             }
             #if MVPASS_FACE_TRIAL
-            if services.pilot?.valid == false { try store.remove(PilotContext.file) }
+            try store.remove(PilotContext.file)
             #endif
             let api: DeviceAPI
             if let draft { api = try DeviceAPI(draft,store:store) }
@@ -479,9 +479,6 @@ final class Station {
             purpose = service
             let hasFace = service == "attendance" && (res["features"] as? [String])?.contains("face") == true
             services = AttendanceOptions(res["services"] as? JSON ?? [:], includesFace:hasFace)
-            #if MVPASS_FACE_TRIAL
-            if !services.pilotEnabled { try store.remove(PilotContext.file) }
-            #endif
             assistance = res["assistance"] as? String ?? "idle"
             if purpose == "attendance" && !services.face && action == "pending" { choseFace = false }
             switch action {

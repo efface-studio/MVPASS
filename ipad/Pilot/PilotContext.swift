@@ -2,14 +2,17 @@ import Foundation
 
 struct PilotPermit: Equatable {
     let id: String
+    let sharing: String
     let expires: Int64
     var valid: Bool { epoch() < expires }
 
     init?(_ options: JSON) {
         guard options["face_status"] as? String == "trial", options["face"] as? Bool == false,
               let data = options["face_trial"] as? JSON,
+              let scope = data["sharing"] as? String, ["site","organization"].contains(scope),
               let raw = data["id"] as? String, UUID(uuidString:raw) != nil,
               let until = data["expires"] as? Int64, until > epoch() else { return nil }
+        sharing = scope
         id = raw
         expires = until
     }
@@ -39,19 +42,12 @@ struct PilotResult {
     let moment: Date
 }
 
-private struct PilotStorage: Codable {
-    var trial: String
-    var expires: Int64
-    var entries: [String:[String]] = [:]
-}
-
-/// Transient access confined to the station queue. DeviceStore encrypts and
-/// authenticates the whole file under this installation's device-only key.
+/// Rosters stay in memory for this scan. The old device-only file is never imported.
 struct PilotContext {
     static let file = "ios-trial"
     let permit: PilotPermit
     let client: DeviceAPI
-    let store: DeviceStore
+    static let profile = "sface-2021dec-int8-v1"
     let grant: String?
 
     func login(_ name: String, password: String) throws -> PilotMember {
@@ -69,39 +65,17 @@ struct PilotContext {
         _ = try? client.post("member-end", ["grant":member.ticket])
     }
 
-    private func load() throws -> PilotStorage {
-        if let bytes = try store.read(Self.file) {
-            let saved = try JSONDecoder().decode(PilotStorage.self, from:bytes)
-            if saved.trial == permit.id, saved.expires == permit.expires, permit.valid {
-                guard saved.entries.count <= 32 else { throw Retry("store") }
-                return saved
-            }
-            try store.remove(Self.file)
-        }
-        return PilotStorage(trial:permit.id,expires:permit.expires)
-    }
-
-    private func save(_ saved: PilotStorage) throws {
-        if saved.entries.isEmpty { try store.remove(Self.file) }
-        else { try store.write(Self.file,bytes:JSONEncoder().encode(saved)) }
-    }
-
     func gallery() throws -> PilotGallery {
-        var saved = try load()
-        let refs = saved.entries.keys.sorted()
-        let reply = try client.post("trial-gallery", ["trial":permit.id,"refs":refs])
-        guard reply["action"] as? String == "eligible",
+        let reply = try client.post("trial-gallery", ["trial":permit.id,"profile":Self.profile])
+        guard reply["action"] as? String == "eligible", permit.valid,
+              reply["profile"] as? String == Self.profile,
               reply["expires"] as? Int64 == permit.expires, let checked = reply["checked"] as? Int64,
-              let tickets = reply["tickets"] as? [String:String],
-              Set(tickets.keys).isSubset(of:refs) else { throw Retry("offline") }
-        // A revoked/deleted account or an interrupted enrollment cannot match.
-        if tickets.count != refs.count {
-            saved.entries = saved.entries.filter { tickets[$0.key] != nil }
-            try save(saved)
-        }
+              let tickets = reply["tickets"] as? [String:String], tickets.count <= 32,
+              let entries = reply["vectors"] as? [String:[String]],
+              Set(entries.keys) == Set(tickets.keys) else { throw Retry("offline") }
         let keys = tickets.keys.sorted()
         let vectors: [[Vector]] = try keys.map { ref in
-            guard let rows = saved.entries[ref], LocalMatch.validCount(rows.count) else { throw Retry("store") }
+            guard UUID(uuidString:ref) != nil, let rows = entries[ref], rows.count == 5 else { throw Retry("store") }
             return try rows.map { try Vector(encoded:$0) }
         }
         return PilotGallery(refs:keys,templates:vectors,tickets:tickets,checked:checked)
@@ -109,20 +83,14 @@ struct PilotContext {
 
     func register(_ member: PilotMember, samples: [Vector]) throws {
         guard let grant, samples.count == 5, LocalMatch.consistent(samples) else { throw Retry("inconsistent") }
-        var saved = try load()
-        guard saved.entries.count < 32 else { throw Retry("full") }
-        let known = try saved.entries.values.map { try $0.map(Vector.init(encoded:)) }
+        let known = try gallery().templates
+        guard known.count < 32 else { throw Retry("full") }
         guard !LocalMatch.overlaps(samples,gallery:known) else { throw Retry("similar") }
         let ref = uuid()
-        saved.entries[ref] = samples.map(\.encoded)
-        // Write first. If the signed reply is lost the next eligibility check
-        // reconciles this random reference without duplicating the enrollment.
-        try save(saved)
         let reply = try client.post("trial-enroll", ["trial":permit.id, "ref":ref, "member":member.ticket,
-            "grant":grant, "version":1, "personal":true, "biometric":true])
+            "grant":grant, "version":2, "personal":true, "biometric":true, "sharing":permit.sharing,
+            "profile":Self.profile, "vectors":samples.map(\.encoded)])
         guard reply["action"] as? String == "registered", reply["ref"] as? String == ref else {
-            saved.entries[ref] = nil
-            try save(saved)
             switch reply["action"] as? String {
             case "exists": throw Retry("linked")
             case "full": throw Retry("full")
@@ -135,11 +103,7 @@ struct PilotContext {
         guard let grant else { throw Retry("key") }
         let reply = try client.post("trial-withdraw", ["trial":permit.id,"member":member.ticket,"grant":grant])
         guard reply["action"] as? String == "removed" else { throw Retry("key") }
-        if let ref = reply["ref"] as? String {
-            var saved = try load()
-            saved.entries[ref] = nil
-            try save(saved)
-        } else { _ = try gallery() }
+
     }
 
     func attend(_ index: Int, gallery: PilotGallery) throws -> PilotResult {
