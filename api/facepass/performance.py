@@ -41,7 +41,7 @@ def aggregate(ctx: Admin, site: UUID | None, year: int, quarter: int):
     )
     visits = ctx.conn.execute(
         """SELECT purpose AS kind, extract(month FROM day)::int AS month, count(*) AS n
-        FROM visits WHERE org_id=%s AND (%s::uuid IS NULL OR site_id=%s) AND day>=%s AND day<%s
+        FROM active_visits WHERE org_id=%s AND (%s::uuid IS NULL OR site_id=%s) AND day>=%s AND day<%s
         AND purpose=ANY(%s) GROUP BY 1,2""",
         (ctx.org, site, site, start.date(), end.date(), ctx.contract.purposes),
     ).fetchall()

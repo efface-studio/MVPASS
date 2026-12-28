@@ -343,7 +343,7 @@ def local_sync(data: LocalSync, t: Terminal = Depends(terminal)):
           p.enabled,p.starts,p.ends,l.retired,v.moment AS attended
           FROM local_members l LEFT JOIN users u ON (u.org_id,u.id)=(l.org_id,l.user_id)
           LEFT JOIN access_permissions p ON (p.org_id,p.site_id,p.user_id)=(l.org_id,l.site_id,l.user_id)
-          LEFT JOIN visits v ON (v.org_id,v.site_id,v.user_id)=(l.org_id,l.site_id,l.user_id)
+          LEFT JOIN active_visits v ON (v.org_id,v.site_id,v.user_id)=(l.org_id,l.site_id,l.user_id)
            AND v.day=%s AND v.purpose='attendance'
           WHERE l.org_id=%s AND l.site_id=%s AND l.device_id=%s AND l.local_id=ANY(%s)""",
             (datetime.fromtimestamp(now, KST).date(), t.org, t.site, t.actor, data.check),

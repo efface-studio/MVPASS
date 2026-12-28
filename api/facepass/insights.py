@@ -94,7 +94,7 @@ def usage_trends(
                       v.purpose AS metric, v.method AS segment, count(*) AS total,
                       CASE WHEN w.deleted_at IS NULL THEN w.name ELSE '삭제된 사업장' END AS site,
                       v.moment >= %(start)s AS recent
-               FROM visits v JOIN workplaces w ON (v.org_id,v.site_id)=(w.org_id,w.id)
+               FROM active_visits v JOIN workplaces w ON (v.org_id,v.site_id)=(w.org_id,w.id)
                WHERE v.org_id=%(org)s AND (%(site)s::uuid IS NULL OR v.site_id=%(site)s)
                AND v.purpose=ANY(%(purposes)s::text[])
                AND v.moment>=%(base)s AND v.moment<%(end)s
