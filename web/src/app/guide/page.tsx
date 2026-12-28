@@ -73,7 +73,7 @@ export default async function Guide() {
               <div><dt>장소 대관</dt><dd>세미나실 정원이 16명이면 이용 시간과 인원을 받고, 추가로 필요한 장비를 묻습니다.</dd></div>
               <div><dt>물품 대여</dt><dd>무선 마이크 8개를 등록한 뒤 대여 기간과 수량을 받습니다. 반납 예정일을 기준으로 재고를 확인합니다.</dd></div>
             </dl>
-            <a href={homePath+"#applications"}>신청 화면 보기<ArrowRight aria-hidden/></a>
+            <a href={homePath+"#console"}>관리자 화면 보기<ArrowRight aria-hidden/></a>
           </section>
           <section id="booking">
             <h2>접수를 열기 전에 예약 규칙을 시험해 볼 수 있나요?</h2>

@@ -14,7 +14,6 @@ export function navigation(lang: Language) {
     features: t("주요 기능", "Features", "主要功能", "主な機能"),
     kiosk: t("키오스크", "Kiosks", "自助终端", "キオスク"),
     devices: t("키오스크 권장 사양", "Device requirements", "设备要求", "推奨環境"),
-    apply: t("대관·행사·대여", "Bookings & events", "预约与活动", "予約・イベント"),
     admin: t("관리자 기능", "Admin tools", "管理功能", "管理機能"),
     prices: t("가격 안내", "Pricing", "价格", "料金"),
     faq: t("자주 묻는 질문", "FAQ", "常见问题", "よくある質問"),

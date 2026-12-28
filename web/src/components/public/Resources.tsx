@@ -23,7 +23,7 @@ export function resourceDocument(lang:Locale,slug:string[]) {
       t("","Record departures as well as arrivals. Check current occupancy and compare visits by site in the admin console.","同时记录入场与离场。在管理页面查看在场人数和各地点的到访记录。","入館と退館の両方を記録します。管理画面で在館人数と拠点別の履歴を確認します。"),"console"],
     ["youth-center",t("","Youth centers","青少年中心","青少年センター"),
       t("","For a club concert, set rehearsal room hours, capacity and cancellation deadlines. Check available microphones for the booking period.","举办社团演出时，先设置排练室开放时间、人数上限和取消期限，再查看可借用的麦克风。","クラブの発表会なら、練習室の利用時間、定員、キャンセル期限を設定し、マイクの在庫を確認します。"),
-      t("","Choose required questions for the event and manage the waiting list. Confirm participation on site and record returns after the event.","按活动设置必填问题与候补名单。现场确认出席，活动后登记归还。","イベントで必須の質問とキャンセル待ちを設定。現地で出席を確認し、終了後は備品の返却を記録します。"),"applications"],
+      t("","Choose required questions for the event and manage the waiting list. Confirm participation on site and record returns after the event.","按活动设置必填问题与候补名单。现场确认出席，活动后登记归还。","イベントで必須の質問とキャンセル待ちを設定。現地で出席を確認し、終了後は備品の返却を記録します。"),"console"],
     ["reports",t("","Reporting","业绩报告","実績報告"),
       t("","Select a period. Check attendance, participants, room usage and equipment loans separately, then review monthly and quarterly totals.","选择统计期间，分别核对签到、活动参加者、场地使用和物品借用记录，并查看月度与季度合计。","対象期間を選択し、出席、参加人数、施設利用、貸出件数を分けて月別・四半期別に確認します。"),
       t("","For a custom report, send a blank template without personal information. PDF is available on every plan and Excel from Standard.","定制报表请发送不含个人信息的空白模板。所有套餐均支持 PDF，标准版起支持 Excel。","指定書式をご希望の際は個人情報のない空の見本をお送りください。PDFは全プラン、Excelはスタンダード以上で対応します。"),"overview"],

@@ -10,7 +10,6 @@ import { useInteractive } from "./useInteractive";
 
 const features = [
   ["#tablets", "키오스크"],
-  ["#applications", "대관·행사·대여"],
   ["#console", "관리자 기능"],
 ] as const;
 const overview = ["#overview", "서비스 소개"] as const;
@@ -32,7 +31,7 @@ export function SiteHeader({ page = "home", lang = "ko" }: { page?: PublicPage |
   const n = navigation(lang);
   const t = words(lang);
   const names: Record<string,string> = {
-    "#overview":n.home, "#tablets":n.kiosk, "#applications":n.apply, "#console":n.admin,
+    "#overview":n.home, "#tablets":n.kiosk, "#console":n.admin,
     "#faq":n.faq, "/pricing":n.prices,
   };
   const interactive = useInteractive();
