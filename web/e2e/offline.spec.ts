@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+test.use({ serviceWorkers: "allow" });
+
 async function prepare(page: Page, path: string) {
   const response = await page.goto(path, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => navigator.serviceWorker.controller?.scriptURL === location.origin + "/offline-worker.js");

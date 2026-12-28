@@ -43,7 +43,7 @@ function currentTab(session: Session): Tab {
   return nav.find(([id]) => "#" + id === window.location.hash && allowed(session,id))?.[0] ?? "dashboard";
 }
 
-export default function Workspace({ session, demo, signOut }: { session: Session; demo: boolean; signOut: () => void }) {
+export default function Workspace({ session, demo, signOut, operatorCsrf }: { session: Session; demo: boolean; signOut: () => void; operatorCsrf?: string }) {
   const [tab, setTab] = useState<Tab>(()=>currentTab(session));
   const [filter, setFilter] = useState<Filter>({});
   const [site, setSite] = useState(session.site_id ?? "");
@@ -90,12 +90,16 @@ export default function Workspace({ session, demo, signOut }: { session: Session
     .map(([id, label, icon, short, group]) => ({id, label, icon, short, group}));
   const name = nav.find(([id]) => id === tab)?.[1];
   const logout = async () => {
-    try { await request("/logout", "POST", {}, session.csrf); signOut(); }
+    try {
+      if (operatorCsrf) await request("/logout", "POST", {}, operatorCsrf, undefined, "platform");
+      else await request("/logout", "POST", {}, session.csrf);
+      signOut();
+    }
     catch (err) { setNotice(errorText(err)); }
   };
   const showMenu = () => drawer.current?.showModal();
   return <OrganizationBrand name={session.organization} branding={brand.data}>
-    <div className="shell" onClickCapture={focusDialogTrigger}>
+    <div className={session.platform ? "shell managed-shell" : "shell"} onClickCapture={focusDialogTrigger}>
     <a href="#content" className="skip">본문으로 이동</a>
     <WorkspaceBar ctx={ctx} showMenu={showMenu} logout={logout} ready={ready} />
     <WorkspaceNavigation drawer={drawer} items={items} current={tab} navigate={go}

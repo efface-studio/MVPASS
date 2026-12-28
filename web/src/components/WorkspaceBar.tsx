@@ -1,7 +1,8 @@
 import {
-  Bell, Building2, CalendarPlus, CircleHelp, Inbox, LogOut, Menu, Plus, RefreshCw,
-  Tablet, UserRoundCheck, UserRoundPlus,
+  ArrowLeft, Bell, Building2, CalendarPlus, CircleHelp, Inbox, LogOut, Menu, Plus, RefreshCw,
+  Settings2, Tablet, UserRoundCheck, UserRoundPlus,
 } from "lucide-react";
+import { tenantLabel } from "@/lib/tenantAddress";
 import { can } from "@/lib/features";
 import { origin } from "@/lib/publicSite";
 import type { Context } from "@/lib/types";
@@ -22,13 +23,20 @@ export function WorkspaceBar({ ctx, showMenu, logout, ready }: {
 }) {
   const { session, devices, go } = ctx;
   const alerts = devices.filter(needsAttention);
-  const account = { owner:"조직 관리자", manager:"사업장 관리자", auditor:"조회 담당자" }[session.role];
+  const account = session.platform ? "서비스 운영자" : { owner:"조직 관리자", manager:"사업장 관리자", auditor:"조회 담당자" }[session.role];
 
   return <header className="topbar">
+    {session.platform && <nav className="workspace-context" aria-label="서비스 운영자 기관 이동">
+      <a href={location.pathname + "#list"}><ArrowLeft aria-hidden/>기관 목록</a>
+      <strong title={session.organization}>{session.organization}</strong>
+      <span>{tenantLabel(session.slug)}.mvpass.kr</span>
+      <a href={location.pathname + "#" + session.org_id}><Settings2 aria-hidden/>기관 설정</a>
+    </nav>}
     <button className="menu icon" aria-label="메뉴 열기" onClick={showMenu}><Menu /></button>
     <a href="#dashboard" className="brand-link" aria-label="MovePass 운영 현황"
-      onClick={event => { if (!event.metaKey && !event.ctrlKey) { event.preventDefault(); go("dashboard"); } }}><Brand /></a>
-    <span className="workspace-organization" title={session.organization}>{session.organization}</span>
+      onClick={event => { if (!event.metaKey && !event.ctrlKey) { event.preventDefault(); go("dashboard"); } }}><Brand operator={session.platform}/></a>
+    {session.platform ? <span className="workspace-operator">서비스 운영자</span>
+      : <span className="workspace-organization" title={session.organization}>{session.organization}</span>}
     {ctx.demo && <span className="demo">테스트 환경</span>}
     <div className="tools">
       {can(session,"people")&&<DirectorySearch onSearch={query=>ctx.go("people",{query})} />}

@@ -1,6 +1,6 @@
 "use client";
 
-import { tenantLink } from "@/lib/tenantAddress";
+import { tenantDomain, tenantLink } from "@/lib/tenantAddress";
 import { can } from "@/lib/features";
 import { useState } from "react";
 import { Check, ChevronDown, Copy, ExternalLink, Link2, Plus } from "lucide-react";
@@ -27,10 +27,11 @@ export function SiteChoice({sites,value,choose}: {sites:Site[]; value:string; ch
   </label>;
 }
 
-function PublicLink({value}: {value:string}) {
+function PublicLink({value, slug}: {value:string; slug?:string}) {
   const [copied,copy] = useState(false);
   const [fallback,show] = useState(false);
-  const href = tenantLink(window.location.origin+"/apply#"+value);
+  const base = slug ? "https://" + slug + "." + tenantDomain : window.location.origin;
+  const href = tenantLink(base+"/apply#"+value);
   return <>
     <p>신청자는 공개된 항목을 보고 신청할 수 있습니다. 신청 내역 확인 주소는 개인별로 발급합니다.</p>
     <div className="actions wrap">
@@ -102,7 +103,7 @@ export function PortalManager({ctx,close,initialSite}:ManagementProps & {initial
       {can(ctx.session,"online") && <>
         <section className="inspector-section intake-setting">
           <h3>웹 신청 링크<Pill tone={portal.key?"good":""}>{portal.key?"접수 중":"중지"}</Pill></h3>
-          {portal.key ? <PublicLink key={portal.key} value={portal.key}/> : <>
+          {portal.key ? <PublicLink key={portal.key} value={portal.key} slug={ctx.session.platform ? ctx.session.slug : undefined}/> : <>
             <p>온라인 신청을 받으려면 이 사업장 전용 링크를 발급하세요.</p>
             <button type="button" className="btn primary" onClick={()=>ask("issue")}>신청 링크 발급</button>
           </>}

@@ -20,6 +20,9 @@ export default defineConfig({
     timezoneId:"Asia/Seoul",
     screenshot: "off",
     trace: "off",
+    // In WebKit an active worker can bypass Playwright's network fixtures.
+    // The offline and real operator suites explicitly exercise the worker.
+    serviceWorkers: process.env.PLAYWRIGHT_ENGINE === "webkit" ? "block" : "allow",
     browserName: process.env.PLAYWRIGHT_ENGINE === "webkit" ? "webkit" : "chromium",
     channel: process.env.PLAYWRIGHT_CHANNEL,
     launchOptions: { executablePath: process.env.PLAYWRIGHT_BINARY },

@@ -44,11 +44,13 @@ export interface Change {
   org_id:string|null;
   action:string;
   created_at:string;
-  snapshot:null | {device_id:string;site_id:string;device:string;site:string;app_version:string|null;
+  snapshot:null | {workspace:string;site_id:string|null;target_id:string|null;audit_id:string}
+    | {device_id:string;site_id:string;device:string;site:string;app_version:string|null;
     previous_expires:number|null;expires:number|null} | {publication:number;platforms:string[];kind:"app"|"display"} | (Entitlements & {name:string;enabled:boolean;extras?:Feature[];slug?:string;subject?:string;
     admin_hours?:number;member_hours?:number;qr_seconds?:number;advance_days?:number});
 }
 export const actions:Record<string,string> = {
+  "workspace.opened":"기관 업무 열기", "workspace.action":"기관 업무 처리",
   ...Object.fromEntries(Object.entries(providers).flatMap(([key, {name}]) =>
     Object.entries({updated:"키 등록·교체",enabled:"사용 재개",disabled:"사용 중지",removed:"키 삭제"})
       .map(([action,label])=>["oauth."+key+"."+action,name+" 로그인 "+label]))),

@@ -9,6 +9,7 @@ import {Brand,Loading} from "../Shared";
 import {SessionBoundary} from "../SessionBoundary";
 import type {Operator} from "./options";
 
+const OrganizationWorkspace = dynamic(() => import("./OrganizationWorkspace"), { loading: () => <Loading/> });
 const Workspace=dynamic(()=>import("./PlatformWorkspace"),{loading:()=> <Loading/>});
 
 function Login({done}:{done:(user:Operator)=>void}) {
@@ -47,6 +48,10 @@ export function Platform() {
     return ()=>ctrl.abort();
   },[]);
   if(user===undefined)return <Loading/>;
+  const org = new URLSearchParams(location.search).get("workspace");
+  if (user && org && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(org)) {
+    return <OrganizationWorkspace key={org} org={org} user={user} />;
+  }
   return user?<SessionBoundary area="platform" session={user} update={set}>
     <Workspace user={user} exit={()=>set(null)}/>
   </SessionBoundary>:<Login done={set}/>;

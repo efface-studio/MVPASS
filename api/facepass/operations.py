@@ -94,12 +94,13 @@ def overview(ctx: Operator = Depends(operator)):
 @router.get("/changes")
 def changes(
     org_id: UUID | None = None,
-    category: Literal["customer", "account", "session"] | None = None,
+    category: Literal["customer", "account", "session", "workspace"] | None = None,
     offset: int = Query(0, ge=0, le=10000000),
     ctx: Operator = Depends(operator),
 ):
     clauses = {
-        "customer": " AND c.org_id IS NOT NULL AND c.action NOT LIKE 'admin.%'",
+        "customer": " AND c.org_id IS NOT NULL AND c.action NOT LIKE 'admin.%' AND c.action NOT LIKE 'workspace.%'",
+        "workspace": " AND c.action LIKE 'workspace.%'",
         "account": " AND (c.action LIKE 'admin.%' OR c.action LIKE 'operator.%')",
         "session": " AND c.action IN ('login','logout')",
         None: "",

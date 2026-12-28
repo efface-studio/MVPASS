@@ -52,6 +52,7 @@ from . import (
     tenants,
     terminal_members,
     visits,
+    workspace,
 )
 from .db import build_pool
 from .security import Settings
@@ -192,6 +193,7 @@ def create_app(settings: Settings | None = None, *, devices_only=False) -> FastA
     ):
         app.include_router(module.router)
     app.include_router(ota.files)
+    workspace.include_workspace(app)
     return app
 
 

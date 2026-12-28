@@ -237,6 +237,10 @@ def main():
     inspect(PLATFORM, "/v1/platform/me", 401, local=options.local)
     inspect(PLATFORM, "/v1/platform/inquiries", 401, local=options.local)
     inspect(PLATFORM, "/v1/platform/face-approvals", 401, local=options.local)
+    workspace = "/v1/platform/organizations/00000000-0000-0000-0000-000000000000/workspace"
+    inspect(PLATFORM, workspace, 401, local=options.local, post=True)
+    inspect(PLATFORM, workspace + "/people", 401, local=options.local)
+    inspect(PLATFORM, "/catalog/dance-studio.webp", 200, local=options.local)
     for private in (PLATFORM, DEVICES, *dict.fromkeys(options.tenant)):
         inspect(private, "/contact", 404, local=options.local)
         inspect(private, "/en/contact", 404, local=options.local)
@@ -270,6 +274,7 @@ def main():
             inspect(host, script, 200, local=True)
     for tenant in dict.fromkeys(options.tenant):
         inspect(tenant, "/v1/platform/face-approvals", 404, local=options.local)
+        inspect(tenant, workspace + "/people", 404, local=options.local)
         for path in ("/", "/admin", "/apply", "/install"):
             inspect(tenant, path, 200, local=options.local)
     if options.local:

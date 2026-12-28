@@ -2,7 +2,32 @@ import { useEffect, useState } from "react";
 import { memberRead } from "./memberLoad";
 import {announceSessionChange,sessionEvent,syncSessionClock,type Area} from "./session";
 
-const api = "/v1/admin";
+export const workspaceEndpoint = (org: string) => "/organizations/" + encodeURIComponent(org) + "/workspace";
+
+// A workspace is opened in a separate document. Credentials stay in this
+// document's memory and never follow a link or another browser tab.
+type Workspace = { org: string; proof: string; csrf: string };
+let activeWorkspace: Readonly<Workspace> | undefined;
+export function bindWorkspace(value: Workspace) {
+  if (activeWorkspace) throw new Error("이미 관리 중인 기관이 있습니다.");
+  activeWorkspace = value;
+  return () => { if (activeWorkspace === value) activeWorkspace = undefined; };
+}
+
+function destination(area: Area, path: string, headers: Headers, method = "GET", csrf?: string) {
+  const workspace = area === "admin" && activeWorkspace;
+  if (!workspace) {
+    if (csrf) headers.set("X-CSRF", csrf);
+    return "/v1/" + area + path;
+  }
+  if (method !== "GET" && csrf !== workspace.proof) {
+    throw new Error("관리 중인 기관이 변경되었습니다. 기관을 다시 선택해 주세요.");
+  }
+  headers.set("X-Workspace", workspace.proof);
+  if (method !== "GET") headers.set("X-CSRF", workspace.csrf);
+  return "/v1/platform" + workspaceEndpoint(workspace.org) + path;
+}
+
 export const memberAccessChanged="mvpass:member:access";
 function detail(body:unknown,fallback:string){
   return body&&typeof body==="object"&&"detail" in body&&typeof body.detail==="string"?body.detail:fallback;
@@ -18,14 +43,18 @@ export async function request<T>(path: string, method = "GET", data?: unknown, c
     const slug=new URLSearchParams(location.search).get("org");
     if(slug && /^[a-z0-9-]{1,63}$/.test(slug)) headers.set("X-Organization",slug);
   }
-  if (csrf) headers.set("X-CSRF", csrf);
+  const url = destination(area, path, headers, method, csrf);
   if (data !== undefined) headers.set("Content-Type", "application/json");
-  const response = await fetch("/v1/" + area + path, {
+  const response = await fetch(url, {
     method, headers, signal, cache: "no-store", credentials: "same-origin",
     body: data !== undefined ? JSON.stringify(data) : undefined,
   });
   if (!response.ok) {
-    if (!signal?.aborted && response.status === 401 && path !== "/login") window.dispatchEvent(new Event(sessionEvent(area)));
+    const managed = area === "admin" && headers.has("X-Workspace");
+    if (!signal?.aborted && path !== "/login" && (response.status === 401 ||
+        (managed && path === "/me" && (response.status === 403 || response.status === 404)))) {
+      window.dispatchEvent(new Event(sessionEvent(managed ? "platform" : area)));
+    }
     // Only a rejected session check signals that the institution or member service went away.
     if(!signal?.aborted&&area==="member"&&path==="/me"&&method==="GET"&&(response.status===403||response.status===404)){
       window.dispatchEvent(new Event(memberAccessChanged));
@@ -103,8 +132,10 @@ export function textField(form: FormData, name: string) {
 export const segment = (id: string) => encodeURIComponent(id);
 
 export async function exportSheet(path: string, name: string) {
-  const response = await fetch(api + path, { cache:"no-store",credentials:"same-origin" });
-  if (response.status === 401) window.dispatchEvent(new Event("fp:logout"));
+  const headers = new Headers();
+  const response = await fetch(destination("admin", path, headers), { headers, cache:"no-store", credentials:"same-origin" });
+  if (response.status === 401) window.dispatchEvent(new Event(sessionEvent(headers.has("X-Workspace") ? "platform" : "admin")));
+  if (response.status === 403 && headers.has("X-Workspace")) window.dispatchEvent(new Event("fp:permissions"));
   if (!response.ok) {
     throw new Error(detail(await response.json().catch(()=>null),"내려받을 수 없습니다. 잠시 후 다시 시도해 주세요."));
   }

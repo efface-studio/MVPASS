@@ -265,7 +265,7 @@ def lock_org(conn: Connection, org: UUID, *, exclusive: bool = False):
     conn.execute(sql, (str(org),))
 
 
-def contract_for(conn: Connection, org: UUID) -> Contract:
+def contract_for(conn: Connection, org: UUID, *, missing_status: int = 401) -> Contract:
     lock_org(conn, org)
     row = conn.execute(
         """SELECT plan,enabled,revision,features,admin_hours,member_hours,qr_seconds,advance_days,operations
@@ -273,6 +273,6 @@ def contract_for(conn: Connection, org: UUID) -> Contract:
         (org,),
     ).fetchone()
     if not row:
-        raise HTTPException(401, "기관을 확인할 수 없습니다.")
+        raise HTTPException(missing_status, "기관을 확인할 수 없습니다.")
     policy = Operations.model_validate(row["operations"])
     return Contract(**{**row, "features": frozenset(row["features"]), "operations": policy})

@@ -32,6 +32,10 @@ class Admin(Scope):
     slug: str
     token: str
     expires_at: int
+    platform: bool = False
+
+    def csrf(self) -> str:
+        return self.cfg.mac("csrf", self.token.encode()).hex()
 
     def public(self):
         return {
@@ -43,7 +47,8 @@ class Admin(Scope):
             "expires_at": self.expires_at,
             "role": self.role,
             "site_id": self.site,
-            "csrf": self.cfg.mac("csrf", self.token.encode()).hex(),
+            "csrf": self.csrf(),
+            **({"platform": True} if self.platform else {}),
         }
 
     def owner(self):
@@ -58,6 +63,16 @@ class Admin(Scope):
 
 def admin(request: Request, conn: Connection = Depends(connection, scope="function")) -> Admin:
     error = HTTPException(401, "다시 로그인해 주세요")
+    if "workspace_org" in request.path_params:
+        ctx = getattr(request.state, "workspace_admin", None)
+        if (
+            not isinstance(ctx, Admin)
+            or not ctx.platform
+            or ctx.conn is not conn
+            or str(ctx.org) != request.path_params["workspace_org"]
+        ):
+            raise error
+        return ctx
     code = tenant(request)
     raw = request.cookies.get(COOKIE, "")
     try:
@@ -96,9 +111,7 @@ def admin(request: Request, conn: Connection = Depends(connection, scope="functi
     )
     if request.method not in {"HEAD", "GET"}:
         check_origin(request)
-        if not hmac.compare_digest(
-            request.headers.get("x-csrf", "").encode(), ctx.public()["csrf"].encode()
-        ):
+        if not hmac.compare_digest(request.headers.get("x-csrf", "").encode(), ctx.csrf().encode()):
             raise HTTPException(403, "세션을 갱신해 주세요")
         if ctx.role == "auditor" and request.url.path != "/v1/admin/logout":
             raise HTTPException(403, "조회 전용 계정입니다")

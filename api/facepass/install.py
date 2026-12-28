@@ -72,10 +72,12 @@ def permission(ctx: Admin):
 ACTIVE = """
     FROM install_links l
     JOIN organizations o ON o.id=l.org_id AND o.enabled AND l.login_epoch=o.login_epoch
-    JOIN admins a ON a.org_id=l.org_id AND a.id=l.issuer AND a.enabled
+    LEFT JOIN admins a ON a.org_id=l.org_id AND a.id=l.issuer AND a.enabled
         AND a.site_id IS NOT DISTINCT FROM l.site_id AND a.role IN ('owner','manager')
+    LEFT JOIN workspace_issuers i ON i.org_id=l.org_id AND i.id=l.platform_actor_id
     LEFT JOIN workplaces w ON w.org_id=l.org_id AND w.id=l.site_id
     WHERE l.org_id=%s AND l.revoked IS NULL AND l.expires>%s
+        AND (a.id IS NOT NULL OR i.enabled)
         AND (l.site_id IS NULL OR (w.enabled AND w.deleted_at IS NULL))
 """
 
@@ -90,7 +92,7 @@ def status(ctx: Admin = Depends(admin)):
         packages[platform] = current.info.public() if current else None
     rows = ctx.conn.execute(
         """SELECT l.id,l.platform,l.digest,l.created,l.expires,l.downloads,l.last_download,
-        a.login AS issuer,w.name AS site_name """
+        coalesce(a.login,'서비스 운영자') AS issuer,w.name AS site_name """
         + ACTIVE
         + " ORDER BY l.created DESC",
         (ctx.org, now),
@@ -137,7 +139,7 @@ def create(data: Invitation, ctx: Admin = Depends(admin)):
         "DELETE FROM install_links WHERE org_id=%s AND expires<%s", (ctx.org, now - 7 * 86400)
     )
     count = ctx.conn.execute(
-        """SELECT count(*) AS n FROM install_links WHERE org_id=%s AND issuer=%s AND
+        """SELECT count(*) AS n FROM install_links WHERE org_id=%s AND coalesce(issuer,platform_actor_id)=%s AND
         digest=%s AND revoked IS NULL AND expires>%s""",
         (ctx.org, ctx.actor, package.info.sha256, now),
     ).fetchone()["n"]
@@ -149,9 +151,18 @@ def create(data: Invitation, ctx: Admin = Depends(admin)):
     if end <= now:
         raise expired()
     link_id = ctx.conn.execute(
-        """INSERT INTO install_links(org_id,site_id,issuer,login_epoch,platform,digest,created,expires)
-        SELECT id,%s,%s,login_epoch,%s,%s,%s,%s FROM organizations WHERE id=%s RETURNING id""",
-        (ctx.site, ctx.actor, data.platform, package.info.sha256, now, end, ctx.org),
+        """INSERT INTO install_links(org_id,site_id,issuer,platform_actor_id,login_epoch,platform,digest,created,expires)
+        SELECT id,%s,%s,%s,login_epoch,%s,%s,%s,%s FROM organizations WHERE id=%s RETURNING id""",
+        (
+            ctx.site,
+            None if ctx.platform else ctx.actor,
+            ctx.actor if ctx.platform else None,
+            data.platform,
+            package.info.sha256,
+            now,
+            end,
+            ctx.org,
+        ),
     ).fetchone()["id"]
     ctx.audit("install.issued", link_id)
     return share(ctx, link_id)

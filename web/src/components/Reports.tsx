@@ -1,3 +1,4 @@
+import { auditTitle } from "@/lib/audit";
 import { allowed, can } from "@/lib/features";
 import { Picker } from "./Picker";
 import { ApplicationWork } from "./ApplicationWork";
@@ -172,55 +173,6 @@ export function HistoryPage({ ctx, filter }: { ctx: Context; filter: Filter }) {
   </section>;
 }
 
-const actions: Record<string,string> = {
-  "performance.pdf":"실적 PDF 저장","performance.excel":"실적 Excel 저장",
-  "item.rules_updated":"물품별 대여 조건 변경","item.rules_reset":"물품별 대여 조건 해제",
-  "room.rules_updated":"대관 예약 규칙 변경","room.rules_reset":"대관 예약 규칙 해제",
-  "form.signup":"회원가입 항목 변경","form.room":"대관 항목 변경","form.item":"대여 항목 변경",
-  "branding.updated":"기관 로고·강조색 변경",
-  "center.guardian_verified":"법정대리인 동의 확인·가입 승인","center.member_joined":"센터 회원 가입",
-  "center.withdrawn":"회원 탈퇴","center.blocked":"공간 이용불가 등록","center.unblocked":"공간 이용불가 해제",
-  "center.arrived":"예약 방문 등록","center.walk_in":"빈 공간 현장 이용","center.finished":"공간 이용 종료",
-  "center.review":"이용 실적 정정 이력 조회","center.corrected":"시설 이용 실적 정정","center.export":"시설 이용 실적 CSV 출력",
-  "member.login":"회원 로그인","member.logout":"회원 로그아웃","application.member":"회원 신청 접수",
-  "membership.settings":"회원 웹 설정 변경","membership.review":"가입 신청 조회","membership.approved":"회원 가입 승인",
-  "membership.issue_login":"아이디 찾기 코드 발급","membership.issue_password":"비밀번호 재설정 코드 발급",
-  "member.login_lookup":"회원 아이디 확인","member.password_reset":"회원 비밀번호 재설정",
-  "member.password_changed":"회원 비밀번호 직접 변경",
-  "membership.revoked":"웹 계정 해제","membership.declined":"회원 가입 반려",
-  "signup.viewed":"가입 응답 조회","event.created":"행사 등록","event.updated":"행사 수정","event.results":"행사 응답 집계",
-  "portal.kiosk_opened":"키오스크 접수 시작","portal.kiosk_closed":"키오스크 접수 중지","application.kiosk":"키오스크 신청 접수",
-  "resource.pause":"신청 일시 중지","resource.resume":"신청 재개","resource.archive":"장소·물품 보관","resource.restore":"장소·물품 복구",
-  "portal.issued":"신청 링크 발급","portal.closed":"신청 링크 중지","resource.created":"장소·물품 등록","resource.updated":"장소·물품 수정",
-  "application.received":"온라인 신청 접수","application.created":"관리자 신청 접수","application.contact":"신청자 상세 조회",
-  "application.withdrawn":"신청자 취소","application.approved":"신청 승인","application.declined":"신청 반려",
-  "application.in_use":"이용 시작","application.completed":"이용 완료","application.canceled":"관리자 신청 취소","application.expired":"신청 정보 삭제",
-  "local.expired":"보관 기한 만료 처리", "local.ticket":"기기 연결 코드 발급", "local.linked":"기존 사용자 연결", "local.ticket_rejected":"기기 연결 거부",
-  "local.registered":"단말 사용자 연동", "local.retired":"단말 등록 해제", "local.attended":"단말 출석 동기화",
-  "device.local_sync":"출석 동기화 설정", "device.moveface":"무브페이스 연결",
-  "install.issued":"앱 설치 링크 발급", "install.shared":"앱 설치 링크 다시 보기", "install.revoked":"앱 설치 링크 회수",
-  "operator.issued":"관리자 키 발급", "operator.revoked":"관리자 키 회수","operator.failed":"관리자 키 확인 실패",
-  "club.created":"동아리 등록","club.updated":"동아리 정보 수정","club.applied":"동아리 가입 신청",
-  "club.approved":"동아리 가입 승인","club.rejected":"동아리 가입 반려","club.cancelled":"동아리 신청 취소",
-  "club.left":"동아리 탈퇴","club.member_removed":"동아리원 제외","club.role_changed":"동아리원 직책 변경",
-  "club.manager_added":"동아리 담당자 지정","club.manager_removed":"동아리 담당자 해제",
-  "club.post_created":"동아리 소식 등록","club.post_updated":"동아리 소식 수정","club.post_removed":"동아리 소식 삭제",
-  "club.session_created":"동아리 활동 등록","club.session_removed":"동아리 활동 삭제","club.marked":"동아리 출석 처리",
-  "club.check_opened":"동아리 출석 코드 발급","club.check_closed":"동아리 출석 코드 종료","club.checked":"회원 동아리 출석",
-  "operator.intake_pause":"기기 접수 일시 정지","operator.intake_resume":"기기 접수 재개",
-  "operator.verified":"관리자 키 확인","person.registered":"단말 사용자 등록","operator.registered":"사용자 등록 승인",
-  "operator.attended":"직접 출석 확인","operator.redeemed":"예약 이용 확인",
-  "reservation.created":"예약 등록","reservation.canceled":"예약 취소","visits.exported":"출석·이용 기록 내보내기",
-  "admin.password_changed":"관리자 비밀번호 변경", "device.app_changed":"앱 변경으로 재검증 필요", "admin.created":"관리자 등록", login:"로그인", logout:"로그아웃", "site.created":"사업장 등록", "site.updated":"사업장 수정", "site.removed":"사업장 삭제",
-  "person.created":"사용자 등록", "person.updated":"사용자 수정", "person.deleted":"사용자 삭제", "permission.updated":"권한 변경", "permission.removed":"소속 해제",
-  "device.help":"키오스크 직원 호출", "device.help_accept":"직원 호출 확인", "device.help_complete":"응대 완료",
-  "device.account_created":"키오스크 계정 생성", "device.account_login":"키오스크 로그인 확인",
-  "device.account_reset":"키오스크 비밀번호 재설정", "device.account_replaced":"키오스크 기기 교체",
-  "device.created":"단말 등록", "device.paired":"단말 연결", "device.block":"단말 중지", "device.resume":"단말 재개", "device.wipe":"폐기 요청", "device.wipe_confirmed":"폐기 확인",
-  "device.reissue":"연결 정보 재발급", "device.trusted":"무결성 확인", "face.ticket":"얼굴 등록 코드 발급", "face.erased":"생체정보 삭제", "face.enrolled":"얼굴 등록",
-  "logs.exported":"인증 기록 내보내기", "model.approved":"모델 승인", "model.disabled":"모델 중지", "templates.synced":"등록 정보 동기화", "model.downloaded":"모델 다운로드",
-};
-
 const auditPageSize = 15;
 
 export function AuditPage({ ctx }: { ctx: Context }) {
@@ -233,9 +185,11 @@ export function AuditPage({ ctx }: { ctx: Context }) {
   const devices = new Map(ctx.devices.map(d => [d.id, d]));
   const sites = new Map(ctx.sites.map(site => [site.id, site.name]));
   const actionsHere = Array.from(new Set(data.data.map(row => row.action)));
-  const title = (action: string) => actions[action] ?? action;
+  const title = auditTitle;
+  const operators = new Set(data.data.filter(row => row.platform_actor).map(row => row.actor_id));
 
   function identify(id: string) {
+    if (operators.has(id)) return "서비스 운영자";
     const device = devices.get(id);
     return device ? device.site_name + " · " + device.name : sites.get(id);
   }
