@@ -1,4 +1,6 @@
 import Foundation
+import CoreMedia
+import CoreVideo
 
 // Exercise the real capture state machine without a camera, member information
 // or biometric inputs. These are deterministic acceptance/rejection conditions,
@@ -35,24 +37,38 @@ struct MockFeed {
     var score: Float = 0.98
     var result: LocalMatch?
     var seed: UInt32 = 17
-    var texture = [UInt8](repeating:128,count:fixtureSize*fixtureSize*4)
+    let width, height, row: Int
+    var texture: [UInt8]
 
-    init(_ gallery: [[Vector]] = [views], enrolling: Bool = false) {
+    init(_ gallery: [[Vector]] = [views], enrolling: Bool = false,
+         width: Int = fixtureSize, height: Int = fixtureSize, padding: Int = 0) {
         scan = RGBSession(enrolling:enrolling,gallery:gallery)
+        self.width = width
+        self.height = height
+        row = width*4+padding
+        texture = [UInt8](repeating:128,count:row*height)
     }
 
     mutating func show(_ f: Face = face(), after ms: Int64 = 90, same: Bool = false,
                        identity: Vector = first, count: Int = 1) throws {
         now += ms
+        let dx = (width-fixtureSize)*3/5, dy = (height-fixtureSize)*2/5
         if !same {
-            for i in stride(from:1,to:texture.count,by:4) {
-                seed = seed &* 1664525 &+ 1013904223
-                texture[i] = seed >> 31 == 0 ? 220 : 36
+            for y in dy..<(dy+fixtureSize) {
+                let start = y*row+dx*4+1
+                for i in stride(from:start,to:start+fixtureSize*4,by:4) {
+                    seed = seed &* 1664525 &+ 1013904223
+                    texture[i] = seed >> 31 == 0 ? 220 : 36
+                }
             }
         }
+        func placed(_ p: Point) -> Point { Point(x:p.x+Double(dx),y:p.y+Double(dy)) }
+        let subject = Face(center:placed(f.center),width:f.width,yaw:f.yaw,marks:f.marks.map(placed),
+                           height:f.height,pitch:f.pitch,confidence:f.confidence,
+                           originalEyeSpan:f.originalEyeSpan,expression:f.expression)
         let response = try texture.withUnsafeBufferPointer { p in
-            let image = RgbFrame(width:fixtureSize,height:fixtureSize,stride:fixtureSize*4,pixels:p)
-            return try scan.frame(Array(repeating:f,count:count),rgb:image,now:now,assess:{ _,_ in
+            let image = RgbFrame(width:width,height:height,stride:row,pixels:p)
+            return try scan.frame(Array(repeating:subject,count:count),rgb:image,now:now,assess:{ _,_ in
                 checks += 1
                 return score
             }) { pixels in
@@ -330,3 +346,64 @@ do {
     precondition(rejection.reason == "enrolled" && duplicate.scan.samples.isEmpty)
 }
 print("RGB challenge, time, foreground, enrollment, duplicate and identity checks passed")
+
+// Use the same geometry and model stubs at real row strides and frame times.
+// Keep the face off-centre so a mistaken stride or axis changes its crop.
+let thirty = CMTime(value:1,timescale:30)
+let fractional = CMTime(value:1001,timescale:30000)
+let sixty = CMTime(value:1,timescale:60)
+let entries: [(Int,Int,CMTime,Int)] = [
+    (1920,1080,thirty,1),(1080,1920,fractional,1),(1920,1080,sixty,2),
+    (1080,1920,thirty,3),(2592,1944,thirty,1),(1944,2592,thirty,2),
+    (2560,1920,thirty,1),(1920,2560,CMTime(value:1,timescale:25),1),
+    (720,1280,CMTime(value:1,timescale:24),1),(1280,720,thirty,1)
+]
+let formats = entries.map { RGBStream(width:$0.0,height:$0.1,period:$0.2)! }
+precondition(formats[0].preferred(over:formats[4]) && formats[2].preferred(over:formats[0]))
+precondition(formats[4].preferred(over:formats[8]) && formats[0].preferred(over:formats[1]))
+for bad in [(640,480,thirty),(3840,2160,thirty),(1920,1080,CMTime.invalid),
+            (1920,1080,CMTime.zero),(1920,1080,CMTime(value:1,timescale:15))] {
+    precondition(RGBStream(width:bad.0,height:bad.1,period:bad.2) == nil)
+}
+for type in [kCVPixelFormatType_32BGRA,kCVPixelFormatType_32ARGB,kCVPixelFormatType_420YpCbCr8BiPlanarFullRange] {
+    var buffer: CVPixelBuffer?
+    precondition(CVPixelBufferCreate(nil,1080,1920,type,nil,&buffer) == kCVReturnSuccess)
+    let delivered = RGBStream.deliveredSize(buffer!)
+    precondition(type == kCVPixelFormatType_32BGRA ? delivered == CGSize(width:1080,height:1920) : delivered == nil)
+}
+
+func session(_ width: Int,_ height: Int,_ period: CMTime,_ skip: Int,
+             gallery: [[Vector]], enrolling: Bool) throws -> MockFeed {
+    var feed = MockFeed(gallery,enrolling:enrolling,width:width,height:height,padding:64)
+    var frame = 0
+    func tick(_ f: Face) throws {
+        frame += skip
+        let t = CMTimeMultiply(period,multiplier:Int32(frame))
+        let stamp = CMTimeConvertScale(t,timescale:1000,method:.roundTowardZero).value
+        try feed.show(f,after:stamp-feed.now)
+    }
+    func hold(_ f: Face, _ duration: Int64) throws {
+        let until = feed.now+duration
+        while feed.now < until { try tick(f) }
+    }
+    try hold(face(),420)
+    for _ in 0..<2 {
+        guard let cue = feed.scan.challenge?.cue else { fatalError("no prompt at \(width)×\(height)") }
+        try hold(face(cue),cue.isTurn ? 820 : 280)
+        try hold(face(),340)
+    }
+    precondition(!feed.scan.checkingPresence)
+    try hold(face(),360)
+    if enrolling {
+        for f in [face(.left),face(pitch:-1),face(.right),face(pitch:1)] { try hold(f,510) }
+        precondition(feed.scan.status.step == .registered && feed.scan.samples.count == 5)
+    }
+    return feed
+}
+for (w,h,period,skip) in entries {
+    let accepted = try session(w,h,period,skip,gallery:[],enrolling:true).scan.samples
+    let match = try session(w,h,period,skip,gallery:[accepted],enrolling:false).result
+    let other = try session(w,h,period,skip,gallery:[unknown],enrolling:false).result
+    precondition(match?.reason == .match && match?.index == 0 && other?.reason == .unknown && other?.index == nil)
+}
+print("RGB frame layout and cadence: \(entries.count) cases each for enrollment, matching and unknown rejection")

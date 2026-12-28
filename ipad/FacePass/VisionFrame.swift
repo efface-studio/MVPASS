@@ -8,9 +8,9 @@ import ImageIO
 /// Use a supported duration, including 59.94/29.97 variants, never a
 /// rounded value outside the device's advertised range.
 enum FaceVideo {
-    static func duration(_ format: AVCaptureDevice.Format) -> CMTime? {
+    static func duration(_ format: AVCaptureDevice.Format, rates: [Int] = [60,30,24]) -> CMTime? {
         let ranges = format.videoSupportedFrameRateRanges
-        for hz in [60,30,24] {
+        for hz in rates {
             let period = CMTime(value:1,timescale:CMTimeScale(hz))
             if ranges.contains(where: { $0.minFrameDuration <= period && period <= $0.maxFrameDuration }) {
                 return period
@@ -29,8 +29,8 @@ enum FaceVideo {
 
     // Caller holds lockForConfiguration and has already selected the
     // video/depth pair, if applicable. Leave the depth rate to AVFoundation.
-    static func setRate(_ camera: AVCaptureDevice) {
-        guard let period = duration(camera.activeFormat) else { return }
+    static func setRate(_ camera: AVCaptureDevice, selected: CMTime? = nil) {
+        guard let period = selected ?? duration(camera.activeFormat) else { return }
         camera.activeVideoMinFrameDuration = period
         camera.activeVideoMaxFrameDuration = period
     }

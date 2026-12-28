@@ -169,8 +169,17 @@ struct FaceCaptureView: View {
                     .background(Color.white.opacity(0.09),in:Circle())
             }.accessibilityLabel(exitTitle)
             Spacer(minLength:0)
-            Text(title).font(.headline).lineLimit(2).minimumScaleFactor(0.75)
-                .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+            VStack(spacing:2) {
+                Text(title).font(.headline).lineLimit(2).minimumScaleFactor(0.75)
+                    .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+                #if MVPASS_FACE_TRIAL && !MVPASS_FACE_CHECK
+                if enrolling && camera.usesMotion, let size = camera.captureSize {
+                    Text(verbatim:"RGB · \(Int(size.width)) × \(Int(size.height))")
+                        .font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.76))
+                        .lineLimit(1).minimumScaleFactor(0.7).accessibilityIdentifier("trial.rgb.size")
+                }
+                #endif
+            }
             Spacer(minLength:0)
             if enrolling && camera.feedback == nil {
                 Button { camera.restartEnrollment() } label: {
