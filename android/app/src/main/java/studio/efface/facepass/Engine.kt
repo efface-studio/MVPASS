@@ -111,6 +111,38 @@ class RgbFrame private constructor(
     }
 
     companion object {
+        internal fun fit(face: Face, points: List<Point>, maxResidual: Double): Transform {
+            if (face.marks.size != 5 || points.size != 5) throw Retry("landmarks")
+            fun center(points: List<Point>) = Point(points.sumOf { it.x } / 5, points.sumOf { it.y } / 5)
+            val src = center(face.marks)
+            val dst = center(points)
+            var scale = 0.0
+            var dot = 0.0
+            var cross = 0.0
+            for (i in points.indices) {
+                val x = points[i].x - dst.x
+                val y = points[i].y - dst.y
+                val u = face.marks[i].x - src.x
+                val v = face.marks[i].y - src.y
+                scale += x*x + y*y
+                dot += x*u + y*v
+                cross += x*v - y*u
+            }
+            val a = dot / scale
+            val b = cross / scale
+            if (!a.isFinite() || !b.isFinite() || a <= 0) throw Retry("landmarks")
+            val tx = src.x - a*dst.x + b*dst.y
+            val ty = src.y - b*dst.x - a*dst.y
+            for (i in points.indices) {
+                val (x, y) = points[i]
+                val (u, v) = face.marks[i]
+                if (hypot(a*x - b*y + tx - u, b*x + a*y + ty - v) / face.width > maxResidual)
+                    throw Retry("landmarks")
+            }
+            if (!tx.isFinite() || !ty.isFinite()) throw Retry("landmarks")
+            return Transform(a,b,tx,ty)
+        }
+
         fun sensor(w: Int, h: Int, rotation: Int, read: (Int,Int,Int,Int) -> IntArray): RgbFrame {
             require(w in 2..8192 && h in 2..8192 && rotation in 0..270 && rotation % 90 == 0)
             val width = if (rotation % 180 == 0) w else h
@@ -132,34 +164,7 @@ class RgbFrame private constructor(
         if (!face.center.x.isFinite() || !face.center.y.isFinite() || abs(face.center.x / width - 0.5) > p.maxOffset ||
             abs(face.center.y / height - 0.5) > p.maxOffset) throw Retry("center")
         if (!face.yaw.isFinite() || face.marks.size != 5) throw Retry("landmarks")
-        fun center(points: List<Point>) = Point(points.sumOf { it.x } / 5, points.sumOf { it.y } / 5)
-        val src = center(face.marks)
-        val dst = center(p.points)
-        var scale = 0.0
-        var dot = 0.0
-        var cross = 0.0
-        for (i in p.points.indices) {
-            val x = p.points[i].x - dst.x
-            val y = p.points[i].y - dst.y
-            val u = face.marks[i].x - src.x
-            val v = face.marks[i].y - src.y
-            scale += x*x + y*y
-            dot += x*u + y*v
-            cross += x*v - y*u
-        }
-        val a = dot / scale
-        val b = cross / scale
-        if (!a.isFinite() || !b.isFinite() || a <= 0) throw Retry("landmarks")
-        val tx = src.x - a*dst.x + b*dst.y
-        val ty = src.y - b*dst.x - a*dst.y
-        for (i in p.points.indices) {
-            val (x, y) = p.points[i]
-            val (u, v) = face.marks[i]
-            if (hypot(a*x - b*y + tx - u, b*x + a*y + ty - v) / face.width > p.maxResidual)
-                throw Retry("landmarks")
-        }
-        if (!tx.isFinite() || !ty.isFinite()) throw Retry("landmarks")
-        return Transform(a,b,tx,ty)
+        return fit(face, p.points, p.maxResidual)
     }
 
     fun align(face: Face, p: Profile): FloatArray {

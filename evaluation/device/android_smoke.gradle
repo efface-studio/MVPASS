@@ -1,0 +1,21 @@
+// Explicit, local regression variant. Exercise the native JNI calls after R8.
+// Only a disposable emulator may receive these debug-signed APKs. The release
+// build and all distribution keys remain separate.
+beforeProject { project ->
+    project.pluginManager.withPlugin('com.android.application') {
+        project.androidComponents.finalizeDsl { android ->
+            if (project.findProperty('rgbPilot') != 'true') {
+                throw new GradleException('Use -PrgbPilot=true for the RGB integration tests')
+            }
+            def variant = android.buildTypes.create('pilotCheck')
+            variant.initWith(android.buildTypes.getByName('release'))
+            variant.signingConfig = android.signingConfigs.getByName('debug')
+            variant.matchingFallbacks = ['release']
+            variant.applicationIdSuffix = '.rgbsmoke'
+            def smoke = android.sourceSets.getByName('pilotCheck')
+            smoke.java.srcDir('../../evaluation/device/smoke')
+            smoke.manifest.srcFile('../../evaluation/device/smoke/AndroidManifest.xml')
+            smoke.assets.srcDir('../../.local/android-replay')
+        }
+    }
+}

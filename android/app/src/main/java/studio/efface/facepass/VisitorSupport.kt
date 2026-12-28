@@ -174,7 +174,7 @@ internal class VisitorSupport(
         CheckIn.FACE -> "카메라를 바라봐 주세요."
         CheckIn.LOGIN -> if (password) "비밀번호를 입력한 뒤 로그인 버튼을 누르세요."
             else "화면의 키보드로 아이디를 입력한 뒤 다음을 누르세요."
-        CheckIn.DESK -> "표시된 항목을 확인하고 화면 아래의 버튼을 누르세요."
+        CheckIn.DESK, CheckIn.REVIEW -> "표시된 항목을 확인하고 화면 아래의 버튼을 누르세요."
         else -> "이용을 마쳤다면 처음으로를 누르세요."
     }
     private fun present(title: String, body: String, action: String, run: () -> Unit) {

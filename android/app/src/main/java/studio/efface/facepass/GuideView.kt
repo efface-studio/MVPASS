@@ -29,6 +29,13 @@ class GuideView(context: Context, attrs: AttributeSet): View(context,attrs) {
     private var direction = 0
     private var holding = false
     private var since = 0L
+    private var trial: List<TrialBox>? = null
+
+    internal fun showTrial(boxes: List<TrialBox>?) {
+        if (trial == boxes) return
+        trial = boxes
+        invalidate()
+    }
 
     fun show(screen: Screen) {
         val next = when (screen.message) { "left" -> -1; "right" -> 1; else -> 0 }
@@ -40,6 +47,18 @@ class GuideView(context: Context, attrs: AttributeSet): View(context,attrs) {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        trial?.let { boxes ->
+            for (box in boxes) {
+                pen.color = when (box.state) {
+                    "green" -> 0xFF45EB94.toInt()
+                    "red" -> 0xFFFF675E.toInt()
+                    else -> 0xFFDFE3EA.toInt()
+                }
+                bounds.set(box.left,box.top,box.right,box.bottom)
+                canvas.drawRoundRect(bounds,14f*dp,14f*dp,pen)
+            }
+            return
+        }
         val r = minOf(width*0.33f,height*0.32f)
         if (r < 1f) return
         val y = height/2f
@@ -68,7 +87,8 @@ class GuideView(context: Context, attrs: AttributeSet): View(context,attrs) {
 }
 
 class StepView(context: Context,attrs: AttributeSet): View(context,attrs) {
-    private val labels = listOf("정면","왼쪽","오른쪽")
+    private val standardLabels = listOf("정면","왼쪽","오른쪽")
+    private var labels = standardLabels
     private val dp = resources.displayMetrics.density
     private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
@@ -77,10 +97,15 @@ class StepView(context: Context,attrs: AttributeSet): View(context,attrs) {
     var accent="#204FCC".toColorInt()
         set(value) { field=value; invalidate() }
     private var items: List<Int> = emptyList()
+    private var displayed = IntArray(0)
+    private var frameAt = 0L
 
-    fun update(progress: List<Int>) {
-        if (progress == items) return
+    fun update(progress: List<Int>, names: List<String> = standardLabels) {
+        if (progress == items && labels == names) return
+        labels = names
         items = progress
+        if (displayed.size != items.size) displayed = IntArray(items.size)
+        if (items.size == 5) frameAt = SystemClock.uptimeMillis()
         visibility = if (items.isEmpty()) GONE else VISIBLE
         contentDescription = items.indices.joinToString(", ") { labels[it]+" "+items[it]+"%" }
         invalidate()
@@ -88,18 +113,30 @@ class StepView(context: Context,attrs: AttributeSet): View(context,attrs) {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (items.size != 3) return
-        val cell = width/3f
+        if (items.isEmpty() || items.size != labels.size) return
+        val cell = width/items.size.toFloat()
         val y = height-6f*dp
         pen.textSize = minOf(15*dp*resources.configuration.fontScale,cell/6.2f)
-        items.forEachIndexed { i, value ->
+        val now = SystemClock.uptimeMillis()
+        val smooth = items.size == 5 && ValueAnimator.areAnimatorsEnabled() && isShown
+        val increment = ((now-frameAt) / 6).coerceIn(1L,100L).toInt()
+        frameAt = now
+        var updating = false
+        items.forEachIndexed { i, target ->
+            // Count towards observed progress only. A revoked step drops immediately.
+            val value = if (smooth) minOf(target,displayed[i]+increment) else target
+            displayed[i] = value
+            if (value < target) updating = true
             val start = i*cell+5*dp
             val span = cell-10*dp
             pen.color = "#E9EEF6".toColorInt()
             canvas.drawRoundRect(start,y-5*dp,start+span,y,3*dp,3*dp,pen)
             pen.color = if (value == 100) "#047954".toColorInt() else if (value > 0) accent else "#596682".toColorInt()
             if (value > 0) canvas.drawRoundRect(start,y-5*dp,start+span*value/100,y,3*dp,3*dp,pen)
-            canvas.drawText(labels[i]+"  "+value+"%",cell*(i+0.5f),y-14*dp,pen)
+            val caption = labels[i]+"  "+value+"%"
+            val compact = if (items.size == 5 && value > 0) "$value%" else labels[i]
+            canvas.drawText(if (pen.measureText(caption) > span) compact else caption,cell*(i+0.5f),y-14*dp,pen)
         }
+        if (updating) postInvalidateOnAnimation()
     }
 }

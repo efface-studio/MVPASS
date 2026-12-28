@@ -2,6 +2,8 @@ package studio.efface.facepass
 
 import android.app.ActivityManager
 import android.content.Context
+import com.google.mlkit.vision.face.FaceDetector
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.os.PowerManager
 import android.os.SystemClock
@@ -12,7 +14,8 @@ import java.util.Base64
 data class Screen(
     val message: String, val state: String, val online: Boolean, val paired: Boolean,
     val purpose: Purpose, val progress: List<Int>, val greeting: String?, val brand: KioskBrand=KioskBrand(),
-    val options: AttendanceOptions=AttendanceOptions(), val assistance: String = "idle"
+    val options: AttendanceOptions=AttendanceOptions(), val assistance: String = "idle",
+    val trial: TrialPermit? = null
 ) {
     val enrolling get() = paired && progress.isNotEmpty() && message != "enrolled"
     val hasMenu get() = paired && state in setOf("pending","ready") &&
@@ -24,7 +27,8 @@ data class Screen(
 }
 
 // All state, inference and disk/network writes run on a single serial worker.
-class Station(private val context: Context, private val render: (Screen) -> Unit) : AutoCloseable {
+class Station(private val context: Context, private val detector: FaceDetector,
+              private val render: (Screen) -> Unit) : AutoCloseable {
     private val store = DeviceStore(context)
     internal val updates = KioskUpdates(context,store)
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -48,6 +52,48 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
     @Volatile private var options = AttendanceOptions()
     val faceSetup get() = options.faceStatus
     private var assistance = "idle"
+    @Volatile internal var trialPermit: TrialPermit? = null
+        private set
+    private var trialFlow: TrialFlow? = null
+
+    private fun updatePermit(permit: TrialPermit?) {
+        if (trialPermit == permit) return
+        trialPermit = permit
+        trialFlow?.let { finishTrial(it.visit) }
+    }
+
+    internal fun trial(visit: TrialVisit): TrialFlow {
+        val api = checkNotNull(client)
+        val key = if (visit.admin) grant else null
+        fun authorized(): Boolean = TrialPermit.enabled && !visit.cancelled && online &&
+            client === api && purpose == Purpose.ATTENDANCE && status == "pending" &&
+            trialPermit == visit.permit && if (visit.admin) {
+                editing && key != null && grant == key && uptime() < grantDeadline
+            } else !editing
+        if (!authorized()) throw Retry(if (visit.admin && (key == null || uptime() >= grantDeadline)) "key" else "offline")
+        trialFlow?.let { check(it.visit === visit); return it }
+        val service = TrialService(visit,key,::authorized,{ operation,body ->
+            if (operation == "trial-attend" || operation == "trial-enroll") checkTrialCamera()
+            api.post(operation,body)
+        },::uptime)
+        return TrialFlow(context, service, detector).also { trialFlow = it }
+    }
+
+    internal fun checkTrialCamera() {
+        if (power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE) throw Retry("heat")
+        if (context.checkSelfPermission(android.Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED ||
+            cameraCheck == CameraCheck.FAILED) throw Retry("camera")
+    }
+
+    internal fun finishTrial(visit: TrialVisit) {
+        if (trialFlow != null && trialFlow?.visit !== visit) return
+        visit.cancelled = true
+        val previous = trialFlow
+        trialFlow = null
+        if (visit.admin) closeOperator()
+        previous?.close()
+    }
+
     var choseFace = false
     fun terminalPost(action: String, data: JSONObject): JSONObject {
         check(online && purpose == Purpose.ATTENDANCE && status in setOf("pending","ready"))
@@ -74,7 +120,7 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
     private fun show(reason: String,greeting: String? = null) {
         val progress = enrollment?.let { enrollmentProgress(it.count,capture?.progress ?: 0) }
             ?: if (reason == "enrolled" && uptime() < completedUntil) listOf(100,100,100) else emptyList()
-        val screen = Screen(reason,status,online,client != null,purpose,progress,greeting,client?.branding ?: KioskBrand(),options,assistance)
+        val screen = Screen(reason,status,online,client != null,purpose,progress,greeting,client?.branding ?: KioskBrand(),options,assistance,trialPermit)
         if (lastScreen != screen) {
             render(screen)
             lastScreen = screen.copy(greeting = null)
@@ -82,6 +128,7 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
     }
 
     fun edit() {
+        trialFlow?.let { finishTrial(it.visit) }
         editing = true
         cancelEnrollment()
         grant = null
@@ -230,7 +277,10 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
 
     private fun invalidate(state: String, forget: Boolean = false) {
         cancelEnrollment()
-        if (state != "pending") closeOperator()
+        if (state != "pending") {
+            updatePermit(null)
+            closeOperator()
+        }
         models?.close()
         models = null
         capture = null
@@ -306,7 +356,7 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
             }
             val api = client ?: DeviceApi(checkNotNull(draft),store)
             if (draft == null) updates.attach(api)
-            if (!online) { show("offline"); return }
+            if (!online) { updatePermit(null); show("offline"); return }
             val cache = if (gallery == null) store.read("roster")?.let { JSONObject(String(it,Charsets.UTF_8)) } else null
             val previous = cache?.getLong("revision") ?: revision
             val info = ActivityManager.MemoryInfo()
@@ -318,6 +368,10 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
             val req = JSONObject().put("app_version",BuildConfig.VERSION_NAME).put("revision",previous)
                 .put("model_version",gallery?.profile?.version).put("health",health)
                 .put("memory_mb",info.availMem/1048576)
+            val camera = if (BuildConfig.RGB_PILOT && purpose == Purpose.ATTENDANCE)
+                TrialPermit.report(TrialPermit.enabled && FaceCamera.supportsTrial(context))
+                else null
+            if (camera != null) req.put("face_camera",camera)
             val began = uptime()
             val res = api.post("sync",req)
             if (draft != null) {
@@ -330,6 +384,7 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
             val includesFace = purpose == Purpose.ATTENDANCE && features != null &&
                 (0 until features.length()).any { features.optString(it) == "face" }
             options = AttendanceOptions.read(res.optJSONObject("services"),includesFace)
+            if (BuildConfig.RGB_PILOT) updatePermit(TrialPermit.read(res,camera,epoch()))
             assistance = res.optString("assistance","idle")
             if (purpose == Purpose.ATTENDANCE && !options.face && res.getString("action") == "pending") choseFace = false
             when (val action = res.getString("action")) {

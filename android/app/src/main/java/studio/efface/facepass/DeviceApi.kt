@@ -84,6 +84,8 @@ class DeviceApi(config: JSONObject, private val store: DeviceStore) {
         private set
 
     fun post(operation: String, body: JSONObject): JSONObject {
+        if (operation.startsWith("trial-") || (operation == "member-login" && body.opt("intent") == "trial-face"))
+            check(TrialPermit.enabled)
         val path = "/v1/device/$operation"
         val nonce = uuid()
         val timestamp = epoch()
@@ -109,7 +111,11 @@ class DeviceApi(config: JSONObject, private val store: DeviceStore) {
             }
             conn.outputStream.use { it.write(raw) }
             check(conn.responseCode == 200)
-            val limit = if (operation in listOf("model","sync")) 48 * 1024 * 1024 else 128 * 1024
+            val limit = when (operation) {
+                "model","sync" -> 48 * 1024 * 1024
+                "trial-gallery" -> 256 * 1024 // 32 members × 5 signed SFace views
+                else -> 128 * 1024
+            }
             val length = conn.contentLengthLong
             require(length <= limit)
             JSONObject(conn.inputStream.use { it.readDeviceResponse(length, limit) })

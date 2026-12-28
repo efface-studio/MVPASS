@@ -92,7 +92,9 @@ internal class KioskUpdates(context: Context, private val store:DeviceStore) {
         return response
     }
 
-    private fun app(reply:JSONObject) = reply.optJSONObject("app")?.let {
+    // The pilot can still receive the organization's welcome screen but
+    // must never install a package from the production app channel.
+    private fun app(reply:JSONObject) = if (BuildConfig.RGB_PILOT) null else reply.optJSONObject("app")?.let {
         AndroidEdition.read(it,epoch(),BuildConfig.VERSION_CODE,lastApp)
     }
 

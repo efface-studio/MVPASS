@@ -29,7 +29,13 @@ import java.time.format.DateTimeFormatter
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-private fun com.google.mlkit.vision.face.Face.toFace(): Face {
+// Tracking stays disabled so only the detector weights are shared across visits.
+internal fun kioskDetectorOptions(): FaceDetectorOptions = FaceDetectorOptions.Builder()
+    .setMinFaceSize(0.02f)
+    .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
+    .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST).build()
+
+internal fun com.google.mlkit.vision.face.Face.toFace(): Face {
     fun landmark(type: Int) = getLandmark(type)?.position?.let { Point(it.x.toDouble(),it.y.toDouble()) }
     val eyes = listOfNotNull(landmark(FaceLandmark.LEFT_EYE),landmark(FaceLandmark.RIGHT_EYE)).sortedBy { it.x }
     val mouth = listOfNotNull(landmark(FaceLandmark.MOUTH_LEFT),landmark(FaceLandmark.MOUTH_RIGHT)).sortedBy { it.x }
@@ -42,10 +48,7 @@ private fun com.google.mlkit.vision.face.Face.toFace(): Face {
 @androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
 class MainActivity: ComponentActivity() {
     private val worker = Executors.newSingleThreadScheduledExecutor()
-    private val detector = FaceDetection.getClient(FaceDetectorOptions.Builder()
-        .setMinFaceSize(0.02f)
-        .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
-        .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST).build())
+    private val detector = FaceDetection.getClient(kioskDetectorOptions())
     private val scanner = MemberScanner()
     private lateinit var home: TerminalHome
     private var wantsCamera = false
@@ -127,7 +130,7 @@ class MainActivity: ComponentActivity() {
         findViewById<FrameLayout>(R.id.cameraFrame).clipToOutline = true
         preview = findViewById(R.id.preview)
         preview.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-        station = Station(applicationContext) { screen -> runOnUiThread { render(screen) } }
+        station = Station(applicationContext, detector) { screen -> runOnUiThread { render(screen) } }
         home = TerminalHome(this,worker,station,::toggleCamera)
         station.updates.refresh={ if (canRefresh()) home.applyUpdate() }
         station.updates.idle={ canRefresh() && SystemClock.elapsedRealtime()-lastTouch>=20000 }
@@ -192,6 +195,7 @@ class MainActivity: ComponentActivity() {
 
     private fun startCamera() {
         val epoch = ++cameraEpoch
+        val trial = home.trialScan
         val task = ProcessCameraProvider.getInstance(this)
         task.addListener({
             if (!visible || !wantsCamera || epoch != cameraEpoch) return@addListener
@@ -201,10 +205,11 @@ class MainActivity: ComponentActivity() {
                 provider.unbindAll()
                 val selector = CameraSelector.DEFAULT_FRONT_CAMERA
                 val meter = if (home.scan == null) FaceStreamMeter().also { faceMeter = it } else null
-                val target = if (meter == null) null else selector.filter(provider.availableCameraInfos)
+                val target = if (meter == null || trial != null) null else selector.filter(provider.availableCameraInfos)
                     .firstOrNull()?.let(FaceCamera::rate)
-                fun bind(rate: Range<Int>?, defaultQrSize: Boolean = false): Camera {
+                fun bind(rate: Range<Int>?, relaxedPreview: Boolean = false): Camera {
                     val view = Preview.Builder()
+                    if (trial != null && !relaxedPreview) view.setResolutionSelector(FaceCamera.resolution())
                     val builder = ImageAnalysis.Builder()
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     if (meter != null) {
@@ -213,7 +218,8 @@ class MainActivity: ComponentActivity() {
                     }
                     // Prefer full HD analysis for small phone codes. Do not impose
                     // the face camera's 60 fps requirement on a QR-only session.
-                    if (!defaultQrSize) builder.setResolutionSelector(FaceCamera.resolution())
+                    if (trial != null) builder.setResolutionSelector(FaceCamera.trialResolution())
+                    else if (!relaxedPreview) builder.setResolutionSelector(FaceCamera.resolution())
                     val feed = view.build().also { it.surfaceProvider = preview.surfaceProvider }
                     val analysis = builder.build()
                     val confirmation = QrConfirmation()
@@ -229,9 +235,9 @@ class MainActivity: ComponentActivity() {
                     return camera
                 }
                 val bound = try { bind(target) } catch (error: IllegalArgumentException) {
-                    if (meter != null && target == null) throw error
+                    if (meter != null && target == null && trial == null) throw error
                     provider.unbindAll()
-                    bind(null,defaultQrSize = meter == null)
+                    bind(null,relaxedPreview = meter == null || trial != null)
                 }
                 observed?.cameraState?.removeObservers(this)
                 observed = bound.cameraInfo
@@ -244,7 +250,7 @@ class MainActivity: ComponentActivity() {
                         worker.execute {
                             val first = station.cameraCheck != CameraCheck.READY
                             station.cameraCheck = CameraCheck.READY
-                            if (recovering || first) station.sync()
+                            if (visible && epoch == cameraEpoch && (recovering || first)) station.sync()
                         }
                     }
                 }
@@ -291,6 +297,13 @@ class MainActivity: ComponentActivity() {
                 }
                 return
             }
+            val pilot = home.trialScan
+            if (pilot != null) {
+                if (meter == null || time-lastFrame < 40 || station.cameraCheck != CameraCheck.READY) return
+                lastFrame = time
+                trialFrame(proxy,pilot,time,epoch)
+                return
+            }
             if (meter == null || time-lastFrame < 1000 / FaceStream.FPS || !station.needsFrame()) return
             lastFrame = time
             val rotation = proxy.imageInfo.rotationDegrees
@@ -334,6 +347,57 @@ class MainActivity: ComponentActivity() {
         }
     }
 
+    private fun trialFrame(proxy: ImageProxy, visit: TrialVisit, started: Long, epoch: Long) {
+        fun current() = resumed && visible && epoch == cameraEpoch && !visit.cancelled && home.trialScan === visit
+        if (!current()) return
+        try {
+            station.checkTrialCamera()
+            val capture = station.trial(visit)
+            val frame = capture.analyze(proxy,started,::current) ?: return
+            if (!current()) return
+            station.checkTrialCamera()
+            val width = proxy.width
+            val height = proxy.height
+            val rotation = proxy.imageInfo.rotationDegrees
+            val inverse = Matrix()
+            val mapped = proxy.imageInfo.sensorToBufferTransformMatrix.invert(inverse)
+            runOnUiThread {
+                if (!current()) return@runOnUiThread
+                val transform = preview.sensorToViewTransform
+                val boxes = if (transform == null || !mapped) emptyList() else {
+                    inverse.postConcat(transform)
+                    frame.boxes.mapNotNull { box ->
+                        val raw = box.unrotate(rotation) ?: return@mapNotNull null
+                        val rect = RectF(raw.left*width,raw.top*height,raw.right*width,raw.bottom*height)
+                        inverse.mapRect(rect)
+                        TrialBox(rect.left,rect.top,rect.right,rect.bottom,box.state)
+                    }
+                }
+                home.trialFeedback(visit,frame,boxes)
+            }
+            if (!frame.finished) return
+            // The serial executor cannot run this task until analyze's finally
+            // block has released the proxy. No camera buffer is held for HTTP.
+            val feedbackUntil = SystemClock.elapsedRealtime()+500
+            worker.execute {
+                if (!current()) return@execute
+                // Show the outline briefly, then unbind the preview even if
+                // the network is slow. Only this visit can display the reply.
+                preview.postDelayed({ if (current()) home.trialSending(visit) },650)
+                val response = runCatching {
+                    if (SystemClock.elapsedRealtime()-started !in 0L..1500L) throw Retry("timeout")
+                    station.checkTrialCamera()
+                    capture.complete()
+                }
+                if (!visit.cancelled) preview.postDelayed({
+                    if (visible && resumed && !visit.cancelled) home.trialComplete(visit,response)
+                },(feedbackUntil-SystemClock.elapsedRealtime()).coerceAtLeast(0))
+            }
+        } catch (error: Exception) {
+            runOnUiThread { if (current()) home.trialComplete(visit,Result.failure(error)) }
+        }
+    }
+
     internal fun setup() {
         if (cameraError && paired && wantsCamera) {
             if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera()
@@ -342,7 +406,7 @@ class MainActivity: ComponentActivity() {
         }
         clearGreeting()
         panel?.close()
-        panel=OperatorPanel(this,worker,station,emphasis) { biometric ->
+        panel=OperatorPanel(this,worker,station,emphasis,home::manageTrial) { biometric ->
             faceMeter?.summary(BuildConfig.DEBUG && biometric,SystemClock.elapsedRealtimeNanos())
         }.also { it.open(paired) }
     }
