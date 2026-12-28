@@ -1,0 +1,194 @@
+import { useRef, useState } from "react";
+import { ChevronDown, Search } from "lucide-react";
+import { localDate, query, request, textField, useResource } from "@/lib/api";
+import { Empty, Loading, Modal, Pager, Pill } from "../Shared";
+import { updated, type Customer, type WorkspaceProps } from "./options";
+
+const states = {
+  pending: "승인 대기", changed: "재승인 필요", active: "승인됨",
+  expired: "기간 만료", stopped: "승인 중지", unavailable: "승인 불가",
+};
+const reasons = {
+  organization: "기관 이용 중지", features: "얼굴 인증·회원 로그인 기능 확인 필요",
+  site: "사업장 이용 중지", model: "별도 인증 모델 사용 중", blocked: "기관에서 기기 차단",
+  connect: "무브페이스 앱에서 계정으로 로그인해 주세요.", account: "기기 계정 확인 필요",
+  build: "앱 버전 확인 필요", scheduled: "승인 시작 전",
+};
+type Device = {
+  org_id: string; organization: string; slug: string; site_id: string; site: string;
+  device_id: string; device: string; login: string | null; app_version: string | null;
+  moveface: boolean; last_seen: string | null; revision: string;
+  expires: number | null; stopped_at: number | null; can_stop: boolean; status: keyof typeof states;
+  reason: keyof typeof reasons | null;
+};
+type Calendar = { today: string; latest: string };
+type Queue = Calendar & { items: Device[]; total: number };
+type Selection = { item: Device; stop: boolean } & Calendar;
+type Props = WorkspaceProps & { org?: Customer; onSaved: (message: string) => void };
+
+const day = 86400000;
+const presets = [
+  ["30일", 30], ["90일", 90], ["180일", 180], ["1년", 1], ["3년", 3], ["5년", 5], ["10년", 10],
+] as const;
+
+// Calendar dates come from the server in Korea time. Do date-only arithmetic
+// in UTC so a browser in another time zone cannot shift the selected day.
+function after(start: string, days: number) {
+  return new Date(Date.parse(start) + days * day).toISOString().slice(0, 10);
+}
+function through(start: string, length: number) {
+  if (length >= 30) return after(start, length - 1);
+  const date = new Date(start);
+  date.setUTCFullYear(date.getUTCFullYear() + length);
+  return after(date.toISOString().slice(0, 10), -1);
+}
+function expiry(seconds: number) {
+  const value = localDate(seconds);
+  return value.endsWith("T00:00") ? localDate(seconds - 1).slice(0, 10) : value.replace("T", " ");
+}
+function account(item: Device) {
+  return item.login ? item.slug + "." + item.login : item.slug + ".mvpass.kr";
+}
+function action(item: Device) {
+  if (item.status === "active") return "기간 변경";
+  return item.status === "pending" ? "승인" : "재승인";
+}
+
+function ApprovalDialog({ target, user, close, saved }: {
+  target: Selection; user: Props["user"]; close: () => void; saved: Props["onSaved"];
+}) {
+  const { item, stop, today, latest } = target;
+  const current = item.expires && item.can_stop ? localDate(item.expires - 1).slice(0, 10) : null;
+  const renew = !stop && !!current && item.status === "active";
+  const base = current && renew ? after(current, 1) : today;
+  const first = current ?? through(today, 30);
+  const [end, setEnd] = useState(first);
+  const daysInput = useRef<HTMLInputElement>(null);
+  const [manual, setManual] = useState(!!current);
+  const days = end ? (Date.parse(end) - Date.parse(today)) / day + 1 : 0;
+  const maxDays = (Date.parse(latest) - Date.parse(today)) / day + 1;
+  const shorter = !!current && !!end && end < current;
+  const label = stop ? "승인 중지" : action(item);
+
+  async function submit() {
+    if (!stop && (!end || end < today || end > latest)) {
+      throw new Error("오늘부터 " + latest + " 사이의 날짜를 선택하세요.");
+    }
+    if (renew && end === current) throw new Error("변경할 만료일을 선택하세요.");
+    const command = stop ? { action: "stop" } : { action: "approve", valid_through: end };
+    await request("/face-approvals/" + item.org_id + "/" + item.device_id, "PUT",
+      { ...command, site_id: item.site_id, revision: item.revision }, user.csrf, undefined, "platform");
+    close();
+    const details = item.organization + " · " + item.device;
+    saved(stop ? details + " 기기의 승인을 중지했습니다." :
+      details + " 기기를 " + end + "까지 승인했습니다. " +
+      (item.moveface ? "무브페이스에서 ‘승인 상태 확인’을 누르고 관리자 키를 입력하세요." : "키오스크를 다시 동기화하세요."));
+  }
+  return <Modal title={"기기 " + label} save={stop ? "중지하기" : renew ? "변경 저장" : "승인하기"}
+    danger={stop || shorter} close={close} onSave={submit}>
+    <div className="approval-identity">
+      <strong>{item.organization} · {item.site}</strong>
+      <span>{item.device} · {account(item)}</span>
+      <small>{item.app_version} · 기기 {item.device_id.slice(0, 8)}</small>
+      {item.expires && <small>기존 승인 {expiry(item.expires)}까지</small>}
+    </div>
+    {stop ? <p>이 기기에서 얼굴 등록과 인식을 중지합니다. 기존 회원의 등록 정보는 유지되며, 다시 사용하려면 재승인이 필요합니다.</p> : <>
+      <fieldset className="approval-presets">
+        <legend>{renew ? "기존 만료일에서 연장" : "승인 기간 선택"}</legend>
+        <div>{presets.map(([text, length]) => {
+          const value = through(base, length);
+          return <button key={text} className="btn" type="button" aria-pressed={!manual && end === value}
+            disabled={value > latest} onClick={() => { setManual(false); setEnd(value); }}>{text}</button>;
+        })}
+          <button className="btn" type="button" aria-pressed={manual}
+            onClick={() => { setManual(true); daysInput.current?.focus(); daysInput.current?.select(); }}>직접</button>
+        </div>
+      </fieldset>
+      <div className="approval-dates">
+        <label>오늘부터 총 일수
+          <input ref={daysInput} type="number" inputMode="numeric" required min={1} max={maxDays} step={1}
+            value={days > 0 ? days : ""} onChange={event => {
+              setManual(true);
+              const value = event.target.valueAsNumber;
+              setEnd(Number.isInteger(value) && value > 0 && value <= maxDays ? after(today, value - 1) : "");
+            }}/>
+        </label>
+        <label>만료일 직접 지정
+          <input type="date" required min={today} max={latest} value={end}
+            onChange={event => { setManual(true); setEnd(event.target.value); }}/>
+        </label>
+      </div>
+      <div className="approval-summary">
+        <strong aria-live="polite">{days > 0 && days <= maxDays ? end + " 23:59까지 · 한국 시간" : "만료일을 다시 선택하세요."}</strong>
+        <p>오늘부터 최대 10년({latest})까지 지정할 수 있습니다. 기존 회원이 동의한 보관 기간은 바뀌지 않습니다.</p>
+      </div>
+      {shorter && <label className="check negative"><input type="checkbox" required/>기존 승인 기간을 단축합니다.</label>}
+    </>}
+  </Modal>;
+}
+
+export function FaceApprovals({ org, revision, user, onSaved }: Props) {
+  const [target, select] = useState<Selection>();
+  const [status, setStatus] = useState("");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(0);
+  const path = "/face-approvals" + query({ org_id: org?.id, q: search, status, offset: page * 25 });
+  const { data, error } = useResource<Queue>(path, revision, 30000, "platform");
+  const Heading = org ? "h2" : "h1";
+  return <section className="face-approvals" aria-label="얼굴인식 기기 승인">
+    <div className="op-title"><div>
+      <Heading>기기 승인</Heading>
+      <p>무브페이스에서 로그인한 iPhone의 계정과 앱 버전을 확인한 후 승인하세요.</p>
+    </div><a className="op-link" href={org ? "#" + org.id + "/changes" : "#changes"}>변경 이력</a></div>
+    <form className="approval-filters" role="search" aria-label="기기 검색" onSubmit={event => {
+      event.preventDefault();
+      setSearch(textField(new FormData(event.currentTarget), "q")); setPage(0);
+    }} onReset={() => { setStatus(""); setSearch(""); setPage(0); }}>
+      <div className="approval-select"><select aria-label="승인 상태" value={status} onChange={event => { setStatus(event.target.value); setPage(0); }}>
+        <option value="">전체 상태</option>
+        {Object.entries(states).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
+      </select><ChevronDown aria-hidden size={16}/></div>
+      <input aria-label="기관, 기기명 또는 계정" name="q" type="search" placeholder="기관, 기기명 또는 계정" maxLength={100}/>
+      <button className="btn" type="submit"><Search aria-hidden/>검색</button>
+      {(status || search) && <button type="reset" className="link">초기화</button>}
+    </form>
+    {!data ? <Loading error={error}/> : <>
+      <div className="op-directory">
+        <div className="approval-row approval-head" aria-hidden="true">
+          <span>기관 · 사업장</span><span>기기 · 계정</span><span>앱 버전 · 최근 연결</span>
+          <span>승인 상태 · 만료일</span><span>관리</span>
+        </div>
+        {data.items.length ? <ul>{data.items.map(item => {
+          const open = (stop: boolean) => select({ item, stop, today: data.today, latest: data.latest });
+          const waiting = item.reason === "connect";
+          return <li className="approval-row" key={item.org_id + item.device_id}>
+            <div className="approval-site">
+              <a className="op-link" href={"#" + item.org_id + "/approvals"}>{item.organization}</a>
+              <small>{item.site}</small>
+            </div>
+            <div className="approval-name"><strong>{item.device}</strong><small>{account(item)}</small></div>
+            <div className="approval-version">{item.app_version ?? "버전 확인 전"}
+              <small>{item.last_seen ? updated(item.last_seen) : "연결 기록 없음"}</small>
+            </div>
+            <div className="approval-status">
+              <Pill tone={item.status === "active" ? "good" : item.status === "pending" ? "approval-pending" :
+                item.status === "changed" || item.status === "expired" ? "warn" : ""}>
+                {waiting ? "연결 대기" : states[item.status]}
+              </Pill>
+              {item.reason ? <small>{reasons[item.reason]}</small> :
+                item.expires && <small>{item.stopped_at ? localDate(item.stopped_at).slice(0, 10) + " 중지" : expiry(item.expires) + "까지"}</small>}
+            </div>
+            <div className="approval-actions">
+              {!item.reason && <button className={"btn" + (item.status === "pending" ? " primary" : "")}
+                onClick={() => open(false)}>{action(item)}</button>}
+              {item.can_stop && <button className="btn negative" onClick={() => open(true)}>중지</button>}
+            </div>
+          </li>;
+        })}</ul> : <Empty>{status || search ? "조건에 맞는 기기가 없습니다." :
+          "연결된 기기가 없습니다. 기관 관리자가 iOS 출석 체크 계정을 만들고 무브페이스 앱에서 로그인하면 여기에 표시됩니다."}</Empty>}
+      </div>
+      <Pager total={data.total} page={page} set={setPage} size={25}/>
+    </>}
+    {target && <ApprovalDialog target={target} user={user} close={() => select(undefined)} saved={onSaved}/>}
+  </section>;
+}

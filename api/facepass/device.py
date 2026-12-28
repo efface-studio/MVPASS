@@ -153,7 +153,8 @@ class Terminal(Scope):
         ):
             return None
         return self.conn.execute(
-            """SELECT id,expires FROM ios_face_trials WHERE org_id=%s AND site_id=%s
+            """SELECT coalesce(scope_id,id) AS id,id AS registration_id,expires FROM ios_face_trials
+            WHERE org_id=%s AND site_id=%s AND stopped_at IS NULL
             AND device_id=%s AND version=%s AND key_hash=%s AND starts<=%s AND expires>%s""",
             (
                 self.org,

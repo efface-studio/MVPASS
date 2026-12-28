@@ -44,13 +44,16 @@ export interface Change {
   org_id:string|null;
   action:string;
   created_at:string;
-  snapshot:null | {publication:number;platforms:string[];kind:"app"|"display"} | (Entitlements & {name:string;enabled:boolean;extras?:Feature[];slug?:string;subject?:string;
+  snapshot:null | {device_id:string;site_id:string;device:string;site:string;app_version:string|null;
+    previous_expires:number|null;expires:number|null} | {publication:number;platforms:string[];kind:"app"|"display"} | (Entitlements & {name:string;enabled:boolean;extras?:Feature[];slug?:string;subject?:string;
     admin_hours?:number;member_hours?:number;qr_seconds?:number;advance_days?:number});
 }
 export const actions:Record<string,string> = {
   ...Object.fromEntries(Object.entries(providers).flatMap(([key, {name}]) =>
     Object.entries({updated:"키 등록·교체",enabled:"사용 재개",disabled:"사용 중지",removed:"키 삭제"})
       .map(([action,label])=>["oauth."+key+"."+action,name+" 로그인 "+label]))),
+  "face.approved":"얼굴인식 기기 승인","face.reapproved":"얼굴인식 기기 재승인",
+  "face.extended":"기기 승인 연장","face.shortened":"기기 승인 기간 단축","face.stopped":"기기 승인 중지",
   "ios.registration":"iOS 서명본 등록 요청",
   "ota.published":"키오스크 업데이트 발행","ota.stopped":"키오스크 업데이트 중단",
   created:"기관 생성",updated:"설정 변경",resumed:"이용 재개",paused:"일시 중지",
@@ -61,7 +64,7 @@ export const actions:Record<string,string> = {
 export type WorkspaceProps = {user:Operator; revision:number};
 export const tabs=[
   ["dashboard","운영 현황","홈"],["inquiries","도입 문의","문의"],["list","기업·기관 관리","기관"],["features","등급·기능","기능"],
-  ["access","주소·이용 정책","정책"],["staff","기관 관리자","관리자"],["ota","키오스크 업데이트","OTA"],
+  ["access","주소·이용 정책","정책"],["staff","기관 관리자","관리자"],["approvals","기기 승인","승인"],["ota","키오스크 업데이트","OTA"],
   ["oauth","간편 로그인","로그인"],["changes","변경 이력","이력"],["account","내 계정","계정"],
 ] as const;
 export type Tab = typeof tabs[number][0];
