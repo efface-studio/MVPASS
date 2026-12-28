@@ -55,7 +55,8 @@ enum FaceVideo {
 #endif
 
 extension VNFaceObservation {
-    func measurements(width: Int, height: Int, alignToEyes: Bool = false) -> Face {
+    func measurements(width: Int, height: Int, alignToEyes: Bool = false,
+                      motionCheck: Bool = false) -> Face {
         let rect = VNImageRectForNormalizedRect(boundingBox, width, height)
         let size = CGSize(width: width,height: height)
         func points(_ region: VNFaceLandmarkRegion2D?) -> [Point] {
@@ -79,7 +80,16 @@ extension VNFaceObservation {
         func below(_ p: Point) -> Double { p.y*axis.x-p.x*axis.y }
         let lips = points(landmarks?.outerLips).sorted { along($0) < along($1) }
         var marks = eyes
-        if let nose = points(landmarks?.noseCrest).max(by: { below($0) < below($1) }) { marks.append(nose) }
+        let crest = points(landmarks?.noseCrest)
+        #if MVPASS_FACE_TRIAL && !MVPASS_FACE_CHECK
+        if motionCheck {
+            if let nose = RGBPresence.noseTip(crest:crest,midline:points(landmarks?.medianLine),eyes:eyes) {
+                marks.append(nose)
+            }
+        } else if let nose = crest.max(by: { below($0) < below($1) }) { marks.append(nose) }
+        #else
+        if let nose = crest.max(by: { below($0) < below($1) }) { marks.append(nose) }
+        #endif
         if let left = lips.first, let right = lips.last, left.x < right.x { marks += [left,right] }
         let span = eyes.count == 2 && marks.count < 5 ? hypot(eyes[1].x-eyes[0].x,eyes[1].y-eyes[0].y) : nil
         var expression: Face.Expression?
@@ -115,7 +125,7 @@ extension VNFaceObservation {
 
 // Borrow pixels only while the underlying buffer is locked.
 func withVisionFrame(_ image: CVPixelBuffer, retryMirrored: Bool = false,
-                     enrollment: Bool = false, alignToEyes: Bool = false,
+                     enrollment: Bool = false, alignToEyes: Bool = false, motionCheck: Bool = false,
                      retryGeometry: (Face,Int) -> Bool = { _,_ in false },
                      rules: (any AlignmentRules)? = nil, detail: (DetailOutcome) -> Void = { _ in },
                      _ body: ([Face], RgbFrame) throws -> Void) throws {
@@ -123,7 +133,9 @@ func withVisionFrame(_ image: CVPixelBuffer, retryMirrored: Bool = false,
     func detect(_ handler: VNImageRequestHandler, _ w: Int, _ h: Int, pose: Bool) throws -> [Face] {
         let detection = VNDetectFaceLandmarksRequest()
         try handler.perform([detection])
-        let found = (detection.results ?? []).map { $0.measurements(width:w,height:h,alignToEyes:alignToEyes) }
+        let found = (detection.results ?? []).map {
+            $0.measurements(width:w,height:h,alignToEyes:alignToEyes,motionCheck:motionCheck)
+        }
         // Landmark geometry is the primary measurement. A continuous pose
         // request can fill the missing nod angle on enrollment only. It must
         // neither discard a second face nor replace the original landmarks.

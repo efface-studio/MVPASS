@@ -59,7 +59,13 @@ struct MockFeed {
     }
 
     mutating func prepare() throws {
-        for _ in 0..<3 { try show() }
+        var percent = 0
+        for _ in 0..<3 {
+            try show()
+            let next = scan.preparation!
+            precondition(next.percent > percent && next.prompting == (scan.challenge != nil))
+            percent = next.percent
+        }
         precondition(scan.challenge?.cue != nil && scan.progress == 20 && scan.checkingPresence)
     }
 
@@ -75,6 +81,51 @@ struct MockFeed {
             precondition(scan.progress == 60+index*40)
         }
         precondition(!scan.checkingPresence && result == nil && scan.samples.isEmpty)
+        if scan.enrolling { precondition(scan.preparation?.prompting == false) }
+        else { precondition(scan.preparation == nil) }
+    }
+}
+
+// A stationary face with either lateral point just below the actual tip.
+// The three-point crest and the six-point crest have different index layouts.
+for angle in [-0.69,0,0.58] {
+    func tilted(_ x: Double,_ y: Double) -> Point {
+        Point(x:81+x*cos(angle)-y*sin(angle),y:62+x*sin(angle)+y*cos(angle))
+    }
+    let eyes = [tilted(-20,0),tilted(20,0)]
+    let tip = tilted(0.2,27)
+    let short = [tilted(0,0),tilted(0,12),tip]
+    let line = short + [tilted(0,19),tilted(1,34),tilted(1,42)]
+    for crest in [short,short+[line[3],tilted(-7,27.3),tilted(7,26.8)],
+                  short+[line[3],tilted(-7,26.8),tilted(7,27.3)]] {
+        let chosen = RGBPresence.noseTip(crest:crest,midline:line,eyes:eyes)
+        precondition(chosen?.x == tip.x && chosen?.y == tip.y)
+        precondition(RGBPresence.noseTip(crest:crest,midline:[],eyes:eyes) == nil)
+        precondition(RGBPresence.noseTip(crest:crest,midline:line,eyes:[]) == nil)
+    }
+}
+
+// If the eyes, lips and nose agree but the mounted camera sees a longer
+// nose-to-eye distance, acquire a real baseline. Never accept a side view.
+func proportion(_ ratio: Double, dx: Double = 0, yaw: Double = 0, pitch: Double = 0) -> Face {
+    let f = face()
+    var marks = f.marks
+    marks[2] = Point(x:80+dx,y:75.6+40.7*ratio)
+    return Face(center:f.center,width:f.width,yaw:yaw,marks:marks,height:f.height,
+                pitch:pitch,expression:f.expression)
+}
+for positive in [0.30,0.694] {
+    var feed = MockFeed([],enrolling:true)
+    for _ in 0..<5 { try feed.show(proportion(positive),after:33) }
+    precondition(feed.scan.challenge != nil && feed.scan.checkingPresence && feed.scan.samples.isEmpty)
+}
+for rejected in [proportion(0.76),proportion(0.69,dx:6),proportion(0.69,yaw:20),
+                 proportion(0.69,pitch:24),proportion(0.69,yaw:.nan),face(.blink),face(.mouth)] {
+    var feed = MockFeed()
+    for _ in 0..<5 { try feed.show(rejected) }
+    precondition(feed.scan.challenge == nil && feed.scan.progress == 0)
+    if let reason = RGBPresence.Reading(rejected)?.restHint {
+        precondition(feed.scan.status.instruction == reason)
     }
 }
 
@@ -147,6 +198,7 @@ for (gallery,reason) in [([views],LocalMatch.Reason.match),([unknown],.unknown),
 
 var enrollment = MockFeed([],enrolling:true)
 try enrollment.answer()
+precondition(enrollment.scan.guide.front == 1 && enrollment.scan.preparation?.percent == 86)
 for f in [face(),face(.right),face(pitch:-1),face(.left),face(pitch:1)] {
     for _ in 0..<3 { try enrollment.show(f,after:175) }
 }
@@ -154,6 +206,7 @@ precondition(enrollment.scan.samples.count == 5 && enrollment.scan.status.step =
 var duplicate = MockFeed([views],enrolling:true)
 do {
     try duplicate.answer()
+    precondition(duplicate.scan.guide.front == 0 && duplicate.scan.preparation?.percent == 80)
     for _ in 0..<8 { try duplicate.show(after:190) }
     fatalError("duplicate was not detected")
 } catch let rejection as Retry {

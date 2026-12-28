@@ -30,7 +30,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     #if !MVPASS_FACE_CHECK
     private let approvedCamera: KioskFaceCamera
     private var rgbSession: RGBSession?
-    @Published private(set) var motionProgress: Int?
+    @Published private(set) var motionProgress: RGBSession.Preparation?
     var motionPrompt: ((String) -> Void)?
 
     init(camera: KioskFaceCamera) {
@@ -466,7 +466,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         #if MVPASS_FACE_TRIAL && !MVPASS_FACE_CHECK
         if let motion = rgbSession {
             let feedback = motion.status, guide = motion.guide
-            let progress = motion.checkingPresence ? motion.progress : nil
+            let progress = motion.preparation
             let overlay = frameSize.flatMap { size -> FaceOverlay? in
                 guard !automatic, !motion.enrolling, !motion.boxes.isEmpty else { return nil }
                 return FaceOverlay(size:size,boxes:motion.boxes)
@@ -727,7 +727,7 @@ extension PilotCamera: AVCaptureVideoDataOutputSampleBufferDelegate {
         last = now
         var result: LocalMatch?
         do {
-            try analyze(image) { faces, rgb in
+            try withTrialFrame(image,enrollment:scan == nil,motionCheck:true) { faces, rgb in
                 idle = automatic && faces.isEmpty
                 if clearScene != nil {
                     if clearScene?.observe(faces:faces.count,at:captured) == true {
