@@ -7,6 +7,7 @@ import {errorText,request,textField} from "@/lib/api";
 import {origin} from "@/lib/publicSite";
 import {Brand,Loading} from "../Shared";
 import {SessionBoundary} from "../SessionBoundary";
+import {LoginPreferences} from "../LoginPreferences";
 import type {Operator} from "./options";
 
 const OrganizationWorkspace = dynamic(() => import("./OrganizationWorkspace"), { loading: () => <Loading shape="shell"/> });
@@ -22,7 +23,9 @@ function Login({done}:{done:(user:Operator)=>void}) {
     const form = new FormData(event.currentTarget);
     setBusy(true);
     try {
-      done(await request<Operator>("/login","POST",{login:textField(form,"login"),password:form.get("password")},undefined,undefined,"platform"));
+      done(await request<Operator>("/login","POST",{
+        login:textField(form,"login"), password:form.get("password"), auto_login:form.has("auto_login"),
+      },undefined,undefined,"platform"));
     }catch(err){fail(errorText(err));setBusy(false);}
   }
   return <main className="signin op-signin"><section className="sign-panel">
@@ -32,6 +35,7 @@ function Login({done}:{done:(user:Operator)=>void}) {
       <p className="muted">MVPASS 운영자 전용입니다. <a className="op-link" href={base+"/admin"}>기관 관리자 로그인</a></p>
       <label>운영자 아이디<input name="login" required autoComplete="username" maxLength={64}/></label>
       <label>비밀번호<input name="password" type="password" required autoComplete="current-password" maxLength={256}/></label>
+      <LoginPreferences busy={busy}/>
       {error && <p className="notice error" role="alert">{error}</p>}
       <button type="submit" className="btn primary" disabled={busy}>{busy?"확인 중":"로그인"}<ArrowRight aria-hidden/></button>
     </form>

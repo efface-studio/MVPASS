@@ -16,8 +16,6 @@
 .member-signin .member-form { margin-top:26px; gap:14px; }
 .member-signin .member-form fieldset { margin-bottom:0; }
 .member-secret { display:grid; gap:7px; }
-.member-access .member-form .remember-id { align-self:start; justify-self:start; margin-top:-10px; font-size:14px; }
-.remember-id input { margin:0; }
 .member-recovery, .member-join { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; }
 .member-recovery { margin-top:10px; }
 .member-recovery button { position:relative; font-size:14px; color:var(--color-muted); font-weight:550; min-height:44px; padding:8px 16px; }

@@ -10,6 +10,7 @@ import type { Branding } from "@/lib/branding";
 import { Brand, Loading } from "./Shared";
 import { OrganizationBrand } from "./OrganizationBrand";
 import { SessionBoundary } from "./SessionBoundary";
+import { LoginPreferences } from "./LoginPreferences";
 
 const Workspace = dynamic(()=>import("./AdminWorkspace"), {loading:()=> <Loading shape="shell"/>});
 const identifier=/^[a-zA-Z0-9._-]{1,64}$/;
@@ -25,6 +26,7 @@ function Login({ demo, done, organization }: { organization?: Institution; demo:
     const code = organization?.slug ?? textField(f, "organization");
     const data = {
       organization: customerAddress(code)?.slug ?? code, login: textField(f, "login"), password: f.get("password"),
+      auto_login: f.has("auto_login"),
     };
     if (busy) return;
     if (!identifier.test(data.organization)||!identifier.test(data.login)||typeof data.password!=="string"||!data.password||data.password.length>256) { setError("조직 코드와 계정, 비밀번호를 확인해 주세요."); return; }
@@ -42,6 +44,7 @@ function Login({ demo, done, organization }: { organization?: Institution; demo:
       {!organization&&<label>조직 코드<input name="organization" autoComplete="organization" placeholder="조직 코드" defaultValue={tenantLabel(new URLSearchParams(location.search).get("org")??(demo?"facepass":""))} required maxLength={64}/></label>}
       <label>계정<input name="login" autoComplete="username" placeholder="계정" defaultValue={demo ? "admin" : ""} required maxLength={64}/></label>
       <label>비밀번호<input name="password" type="password" autoComplete="current-password" required maxLength={256} /></label>
+      <LoginPreferences busy={busy}/>
       {error && <p className="notice error" role="alert">{error}</p>}
       <button className="btn primary" disabled={busy}>{busy ? "확인 중" : "로그인"}<ArrowRight /></button>
     </form></section>

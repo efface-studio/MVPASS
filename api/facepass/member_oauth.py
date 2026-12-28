@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from psycopg import Connection
 from pydantic import Field
@@ -39,6 +39,7 @@ class Agreed(Ticket):
 class Connect(Agreed):
     password: str = Field(min_length=1, max_length=256, repr=False)
     login: str | None = Field(None, pattern=r"^[a-zA-Z0-9._-]{1,64}$")
+    auto_login: bool | None = Field(default=None, strict=True)
 
 
 class Register(Agreed):
@@ -125,6 +126,7 @@ def start(
     provider: Provider,
     request: Request,
     response: Response,
+    auto_login: bool = Body(default=True, embed=True, strict=True),
     conn: Connection = Depends(connection, scope="function"),
 ):
     tenants.check_origin(request)
@@ -141,7 +143,7 @@ def start(
     state = oauth_providers.encoded(
         nonce + state_box(ctx.cfg).encrypt(nonce, slug.encode(), provider.encode())
     )
-    browser = secrets.token_urlsafe(32)
+    browser = members.browser_token(members.keeps_login(request) if person else auto_login)
     save(
         ctx,
         "state",
@@ -287,6 +289,7 @@ def complete(
             request,
             response,
             row["account_id"],
+            auto_login=members.keeps_login(request, BROWSER),
             provider=provider,
             revision=flow["client_revision"],
         )
@@ -294,7 +297,13 @@ def complete(
         return {"state": "active", "member": person.summary()}
     ticket = secrets.token_urlsafe(32)
     save(ctx, "connect", ticket, flow, 900)
-    return {"state": "connect", "provider": provider, "ticket": ticket, "signed_in": bool(owner)}
+    return {
+        "state": "connect",
+        "provider": provider,
+        "ticket": ticket,
+        "signed_in": bool(owner),
+        "auto_login": members.keeps_login(request, BROWSER),
+    }
 
 
 def attach(ctx: Scope, flow: dict, site: UUID, account: UUID):
@@ -345,8 +354,16 @@ def connect(data: Connect, request: Request, response: Response):
         if account:
             if owner and account["id"] != owner.account:
                 raise HTTPException(409, CONFLICT)
+            keep = members.keeps_login(request, BROWSER)
+            if not owner and data.auto_login is not None:
+                keep = data.auto_login
             person = members.issue_session(
-                ctx, request, response, account["id"], verified=account["password_hash"]
+                ctx,
+                request,
+                response,
+                account["id"],
+                verified=account["password_hash"],
+                auto_login=keep,
             )
             attach(person, flow, person.site, person.account)
             clear(response)
@@ -381,6 +398,11 @@ def remove(provider: Provider, data: Confirm, request: Request, response: Respon
             )
             person.audit("member.unlink." + provider, person.account)
             return members.issue_session(
-                person, request, response, person.account, verified=account["password_hash"]
+                person,
+                request,
+                response,
+                person.account,
+                verified=account["password_hash"],
+                auto_login=members.keeps_login(request),
             ).summary()
     raise HTTPException(400, "비밀번호를 확인해 주세요.")

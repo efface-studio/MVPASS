@@ -29,6 +29,7 @@ COLUMNS = "id,slug,name,plan,features,enabled,revision,created_at,updated_at,adm
 class Login(Data):
     login: Code
     password: str = Field(min_length=1, max_length=256, repr=False)
+    auto_login: bool = Field(default=True, strict=True)
 
 
 class Selection(Data):
@@ -203,7 +204,7 @@ def login(data: Login, request: Request, response: Response):
             response.set_cookie(
                 COOKIE,
                 raw,
-                max_age=LIFETIME,
+                max_age=LIFETIME if data.auto_login else None,
                 path="/v1/platform",
                 httponly=True,
                 secure=bool(cfg.platform_origin) or cfg.origin.startswith("https://"),

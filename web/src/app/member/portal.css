@@ -202,7 +202,6 @@ body:has(main.member-shell,main.public-application) { background:#f4f6f9; }
   .portal-forms .member-access h2 { font-size:27px; }
   .portal-forms .member-form label { font-size:14px; gap:7px; }
   .portal-forms .member-form fieldset { gap:16px; }
-  .portal-forms .member-form .remember-id { margin-top:-6px; }
   .portal-branch { margin:6px 0 14px; gap:6px; font-size:14px; }
   .portal-branch>span { padding-inline:6px; }
   .portal-person { min-height:130px; gap:12px; padding:20px; }
