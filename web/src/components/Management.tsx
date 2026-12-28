@@ -1,3 +1,4 @@
+import { DirectoryImport } from "./DirectoryImport";
 import { ExcelButton } from "./ExcelButton";
 import { AccountFields, AccountSaved, readAccount, type KioskReceipt } from "./KioskAccount";
 import { CallHistory } from "./StaffCalls";
@@ -228,6 +229,11 @@ export function People({ ctx, initial = "", add, panel, focus }: {
   ctx: Context; initial?:string; add?:boolean; panel?:Filter["peoplePanel"]; focus?:string;
 }) {
   const [q,setSearch] = useState(initial);
+  const [draft,editSearch]=useState(initial);
+  const [batch,importing]=useState(false);
+  const [enabled,setEnabled]=useState("");
+  const [face,setFace]=useState("");
+  const [expiry,setExpiry]=useState("");
   const [webAccounts,showAccounts]=useState(panel==="members");
   const [config,editForm]=useState(panel==="signup");
   const [answers,viewAnswers]=useState<Person>();
@@ -235,7 +241,8 @@ export function People({ ctx, initial = "", add, panel, focus }: {
   const [page,setPage] = useState(0);
   const [dialog,open] = useState<{action:PersonAction;person?:Person} | undefined>(add && ctx.session.role === "owner" ? {action:"add"} : undefined);
   const size = 20;
-  const data = useResource<Page<Person>>("/people"+query({q,site_id:ctx.site,limit:size,offset:page*size}),ctx.revision,10000);
+  const criteria={q,enabled,face,expiry,site_id:ctx.site};
+  const data = useResource<Page<Person>>("/people"+query({...criteria,limit:size,offset:page*size}),ctx.revision,10000);
   const details = data.data?.items.find(p=>p.id===selected);
   const owner = ctx.session.role === "owner", writer = ctx.session.role !== "auditor";
   const active = enabledSites(ctx).length>0;
@@ -243,15 +250,31 @@ export function People({ ctx, initial = "", add, panel, focus }: {
   const settings = writer && can(ctx.session,"forms") && active;
   return <section className="people-list"><div className="list-tools">
     <form className="actions" onSubmit={e => { e.preventDefault(); setSearch(textField(new FormData(e.currentTarget),"q")); setPage(0); }}>
-      <label className="search"><Search size={16}/><input type="search" name="q" placeholder="이름, 소속, 사용자 번호" aria-label="사용자 검색" defaultValue={initial} maxLength={80}/></label><button className="btn">검색</button>
+      <label className="search"><Search size={16}/><input type="search" name="q" placeholder="이름, 소속, 사용자 번호" aria-label="사용자 검색" value={draft} onChange={e=>editSearch(e.target.value)} maxLength={80}/></label><button className="btn">검색</button>
     </form>
     <div className="list-buttons">
-      <ExcelButton ctx={ctx} name="사용자" path={"/people"+query({q,site_id:ctx.site,excel:"true"})}/>
+      <ExcelButton ctx={ctx} name="사용자" path={"/people"+query({...criteria,excel:"true"})}/>
+      {owner&&active&&<button type="button" className="btn" aria-haspopup="dialog" onClick={()=>importing(true)}>일괄 등록</button>}
       {accounts&&<button className="btn" onClick={()=>showAccounts(true)}>회원 웹 관리</button>}
       {settings&&<button className="btn" onClick={()=>editForm(true)}>회원가입 항목 설정</button>}
       {owner && <button className="btn primary" onClick={() => ctx.sites.length ? open({action:"add"}) : ctx.go("sites")}><Plus/>{ctx.sites.length ? "사용자 등록" : "사업장 먼저 등록"}</button>}
     </div>
   </div>
+    <div className="directory-filters" role="group" aria-label="사용자 필터">
+      <Picker label="계정 상태" value={enabled} onChange={value=>{setEnabled(value);setPage(0);}}
+        options={[{value:"",label:"모든 계정"},{value:"true",label:"활성 계정"},{value:"false",label:"중지 계정"}]}/>
+      {can(ctx.session,"face") && <Picker label="얼굴 등록 상태" value={face} onChange={value=>{setFace(value);setPage(0);}}
+        options={[{value:"",label:"얼굴 등록 전체"},{value:"registered",label:"사업장 등록"},
+          ...(ctx.session.operations?.face_sharing?[{value:"shared",label:"다른 사업장 공유"}]:[]),
+          {value:"local",label:"기기 내 등록"},{value:"none",label:"얼굴 미등록"}]}/>}
+      <Picker label="이용 기간" value={expiry} onChange={value=>{setExpiry(value);setPage(0);}}
+        options={[{value:"",label:"이용 기간 전체"},{value:"expired",label:"기간 만료"},
+          {value:"week",label:"7일 내 만료"},{value:"days30",label:"30일 내 만료"},{value:"month",label:"이번 달 만료"}]}/>
+      {(enabled || face || expiry || q) && <button className="link" type="button" onClick={()=>{
+        editSearch("");setSearch("");setEnabled("");setFace("");setExpiry("");setPage(0);
+      }}>초기화</button>}
+      {data.data && <span className="list-count" role="status">총 <b>{data.data.total.toLocaleString()}명</b></span>}
+    </div>
     <div className="surface">
     {!data.data ? <Loading error={data.error}/> : !data.data.items.length ? <Empty>조건에 맞는 사용자가 없습니다.</Empty> :
       <div className="table-scroll" role="region" tabIndex={0} aria-label="사용자 표"><table className="record-list"><thead><tr>
@@ -259,7 +282,7 @@ export function People({ ctx, initial = "", add, panel, focus }: {
       </tr></thead><tbody>{data.data.items.map(person => {
         const memberships = person.permissions.filter(p => !ctx.site || p.site_id === ctx.site);
         return <tr key={person.id}><td data-label="사용자"><b>{person.name}</b><small>{person.employee_no}</small></td><td data-label="소속">{person.affiliation || "—"}</td>
-          <td data-label="사업장">{memberships.length ? memberships.map(p => <span className="member" key={p.site_id}>{p.site_name}{!p.enabled && " · 이용 중지"}</span>) : "소속 없음"}</td>
+          <td data-label="사업장">{memberships.length ? memberships.map(p => <span className="member" key={p.site_id}>{p.site_name}{!p.enabled && " · 이용 중지"}{expiry && <small>{localDate(p.ends).replace("T"," ")} 종료</small>}</span>) : "소속 없음"}</td>
           {can(ctx.session,"face") && <td data-label="얼굴 등록"><FaceRegistration memberships={memberships}/></td>}
           <td data-label="상태"><State current={person.enabled}/></td>
           <td data-label="관리"><div className="actions">
@@ -271,6 +294,7 @@ export function People({ ctx, initial = "", add, panel, focus }: {
       })}</tbody></table></div>}
     <Pager total={data.data?.total ?? 0} size={size} page={page} set={setPage}/>
     </div>
+    {owner&&active&&batch&&<DirectoryImport ctx={ctx} close={()=>importing(false)}/>}
     {accounts&&webAccounts&&<Memberships ctx={ctx} close={()=>showAccounts(false)}/>}
     {settings&&config&&<FormEditor ctx={ctx} kind="signup" close={()=>editForm(false)}/>}
     {details && <PersonDetails ctx={ctx} person={details} close={()=>select(undefined)}

@@ -160,6 +160,9 @@ def people(ctx, site, records):
     for r in records:
         permissions = [p for p in r["permissions"] if not site or p["site_id"] == str(site)]
         r["sites"] = ", ".join(p["site_name"] for p in permissions)
+        r["expires"] = "\n".join(
+            f"{p['site_name']} · {local(p['ends']):%Y-%m-%d %H:%M}" for p in permissions
+        )
         r["active_sites"] = ", ".join(p["site_name"] for p in permissions if p["enabled"])
     return admin_file(ctx, "people", site, records)
 
@@ -241,6 +244,22 @@ def operator_action(row):
 
 
 TABLES = {
+    "audit": (
+        "감사 기록",
+        {
+            "작업 시각": date_cell("created_at"),
+            "사업장": "site_name",
+            "작업": "title",
+            "실행자": "actor_name",
+            "실행 기기 계정": "actor_kiosk",
+            "실행자 ID": "actor_id",
+            "대상": "target_name",
+            "대상 기기 계정": "target_kiosk",
+            "대상 ID": "target_id",
+            "작업 코드": "action",
+            "기록 ID": "id",
+        },
+    ),
     "responses": (
         "참가자 응답 집계",
         {"항목": "question", "선택지": "option", "응답 인원": "count"},
@@ -338,6 +357,7 @@ TABLES = {
             "계정 상태": STATUS,
             "사업장": "sites",
             "이용 권한 켜짐": "active_sites",
+            "사업장별 이용 종료 (한국 시간)": "expires",
         },
     ),
     "members": (
@@ -634,7 +654,10 @@ TABLES = {
             "담당자": "login",
             "기관명": "name",
             "기관 주소": "slug",
-            "작업": operator_action,
+            "작업": lambda r: r.get("workspace_title") or operator_action(r),
+            "기록 번호": "id",
+            "기관 감사 기록 ID": lambda r: (r.get("snapshot") or {}).get("audit_id"),
+            "대상 ID": lambda r: (r.get("snapshot") or {}).get("target_id"),
             "작업 코드": "action",
         },
     ),

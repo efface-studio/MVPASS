@@ -179,3 +179,72 @@ test("운영자 검색에서 기관 등록, 문의 상태, 기관 내부 검색�
   await input.fill("연동검증");
   await expect(panel.getByRole("group",{name:"사용자",exact:true}).getByRole("option",{name:/연동 검증/})).toBeVisible();
 });
+
+test("초성으로 회원을 검색하고 사업장 범위를 바꿔도 검색어와 이동 대상이 유지된다",async({page})=>{
+  const {trigger,input,panel}=await signIn(page,"center");
+  await button(page,"사업장 범위").first().click();
+  await page.getByRole("option",{name:"창작 지점"}).click();
+  await trigger.click();
+  await input.fill("ㅇㄷㅎ");
+  await expect(panel.getByRole("status")).toContainText("검색 결과가 없습니다.");
+  await button(page,"다른 사업장도 검색").click();
+  await expect(input).toHaveValue("ㅇㄷㅎ");
+  const row=panel.getByRole("group",{name:"사용자",exact:true}).getByRole("option",{name:/윤동행/});
+  await expect(row).toContainText("본사");
+  await row.click();
+  await expect(page.getByRole("dialog",{name:"윤동행",exact:true})).toBeVisible();
+});
+
+test("모바일에서 명단 오류를 검토하고 정상 사용자만 등록한 뒤 기간·얼굴 필터와 감사 기록을 확인한다",async({page})=>{
+  await page.setViewportSize({width:360,height:812});
+  await signIn(page,"organization");
+  await page.goto("/admin#people");
+  await button(page,"일괄 등록").click();
+  const modal=page.getByRole("dialog",{name:"사용자 일괄 등록"});
+  const [file]=await Promise.all([page.waitForEvent("download"),button(page,"CSV 양식 받기").click()]);
+  expect(file.suggestedFilename().normalize("NFC")).toContain(".csv");
+  const unique="IMP"+Date.now();
+  const data="사용자 번호,이름,소속\n"+unique+",연서진,명단검증\n,누락,예시\n";
+  await modal.locator("input[type=file]").setInputFiles({name:"list.csv",mimeType:"text/csv",buffer:Buffer.from(data)});
+  await modal.getByRole("button",{name:/^이용 종료/}).click();
+  await button(page,"다음 달").click();
+  await page.getByRole("button",{name:/^\d{4}-\d{2}-15 /}).click();
+  await button(page,"적용").click();
+  await button(page,"명단 미리보기").click();
+  const review=page.getByRole("dialog",{name:"등록할 명단 확인"});
+  await expect(review).toContainText("등록 가능 1명");
+  await review.getByRole("checkbox").check();
+  await expect(review).toContainText("필수");
+  await expect(review).not.toContainText("연서진");
+  expect(await review.locator(".fields").evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();
+  await button(page,"1명 등록").click();
+  await expect(review).not.toBeVisible();
+  await page.getByLabel("사용자 검색",{exact:true}).fill("ㅇㅅㅈ");
+  await button(page,"검색").click();
+  await button(page,"얼굴 등록 상태").click();
+  await page.getByRole("option",{name:"얼굴 미등록"}).click();
+  await button(page,"이용 기간").click();
+  await page.getByRole("option",{name:"기간 만료",exact:true}).click();
+  await expect(page.getByText("조건에 맞는 사용자가 없습니다.")).toBeVisible();
+  await button(page,"초기화").click();
+  await expect(page.getByRole("row").filter({hasText:unique})).toContainText("이용 중지");
+  for(const width of [320,768,1280,390]){
+    await page.setViewportSize({width,height:815});
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)).toBeLessThanOrEqual(1);
+    const fits=await page.locator(".directory-filters button,.people-list .list-buttons button").evaluateAll(items=>items.every(el=>{
+      const b=el.getBoundingClientRect();return b.left>=0&&b.right<=innerWidth+1;
+    }));
+    expect(fits,width+"px").toBeTruthy();
+  }
+  await page.goto("/admin#audit");
+  await page.getByRole("searchbox",{name:"감사 기록 필터"}).fill("명단에서");
+  const audit=page.getByRole("region",{name:"감사 기록 표"});
+  await expect(audit).toContainText("명단에서 사용자 등록");
+  await button(page,"명단에서 사용자 등록 상세 보기").first().click();
+  await expect(button(page,"기록 ID 복사")).toBeVisible();
+  await page.keyboard.press("Escape");
+  for(const width of [320,768,1280]){
+    await page.setViewportSize({width,height:815});
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)).toBeLessThanOrEqual(1);
+  }
+});

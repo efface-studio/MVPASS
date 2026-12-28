@@ -35,6 +35,7 @@ export interface Permission {
   ends: number;
   enrolled: boolean;
   local_enrolled: boolean;
+  shared_enrolled?: boolean;
   service_only: boolean;
   basis: "consent" | "law" | null;
 }
@@ -115,7 +116,10 @@ export interface Summary extends Record<Outcome, number> {
   hours: Hour[];
 }
 export interface Page<T> { total: number; items: T[] }
-export interface Audit { platform_actor?: boolean; id: string; action: string; created_at: string; target_id: string | null; actor_id: string }
+export interface Audit {
+  title:string; site_name:string|null;
+  actor_name:string|null; actor_kiosk:string|null; target_name:string|null; target_kiosk:string|null;
+  platform_actor?: boolean; id: string; action: string; created_at: string; target_id: string | null; actor_id: string }
 export type VisitPurpose = "attendance" | "reservation";
 interface ServiceEntry {
   id: string;

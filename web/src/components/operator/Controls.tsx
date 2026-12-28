@@ -1,6 +1,7 @@
 import { ExcelButton } from "../ExcelButton";
 import { StaffCodes, adminRoles, type StaffTask, type Administrator, type PendingCode } from "./StaffCodes";
-import { auditTitle } from "@/lib/audit";
+import { useHistorySearch } from "@/lib/audit";
+import { HistoryFilters } from "../HistoryFilters";
 import { useState, type FormEvent } from "react";
 import { ChevronRight, LogOut } from "lucide-react";
 import { errorText, localDate, query, request, textField, useResource } from "@/lib/api";
@@ -150,11 +151,12 @@ export function AccessSettings({org,user,onSaved}:ControlProps) {
 
 function ChangeDetails({entry, user, close}: {entry: Change; user: Operator; close: () => void}) {
   const {action, name, login, created_at, org_id, snapshot: record} = entry;
-  const title = record && "workspace" in record ? auditTitle(record.workspace) : actions[action] ?? action;
+  const title = record && "workspace" in record ? entry.workspace_title ?? record.workspace : actions[action] ?? action;
   return <Modal inspector title={title} close={close}>
     <section className="inspector-section">
       <dl className="details">
         {org_id && <><dt>기관</dt><dd><a className="op-link" href={"#"+org_id}>{name || "기관 설정"}</a></dd></>}
+        <dt>기록 번호</dt><dd>{entry.id}</dd>
         <dt>운영자</dt><dd>{login}</dd>
         <dt>변경 시각</dt><dd><time dateTime={created_at}>{updated(created_at)}</time></dd>
       </dl>
@@ -216,15 +218,18 @@ function ChangeDetails({entry, user, close}: {entry: Change; user: Operator; clo
 
 export function History({org,user,revision}:WorkspaceProps & {org?:Customer}) {
   const [type,choose]=useState("");
-  const [page,setPage]=useState(0);
+  const state=useHistorySearch();
+  const {page,setPage}=state;
+  const params={...state.filters,org_id:org?.id,category:type};
   const [detail, inspect] = useState<Change>();
-  const {data,error}=useResource<{items:Change[];total:number}>("/changes"+query({org_id:org?.id,category:type,offset:page*25}),revision,0,"platform");
+  const {data,error}=useResource<{items:Change[];total:number}>("/changes"+query({...params,offset:page*25}),revision,0,"platform");
   return <>
     {!org&&<div className="op-title"><div><h1>변경 이력</h1><p>기관 업무와 설정 변경, 운영자 접속 기록을 확인하세요.</p></div></div>}
     <div className="op-tools"><div role="group" aria-label="기록 구분">
       {[["","전체"],["customer","기관 설정"],["workspace","기관 업무"],["account","계정 관리"],...(!org?[["session","운영자 접속"]]:[])].map(([key="",text])=>
         <button key={key} aria-pressed={key===type} onClick={()=>{choose(key);setPage(0);}}>{text}</button>)}
-    </div><ExcelButton area="platform" name="변경 이력" path={"/changes"+query({org_id:org?.id,category:type,excel:"true"})}/>{data && <span className="list-count" role="status">총 <b>{data.total.toLocaleString()}건</b></span>}</div>
+    </div><ExcelButton area="platform" name="변경 이력" disabled={state.pending || !data} path={"/changes"+query({...params,excel:"true"})}/>{data && <span className="list-count" role="status">총 <b>{data.total.toLocaleString()}건</b></span>}</div>
+    <HistoryFilters state={state} platform/>
     {!data?<Loading error={error}/>:data.items.length?<>
       <div className="surface">
         <div className="journal-row journal-head" aria-hidden>
@@ -232,7 +237,7 @@ export function History({org,user,revision}:WorkspaceProps & {org?:Customer}) {
         </div>
         <ul className="op-journal">{data.items.map(entry=>{
           const {id,action,created_at,login,name,snapshot:s}=entry;
-          const title=s && "workspace" in s ? auditTitle(s.workspace) : actions[action]??action;
+          const title=s && "workspace" in s ? entry.workspace_title ?? s.workspace : actions[action]??action;
           const target = s && "workspace" in s ? "기관 업무" : s && "device_id" in s ? s.site+" · "+s.device :
             s && "publication" in s ? (s.kind==="app"?"앱":"환영 화면")+" #"+s.publication :
             action==="address" && s?.subject ? tenantLabel(s.subject) : s?.subject ?? "";

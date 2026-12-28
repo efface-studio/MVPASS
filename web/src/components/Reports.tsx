@@ -1,5 +1,5 @@
 import { ExcelButton } from "./ExcelButton";
-import { auditTitle } from "@/lib/audit";
+import { useHistorySearch } from "@/lib/audit";
 import { allowed, can, hasAttendance } from "@/lib/features";
 import { Picker } from "./Picker";
 import { ApplicationWork } from "./ApplicationWork";
@@ -9,7 +9,7 @@ import { ArrowRight, ChevronRight, Search, Tablet, UserRoundCheck, WifiOff, X } 
 import { koreanTime, query, stamp, textField, useResource } from "@/lib/api";
 import { deviceStatus, deviceTone, needsApproval, needsAttention } from "@/lib/deviceStatus";
 import type { Audit, Context, Filter, Log, Page, Summary, Visit } from "@/lib/types";
-import { ListSearch } from "./ListSearch";
+import { HistoryFilters } from "./HistoryFilters";
 import { CopyValue } from "./CopyValue";
 import { Empty, Loading, Modal, Pager, Pill } from "./Shared";
 import { HourlyActivity } from "./ActivityChart";
@@ -180,27 +180,17 @@ export function HistoryPage({ ctx, filter }: { ctx: Context; filter: Filter }) {
 const auditPageSize = 15;
 
 export function AuditPage({ ctx }: { ctx: Context }) {
-  const [term, search] = useState("");
-  const [action, select] = useState("");
-  const [page, setPage] = useState(0);
+  const state = useHistorySearch();
+  const {page, setPage} = state;
   const [detail, inspect] = useState<Audit>();
-  const data = useResource<Audit[]>("/audit" + query({site_id:ctx.site}),ctx.revision);
-  if (!data.data) return <Loading error={data.error}/>;
-  const devices = new Map(ctx.devices.map(d => [d.id, d]));
-  const sites = new Map(ctx.sites.map(site => [site.id, site.name]));
-  const actionsHere = Array.from(new Set(data.data.map(row => row.action)));
-  const title = auditTitle;
-  const operators = new Set(data.data.filter(row => row.platform_actor).map(row => row.actor_id));
+  const params = {...state.filters,site_id:ctx.site};
+  const {data,error} = useResource<Page<Audit> & {actions:Record<string,string>}>(
+    "/audit" + query({...params,limit:auditPageSize,offset:page*auditPageSize}),ctx.revision);
 
-  function identify(id: string) {
-    if (operators.has(id)) return "서비스 운영자";
-    const device = devices.get(id);
-    return device ? device.site_name + " · " + device.name : sites.get(id);
-  }
-  function source(id: string | null, full = false) {
+  function source(row:Audit, field:"actor"|"target", full=false) {
+    const id = row[`${field}_id`];
     if (!id) return "—";
-    const name = identify(id);
-    const login = devices.get(id)?.kiosk_login;
+    const name = row[`${field}_name`], login = row[`${field}_kiosk`];
     return <>
       {name && <b>{name}</b>}{login && <small>{login}</small>}
       {full ? <CopyValue label="ID" value={id}/> :
@@ -208,48 +198,38 @@ export function AuditPage({ ctx }: { ctx: Context }) {
     </>;
   }
 
-  const needle = term.trim().toLowerCase();
-  const matching = data.data.filter(row => {
-    if (action && row.action !== action) return false;
-    if (!needle || title(row.action).toLowerCase().includes(needle)) return true;
-    return [row.actor_id, row.target_id].some(id => id && [id, identify(id), devices.get(id)?.kiosk_login]
-      .some(value => value?.toLowerCase().includes(needle)));
-  });
-  const current = Math.min(page, Math.max(0, Math.ceil(matching.length / auditPageSize) - 1));
   return <section aria-label="최근 관리 작업">
-    <div className="list-tools audit-tools">
-      <div className="list-filters" role="search" aria-label="감사 기록 검색">
-        <ListSearch label="감사 기록 필터" value={term} placeholder="작업, 기기명, 아이디, ID"
-          onChange={q => {search(q); setPage(0);}}/>
-        <Picker label="작업 종류" value={action} onChange={value => {select(value); setPage(0);}}
-          options={[{label:"전체 작업",value:""}, ...actionsHere.map(value => ({label:title(value), value}))]}/>
-      </div>
-      <span className="list-count" role="status">최근 {data.data.length}건 중 <b>{matching.length}건</b></span>
+    <div className="list-tools">
+      <span className="list-count" role="status">{data && <>총 <b>{data.total.toLocaleString()}건</b> · </>}한국 시간 기준</span>
+      <ExcelButton ctx={ctx} name="감사 기록" disabled={state.pending || !data} path={"/audit"+query({...params,excel:"true"})}/>
     </div>
+    <HistoryFilters state={state} actions={data?.actions}/>
     <div className="surface">
-      {!matching.length ? <Empty>{data.data.length ? "조건에 맞는 작업이 없습니다." : "아직 기록된 관리 작업이 없습니다."}</Empty> :
-        <div className="table-scroll audit-region" role="region" aria-label="감사 기록 표">
+      {!data ? <Loading error={error}/> : !data.items.length ? <Empty>조건에 맞는 작업이 없습니다.</Empty> :
+        <div className="table-scroll audit-region" role="region" aria-label="감사 기록 표" tabIndex={0}>
           <table className="audit-table">
             <thead><tr><th>작업</th><th>작업 시각</th><th>실행자</th><th>대상</th><th><span className="sr-only">상세</span></th></tr></thead>
-            <tbody>{matching.slice(current * auditPageSize, (current + 1) * auditPageSize).map(a =>
+            <tbody>{data.items.map(a =>
               <tr key={a.id}>
-                <td><strong>{title(a.action)}</strong></td>
+                <td><strong>{a.title}</strong>{!ctx.site&&a.site_name&&<small>{a.site_name}</small>}</td>
                 <td><time dateTime={a.created_at}>{stamp(Date.parse(a.created_at)/1000)}</time></td>
-                <td>{source(a.actor_id)}</td><td>{source(a.target_id)}</td>
-                <td><button type="button" aria-label={title(a.action) + " 상세 보기"} className="icon" aria-haspopup="dialog"
+                <td>{source(a,"actor")}</td><td>{source(a,"target")}</td>
+                <td><button type="button" aria-label={a.title + " 상세 보기"} className="icon" aria-haspopup="dialog"
                   onClick={() => inspect(a)}><ChevronRight aria-hidden/></button></td>
               </tr>)}</tbody>
           </table>
         </div>}
-      <Pager total={matching.length} page={current} set={setPage} size={auditPageSize}/>
+      <Pager total={data?.total ?? 0} page={page} set={setPage} size={auditPageSize}/>
     </div>
     {detail && <Modal inspector title="감사 기록 상세" close={() => inspect(undefined)}>
       <section className="inspector-section">
-        <h3>{title(detail.action)}</h3>
+        <h3>{detail.title}</h3>
+        {detail.site_name && <p>{detail.site_name}</p>}
+        <CopyValue label="기록 ID" value={detail.id}/>
         <p>{new Intl.DateTimeFormat("ko-KR",{dateStyle:"long", timeStyle:"medium",timeZone:"Asia/Seoul"}).format(new Date(detail.created_at))} · 한국 시간</p>
       </section>
-      <section className="inspector-section audit-id"><h3>실행자</h3>{source(detail.actor_id, true)}</section>
-      <section className="inspector-section audit-id"><h3>대상</h3>{source(detail.target_id, true)}</section>
+      <section className="inspector-section audit-id"><h3>실행자</h3>{source(detail,"actor", true)}</section>
+      <section className="inspector-section audit-id"><h3>대상</h3>{source(detail,"target", true)}</section>
     </Modal>}
   </section>;
 }

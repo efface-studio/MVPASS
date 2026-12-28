@@ -1,5 +1,7 @@
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { ArrowUpRight, ChevronLeft, ChevronRight, CornerDownLeft, Search, X } from "lucide-react";
+import { can } from "@/lib/features";
+import type { Device } from "@/lib/types";
 import { query, useResource } from "@/lib/api";
 import { groups, pageSize, type Match, type Matches, type SearchScope } from "./consoleResults";
 import { Loading } from "./Skeleton";
@@ -30,6 +32,17 @@ export function UnifiedSearch(scope: SearchScope) {
   </>;
 }
 
+function SearchHelp({scope}:{scope:SearchScope}) {
+  if (scope.area === "platform") return <p>기관명과 주소, 기기명, 키오스크 계정을 검색할 수 있습니다. 도입 문의는 전체 접수번호를 입력해 주세요.</p>;
+  const {session} = scope.ctx;
+  const members = session.role === "owner" && can(session,"member");
+  return <p>
+    {can(session,"people") && <>이름, 초성 두 글자 이상, 사용자 번호, 소속{members&&<>과 회원 아이디{can(session,"member_profile")&&", 회원 번호"}</>}로 찾을 수 있습니다. </>}
+    {can(session,"room","visitor","item") && <>신청은 장소·물품·행사 이름으로 찾을 수 있습니다. {session.role!=="auditor"&&can(session,"people")&&"회원 신청자는 정보 보관 기간에만 검색됩니다. "}</>}
+    연락처로는 검색할 수 없습니다.
+  </p>;
+}
+
 function SearchDialog({scope, close}: { scope: SearchScope; close: () => void }) {
   const listId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -45,14 +58,21 @@ function SearchDialog({scope, close}: { scope: SearchScope; close: () => void })
   const text = raw.trim().normalize("NFC");
   const term = scope.area === "platform" ?
     text.replace(/^https?:\/\//i, "").replace(/\.mvpass\.kr(?:[/?#].*)?$/i, "") : text;
-  const site = scope.area === "admin" ? scope.ctx.site : undefined;
-  const label = scope.area === "admin" ?
-    scope.ctx.sites.find(s=>s.id === site)?.name || scope.ctx.session.organization : "서비스 운영";
+  const [includeAll, broaden] = useState(false);
+  const ctx = scope.area === "admin" ? scope.ctx : null;
+  const canBroaden = !!ctx?.site && !ctx.session.site_id && ctx.session.role==="owner" && ctx.sites.length>1;
+  const all = canBroaden && includeAll;
+  const site = all ? "" : ctx?.site;
+  const activeSite = ctx?.sites.find(s=>s.id===ctx.site)?.name;
+  const label = ctx ? site ? activeSite || ctx.session.organization : "전체 사업장" : "서비스 운영";
+  const devices = useResource<Device[]>(all && ctx && can(ctx.session,"kiosk") ? "/devices" : null,version);
+  const scoped = scope.area === "admin" && all ?
+    {...scope,ctx:{...scope.ctx,site:"",devices:devices.data ?? []}} : scope;
   const path = term && term === ready && !composing ?
-    "/search" + query({ q:term, site_id:site, offset:page ? page * pageSize : undefined }) : null;
+    "/search" + query({ q:term, site_id:site, locations:ctx?"true":undefined, offset:page ? page * pageSize : undefined }) : null;
   const { data, error } = useResource<Matches>(path, version, 0, scope.area);
   const pending = !!term && !data && !error;
-  const {results,more} = groups(scope,term,data,page);
+  const {results,more} = groups(scoped,term,data,page);
   const rows = results.flatMap(g => g.rows);
   const active = rows.find(row => row.key === selected) ?? rows[0];
   const optionId = (key: string) => listId + "-" + key;
@@ -75,6 +95,7 @@ function SearchDialog({scope, close}: { scope: SearchScope; close: () => void })
     }
     dialog.current?.close();
     close();
+    if(all) ctx?.changeSite("");
     row.visit();
   }
   // Enter during debounce should use this query's first match, never a previous response.
@@ -133,7 +154,14 @@ function SearchDialog({scope, close}: { scope: SearchScope; close: () => void })
         {raw && <button type="button" aria-label="검색어 지우기" onClick={()=>{ change("");input.current?.focus(); }}><X size={18}/></button>}
         <button type="button" aria-label="검색 닫기" onClick={close}>닫기</button>
       </div>
+      <div className="search-scope">
+        <span title={label}>{label}</span>
+        {canBroaden && <button type="button" className="link" aria-pressed={all}
+          onClick={()=>{broaden(!all); changePage(0);}}>{all?"선택한 사업장만 검색":"다른 사업장도 검색"}</button>}
+      </div>
       <div className="search-results" ref={list}>
+        {(!term || (!pending && !error && !rows.length)) && <div className="search-help"><SearchHelp scope={scope}/></div>}
+        {all && devices.error && <p className="notice error" role="alert">기기 목록을 불러오지 못했습니다. <button type="button" className="link" onClick={()=>retry(n=>n+1)}>다시 검색</button></p>}
         <div id={listId} role="listbox" aria-label="통합 검색 결과" aria-busy={pending}>
           {results.map(group => <div key={group.label} role="group" aria-label={group.label}>
             <div className="result-heading" aria-hidden>{group.label}</div>
@@ -162,7 +190,7 @@ function SearchDialog({scope, close}: { scope: SearchScope; close: () => void })
             {scope.area==="platform" && <p>사용자와 신청 내역은 기관명을 검색한 뒤 해당 기관에서 찾을 수 있습니다.</p>}
           </div>}
       </div>
-      <div className="search-info"><span title={label}>{label}</span>
+      <div className="search-info"><span>{ctx?.session.organization ?? "MovePass"}</span>
         {page || more ? <div className="search-pages" role="group" aria-label="검색 결과 페이지">
           <button type="button" aria-label="이전 결과" disabled={!page || pending} onClick={()=>changePage(page-1)}>
             <ChevronLeft aria-hidden size={16}/>이전

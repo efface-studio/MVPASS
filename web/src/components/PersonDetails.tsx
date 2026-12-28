@@ -10,6 +10,7 @@ export type PersonAction = "add" | "edit" | "permission" | "detach" | "ticket" |
 // Permissions describe the source of an enrollment, not how many devices have a copy.
 export function FaceRegistration({memberships}: {memberships: Permission[]}) {
   if (memberships.some(p => p.enrolled)) return <Pill tone="good">등록됨</Pill>;
+  if (memberships.some(p => p.shared_enrolled)) return <Pill tone="info">다른 사업장 공유</Pill>;
   if (memberships.some(p => p.local_enrolled)) return <Pill>기기 내 등록</Pill>;
   return <Pill>미등록</Pill>;
 }
@@ -41,6 +42,7 @@ export function PersonDetails({ctx,person,close,command,answers}: Props) {
       <h3>사용자 정보<Pill tone={person.enabled ? "good" : ""}>{person.enabled ? "활성" : "중지"}</Pill></h3>
       <dl className="details">
         <dt>사용자 번호</dt><dd><CopyValue label="사용자 번호" value={person.employee_no}/></dd>
+        {can(session,"audit") && <><dt>대상 ID</dt><dd><CopyValue label="대상 ID" value={person.id}/></dd></>}
         <dt>소속</dt><dd>{person.affiliation || "소속 없음"}</dd>
       </dl>
       {(visits || bookings) && <div className="detail-links">
@@ -55,7 +57,7 @@ export function PersonDetails({ctx,person,close,command,answers}: Props) {
     <section className="inspector-section person-access">
       <h3><Building2/>사업장 이용 권한</h3>
       {memberships.length ? <ul>{memberships.map(p=><li key={p.site_id}>
-        <strong>{p.site_name}</strong>{!p.enabled && <Pill>이용 중지</Pill>}
+        <strong>{p.site_name}</strong>{face&&<FaceRegistration memberships={[p]}/>}{!p.enabled && <Pill>이용 중지</Pill>}
         <span>{localDate(p.starts).replace("T"," ")} – {localDate(p.ends).replace("T"," ")}</span>
       </li>)}</ul> : <p>등록된 사업장이 없습니다.</p>}
       {writer && <button type="button" className="btn" aria-haspopup="dialog" onClick={()=>command("permission")}>권한 설정</button>}
@@ -64,7 +66,8 @@ export function PersonDetails({ctx,person,close,command,answers}: Props) {
       <h3><ScanFace/>얼굴 등록<FaceRegistration memberships={memberships}/></h3>
       {memberships.some(p=>p.enrolled) && <p>같은 사업장에서 얼굴인식이 승인된 키오스크끼리 등록 정보를 동기화합니다. 같은 인식 모델을 사용하는 기기에서 이용할 수 있습니다.</p>}
       {memberships.some(p=>p.local_enrolled) && <p>기기에만 보관한 얼굴 정보는 다른 기기로 전송되지 않습니다.</p>}
-      {session.operations?.face_sharing && <p>지점 간 공유에 동의하면 이용 권한이 있는 다른 사업장에서도 사용할 수 있습니다.</p>}
+      {memberships.some(p=>p.shared_enrolled) ? <p>다른 사업장에서 공유에 동의한 등록 정보가 있습니다. 호환되는 승인 기기에서 이용할 수 있습니다.</p> :
+        session.operations?.face_sharing && <p>지점 간 공유에 동의하면 이용 권한이 있는 다른 사업장에서도 사용할 수 있습니다.</p>}
       {writer && <div className="detail-actions">
         {ticket && <button type="button" aria-haspopup="dialog" onClick={()=>command("ticket")}>얼굴 등록·재등록<ChevronRight/></button>}
         {link && <button type="button" aria-haspopup="dialog" onClick={()=>command("connect")}>기기 연결<ChevronRight/></button>}

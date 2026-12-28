@@ -1,0 +1,22 @@
+.shell .history-filters {
+  display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 16px;
+}
+.shell .history-filters > .pick-trigger { width:auto; flex:1 0 170px; min-width:0; max-width:100%; }
+.shell .history-filters .history-text {
+  display:grid; grid-template-columns:minmax(105px,auto) minmax(0,1fr); align-items:center;
+  flex:2 1 390px; margin:0; gap:8px; min-width:0;
+}
+.shell .history-filters .history-dates {
+  display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  gap:6px; flex:1 1 330px; align-items:center; color:var(--color-muted); min-width:0;
+}
+.shell .history-filters :is(.list-search,.pick-trigger) { min-width:0; width:100%; max-width:none; margin:0; }
+.shell .history-filters .link { font-size:14px; padding:8px; flex:none; }
+.shell .history-filters .link:disabled { color:var(--color-muted); opacity:.65; cursor:default; }
+@media (max-width:530px) {
+  .shell .history-filters .history-text { flex-basis:100%; grid-template-columns: minmax(0,1fr); }
+  .shell .history-filters .history-dates { gap:3px; flex-basis:100%; }
+  .shell .history-filters .calendar-trigger { padding-inline:8px; font-size:13px; gap:4px; }
+  .shell .history-filters .calendar-trigger svg:last-child { display:none; }
+  .shell .history-filters .link { margin-left:auto; }
+}
