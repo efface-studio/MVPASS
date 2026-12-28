@@ -1,3 +1,4 @@
+import { Picker } from "./Picker";
 import { useResource } from "@/lib/api";
 import { intakeSource, type AssetKind } from "@/lib/applications";
 import type { Channel, Conditions, Quota } from "@/lib/conditions";
@@ -16,9 +17,9 @@ export function GroupList({label,groups,change}:{label:string;groups?:string[];c
 function MemberLimits({quota,change}:{quota:Quota;change:(patch:Quota)=>void}){
   return <>
     <label>회원별 한도 계산 범위
-      <select value={quota.scope??"resource"} onChange={e=>change({scope:e.target.value==="kind"?"kind":e.target.value==="site"?"site":"resource"})}>
-        {Object.entries(scopeNames).map(([v,title])=><option key={v} value={v}>{title}</option>)}
-      </select>
+      <Picker label="회원별 한도 계산 범위" value={quota.scope??"resource"}
+        onChange={value=>change({scope:value==="kind"?"kind":value==="site"?"site":"resource"})}
+        options={Object.entries(scopeNames).map(([value,label])=>({value,label}))}/>
     </label>
     <p>0은 제한 없음입니다. 이용 시작일을 기준으로 월요일부터 한 주를 계산합니다. 승인 대기, 확정, 이용 중인 건은 진행 중으로 셉니다.</p>
     <div className="policy-grid">
@@ -50,17 +51,14 @@ export function PolicyAudience({ctx,site,kind,rules:r,update}:Props){
         <Toggle key={channel} value={channels.includes(channel)} change={checked=>update({channels:include(channels,channel,checked)})}>{intakeSource[channel]}</Toggle>)}
       </div>
       <p>기관에서 사용하는 기능과 사업장 신청 설정 안에서만 허용됩니다. 회원 전용이면 공개 링크에서 신청할 수 없습니다.</p>
-      <label>이용 대상<select value={audience} onChange={e=>{
-        const value=e.target.value==="guests"?"guests":e.target.value==="members"?"members":"everyone";
+      <label>이용 대상<Picker label="이용 대상" value={audience} onChange={next=>{
+        const value=next==="guests"?"guests":next==="members"?"members":"everyone";
         const patch:Conditions={audience:value};
         if(value!=="members")Object.assign(patch,{quota:{},groups:[],require_valid_until_end:false});
         if(value==="guests")patch.cost={...r.cost,groups:[],discount:0};
         update(patch);
-      }}>
-        <option value="everyone">회원과 비회원 모두</option>
-        <option value="members" disabled={!membership}>본인 확인을 마친 회원만</option>
-        <option value="guests">비회원만</option>
-      </select></label>
+      }} options={[{value:"everyone",label:"회원과 비회원 모두"},{value:"members",label:"본인 확인을 마친 회원만",disabled:!membership},
+        {value:"guests",label:"비회원만"}]}/></label>
       {audience==="members"&&<>
         <GroupList label="신청 가능한 소속 (비우면 전체 회원)" groups={r.groups} change={groups=>update({groups})}/>
         <Toggle value={r.require_valid_until_end} change={require_valid_until_end=>update({require_valid_until_end})}>이용 종료 시각까지 회원 자격 유지 필수</Toggle>

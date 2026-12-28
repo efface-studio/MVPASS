@@ -115,9 +115,8 @@ export function CalendarEditor({draft,limit,update,hoursOnly=false}:Props){
         function patch(data:Partial<typeof row>){update({breaks:breaks.map((v,j)=>i===j?{...v,...data}:v)});}
         const label="휴게 시간 "+(i+1);
         return <div key={epoch+"-"+i} className="policy-break">
-          <select aria-label={label+" 요일"} value={row.weekday} onChange={e=>patch({weekday:Number(e.target.value)})}>
-            {days.map((v,j)=><option key={v} value={j}>{v}요일</option>)}
-          </select>
+          <Picker label={label+" 요일"} value={String(row.weekday)} onChange={value=>patch({weekday:Number(value)})}
+            options={days.map((v,j)=>({value:String(j),label:v+"요일"}))}/>
           <Range label={label} row={row} change={patch}/>
           <Remove label={label} remove={()=>{rekey(epoch+1);update({breaks:breaks.filter((_,j)=>i!==j)});}}/>
         </div>;

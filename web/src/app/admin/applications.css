@@ -122,7 +122,7 @@
 .questions-header .btn { font-size: 13px; padding: 7px 11px; }
 .q-rules { display: grid; gap: 12px; grid-template-columns: repeat(2,minmax(0,1fr)); }
 .q-rules > div, .q-inputs > label { min-width: 0; }
-.q-rules select { display: block; width: 100%; margin-top: 6px; }
+.q-rules .pick-trigger { min-width:0; width: 100%; margin-top: 6px; }
 .inspector .intake-setting > :is(.btn,.actions,label) { margin-top: 14px; }
 @media (max-width: 420px) {
   .inspector .intake-setting .actions > .btn { flex: 1 1 100%; }
@@ -179,7 +179,7 @@ dialog:has(.policy-target) { width: min(660px,calc(100% - 28px)); }
 .member-requests strong { flex:1 1 110px; overflow-wrap:anywhere; }
 .member-requests small { display:block; color:var(--color-muted); margin-top:5px; }
 
-.policy-editor select,.policy-editor textarea {width:100%;min-width:0;max-width:100%;}
+.policy-editor textarea {width:100%;min-width:0;max-width:100%;}
 .policy-section {border-top:1px solid var(--color-line);min-width:0;}
 .policy-section>summary {cursor:pointer;display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;font-weight:650;line-height:1.45;padding:13px 0 5px;}
 .policy-section>summary::before,.policy-section[open]>summary::before {content:none;}
@@ -194,7 +194,7 @@ dialog:has(.policy-target)>form>footer {z-index:2;}
 .policy-editor .policy-options {margin:0;min-width:0;border:0;padding:4px 0;overflow-wrap:anywhere;}
 .policy-options legend {font-weight:650;margin-bottom:6px;}
 .policy-break {display:grid;align-items:center;grid-template-columns:minmax(74px,100px) 1fr auto;gap:10px;}
-.policy-break select {padding-inline:8px;}
+.policy-break .pick-trigger {padding-inline:8px; gap:4px;}
 .policy-editor .check {display:flex;align-items:center;overflow-wrap:anywhere;min-width:0;}
 .policy-editor .check input {flex:none;}
 @media(max-width:560px){

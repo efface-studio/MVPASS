@@ -1,5 +1,6 @@
 "use client";
 
+import { Picker } from "../Picker";
 import { useEffect, useState } from "react";
 import { ChevronLeft, Plus, RefreshCw } from "lucide-react";
 import { localDate, request, stamp, textField, useResource } from "@/lib/api";
@@ -122,10 +123,8 @@ function RollDetail({id,path,area,csrf,back,refresh}:Panel&{id:string;back:()=>v
       <p>변경한 회원만 저장합니다. 미확인으로 바꾸면 회원이 코드를 다시 입력할 수 있습니다.</p>
       {records.map(row=><fieldset key={row.user_id} className="club-mark">
         <legend>{row.name}</legend>
-        <label>출석 상태<select name={row.user_id} defaultValue={row.status??""}>
-          <option value="">미확인</option>
-          {Object.entries(attendance).map(([key,text])=><option value={key} key={key}>{text}</option>)}
-        </select></label>
+        <label>출석 상태<Picker label={row.name+" 출석 상태"} name={row.user_id} defaultValue={row.status??""}
+          options={[{value:"",label:"미확인"},...Object.entries(attendance).map(([value,label])=>({value,label}))]}/></label>
         <label>담당자 메모<input name={"note-"+row.user_id} defaultValue={row.note} maxLength={100}/></label>
       </fieldset>)}
     </Modal>}

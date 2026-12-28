@@ -1,3 +1,4 @@
+import { Picker } from "../Picker";
 import { useRef, useState, type FormEvent } from "react";
 import { Check, Eye, EyeOff, RefreshCw } from "lucide-react";
 import { errorText, request, textField } from "@/lib/api";
@@ -220,10 +221,10 @@ export function CustomerEditor({user,details,saved,reload}:Props){
       }}>
       <p><strong>{extra.name}</strong> {rankAllows(plan,extra)?"사용에 필요한 기능을 함께 추가합니다.":"기능은 "+user.plans[extra.minimum]+" 등급부터 "+(extra.opt_in?"선택 가능합니다.":"기본으로 제공됩니다.")}</p>
       <p>현재 등급({user.plans[plan]})을 그대로 유지합니다.</p>
-      {needsChoice&&<label>함께 사용할 기능<select required value={prerequisite??""} onChange={e=>selectPrerequisite(options.find(o=>o.key===e.target.value)?.key)}>
-        <option value="">선택해 주세요</option>
-        {options.filter(o=>extra.any_of.includes(o.key)).map(o=><option key={o.key} value={o.key}>{o.name}{rankAllows(plan,o)?"":" (등급 외)"}</option>)}
-      </select></label>}
+      {needsChoice&&<label>함께 사용할 기능<Picker label="함께 사용할 기능" required value={prerequisite??""}
+        onChange={key=>selectPrerequisite(options.find(o=>o.key===key)?.key)}
+        options={[{value:"",label:"선택해 주세요"},...options.filter(o=>extra.any_of.includes(o.key))
+          .map(o=>({value:o.key,label:o.name+(rankAllows(plan,o)?"":" (등급 외)")}))]}/></label>}
       <div className="op-extra-list">{options.filter(o=>added.includes(o.key)).map(o=><div key={o.key}>
         <span>{o.name}</span><small>{!rankAllows(plan,o)?"등급 외 추가":"연결 기능"}</small></div>)}</div>
       <p className="muted">{org?"변경 사항을 저장하면":"기관을 생성하면"} 적용됩니다.</p>

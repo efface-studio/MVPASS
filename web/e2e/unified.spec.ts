@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { test, expect, type Page } from "@playwright/test";
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
@@ -90,7 +91,7 @@ test("운영자 통합 검색에서는 기관 자료와 기능별 기관 목록�
   await input.fill("manual");
   await panel.getByRole("group",{name:"사용 기능"}).getByRole("option").first().click();
   await expect(page).toHaveURL(/#list\?feature=manual/);
-  await expect(page.getByLabel("사용 기능 필터")).toHaveValue("manual");
+  await expect(button(page,"사용 기능 필터")).toContainText("수동 출석");
   await trigger.click();
   await input.fill("통계");
   await panel.getByRole("group",{name:"메뉴"}).getByRole("option",{name:/기간별 통계/}).click();
@@ -204,7 +205,10 @@ test("모바일에서 명단 오류를 검토하고 정상 사용자만 등록�
   const [file]=await Promise.all([page.waitForEvent("download"),button(page,"CSV 양식 받기").click()]);
   expect(file.suggestedFilename().normalize("NFC")).toContain(".csv");
   const unique="IMP"+Date.now();
-  const data="사용자 번호,이름,소속\n"+unique+",연서진,명단검증\n,누락,예시\n";
+  const header=(await readFile(await file.path(),"utf8")).trim();
+  expect(header).toMatch(/^"사용자 번호","이름","소속"(,"필수 · 거주지")?$/);
+  const location=header.includes("거주지")?",중구":"";
+  const data=header+"\n"+unique+",연서진,명단검증"+location+"\n,누락,예시"+location+"\n";
   await modal.locator("input[type=file]").setInputFiles({name:"list.csv",mimeType:"text/csv",buffer:Buffer.from(data)});
   await modal.getByRole("button",{name:/^이용 종료/}).click();
   await button(page,"다음 달").click();

@@ -18,7 +18,7 @@
 .ota .op-edit>div,.ota .op-fields label { min-width: 0; }
 .ota .op-block>label:not(.check),.ota .op-fields label { display: grid; gap: 8px; font-weight: 600; font-size: 14px; }
 .ota .op-block :is(textarea,input:not([type="checkbox"]),select) { width: 100%; min-width: 0; font-weight: 420; padding: 10px 12px; font-size: 15px; line-height: 1.48; border-radius: 8px; border: 1px solid var(--color-line); }
-.ota .op-block select:not([multiple]) { padding-right: 36px; }
+.ota .op-block .pick-trigger { min-width:0; width:100%; }
 .ota .op-block textarea { resize: vertical; }
 .ota .op-block textarea[aria-invalid="true"] { border-color: #c43342; }
 .ota .op-block h3 { font-size: 15px; }
@@ -65,7 +65,7 @@
 .ipa-form { display: grid; min-width: 0; gap: 16px; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
 .ipa-form > * { min-width: 0; }
 .ipa-form label { display: grid; gap: 7px; font-weight: 600; }
-.ipa-form :is(select,input) { width: 100%; min-width: 0; font-size: 15px; font-weight: 400; }
+.ipa-form :is(.pick-trigger,input) { width: 100%; min-width: 0; font-size: 15px; font-weight: 400; }
 .ipa-form input[type=file] { height: auto; padding: 9px; text-overflow: ellipsis; }
 .ipa-form input::file-selector-button { margin-right: 10px; padding: 9px 12px; border-radius: 7px; border: 1px solid var(--color-line); background: white; font: inherit; cursor: pointer; }
 .ipa-form > small { margin-top: -10px; }

@@ -90,7 +90,7 @@ test("운영자가 승인 대기 기기만 확인한 뒤 승인 이력의 이전
   await page.getByRole("button",{name:"메뉴 열기"}).tap();
   await page.getByRole("dialog").getByRole("link",{name:"운영 현황",exact:true}).tap();
   await page.getByRole("link",{name:/얼굴인식 기기 승인.*1대/}).tap();
-  await expect(page.getByLabel("승인 상태")).toHaveValue("pending");
+  await expect(page.getByLabel("승인 상태")).toHaveText("승인 대기");
   await expect(page.getByText("test-center.kiosk")).toBeVisible();
   await expect(page.getByText("test-center.other")).toHaveCount(0);
   await fits(page);
@@ -113,9 +113,10 @@ test("모바일 신청 항목의 수집 규칙과 응답 형식이 설정 창 �
   await menu.getByRole("link",{name:"신청 관리",exact:true}).tap();
   await page.getByRole("button",{name:"신청 항목 설정",exact:true}).tap();
   const editor = page.locator("dialog[open] .questions");
-  await expect(editor.locator(".q-rules select")).toHaveCount(2);
+  await expect(editor.locator("select")).toHaveCount(0);
+  await expect(editor.locator(".q-rules .pick-trigger")).toHaveCount(2);
   await editor.getByRole("button",{name:"항목 추가",exact:true}).tap();
-  await expect(editor.locator(".q-inputs select").last()).toBeVisible();
+  await expect(editor.locator(".q-inputs .pick-trigger").last()).toBeVisible();
   for (const width of [320,375,390,768]) {
     await page.setViewportSize({width,height:740});
     await fits(page);
@@ -128,4 +129,42 @@ test("모바일 신청 항목의 수집 규칙과 응답 형식이 설정 창 �
       });
     })).toBe(true);
   }
+});
+
+test("폭이 좁은 서명본 등록 창에서 긴 기관명 선택과 키보드 복귀", async ({page}) => {
+  const name="상설 프로그램과 전시를 함께 운영하는 문화예술 청소년 복합시설 제2교육지원관";
+  await page.route("**/v1/platform/ota", async route=>{
+    const reply=await route.fetch();
+    const data=await reply.json();
+    const org={...data.organizations[0], active:true, id:"3ec171df-fdc3-44ba-b3a6-41b4440a3147",
+      devices:[], name, slug:"qa-long-organization-name"};
+    await route.fulfill({response:reply,json:{...data,organizations:[...data.organizations,org]}});
+  });
+  await login(page,true);
+  await page.goto("/operator#ota");
+  await page.getByRole("button",{name:"iOS 서명본 등록"}).tap();
+  const dialog=page.getByRole("dialog",{name:"iOS 서명본 등록"});
+  const trigger=dialog.getByRole("button",{name:"대상 기관",exact:true});
+  const list=dialog.getByRole("listbox",{name:"대상 기관"});
+  await trigger.press("ArrowDown");
+  await expect(list).toBeVisible();
+  await page.keyboard.press("End");
+  const last=list.getByRole("option").last();
+  await expect(last).toBeFocused();
+  await expect(last).toHaveText(new RegExp(name));
+  await expect.poll(()=>list.evaluate(el=>el.getBoundingClientRect().left>=0 &&
+    el.getBoundingClientRect().right<=innerWidth && el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await trigger.tap();
+  await last.tap();
+  await expect(trigger).toContainText(name);
+  await fits(page);
+  await trigger.press("ArrowUp");
+  await expect(last).toBeFocused();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  await expect(trigger).toContainText("기관 선택");
+  await expect(dialog.locator("select")).toHaveCount(0);
 });

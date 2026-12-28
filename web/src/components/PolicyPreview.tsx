@@ -85,27 +85,24 @@ function CheckDialog({ctx,site,kind,assets,chosen,settings,limit,close}:Props&{c
         <div className="policy-grid">
           <label>점검 대상<Picker label="점검 대상" required value={resource} onChange={v=>{select(v);show(undefined);}}
             options={choices.map(a=>({value:a.id,label:a.name}))}/></label>
-          <label>신청 경로<select value={source} onChange={e=>route(channels.find(c=>c===e.target.value)??"admin")}>
-            {channels.map(k=><option key={k} value={k}>{intakeSource[k]}</option>)}
-          </select></label>
+          <label>신청 경로<Picker label="신청 경로" value={source}
+            onChange={value=>{route(channels.find(c=>c===value)??"admin");show(undefined);}}
+            options={channels.map(value=>({value,label:intakeSource[value]}))}/></label>
           <label>{applicationKinds[kind].units}<input type="number" name="count" min={1} max={100000} inputMode="numeric" defaultValue={controls.minimum??1} required/></label>
           {cal&&<label>이용 시간 (분)<input type="number" min={1} max={1440} name="minutes" inputMode="numeric" defaultValue={cal.minimum||cal.interval} required/></label>}
         </div>
         {offerNow&&<label className="check"><input type="checkbox" checked={immediate} onChange={e=>setImmediate(e.target.checked)}/>현장에서 지금 바로 이용하는 경우</label>}
         {walk?<p>키오스크 접수 시각부터 이용하는 경우로 점검합니다.</p>:cal?<label>이용 시작 (한국 시간)<CalendarField name="when" label="점검 시작 시각" defaultValue={day+"T"+clock(start)} timed onChange={()=>show(undefined)} required/></label>:
           <p>지금 신청하는 즉시 대여입니다. 직원 인계 시 승인과 수령 대기 시간까지 배정합니다.</p>}
-        {!!loan?.linked_ids.length&&<label>함께 빌릴 물품<select name="companion" required={loan.link_required}>
-          <option value="">{loan.link_required?"연계 물품 선택":"추가 안 함"}</option>
-          {links.map(asset=><option key={asset.id} value={asset.id}>{asset.name}</option>)}
-        </select></label>}
+        {!!loan?.linked_ids.length&&<label>함께 빌릴 물품<Picker label="함께 빌릴 물품" name="companion" required={loan.link_required} onChange={()=>show(undefined)}
+          options={[{value:"",label:loan.link_required?"연계 물품 선택":"추가 안 함"},...links.map(asset=>({value:asset.id,label:asset.name}))]}/></label>}
         {source!=="member"&&source!=="public"&&<label className="check"><input type="checkbox" checked={identified} onChange={e=>verify(e.target.checked)}/>회원으로 점검</label>}
         {member&&<>
           <label>가상 회원 소속<input name="group" maxLength={80} placeholder="예시 정기 회원" autoComplete="off"/></label>
           <small>실제 회원 정보를 조회하지 않습니다. 회원 자격 기간과 개인별 누적 한도는 실제 접수할 때 확인합니다.</small>
         </>}
-        {options.map(field=><label key={field.key}>{field.label}<select name={field.key}>
-          <option value="">답변 선택</option>{field.options.map(o=><option value={o} key={o}>{o}</option>)}
-        </select></label>)}
+        {options.map(field=><label key={field.key}>{field.label}<Picker label={field.label} name={field.key} onChange={()=>show(undefined)}
+          options={[{value:"",label:"답변 선택"},...field.options.map(value=>({value,label:value}))]}/></label>)}
         {(controls.agreement?.trim()||!!loan?.linked_ids.length)&&<label className="check"><input name="accepted" type="checkbox"/>이용 조건에 동의한 경우로 점검</label>}
         {form.error&&<p className="notice error">{form.error}</p>}
       </div>
