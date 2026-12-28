@@ -53,13 +53,13 @@ export function Sites({ ctx }: { ctx: Context }) {
     <div className="toolbar"><span>사업장 {rows.length}곳</span>
       {owner && <div className="actions">{can(ctx.session,"face") && <button className="btn" onClick={() => setEdit("approve")}>모델 등록</button>}
         {(!ctx.sites.length||can(ctx.session,"multi")) && <button className="btn primary" onClick={() => setEdit("new")}><Plus/>사업장 등록</button>}</div>}</div>
-    {rows.length > 0 ? <div className="table-scroll" role="region" tabIndex={0} aria-label="사업장 표"><table>
+    {rows.length > 0 ? <div className="table-scroll" role="region" tabIndex={0} aria-label="사업장 표"><table className="record-list">
       <thead><tr><th>사업장</th>{can(ctx.session,"people") && <th>사용자</th>}{can(ctx.session,"kiosk") && <th>단말</th>}{can(ctx.session,"offline") && <th>오프라인 허용</th>}{can(ctx.session,"face") && <th>적용 모델</th>}<th>상태</th><th>관리</th></tr></thead>
-      <tbody>{rows.map(s => <tr key={s.id}><td><b>{s.name}</b><small>{s.location || "위치 미입력"}</small></td>
-        {can(ctx.session,"people") && <td><button className="link" onClick={() => { ctx.changeSite(s.id); ctx.go("people"); }}>{s.people_count}명</button></td>}
-        {can(ctx.session,"kiosk") && <td><button className="link" onClick={() => { ctx.changeSite(s.id); ctx.go("devices"); }}>{s.device_count}대</button></td>}
-        {can(ctx.session,"offline") && <td>{s.offline_seconds ? s.offline_seconds / 60 + "분" : "차단"}</td>}{can(ctx.session,"face") && <td>{s.model_version ?? "미지정"}</td>}
-        <td><State current={s.enabled} /></td><td><div className="actions">{owner ? <>
+      <tbody>{rows.map(s => <tr key={s.id}><td data-label="사업장"><b>{s.name}</b><small>{s.location || "위치 미입력"}</small></td>
+        {can(ctx.session,"people") && <td data-label="사용자"><button className="link" onClick={() => { ctx.changeSite(s.id); ctx.go("people"); }}>{s.people_count}명</button></td>}
+        {can(ctx.session,"kiosk") && <td data-label="단말"><button className="link" onClick={() => { ctx.changeSite(s.id); ctx.go("devices"); }}>{s.device_count}대</button></td>}
+        {can(ctx.session,"offline") && <td data-label="오프라인 허용">{s.offline_seconds ? s.offline_seconds / 60 + "분" : "차단"}</td>}{can(ctx.session,"face") && <td data-label="적용 모델">{s.model_version ?? "미지정"}</td>}
+        <td data-label="상태"><State current={s.enabled} /></td><td data-label="관리"><div className="actions">{owner ? <>
           <button className="link" onClick={() => setEdit(s)}>수정</button><button className="link negative" onClick={() => setRemove(s)}>삭제</button></> :
           can(ctx.session,"kiosk") && <button className="link" onClick={() => ctx.go("devices")}>단말 보기</button>}</div></td></tr>)}</tbody>
     </table></div> : <Empty>등록된 사업장이 없습니다.</Empty>}
@@ -232,17 +232,17 @@ export function People({ ctx, initial = "", add }: { ctx: Context; initial?:stri
     {owner && <button className="btn primary" onClick={() => ctx.sites.length ? open({action:"add"}) : ctx.go("sites")}><Plus/>{ctx.sites.length ? "사용자 등록" : "사업장 먼저 등록"}</button>}
   </div>
     {!data.data ? <Loading error={data.error}/> : !data.data.items.length ? <Empty>조건에 맞는 사용자가 없습니다.</Empty> :
-      <div className="table-scroll" role="region" tabIndex={0} aria-label="사용자 표"><table><thead><tr>
+      <div className="table-scroll" role="region" tabIndex={0} aria-label="사용자 표"><table className="record-list"><thead><tr>
         <th>사용자</th><th>소속</th><th>사업장</th>{can(ctx.session,"face") && <th>얼굴 등록</th>}<th>상태</th><th>관리</th>
       </tr></thead><tbody>{data.data.items.map(person => {
         const memberships = person.permissions.filter(p => !ctx.site || p.site_id === ctx.site);
         const enrolled = memberships.filter(p => p.enrolled || p.local_enrolled);
         const localOnly = enrolled.length > 0 && enrolled.every(p => p.local_enrolled && !p.enrolled);
-        return <tr key={person.id}><td><b>{person.name}</b><small>{person.employee_no}</small></td><td>{person.affiliation || "—"}</td>
-          <td>{memberships.length ? memberships.map(p => <span className="member" key={p.site_id}>{p.site_name}{!p.enabled && " · 이용 중지"}</span>) : "소속 없음"}</td>
-          {can(ctx.session,"face") && <td>{enrolled.length ? <Pill tone="good">{localOnly ? "기기 내 등록" : "등록 "+enrolled.length+"곳"}</Pill> : <Pill>미등록</Pill>}</td>}
-          <td><State current={person.enabled}/></td>
-          <td><div className="actions">{allowed(ctx.session,"visits") && <button className="link" onClick={() => ctx.go("visits",{user_id:person.id,label:person.name})}>이력</button>}
+        return <tr key={person.id}><td data-label="사용자"><b>{person.name}</b><small>{person.employee_no}</small></td><td data-label="소속">{person.affiliation || "—"}</td>
+          <td data-label="사업장">{memberships.length ? memberships.map(p => <span className="member" key={p.site_id}>{p.site_name}{!p.enabled && " · 이용 중지"}</span>) : "소속 없음"}</td>
+          {can(ctx.session,"face") && <td data-label="얼굴 등록">{enrolled.length ? <Pill tone="good">{localOnly ? "기기 내 등록" : "등록 "+enrolled.length+"곳"}</Pill> : <Pill>미등록</Pill>}</td>}
+          <td data-label="상태"><State current={person.enabled}/></td>
+          <td data-label="관리"><div className="actions">{allowed(ctx.session,"visits") && <button className="link" onClick={() => ctx.go("visits",{user_id:person.id,label:person.name})}>이력</button>}
             {writer && <button className="link" onClick={() => open({action:"permission",person})}>권한</button>}
             {writer && <Picker label={person.name+" 관리"} className="mini" value="" placeholder="관리" onChange={action => {
               if (action === "answers"){viewAnswers(person);return;}
@@ -316,13 +316,13 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
         <button className="btn primary" onClick={() => ctx.sites.length ? set("add") : ctx.go("sites")}><Plus/>{ctx.sites.length ? "계정 만들기" : "사업장 먼저 등록"}</button>
       </div>}</div>
     {ctx.devices.length === 0 ? <Empty>연결할 키오스크마다 계정을 한 개씩 만들어 주세요.</Empty> :
-      <div className="table-scroll" role="region" tabIndex={0} aria-label="키오스크 표"><table><thead><tr><th>단말</th><th>용도</th><th>사업장</th>
+      <div className="table-scroll" role="region" tabIndex={0} aria-label="키오스크 표"><table className="record-list"><thead><tr><th>단말</th><th>용도</th><th>사업장</th>
         <th>상태</th><th>마지막 통신</th>{can(ctx.session,"face") && <th>모델</th>}<th>앱 버전</th><th>관리</th>
       </tr></thead><tbody>{ctx.devices.map(d => <tr key={d.id}>
-        <td><b>{d.name}</b>{d.kiosk_login && <small className="kiosk-device-login">{d.kiosk_login}</small>}<small>{devicePlatforms[d.platform]}</small></td><td>{purposes[d.purpose]}{can(ctx.session,"face")&&d.local_sync && <small>기기 내 인식</small>}</td><td>{d.site_name}</td>
-        <td><Pill tone={deviceTone(d)}>{deviceStatus(d)}</Pill>{d.intake_paused && <small>현장 접수 일시 정지</small>}</td>
-        <td className="nums">{d.last_seen ? stamp(Date.parse(d.last_seen)/1000) : "—"}</td>{can(ctx.session,"face") && <td>{d.platform==="windows"?"해당 없음":d.model_version ?? "미지정"}</td>}<td>{d.app_version ?? "—"}</td>
-        <td><button className="link" onClick={() => set(d)}>상세 <ChevronRight size={14}/></button></td>
+        <td data-label="단말"><b>{d.name}</b>{d.kiosk_login && <small className="kiosk-device-login">{d.kiosk_login}</small>}<small>{devicePlatforms[d.platform]}</small></td><td data-label="용도">{purposes[d.purpose]}{can(ctx.session,"face")&&d.local_sync && <small>기기 내 인식</small>}</td><td data-label="사업장">{d.site_name}</td>
+        <td data-label="상태"><Pill tone={deviceTone(d)}>{deviceStatus(d)}</Pill>{d.intake_paused && <small>현장 접수 일시 정지</small>}</td>
+        <td data-label="마지막 통신" className="nums">{d.last_seen ? stamp(Date.parse(d.last_seen)/1000) : "—"}</td>{can(ctx.session,"face") && <td data-label="모델">{d.platform==="windows"?"해당 없음":d.model_version ?? "미지정"}</td>}<td data-label="앱 버전">{d.app_version ?? "—"}</td>
+        <td data-label="관리"><button className="link" onClick={() => set(d)}>상세 <ChevronRight size={14}/></button></td>
       </tr>)}</tbody></table></div>}
     {saved ? <AccountSaved login={saved.login} connected={saved.connected} close={close}/> :
     issued ? <Modal key="issued" title="관리자 키 발급 완료" close={close}>

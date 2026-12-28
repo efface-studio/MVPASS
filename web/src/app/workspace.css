@@ -205,3 +205,90 @@ dialog.drawer header { border: none; padding: 0 0 20px 8px; }
   .staff-call { flex-wrap:wrap; padding:14px; gap:12px; }
   .staff-call > button { width:100%; }
 }
+
+/* Keep records readable inside narrow work areas, including the dashboard column. */
+.shell .table-scroll { container-type: inline-size; }
+@container (max-width: 690px) {
+  .shell .table-scroll .record-list,
+  .shell .record-list tbody,
+  .shell .record-list tbody tr { display: block; width: 100%; white-space: normal; }
+  .shell .record-list thead {
+    position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden;
+  }
+  .shell .record-list tbody tr {
+    padding: 14px 16px; border-top: 1px solid var(--edge);
+  }
+  .shell .record-list tbody tr > :is(th,td) {
+    display: block; position: relative; width: auto; max-width: none; min-width: 0;
+    border: 0; white-space: normal; overflow-wrap: anywhere; text-align: left;
+    background: transparent; padding: 4px 0 4px 94px; min-height: 29px;
+    font-size: 14px; line-height: 1.5;
+  }
+  .shell .record-list tbody tr > :first-child {
+    padding: 0 0 7px; font-size: 16px; font-weight: 650; color: var(--color-ink);
+  }
+  .shell .record-list tbody td[data-label]:not(:first-child)::before {
+    content: attr(data-label); position: absolute; inset: 50% auto auto 0; transform: translateY(-50%);
+    width: 90px; font-size: 13px; font-weight: 500; color: var(--color-muted);
+  }
+  .shell .record-list tbody td .actions {
+    flex-wrap: wrap; justify-content: flex-start; white-space: normal; gap: 4px 14px;
+  }
+  .shell .record-list tbody td:has(> .actions) {
+    padding: 8px 0 0; margin-top: 8px; border-top: 1px solid var(--edge);
+  }
+  .shell .record-list tbody td:has(> .actions)::before { display: none; }
+  .shell .record-list tbody td:has(> .actions:empty) { display: none; }
+  .shell .record-list tbody td :is(.link,.pick-trigger) { min-height: 42px; }
+  .shell .record-list tbody td .link { min-width: 40px; }
+  .shell .record-list tbody td small.method { display: none; }
+}
+
+@media (max-width: 940px) {
+  .shell :is(.workarea,dialog) :is(input:not([type=checkbox],[type=radio]),textarea,select),
+  .shell .directory-search input[type=text] { font-size: 16px; }
+  .shell .workarea :is(input,textarea,select,button,a) { scroll-margin-block: calc(var(--bar) + 12px) 24px; }
+  .shell dialog.drawer {
+    overflow-y: auto; overscroll-behavior: contain;
+    padding-block: max(14px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-bottom));
+  }
+  .shell .drawer > * { flex-shrink: 0; }
+  .shell .topbar :is(.tool-button,.menu) { min-height: 44px; min-width: 44px; }
+  .shell .topbar .tools { gap: 0; }
+}
+@media (max-width: 740px) {
+  .shell :is(.section-head,.filters,.toolbar,.toolbar form,.quick,.actions,.page-title) { flex-wrap: wrap; }
+  .shell :is(.toolbar,.filters,.section-head,.actions,.page-title,.fields) > * { min-width: 0; max-width: 100%; }
+  .shell .toolbar form .search { flex: 1 1 120px; min-width: 0; }
+  .shell .toolbar form .btn { flex-shrink: 0; }
+  .shell :is(.btn,.pick-trigger,.calendar-trigger,.icon) { min-height: 44px; }
+  .shell .fields { padding: 16px; }
+  .shell dialog:not(.drawer) { max-height: calc(100dvh - 24px); overscroll-behavior: contain; }
+  .shell dialog:not(.drawer) :is(header,footer) { padding: 10px 16px; }
+  .shell dialog:not(.drawer) footer { flex-wrap: wrap; gap: 8px; z-index: 2; padding-bottom: max(12px,env(safe-area-inset-bottom)); }
+  .shell dialog:not(.drawer) footer .btn { flex: 1 1 auto; }
+  .shell dialog .fields :is(input,button,textarea) { scroll-margin-block: 14px 90px; }
+  .shell .details { grid-template-columns: minmax(0,30%) minmax(0,1fr); }
+  .shell .toast { bottom: max(18px,env(safe-area-inset-bottom)); }
+}
+@media (max-width: 380px) {
+  .shell .workarea { --gutter: 12px; }
+  .shell .topbar .brand img { width: 90px; }
+  .shell .topbar { padding-inline: 4px 8px; gap: 2px; }
+  .shell :is(.section-head,.toolbar,.filters,.pager) { padding-inline: 12px; }
+  .shell .actions.wrap:has(.calendar-trigger) { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-height: 500px) {
+  .shell dialog:not(.drawer) footer { position: static; }
+}
+@media (max-width: 620px) {
+  .shell:not(.op-shell) .tools .quick-tool {
+    display: inline-flex; margin: 0; min-width: 40px; min-height: 40px;
+    background: transparent; color: var(--color-sea);
+  }
+  .shell .tools .quick-tool svg { width: 21px; height: 21px; }
+}
+@media (max-width: 360px) {
+  .shell .topbar .tool-button { min-width: 40px; }
+  .shell .topbar .brand img { width: 84px; }
+}

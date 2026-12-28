@@ -113,6 +113,7 @@ export default function Workspace({ session, demo, signOut }: { session: Session
       <header><Brand /><button className="icon" aria-label="메뉴 닫기" onClick={() => drawer.current?.close()}><X /></button></header>
       <SitePicker ctx={ctx} />
       {links}
+      <button className="btn" onClick={() => { drawer.current?.close(); ctx.refresh(); }}>새로고침</button>
       <a href={origin+"/#faq"} className="guide-link" target="_blank" rel="noopener noreferrer">이용 안내</a>
       <button className="btn" onClick={() => { drawer.current?.close(); void logout(); }}>로그아웃</button>
     </dialog>

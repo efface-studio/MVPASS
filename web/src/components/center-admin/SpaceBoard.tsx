@@ -64,18 +64,18 @@ function Daily({ctx,site}:{ctx:Context;site:string}){
       <p className="yc-note">예약은 즉시 확정됩니다. 시작 후 {ctx.session.operations?.release_minutes}분 안에 키오스크에서 방문을 등록해 주세요.</p>
       {(usage.error||rooms.error)&&<p role="alert" className="notice error">{usage.error||rooms.error}</p>}
       {!usage.data?(usage.error?null:<Loading/>):!rows.length?<Empty>선택한 날짜의 예약이나 현장 이용 기록이 없습니다.</Empty>:
-        <div className="table-scroll" tabIndex={0} role="region" aria-label="공간 이용 기록"><table>
+        <div className="table-scroll" tabIndex={0} role="region" aria-label="공간 이용 기록"><table className="record-list">
           <thead><tr><th>공간</th><th>접수</th><th>대표자</th><th>예약 시간</th><th>실제 이용</th><th>예정 / 실제</th><th>상태</th>{write&&<th>관리</th>}</tr></thead>
           <tbody>{rows.map(row=><tr key={row.id}>
             <th scope="row">{row.room}<small>{row.category}</small></th>
-            <td>{row.walk_in?"현장":"예약"}</td>
-            <td>{row.leader??"—"}</td><td>{row.walk_in?"—":time(row.starts)+" ~ "+time(row.ends)}</td>
-            <td>{row.started_at?time(row.started_at)+" ~ "+(row.finished_at?time(row.finished_at):"진행 중"):"—"}</td>
-            <td>{row.walk_in?"—":row.planned} / {row.actual}명</td>
-            <td><Pill tone={row.state==="in_use"?"good":""}>{labels[row.state]}</Pill>
+            <td data-label="접수">{row.walk_in?"현장":"예약"}</td>
+            <td data-label="대표자">{row.leader??"—"}</td><td data-label="예약 시간">{row.walk_in?"—":time(row.starts)+" ~ "+time(row.ends)}</td>
+            <td data-label="실제 이용">{row.started_at?time(row.started_at)+" ~ "+(row.finished_at?time(row.finished_at):"진행 중"):"—"}</td>
+            <td data-label="예정 / 실제">{row.walk_in?"—":row.planned} / {row.actual}명</td>
+            <td data-label="상태"><Pill tone={row.state==="in_use"?"good":""}>{labels[row.state]}</Pill>
               {row.corrections>0&&<small>수정 {row.corrections}회</small>}
               {row.state==="approved"&&row.deadline&&<small>{time(row.deadline)} 미이용 전환</small>}</td>
-            {write&&<td>
+            {write&&<td data-label="관리">
               {row.state==="approved"?<button type="button" className="link negative" onClick={()=>ask({kind:"cancel",row})}>예약 취소</button>:
                 row.state==="in_use"?<button type="button" className="link" onClick={()=>ask({kind:"finish",row})}>이용 종료</button>:
                 owner&&(row.state==="completed"||row.state==="voided")?<button type="button" className="link" onClick={()=>ask({kind:"correct",row})}>실적 수정</button>:"—"}

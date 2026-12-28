@@ -150,7 +150,7 @@ function RequestRows({ctx,rows,now}: {ctx:Context; rows:Application[]; now:numbe
   const canEdit=ctx.session.role!=="auditor";
   return <>
     <div className="table-scroll" role="region" aria-label="신청 내역 표" tabIndex={0}>
-      <table><thead><tr>
+      <table className="record-list"><thead><tr>
         <th>이용 일시</th><th>신청자</th><th>신청 내역</th><th>사업장</th><th>상태</th><th>{canEdit?"처리":"확인"}</th>
       </tr></thead>
       <tbody>{rows.map(row=>{
@@ -158,13 +158,13 @@ function RequestRows({ctx,rows,now}: {ctx:Context; rows:Application[]; now:numbe
         const time=requestTimes(row.pickup_until&&!row.started_at?{starts:row.starts,ends:row.pickup_until}:row).split(" – ");
         const late=row.state==="in_use" && row.ends+(row.overdue_grace??0)*60<=now;
         return <tr key={row.id}>
-          <td><strong>{time[0]}</strong><small>{time[1]}까지</small></td>
-          <td>{row.name ? <><strong>{row.name}</strong><small>{row.affiliation}</small></> : ctx.session.role==="auditor"?"비공개":row.name===""?"이름 미수집":"정보 삭제"}</td>
-          <td>{row.event_name??row.resource_name??type.title}{row.kind!=="visitor" && <small>{row.quantity}{type.unit}{row.rental?.linked_name&&" + "+row.rental.linked_name+" "+(row.rental.linked_count??1)+"개"}</small>}</td>
-          <td>{row.site_name}<small>{intakeSource[row.source]}</small></td>
-          <td><Pill tone={late?"bad":tone[row.state]}>{applicationStatus(row)}</Pill>
+          <td data-label="이용 일시"><strong>{time[0]}</strong><small>{time[1]}까지</small></td>
+          <td data-label="신청자">{row.name ? <><strong>{row.name}</strong><small>{row.affiliation}</small></> : ctx.session.role==="auditor"?"비공개":row.name===""?"이름 미수집":"정보 삭제"}</td>
+          <td data-label="신청 내역">{row.event_name??row.resource_name??type.title}{row.kind!=="visitor" && <small>{row.quantity}{type.unit}{row.rental?.linked_name&&" + "+row.rental.linked_name+" "+(row.rental.linked_count??1)+"개"}</small>}</td>
+          <td data-label="사업장">{row.site_name}<small>{intakeSource[row.source]}</small></td>
+          <td data-label="상태"><Pill tone={late?"bad":tone[row.state]}>{applicationStatus(row)}</Pill>
             {late && <small className="negative">{row.kind==="item"?"반납 지연":"시간 초과"}</small>}</td>
-          <td><div className="actions">
+          <td data-label={canEdit?"처리":"확인"}><div className="actions">
             {canEdit && row.state==="pending" && <>
               <button className="link" onClick={()=>act({row,action:"approve"})}>승인</button>
               <button className="link negative" onClick={()=>act({row,action:"decline"})}>반려</button>

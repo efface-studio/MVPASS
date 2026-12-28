@@ -192,18 +192,18 @@ export function ResourceList({ctx}: {ctx:Context}) {
     </div>
     {!rows.data ? <Loading error={rows.error}/> : !filtered.length ?
       <Empty>{state==="archived"?"해당하는 보관 항목이 없습니다.":rows.data.length?"조건에 맞는 장소나 물품이 없습니다.":"대관 장소나 대여할 물품을 등록하면 여기에서 관리할 수 있습니다."}</Empty> :
-      <div className="table-scroll" role="region" tabIndex={0} aria-label="장소·물품 표"><table>
+      <div className="table-scroll" role="region" tabIndex={0} aria-label="장소·물품 표"><table className="record-list">
         <thead><tr><th>이름</th><th>사업장</th><th>구분</th><th>{center?"권장 인원·수량":"정원·수량"}</th><th>현재 이용</th><th>상태</th>{canEdit && <th>관리</th>}</tr></thead>
         <tbody>{filtered.map(asset=>{
           const type=applicationKinds[asset.kind];
           const editable=sites.some(s=>s.id===asset.site_id);
           const toggle=asset.enabled?"pause":"resume";
           return <tr key={asset.id}>
-            <td><div className="asset-name"><CatalogPhoto photo={asset.photo} small/><strong>{asset.name}</strong></div></td>
-            <td>{asset.site_name}</td><td>{asset.center?<>{asset.center.category}<small>최대 {asset.center.max_hours}시간</small></>:type.object}</td>
-            <td>{asset.units.toLocaleString()}{type.unit}</td><td>{asset.in_use}{type.unit}</td>
-            <td><Pill tone={asset.enabled?"good":""}>{asset.archived?"보관":asset.enabled?"접수 중":"중지"}</Pill></td>
-            {canEdit && <td><div className="actions">
+            <td data-label="이름"><div className="asset-name"><CatalogPhoto photo={asset.photo} small/><strong>{asset.name}</strong></div></td>
+            <td data-label="사업장">{asset.site_name}</td><td data-label="구분">{asset.center?<>{asset.center.category}<small>최대 {asset.center.max_hours}시간</small></>:type.object}</td>
+            <td data-label={center?"권장 인원·수량":"정원·수량"}>{asset.units.toLocaleString()}{type.unit}</td><td data-label="현재 이용">{asset.in_use}{type.unit}</td>
+            <td data-label="상태"><Pill tone={asset.enabled?"good":""}>{asset.archived?"보관":asset.enabled?"접수 중":"중지"}</Pill></td>
+            {canEdit && <td data-label="관리"><div className="actions">
               {!editable ? "비활성 사업장" : asset.archived
               ? <button className="link" onClick={()=>confirm({asset,action:"restore"})}>복구</button> : <>
                 <button className="link" onClick={()=>edit({kind:asset.kind,asset})}>수정</button>

@@ -74,14 +74,14 @@ const confirmationMethod: Record<Visit["method"], string> = {
 export function VisitRows({ rows, compact = false }: { rows: Visit[]; compact?: boolean }) {
   if (!rows.length) return <Empty>{compact ? "아직 출석하거나 예약을 이용한 사용자가 없습니다." : "조건에 맞는 기록이 없습니다."}</Empty>;
   return <div className="table-scroll" role="region" tabIndex={0} aria-label="출석 및 이용 기록 표">
-    <table className="visits"><thead><tr><th>기록 시각</th><th>사용자</th><th>구분</th><th>사업장</th><th>확인 방법</th>
+    <table className="visits record-list"><thead><tr><th>기록 시각</th><th>사용자</th><th>구분</th><th>사업장</th><th>확인 방법</th>
       {!compact && <><th>키오스크</th><th>연결</th></>}</tr></thead>
       <tbody>{rows.map(row=><tr key={row.id}>
-        <td className="nums"><time dateTime={new Date(row.moment*1000).toISOString()}>{stamp(row.moment,!compact)}</time></td>
-        <td><Contact entry={row}/></td><td>{row.purpose === "attendance" ? <Pill tone="good">출석</Pill> :
+        <td data-label="기록 시각" className="nums"><time dateTime={new Date(row.moment*1000).toISOString()}>{stamp(row.moment,!compact)}</time></td>
+        <td data-label="사용자"><Contact entry={row}/></td><td data-label="구분">{row.purpose === "attendance" ? <Pill tone="good">출석</Pill> :
           <><Pill tone="info">예약 이용</Pill>{row.service && <small>{row.service}</small>}</>}</td>
-        <td>{row.site_name}{compact && <small className="method">{confirmationMethod[row.method]}</small>}</td><td>{confirmationMethod[row.method]}</td>
-        {!compact && <><td>{row.device_name ?? "—"}</td><td>{row.mode === "online" ? "온라인" : row.method.startsWith("local_") ? "단말 동기화" : "오프라인"}</td></>}
+        <td data-label="사업장">{row.site_name}{compact && <small className="method">{confirmationMethod[row.method]}</small>}</td><td data-label="확인 방법">{confirmationMethod[row.method]}</td>
+        {!compact && <><td data-label="키오스크">{row.device_name ?? "—"}</td><td data-label="연결">{row.mode === "online" ? "온라인" : row.method.startsWith("local_") ? "단말 동기화" : "오프라인"}</td></>}
       </tr>)}</tbody>
     </table>
   </div>;
@@ -159,14 +159,14 @@ export function Bookings({ ctx, filter }: { ctx: Context; filter: Filter }) {
     </div>
     {!list.data ? <Loading error={list.error}/> : !list.data.items.length ?
       <Empty>조건에 맞는 예약이 없습니다.</Empty> : <div className="table-scroll" role="region" tabIndex={0} aria-label="예약 목록">
-      <table><thead><tr><th>예약 시간</th><th>서비스</th><th>사용자</th><th>사업장</th><th>상태</th>{writer && <th>처리</th>}</tr></thead>
+      <table className="record-list"><thead><tr><th>예약 시간</th><th>서비스</th><th>사용자</th><th>사업장</th><th>상태</th>{writer && <th>처리</th>}</tr></thead>
         <tbody>{list.data.items.map(item=>{
           const [label,tone] = state(item,now);
           return <tr key={item.id}>
-            <td>{stamp(item.starts).slice(0,-3)}<small>{stamp(item.ends).slice(0,-3)}까지</small></td>
-            <td><b>{item.service}</b></td><td><Contact entry={item}/></td><td>{item.site_name}</td>
-            <td><Pill tone={tone}>{label}</Pill>{item.used_at && <small>{stamp(item.used_at)}</small>}</td>
-            {writer && <td>{item.used_at || item.canceled_at || now>=item.ends ? "—" : <div className="actions">
+            <td data-label="예약 시간">{stamp(item.starts).slice(0,-3)}<small>{stamp(item.ends).slice(0,-3)}까지</small></td>
+            <td data-label="서비스"><b>{item.service}</b></td><td data-label="사용자"><Contact entry={item}/></td><td data-label="사업장">{item.site_name}</td>
+            <td data-label="상태"><Pill tone={tone}>{label}</Pill>{item.used_at && <small>{stamp(item.used_at)}</small>}</td>
+            {writer && <td data-label="처리">{item.used_at || item.canceled_at || now>=item.ends ? "—" : <div className="actions">
               {label === "이용 가능" && <button className="link" onClick={()=>act({item,cancel:false})}><CalendarCheck/>이용 확인</button>}
               <button className="link negative" onClick={()=>act({item,cancel:true})}>예약 취소</button>
             </div>}</td>}
