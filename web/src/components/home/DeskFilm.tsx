@@ -1,27 +1,12 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { useRef } from "react";
 import { words, type Language } from "@/lib/publicLocale";
 import { useScrollFilm } from "./useScrollFilm";
 
 export function DeskFilm({ lang }: { lang: Language }) {
   const t = words(lang);
   const host = useRef<HTMLElement>(null);
-  // The public HTML is shared across platforms. An iPad requesting a desktop
-  // page can also say Macintosh, but reports multiple simultaneous touches.
-  useLayoutEffect(() => {
-    const section = host.current;
-    if (!section || !/Macintosh/.test(navigator.userAgent) || navigator.maxTouchPoints >= 2) return;
-    // The browser may already have followed a fragment below the film. Preserve
-    // its on-screen position when hydration adds the extra scroll distance.
-    const following = scrollY > 0 ? section.nextElementSibling : null;
-    const before = following?.getBoundingClientRect().top;
-    section.setAttribute("data-mac", "");
-    if (following && before !== undefined && before <= innerHeight) {
-      const shift = following.getBoundingClientRect().top - before;
-      if (shift) window.scrollBy({top:shift, behavior:"instant"});
-    }
-  }, []);
   useScrollFilm(host, "desk");
   return <section id="desk" ref={host} className="mp-desk" aria-labelledby="desk-title">
     <div>

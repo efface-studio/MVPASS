@@ -15,6 +15,22 @@ import { DocumentData } from "../public/Documents";
 import { SectionRail } from "./SectionRail";
 import { PublicData } from "@/components/home/PublicData";
 
+// The public document is shared by Macs and iPads in desktop mode. Measure the
+// longer Mac film before native scroll restoration. On reload WebKit can prefer
+// the last menu fragment even after the reader has scrolled past it. Put the
+// fragment back in SiteHeader after restoration, without following it again.
+const prepareReadingPosition = `(() => {
+  const marker = document.currentScript;
+  if (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints < 2) marker.dataset.mac = "";
+  if (!/^#[a-z][a-z0-9-]*$/.test(location.hash)) return;
+  const navigation = performance.getEntriesByType("navigation")[0];
+  const reload = navigation ? navigation.type === "reload" : performance.navigation?.type === 1;
+  if (reload) {
+    marker.dataset.fragment = location.hash;
+    history.replaceState(history.state, "", location.href.split("#")[0]);
+  }
+})();`;
+
 const koreanFAQ = [
   ["휴대폰으로 QR 출석은 어떻게 하나요?",
    "회원 웹에 로그인하고 이름이 표시된 곳에서 ‘QR 생성’을 누르세요. 키오스크에서 ‘QR 출석’을 선택하고 휴대폰에 뜬 코드를 키오스크 카메라에 보여 주세요. 시간이 지나면 ‘QR 다시 발급’을 누르면 돼요. 키오스크에 ‘회원 로그인’이 보이면 아이디와 비밀번호로도 출석할 수 있어요. 두 방법 모두 베이직부터 지원해요.", "qr-attendance"],
@@ -56,8 +72,11 @@ export async function Landing({lang}: {lang: Language}) {
      t("", "After the initial purchase, maintenance is KRW 100,000 per month on all plans. Server fees and VAT are separate.", "除购买费外，所有套餐每月维护费均为 10 万韩元，服务器费用与增值税另计。", "初期費用に加え、全プラン共通で月額10万ウォンです。サーバー費と付加価値税は別途かかります。"), koreanFAQ[7][2]],
   ] as const;
   await connection();
-  const { os } = userAgent({ headers: await headers() });
+  const requestHeaders = await headers();
+  const { os } = userAgent({ headers: requestHeaders });
   return <div className="mp-site mp-flow" data-os={os.name === "Windows" ? "windows" : undefined}>
+    <script nonce={requestHeaders.get("x-nonce") ?? undefined} suppressHydrationWarning
+      dangerouslySetInnerHTML={{ __html: prepareReadingPosition }} />
     <a className="skip" href="#start">{n.skip}</a>
     {lang==="ko" ? <PublicData page="home" questions={questions}/> : <DocumentData lang={lang} path="" name="MovePass"/>}
     <SiteHeader lang={lang}/>
