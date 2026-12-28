@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Building2, ClipboardList, CloudUpload, Home, Inbox, KeyRound, Layers3, LogOut, Menu, Plus, RefreshCw, ScanFace, Settings2, ShieldCheck, UserCircle2, X } from "lucide-react";
 import { errorText, request, useResource } from "@/lib/api";
 import { Brand, focusDialogTrigger, Loading, Pill } from "../Shared";
-import { WorkspaceNavigation } from "../WorkspaceNavigation";
+import { HeaderMenu, useMenuPlacement, WorkspaceNavigation } from "../WorkspaceNavigation";
 import { DirectorySearch, ToolPopup } from "../ConsoleTools";
 import { OperatorBrandSettings } from "../BrandSettings";
 import { FaceApprovals } from "./FaceApprovals";
@@ -77,13 +77,15 @@ export default function Workspace({user,exit}:{user:Operator;exit:()=>void}) {
     history.replaceState(null,"","#list");
     go("#list");reload(row.name+(creating?" 기관을 생성했습니다.":" 설정을 저장했습니다."));
   }
+  const layout = useMenuPlacement(true);
   const items = tabs.map(([id, label, short, group]) => ({id, label, short, group, icon: icons[id]}));
-  return <div className="shell op-shell" onClickCapture={focusDialogTrigger}>
+  return <div className="shell op-shell" data-placement={layout.placement} onClickCapture={focusDialogTrigger}>
     <a className="skip" href="#op-content" onClick={event=>{event.preventDefault();main.current?.focus();}}>본문으로 이동</a>
     <header className="topbar">
       <button className="menu icon" aria-label="메뉴 열기" onClick={()=>drawer.current?.showModal()}><Menu/></button>
       <a className="brand-link" href="#dashboard" aria-label="MVPASS 서비스 운영 현황"><Brand operator/></a>
       <span className="op-badge">서비스 운영</span>
+      <HeaderMenu items={items} current={tab} layout={layout}/>
       <div className="tools">
         <DirectorySearch subject="기관" placeholder="기관명 또는 기관 주소 검색" onSearch={value=>{
           location.hash="list?q="+encodeURIComponent(value.replace(/^https?:\/\//i,"").replace(/\.mvpass\.kr(?:\/.*)?$/i,""));
@@ -98,7 +100,7 @@ export default function Workspace({user,exit}:{user:Operator;exit:()=>void}) {
         </ToolPopup>
       </div>
     </header>
-    <WorkspaceNavigation drawer={drawer} items={items} current={tab} operator
+    <WorkspaceNavigation placement={layout.placement} drawer={drawer} items={items} current={tab} operator
       context={<div className="op-profile"><strong>{user.login}</strong><span>MVPASS 서비스 운영자</span></div>}>
       <a href="#new" className="btn primary" onClick={()=>drawer.current?.close()}><Plus/>기관 추가</a>
       <button className="btn" onClick={()=>{drawer.current?.close();reload("최신 정보를 불러왔습니다.");}}>새로고침</button>

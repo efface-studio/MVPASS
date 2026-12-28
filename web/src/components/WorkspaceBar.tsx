@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   ArrowLeft, Bell, Building2, CalendarPlus, CircleHelp, Inbox, LogOut, Menu, Plus, RefreshCw,
   Settings2, Tablet, UserRoundCheck, UserRoundPlus,
@@ -18,7 +19,8 @@ export function SitePicker({ ctx }: { ctx: Context }) {
       ...ctx.sites.map(s => ({ value:s.id, label:s.name }))]} />;
 }
 
-export function WorkspaceBar({ ctx, showMenu, logout, ready }: {
+export function WorkspaceBar({ ctx, showMenu, logout, ready, children }: {
+  children: ReactNode;
   ctx: Context; showMenu: () => void; logout: () => void; ready: boolean;
 }) {
   const { session, devices, go } = ctx;
@@ -38,6 +40,7 @@ export function WorkspaceBar({ ctx, showMenu, logout, ready }: {
     {session.platform ? <span className="workspace-operator">서비스 운영자</span>
       : <span className="workspace-organization" title={session.organization}>{session.organization}</span>}
     {ctx.demo && <span className="demo">테스트 환경</span>}
+    {children}
     <div className="tools">
       {can(session,"people")&&<DirectorySearch onSearch={query=>ctx.go("people",{query})} />}
       <button className="tool-button refresh-tool" onClick={() => ctx.refresh()} aria-label="새로고침" data-tip="새로고침"><RefreshCw /></button>

@@ -11,7 +11,7 @@ import { allowed, can } from "@/lib/features";
 import { origin } from "@/lib/publicSite";
 import type { Context, Device, Filter, Session, Site, Tab } from "@/lib/types";
 import { focusDialogTrigger, Loading } from "./Shared";
-import { WorkspaceNavigation } from "./WorkspaceNavigation";
+import { HeaderMenu, useMenuPlacement, WorkspaceNavigation } from "./WorkspaceNavigation";
 import { Performance } from "./Performance";
 import { Dashboard, HistoryPage, AuditPage } from "./Reports";
 import { Devices, People, Sites } from "./Management";
@@ -86,6 +86,7 @@ export default function Workspace({ session, demo, signOut, operatorCsrf }: { se
   const refresh = (message?: string) => { setRevision(x => x + 1); setNotice(message ?? "새로고침했습니다."); };
   const changeSite = (id: string) => { setSite(id); setFilter({}); };
   const ctx: Context = { session, sites: locations, site, devices: devices.data ?? [], revision, demo, refresh, go, changeSite };
+  const layout = useMenuPlacement(session.platform);
   const items = nav.filter(([id]) => allowed(session, id))
     .map(([id, label, icon, short, group]) => ({id, label, icon, short, group}));
   const name = nav.find(([id]) => id === tab)?.[1];
@@ -99,10 +100,12 @@ export default function Workspace({ session, demo, signOut, operatorCsrf }: { se
   };
   const showMenu = () => drawer.current?.showModal();
   return <OrganizationBrand name={session.organization} branding={brand.data}>
-    <div className={session.platform ? "shell managed-shell" : "shell"} onClickCapture={focusDialogTrigger}>
+    <div className={session.platform ? "shell managed-shell" : "shell"} data-placement={layout.placement} onClickCapture={focusDialogTrigger}>
     <a href="#content" className="skip">본문으로 이동</a>
-    <WorkspaceBar ctx={ctx} showMenu={showMenu} logout={logout} ready={ready} />
-    <WorkspaceNavigation drawer={drawer} items={items} current={tab} navigate={go}
+    <WorkspaceBar ctx={ctx} showMenu={showMenu} logout={logout} ready={ready}>
+      <HeaderMenu items={items} current={tab} navigate={go} layout={layout}/>
+    </WorkspaceBar>
+    <WorkspaceNavigation placement={layout.placement} drawer={drawer} items={items} current={tab} navigate={go}
       context={<><p className="drawer-organization">{session.organization}</p><SitePicker ctx={ctx}/></>}>
       <button className="btn" onClick={() => { drawer.current?.close(); ctx.refresh(); }}>새로고침</button>
       <a href={origin+"/#faq"} className="guide-link" target="_blank" rel="noopener noreferrer">이용 안내</a>
