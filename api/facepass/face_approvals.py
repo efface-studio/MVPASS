@@ -1,4 +1,4 @@
-"""Explicit operator approval of a paired MoveFace installation."""
+"""Explicit operator approval of paired MovePass and MoveFace installations."""
 
 from datetime import date
 from typing import Literal

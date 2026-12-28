@@ -449,6 +449,9 @@ def devices(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
         """SELECT d.id,d.name,d.platform,d.purpose,d.local_sync,d.site_id,w.name AS site_name,d.app_version,d.model_version,
             d.state,d.health,d.memory_mb,d.last_seen,coalesce(d.last_seen>now()-interval '135 seconds',false) AS online,
             o.slug || '.' || a.login AS kiosk_login,
+            CASE WHEN f.device_id IS NOT NULL THEN jsonb_build_object(
+                'moveface',f.moveface,'status',f.status,'reason',f.reason,'expires',f.expires
+            ) END AS face_approval,
             k.expires_at AS operator_expires,k.failures>=5 AS operator_locked,d.intake_paused,
             CASE WHEN d.help_at>%s AND w.enabled AND d.state='paired'
               THEN jsonb_build_object('id',d.help_id,'requested_at',d.help_at,
@@ -458,6 +461,7 @@ def devices(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
         JOIN device_credentials c ON (c.org_id,c.device_id)=(d.org_id,d.id)
         JOIN organizations o ON o.id=d.org_id
         LEFT JOIN kiosk_accounts a ON (a.org_id,a.device_id)=(d.org_id,d.id)
+        LEFT JOIN kiosk_face_status f ON (f.org_id,f.site_id,f.device_id)=(d.org_id,d.site_id,d.id)
         LEFT JOIN operator_keys k ON (k.org_id,k.device_id)=(d.org_id,d.id)
         WHERE d.org_id=%s AND (%s::uuid IS NULL OR d.site_id=%s) AND w.deleted_at IS NULL
         ORDER BY w.name,d.name""",

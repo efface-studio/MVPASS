@@ -11,7 +11,8 @@ const states = {
 const reasons = {
   organization: "기관 이용 중지", features: "얼굴 인증·회원 로그인 기능 확인 필요",
   site: "사업장 이용 중지", model: "별도 인증 모델 사용 중", blocked: "기관에서 기기 차단",
-  connect: "무브페이스 앱에서 계정으로 로그인해 주세요.", account: "기기 계정 확인 필요",
+  connect: "iPhone에서 키오스크 계정으로 로그인한 뒤 동기화하세요.", account: "기기 계정 확인 필요",
+  unsupported: "얼굴 등록을 지원하는 무브패스 시험 버전이 필요합니다.",
   build: "앱 버전 확인 필요", scheduled: "승인 시작 전",
 };
 type Device = {
@@ -49,6 +50,12 @@ function expiry(seconds: number) {
 function account(item: Device) {
   return item.login ? item.slug + "." + item.login : item.slug + ".mvpass.kr";
 }
+function appLabel(item: Device) {
+  if (!item.moveface && item.reason === "connect") return "앱 연결 전";
+  const name = item.moveface ? "무브페이스" : "무브패스";
+  const version = item.app_version?.replace(/^moveface-/, "");
+  return version ? name + " " + version : name;
+}
 function action(item: Device) {
   if (item.status === "active") return "기간 변경";
   return item.status === "pending" ? "승인" : "재승인";
@@ -82,14 +89,17 @@ function ApprovalDialog({ target, user, close, saved }: {
     const details = item.organization + " · " + item.device;
     saved(stop ? details + " 기기의 승인을 중지했습니다." :
       details + " 기기를 " + end + "까지 승인했습니다. " +
-      (item.moveface ? "무브페이스에서 ‘승인 상태 확인’을 누르고 관리자 키를 입력하세요." : "키오스크를 다시 동기화하세요."));
+      (item.moveface ? "무브페이스에서 ‘승인 상태 확인’을 누르고 관리자 키를 입력하세요." : "무브패스에서 기기 동기화 후 관리자 메뉴의 ‘회원 얼굴 등록’을 열어 주세요."));
   }
   return <Modal title={"기기 " + label} save={stop ? "중지하기" : renew ? "변경 저장" : "승인하기"}
     danger={stop || shorter} close={close} onSave={submit}>
     <div className="approval-identity">
       <strong>{item.organization} · {item.site}</strong>
       <span>{item.device} · {account(item)}</span>
-      <small>{item.app_version} · 기기 {item.device_id.slice(0, 8)}</small>
+      <small>{appLabel(item)} · 기기 {item.device_id.slice(0, 8)}</small>
+      {!stop && <p>{item.moveface
+        ? "실제 회원 등록과 얼굴 대조가 가능합니다. 출석 기록은 남지 않습니다."
+        : "회원 얼굴 등록과 얼굴 출석을 허용합니다. 인증에 성공하면 출석이 기록됩니다."}</p>}
       {item.expires && <small>기존 승인 {expiry(item.expires)}까지</small>}
     </div>
     {stop ? <p>이 기기에서 얼굴 등록과 인식을 중지합니다. 기존 회원의 등록 정보는 유지되며, 다시 사용하려면 재승인이 필요합니다.</p> : <>
@@ -138,7 +148,7 @@ export function FaceApprovals({ org, revision, user, onSaved }: Props) {
   return <section className="face-approvals" aria-label="얼굴인식 기기 승인">
     <div className="op-title"><div>
       <Heading>기기 승인</Heading>
-      <p>무브페이스에서 로그인한 iPhone의 계정과 앱 버전을 확인한 후 승인하세요.</p>
+      <p>무브패스와 무브페이스에서 얼굴 기능을 사용할 iPhone을 승인하세요.</p>
     </div><a className="op-link" href={org ? "#" + org.id + "/changes" : "#changes"}>변경 이력</a></div>
     <form className="approval-filters" role="search" aria-label="기기 검색" onSubmit={event => {
       event.preventDefault();
@@ -167,7 +177,7 @@ export function FaceApprovals({ org, revision, user, onSaved }: Props) {
               <small>{item.site}</small>
             </div>
             <div className="approval-name"><strong>{item.device}</strong><small>{account(item)}</small></div>
-            <div className="approval-version">{item.app_version ?? "버전 확인 전"}
+            <div className="approval-version">{appLabel(item)}
               <small>{item.last_seen ? updated(item.last_seen) : "연결 기록 없음"}</small>
             </div>
             <div className="approval-status">
@@ -185,7 +195,7 @@ export function FaceApprovals({ org, revision, user, onSaved }: Props) {
             </div>
           </li>;
         })}</ul> : <Empty>{status || search ? "조건에 맞는 기기가 없습니다." :
-          "연결된 기기가 없습니다. 기관 관리자가 iOS 출석 체크 계정을 만들고 무브페이스 앱에서 로그인하면 여기에 표시됩니다."}</Empty>}
+          "기관에서 iOS 출석 체크용 키오스크 계정을 만들고 무브패스 또는 무브페이스에 로그인하면 기기가 표시됩니다."}</Empty>}
       </div>
       <Pager total={data.total} page={page} set={setPage} size={25}/>
     </>}
