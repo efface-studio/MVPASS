@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ArrowRight, Building2, ChevronRight, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { query, textField, useResource } from "@/lib/api";
 import type { Plan } from "@/lib/features";
+import { ListSearch } from "../ListSearch";
 import { Empty, Loading, Pager, Pill } from "../Shared";
 import { extras, tiers, updated, type Customer, type Operator, type WorkspaceProps } from "./options";
 
@@ -90,10 +91,12 @@ type Overview=Counts & {recent:number;plans:(Counts & {plan:Plan})[];features:(C
 
 export function OverviewPage({user,revision,features=false}:WorkspaceProps & {features?:boolean}) {
   const {data,error}=useResource<Overview>("/overview",revision,60000,"platform");
+  const pending=useResource<{total:number}>(features ? null : "/face-approvals?status=pending",revision,60000,"platform");
   const [term,filter]=useState("");
+  const [category, selectCategory]=useState("");
   if(!data)return <Loading error={error}/>;
   const groups=[...new Set(user.options.map(o=>o.group))];
-  const matching=user.options.filter(o=>(o.name+o.group).toLowerCase().includes(term.trim().toLowerCase()));
+  const matching=user.options.filter(o=>(!category || o.group===category) && (o.name+o.group).toLowerCase().includes(term.trim().toLowerCase()));
   const plans=<section className="op-plans">
     <div className="section-head"><h2>등급별 기관</h2>{!features&&<a className="link" href="#features">기능 보기<ChevronRight/></a>}</div>
     {tiers.map(plan=>{
@@ -111,7 +114,14 @@ export function OverviewPage({user,revision,features=false}:WorkspaceProps & {fe
     {plans}
     <section className="surface op-matrix">
       <div className="section-head"><h2>사용 기능 <span>{matching.length}개</span></h2>
-        <input type="search" placeholder="기능명 검색" aria-label="기능명 검색" value={term} onChange={e=>filter(e.target.value)}/></div>
+        <div role="search" aria-label="등급별 기능 찾기" className="matrix-filters">
+          <ListSearch label="기능명 검색" placeholder="기능명 검색" value={term} onChange={filter}/>
+          <select aria-label="기능 분류" value={category} onChange={e=>selectCategory(e.target.value)}>
+            <option value="">전체 분류</option>
+            {groups.map(group=><option key={group}>{group}</option>)}
+          </select>
+        </div>
+      </div>
       <div className="op-gridrow head"><span>기능명</span><span>기본 제공 등급</span><span>이용 중 / 전체</span><span/></div>
       {groups.map(group=>{
         const options=matching.filter(o=>o.group===group);
@@ -122,7 +132,8 @@ export function OverviewPage({user,revision,features=false}:WorkspaceProps & {fe
             <span>{n?.active??0} / {n?.total??0}곳</span><ChevronRight size={16} aria-hidden/></a>;
         })}</section>;
       })}
-      {!matching.length&&<Empty>일치하는 기능이 없습니다.</Empty>}
+      {!matching.length&&<Empty>일치하는 기능이 없습니다.<button type="button" className="link"
+        onClick={()=>{filter(""); selectCategory("");}}>필터 초기화</button></Empty>}
     </section>
   </div>;
   return <div className="stack">
@@ -141,6 +152,11 @@ export function OverviewPage({user,revision,features=false}:WorkspaceProps & {fe
       </section>
       <div className="desk side">{plans}
         <section className="op-links"><h2>빠른 설정</h2>
+          <a href={pending.data?.total ? "#approvals?status=pending" : "#approvals"}>
+            얼굴인식 기기 승인
+            {!!pending.data?.total && <span className="op-waiting">승인 대기 {pending.data.total.toLocaleString()}대</span>}
+            <ChevronRight size={16} aria-hidden/>
+          </a>
           {([["list","기관별 기능 설정"],["staff","관리자 접속 관리"],["access","기관 주소·이용 정책"]] as const).map(([id,label])=>
             <a href={"#"+id} key={id}>{label}<ChevronRight size={16} aria-hidden/></a>)}
         </section>

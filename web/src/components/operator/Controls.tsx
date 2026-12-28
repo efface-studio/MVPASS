@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from "react";
-import { KeyRound, LogOut, Settings2 } from "lucide-react";
+import { ChevronRight, KeyRound, LogOut, Settings2 } from "lucide-react";
 import { errorText, localDate, query, request, textField, useResource } from "@/lib/api";
 import { customerAddress } from "@/lib/tenantAddress";
 import { OrganizationAddress } from "../OrganizationAddress";
 import { Empty, Loading, Modal, Pager, Pill } from "../Shared";
+import { CopyValue } from "../CopyValue";
 import { CustomerLinks } from "./CustomerLinks";
 import { actions, labels, updated, type Change, type Customer, type Operator, type WorkspaceProps } from "./options";
 
@@ -30,9 +31,9 @@ export function Administrators({user,org,revision,onSaved}:ControlProps) {
           <div><strong>{admin.login}</strong> <Pill tone={admin.enabled?"good":"warn"}>{admin.enabled?"이용 중":"중지"}</Pill>
             <small>{adminRoles[admin.role]} · {admin.site_name??"전체 사업장"} · 로그인 {admin.sessions}개</small></div>
           <div className="actions wrap">
-            {admin.enabled&&<button className="btn" disabled={!admin.sessions} onClick={()=>set({admin,action:"logout"})}>강제 로그아웃</button>}
+            {admin.enabled&&<button className="btn" disabled={!admin.sessions} aria-haspopup="dialog" onClick={()=>set({admin,action:"logout"})}>강제 로그아웃</button>}
             <button className={"btn"+(admin.enabled?" negative":"")} disabled={oneOwner} title={oneOwner?"마지막 조직 관리자입니다.":undefined}
-              onClick={()=>set({admin,action:admin.enabled?"disable":"enable"})}>{admin.enabled?"이용 중지":"이용 재개"}</button>
+              aria-haspopup="dialog" onClick={()=>set({admin,action:admin.enabled?"disable":"enable"})}>{admin.enabled?"이용 중지":"이용 재개"}</button>
           </div>
         </li>;
       })}</ul>
@@ -128,37 +129,101 @@ export function AccessSettings({org,user,onSaved}:ControlProps) {
   </div>;
 }
 
+function ChangeDetails({entry, user, close}: {entry: Change; user: Operator; close: () => void}) {
+  const {action, name, login, created_at, org_id, snapshot: record} = entry;
+  const title = actions[action] ?? action;
+  return <Modal inspector title={title} close={close}>
+    <section className="inspector-section">
+      <dl className="details">
+        {org_id && <><dt>기관</dt><dd><a className="op-link" href={"#"+org_id}>{name || "기관 설정"}</a></dd></>}
+        <dt>운영자</dt><dd>{login}</dd>
+        <dt>변경 시각</dt><dd><time dateTime={created_at}>{updated(created_at)}</time></dd>
+      </dl>
+    </section>
+    {record && ("device_id" in record ? <section className="inspector-section">
+      <h3>기기 승인 내역</h3>
+      <dl className="details">
+        <dt>사업장</dt><dd>{record.site}</dd>
+        <dt>기기</dt><dd>{record.device}</dd>
+        <dt>앱 버전</dt><dd>{record.app_version || "확인 전"}</dd>
+        {record.previous_expires && <><dt>기존 만료</dt><dd>{localDate(record.previous_expires).replace("T"," ")}</dd></>}
+        <dt>변경 후</dt><dd>{record.expires ? localDate(record.expires).replace("T"," ")+" 만료" : "승인 중지"}</dd>
+        <dt>단말 ID</dt><dd><CopyValue label="단말 ID" value={record.device_id}/></dd>
+      </dl>
+      <p>승인 시각은 한국 시간 기준입니다.</p>
+      {org_id && <a className="op-link" href={"#"+org_id+"/approvals"}>현재 승인 상태 보기</a>}
+    </section> : "publication" in record ? <section className="inspector-section">
+      <h3>발행 정보</h3>
+      <dl className="details">
+        <dt>업데이트</dt><dd>{record.kind==="app"?"앱":"환영 화면"} #{record.publication}</dd>
+        <dt>운영체제</dt><dd>{record.platforms.join(", ")}</dd>
+      </dl>
+    </section> : <>
+      <section className="inspector-section">
+        <h3>변경 당시 기관 설정</h3>
+        <dl className="details">
+          {record.subject && <><dt>{action==="address"?"이전 주소":action==="branding"?"표시 설정":"대상 계정"}</dt>
+            <dd>{record.subject}{action==="address" && ".mvpass.kr"}</dd></>}
+          <dt>기관명</dt><dd>{record.name}</dd>
+          {record.slug && <><dt>기관 주소</dt><dd>{record.slug}.mvpass.kr</dd></>}
+          <dt>이용 등급</dt><dd>{user.plans[record.plan]}</dd>
+          <dt>상태</dt><dd>{record.enabled?"이용 중":"일시 중지"}</dd>
+          {record.admin_hours && <>
+            <dt>관리자 로그인</dt><dd>{record.admin_hours}시간</dd>
+            <dt>회원 로그인</dt><dd>{record.member_hours}시간</dd>
+            <dt>QR 유효 시간</dt><dd>{record.qr_seconds}초</dd>
+            <dt>사전 신청</dt><dd>{record.advance_days}일</dd>
+          </>}
+        </dl>
+      </section>
+      <section className="inspector-section">
+        <h3>사용 기능 {record.features.length}개</h3>
+        {!!record.extras?.length && <p className="op-added">등급 외 추가 · {labels(user.options,record.extras)}</p>}
+        {Array.from(new Set(user.options.filter(o=>record.features.includes(o.key)).map(o=>o.group))).map(group=>
+          <div key={group} className="journal-features"><h4>{group}</h4>
+            <p>{user.options.filter(o=>o.group===group && record.features.includes(o.key)).map(o=>o.name).join(", ")}</p>
+          </div>)}
+      </section>
+    </>)}
+  </Modal>;
+}
+
 export function History({org,user,revision}:WorkspaceProps & {org?:Customer}) {
   const [type,choose]=useState("");
   const [page,setPage]=useState(0);
+  const [detail, inspect] = useState<Change>();
   const {data,error}=useResource<{items:Change[];total:number}>("/changes"+query({org_id:org?.id,category:type,offset:page*25}),revision,0,"platform");
   return <>
     {!org&&<div className="op-title"><div><h1>변경 이력</h1><p>기관 설정과 계정 변경, 운영자 접속 기록을 확인하세요.</p></div></div>}
     <div className="op-tools"><div role="group" aria-label="기록 구분">
       {[["","전체"],["customer","기관 설정"],["account","계정 관리"],...(!org?[["session","운영자 접속"]]:[])].map(([key="",text])=>
         <button key={key} aria-pressed={key===type} onClick={()=>{choose(key);setPage(0);}}>{text}</button>)}
-    </div></div>
+    </div>{data && <span className="list-count" role="status">총 <b>{data.total.toLocaleString()}건</b></span>}</div>
     {!data?<Loading error={error}/>:data.items.length?<>
-      <ul className="surface op-journal">{data.items.map(({id,action,created_at,login,name,org_id,snapshot:s})=>
-        <li key={id}>
-          <div><div><strong>{actions[action]??action}</strong>
-            {org_id&&!org&&<a href={"#"+org_id} className="op-link">{name}</a>}</div>
-            <span>{login} · <time dateTime={created_at}>{updated(created_at)}</time></span>
-          </div>
-          {s&&"device_id" in s?<details><summary>{s.site} · {s.device}</summary>
-            <p>{s.app_version} · 기기 {s.device_id.slice(0,8)}</p>
-            {s.previous_expires&&<p>기존 만료 시각 {localDate(s.previous_expires).replace("T"," ")} (한국 시간)</p>}
-            <p>{s.expires?"변경된 만료 시각 "+localDate(s.expires).replace("T"," ")+" (한국 시간)":"승인 중지"}</p>
-          </details>:s&&"publication" in s?<p>{s.kind==="app"?"앱":"화면"} #{s.publication} · {s.platforms.join(", ")}</p>:s&&<details><summary>변경 내용</summary>
-            {s.subject&&<p>{action==="address"?"이전 주소 "+s.subject+".mvpass.kr":action==="branding"?s.subject:"대상 계정 "+s.subject}</p>}
-            <p>{s.name} · {s.slug&&s.slug+".mvpass.kr · "}{user.plans[s.plan]} · {s.enabled?"이용 중":"일시 중지"}</p>
-            {s.admin_hours&&<p>관리자 {s.admin_hours}시간 · 회원 {s.member_hours}시간 · QR {s.qr_seconds}초 · 사전 신청 {s.advance_days}일</p>}
-            <p>사용 기능 {s.features.length}개 · {labels(user.options,s.features)}</p>
-            {!!s.extras?.length&&<p className="op-added">추가 기능 · {labels(user.options,s.extras)}</p>}
-          </details>}
-        </li>)}</ul>
-        <Pager total={data.total} page={page} size={25} set={setPage}/>
+      <div className="surface">
+        <div className="journal-row journal-head" aria-hidden>
+          <span>변경 내용</span><span>대상</span><span>운영자</span><span>변경 시각</span>
+        </div>
+        <ul className="op-journal">{data.items.map(entry=>{
+          const {id,action,created_at,login,name,snapshot:s}=entry;
+          const title=actions[action]??action;
+          const target = s && "device_id" in s ? s.site+" · "+s.device :
+            s && "publication" in s ? (s.kind==="app"?"앱":"환영 화면")+" #"+s.publication :
+            s?.subject ?? "";
+          return <li key={id}>
+            <button type="button" className="journal-row" aria-haspopup="dialog" onClick={()=>inspect(entry)}>
+              <strong>{title}</strong>
+              <span>{name || (!target && "서비스 운영")}{target && <small>{target}</small>}</span>
+              <span>{login}</span>
+              <time dateTime={created_at}>{updated(created_at)}</time>
+              <ChevronRight size={16} aria-hidden/>
+            </button>
+          </li>;
+        })}</ul>
+      </div>
+      <Pager total={data.total} page={page} size={25} set={setPage}/>
     </>:<Empty>표시할 기록이 없습니다.</Empty>}
+    {detail && <ChangeDetails entry={detail} user={user} close={()=>inspect(undefined)}/>}
   </>;
 }
 

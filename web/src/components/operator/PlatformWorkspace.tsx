@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Building2, ClipboardList, CloudUpload, Grip, Home, Inbox, KeyRound, Layers3, LogOut, Menu, Plus, RefreshCw, ScanFace, Settings2, ShieldCheck, UserCircle2, X } from "lucide-react";
+import { ArrowLeft, Building2, ClipboardList, CloudUpload, Home, Inbox, KeyRound, Layers3, LogOut, Menu, Plus, RefreshCw, ScanFace, Settings2, ShieldCheck, UserCircle2, X } from "lucide-react";
 import { errorText, request, useResource } from "@/lib/api";
-import { Brand, Loading, Pill } from "../Shared";
+import { Brand, focusDialogTrigger, Loading, Pill } from "../Shared";
+import { WorkspaceNavigation } from "../WorkspaceNavigation";
 import { DirectorySearch, ToolPopup } from "../ConsoleTools";
 import { OperatorBrandSettings } from "../BrandSettings";
 import { FaceApprovals } from "./FaceApprovals";
@@ -73,15 +74,8 @@ export default function Workspace({user,exit}:{user:Operator;exit:()=>void}) {
     history.replaceState(null,"","#list");
     go("#list");reload(row.name+(creating?" 기관을 생성했습니다.":" 설정을 저장했습니다."));
   }
-  const links=<nav aria-label="운영 메뉴">{tabs.map(([key,label,short])=>{
-    const Icon=icons[key];
-    return <a key={key} href={"#"+key} aria-label={label} aria-current={tab===key?"page":undefined}
-      onClick={()=>drawer.current?.close()}>
-      <span className="rail-icon"><Icon aria-hidden/></span><span className="nav-short" aria-hidden>{short}</span>
-      <span className="nav-full">{label}</span>
-    </a>;
-  })}</nav>;
-  return <div className="shell op-shell">
+  const items = tabs.map(([id, label, short, group]) => ({id, label, short, group, icon: icons[id]}));
+  return <div className="shell op-shell" onClickCapture={focusDialogTrigger}>
     <a className="skip" href="#op-content" onClick={event=>{event.preventDefault();main.current?.focus();}}>본문으로 이동</a>
     <header className="topbar">
       <button className="menu icon" aria-label="메뉴 열기" onClick={()=>drawer.current?.showModal()}><Menu/></button>
@@ -101,18 +95,12 @@ export default function Workspace({user,exit}:{user:Operator;exit:()=>void}) {
         </ToolPopup>
       </div>
     </header>
-    <aside className="rail">
-      <button className="rail-toggle" aria-label="전체 메뉴" aria-haspopup="dialog" onClick={()=>drawer.current?.showModal()}><Grip/></button>
-      {links}
-    </aside>
-    <dialog className="drawer" ref={drawer} aria-label="전체 운영 메뉴">
-      <header><Brand operator/><button className="icon" aria-label="메뉴 닫기" onClick={()=>drawer.current?.close()}><X/></button></header>
-      <div className="op-profile"><strong>{user.login}</strong><span>MVPASS 서비스 운영자</span></div>
-      {links}
+    <WorkspaceNavigation drawer={drawer} items={items} current={tab} operator
+      context={<div className="op-profile"><strong>{user.login}</strong><span>MVPASS 서비스 운영자</span></div>}>
       <a href="#new" className="btn primary" onClick={()=>drawer.current?.close()}><Plus/>기관 추가</a>
       <button className="btn" onClick={()=>{drawer.current?.close();reload("최신 정보를 불러왔습니다.");}}>새로고침</button>
       <button className="btn" onClick={()=>{drawer.current?.close();void logout();}}>로그아웃</button>
-    </dialog>
+    </WorkspaceNavigation>
     <div className="workarea">
       <main className="op-main" id="op-content" ref={main} tabIndex={-1}>
         {error&&<p className="notice error" role="alert">{error}</p>}
@@ -121,10 +109,10 @@ export default function Workspace({user,exit}:{user:Operator;exit:()=>void}) {
           <button aria-label="알림 닫기" className="icon" onClick={()=>{notify("");added("");}}><X/></button>
         </div>}
         {org||creating?<>
-          <a className="op-back" href={"#"+(tab==="changes"?"list":tab)}><ArrowLeft aria-hidden size={17}/>기관 목록</a>
+          <a className="op-back" href={"#"+(tab==="changes"?"list":tab)}><ArrowLeft aria-hidden size={17}/>{tab==="approvals" ? "전체 기기 승인" : "기관 목록"}</a>
           {creating?<CustomerEditor key="new" user={user} saved={saved} reload={()=>reload("")}/>:
           !record||!detail.data?<Loading error={detail.error}/>:<>
-            <div className="op-title"><div><h1>{record.name}</h1><p>{record.slug}.mvpass.kr · {user.plans[record.plan]}</p></div>
+            <div className="op-title org-identity"><div><h1>{record.name}</h1><p>{record.slug}.mvpass.kr · {user.plans[record.plan]}</p></div>
               <Pill tone={record.enabled?"good":"warn"}>{record.enabled?"이용 중":"일시 중지"}</Pill>
             </div>
             <nav aria-label="기관 세부 설정" className="op-sections">{sections.map(([key,text])=>
@@ -140,7 +128,7 @@ export default function Workspace({user,exit}:{user:Operator;exit:()=>void}) {
             </div>
           </>}
         </>:tab==="dashboard"||tab==="features"?<OverviewPage {...props} key={tab} features={tab==="features"}/>:
-          tab==="approvals"?<FaceApprovals {...props} onSaved={reload}/>:tab==="inquiries"?<Inquiries {...props}/>:tab==="oauth"?<SocialSettings {...props}/>:tab==="ota"?<Updates {...props}/>:tab==="changes"?<History {...props}/>:tab==="account"?<MyAccount user={user} logout={logout} exit={leave}/>:
+          tab==="approvals"?<FaceApprovals key={hash} {...props} initialStatus={filters.get("status")} onSaved={reload}/>:tab==="inquiries"?<Inquiries {...props}/>:tab==="oauth"?<SocialSettings {...props}/>:tab==="ota"?<Updates {...props}/>:tab==="changes"?<History {...props}/>:tab==="account"?<MyAccount user={user} logout={logout} exit={leave}/>:
             <OrganizationList {...props} key={hash} mode={tab} filters={filters}/>}
       </main>
     </div>

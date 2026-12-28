@@ -62,10 +62,18 @@ export const actions:Record<string,string> = {
   "admin.enable":"관리자 이용 재개","admin.disable":"관리자 이용 중지","admin.logout":"관리자 로그아웃",
 };
 export type WorkspaceProps = {user:Operator; revision:number};
-export const tabs=[
-  ["dashboard","운영 현황","홈"],["inquiries","도입 문의","문의"],["list","기업·기관 관리","기관"],["features","등급·기능","기능"],
-  ["access","주소·이용 정책","정책"],["staff","기관 관리자","관리자"],["approvals","기기 승인","승인"],["ota","키오스크 업데이트","OTA"],
-  ["oauth","간편 로그인","로그인"],["changes","변경 이력","이력"],["account","내 계정","계정"],
+export const tabs = [
+  ["dashboard", "운영 현황", "홈", "서비스 운영"],
+  ["inquiries", "도입 문의", "문의", "서비스 운영"],
+  ["approvals", "기기 승인", "기기 승인", "서비스 운영"],
+  ["list", "기업·기관 관리", "기관", "기관 설정"],
+  ["features", "등급·기능", "기능", "기관 설정"],
+  ["access", "주소·이용 정책", "정책", "기관 설정"],
+  ["staff", "기관 관리자", "관리자", "기관 설정"],
+  ["ota", "키오스크 업데이트", "업데이트", "시스템"],
+  ["oauth", "간편 로그인", "로그인", "시스템"],
+  ["changes", "변경 이력", "이력", "시스템"],
+  ["account", "내 계정", "계정", "시스템"],
 ] as const;
 export type Tab = typeof tabs[number][0];
 

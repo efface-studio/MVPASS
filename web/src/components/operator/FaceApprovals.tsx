@@ -3,29 +3,18 @@ import { ChevronDown, Search } from "lucide-react";
 import { localDate, query, request, textField, useResource } from "@/lib/api";
 import { Empty, Loading, Modal, Pager, Pill } from "../Shared";
 import { updated, type Customer, type WorkspaceProps } from "./options";
+import { approvalStates, approvalReasons, approvalLabel, type FaceApproval } from "@/lib/faceApproval";
 
-const states = {
-  pending: "승인 대기", changed: "재승인 필요", active: "승인됨",
-  expired: "기간 만료", stopped: "승인 중지", unavailable: "승인 불가",
-};
-const reasons = {
-  organization: "기관 이용 중지", features: "얼굴 인증·회원 로그인 기능 확인 필요",
-  site: "사업장 이용 중지", model: "별도 인증 모델 사용 중", blocked: "기관에서 기기 차단",
-  connect: "iPhone에서 키오스크 계정으로 로그인한 뒤 동기화하세요.", account: "기기 계정 확인 필요",
-  unsupported: "얼굴 등록을 지원하는 무브패스 시험 버전이 필요합니다.",
-  build: "앱 버전 확인 필요", scheduled: "승인 시작 전",
-};
-type Device = {
+type Device = FaceApproval & {
   org_id: string; organization: string; slug: string; site_id: string; site: string;
   device_id: string; device: string; login: string | null; app_version: string | null;
-  moveface: boolean; last_seen: string | null; revision: string;
-  expires: number | null; stopped_at: number | null; can_stop: boolean; status: keyof typeof states;
-  reason: keyof typeof reasons | null;
+  last_seen: string | null; revision: string;
+  stopped_at: number | null; can_stop: boolean;
 };
 type Calendar = { today: string; latest: string };
 type Queue = Calendar & { items: Device[]; total: number };
 type Selection = { item: Device; stop: boolean } & Calendar;
-type Props = WorkspaceProps & { org?: Customer; onSaved: (message: string) => void };
+type Props = WorkspaceProps & { org?: Customer; initialStatus?: string | null; onSaved: (message: string) => void };
 
 const day = 86400000;
 const presets = [
@@ -137,44 +126,49 @@ function ApprovalDialog({ target, user, close, saved }: {
   </Modal>;
 }
 
-export function FaceApprovals({ org, revision, user, onSaved }: Props) {
+export function FaceApprovals({ org, revision, user, onSaved, initialStatus }: Props) {
   const [target, select] = useState<Selection>();
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState(() => initialStatus && Object.hasOwn(approvalStates, initialStatus) ? initialStatus : "");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const path = "/face-approvals" + query({ org_id: org?.id, q: search, status, offset: page * 25 });
   const { data, error } = useResource<Queue>(path, revision, 30000, "platform");
-  const Heading = org ? "h2" : "h1";
+
   return <section className="face-approvals" aria-label="얼굴인식 기기 승인">
-    <div className="op-title"><div>
-      <Heading>기기 승인</Heading>
-      <p>무브패스와 무브페이스에서 얼굴 기능을 사용할 iPhone을 승인하세요.</p>
-    </div><a className="op-link" href={org ? "#" + org.id + "/changes" : "#changes"}>변경 이력</a></div>
+    {!org && <div className="op-title"><div>
+      <h1>기기 승인</h1>
+      <p>무브패스와 무브페이스에서 얼굴인식을 사용할 iPhone과 승인 기간을 관리하세요.</p>
+    </div><a className="op-link" href="#changes">변경 이력</a></div>}
     <form className="approval-filters" role="search" aria-label="기기 검색" onSubmit={event => {
       event.preventDefault();
       setSearch(textField(new FormData(event.currentTarget), "q")); setPage(0);
     }} onReset={() => { setStatus(""); setSearch(""); setPage(0); }}>
+      <button type="button" className="pending-filter" aria-pressed={status === "pending"}
+        onClick={() => { setStatus(status === "pending" ? "" : "pending"); setPage(0); }}>승인 대기만 보기</button>
       <div className="approval-select"><select aria-label="승인 상태" value={status} onChange={event => { setStatus(event.target.value); setPage(0); }}>
         <option value="">전체 상태</option>
-        {Object.entries(states).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
+        {Object.entries(approvalStates).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
       </select><ChevronDown aria-hidden size={16}/></div>
-      <input aria-label="기관, 기기명 또는 계정" name="q" type="search" placeholder="기관, 기기명 또는 계정" maxLength={100}/>
+      <input aria-label="기관, 기기명 또는 계정" name="q" type="search" placeholder="기관, 기기명 또는 계정" maxLength={100}
+        onChange={event => { if (!event.target.value && search) { setSearch(""); setPage(0); } }}/>
       <button className="btn" type="submit"><Search aria-hidden/>검색</button>
       {(status || search) && <button type="reset" className="link">초기화</button>}
+      {data && <span className="list-count" role="status">{status || search ? "검색 결과" : "전체"} <b>{data.total.toLocaleString()}대</b></span>}
     </form>
     {!data ? <Loading error={error}/> : <>
       <div className="op-directory">
         <div className="approval-row approval-head" aria-hidden="true">
-          <span>기관 · 사업장</span><span>기기 · 계정</span><span>앱 버전 · 최근 연결</span>
+          <span>{org ? "사업장" : "기관 · 사업장"}</span><span>기기 · 계정</span><span>앱 버전 · 최근 연결</span>
           <span>승인 상태 · 만료일</span><span>관리</span>
         </div>
         {data.items.length ? <ul>{data.items.map(item => {
           const open = (stop: boolean) => select({ item, stop, today: data.today, latest: data.latest });
-          const waiting = item.reason === "connect";
           return <li className="approval-row" key={item.org_id + item.device_id}>
             <div className="approval-site">
-              <a className="op-link" href={"#" + item.org_id + "/approvals"}>{item.organization}</a>
-              <small>{item.site}</small>
+              {org ? item.site : <>
+                <a className="op-link" href={"#" + item.org_id + "/approvals"}>{item.organization}</a>
+                <small>{item.site}</small>
+              </>}
             </div>
             <div className="approval-name"><strong>{item.device}</strong><small>{account(item)}</small></div>
             <div className="approval-version">{appLabel(item)}
@@ -183,15 +177,15 @@ export function FaceApprovals({ org, revision, user, onSaved }: Props) {
             <div className="approval-status">
               <Pill tone={item.status === "active" ? "good" : item.status === "pending" ? "approval-pending" :
                 item.status === "changed" || item.status === "expired" ? "warn" : ""}>
-                {waiting ? "연결 대기" : states[item.status]}
+                {approvalLabel(item)}
               </Pill>
-              {item.reason ? <small>{reasons[item.reason]}</small> :
+              {item.reason ? <small>{approvalReasons[item.reason]}</small> :
                 item.expires && <small>{item.stopped_at ? localDate(item.stopped_at).slice(0, 10) + " 중지" : expiry(item.expires) + "까지"}</small>}
             </div>
             <div className="approval-actions">
               {!item.reason && <button className={"btn" + (item.status === "pending" ? " primary" : "")}
-                onClick={() => open(false)}>{action(item)}</button>}
-              {item.can_stop && <button className="btn negative" onClick={() => open(true)}>중지</button>}
+                aria-haspopup="dialog" onClick={() => open(false)}>{action(item)}</button>}
+              {item.can_stop && <button className="btn negative" aria-haspopup="dialog" onClick={() => open(true)}>중지</button>}
             </div>
           </li>;
         })}</ul> : <Empty>{status || search ? "조건에 맞는 기기가 없습니다." :

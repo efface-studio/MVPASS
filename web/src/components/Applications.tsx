@@ -104,7 +104,7 @@ export function RequestDetails({ctx,row,close}: ManagementProps & {row:Applicati
   const [error,fail] = useState("");
   const [loading,busy] = useState(false);
   const type=applicationKinds[row.kind];
-  return <Modal title={type.title+" · "+applicationStatus(row)} close={close}>
+  return <Modal title={type.title+" · "+applicationStatus(row)} inspector close={close}>
     <ApplicationDetails row={row}/>
     {ctx.session.role!=="auditor"&&<ReceiptActions entry={row} staff now={now}
       load={(data,signal)=>request(endpoint(row)+"/slots","POST",data,ctx.session.csrf,signal)}
@@ -258,7 +258,7 @@ export function Applications({ctx,filter}: {ctx:Context;filter:Filter}) {
         {can(ctx.session,"frontdesk")&&<button aria-pressed={tab==="desk"} onClick={()=>select("desk")}>현장 입퇴장</button>}
         {inventory&&<button aria-pressed={tab==="resources"} onClick={()=>select("resources")}>{resources}</button>}
       </div>
-      {enabled&&<div className="actions">
+      {enabled&&<div className="actions" role="group" aria-label="신청 설정">
         {tab==="item"&&can(ctx.session,"item_rules")&&<button className="btn" onClick={()=>show("rental")}>물품별 대여·수령 설정</button>}
         {tab==="room"&&!center&&can(ctx.session,"room_rules")&&<button className="btn" onClick={()=>show("booking")}>예약 시간·제한 설정</button>}
         {(tab==="room"||tab==="item")&&can(ctx.session,"forms")&&<button className="btn" onClick={()=>show("form")}>신청 항목 설정</button>}

@@ -113,7 +113,7 @@ export function Memberships({ctx,close}:{ctx:Context;close:()=>void}){
     </>}
     <label className="check"><input type="checkbox" required/>신청자 본인과 사용자 정보를 확인했습니다.</label>
   </Modal>;
-  return <Modal key="list" title="회원 웹 관리" close={close}>
+  return <Modal key="list" title="회원 웹 관리" inspector close={close}>
     {sites.length>1&&<SiteChoice sites={sites} value={site??""} choose={id=>{choose(id);move(0);fail("");}}/>}
     {!data?<Loading error={loadError}/>:<>
       <div className="member-tools">

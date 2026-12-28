@@ -138,7 +138,7 @@ function InquiryDetails({
     );
   return (
     <Modal
-      key="read"
+      key="read" inspector
       title="도입 문의"
       close={dismiss}
       save="상담 시작"

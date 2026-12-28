@@ -2,7 +2,7 @@
 
 import { can } from "@/lib/features";
 import { useState } from "react";
-import { Check, Copy, ExternalLink, Plus } from "lucide-react";
+import { Check, ChevronDown, Copy, ExternalLink, Link2, Plus } from "lucide-react";
 import { query, request, segment, textField, useResource } from "@/lib/api";
 import { applicationKinds, type AssetKind, type ManagedAsset, type Portal } from "@/lib/applications";
 import type { Context, Site } from "@/lib/types";
@@ -31,7 +31,7 @@ function PublicLink({value}: {value:string}) {
   const [fallback,show] = useState(false);
   const href = window.location.origin+"/apply#"+value;
   return <>
-    <p>이 링크에서는 사업장과 신청 가능한 장소·물품만 볼 수 있습니다. 신청자마다 본인 확인용 주소를 따로 발급합니다.</p>
+    <p>신청자는 공개된 항목을 보고 신청할 수 있습니다. 신청 내역 확인 주소는 개인별로 발급합니다.</p>
     <div className="actions wrap">
       <button type="button" className="btn primary" onClick={async()=>{
         try { await navigator.clipboard.writeText(href); copy(true); show(false); }
@@ -89,28 +89,39 @@ export function PortalManager({ctx,close,initialSite}:ManagementProps & {initial
         "링크를 받은 사람이 로그인 없이 이 사업장의 공개 항목에 신청할 수 있습니다. 행사 신청은 접수와 동시에 확정됩니다."}</p>
     </Modal>;
   }
-  return <Modal title="접수 설정" close={close}>
-    <SiteChoice sites={sites} value={site} choose={id=>{choose(id);set(undefined);}}/>
-    {portal && can(ctx.session,"onsite") && <div className="intake-toggle">
-      <div><strong>키오스크</strong><Pill tone={portal.kiosk_enabled?"good":""}>{portal.kiosk_enabled?"접수 중":"중지"}</Pill></div>
-      <button className="btn" type="button" onClick={()=>ask("kiosk")}>키오스크 접수 {portal.kiosk_enabled?"중지":"시작"}</button>
-    </div>}
-    {can(ctx.session,"online")&&<><strong>웹 신청 링크</strong>
-    {!portal ? <Loading error={link.error}/> : portal.key ? <>
-      <PublicLink key={portal.key} value={portal.key}/>
-      <div className="intake-toggle">
-        <div><strong>기관 홈</strong><Pill tone={portal.listed?"good":""}>{portal.listed?"공개 중":"비공개"}</Pill></div>
-        <button type="button" className="btn" onClick={()=>ask("listing")}>신청 링크 {portal.listed?"숨기기":"공개"}</button>
-      </div>
-      <div className="actions wrap request-link-actions">
-        <button type="button" className="link" onClick={()=>ask("issue")}>링크 재발급</button>
-        <button type="button" className="link negative" onClick={()=>ask("close")}>신청 중지</button>
-      </div>
-    </> : <>
-      <p>온라인 신청을 받으려면 이 사업장 전용 링크를 발급하세요.</p>
-      <button type="button" className="btn primary" onClick={()=>ask("issue")}>신청 링크 발급</button>
-    </>}</>}
-    {!can(ctx.session,"online")&&!portal&&<Loading error={link.error}/>}
+  return <Modal title="접수 설정" inspector close={close}>
+    <div className="inspector-section">
+      <SiteChoice sites={sites} value={site} choose={id=>{choose(id);set(undefined);}}/>
+    </div>
+    {!portal ? <Loading error={link.error}/> : <>
+      {can(ctx.session,"onsite") && <section className="inspector-section intake-setting">
+        <h3>키오스크<Pill tone={portal.kiosk_enabled?"good":""}>{portal.kiosk_enabled?"접수 중":"중지"}</Pill></h3>
+        <button className="btn" type="button" onClick={()=>ask("kiosk")}>키오스크 접수 {portal.kiosk_enabled?"중지":"시작"}</button>
+      </section>}
+      {can(ctx.session,"online") && <>
+        <section className="inspector-section intake-setting">
+          <h3>웹 신청 링크<Pill tone={portal.key?"good":""}>{portal.key?"접수 중":"중지"}</Pill></h3>
+          {portal.key ? <PublicLink key={portal.key} value={portal.key}/> : <>
+            <p>온라인 신청을 받으려면 이 사업장 전용 링크를 발급하세요.</p>
+            <button type="button" className="btn primary" onClick={()=>ask("issue")}>신청 링크 발급</button>
+          </>}
+        </section>
+        {portal.key && <>
+          <section className="inspector-section intake-setting">
+            <h3>기관 홈<Pill tone={portal.listed?"good":""}>{portal.listed?"공개 중":"비공개"}</Pill></h3>
+            <button type="button" className="btn" onClick={()=>ask("listing")}>신청 링크 {portal.listed?"숨기기":"공개"}</button>
+          </section>
+          <details className="inspector-section inspector-fold request-link-actions" key={portal.key}>
+            <summary><Link2/>신청 링크 재발급 및 중지<ChevronDown/></summary>
+            <p>재발급하거나 중지하면 기존 링크와 신청 내역 확인 주소가 만료됩니다. 접수된 신청은 그대로 남습니다.</p>
+            <div className="actions wrap">
+              <button type="button" className="btn" onClick={()=>ask("issue")}>링크 재발급</button>
+              <button type="button" className="btn negative" onClick={()=>ask("close")}>신청 중지</button>
+            </div>
+          </details>
+        </>}
+      </>}
+    </>}
   </Modal>;
 }
 
