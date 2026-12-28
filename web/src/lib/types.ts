@@ -99,6 +99,10 @@ export interface Summary extends Record<Outcome, number> {
   redeemed: number;
   manual: number;
   scheduled: number;
+  waiting: number;
+  next_start: number | null;
+  unique_visitors: number;
+  offline_visits: number;
   visit_hours: {hour:number; attendance:number; redeemed:number}[];
   people: number;
   sites: number;

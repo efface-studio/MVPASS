@@ -135,7 +135,7 @@ export default function Workspace({user,exit}:{user:Operator;exit:()=>void}) {
             </div>
           </>}
         </>:tab==="dashboard"||tab==="features"?<OverviewPage {...props} key={tab} features={tab==="features"}/>:
-          tab==="approvals"?<FaceApprovals key={hash} {...props} initialStatus={filters.get("status")} onSaved={reload}/>:tab==="inquiries"?<Inquiries {...props}/>:tab==="oauth"?<SocialSettings {...props}/>:tab==="ota"?<Updates {...props}/>:tab==="changes"?<History {...props}/>:tab==="account"?<MyAccount {...props} logout={logout} exit={leave} onChanged={reload}/>:
+          tab==="approvals"?<FaceApprovals key={hash} {...props} initialStatus={filters.get("status")} onSaved={reload}/>:tab==="inquiries"?<Inquiries key={hash} {...props} initialStatus={filters.get("status")}/>:tab==="oauth"?<SocialSettings {...props}/>:tab==="ota"?<Updates {...props}/>:tab==="changes"?<History {...props}/>:tab==="account"?<MyAccount {...props} logout={logout} exit={leave} onChanged={reload}/>:
             <OrganizationList {...props} key={hash} mode={tab} filters={filters}/>}
       </main>
     </div>

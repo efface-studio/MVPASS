@@ -96,3 +96,47 @@ for (const operator of [false, true]) {
     await expect(page.locator(".period-insights")).toHaveCount(0);
   });
 }
+
+for (const operator of [false, true]) {
+  test((operator ? "운영자" : "기관 관리자") + " 홈의 기간 비교와 요일·시간대 집계는 원본 합계를 유지한다", async ({ page }) => {
+    test.skip(operator && !process.env.FP_TEST_CONTROL_LOGIN, "격리된 운영자 계정이 필요합니다.");
+    await signIn(page, operator);
+    const brief = page.locator(".today-brief");
+    await expect(brief).toBeVisible();
+    if (operator) {
+      await brief.getByRole("link", {name:/신규 문의/}).click();
+      await expect(page).toHaveURL(/#inquiries\?status=new$/);
+      await expect(page.getByRole("button", {name:/^신규/}).first()).toHaveAttribute("aria-pressed", "true");
+      await page.goBack();
+    } else {
+      await expect(brief).toContainText("실이용자");
+      await expect(brief).toContainText("시작 후 미입장");
+    }
+    await button(page, "기간별 통계").click();
+    const chart = page.locator(".usage-graph");
+    const amount = chart.locator(".usage-compare > span b");
+    await expect(amount).toBeVisible();
+    const total = await amount.innerText();
+    await expect(chart.locator(".usage-prior-line")).toHaveCount(1);
+    if (!operator) await expect(page.getByRole("region", { name:"사업장별 실적 비교" })).toContainText("본사");
+    else await expect(page.getByRole("heading", { name:"신규 기관 이용 상태" })).toBeVisible();
+    for (const [axis, count] of [["요일별", 7], ["시간대별",24], ["일별",7]] as const) {
+      await page.setViewportSize({width:320, height:760});
+      await button(page,axis).click();
+      await expect(amount).toHaveText(total);
+      await expect(chart.locator(".usage-hits button")).toHaveCount(count);
+      await button(page,"표로 보기").click();
+      await expect(chart.locator("tbody tr")).toHaveCount(count);
+      await expect(chart.locator("th[scope=col]")).toHaveCount(3);
+      const sum = await chart.locator("tbody tr td:first-of-type").evaluateAll(
+        cells => cells.reduce((sum, e) => sum + Number(e.textContent?.replace(/\D/g, "")), 0),
+      );
+      expect(sum).toBe(Number(total.replace(/\D/g, "")));
+      await button(page,"직전 기간 비교").press("Space");
+      await expect(chart.locator("th[scope=col]")).toHaveCount(2);
+      await expect(amount).toHaveText(total);
+      await fits(page);
+      await button(page,"그래프").click();
+    }
+  });
+}

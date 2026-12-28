@@ -78,7 +78,10 @@ def dashboard(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
         {**scope, "day": local.date()},
     ).fetchall()
     upcoming = ctx.conn.execute(
-        """SELECT count(*) AS scheduled FROM reservations r
+        """SELECT count(*) AS scheduled,
+        count(*) FILTER (WHERE r.starts<=%(now)s) AS waiting,
+        min(r.starts) FILTER (WHERE r.starts>%(now)s) AS next_start
+        FROM reservations r
         WHERE r.org_id=%(org)s AND (%(site)s::uuid IS NULL OR r.site_id=%(site)s)
         AND r.canceled_at IS NULL AND r.starts<%(end)s AND r.ends>%(now)s
         AND NOT EXISTS (SELECT 1 FROM visits v WHERE
@@ -88,9 +91,13 @@ def dashboard(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
     totals = ctx.conn.execute(
         """SELECT count(*) FILTER (WHERE purpose='attendance') AS attendance,
            count(*) FILTER (WHERE purpose='reservation') AS redeemed,
-           count(*) FILTER (WHERE method IN ('operator','local_operator')) AS manual FROM visits
-           WHERE org_id=%(org)s AND day=%(day)s AND (%(site)s::uuid IS NULL OR site_id=%(site)s)""",
-        dict(org=ctx.org, site=site, day=local.date()),
+           count(*) FILTER (WHERE method IN ('operator','local_operator')) AS manual,
+           count(DISTINCT user_id) AS unique_visitors,
+           count(*) FILTER (WHERE mode='offline') AS offline_visits
+           FROM visits
+           WHERE org_id=%(org)s AND day=%(day)s AND (%(site)s::uuid IS NULL OR site_id=%(site)s)
+           AND purpose=ANY(%(purposes)s::text[])""",
+        dict(org=ctx.org, site=site, day=local.date(), purposes=ctx.contract.purposes),
     ).fetchone()
     if not ctx.contract.has("people"):
         counts["people"] = 0
@@ -103,7 +110,8 @@ def dashboard(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
         for hour in visit_hours:
             hour["attendance"] = 0
     if not ctx.contract.has("reservation"):
-        upcoming["scheduled"] = totals["redeemed"] = 0
+        upcoming.update(scheduled=0, waiting=0, next_start=None)
+        totals["redeemed"] = 0
         for hour in visit_hours:
             hour["redeemed"] = 0
     if not ctx.contract.has("manual"):
