@@ -1,3 +1,4 @@
+import { ExcelButton } from "./ExcelButton";
 import { Empty, Loading, Modal, Pager, Pill } from "./Shared";
 import { Picker } from "./Picker";
 import { useState } from "react";
@@ -74,8 +75,10 @@ function History({ctx,close}:{ctx:Context;close:()=>void}){
     }catch(reason){fail(errorText(reason));}finally{start("");}
   }
   return <Modal title="직원 호출 내역" close={close}>
+    <div className="actions wrap"><ExcelButton ctx={ctx} name="직원호출" path={"/help-calls"+query({state,site_id:ctx.site,excel:"true"})}/>
     <Picker label="응대 상태" value={state} onChange={v=>{select(0);filter(v);fail("");}} options={[
       {value:"open",label:"미처리 전체"},...Object.entries(statuses).map(([value,label])=>({value,label})),{value:"all",label:"전체 호출"}]}/>
+    </div>
     <p>5분 안에 확인하지 못한 호출은 미응답에 남습니다. 이후 담당자가 이어서 처리할 수 있습니다.</p>
     {error&&<p className="error" role="alert">{error}</p>}
     {!data.data?<Loading shape="list" error={data.error}/>:!data.data.items.length?<Empty>조건에 맞는 호출이 없습니다.</Empty>:<>

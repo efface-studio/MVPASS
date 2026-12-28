@@ -1,5 +1,6 @@
 "use client";
 
+import { ExcelButton } from "./ExcelButton";
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { localDate, query, useResource } from "@/lib/api";
@@ -61,6 +62,7 @@ export function ApplicationWork({ctx}:{ctx:Context}) {
     <header className="section-head">
       <h2>처리할 신청{data&&<span> {total}건</span>}</h2>
       <div className="actions wrap">
+        <ExcelButton ctx={ctx} name="처리할 신청" path={"/application-work"+query({site_id:ctx.site,topic,excel:"true"})}/>
         {approvals.map(c=><button type="button" key={c.kind} className="link"
           onClick={()=>ctx.go("applications",{kind:c.kind,requestState:"pending"})}>
           {approvals.length>1&&applicationKinds[c.kind].title+" "}승인 대기 {c.count}건

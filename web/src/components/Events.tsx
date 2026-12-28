@@ -1,3 +1,4 @@
+import { ExcelButton } from "./ExcelButton";
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { errorText, koreanTime, localDate, query, request, textField, useResource } from "@/lib/api";
@@ -20,6 +21,7 @@ function Results({ctx,event,close}:{ctx:Context;event:ManagedEvent;close:()=>voi
     {event.group_total>0&&<p>인원만 접수한 {event.group_total}명은 참석 수에 포함되며 개별 응답 집계에는 포함되지 않습니다.</p>}
     <p><strong>{event.name}</strong> · 신청 {event.registered}명 / 참석 {event.attended}명</p>
     <p>신청 취소와 보관 기간이 지난 응답을 제외합니다. 조회 이력이 감사 기록에 남습니다.</p>
+    {!!counts?.length&&<ExcelButton ctx={ctx} group="responses" rows={[event]} site={event.site_id} name="참가자 응답 집계"/>}
     {counts?counts.length?counts.map((group,i)=><section key={group.key+i}>
       <h3>{group.label}</h3>
       <dl className="event-counts">{Object.entries(group.choices).map(([label,count])=>
@@ -86,6 +88,7 @@ export function Events({ctx,select,initialSite,initialEvent}:{
   if(!sites.length)return <Empty>행사를 열 사업장을 먼저 활성화하세요.</Empty>;
   return <section className="surface event-list">
     <div className="toolbar"><SiteChoice value={site} sites={sites} choose={s=>{setFocus(undefined);choose(s);}}/>
+      <ExcelButton ctx={ctx} group="events" rows={rows} site={site} name="행사 현황"/>
       {focus&&<button className="link" onClick={()=>setFocus(undefined)}>전체 행사 보기</button>}
       {writer&&<button className="btn primary" onClick={()=>edit("new")}><Plus/>행사 등록</button>}</div>
     {!rows?<Loading error={events.error}/>:!rows.length?<Empty>등록한 행사가 없습니다.</Empty>:

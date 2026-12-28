@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from psycopg.types.json import Jsonb
 from pydantic import Field, StrictBool
 
-from . import event_queue
+from . import event_queue, sheets
 from .auth import Admin, admin
 from .db import Scope
 from .device import Terminal
@@ -96,7 +96,11 @@ def recent(
     active: bool = True,
     offset: int = Query(0, ge=0, le=1000000),
     ctx: Admin = Depends(admin),
+    excel: bool = False,
 ):
+    if excel:
+        sheets.require(ctx)
+        offset = 0
     access(ctx, site)
     now = epoch()
     today = int(
@@ -116,9 +120,15 @@ def recent(
            FROM desk_visits v JOIN devices d ON (d.org_id,d.site_id,d.id)=(v.org_id,v.site_id,v.device_id)
            LEFT JOIN events e ON (e.org_id,e.site_id,e.id)=(v.org_id,v.site_id,v.event_id)
            WHERE v.org_id=%s AND v.site_id=%s AND (NOT %s OR (v.departed IS NULL AND v.expires>%s))
-           ORDER BY v.entered DESC,v.id DESC LIMIT 31 OFFSET %s""",
-        (ctx.org, site, active, now, offset),
+           ORDER BY v.entered DESC,v.id DESC LIMIT %s OFFSET %s""",
+        (ctx.org, site, active, now, sheets.FETCH_ROWS if excel else 31, offset),
     ).fetchall()
+    if excel:
+        for r in rows:
+            r["display_state"] = (
+                "퇴장" if r["departed"] else "만료" if r["expires"] <= now else "이용 중"
+            )
+        return sheets.admin_file(ctx, "desk", site, rows)
     return {
         **current,
         "current": occupied(ctx, site, now),

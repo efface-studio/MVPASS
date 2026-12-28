@@ -47,7 +47,7 @@ const usage:Record<Feature,{on:Screen[];text:string}>={
   frontdesk:{on:channels,text:"키오스크에서 입퇴장·단체 접수·즉시 대관을 처리하고, 온라인에서도 행사 대기를 받습니다."},
   onsite:{on:["kiosk","admin"],text:"사업장이 허용한 단말에서 현장 신청을 받습니다."},
   forms:{on:channels,text:"가입·신청 시 받을 정보를 정하고 입력 화면에 반영합니다."},
-  xlsx:{on:["admin"],text:"출석과 이용 기록을 Excel 파일로 내려받습니다."},
+  xlsx:{on:["admin"],text:"사용자, 출석, 예약, 신청 등 허용된 목록을 Excel 파일로 내려받습니다."},
   report_pdf:{on:["admin"],text:"지정 양식의 실적 보고서를 PDF로 출력합니다."},
   report_excel:{on:["admin"],text:"지정 양식의 실적 보고서를 Excel로 출력합니다."},
   audit:{on:["admin"],text:"관리자의 정보 조회와 변경 내역을 확인합니다."},

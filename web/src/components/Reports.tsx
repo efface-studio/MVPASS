@@ -1,11 +1,12 @@
+import { ExcelButton } from "./ExcelButton";
 import { auditTitle } from "@/lib/audit";
 import { allowed, can, hasAttendance } from "@/lib/features";
 import { Picker } from "./Picker";
 import { ApplicationWork } from "./ApplicationWork";
 import { CalendarField } from "./CalendarField";
 import { useState, type FormEvent } from "react";
-import { ArrowRight, ChevronRight, Download, Search, Tablet, UserRoundCheck, WifiOff, X } from "lucide-react";
-import { errorText, exportSheet, koreanTime, query, stamp, textField, useResource } from "@/lib/api";
+import { ArrowRight, ChevronRight, Search, Tablet, UserRoundCheck, WifiOff, X } from "lucide-react";
+import { koreanTime, query, stamp, textField, useResource } from "@/lib/api";
 import { deviceStatus, deviceTone, needsApproval, needsAttention } from "@/lib/deviceStatus";
 import type { Audit, Context, Filter, Log, Page, Summary, Visit } from "@/lib/types";
 import { ListSearch } from "./ListSearch";
@@ -160,11 +161,6 @@ export function HistoryPage({ ctx, filter }: { ctx: Context; filter: Filter }) {
     set({ user_id:filter.user_id,device_id:filter.device_id,q:textField(values,"q"),mode:textField(values,"mode"),
       result:textField(values,"result"), since, until });
   }
-  async function download() {
-    try {
-      await exportSheet("/logs.xlsx"+query(filters),"MovePass-인증기록.xlsx");
-    } catch (err) { setError(errorText(err)); }
-  }
   return <section className="surface">
     <form className="filters" onSubmit={apply}>
       {filter.label && <button type="button" className="btn" onClick={() => ctx.go("logs")}>{filter.label}<X size={15}/></button>}
@@ -174,7 +170,7 @@ export function HistoryPage({ ctx, filter }: { ctx: Context; filter: Filter }) {
       <Picker name="mode" label="연결 상태" options={[{value:"",label:"모든 연결"},{value:"online",label:"온라인"},{value:"offline",label:"오프라인"}]}/>
       <CalendarField name="from" defaultValue={filter.day} label="조회 시작일"/><CalendarField name="to" defaultValue={filter.day} label="조회 종료일"/>
       <button className="btn primary">조회</button>
-      {ctx.session.role !== "auditor" && can(ctx.session,"xlsx") && <button className="btn" type="button" onClick={download}><Download />엑셀</button>}
+      <ExcelButton ctx={ctx} name="인증기록" path={"/logs.xlsx"+query(filters)}/>
     </form>
     {error && <p className="notice error" role="alert">{error}</p>}
     {logs.data ? <><LogRows data={logs.data.items} /><Pager page={page} set={setPage} size={limit} total={logs.data.total}/></> : <Loading error={logs.error}/>}

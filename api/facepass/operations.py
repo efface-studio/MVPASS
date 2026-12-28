@@ -7,9 +7,10 @@ from argon2.exceptions import VerificationError
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import Field, field_validator
 
-from . import branding
+from . import branding, sheets
 from .auth import passwords, session_hash
 from .db import bind, needed
+from .features import FEATURES
 from .platform_console import COLUMNS, COOKIE, Operator, lock_customer, operator
 from .schema import MIN_PASSWORD_LENGTH, Code, Data, valid_password
 from .tenants import address
@@ -71,6 +72,42 @@ class PasswordChange(Data):
     password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=256, repr=False)
 
 
+def feature_counts(ctx: Operator):
+    return ctx.conn.execute(
+        """SELECT key,count(*) AS total, count(*) FILTER(WHERE enabled) AS active
+           FROM fp.organizations CROSS JOIN LATERAL unnest(features) AS f(key) GROUP BY key"""
+    ).fetchall()
+
+
+@router.get("/feature-usage.xlsx")
+def feature_usage(
+    q: str = Query("", max_length=120),
+    category: str = Query("", max_length=60),
+    ctx: Operator = Depends(operator),
+):
+    counts = {row["key"]: row for row in feature_counts(ctx)}
+    term = q.strip().lower()
+    rows = []
+    for option in FEATURES:
+        if (
+            category
+            and option.group != category
+            or term not in (option.name + option.group).lower()
+        ):
+            continue
+        c = counts.get(option.key, {})
+        rows.append(
+            dict(
+                name=option.name,
+                group=option.group,
+                minimum=option.minimum,
+                total=c.get("total", 0),
+                active=c.get("active", 0),
+            )
+        )
+    return sheets.operator_file(ctx, "features", rows)
+
+
 @router.get("/overview")
 def overview(ctx: Operator = Depends(operator)):
     summary = ctx.conn.execute(
@@ -81,10 +118,7 @@ def overview(ctx: Operator = Depends(operator)):
         """SELECT plan,count(*) AS total, count(*) FILTER (WHERE enabled) AS active
             FROM fp.organizations GROUP BY plan"""
     ).fetchall()
-    counts = ctx.conn.execute(
-        """SELECT key,count(*) AS total, count(*) FILTER(WHERE enabled) AS active
-           FROM fp.organizations CROSS JOIN LATERAL unnest(features) AS f(key) GROUP BY key"""
-    ).fetchall()
+    counts = feature_counts(ctx)
     latest = ctx.conn.execute(
         "SELECT " + COLUMNS + " FROM fp.organizations ORDER BY updated_at DESC,id LIMIT 6"
     ).fetchall()
@@ -107,6 +141,7 @@ def changes(
     category: Literal["customer", "account", "session", "workspace"] | None = None,
     offset: int = Query(0, ge=0, le=10000000),
     ctx: Operator = Depends(operator),
+    excel: bool = False,
 ):
     clauses = {
         "customer": " AND c.org_id IS NOT NULL AND c.action NOT LIKE 'admin.%' AND c.action NOT LIKE 'workspace.%'",
@@ -118,7 +153,11 @@ def changes(
     condition = " WHERE (%(org)s::uuid IS NULL OR c.org_id=%(org)s)" + clauses[category].replace(
         "%", "%%"
     )
-    params = {"org": org_id, "offset": offset}
+    params = {
+        "org": org_id,
+        "limit": sheets.FETCH_ROWS if excel else 25,
+        "offset": 0 if excel else offset,
+    }
     total = ctx.conn.execute(
         "SELECT count(*) AS n FROM control.changes c" + condition, params
     ).fetchone()["n"]
@@ -127,14 +166,16 @@ def changes(
         FROM control.changes c JOIN control.operators o ON c.operator_id=o.id
         LEFT JOIN fp.organizations g ON c.org_id=g.id"""
         + condition
-        + " ORDER BY c.id DESC LIMIT 25 OFFSET %(offset)s",
+        + " ORDER BY c.id DESC LIMIT %(limit)s OFFSET %(offset)s",
         params,
     ).fetchall()
+    if excel:
+        return sheets.operator_file(ctx, "changes", rows, org_id=org_id)
     return {"items": rows, "total": total}
 
 
 @router.get("/organizations/{org_id}/administrators")
-def administrators(org_id: UUID, ctx: Operator = Depends(operator)):
+def administrators(org_id: UUID, ctx: Operator = Depends(operator), excel: bool = False):
     bind(ctx.conn, org_id)
     needed(ctx.conn.execute("SELECT id FROM fp.organizations WHERE id=%s", (org_id,)).fetchone())
     admins = ctx.conn.execute(
@@ -146,6 +187,8 @@ def administrators(org_id: UUID, ctx: Operator = Depends(operator)):
         WHERE a.org_id=%s AND w.deleted_at IS NULL ORDER BY (a.role='owner') DESC,a.login""",
         (org_id,),
     ).fetchall()
+    if excel:
+        return sheets.operator_file(ctx, "administrators", admins, org_id=org_id)
     sites = ctx.conn.execute(
         """SELECT id,name,location,enabled FROM fp.workplaces WHERE org_id=%s AND deleted_at IS NULL ORDER BY name""",
         (org_id,),

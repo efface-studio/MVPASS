@@ -1,5 +1,4 @@
 from datetime import datetime
-from io import BytesIO
 from typing import Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -9,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from .admin import page
 from .auth import Admin, admin
 from .security import log_seal
+from .sheets import spreadsheet
 
 router = APIRouter(prefix="/v1/admin", tags=["현황 및 이력"])
 ZONE = ZoneInfo("Asia/Seoul")
@@ -221,30 +221,6 @@ def export(search: Search = Depends(), ctx: Admin = Depends(admin)):
     )
     ctx.audit("logs.exported", site=search.values["site"])
     return result
-
-
-def spreadsheet(title: str, filename: str, columns: list[str], rows: list[list[str]]):
-    import xlsxwriter
-
-    if len(rows) > 10000:
-        raise HTTPException(422, "기간을 좁혀 10,000건 이하로 내려받으세요")
-    out = BytesIO()
-    with xlsxwriter.Workbook(
-        out, {"in_memory": True, "strings_to_formulas": False, "strings_to_urls": False}
-    ) as book:
-        sheet = book.add_worksheet(title)
-        header = book.add_format({"bold": True, "font_color": "white", "bg_color": "#153043"})
-        sheet.write_row(0, 0, columns, header)
-        sheet.set_column(0, len(columns) - 1, 24)
-        sheet.freeze_panes(1, 0)
-        for i, row in enumerate(rows, 1):
-            sheet.write_row(i, 0, row)
-        sheet.autofilter(0, 0, len(rows), len(columns) - 1)
-    return Response(
-        out.getvalue(),
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
 
 
 @router.get("/audit")

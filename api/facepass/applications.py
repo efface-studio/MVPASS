@@ -21,6 +21,7 @@ from . import (
     rentals,
     resource_plan,
     resource_policy,
+    sheets,
 )
 from .admin import page
 from .auth import Admin, admin
@@ -1194,7 +1195,11 @@ def list_requests(
     limit: int = Query(25, ge=1, le=100),
     offset: int = Query(0, ge=0, le=1000000),
     ctx: Admin = Depends(admin),
+    excel: bool = False,
 ):
+    if excel:
+        sheets.require(ctx)
+        limit, offset = sheets.FETCH_ROWS, 0
     ctx.contract.require_any(*KINDS)
     if kind:
         ctx.contract.require(kind)
@@ -1265,6 +1270,8 @@ def list_requests(
                 "total": row["total"],
             }
         )
+    if excel:
+        return sheets.admin_file(ctx, "applications", site, results)
     return page(results)
 
 

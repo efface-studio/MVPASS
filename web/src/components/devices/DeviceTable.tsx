@@ -1,3 +1,4 @@
+import { ExcelButton } from "../ExcelButton";
 import { useState, type ReactNode } from "react";
 import { ChevronRight, Monitor, Smartphone, Tablet } from "lucide-react";
 import { stamp } from "@/lib/api";
@@ -68,7 +69,7 @@ export function DeviceTable({ctx, inspect, children}: Props) {
         <Picker label="기기 상태 필터" value={selected.value} options={choices} onChange={value => {filter(value); setPage(0);}}/>
         <span className="list-count" role="status">{filtered ? "검색 결과" : "전체"} <b>{rows.length.toLocaleString()}대</b></span>
       </div>
-      <div className="list-buttons">{children}</div>
+      <div className="list-buttons"><ExcelButton ctx={ctx} group="devices" name="키오스크" rows={rows}/>{children}</div>
     </div>
     <div className="surface">
       {!rows.length ? <Empty>{filtered ? <>조건에 맞는 키오스크가 없습니다.

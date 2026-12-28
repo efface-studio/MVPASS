@@ -1,7 +1,8 @@
 import { tenantLabel } from "@/lib/tenantAddress";
 import { useState } from "react";
 import { CloudUpload, FileUp, RefreshCw } from "lucide-react";
-import { request, useResource } from "@/lib/api";
+import { ExcelButton } from "../ExcelButton";
+import { query as filters, request, useResource } from "@/lib/api";
 import { ListSearch } from "../ListSearch";
 import { Empty, Loading, Modal, Pager, Pill } from "../Shared";
 import { updated, type WorkspaceProps } from "./options";
@@ -37,6 +38,7 @@ function DeviceList({data}:{data:Overview}) {
       </select>
       {(query || system || status) && <button type="button" className="link"
         onClick={()=>{search("");select("");narrow("");setPage(0);}}>초기화</button>}
+      <ExcelButton area="platform" name="업데이트 기기" path={"/ota/devices.xlsx"+filters({q:query,system,status})}/>
       <span aria-live="polite" className="muted">{filtered.filter(x=>x.device.online).length}대 온라인 · 총 {filtered.length}대</span>
     </div>
     {first>0&&<p className="notice">아직 업데이트 확인 기록이 없는 기기가 {first}대 있습니다. 기존 버전은 기관 관리자 페이지의 설치 링크에서 OTA 지원 앱을 한 번 설치해 주세요.</p>}
@@ -98,7 +100,10 @@ export function Updates({user,revision}:WorkspaceProps) {
         <button aria-pressed={!history} onClick={()=>choose(false)}>기기 현황</button>
         <button aria-pressed={history} onClick={()=>choose(true)}>발행 기록</button>
       </div>
-      <button className="btn" onClick={()=>again(n=>n+1)}><RefreshCw aria-hidden/>새로 고침</button>
+      <div className="actions wrap">
+        {history&&<ExcelButton area="platform" name="전체 발행 기록" path="/ota/history.xlsx"/>}
+        <button className="btn" onClick={()=>again(n=>n+1)}><RefreshCw aria-hidden/>새로 고침</button>
+      </div>
     </div>
     {!history?<DeviceList data={data}/>:data.history.length===0?<Empty>발행한 업데이트가 없습니다.</Empty>:
     <>

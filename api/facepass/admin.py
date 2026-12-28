@@ -3,7 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from . import branding
+from . import branding, sheets
 from .auth import Admin, admin
 from .call_history import update_call
 from .center_members import protect_update
@@ -175,7 +175,11 @@ def people(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0, le=1000000),
     ctx: Admin = Depends(admin),
+    excel: bool = False,
 ):
+    if excel:
+        sheets.require(ctx)
+        limit, offset = sheets.FETCH_ROWS, 0
     ctx.contract.require("people")
     site = ctx.allow_site(site_id)
     rows = ctx.conn.execute(
@@ -199,6 +203,8 @@ def people(
         ORDER BY (u.employee_no=%s) DESC,u.name,u.id LIMIT %s OFFSET %s""",
         (ctx.org, site, site, q, q, q, q, limit, offset),
     ).fetchall()
+    if excel:
+        return sheets.people(ctx, site, rows)
     if not ctx.contract.has("face"):
         for row in rows:
             for permission in row["permissions"]:

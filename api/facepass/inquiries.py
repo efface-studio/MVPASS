@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from psycopg import Connection
 from pydantic import UUID4, Field, StrictBool, field_validator
 
+from . import sheets
 from .features import Plan
 from .platform_console import Operator, operator
 from .schema import Data
@@ -244,6 +245,7 @@ def inbox(
     receipt: str | None = Query(None, pattern=r"^MP-[0-9A-F]{12}$"),
     offset: int = Query(0, ge=0, le=1000000),
     ctx: Operator = Depends(operator),
+    excel: bool = False,
 ):
     counts = {"new": 0, "active": 0, "closed": 0}
     for row in ctx.conn.execute(
@@ -255,10 +257,20 @@ def inbox(
     rows = ctx.conn.execute(
         COLUMNS
         + """ AND (%s::text IS NULL OR q.status=%s) AND (%s::text IS NULL OR q.receipt=%s)
-        ORDER BY q.created_at DESC,q.id DESC LIMIT 20 OFFSET %s""",
-        (status, status, receipt, receipt, offset),
+        ORDER BY q.created_at DESC,q.id DESC LIMIT %s OFFSET %s""",
+        (
+            status,
+            status,
+            receipt,
+            receipt,
+            sheets.FETCH_ROWS if excel else 20,
+            0 if excel else offset,
+        ),
     )
-    return {"counts": counts, "items": [view(row, request.app.state.settings) for row in rows]}
+    items = [view(row, request.app.state.settings) for row in rows]
+    if excel:
+        return sheets.operator_file(ctx, "inquiries", items)
+    return {"counts": counts, "items": items}
 
 
 def record(ctx: Operator, ref: UUID, action: str):

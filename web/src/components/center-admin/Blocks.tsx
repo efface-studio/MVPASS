@@ -1,5 +1,6 @@
 "use client";
 
+import { ExcelButton } from "../ExcelButton";
 import {useState} from "react";
 import { koreanTime, localDate, request, segment, textField, useResource } from "@/lib/api";
 import type { Context } from "@/lib/types";
@@ -12,14 +13,15 @@ const reasons={club:"동아리",festival:"축제",rental:"대관",closed:"휴관
 interface Block {
   id:string; resource_id:string; name:string; starts:number; ends:number; reason:keyof typeof reasons; detail:string;
 }
-type Props={root:string;ctx:Context;rooms:ManagedAsset[];selected:string;creating:boolean;close:()=>void};
+type Props={root:string;site:string;ctx:Context;rooms:ManagedAsset[];selected:string;creating:boolean;close:()=>void};
 const stamp=(value:number)=>localDate(value).replace("T"," ");
 
-export function Blocks({root,ctx,rooms,selected,creating,close}:Props){
+export function Blocks({root,site,ctx,rooms,selected,creating,close}:Props){
   const [remove,ask]=useState<Block>();
   const data=useResource<Block[]>(root+"/blocks",ctx.revision,30000);
   const blocks=data.data?.filter(b=>!selected||b.resource_id===selected);
   return <>
+    {Boolean(blocks?.length)&&<ExcelButton ctx={ctx} group="blocks" rows={blocks} name="이용불가일정" site={site}/>}
     {!blocks?<Loading error={data.error}/>:!blocks.length?<Empty>등록된 이용불가 일정이 없습니다.</Empty>:
       <ul className="yc-blocks">{blocks.map(b=><li key={b.id}>
         <div><strong>{b.name} · {reasons[b.reason]}</strong>{b.detail&&<small>{b.detail}</small>}</div>
@@ -38,7 +40,7 @@ export function Blocks({root,ctx,rooms,selected,creating,close}:Props){
   </>;
 }
 
-function CreateBlock({root,rooms,selected,ctx,close}:Omit<Props,"creating">){
+function CreateBlock({root,rooms,selected,ctx,close}:Omit<Props,"creating"|"site">){
   const [id,choose]=useState(selected||rooms[0]?.id||"");
   const [reason,pick]=useState("club");
   const [start]=useState(()=>Math.floor(Date.now()/3600000)*3600+3600);

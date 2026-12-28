@@ -5,6 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 
+from . import sheets
 from .auth import Admin, admin
 from .features import KINDS
 from .security import epoch
@@ -22,7 +23,11 @@ def work(
     offset: int = Query(0, ge=0, le=1000000),
     limit: int = Query(5, ge=1, le=30),
     ctx: Admin = Depends(admin),
+    excel: bool = False,
 ):
+    if excel:
+        sheets.require(ctx)
+        limit, offset = sheets.FETCH_ROWS, 0
     ctx.contract.require_any(*KINDS)
     site = ctx.allow_site(site_id)
     now = epoch()
@@ -79,4 +84,6 @@ def work(
             "offset": offset,
         },
     ).fetchone()
+    if excel:
+        return sheets.admin_file(ctx, "work", site, row["items"])
     return {**row, "now": now, "window_minutes": WINDOW // 60, "history_hours": RECENT // 3600}

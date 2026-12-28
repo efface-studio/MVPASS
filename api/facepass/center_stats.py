@@ -10,6 +10,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 
+from . import sheets
 from .auth import Admin, admin
 from .service_policy import DEFAULT_LIMITS
 from .timetable import midnight
@@ -104,10 +105,18 @@ def report_labels(limits, center):
     ]
 
 
-def csv_file(rows, start: date, end: date, area, labels, center):
+def csv_file(rows, start: date, end: date, area, labels, center, *, excel=False):
     stream = io.StringIO(newline="")
     writer = csv.writer(stream)
-    writer.writerow(
+    matrix = []
+
+    def write(row):
+        if excel:
+            matrix.append(row)
+        else:
+            writer.writerow([safe_cell(cell) if isinstance(cell, str) else cell for cell in row])
+
+    write(
         HEADERS
         if center
         else [
@@ -127,11 +136,11 @@ def csv_file(rows, start: date, end: date, area, labels, center):
     for r in rows:
         cross = counts(r)
         if not center:
-            writer.writerow(
+            write(
                 [
                     r["day"].isoformat(),
-                    *[safe_cell(r[key]) for key in ("site", "category", "room", "program")],
-                    safe_cell(area),
+                    *[r[key] for key in ("site", "category", "room", "program")],
+                    area,
                     r["local"],
                     r["total"] - r["local"],
                     r["people"],
@@ -144,11 +153,11 @@ def csv_file(rows, start: date, end: date, area, labels, center):
             f"{r['site']} · {r['category']} · {r['room']} / 실인원 {r['people']}명 / "
             f"{area} {r['local']}명 · 타 지역 {r['total'] - r['local']}명"
         )
-        writer.writerow(
+        write(
             [
                 r["day"].isoformat(),
-                safe_cell(r["program"]),
-                safe_cell(detail),
+                r["program"],
+                detail,
                 *cross,
                 sum(cross[:2]),
                 sum(cross[2:12]),
@@ -156,6 +165,10 @@ def csv_file(rows, start: date, end: date, area, labels, center):
                 r["total"],
                 "정상",
             ]
+        )
+    if excel:
+        return sheets.spreadsheet(
+            "시설 이용 실적", f"center-{start}-{end}.xlsx", matrix[0], matrix[1:]
         )
     return Response(
         stream.getvalue().encode("utf-8-sig"),
@@ -172,13 +185,15 @@ def report(
     start: date,
     end: date,
     site_id: UUID | None = None,
-    output: Literal["json", "csv"] = "json",
+    output: Literal["json", "csv", "xlsx"] = "json",
     policy: str | None = None,
     ctx: Admin = Depends(admin),
 ):
     ctx.contract.require("facility_report", "room")
-    if output == "csv":
+    if output in ("csv", "xlsx"):
         ctx.contract.require("facility_csv")
+    if output == "xlsx":
+        sheets.require(ctx)
     site = ctx.allow_site(site_id)
     if not 0 <= (end - start).days < 366 or start.year < 1970 or end.year > 2100:
         raise HTTPException(422, "조회 기간은 1일부터 366일까지 선택해 주세요.")
@@ -214,6 +229,17 @@ def report(
     args.update(area=chosen["area"], limits=list(limits))
     center = rules.report_format == "center" and tuple(limits) == DEFAULT_LIMITS
     labels = report_labels(limits, center)
+    if output == "xlsx":
+        ctx.audit("excel.facility", site, site)
+        return csv_file(
+            ctx.conn.execute(BY_DAY + " LIMIT 10001", args),
+            start,
+            end,
+            chosen["area"],
+            labels,
+            center,
+            excel=True,
+        )
     if output == "csv":
         ctx.audit("center.export", site, site)
         return csv_file(ctx.conn.execute(BY_DAY, args), start, end, chosen["area"], labels, center)

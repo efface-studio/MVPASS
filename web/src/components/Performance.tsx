@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Download, FileSpreadsheet, FileText } from "lucide-react";
+import { ExcelLabel } from "./ExcelButton";
+import { Download, FileText } from "lucide-react";
 import { errorText, exportSheet, localDate, query, useResource } from "@/lib/api";
 import { can } from "@/lib/features";
 import type { Context } from "@/lib/types";
@@ -39,7 +40,7 @@ export function Performance({ctx}:{ctx:Context}) {
           options={[1,2,3,4].map(n=>({value:String(n),label:n+"분기"}))}/>
       </div>
       {ctx.session.role!=="auditor"&&<div className="actions wrap">
-        {can(ctx.session,"report_excel")&&<button className="btn" disabled={!data||busy} onClick={()=>download("excel")}><FileSpreadsheet/>Excel 저장<Download/></button>}
+        {can(ctx.session,"report_excel")&&<button className="btn" disabled={!data||busy} onClick={()=>download("excel")}><ExcelLabel/></button>}
         {can(ctx.session,"report_pdf")&&<button className="btn" disabled={!data||busy} onClick={()=>download("pdf")}><FileText/>PDF 저장<Download/></button>}
       </div>}
     </div>

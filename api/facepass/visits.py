@@ -8,12 +8,13 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import model_validator
 
+from . import sheets
 from .admin import page
 from .auth import Admin, admin
 from .db import Scope, needed
-from .reporting import spreadsheet
 from .schema import Data, Label, Stamp
 from .security import Settings, canonical, epoch
+from .sheets import spreadsheet
 
 router = APIRouter(prefix="/v1/admin", tags=["출석 및 예약"])
 KST = ZoneInfo("Asia/Seoul")
@@ -196,10 +197,14 @@ def list_bookings(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0, le=1000000),
     ctx: Admin = Depends(admin),
+    excel: bool = False,
 ):
+    if excel:
+        sheets.require(ctx)
+        limit, offset = sheets.FETCH_ROWS, 0
     ctx.contract.require("reservation")
     site = ctx.allow_site(site_id)
-    return page(
+    result = page(
         ctx.conn.execute(
             """SELECT b.id,b.site_id,b.service,b.user_id,b.starts,b.ends,
         b.canceled_at,v.moment AS used_at,
@@ -226,6 +231,24 @@ def list_bookings(
             ),
         ).fetchall()
     )
+    if excel:
+        now = epoch()
+        for r in result["items"]:
+            r["display_state"] = (
+                "이용 완료"
+                if r["used_at"]
+                else "취소"
+                if r["canceled_at"]
+                else "계정 없음"
+                if not r["user_name"]
+                else "기간 종료"
+                if r["ends"] <= now
+                else "이용 예정"
+                if r["starts"] > now
+                else "이용 가능"
+            )
+        return sheets.admin_file(ctx, "bookings", site, result["items"])
+    return result
 
 
 @router.post("/visits", status_code=201)

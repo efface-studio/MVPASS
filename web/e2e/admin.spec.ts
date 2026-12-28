@@ -66,7 +66,7 @@ test("서명된 단말 출석과 기기별 이력, 엑셀 및 명단 수정",asy
   await expect(page.getByText("단말 동기화",{exact:true})).toHaveCount(1);
   await expect(page.getByRole("row").filter({hasText:"단말 얼굴인식"})).toContainText("온라인");
   await expect(page.getByText("단말 직접 확인",{exact:true})).toBeVisible();
-  const [file] = await Promise.all([page.waitForEvent("download"),button(page,"엑셀").click()]);
+  const [file] = await Promise.all([page.waitForEvent("download"),button(page,"Excel").click()]);
   expect(file.suggestedFilename()).toMatch(/\.xlsx$/);
   expect(await file.failure()).toBeNull();
   await page.getByRole("link",{name:"사용자",exact:true}).click();

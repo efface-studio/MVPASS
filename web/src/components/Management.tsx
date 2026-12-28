@@ -1,3 +1,4 @@
+import { ExcelButton } from "./ExcelButton";
 import { AccountFields, AccountSaved, readAccount, type KioskReceipt } from "./KioskAccount";
 import { CallHistory } from "./StaffCalls";
 import { AppDownloads } from "./AppDownloads";
@@ -59,6 +60,7 @@ export function Sites({ ctx, focus, panel }: { ctx: Context; focus?: string; pan
   const csrf = ctx.session.csrf;
   return <section className="surface">
     <div className="toolbar"><span>사업장 {rows.length}곳</span>
+      <ExcelButton ctx={ctx} group="sites" name="사업장" rows={rows}/>
       {focus && <button className="link" onClick={()=>ctx.go("sites")}>목록으로</button>}
       {owner && <div className="actions">{canApprove && <button className="btn" onClick={() => setEdit("approve")}>모델 등록</button>}
         {canAdd && <button className="btn primary" onClick={() => setEdit("new")}><Plus/>사업장 등록</button>}</div>}</div>
@@ -244,6 +246,7 @@ export function People({ ctx, initial = "", add, panel, focus }: {
       <label className="search"><Search size={16}/><input type="search" name="q" placeholder="이름, 소속, 사용자 번호" aria-label="사용자 검색" defaultValue={initial} maxLength={80}/></label><button className="btn">검색</button>
     </form>
     <div className="list-buttons">
+      <ExcelButton ctx={ctx} name="사용자" path={"/people"+query({q,site_id:ctx.site,excel:"true"})}/>
       {accounts&&<button className="btn" onClick={()=>showAccounts(true)}>회원 웹 관리</button>}
       {settings&&<button className="btn" onClick={()=>editForm(true)}>회원가입 항목 설정</button>}
       {owner && <button className="btn primary" onClick={() => ctx.sites.length ? open({action:"add"}) : ctx.go("sites")}><Plus/>{ctx.sites.length ? "사용자 등록" : "사업장 먼저 등록"}</button>}
