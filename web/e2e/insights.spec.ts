@@ -76,8 +76,12 @@ for (const operator of [false, true]) {
     await signIn(page, operator);
     await button(page, "기간별 통계").click();
     await expect(page.locator('.mp-skeleton[data-shape="report"]')).toBeVisible();
+    const period = page.getByRole("group", {name:"조회 기간"});
+    const start = await period.boundingBox();
     ready();
     const items = page.getByRole("group", { name: "일별 추이 항목" });
+    await expect(items).toBeVisible();
+    await expect.poll(()=>period.boundingBox()).toEqual(start);
     const pick = items.getByRole("button", { name: operator ? /^도입 문의/ : /^예약 이용/ });
     await pick.click();
     const graph = page.locator(".usage-graph");
@@ -98,6 +102,33 @@ for (const operator of [false, true]) {
 }
 
 for (const operator of [false, true]) {
+  test((operator ? "운영자" : "기관 관리자") + " 지표와 집계 기준을 전환해도 통계 탭의 위치가 유지된다", async ({page}) => {
+    test.skip(operator && !process.env.FP_TEST_CONTROL_LOGIN, "격리된 운영자 계정이 필요합니다.");
+    await signIn(page, operator);
+    await button(page, "기간별 통계").click();
+    const section = page.locator(".period-insights");
+    const metrics = section.locator(".insight-totals button");
+    await expect(metrics.first()).toBeVisible();
+    await page.evaluate(()=>document.fonts.ready);
+    const positions = () => section.locator("header button, .insight-totals button, .trend-facts > div, .trend-tools button")
+      .evaluateAll(nodes=>nodes.map(el=>{
+        const {left, top, width} = el.getBoundingClientRect();
+        return [left + scrollX, Math.round(top + scrollY), width];
+      }));
+    // 좁은 사이드바, 넓은 사이드바, 빈 집계 및 최다 시간이 있는 집계를 같은 폭에서 비교한다.
+    for (const width of [880,761,760,654,540,296]) {
+      await section.evaluate((el,w)=>{el.style.width = w+"px";},width);
+      const initial = await positions();
+      await metrics.nth(1).click();
+      await button(page,"시간대별").click();
+      expect(await positions()).toEqual(initial);
+      await metrics.first().click();
+      await button(page,"일별").click();
+      expect(await positions()).toEqual(initial);
+      expect(await section.evaluate(el=>el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+  });
+
   test((operator ? "운영자" : "기관 관리자") + " 홈의 기간 비교와 요일·시간대 집계는 원본 합계를 유지한다", async ({ page }) => {
     test.skip(operator && !process.env.FP_TEST_CONTROL_LOGIN, "격리된 운영자 계정이 필요합니다.");
     await signIn(page, operator);
