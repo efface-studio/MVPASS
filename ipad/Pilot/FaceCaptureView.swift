@@ -238,7 +238,9 @@ struct FaceCaptureView: View {
                 .accessibilityIdentifier("trial.instruction")
             #if !MVPASS_FACE_CHECK
             if !compact && scanning && !camera.status.interrupted {
-                if camera.motionProgress?.prompting == true {
+                if camera.motionProgress?.resuming == true {
+                    hint("촬영한 방향은 유지돼요. 안내에 따라 다시 확인해 주세요.")
+                } else if camera.motionProgress?.prompting == true {
                     hint("화면의 안내에 따라 본인 확인 동작을 해 주세요.")
                 } else if camera.motionProgress != nil && !guide.ready {
                     hint("눈과 코, 입이 보이게 해 주세요")

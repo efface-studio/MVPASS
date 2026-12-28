@@ -138,6 +138,16 @@ func withVisionFrame(_ image: CVPixelBuffer, retryMirrored: Bool = false,
         let found = (detection.results ?? []).map {
             $0.measurements(width:w,height:h,alignToEyes:alignToEyes,motionCheck:motionCheck)
         }
+        #if MVPASS_FACE_TRIAL && !MVPASS_FACE_CHECK
+        if motionCheck, found.count > 1, let index = RGBSession.foreground(found),
+           !found[index].yaw.isFinite || (pose && found[index].pitch == nil) {
+            let rectangles = VNDetectFaceRectanglesRequest()
+            rectangles.revision = VNDetectFaceRectanglesRequestRevision3
+            try handler.perform([rectangles])
+            let extra = (rectangles.results ?? []).map { $0.measurements(width:w,height:h) }
+            return RGBSession.addingAngles(to:found,from:extra)
+        }
+        #endif
         // Landmark geometry is the primary measurement. A continuous pose
         // request can fill a missing nod for enrollment, or an absent yaw
         // for the ordinary-camera challenge. It must

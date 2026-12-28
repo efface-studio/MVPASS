@@ -256,6 +256,12 @@ private extension TrialPose {
                    travel >= 0.018 || (travel >= 0.010 && (nod ?? 0) >= 8) { return true }
             }
         }
+        return coversRGB(turn,from:neutral,continuing:continuing)
+    }
+}
+
+extension TrialPose {
+    func coversRGB(_ turn: HeadTurn, from neutral: TrialPose, continuing: Bool) -> Bool {
         if reaches(turn,from:neutral,holding:continuing) { return true }
         // The top and bottom of a moving arc are rarely perfectly vertical.
         // For an oblique nod, require BOTH strong pitch and nose displacement,
