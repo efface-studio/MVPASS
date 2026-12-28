@@ -79,22 +79,41 @@ private struct CheekDepth {
         guard abs(change) < 0.050, aligned || subtle else { return nil }
         return change
     }
+
+    // across is the mean of the two horizontal differences. A small mean
+    // alone can hide opposing slopes, so check both rows independently.
+    var levelOnBothRows: Bool {
+        let halfGap = (right-left)/2
+        return max(abs(across+halfGap),abs(across-halfGap)) <= 0.010
+    }
 }
 
 private extension TrialPose {
-    func frontFacing(_ cheeks: CheekDepth?) -> Bool {
+    func frontFacing(_ cheeks: CheekDepth?, measuredDepth: Bool) -> Bool {
         if isFrontal { return true }
         // The camera can be above/below eye level. Require agreement of
         // facial features and balanced depth before accepting a biased angle.
         guard let cheeks, abs(cheeks.across) < 0.014,
               max(abs(cheeks.left),abs(cheeks.right)) < 0.025,
               abs(cheeks.left-cheeks.right) < 0.014 else { return false }
-        return abs(offset) < 0.11 && abs(yaw ?? 0) <= 17 && abs(pitch ?? 0) <= 22 &&
-            (0.33...0.67).contains(vertical)
+        guard abs(pitch ?? 0) <= 22, (0.33...0.67).contains(vertical) else { return false }
+        if abs(offset) < 0.11 && abs(yaw ?? 0) <= 17 { return true }
+
+        // Vision's yaw can be quantized even when both eyes, the nose and
+        // mouth are well aligned. Require a fresh, independently verified
+        // depth map and bilateral agreement. Never infer pose from elapsed
+        // time or reinterpret an occluded or weak-depth frame as frontal.
+        guard measuredDepth, cheeks.levelOnBothRows, abs(noseFromMidline) <= 0.085,
+              abs(lipOffset) <= 0.16 else { return false }
+        if abs(offset) < 0.10 { return abs(yaw ?? 0) <= 30 }
+        // Off-axis projection can move both the nose and lips away from
+        // the eye midpoint. It must still agree with a measured frontal yaw.
+        guard let yaw, abs(yaw) <= 12 else { return false }
+        return abs(offset) <= 0.15 && offset*lipOffset > 0
     }
 
     func covers(_ turn: HeadTurn, from neutral: TrialPose, tilt: Double?, lateral: Double?,
-                continuing: Bool, previousNod: Double?) -> Bool {
+                levelRows: Bool, continuing: Bool, previousNod: Double?) -> Bool {
         if turn == .left || turn == .right, let lateral {
             let sign = turn == .left ? 1.0 : -1.0
             // Small circles may miss the nominal yaw. Only use this route
@@ -124,11 +143,22 @@ private extension TrialPose {
         if turn == .up || turn == .down {
             let sign = turn == .up ? -1.0 : 1.0
             let travel = (vertical-neutral.vertical)*sign
+            // A persistent yaw bias must not block both nods after a verified
+            // frontal reference. Require a measured vertical slope below,
+            // little lateral displacement and level depth on both rows.
+            let aligned: Bool
+            if let initial = neutral.yaw, abs(initial) > 17, let yaw, levelRows,
+               abs(yaw-initial) <= 14, abs(offset-neutral.offset) < 0.10,
+               abs(noseFromMidline-neutral.noseFromMidline) < 0.09 {
+                aligned = true
+            } else {
+                aligned = abs(yaw ?? 0) <= 18
+            }
             // A small nod moves the nose less when the camera is above
             // eye level. Confirm motion on both cheeks and reject contrary
             // pitch when it is available, including diagonal movement.
             if let tilt, tilt*sign >= 0.00375,
-               abs(offset-neutral.offset) < 0.13, abs(yaw ?? 0) <= 18 {
+               abs(offset-neutral.offset) < 0.13, aligned {
                 let nod = pitch.flatMap { value in neutral.pitch.map { (value-$0)*sign } }
                 let minimum = abs(tilt) >= 0.0045 ? 0.016 : 0.024
                 if travel >= minimum, nod.map({ $0 >= 4 }) ?? (travel >= 0.020) { return true }
@@ -144,7 +174,7 @@ private extension TrialPose {
             // Keep following an established tilt through the trailing
             // edge of the arc even when Vision misses one pitch sample.
             if let tilt, tilt*sign >= 0.0045, travel >= (continuing ? 0.025 : 0.035),
-               abs(offset-neutral.offset) < 0.14, abs(yaw ?? 0) <= 18 { return true }
+               abs(offset-neutral.offset) < 0.14, aligned { return true }
             // Allow the diagonal part of a sweep. The lower cheek must move
             // in the same direction on BOTH sides, relative to the accepted
             // frontal reference. Never substitute pitch alone for a real nod.
@@ -391,7 +421,9 @@ struct CircularEnrollment {
         guard let pose = try? TrialPose(face) else {
             depthTrack = DepthTrack()
             narrow = NarrowTrack()
-            pause(guide.ready ? "두 눈이 보이도록 조금 덜 돌려 주세요" : "눈과 코, 입이 보이게 해 주세요",at:now)
+            let incomplete = face.marks.count != 5
+            let hint = guide.ready ? "두 눈이 보이도록 조금 덜 돌려 주세요" : "눈과 코, 입이 보이게 해 주세요"
+            pause(incomplete ? hint : "카메라 렌즈를 정면으로 바라봐 주세요",at:now)
             return
         }
         if let tracked, hypot(face.center.x-tracked.center.x,face.center.y-tracked.center.y) > tracked.width*0.45
@@ -442,6 +474,7 @@ struct CircularEnrollment {
             }
             let candidates = guide.missing.filter {
                 pose.covers($0,from:neutral,tilt:tilt,lateral:lateral,
+                            levelRows:measuredDepth && cheeks?.levelOnBothRows == true,
                             continuing:lastTurn == $0 && takes[$0] != nil,previousNod:previousNod)
             }
             // Prefer the dominant axis, not the first side in storage order.
@@ -458,13 +491,11 @@ struct CircularEnrollment {
                 return
             }
         } else {
-            guard pose.frontFacing(cheeks) else {
-                if needsFrontCheck { prompt(at:now) }
-                else if abs(pose.offset) >= 0.11 || abs(pose.yaw ?? 0) > 17 {
-                    pause("양쪽 눈이 보이게 화면을 봐 주세요",at:now)
-                } else {
-                    pause("카메라와 눈높이를 맞춰 주세요",at:now)
-                }
+            // A missing depth observation has its own actionable hint below.
+            // At this point both eyes have already passed the landmark checks.
+            if depth == .relief && !pose.frontFacing(cheeks,measuredDepth:measuredDepth) {
+                let horizontal = abs(pose.offset) >= 0.08 || abs(pose.yaw ?? 0) > 12
+                pause(horizontal ? "카메라 렌즈를 정면으로 바라봐 주세요" : "카메라와 눈높이를 맞춰 주세요",at:now)
                 return
             }
             turn = nil

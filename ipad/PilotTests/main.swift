@@ -26,11 +26,15 @@ struct Exercise {
                        fault: Fault = .none, compare: Bool = false, shift: Double = 0,
                        yaw: Double? = nil, noseLift: Double = 4.1, pitchScale: Double? = 12,
                        pitchBias: Double = 0, tilt: Double = 0, lateral: Double = 0,
-                       verticalShift: Double = 0, sample: Vector? = nil) throws {
+                       verticalShift: Double = 0, sample: Vector? = nil,
+                       lipShift: Double = 0) throws {
         time += ms
         let width = sideLength
         var marks = TrialAlignment().points.map { Point(x:$0.x+24+shift, y:$0.y+24+verticalShift) }
         marks[2] = Point(x:marks[2].x-7.7*x, y:marks[2].y+noseLift*y)
+        for index in 3...4 {
+            marks[index] = Point(x:marks[index].x+lipShift,y:marks[index].y)
+        }
         let nose = marks[2]
         let face = Face(center:Point(x:80+shift,y:80+verticalShift),width:90,
                         yaw:yaw ?? -30*x,marks:fault == .noMarks ? [] : marks,height:98,
@@ -117,6 +121,65 @@ struct Exercise {
     }
 }
 
+// The detector's angle can be biased independently of the five measured
+// landmarks. A frontal face must make progress without filling a side sector.
+private func frontalChecks() throws {
+    var passed = 0, reports = 0, missing = 0
+    for sign in [-1.0,1.0] {
+        for position in [-23.0,0,23] {
+            for pitch in [-10.0,0,10] {
+                for bias in [18.0,22.5,28.0] {
+                    var trial = Exercise()
+                    for n in 0..<10 {
+                        let t = Double(n)
+                        try trial.show(sin(t)*0.09,cos(t)*0.07,shift:position+cos(t),
+                                       yaw:sign*bias,pitchBias:pitch,tilt:pitch*0.0007,lateral:sign*0.004)
+                    }
+                    if trial.scan.guide.ready { passed += 1 }
+                    if trial.scan.status.instruction.contains("양쪽 눈") { reports += 1 }
+                    precondition(trial.scan.guide.counts.isEmpty && trial.scan.samples.isEmpty)
+                }
+                // The nose and lip center both shift in the same direction
+                // relative to the eye line. Check their common facial axis.
+                var shifted = Exercise()
+                for _ in 0..<8 {
+                    try shifted.show(-sign*0.55,shift:position,yaw:sign*4,pitchBias:pitch,
+                                     lateral:sign*0.002,lipShift:sign*4)
+                }
+                if !shifted.scan.guide.ready { missing += 1 }
+                if shifted.scan.status.instruction.contains("양쪽 눈") { reports += 1 }
+            }
+        }
+    }
+    print("정면 좌우 각도 편차",passed,"/ 54 · 얼굴 중심선 편차",18-missing,"/ 18 · 눈 안내",reports)
+    #if !FRONTAL_BASELINE
+    precondition(passed == 54 && missing == 0 && reports == 0)
+    #endif
+    for sign in [-1.0,1.0] {
+        for fault: Fault in [.noMarks,.noDepth,.crowd,.flat,.dark,.blur] {
+            var invalid = Exercise()
+            for _ in 0..<8 { try invalid.show(fault:fault,yaw:sign*22.5) }
+            precondition(!invalid.scan.guide.ready && invalid.calls == 0)
+        }
+        for (movement,angle,slope) in [(0.9,23.0,0.020),(0.06,23,0.026),(0.95,0,0.023),
+                                        (0.57,23,0.008),(0.57,2,0.002),(0.0,45,0.001)] {
+            var side = Exercise()
+            for _ in 0..<9 {
+                try side.show(-sign*movement,yaw:sign*angle,lateral:sign*slope)
+            }
+            precondition(!side.scan.guide.ready && side.calls == 0)
+            #if !FRONTAL_BASELINE
+            precondition(!side.scan.status.instruction.contains("눈"))
+            #endif
+        }
+    }
+}
+
+if CommandLine.arguments.contains("--frontal") {
+    try frontalChecks()
+    exit(0)
+}
+
 // Repeat identical detector and embedding sequences against multiple gallery sizes.
 // Angles here are positions in a synthetic vector space, not measured biometric scores.
 private func gallerySweep() throws {
@@ -191,6 +254,7 @@ if CommandLine.arguments.contains("--conflicts") {
 }
 
 var passed = 0, total = 0, baselinePassed = 0
+try frontalChecks()
 for reverse in [false,true] {
     for angle in stride(from:0, to:360, by:45) {
         for interval: Int64 in [67,83,100,125] {
