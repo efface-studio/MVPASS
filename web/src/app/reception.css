@@ -376,7 +376,7 @@
   padding-left:var(--studio-edge);
   padding-bottom:4svh;
 }
-.mp-device-choices { display:flex; gap:clamp(24px,2.1vw,38px); margin-bottom:clamp(22px,4.6svh,54px); }
+.mp-device-choices { display:flex; gap:clamp(24px,2.1vw,38px); margin-bottom:clamp(22px,3.5svh,40px); }
 .mp-device-choices button {
   min-height:46px;
   position:relative;
@@ -410,15 +410,28 @@
 .mp-tablet-stage[data-device=tablet] [data-for=tablet],
 .mp-tablet-stage[data-device=phone] [data-for=phone],
 .mp-tablet-stage[data-device=kiosk] [data-for=kiosk] { visibility:visible; opacity:1; }
+/* Use a lighter cut of the same variable face for instructions in the films. */
+.mp-flow :is(.mp-device-copy,.mp-register) h2 {
+  font-weight:555;
+  line-height:1.32;
+  letter-spacing:-.03em;
+  word-spacing:.025em;
+}
+.mp-flow :is(.mp-device-copy,.mp-register) p {
+  font-weight:430; letter-spacing:-.014em; word-spacing:.01em;
+}
+.mp-flow :is(.mp-device-copy,.mp-register) :is(h2,p) span:where(:lang(ja),:lang(zh)) {
+  word-break:normal; line-break:strict;
+}
 .mp-flow .mp-device-copy h2 {
   color:#14191f;
-  font-size:clamp(34px,min(4.14vw,8.7svh),76px);
-  line-height:1.22; letter-spacing:-.057em; text-wrap:balance;
+  font-size:clamp(29px,min(3.55vw,7.25svh),62px);
+  text-wrap:balance;
 }
 .mp-flow .mp-device-copy p {
   color:#40434a;
-  margin:clamp(18px,3.35svh,38px) 0 0;
-  font-size:clamp(16px,1.35vw,23px); font-weight:480;
+  margin:clamp(18px,2.45svh,30px) 0 0;
+  font-size:clamp(16px,1.24vw,21px);
   line-height:1.63; text-wrap:balance;
 }
 .mp-device-art {
@@ -561,15 +574,19 @@
   background:linear-gradient(90deg,#080f2040,#080f20af 54%,#080f2075),url(/product/foyer.webp) center/cover;
   opacity:clamp(0,.21 - (var(--scan,0) - .18)*1.1,.21);
 }
-.mp-flow #kiosk .mp-kiosk { grid-template-columns:54% 41%; gap:5%; }
+.mp-flow #kiosk .mp-kiosk { grid-template-columns:52% 41%; gap:7%; }
 .mp-enroll-film {
-  position:relative; width:min(64vw,100svh - var(--nav-h)); aspect-ratio:1;
+  position:relative; width:min(64vw,100svh - var(--nav-h),126%); aspect-ratio:1;
   justify-self:center; display:grid; place-items:end center;
 }
 .mp-enroll-film video {
   position:absolute; width:100%; height:100%; object-fit:cover;
-  mask-image:linear-gradient(90deg,transparent,#000 16%,#000 77%,transparent),linear-gradient(transparent,#000 14%,#000 76%,transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 16%,#000 77%,transparent 96%),
+    linear-gradient(transparent,#000 14%,#000 76%,transparent);
   mask-composite:intersect;
+}
+.mp-register:is([data-phase=landmarks],[data-phase=depth],[data-phase=angles]) video {
+  mask-image:radial-gradient(circle closest-side,#000 76%,transparent 99%);
 }
 .mp-scan-caption {
   display:grid; position:relative; justify-items:center; padding-bottom:4%; width:100%;
@@ -589,9 +606,9 @@
   background:linear-gradient(90deg,#65e8ff calc(var(--scan,0)*100%),#ffffff38 0);
 }
 .mp-register:is(:not([data-loaded]),[data-still]) .mp-scan-caption::after { visibility:hidden; }
-.mp-flow .mp-register .mp-in-person { position:relative; padding-block:36px; color:white; }
-.mp-flow .mp-register h2 { font-size:clamp(34px,3.8vw,64px); line-height:1.28; color:white; margin-bottom:24px; }
-.mp-flow .mp-register p { color:#d1dae8; word-break:keep-all; text-wrap:pretty; font-size:clamp(16px,1.36vw,21px); line-height:1.65; }
+.mp-flow .mp-register .mp-in-person { position:relative; container-type:inline-size; padding-block:36px; color:white; }
+.mp-flow .mp-register h2 { font-size:clamp(25px,8.45cqw,43px); color:white; margin-bottom:clamp(14px,2svh,22px); }
+.mp-flow .mp-register p { color:#cbd3e1; word-break:keep-all; text-wrap:pretty; font-size:clamp(16px,1.22vw,20px); line-height:1.65; }
 /* Stack translations in the same track. Switching shots keeps the rate and
    privacy controls at a fixed position, even while scrubbing backwards. */
 .mp-register .mp-in-person :is(h2,p) { display:grid; }
@@ -602,7 +619,7 @@
   text-wrap:balance;
   word-break:keep-all;
 }
-.mp-register h2 [data-for-step] { margin:0; color:inherit; align-self:end; white-space:pre-line; }
+.mp-register h2 [data-for-step] { margin:0; color:inherit; align-self:end; white-space:normal; }
 .mp-register:not([data-step]) [data-for-step=still],
 .mp-register[data-step=start] [data-for-step=start],
 .mp-register[data-step=front] [data-for-step=front],
@@ -615,14 +632,18 @@
 @media (prefers-reduced-motion:no-preference) {
   .mp-flow #kiosk:not(:has([data-still]))::after { height:calc(390svh * var(--scroll-distance)); }
   .mp-scan-caption span { transition:opacity .22s; }
-  .mp-register[data-loaded] [data-for-step] { transition:opacity .25s ease; }
+  .mp-register[data-loaded] [data-for-step] { transition:opacity .18s ease-in, visibility 0s .18s; }
+  .mp-register[data-loaded][data-step=start] [data-for-step=start],
+  .mp-register[data-loaded][data-step=front] [data-for-step=front],
+  .mp-register[data-loaded][data-step=depth] [data-for-step=depth],
+  .mp-register[data-loaded][data-step=turn] [data-for-step=turn],
+  .mp-register[data-loaded][data-step=done] [data-for-step=done] { transition:opacity .28s .18s ease-out; }
 }
 @media(max-width:800px) and (orientation:portrait), (max-width:600px) {
   .mp-flow #kiosk .mp-kiosk { grid-template-columns:100%; gap:10px; padding-block:14px; }
   .mp-enroll-film { width:min(106vw,53svh); }
   .mp-flow .mp-register .mp-in-person { padding:6px 0 14px; text-align:center; }
   .mp-flow .mp-register h2 { font-size:clamp(24px,6.7vw,36px); margin-bottom:12px; }
-  .mp-flow .mp-register h2 [data-for-step] { white-space:normal; }
   .mp-flow .mp-register p { margin-inline:auto; max-width:26em; font-size:clamp(14px,1.88svh,18px); text-wrap:balance; line-height:1.5; }
   .mp-flow .mp-register a { margin-top:12px; font-size:14px; }
   .mp-scan-caption { font-size:14px; padding-bottom:0; }
@@ -636,11 +657,10 @@
   .mp-flow .mp-register a { margin-top:6px; }
 }
 @media(max-height:580px) and (orientation:landscape) {
-  .mp-flow #kiosk .mp-kiosk { grid-template-columns:43% 54%; gap:3%; }
+  .mp-flow #kiosk .mp-kiosk { grid-template-columns:42% 52%; gap:6%; }
   .mp-enroll-film { width:min(44vw,82svh); }
   .mp-flow .mp-register .mp-in-person { text-align:left; padding-block:12px; }
   .mp-flow .mp-register h2 { margin-bottom:8px; font-size:24px; }
-  .mp-flow .mp-register h2 [data-for-step] { white-space:normal; }
   .mp-flow .mp-register p { font-size:14px; line-height:1.4; max-width:none; }
   .mp-flow .mp-register .mp-match-rate,.mp-flow .mp-register a { margin-top:8px; }
 }
