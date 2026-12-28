@@ -55,9 +55,9 @@
   .ota-row:first-child { border: none; }
   .ota-records li { padding: 18px; }
   .ota .op-filter-row .list-search { grid-column: 1/-1; width: 100%; }
-  .ota .op-filter-row .muted { grid-column: auto; justify-self: end; font-size: 13px; }
+  .ota .op-filter-row .export-actions { grid-column:1/-1; width:100%; justify-content:space-between; }
+  .ota .op-filter-row .muted { margin-left:0; font-size:13px; }
   .ota .op-filter-row .link { min-height: 44px; }
-  .ota .op-filter-row .muted { margin-left: 0; }
   .ota .op-tools [role="group"] { gap: 12px; }
 }
 

@@ -180,6 +180,9 @@ test("시설 관리에서 지점별 공간 수정·삭제와 동아리 일정 �
   await expect(page.locator(".yc-blocks")).toContainText("합주실 A · 동아리");
   await page.setViewportSize({width:360,height:780});
   await checkWidth(page);
+  const blockTools=page.locator(".yc-controls").filter({hasText:"이용불가 일정"});
+  await expect(blockTools.getByRole("button",{name:"Excel"})).toBeVisible();
+  await expect(blockTools.getByRole("button",{name:"일정 추가"})).toBeVisible();
   await expectExcel(page,"이용불가일정");
   await button(page.locator(".yc-blocks"),"해제").click();
   await button(dialog,"해제").click();

@@ -6,10 +6,9 @@
   min-height: 44px; padding-inline: 14px; font-weight: 590; font-size: 14px;
 }
 .pending-filter:is(:hover,[aria-pressed=true]) { background: var(--op-light); color: var(--color-sea); border-color: var(--color-sea); }
-.face-approvals .approval-filters .list-count { margin-left: auto; }
+.approval-filters input[type=search] { flex:1 1 160px; max-width:320px; min-width:0; }
 .approval-select { position:relative; min-width:140px; }
 .approval-select .pick-trigger { width:100%; min-width:0; min-height:44px; }
-.approval-filters input[type=search] { width:min(320px,100%); }
 .approval-filters .link { padding-inline:12px; }
 .approval-filters .btn,.approval-filters .link { min-height:42px; }
 .approval-row {
@@ -62,12 +61,11 @@
   .approval-filters { display:grid; grid-template-columns:minmax(0,1fr) auto; }
   .approval-select { grid-column:1; grid-row:1; min-width:0; }
   .approval-filters .pending-filter { grid-column:2; grid-row:1; padding-inline: 10px; font-size:13px; }
-  .approval-filters .btn { grid-column:2; grid-row:2; }
-  .approval-filters .list-count { grid-column:1; grid-row:3; justify-self:start; }
-  .face-approvals .approval-filters .list-count { margin-left:0; }
+  .approval-filters > [type=submit] { grid-column:2; grid-row:2; }
+  .approval-filters .export-actions { grid-column:1/-1; width:100%; }
+  .approval-filters .list-count { order:-1; margin-right:auto; }
   .approval-select .pick-trigger { font-size:16px; }
-  .approval-filters input[type=search] { width:100%; font-size:16px; grid-column:1; }
-  .approval-filters .link { grid-column:2; grid-row:3; }
+  .approval-filters input[type=search] { width:100%; max-width:none; font-size:16px; grid-column:1; grid-row:2; }
   .approval-row {
     grid-template-columns:repeat(2,minmax(0,1fr));
     grid-template-areas:"name status" "login login" "site version" "message message" "actions actions";

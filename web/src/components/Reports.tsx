@@ -162,15 +162,17 @@ export function HistoryPage({ ctx, filter }: { ctx: Context; filter: Filter }) {
       result:textField(values,"result"), since, until });
   }
   return <section className="surface">
-    <form className="filters" onSubmit={apply}>
+    <form className="filters record-filters" onSubmit={apply}>
       {filter.label && <button type="button" className="btn" onClick={() => ctx.go("logs")}>{filter.label}<X size={15}/></button>}
       <label className="search"><Search size={16}/><input type="search" name="q" placeholder="사용자, 사업장, 단말 검색" aria-label="기록 검색" maxLength={80}/></label>
       <Picker name="result" label="결과" defaultValue={filter.result ?? ""} options={[
         {value:"",label:"모든 결과"},...Object.entries(result).map(([value,text])=>({value,label:text[0]}))]}/>
       <Picker name="mode" label="연결 상태" options={[{value:"",label:"모든 연결"},{value:"online",label:"온라인"},{value:"offline",label:"오프라인"}]}/>
       <CalendarField name="from" defaultValue={filter.day} label="조회 시작일"/><CalendarField name="to" defaultValue={filter.day} label="조회 종료일"/>
-      <button className="btn primary">조회</button>
-      <ExcelButton ctx={ctx} name="인증기록" path={"/logs.xlsx"+query(filters)}/>
+      <div className="export-actions">
+        <button className="btn primary">조회</button>
+        <ExcelButton ctx={ctx} name="인증기록" path={"/logs.xlsx"+query(filters)}/>
+      </div>
     </form>
     {error && <p className="notice error" role="alert">{error}</p>}
     {logs.data ? <><LogRows data={logs.data.items} /><Pager page={page} set={setPage} size={limit} total={logs.data.total}/></> : <Loading error={logs.error}/>}
@@ -199,7 +201,7 @@ export function AuditPage({ ctx }: { ctx: Context }) {
   }
 
   return <section aria-label="최근 관리 작업">
-    <div className="list-tools">
+    <div className="list-tools export-row">
       <span className="list-count" role="status">{data && <>총 <b>{data.total.toLocaleString()}건</b> · </>}한국 시간 기준</span>
       <ExcelButton ctx={ctx} name="감사 기록" disabled={state.pending || !data} path={"/audit"+query({...params,excel:"true"})}/>
     </div>

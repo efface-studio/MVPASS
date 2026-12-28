@@ -291,20 +291,24 @@ function RequestList({ctx,kind,filter,add,event,clearEvent}: {ctx:Context; kind:
         <Picker label="신청 상태" name="state" defaultValue={criteria.state}
           options={[{value:"",label:"전체 상태"},...states.filter(state=>kind!=="visitor"?state!=="waiting":["waiting","approved","completed","canceled","expired"].includes(state)).map(state=>({value:state,label:requestStatus(kind,state)}))]}/>
         <button type="submit" className="btn">조회</button>
+        {kind==="visitor"&&<button type="button" className={"btn"+(reminders?" primary":"")} aria-pressed={reminders}
+          onClick={()=>{set({state:"",day:"",resource_id:""});turn(0);clear(n=>n+1);follow(!reminders);}}>대기 확정 미확인</button>}
         {(criteria.state || criteria.day || criteria.resource_id) && <button type="button" className="link"
           onClick={()=>{set({state:"",day:"",resource_id:""});heldOnly(false);turn(0);clear(n=>n+1);}}>초기화</button>}
       </form>
-      {kind==="visitor"&&<button type="button" className={"btn"+(reminders?" primary":"")} aria-pressed={reminders}
-        onClick={()=>{set({state:"",day:"",resource_id:""});turn(0);clear(n=>n+1);follow(!reminders);}}>대기 확정 미확인</button>}
-      {kind==="item"&&<>
-        <button type="button" className={"btn"+(unavailable?" primary":"")} aria-pressed={unavailable}
-          onClick={()=>{heldOnly(!unavailable);turn(0);}}>점검·분실만</button>
-        <button type="button" className="btn" aria-haspopup="dialog" onClick={()=>ledgerOpen(true)}>반납 이력</button>
-        {ledger&&<ReturnHistory ctx={ctx} close={()=>ledgerOpen(false)} resource={criteria.resource_id}/>}
-      </>}
-      <ExcelButton ctx={ctx} name={kind==="visitor"?"행사신청자":type.title} path={"/applications"+query({...criteriaForList,excel:"true"})}/>
-      {!(kind==="room"&&can(ctx.session,"facility_visit"))&&ctx.session.role!=="auditor" && enabledSites(ctx).length>0 && <button className="btn primary" onClick={add}><Plus/>{kind==="visitor"?"참가자":type.title} 등록</button>}
+      <div className="export-actions request-actions">
+        {kind==="item"&&<div className="actions">
+          <button type="button" className={"btn"+(unavailable?" primary":"")} aria-pressed={unavailable}
+            onClick={()=>{heldOnly(!unavailable);turn(0);}}>점검·분실만</button>
+          <button type="button" className="btn" aria-haspopup="dialog" onClick={()=>ledgerOpen(true)}>반납 이력</button>
+        </div>}
+        <div className="export-actions">
+          <ExcelButton ctx={ctx} name={kind==="visitor"?"행사신청자":type.title} path={"/applications"+query({...criteriaForList,excel:"true"})}/>
+          {!(kind==="room"&&can(ctx.session,"facility_visit"))&&ctx.session.role!=="auditor" && enabledSites(ctx).length>0 && <button className="btn primary" onClick={add}><Plus/>{kind==="visitor"?"참가자":type.title} 등록</button>}
+        </div>
+      </div>
     </div>
+    {kind==="item"&&ledger&&<ReturnHistory ctx={ctx} close={()=>ledgerOpen(false)} resource={criteria.resource_id}/>}
     {options.error && <Loading error={options.error}/>}
     {!data.data ? <Loading error={data.error}/> : data.data.items.length ?
       <RequestRows key={query(criteriaForList)+"/"+page} ctx={ctx} rows={data.data.items} now={Math.floor((data.updated??0)/1000)}/> :

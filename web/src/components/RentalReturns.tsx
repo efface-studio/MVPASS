@@ -100,7 +100,7 @@ export function ReturnHistory({ctx,close,resource}:Props&{resource?:string}){
   const size=20;
   const {data,error}=useResource<Page<Movement>>("/rental-movements"+query({...filters,offset:page*size,limit:size}),ctx.revision);
   return <Modal title="반납 이력" close={close} inspector>
-    <div className="actions wrap">
+    <div className="export-row">
       <span>{resource?"선택한 물품":"전체 물품"}{data&&" · "+data.total.toLocaleString()+"건"}</span>
       <ExcelButton ctx={ctx} path={"/rental-movements"+query({...filters,excel:"true"})} name="물품 반납 이력"/>
     </div>

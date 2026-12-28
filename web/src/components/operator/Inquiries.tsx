@@ -283,7 +283,9 @@ export function Inquiries({ user, revision, initialStatus, initialReceipt }: Wor
           <h1>도입 문의</h1>
           <p>홈페이지에서 접수한 문의입니다. 상담이 끝나면 접수 내용을 삭제해 주세요.</p>
         </div>
-        <ExcelButton area="platform" name="도입 문의" path={"/inquiries"+query({status,receipt,excel:"true"})}/>
+        <div className="export-actions">
+          <ExcelButton area="platform" name="도입 문의" path={"/inquiries"+query({status,receipt,excel:"true"})}/>
+        </div>
       </div>
       <div className="op-tools inquiry-tools">
         <div role="group" aria-label="상담 상태">

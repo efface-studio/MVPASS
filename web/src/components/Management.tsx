@@ -60,11 +60,17 @@ export function Sites({ ctx, focus, panel }: { ctx: Context; focus?: string; pan
   const current = edit && typeof edit === "object" ? edit : undefined;
   const csrf = ctx.session.csrf;
   return <section className="surface">
-    <div className="toolbar"><span>사업장 {rows.length}곳</span>
-      <ExcelButton ctx={ctx} group="sites" name="사업장" rows={rows}/>
-      {focus && <button className="link" onClick={()=>ctx.go("sites")}>목록으로</button>}
-      {owner && <div className="actions">{canApprove && <button className="btn" onClick={() => setEdit("approve")}>모델 등록</button>}
-        {canAdd && <button className="btn primary" onClick={() => setEdit("new")}><Plus/>사업장 등록</button>}</div>}</div>
+    <div className="toolbar">
+      <div className="actions wrap">
+        <span>사업장 {rows.length}곳</span>
+        {focus && <button className="link" onClick={()=>ctx.go("sites")}>목록으로</button>}
+      </div>
+      <div className="export-actions compact-actions">
+        <ExcelButton ctx={ctx} group="sites" name="사업장" rows={rows}/>
+        {owner && canApprove && <button className="btn" onClick={() => setEdit("approve")}>모델 등록</button>}
+        {owner && canAdd && <button className="btn primary" onClick={() => setEdit("new")}><Plus/>사업장 등록</button>}
+      </div>
+    </div>
     {rows.length > 0 ? <div className="table-scroll" role="region" tabIndex={0} aria-label="사업장 표"><table className="record-list">
       <thead><tr><th>사업장</th>{can(ctx.session,"people") && <th>사용자</th>}{can(ctx.session,"kiosk") && <th>단말</th>}{can(ctx.session,"offline") && <th>오프라인 허용</th>}{can(ctx.session,"face") && <th>적용 모델</th>}<th>상태</th><th>관리</th></tr></thead>
       <tbody>{rows.map(s => <tr key={s.id}><td data-label="사업장"><b>{s.name}</b><small>{s.location || "위치 미입력"}</small></td>

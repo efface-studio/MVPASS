@@ -77,10 +77,12 @@ function Ledger({site,ctx}:{site:string;ctx:Context}){
   const {data,error}=useResource<Counts>("/desk-visits/"+site+query({active:String(active),offset}),ctx.revision,15000);
   const settings=config.data?.settings;
   return <>
-    <div className="actions wrap">
-      <ExcelButton ctx={ctx} name="현장입퇴장" path={"/desk-visits/"+site+query({active:String(active),excel:"true"})}/>
-      {canEdit&&<button type="button" className="btn" disabled={!config.data} onClick={()=>edit(true)}><Settings2/>입퇴장 설정</button>}
+    <div className="export-row">
       {portal.data&&<Pill tone={portal.data.kiosk_enabled?"good":"warn"}>{portal.data.kiosk_enabled?"키오스크 접수 중":"키오스크 접수 꺼짐"}</Pill>}
+      <div className="export-actions">
+        <ExcelButton ctx={ctx} name="현장입퇴장" path={"/desk-visits/"+site+query({active:String(active),excel:"true"})}/>
+        {canEdit&&<button type="button" className="btn" disabled={!config.data} onClick={()=>edit(true)}><Settings2/>입퇴장 설정</button>}
+      </div>
     </div>
     {(config.error||portal.error)&&<p className="notice error" role="alert">{config.error||portal.error}</p>}
     {portal.data&&!portal.data.kiosk_enabled&&canEdit&&<p className="notice">접수 설정에서 이 사업장의 키오스크 현장 신청을 켜면 단말에 반영됩니다.</p>}

@@ -74,7 +74,7 @@ html:has(.shell dialog[open]) { overflow: hidden; }
 .shell dialog .fields :is(input,button,textarea,summary) { scroll-margin-block: 82px 90px; }
 .shell dialog:has(+ dialog[open]) + dialog::backdrop { background: rgb(20 30 48 / 16%); }
 .shell dialog.inspector:not(.drawer) {
-  inset: 0 0 0 auto; margin: 0; width: min(100vw, 500px); max-width: 100vw;
+  inset: 0 0 0 auto; margin: 0; width: min(100%, 500px); max-width: 100%;
   height: 100dvh; max-height: 100dvh; border-radius: 0;
   box-shadow: -8px 0 30px rgb(20 30 48 / 8%); --inset: 28px;
 }

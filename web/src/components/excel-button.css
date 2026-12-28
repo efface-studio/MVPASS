@@ -11,18 +11,58 @@
 .btn.excel-button:not(:disabled):hover {border-color:#85b9a0; background-color:#f4fbf7; color:#105532;}
 .btn.excel-button:not(:disabled):active {background-color:#e2f4ea;}
 .btn.excel-button:focus-visible {outline:3px solid #16875c;outline-offset:2px;}
-.excel-error {grid-column:1 / -1; color:#b42318; max-width:27em; overflow-wrap:anywhere; font-size:13px; line-height:1.5;}
+.btn.excel-button[aria-busy=true] {cursor:progress; opacity:.65;}
+.excel-error {
+  grid-column:1 / -1; flex-basis:100%; order:1; min-width:0;
+  color:#b42318; overflow-wrap:anywhere; font-size:13px; line-height:1.5;
+}
+
+/* Keep result actions together when filters or a long title take a whole line. */
+.export-actions, .export-row, .shell .list-tools.export-row {
+  display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0; max-width:100%;
+}
+.export-row > .excel-button, .club-line > .excel-button {margin-inline-start:auto;}
+.export-actions,
+.shell .list-buttons:has(> .excel-button), .club-actions:has(.excel-button) {
+  margin-inline-start:auto;
+  justify-content:flex-end;
+}
+.export-actions:empty, .request-actions:has(> .export-actions:only-child:empty) {display:none;}
+.export-actions > .btn {flex:none;}
+.export-row > p {min-width:0; flex:1 1 120px; overflow-wrap:anywhere;}
+.shell .filters > .export-actions {flex:0 0 auto;}
+@media(min-width:741px) {
+  .shell .record-filters {gap:8px;}
+  .shell .record-filters .search input[type=search] {width:176px;}
+  .shell .record-filters .pick-trigger {min-width:112px;}
+  .shell .record-filters .calendar-trigger {min-width:148px;}
+}
+@media(max-width:650px) {
+  .shell .export-actions > .btn, .shell .export-row > .excel-button {min-height:44px; padding-inline:10px;}
+  .shell .record-filters .pick-trigger {padding-inline:8px; gap:5px;}
+  .shell .filters > .export-actions {flex-basis:100%;}
+  .shell .filters > .export-actions > .btn {flex:1 1 0;}
+}
+@media(max-width:480px) {
+  .shell .compact-actions {gap:6px;}
+  .shell .compact-actions:has(> .btn:first-child:nth-last-of-type(3)) {width:100%;}
+  .shell .compact-actions:has(> .btn:first-child:nth-last-of-type(3)) > .btn {flex:1 1 auto;}
+  .shell .compact-actions > .btn {padding-inline:7px; gap:4px; font-size:13px;}
+}
+@media(max-width:380px) {
+  .shell .compact-actions:has(> .btn:nth-child(3)) > .btn > svg {display:none;}
+}
 @media(max-width:560px) {
-  .shell :is(.people-list, .device-list) .list-buttons:has(.excel-button) {
+  .shell :is(.people-list, .device-list) .list-buttons:has(> .excel-button) {
     display:grid;
     grid-template-columns:repeat(2,minmax(0,1fr));
     width:100%;
     gap:8px;
   }
-  .shell :is(.people-list, .device-list) .list-buttons:has(.excel-button) .btn {
+  .shell :is(.people-list, .device-list) .list-buttons:has(> .excel-button) > .btn {
     width:100%; min-width:0; margin:0; min-height:44px;
   }
-  .shell :is(.people-list,.device-list) .list-buttons:has(.excel-button) .btn:last-child:nth-child(odd) {
+  .shell :is(.people-list,.device-list) .list-buttons:has(> .excel-button) > .btn:last-child:nth-child(odd) {
     grid-column:1 / -1;
   }
   .shell .device-list .list-tools{display:grid;grid-template-columns:minmax(0,1fr);}

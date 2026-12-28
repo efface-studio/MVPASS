@@ -108,7 +108,7 @@ export function Visits({ ctx, filter }: { ctx: Context; filter: Filter }) {
   }
   return <section className="surface">
     <div className="toolbar">
-      <form className="actions wrap" onSubmit={search}>
+      <form className="actions wrap record-filters" onSubmit={search}>
         {filter.label && <button className="btn" type="button" onClick={()=>ctx.go("visits")}>{filter.label}<X/></button>}
         <label className="search"><Search size={16}/><input type="search" name="q" placeholder="이름, 소속, 서비스 검색" aria-label="출석 검색" maxLength={80}/></label>
         <CalendarField name="day" label="기록 날짜" defaultValue={filter.day}/>
@@ -117,7 +117,7 @@ export function Visits({ ctx, filter }: { ctx: Context; filter: Filter }) {
         <Picker name="voided" label="집계 상태" defaultValue="" options={[{value:"",label:"정상 기록"},{value:"true",label:"취소 기록"}]}/>
         <button className="btn">조회</button>
       </form>
-      {writer && <div className="actions wrap">
+      {writer && <div className="export-actions">
         <ExcelButton ctx={ctx} name="출석이용기록" path={"/visits.xlsx"+query(criteria)}/>
         {can(ctx.session,"manual") && <button className="btn primary" onClick={()=> ctx.sites.length ? open(true) : ctx.go("sites")}><UserRoundCheck/>{ctx.sites.length ? "직접 출석 확인" : "사업장 먼저 등록"}</button>}
       </div>}
@@ -154,9 +154,9 @@ export function Bookings({ ctx, filter }: { ctx: Context; filter: Filter }) {
         <label className="search"><Search size={16}/><input type="search" name="q" placeholder="사용자 또는 서비스" defaultValue={filter.query} aria-label="예약 검색" maxLength={80}/></label>
         <button className="btn">검색</button>
       </form>
-      <div className="actions wrap">
-      <ExcelButton ctx={ctx} name="예약관리" path={"/reservations"+query({q,site_id:ctx.site,user_id:filter.user_id,booking_id:filter.booking_id,excel:"true"})}/>
-      {writer && <button className="btn primary" onClick={()=>ctx.sites.length ? open(true) : ctx.go("sites")}><Plus/>{ctx.sites.length ? "예약 등록" : "사업장 먼저 등록"}</button>}
+      <div className="export-actions">
+        <ExcelButton ctx={ctx} name="예약관리" path={"/reservations"+query({q,site_id:ctx.site,user_id:filter.user_id,booking_id:filter.booking_id,excel:"true"})}/>
+        {writer && <button className="btn primary" onClick={()=>ctx.sites.length ? open(true) : ctx.go("sites")}><Plus/>{ctx.sites.length ? "예약 등록" : "사업장 먼저 등록"}</button>}
       </div>
     </div>
     {!list.data ? <Loading error={list.error}/> : !list.data.items.length ?
