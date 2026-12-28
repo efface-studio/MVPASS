@@ -12,7 +12,6 @@ const features = [
   ["#tablets", "키오스크"],
   ["#applications", "대관·행사·대여"],
   ["#console", "관리자 기능"],
-  ["#attendance", "출석 방법"],
 ] as const;
 const overview = ["#overview", "서비스 소개"] as const;
 const links = [
@@ -34,7 +33,7 @@ export function SiteHeader({ page = "home", lang = "ko" }: { page?: PublicPage |
   const t = words(lang);
   const names: Record<string,string> = {
     "#overview":n.home, "#tablets":n.kiosk, "#applications":n.apply, "#console":n.admin,
-    "#attendance":n.check, "#faq":n.faq, "/pricing":n.prices,
+    "#faq":n.faq, "/pricing":n.prices,
   };
   const interactive = useInteractive();
   const [expanded, setExpanded] = useState(false);
@@ -99,8 +98,7 @@ export function SiteHeader({ page = "home", lang = "ko" }: { page?: PublicPage |
     // a deep link. Preserve history traversal and any nonzero reading position.
     const hash = location.hash;
     if (page !== "home" || !hash) return;
-    const attendance=document.getElementById(hash.slice(1))?.classList.contains("mp-auth-anchor");
-    if (!attendance && hash !== "#desk" && hash !== "#kiosk" && !menu.some(([href]) => href === hash)) return;
+    if (hash !== "#desk" && hash !== "#kiosk" && !menu.some(([href]) => href === hash)) return;
     const navigation = performance.getEntriesByType("navigation")[0];
     if (!(navigation instanceof PerformanceNavigationTiming) || navigation.type === "back_forward") return;
     let frame = 0;

@@ -1,7 +1,6 @@
 import { headers } from "next/headers";
 import { connection, userAgent } from "next/server";
 import { Plus } from "lucide-react";
-import { AttendanceScene } from "@/components/home/AttendanceScene";
 import { ApplicationScene } from "@/components/home/ApplicationScene";
 import { EnrollmentScene } from "@/components/home/EnrollmentScene";
 import { DeskFilm } from "./DeskFilm";
@@ -72,7 +71,6 @@ export async function Landing({lang}: {lang: Language}) {
       <ApplicationScene lang={lang}/>
       <ConsoleTour lang={lang}/>
       <DeskFilm lang={lang}/>
-      <AttendanceScene lang={lang}/>
       <EnrollmentScene lang={lang}/>
       <div className="mp-reading-edge" aria-hidden="true"/>
       <section id="faq" className="mp-faq mp-frame" aria-labelledby="faq-title">

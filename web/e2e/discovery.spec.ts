@@ -96,10 +96,11 @@ test("스크립트 없이도 모바일에서 가이드와 출석 안내, 제출 
   await page.setViewportSize({width:320,height:667});
   await page.goto("/");
   await expect(page.locator("#overview h2")).toBeVisible();
-  await expect(page.locator(".mp-attendance-stage")).toHaveCSS("position","static");
+  await expect(page.locator("#desk + #kiosk .mp-register")).toHaveCSS("position","static");
   await page.locator(".mp-actions").getByRole("link",{name:"도입 가이드"}).click();
   await expect(page.getByRole("heading",{level:1})).toHaveText("무브패스 도입 가이드");
   const guide=page.locator("#check-in");
+  await expect(guide.getByRole("link",{name:"QR 출석 방법 보기"})).toHaveAttribute("href","/guide/qr-attendance");
   await expect(guide.locator("ol strong")).toHaveText(["QR 생성","QR 출석"]);
   for(const label of ["키오스크 로그인","회원 로그인"]){
     await expect(guide.getByText(label,{exact:true})).toBeVisible();

@@ -25,7 +25,6 @@
   box-shadow: 0 .7cqw 1.3cqw .15cqw #12212d50, -5cqw .4cqw 2.7cqw .3cqw #12212d30;
 }
 .mp-requests .mp-request-kiosk { scale: .9; }
-.mp-requests .mp-auth-preview .mp-request-kiosk { transform-origin: center; }
 
 /* Scale only the scroll distance of pinned demos, never the viewport or touch input. */
 .mp-flow { --scroll-distance:1; }
@@ -46,7 +45,7 @@
   .mp-flow .mp-scene::after { content:""; display:block; height:var(--intro-travel); }
   .mp-flow .mp-scene .mp-anchor { top:calc(var(--intro-travel) * .65); }
 }
-.mp-flow :is(.mp-tablet-stage,.mp-application-stage,.mp-intro-stage,.mp-register,.mp-attendance-stage) {
+.mp-flow :is(.mp-tablet-stage,.mp-application-stage,.mp-intro-stage,.mp-register) {
   position:static; height:auto; padding-block:clamp(74px,8vw,138px); overflow:clip;
 }
 .mp-flow .mp-intro-grid { gap:30px; }
@@ -55,7 +54,6 @@
 .mp-flow .mp-requests { gap:5%; }
 .mp-flow .mp-request-kinds { flex-wrap:wrap; row-gap:0; }
 .mp-flow .mp-requests .mp-request-kiosk { scale:1; max-width:395px; }
-.mp-flow .mp-auth-preview { max-width:540px; }
 .mp-flow .mp-console {
   background:#f5f6f8; overflow:clip; padding-block:clamp(80px,10vw,172px) 60px;
 }
@@ -203,7 +201,6 @@
   .mp-flow .mp-intro-copy { padding:0 6px; }
   .mp-flow .mp-request-kinds { column-gap:18px; justify-content:center; }
   .mp-flow .mp-requests .mp-request-kiosk { max-width:310px; }
-  .mp-flow .mp-auth-preview { max-width:415px; }
   .mp-console-story article { margin-bottom:70px; }
   .mp-flow .mp-console { padding-bottom:10px; }
 }
@@ -375,22 +372,18 @@
   .mp-flow [data-track] > :is([data-take],[data-demo]) { position:sticky; top:min(var(--nav-h), 100svh - var(--take-height,0px)); }
   .mp-flow [data-track]::after { content:""; display:block; height:calc(115svh * var(--scroll-distance)); }
   .mp-flow #applications::after { height:calc(285svh * var(--scroll-distance)); }
-  .mp-flow #attendance { --demo-travel:calc(220svh * var(--scroll-distance)); }
-  .mp-flow #attendance::after { height:var(--demo-travel); }
 }
 @media (max-width:860px) {
   .mp-flow [data-track] > :is([data-take],[data-demo]) { padding-block:20px; }
 }
 @media (prefers-reduced-motion:reduce), (scripting:none) {
-  .mp-flow [data-track]::after,.mp-flow #attendance::after { display:none; }
+  .mp-flow [data-track]::after { display:none; }
   .mp-flow [data-track] > :is([data-take],[data-demo]) { position:static; min-height:0; padding-block:70px; }
 }
 
 .mp-flow [data-track]:has(> [data-still])::after { display:none; }
 @media (max-height:700px) and (orientation:portrait) {
   .mp-flow [data-track] > :is([data-take],[data-demo]) { padding-block:10px; }
-  .mp-flow .mp-attendance-stage .mp-requests { gap:10px; }
-  .mp-flow .mp-attendance-stage .mp-auth-preview { max-width:calc((var(--apply-h) - 254px) * .78); }
   .mp-device-copy { padding-top:1.5svh; }
   .mp-flow .mp-tablet-stage h2 { font-size:26px; }
 }
@@ -446,9 +439,9 @@
 .mp-flow .mp-register h2 { font-size:clamp(34px,3.8vw,64px); line-height:1.28; color:white; margin-bottom:24px; }
 .mp-flow .mp-register p { color:#d1dae8; word-break:keep-all; text-wrap:pretty; font-size:clamp(16px,1.36vw,21px); line-height:1.65; }
 .mp-flow .mp-register p+p { margin-top:10px; }
-.mp-flow .mp-register .mp-extraction strong,.mp-flow .mp-in-person a { color:#84b5ff; border-color:#84b5ff70; }
-.mp-register .mp-extraction small,.mp-register .mp-extraction button { color:#bac9dd; }
-.mp-register .mp-extraction button:hover { background:#ffffff17; }
+.mp-flow .mp-register .mp-match-rate strong,.mp-flow .mp-in-person a { color:#84b5ff; border-color:#84b5ff70; }
+.mp-register .mp-match-rate small,.mp-register .mp-match-rate button { color:#bac9dd; }
+.mp-register .mp-match-rate button:hover { background:#ffffff17; }
 @media (prefers-reduced-motion:no-preference) {
   .mp-flow #kiosk:not(:has([data-still]))::after { height:calc(175svh * var(--scroll-distance)); }
   .mp-scan-caption span { transition:opacity .22s; }
@@ -469,7 +462,7 @@
   .mp-enroll-film { width:min(95vw,41svh); }
   .mp-flow #kiosk .mp-kiosk { padding-block:6px; gap:4px; }
   .mp-flow .mp-register h2 { margin-bottom:6px; font-size:22px; }
-  .mp-flow .mp-register .mp-extraction { margin-top:4px; font-size:16px; }
+  .mp-flow .mp-register .mp-match-rate { margin-top:4px; font-size:16px; }
   .mp-flow .mp-register a { margin-top:6px; }
 }
 @media(max-height:580px) and (orientation:landscape) {
@@ -479,7 +472,7 @@
   .mp-flow .mp-register h2 { margin-bottom:8px; font-size:24px; }
   .mp-flow .mp-register h2 br { display:none; }
   .mp-flow .mp-register p { font-size:14px; line-height:1.4; max-width:none; }
-  .mp-flow .mp-register .mp-extraction,.mp-flow .mp-register a { margin-top:8px; }
+  .mp-flow .mp-register .mp-match-rate,.mp-flow .mp-register a { margin-top:8px; }
 }
 
 /* Positions are relative to the captured kiosk form, including on narrow phones. */
@@ -617,9 +610,8 @@
 /* Before a scene approaches the viewport, defer its CSS photos and the
    decorative report copy. The same assets remain available without JS. */
 @media (scripting:enabled) {
-  .mp-flow :is(.mp-attendance-stage,.mp-application-stage):not([data-near]) .mp-request-base,
-  .mp-flow :is(.mp-attendance-stage,.mp-application-stage):not([data-near]) .mp-request-display::before,
-  .mp-flow .mp-attendance-stage:not([data-near]) .mp-auth-preview,
+  .mp-flow .mp-application-stage:not([data-near]) .mp-request-base,
+  .mp-flow .mp-application-stage:not([data-near]) .mp-request-display::before,
   .mp-flow #kiosk .mp-register:not([data-near])::before { background-image:none; }
   .mp-intro-stage:not([data-near]) .mp-ledger { display:none; }
 }
