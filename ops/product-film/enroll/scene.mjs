@@ -1,5 +1,6 @@
 // Offline shot, 30 fps. World units throughout the close-up are decimetres.
 import * as T from "three";
+import { pointingHand, glassSurface } from "/studio/geometry.mjs";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
@@ -164,21 +165,7 @@ function screen(t) {
   display.needsUpdate = true;
 }
 
-// A rounded fingertip rests on the cover glass. Depth rises towards the knuckles
-// and the sleeve so the wrist can pivot forward without piercing the display.
-const handGeometry = new T.PlaneGeometry(1, 1, 144, 144);
-const points = handGeometry.attributes.position;
-for (let i = 0; i < points.count; i++) {
-  const x = points.getX(i) + 0.5,
-    y = 0.5 - points.getY(i);
-  const across = (x - y + 0.012) * 0.707;
-  const down = (x + y - 0.26) * 0.707;
-  const fingertip = Math.sqrt(Math.max(0, 0.043 ** 2 - across ** 2));
-  const depth = 0.032 + fingertip + 0.14 * smooth(0.075, 0.55, down) + 0.17 * smooth(0.55, 1.05, down);
-  points.setXYZ(i, (x - 0.151) * 2.68, (0.164 - y) * 2.68, depth * 2.68);
-}
-points.needsUpdate = true;
-handGeometry.computeVertexNormals();
+const handGeometry = pointingHand();
 const finger = add(scene, handGeometry, flat(0xffffff, { map: hand, transparent: true }), 0, 0, 0);
 finger.renderOrder = 4;
 const shade = add(
@@ -304,26 +291,13 @@ function returnToDesk() {
   const camera = new T.PerspectiveCamera(32, 1, 0.01, 8);
   const d = 1 / Math.tan(T.MathUtils.degToRad(camera.fov / 2));
   camera.position.z = d;
-  const plane = new T.PlaneGeometry(1, 1);
   const corners = [
     [264, 119],
     [767, 116],
     [310, 897],
     [807, 870],
   ];
-  const [a, b, c, e] = corners.map(([x, y]) => new T.Vector3((x - 627) / 627, (627 - y) / 627, -d));
-  // The four rays intersect the glass at the corners of a parallelogram.
-  const matrix = new T.Matrix3().set(b.x, c.x, -e.x, b.y, c.y, -e.y, b.z, c.z, -e.z).invert();
-  const k = a.clone().applyMatrix3(matrix);
-  const depths = [1, k.x, k.y, k.z];
-  const scale = 0.99 / Math.max(...depths);
-  [a, b, c, e].forEach((v, i) => {
-    const point = v
-      .clone()
-      .multiplyScalar(depths[i] * scale)
-      .add(camera.position);
-    plane.attributes.position.setXYZ(i, point.x, point.y, point.z);
-  });
+  const plane = glassSurface(camera, 1254, 1254, corners);
   add(room, plane, flat(0xffffff, { map: display, transparent: true }), 0, 0, 0);
   const ready = (t) => {
     ctx.clearRect(0, 0, 1320, 2040);

@@ -34,17 +34,17 @@ done
 
 ## 태블릿·스마트폰·키오스크 소개 영상
 
-[기기 장면](hardware/scene.mjs)은 매장에서 쓰는 태블릿에서 시작해 스마트폰 출석과 로비 키오스크를 차례로 보여 준다. 기기, 유리, 받침대, 바닥 반사와 카메라를 오프라인으로 렌더링한다. 30fps 영상의 90번째 프레임에서 스마트폰, 176번째 프레임에서 키오스크 설명으로 바뀐다. 등장 시점을 옮길 때는 [화면 설명 전환](../../web/src/components/home/useScrollFilm.ts)도 함께 조정한다.
+[배경 사진](hardware/PROMPTS.md) 위에 각 기기의 유리면과 앱 화면을 원근에 맞춰 렌더링한 시연이다. 30fps 기준으로 0~149는 안내 데스크 태블릿에서 얼굴로 출석하는 모습, 150~299는 행사장에서 스마트폰으로 참가자의 QR을 읽는 모습, 300~450은 로비 키오스크에서 행사 신청을 마치는 모습이다. 실제 고객 데이터는 사용하지 않는다.
 
-[기기 연동 영상](desk/README.md)과 같은 제작 환경에서 저장소 루트 기준으로 실행한다.
+[기기 연동 영상](desk/README.md)과 같은 환경에서 저장소 루트 기준으로 실행한다. Chrome, 웹 프로젝트의 Playwright, FFmpeg와 cwebp가 필요하다. Three.js는 제작할 때만 사용한다.
 
 ```sh
 work="$(mktemp -d)"
 npm install --prefix "$work" --no-audit --no-fund --ignore-scripts three@0.188.0
 export NODE_PATH="$work/node_modules"
-node ops/product-film/desk/render.mjs "$work/hardware" hardware 2300
-bash ops/product-film/hardware/encode.sh "$work/hardware"
-ls -lh "$work/hardware/encoded"
+node ops/product-film/desk/render.mjs "$work/scenes" hardware 2508
+bash ops/product-film/hardware/encode.sh "$work/scenes"
+ls -lh "$work/scenes/encoded"
 ```
 
-출력 폴더에서 기본 영상과 작은 화면용 영상, 시작 장면과 세 기기가 모두 보이는 정지 화면을 확인한다. 네 파일을 함께 `web/public/product`에 적용하고 `useScrollFilm.ts`와 `reception.css`에서 캐시 버전을 갱신한다.
+2508×1572 원본으로 가로, 작은 가로, 세로 화면용 영상과 기기별 정지 화면을 만든다. 결과를 확인하고 `web/public/product`에 반영한다. [기기 선택](../../web/src/components/home/deviceChapters.ts)에 전환 지점과 미리보기 프레임을 맞추고, 사진 및 영상 주소의 버전을 함께 바꾼다. 다른 기기로 넘어갈 때는 웹에서 전환을 끝까지 재생해 스크롤이 중간에 멈춰도 두 기기가 겹친 채 남지 않게 한다.

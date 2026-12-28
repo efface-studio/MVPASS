@@ -6,13 +6,13 @@ export function ease(a, b, t) {
 const ink = "#121c2b",
   blue = "#154dea",
   green = "#007b52";
-function label(c, str, x, y, size, weight = 600, color = ink, align = "left") {
+export function label(c, str, x, y, size, weight = 600, color = ink, align = "left") {
   c.font = weight + " " + size + "px Pretendard";
   c.fillStyle = color;
   c.textAlign = align;
   c.fillText(str, x, y);
 }
-function rect(c, x, y, w, h, r, fill, stroke, line = 1) {
+export function rect(c, x, y, w, h, r, fill, stroke, line = 1) {
   c.beginPath();
   c.roundRect(x, y, w, h, r);
   if (fill) {
@@ -31,7 +31,7 @@ function disk(c, x, y, r, fill) {
   c.arc(x, y, r, 0, 2 * Math.PI);
   c.fill();
 }
-function tick(c, x, y, size, p) {
+export function tick(c, x, y, size, p) {
   c.save();
   c.translate(x, y);
   c.scale(size, size);
