@@ -1,6 +1,6 @@
 import { auditTitle } from "@/lib/audit";
 import { useState, type FormEvent } from "react";
-import { ChevronRight, KeyRound, LogOut, Settings2 } from "lucide-react";
+import { ChevronRight, LogOut } from "lucide-react";
 import { errorText, localDate, query, request, textField, useResource } from "@/lib/api";
 import { customerAddress, tenantLabel } from "@/lib/tenantAddress";
 import { OrganizationAddress } from "../OrganizationAddress";
@@ -232,34 +232,5 @@ export function History({org,user,revision}:WorkspaceProps & {org?:Customer}) {
       <Pager total={data.total} page={page} size={25} set={setPage}/>
     </>:<Empty>표시할 기록이 없습니다.</Empty>}
     {detail && <ChangeDetails entry={detail} user={user} close={()=>inspect(undefined)}/>}
-  </>;
-}
-
-export function MyAccount({user,logout,exit}:{user:Operator;logout:()=>void;exit:()=>void}) {
-  const [opened,show]=useState(false);
-  return <>
-    <div className="op-title"><div><h1>내 계정</h1><p>서비스 운영자 계정과 로그인 정보를 관리합니다.</p></div></div>
-    <div className="op-settings">
-      <section className="op-block">
-        <h2>{user.login}</h2><p>MVPASS 서비스 운영자</p>
-        <button className="btn primary" onClick={()=>show(true)}><KeyRound/>비밀번호 변경</button>
-        <button className="btn" onClick={logout}><LogOut/>로그아웃</button>
-      </section>
-      <section className="op-block">
-        <h2>계정 활동</h2><p>로그인, 로그아웃과 계정별 변경 내역을 확인하세요.</p>
-        <a className="btn" href="#changes"><Settings2/>변경 이력 보기</a>
-      </section>
-    </div>
-    {opened&&<Modal title="운영자 비밀번호 변경" save="비밀번호 변경" close={()=>show(false)} onSave={async form=>{
-      const password=form.get("password");
-      if(password!==form.get("repeat"))throw Error("비밀번호 확인이 일치하지 않습니다.");
-      await request("/account/password","PUT",{current:form.get("current"),password},user.csrf,undefined,"platform");
-      exit();
-    }}>
-      <p>변경하면 모든 기기에서 로그아웃합니다. 새 비밀번호로 다시 로그인해 주세요.</p>
-      <label>현재 비밀번호<input name="current" required type="password" autoComplete="current-password" maxLength={256}/></label>
-      <label>새 비밀번호<input name="password" minLength={8} maxLength={256} type="password" placeholder="8자 이상" autoComplete="new-password" required/></label>
-      <label>새 비밀번호 확인<input name="repeat" minLength={8} maxLength={256} type="password" autoComplete="new-password" required/></label>
-    </Modal>}
   </>;
 }
