@@ -29,7 +29,7 @@ test("구매 비용과 유지보수비를 구분하고 화면 크기가 바뀌�
   await expect(page.getByRole("contentinfo").getByRole("link",{name:"가격 안내"})).toHaveAttribute("href","/pricing");
   await page.locator("#site-menu").getByRole("link",{name:"가격 안내"}).click();
   await expect(page).toHaveURL(/\/pricing$/);
-  await expect(page.getByRole("heading",{level:1})).toHaveText("서비스 구매와 유지보수");
+  await expect(page.getByRole("heading",{level:1})).toHaveText("가격 안내");
   await expect(page.locator("#site-menu").getByRole("link",{name:"가격 안내"})).toHaveAttribute("aria-current","page");
   const matrix=page.getByRole("table",{name:"등급별 구매 비용 및 기능 비교"});
   await expect(matrix.getByRole("columnheader")).toHaveCount(4);
@@ -151,4 +151,64 @@ test("가이드에서 규칙 점검과 단체 입장, 반납 지연을 안내한
   await page.getByRole("link",{name:"입장과 반납 처리"}).click();
   await expect(page.locator("#desk h2")).toBeInViewport();
   await expect(page.locator("#desk")).toContainText("반납 지연");
+});
+
+test("분납 기간을 바꾸면 월 요금과 총액, 예상 비용과 도입 문의에 같은 기간이 적용된다", async ({ page }) => {
+  await page.goto("/pricing");
+  const offers = page.locator(".mp-offer");
+  const amount = offers.locator(".mp-offer-amount");
+  await expect(offers).toHaveCount(3);
+  await expect(amount.locator("strong")).toHaveText(["3,500,000", "7,000,000", "10,000,000"]);
+  await page.getByRole("radio", {name: "일시 구매"}).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(amount.locator("strong")).toHaveText(["299,000", "598,000", "855,000"]);
+  await expect(amount.locator("small")).toHaveText(["12개월 총 3,588,000원", "12개월 총 7,176,000원", "12개월 총 10,260,000원"]);
+  await page.getByRole("radio", {name: "3년 분납"}).check();
+  await expect(amount.locator("strong")).toHaveText(["105,000", "210,000", "300,000"]);
+  await expect(amount.locator("small")).toHaveText(["36개월 총 3,780,000원", "36개월 총 7,560,000원", "36개월 총 10,800,000원"]);
+  await page.locator("#estimate summary").click();
+  await expect(page.locator("#estimate").getByRole("radio", {name:"3년"})).toBeChecked();
+  await page.locator("#estimate").getByRole("radio", {name:"1년"}).check();
+  await expect(page.getByRole("radio", {name:"1년 분납"})).toBeChecked();
+  await offers.nth(1).getByRole("link").click();
+  await expect(page.locator('[name="plan"]')).toHaveValue("standard");
+  await expect(page.locator('[name="months"]')).toHaveValue("12");
+});
+
+test("차이가 있는 기능만 표시했다가 40개 항목 전체로 되돌린다", async ({ page }) => {
+  await page.goto("/pricing");
+  const filter = page.getByLabel("차이가 있는 기능만 보기");
+  await expect(filter).toBeVisible();
+  await filter.check();
+  const rows = page.locator(".mp-feature:visible");
+  const count = await rows.count();
+  expect(count).toBeGreaterThan(10);
+  expect(count).toBeLessThan(40);
+  expect(await rows.evaluateAll(items => items.every(item =>
+    new Set([...item.querySelectorAll("td")].map(cell => cell.textContent)).size > 1
+  ))).toBe(true);
+  await expect(rows.filter({hasText: "얼굴인식 출석 인증"})).toHaveCount(1);
+  await filter.uncheck();
+  await expect(rows).toHaveCount(40);
+});
+
+test("다국어 요금제는 작은 화면에서 가로 스크롤 없이 읽고 문의할 수 있다", async ({page}) => {
+  for (const lang of ["", "/en", "/ja", "/zh"]) {
+    await page.goto(lang + "/pricing");
+    await page.evaluate(() => document.fonts.ready);
+    const billing = page.locator(".mp-billing input");
+    for (const idx of [0,2]) {
+      await billing.nth(idx).check();
+      for (const width of [320, 390, 420, 768, 810, 1040, 1280]) {
+        await page.setViewportSize({width, height: 805});
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        expect(await page.locator(".mp-offer-amount, .mp-billing label, .mp-offer h2").evaluateAll(
+          els=>els.every(el=>el.scrollWidth<=el.clientWidth+1))).toBe(true);
+      }
+      await expect(page.locator(".mp-offer a").last()).toHaveAttribute("href",lang+"/contact?plan=institution"+(idx?"&months=36":""));
+    }
+    expect(await page.locator(".mp-offer img").evaluateAll(images =>
+      images.length===3 && images.every(im=>im instanceof HTMLImageElement && im.naturalWidth>0)
+    )).toBe(true);
+  }
 });

@@ -30,6 +30,4 @@
   .mp-document-body p { font-size:16px; }
   .mp-document aside { padding:20px; }
 }
-.mp-rates section { border-bottom:1px solid #e3e7ee; padding-block:32px; }
-.mp-rates p { font-size:17px; margin-top:10px; }
 .mp-document :is(#work,#check-in) { scroll-margin-top:calc(var(--nav-h) + 20px); }

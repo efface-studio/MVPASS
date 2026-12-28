@@ -20,7 +20,11 @@ const options = [
 type Choice = (typeof options)[number];
 
 
-export function CostEstimate({lang="ko"}: {lang?:Language}) {
+export function CostEstimate({lang, months, term}: {
+  lang: Language;
+  months: 12 | 36;
+  term: (period: 12 | 36) => void;
+}) {
   const t=words(lang);
   const amount=(n:number)=>n.toLocaleString("ko-KR")+t("원"," KRW"," 韩元","ウォン");
   const names=[t("장소 대관","Rooms","场地","施設予約"),t("물품 대여","Equipment","借用","備品貸出"),
@@ -29,7 +33,6 @@ export function CostEstimate({lang="ko"}: {lang?:Language}) {
     t("지정 서식 Excel","Custom Excel","指定 Excel","指定Excel"),t("얼굴 등록·인증","Face check-in","人脸识别","顔認証")];
   const label=(item:Choice)=>names[options.indexOf(item)] ?? item.label;
   const [selected, choose] = useState<Choice[]>([]);
-  const [months, term] = useState<12|36>(12);
   const [website, includeWebsite] = useState(false);
   const highest = selected.some(item=>item.tier===2) ? 2 : selected.length ? 1 : 0;
   const plan = plans[highest];
