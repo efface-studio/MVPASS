@@ -882,6 +882,10 @@ test("푸터 물결은 화면 안에서만 움직이고 동작 줄이기와 키�
     await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
     await expect(footer.getByRole("link",{name:"서비스 소개",exact:true})).toBeFocused();
     await expect(footer.locator(".mp-efface")).toHaveAttribute("href","https://efface.dev");
+    const lookup=footer.getByRole("link",{name:"사업자정보확인",exact:true});
+    await expect(lookup).toHaveAttribute("href","https://moneypin.biz/bizno/detail/2450803396/");
+    await expect(lookup).toHaveAttribute("target","_blank");
+    await expect(lookup).toHaveAttribute("rel",/noopener/);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
   }
   const expectRest = async () => {
@@ -900,4 +904,47 @@ test("푸터 물결은 화면 안에서만 움직이고 동작 줄이기와 키�
   await footer.evaluate(el=>el.scrollIntoView({behavior:"instant"}));
   await expect(tide).toBeInViewport();
   await expectRest();
+});
+
+test("푸터가 마우스 조작 없이 가로형 MVPASS와 슬로건을 차례로 만들고 다시 반복한다", async ({page}) => {
+  await page.setViewportSize({width:1280,height:840});
+  await page.goto("/#footer");
+  const tide = page.getByRole("contentinfo").locator(".mp-foot-tide");
+  await tide.evaluate(node=>node.scrollIntoView({block:"center",behavior:"instant"}));
+  await expect(tide).toHaveCSS("pointer-events","none");
+
+  // Compare the painted bounds, not an internal timer. The horizontal
+  // wordmark includes colored pixels on the left and PASS on the right.
+  const scene = () => tide.evaluate((canvas:HTMLCanvasElement) => {
+    const {width,height} = canvas;
+    const data = canvas.getContext("2d")!.getImageData(0,0,width,height).data;
+    let left=width, right=0, top=height, bottom=0, v=0, pass=0;
+    for (let y=0; y<height; y+=3) {
+      for (let x=0; x<width; x+=3) {
+        const i=(y*width+x)*4;
+        if (data[i+3]! < 50) continue;
+        left=Math.min(left,x);
+        right=Math.max(right,x);
+        top=Math.min(top,y);
+        bottom=Math.max(bottom,y);
+        if (x < width/2 && data[i+2]! - data[i]! > 65) v++;
+        if (x > width/2 && data[i]! > 225) pass++;
+      }
+    }
+    const span=(right-left)/width;
+    if (span > .95) return "wave";
+    if (Math.abs((left+right)/width-1) > .025 || pass < 80) return "moving";
+    if (span > .32 && span < .35 && v > 80) return "wordmark";
+    if (span > .365 && span < .395 && (bottom-top)/height < .24 && !v) return "slogan";
+    return "moving";
+  });
+  const wait = (name:string) => expect.poll(scene,{timeout:7000,intervals:[100,200]}).toBe(name);
+  await wait("wordmark");
+  await page.mouse.move(18,200);
+  await wait("slogan");
+  await page.mouse.move(1220,200);
+  await wait("wave");
+  await wait("wordmark");
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await wait("wordmark");
 });
