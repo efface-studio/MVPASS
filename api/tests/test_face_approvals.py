@@ -3,6 +3,7 @@
 import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time, timedelta
+from threading import Barrier
 from zoneinfo import ZoneInfo
 
 import psycopg
@@ -12,14 +13,14 @@ from facepass import face_trial
 from facepass.db import bind
 from facepass.security import canonical, epoch
 from tests.support import SYNC
-from tests.test_face_trial import BUILD, approval, enable
+from tests.test_face_trial import BUILD, approval, credentials, enable
 from tests.test_kiosk_accounts import app as app
 from tests.test_kiosk_accounts import device, issue, new, sign_in
 from tests.test_moveface import HELLO, VERSION, connect, registration, unlock
 from tests.test_platform_console import BASE, staff
 from tests.test_sheets import opened
 from tests.test_visits import make_service
-from tests.test_web_members import Browser
+from tests.test_web_members import Browser, codes
 
 pytestmark = pytest.mark.skipif(not os.getenv("FP_CONTROL_URL"), reason="운영자 DB 필요")
 PATH = BASE + "/face-approvals"
@@ -325,6 +326,81 @@ def test_movepass_login_approval_sync_enroll_attend_and_stop(trial, app, platfor
     assert change(t, unit, csrf, until=listing(t)["today"], camera=camera) == "face.reapproved"
     assert unit.post("sync", sync)["services"]["face_trial"]["id"] != scope
     unit.post("trial-attend", match, 403)
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "concurrent"),
+    [
+        ("depth", "rgb_challenge_v1", False),
+        ("rgb_challenge_v1", "depth", True),
+        ("rgb_challenge_v1", "rgb_challenge_v1", True),
+    ],
+)
+def test_two_approved_kiosks_share_registration_and_one_daily_visit(
+    trial, app, monkeypatch, first, second, concurrent
+):
+    t = make_service(trial)
+    member = Browser(t).active()
+    units = [connect_kiosk(t, app, login, "ipados") for login in ("east", "west")]
+    t.device = units[0]
+    csrf = staff(t)
+    requests = []
+    for unit, camera in zip(units, (first, second), strict=True):
+        sync = {**PHONE, "face_camera": camera}
+        assert "face_trial" not in unit.post("sync", sync)["services"]
+        change(t, unit, csrf, until=listing(t)["latest"], camera=camera)
+        permit = unit.post("sync", sync)["services"]["face_trial"]
+        assert permit["camera"] == camera
+        requests.append(dict(trial=permit["id"], profile=face_trial.PROFILE))
+
+    assert requests[0]["trial"] != requests[1]["trial"]
+    assert not units[1].post("trial-gallery", requests[1])["vectors"]
+    consent = approval(t, member, requests[0]["trial"])
+    assert units[0].post("trial-enroll", consent)["action"] == "registered"
+    ref = consent["ref"]
+    reports = []
+    for unit, request in zip(units, requests, strict=True):
+        roster = unit.post("trial-gallery", request)
+        assert roster["vectors"] == {ref: consent["vectors"]}
+        reports.append(
+            dict(
+                trial=request["trial"],
+                ref=ref,
+                checked=roster["checked"],
+                ticket=roster["tickets"][ref],
+            )
+        )
+    # Each kiosk must obtain its own authorization for the shared reference.
+    units[1].post("trial-attend", {**reports[0], "trial": requests[1]["trial"]}, 403)
+    barrier = Barrier(2, timeout=10)
+
+    def attend(index):
+        if concurrent:
+            barrier.wait()
+        return units[index].post("trial-attend", reports[index])["action"]
+
+    if concurrent:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            replies = list(pool.map(attend, (0, 1)))
+        assert sorted(replies) == ["already_attended", "attended"]
+    else:
+        replies = [attend(0), attend(1)]
+        assert replies == ["attended", "already_attended"]
+    assert units[1].post("member-login", member.auth)["action"] == "already_attended"
+    raw = codes(monkeypatch)
+    member.send("POST", "qr")
+    assert units[0].post("member-qr", {"code": raw[0]})["action"] == "already_attended"
+    with psycopg.connect(os.environ["FP_ADMIN_URL"]) as db:
+        rows = db.execute(
+            """SELECT device_id::text, method FROM fp.visits
+               WHERE org_id=%s AND site_id=%s AND user_id=%s AND NOT voided""",
+            (t.org, t.site, member.person),
+        ).fetchall()
+        assert rows == [(units[replies.index("attended")].id, "local_face")]
+    assert t.admin("GET", "/dashboard?site_id=" + t.site)["attendance"] == 1
+    units[0].post("trial-withdraw", credentials(t, member, requests[0]["trial"]))
+    assert not units[1].post("trial-gallery", requests[1])["vectors"]
+    assert units[1].post("trial-attend", reports[1])["action"] == "disabled"
 
 
 def test_ipad_capability_cannot_grant_approval_and_old_client_cannot_inherit_it(trial, app):
