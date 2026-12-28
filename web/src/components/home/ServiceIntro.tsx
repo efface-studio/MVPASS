@@ -3,7 +3,7 @@
 import { words, type Language } from "@/lib/publicLocale";
 import { ramp, useScrollScene } from "./useScrollScene";
 import Image from "next/image";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { QuarterGraph, ReportPreview } from "./ReportPreview";
 import { Customization } from "./Customization";
 
@@ -17,11 +17,15 @@ function moveLayers(stage: HTMLElement, progress: number) {
 
 export function ServiceIntro({lang = "ko"}: {lang?: Language}) {
   const t = words(lang);
+  const barsComplete = useRef(false);
   const [month, setMonth] = useState(-1);
   const [sheet, setSheet] = useState(2);
   const {scene} = useScrollScene<HTMLDivElement>((stage, progress) => {
     moveLayers(stage,progress);
     setMonth(progress < .26 || progress >= .9 ? -1 : progress < .46 ? 0 : progress < .66 ? 1 : 2);
+    // The last of 12 staggered bars finishes before the first month is selected.
+    if (barsComplete.current && progress >= .26) return;
+    barsComplete.current = progress >= .26;
     stage.querySelectorAll<HTMLElement>(".mp-months i").forEach((bar, index) => {
       const start = index * .005;
       bar.style.transform = `scaleY(${.12 + .88 * ramp(progress, start, start + .17)})`;

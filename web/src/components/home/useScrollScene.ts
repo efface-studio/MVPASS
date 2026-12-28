@@ -20,11 +20,12 @@ export function useScrollScene<T extends HTMLElement = HTMLElement>(
     const demo = stage.hasAttribute("data-demo");
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     let frame = 0, visible = false, last = -1;
+    let inset: number | undefined;
     const draw = () => {
       frame = 0;
       const {top, height} = root.getBoundingClientRect();
       const distance = Math.max(1, height - stage.offsetHeight);
-      const inset = demo ? parseFloat(getComputedStyle(stage).top) || 0 : 0;
+      inset ??= demo ? parseFloat(getComputedStyle(stage).top) || 0 : 0;
       const p = motion.matches ? 0 : Math.min(1, Math.max(0, (inset - top) / distance));
       if (p === last) return;
       last = p;
@@ -33,28 +34,34 @@ export function useScrollScene<T extends HTMLElement = HTMLElement>(
     const schedule = () => {
       if (visible && !frame) frame = requestAnimationFrame(draw);
     };
+    const measure = () => {
+      inset = undefined;
+      schedule();
+    };
     const observer = new IntersectionObserver(([entry]) => {
       visible = Boolean(entry?.isIntersecting);
+      // Load each scene's decorative assets once, shortly before it arrives.
+      if (visible && !stage.hasAttribute("data-near")) stage.setAttribute("data-near", "");
       schedule();
-    }, {rootMargin:"120px"});
+    }, {rootMargin:"480px 0px"});
     const size = new ResizeObserver(() => {
       if (demo) stage.style.setProperty("--take-height", stage.offsetHeight + "px");
-      schedule();
+      measure();
     });
     observer.observe(root);
     size.observe(root);
     size.observe(stage);
-    motion.addEventListener("change",schedule);
+    motion.addEventListener("change",measure);
     window.addEventListener("scroll",schedule,{passive:true});
-    window.addEventListener("resize",schedule);
+    window.addEventListener("resize",measure);
     window.addEventListener("pageshow",schedule);
     draw();
     return () => {
       observer.disconnect();
       size.disconnect();
-      motion.removeEventListener("change",schedule);
+      motion.removeEventListener("change",measure);
       window.removeEventListener("scroll",schedule);
-      window.removeEventListener("resize",schedule);
+      window.removeEventListener("resize",measure);
       window.removeEventListener("pageshow",schedule);
       cancelAnimationFrame(frame);
     };

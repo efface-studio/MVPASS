@@ -14,6 +14,7 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
     const reduce=matchMedia("(prefers-reduced-motion: reduce)");
     const portrait=matchMedia("(max-aspect-ratio:1/1)");
     let raf=0, visible=false, target=0;
+    let inset: number | undefined;
     function seek(){
       if (!movie || movie.seeking || movie.readyState<1 || !Number.isFinite(movie.duration)) return;
       // Seek once per encoded frame, including during slow touch drags.
@@ -26,7 +27,7 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
       if (!visible || reduce.matches) return;
       const rect=root.getBoundingClientRect();
       if (stage) {
-        const inset = parseFloat(getComputedStyle(stage).top) || 0;
+        inset ??= parseFloat(getComputedStyle(stage).top) || 0;
         const travel = Math.max(1, rect.height - stage.offsetHeight);
         target = Math.max(0, Math.min(1, (inset - rect.top) / (travel * .96)));
         if (name === "enroll") {
@@ -111,12 +112,14 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
     };
     const observer=new IntersectionObserver(entries=>{
       visible=entries.some(entry=>entry.isIntersecting);
+      if (visible) stage?.setAttribute("data-near", "");
       check();
     },{rootMargin:stage ? "230px 0px" : "650px 0px"});
     // On short screens let the top of the section scroll away before pinning.
+    const measure = () => { inset=undefined; schedule(); };
     const size = new ResizeObserver(() => {
       if (stage) stage.style.setProperty("--take-height", stage.offsetHeight + "px");
-      schedule();
+      measure();
     });
     if (stage) size.observe(stage);
     size.observe(root);
@@ -127,12 +130,12 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
     portrait.addEventListener("change",check);
     reduce.addEventListener("change",check);
     window.addEventListener("scroll",schedule,{passive:true});
-    window.addEventListener("resize",schedule);
+    window.addEventListener("resize",measure);
     return ()=>{
       observer.disconnect();
       size.disconnect();
       window.removeEventListener("scroll",schedule);
-      window.removeEventListener("resize",schedule);
+      window.removeEventListener("resize",measure);
       portrait.removeEventListener("change",check);
       reduce.removeEventListener("change",check);
       movie.removeEventListener("loadeddata",ready);

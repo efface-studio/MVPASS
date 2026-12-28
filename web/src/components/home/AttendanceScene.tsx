@@ -140,16 +140,21 @@ export function AttendanceScene({lang = "ko"}: {lang?: Language}) {
     align(p);
   }
 
-  const openStaticFrame = useEffectEvent(() => {
+  const openStaticFrame = useEffectEvent((fromLink: boolean) => {
     const target = links.find(([id]) => location.hash === "#" + id);
     if (target || location.hash === "#attendance") {
-      stopPlayback();
-      seek(target?.[1] ?? 0);
+      // A fragment jump can interrupt a smooth scroll from another section.
+      // Synchronize the pinned scene with the new link before the next frame.
+      if (fromLink && target) go(target[1]);
+      else {
+        stopPlayback();
+        seek(target?.[1] ?? 0);
+      }
     }
   });
   useEffect(() => {
-    openStaticFrame();
-    const linked = () => openStaticFrame();
+    openStaticFrame(false);
+    const linked = () => openStaticFrame(true);
     window.addEventListener("hashchange", linked);
     return () => {
       window.removeEventListener("hashchange", linked);

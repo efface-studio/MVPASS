@@ -237,7 +237,7 @@
   @keyframes mp-sheet-in { from { opacity:.65; } }
 }
 
-.mp-months,.mp-sheet-tabs { position:relative; }
+.mp-months,.mp-sheet-tabs { position:relative; container-type:inline-size; }
 .mp-months strong { font-weight:550; display:inline-block; padding:.3em .85em; border-radius:1em; }
 .mp-months button:is(:hover,:focus-visible) strong { background:#edf3ff; }
 .mp-months button[aria-pressed=true] strong { color:#fff; background:#1766fa; }
@@ -252,13 +252,13 @@
   .mp-demo-pointer::before { content:""; position:absolute; width:28px; height:28px; left:-10px; top:-10px; border:2px solid #1c78ff; border-radius:50%; opacity:var(--press); }
   .mp-months .mp-demo-pointer {
     bottom:0; margin-bottom:-1em;
-    left:calc(18% + 35.3% * (clamp(0,(var(--p) - .32)*8,1) + clamp(0,(var(--p) - .52)*8,1)));
+    left:18%; translate:calc(35.3cqw * (clamp(0,(var(--p) - .32)*8,1) + clamp(0,(var(--p) - .52)*8,1)));
     --press:max(0, 1 - abs(var(--p) - .26)*22, 1 - abs(var(--p) - .46)*22, 1 - abs(var(--p) - .66)*22, 1 - abs(var(--p) - .9)*22);
     opacity:clamp(0,min((var(--p) - .14)*15,(.96 - var(--p))*18),1);
   }
   .mp-sheet-tabs .mp-demo-pointer {
     top:47%;
-    left:calc(15% + 23.5% * (clamp(0,(var(--p) - .34)*7,1) + clamp(0,(var(--p) - .57)*7,1)));
+    left:15%; translate:calc(23.5cqw * (clamp(0,(var(--p) - .34)*7,1) + clamp(0,(var(--p) - .57)*7,1)));
     --press:max(0, 1 - abs(var(--p) - .26)*22, 1 - abs(var(--p) - .5)*22, 1 - abs(var(--p) - .73)*22);
     opacity:clamp(0,min((var(--p) - .14)*14,(.87 - var(--p))*12),1);
   }
@@ -431,16 +431,16 @@
 @media (prefers-reduced-motion:no-preference) and (scripting:enabled) {
   #request-preview {
     --switch-y:58.45%;
-    --submit-y:70.4%;
+    --travel-y:11.95cqw;
   }
   #request-preview[data-kind=item] {
     --switch-y:60.64%;
-    --submit-y:72.45%;
+    --travel-y:11.81cqw;
   }
   #request-preview[data-finished=false] .mp-request-pages[aria-hidden=false] .mp-demo-touch {
     position:absolute; pointer-events:none; width:9%; aspect-ratio:1; border-radius:50%;
-    left:calc(89.5% - 32% * var(--move,0));
-    top:calc(var(--switch-y) + (var(--submit-y) - var(--switch-y)) * var(--move,0));
+    left:89.5%; top:var(--switch-y);
+    translate:calc(-32cqw * var(--move,0)) calc(var(--travel-y) * 2168 / 1488 * var(--move,0));
     opacity:var(--touch,0); background:#ffffffba; border:1px solid #fff;
     box-shadow:0 1px 5px #0e213874,0 0 0 calc(4cqw * var(--press,0)) #82b1ff88;
     transform:translate(-50%,-50%) scale(calc(1 - .31 * var(--press,0)));
@@ -460,7 +460,7 @@
 #request-preview .mp-request-display { padding-block:7cqw 7.6cqw; }
 #request-preview .mp-request-base { height:14cqw; }
 #request-preview .mp-request-glass { aspect-ratio:1/1.14; }
-#request-preview .mp-request-pages { position:absolute; inset:0 0 auto; aspect-ratio:1488/2168; }
+#request-preview .mp-request-pages { container-type:inline-size; position:absolute; inset:0 0 auto; aspect-ratio:1488/2168; }
 @media (min-height:1100px), (prefers-reduced-motion:reduce), (scripting:none) {
   #request-preview .mp-request-glass { aspect-ratio:1488/2168; }
 }
@@ -557,4 +557,28 @@
   #applications .mp-request-text p { font-size:13px; }
   .mp-flow #applications :is(.mp-request-kinds,.mp-request-actions) { justify-content:start; gap:10px; }
   .mp-flow #applications #request-preview { width:min(100%,(var(--apply-h) - 26px) * .77); }
+}
+
+/* Before a scene approaches the viewport, defer its CSS photos and the
+   decorative report copy. The same assets remain available without JS. */
+@media (scripting:enabled) {
+  .mp-flow :is(.mp-attendance-stage,.mp-application-stage):not([data-near]) .mp-request-base,
+  .mp-flow :is(.mp-attendance-stage,.mp-application-stage):not([data-near]) .mp-request-display::before,
+  .mp-flow .mp-attendance-stage:not([data-near]) .mp-auth-preview,
+  .mp-flow #kiosk .mp-register:not([data-near])::before { background-image:none; }
+  .mp-intro-stage:not([data-near]) .mp-ledger { display:none; }
+}
+
+/* Clip only the foreground as it reaches the bottom of the transparent
+   navigation. The browser tracks this boundary even during kinetic scrolling. */
+@supports (animation-timeline:view(block 1px 0px)) and (animation-range:exit-crossing 0% exit-crossing 100%) {
+  @keyframes mp-pass-header {
+    from { clip-path:inset(0% -100vw -100vh); }
+    to { clip-path:inset(100% -100vw -100vh); }
+  }
+  .mp-flow :is(main .mp-frame,.mp-footer > .mp-frame,.mp-tablet-stage):not(#start *,#desk *) {
+    animation:mp-pass-header linear forwards;
+    animation-timeline:view(block var(--nav-h) 0px);
+    animation-range:exit-crossing 0% exit-crossing 100%;
+  }
 }
