@@ -76,3 +76,24 @@
   .usage-switch { min-height: 38px; }
   .usage-series button { min-height: 40px; }
 }
+.usage-compare { display:flex; align-items:center; flex-wrap:wrap; gap:4px 14px; margin-top:10px; color:#48566a; font-size:13px; }
+.usage-compare :is(button, span) { display:flex; align-items:center; gap:6px; white-space:nowrap; }
+.usage-compare button { padding:5px; border-radius:6px; min-height:34px; }
+.usage-compare button:hover { background:#f2f5f9; }
+.usage-compare button[aria-pressed=false] { text-decoration:line-through; color:var(--color-muted); }
+.usage-compare :is(button, span)::before { content:""; width:16px; border-top:3px solid var(--color-sea); }
+.usage-compare button::before { border-top:2px dashed #74879e; }
+.usage-line .usage-prior-line { stroke:#7b8da6; stroke-dasharray:5 5; stroke-width:1.8; }
+.usage-tip i.usage-prior-key, .usage-prior-bar { background:#b0bfd2; }
+.usage-prior-bar, .usage-prior-bar + .usage-bar { width:min(34%,24px); flex-shrink:0; border-radius:3px 3px 0 0; }
+.usage-prior-bar { position:relative; order:1; margin-left:1px; }
+.usage-graph[data-bars=true] .usage-compare :is(button,span)::before {
+  width:9px; height:9px; border:none; border-radius:2px; background:var(--color-sea);
+}
+.usage-graph[data-bars=true] .usage-compare button::before { background:#a2b5ce; }
+.usage-graph[data-hourly=true] .usage-hits button:has(.usage-prior-bar)::before { width:min(70%,50px); }
+.usage-prior-date { color:var(--color-muted); font-size:12px; margin-right:10px; }
+@container graph (max-width: 440px) {
+  .usage-prior-date { display:block; margin:0; }
+  .usage-compare button { min-height:42px; }
+}

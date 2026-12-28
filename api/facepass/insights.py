@@ -30,15 +30,37 @@ class Period:
         }
         self.daily: list[dict[str, int]] = [{} for _ in range(days)]
         self.previous: dict[str, int] = {}
+        self.prior_daily: list[dict[str, int]] = [{} for _ in range(days)]
+        self.hours: list[dict[str, int]] = [{} for _ in range(24)]
+        self.prior_hours: list[dict[str, int]] = [{} for _ in range(24)]
+        self.sites: dict[str, dict[str, dict[str, int]]] = {}
         self.groups: dict[str, dict[str, int]] = {}
 
-    def add(self, day, key: str, count: int, group: str, segment: str):
-        i = (day - self.start).days
-        target = self.previous if i < 0 else self.daily[i]
+    @staticmethod
+    def increment(target: dict[str, int], key: str, count: int):
         target[key] = target.get(key, 0) + count
-        if i >= 0:
-            items = self.groups.setdefault(group, {})
-            items[segment] = items.get(segment, 0) + count
+
+    def add(self, day, hour: int, key: str, count: int, group: str, segment: str):
+        i = (day - self.start).days
+        if i < 0:
+            self.increment(self.previous, key, count)
+            self.increment(self.prior_daily[i + len(self.daily)], key, count)
+            self.increment(self.prior_hours[hour], key, count)
+        else:
+            self.increment(self.daily[i], key, count)
+            self.increment(self.hours[hour], key, count)
+            self.increment(self.groups.setdefault(group, {}), segment, count)
+
+    def add_usage(self, rows, group: str):
+        # The two grouping sets return separate series and site rows. Never
+        # add site subtotals to the daily figures a second time.
+        for row in rows:
+            if row["d"] is None:
+                item = self.sites.setdefault(row["site"], {"current": {}, "previous": {}})
+                target = item["current" if row["recent"] else "previous"]
+                self.increment(target, row["metric"], row["total"])
+            else:
+                self.add(row["d"], row["hour"], row["metric"], row["total"], group, row["segment"])
 
     def result(self):
         return {
@@ -46,6 +68,10 @@ class Period:
             "as_of": self.params["end"] - 1,
             "daily": self.daily,
             "previous": self.previous,
+            "prior_daily": self.prior_daily,
+            "hours": self.hours,
+            "prior_hours": self.prior_hours,
+            "sites": [{"name": name, **self.sites[name]} for name in sorted(self.sites)],
             "groups": self.groups,
         }
 
@@ -63,30 +89,36 @@ def usage_trends(
     params = {**period.params, "org": ctx.org, "site": site, "purposes": purposes, "kinds": kinds}
     if purposes:
         rows = ctx.conn.execute(
-            """SELECT (to_timestamp(moment) AT TIME ZONE 'Asia/Seoul')::date AS d,
-                      purpose,method,count(*) AS total
-               FROM visits WHERE org_id=%(org)s AND (%(site)s::uuid IS NULL OR site_id=%(site)s)
-               AND purpose=ANY(%(purposes)s::text[])
-               AND moment>=%(base)s AND moment<%(end)s
-               AND (moment<%(prior_end)s OR moment>=%(start)s)
-               GROUP BY 1,2,3""",
+            """SELECT (to_timestamp(v.moment) AT TIME ZONE 'Asia/Seoul')::date AS d,
+                      extract(hour FROM to_timestamp(v.moment) AT TIME ZONE 'Asia/Seoul')::int AS hour,
+                      v.purpose AS metric, v.method AS segment, count(*) AS total,
+                      CASE WHEN w.deleted_at IS NULL THEN w.name ELSE '삭제된 사업장' END AS site,
+                      v.moment >= %(start)s AS recent
+               FROM visits v JOIN workplaces w ON (v.org_id,v.site_id)=(w.org_id,w.id)
+               WHERE v.org_id=%(org)s AND (%(site)s::uuid IS NULL OR v.site_id=%(site)s)
+               AND v.purpose=ANY(%(purposes)s::text[])
+               AND v.moment>=%(base)s AND v.moment<%(end)s
+               AND (v.moment<%(prior_end)s OR v.moment>=%(start)s)
+               GROUP BY GROUPING SETS ((1,2,3,4),(3,6,7))""",
             params,
         ).fetchall()
-        for row in rows:
-            period.add(row["d"], row["purpose"], row["total"], "methods", row["method"])
+        period.add_usage(rows, "methods")
     if kinds:
         rows = ctx.conn.execute(
-            """SELECT (to_timestamp(submitted_at) AT TIME ZONE 'Asia/Seoul')::date AS d,
-                      kind,state,count(*) AS total
-               FROM applications WHERE org_id=%(org)s AND (%(site)s::uuid IS NULL OR site_id=%(site)s)
-               AND kind=ANY(%(kinds)s::text[])
-               AND submitted_at>=%(base)s AND submitted_at<%(end)s
-               AND (submitted_at<%(prior_end)s OR submitted_at>=%(start)s)
-               GROUP BY 1,2,3""",
+            """SELECT (to_timestamp(a.submitted_at) AT TIME ZONE 'Asia/Seoul')::date AS d,
+                      extract(hour FROM to_timestamp(a.submitted_at) AT TIME ZONE 'Asia/Seoul')::int AS hour,
+                      a.kind AS metric, a.state AS segment, count(*) AS total,
+                      CASE WHEN w.deleted_at IS NULL THEN w.name ELSE '삭제된 사업장' END AS site,
+                      a.submitted_at >= %(start)s AS recent
+               FROM applications a JOIN workplaces w ON (a.org_id,a.site_id)=(w.org_id,w.id)
+               WHERE a.org_id=%(org)s AND (%(site)s::uuid IS NULL OR a.site_id=%(site)s)
+               AND a.kind=ANY(%(kinds)s::text[])
+               AND a.submitted_at>=%(base)s AND a.submitted_at<%(end)s
+               AND (a.submitted_at<%(prior_end)s OR a.submitted_at>=%(start)s)
+               GROUP BY GROUPING SETS ((1,2,3,4),(3,6,7))""",
             params,
         ).fetchall()
-        for row in rows:
-            period.add(row["d"], row["kind"], row["total"], "applications", row["state"])
+        period.add_usage(rows, "applications")
     return period.result()
 
 
@@ -95,23 +127,31 @@ def customer_trends(days: int = Query(7, ge=1, le=30), ctx: Operator = Depends(o
     # The operator dashboard needs customer counts, never members or contact fields.
     period = Period(days)
     companies = ctx.conn.execute(
-        """SELECT (created_at AT TIME ZONE 'Asia/Seoul')::date AS d,plan,count(*) AS total
+        """SELECT (created_at AT TIME ZONE 'Asia/Seoul')::date AS d,plan,count(*) AS total,
+                  extract(hour FROM created_at AT TIME ZONE 'Asia/Seoul')::int AS hour,enabled
            FROM fp.organizations
            WHERE created_at>=to_timestamp(%(base)s) AND created_at<to_timestamp(%(end)s)
            AND (created_at<to_timestamp(%(prior_end)s) OR created_at>=to_timestamp(%(start)s))
-           GROUP BY 1,2""",
+           GROUP BY 1,2,4,5""",
         period.params,
     ).fetchall()
     inquiries = ctx.conn.execute(
-        """SELECT (created_at AT TIME ZONE 'Asia/Seoul')::date AS d,status,count(*) AS total
+        """SELECT (created_at AT TIME ZONE 'Asia/Seoul')::date AS d,status,count(*) AS total,
+                  extract(hour FROM created_at AT TIME ZONE 'Asia/Seoul')::int AS hour
            FROM control.inquiries WHERE expires_at>now()
            AND created_at>=to_timestamp(%(base)s) AND created_at<to_timestamp(%(end)s)
            AND (created_at<to_timestamp(%(prior_end)s) OR created_at>=to_timestamp(%(start)s))
-           GROUP BY 1,2""",
+           GROUP BY 1,2,4""",
         period.params,
     ).fetchall()
     for row in companies:
-        period.add(row["d"], "organizations", row["total"], "plans", row["plan"])
+        period.add(row["d"], row["hour"], "organizations", row["total"], "plans", row["plan"])
+        if row["d"] >= period.start:
+            period.increment(
+                period.groups.setdefault("availability", {}),
+                "enabled" if row["enabled"] else "paused",
+                row["total"],
+            )
     for row in inquiries:
-        period.add(row["d"], "inquiries", row["total"], "inquiries", row["status"])
+        period.add(row["d"], row["hour"], "inquiries", row["total"], "inquiries", row["status"])
     return period.result()

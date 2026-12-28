@@ -90,6 +90,21 @@ function Today({ ctx }: { ctx: Context }) {
       {can(ctx.session,"face") && <button onClick={()=>ctx.go("logs",{result:"denied",day:d.date})}><span>서버 인증 실패</span>
         <strong className={d.denied ? "negative" : ""}>{d.denied.toLocaleString()}<small>건</small></strong><em>미확인 {d.unconfirmed}건</em></button>}
     </section>}
+    {usage && d.unique_visitors != null && <section className="today-brief" aria-label="오늘 이용 요약">
+      <button type="button" onClick={() => ctx.go("visits", {day:d.date})}>
+        <span>실이용자</span><strong>{d.unique_visitors.toLocaleString()}명</strong>
+        <small>출석·예약 이용 중복 제외</small><ChevronRight aria-hidden/>
+      </button>
+      {kiosk && <button type="button" onClick={() => ctx.go("visits", {day:d.date})}>
+        <span>오프라인 기록</span><strong>{d.offline_visits.toLocaleString()}건</strong>
+        <small>서버에 도착한 기록 기준</small><ChevronRight aria-hidden/>
+      </button>}
+      {reservations && <button type="button" onClick={() => ctx.go("bookings")}>
+        <span>시작 후 미입장</span><strong>{d.waiting.toLocaleString()}건</strong>
+        <small>{d.next_start ? "다음 예약 " + stamp(d.next_start, false).slice(0, 5) : "오늘 추가 일정 없음"}</small>
+        <ChevronRight aria-hidden/>
+      </button>}
+    </section>}
     {allowed(ctx.session,"applications") && <ApplicationWork ctx={ctx}/>}
     <div className={usage?"overview":"stack"}>
       {usage && <div className="desk">

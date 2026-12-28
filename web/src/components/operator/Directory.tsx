@@ -93,7 +93,9 @@ export function OrganizationList({user,revision,mode,filters}:WorkspaceProps & {
 }
 
 type Counts={total:number;active:number};
-type Overview=Counts & {recent:number;plans:(Counts & {plan:Plan})[];features:(Counts & {key:string})[];latest:Customer[]};
+type Overview=Counts & {
+  inbox?: { new: number; active: number; waiting_day: number; today: number };
+  recent:number;plans:(Counts & {plan:Plan})[];features:(Counts & {key:string})[];latest:Customer[]};
 
 type OverviewProps = Pick<WorkspaceProps, "user" | "revision"> & { features?: boolean };
 
@@ -110,6 +112,7 @@ export function OverviewPage({ user, revision, features }: OverviewProps) {
       { key: "inquiries", label: "도입 문의", unit: "건" },
     ]} breakdowns={[
       { key: "plans", label: "신규 기관 이용 등급", names: user.plans, unit: "곳" },
+      { key: "availability", label: "신규 기관 이용 상태", names: { enabled: "이용 중", paused: "일시 중지" }, unit: "곳" },
       { key: "inquiries", label: "도입 문의 상태", names: inquiryStatuses, unit: "건" },
     ]}/> : <CurrentOverview user={user} revision={revision}/>}
   </div>;
@@ -168,6 +171,15 @@ function CurrentOverview({ user, revision, features }: OverviewProps) {
         <button key={label} onClick={()=>{location.hash=String(link);}}><span>{label}</span><strong>{n.toLocaleString()}<small>곳</small></strong></button>)}
       <div><span>최근 30일 신규</span><strong>{data.recent.toLocaleString()}<small>곳</small></strong></div>
     </section>
+    {data.inbox && <section className="today-brief" aria-label="상담 및 승인 현황">
+      <a href="#inquiries?status=new"><span>신규 문의</span><strong>{data.inbox.new.toLocaleString()}건</strong>
+        <small>24시간 이상 대기 {data.inbox.waiting_day.toLocaleString()}건</small><ChevronRight aria-hidden/></a>
+      <a href="#inquiries?status=active"><span>상담 중</span><strong>{data.inbox.active.toLocaleString()}건</strong>
+        <small>오늘 전체 접수 {data.inbox.today.toLocaleString()}건</small><ChevronRight aria-hidden/></a>
+      <a href="#approvals?status=pending"><span>기기 승인 대기</span>
+        <strong>{pending.data ? pending.data.total.toLocaleString() + "대" : "—"}</strong>
+        <small>{pending.error ? "승인 목록에서 확인" : "얼굴인식 사용 신청"}</small><ChevronRight aria-hidden/></a>
+    </section>}
     <div className="overview">
       <section className="surface">
         <div className="section-head"><h2>기업·기관 관리</h2><a className="link" href="#list">전체 보기<ChevronRight/></a></div>

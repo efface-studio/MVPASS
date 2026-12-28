@@ -88,7 +88,17 @@ def overview(ctx: Operator = Depends(operator)):
     latest = ctx.conn.execute(
         "SELECT " + COLUMNS + " FROM fp.organizations ORDER BY updated_at DESC,id LIMIT 6"
     ).fetchall()
-    return {**summary, "plans": plans, "features": counts, "latest": latest}
+    inbox = ctx.conn.execute(
+        """SELECT count(*) FILTER (WHERE status='new') AS new,
+                  count(*) FILTER (WHERE status='active') AS active,
+                  count(*) FILTER (WHERE status='new' AND created_at<=now()-interval '24 hours')
+                    AS waiting_day,
+                  count(*) FILTER (WHERE created_at >=
+                    (date_trunc('day', now() AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul'))
+                    AS today
+           FROM control.inquiries WHERE expires_at>now()"""
+    ).fetchone()
+    return {**summary, "plans": plans, "features": counts, "latest": latest, "inbox": inbox}
 
 
 @router.get("/changes")

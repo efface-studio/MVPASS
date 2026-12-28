@@ -244,8 +244,8 @@ function InquiryDetails({
   );
 }
 
-export function Inquiries({ user, revision }: WorkspaceProps) {
-  const [status, filter] = useState<Status | "">("");
+export function Inquiries({ user, revision, initialStatus }: WorkspaceProps & { initialStatus: string | null }) {
+  const [status, filter] = useState<Status | "">(filters.find(key => key === initialStatus) ?? "");
   const [receipt, search] = useState("");
   const [term, edit] = useState("");
   const [page, move] = useState(0);
