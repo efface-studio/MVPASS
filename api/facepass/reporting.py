@@ -5,8 +5,10 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
+from . import sheets
 from .admin import page
 from .auth import Admin, admin
+from .history import History, known_actions, ledger
 from .security import log_seal
 from .sheets import spreadsheet
 
@@ -224,9 +226,33 @@ def export(search: Search = Depends(), ctx: Admin = Depends(admin)):
 
 
 @router.get("/audit")
-def audits(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
+def audits(
+    site_id: UUID | None = None,
+    limit: int | None = Query(None, ge=1, le=100),
+    offset: int = Query(0, ge=0, le=10000000),
+    action: str = Query("", max_length=100, pattern=r"^[a-zA-Z0-9._-]*$"),
+    filters: History = Depends(),
+    excel: bool = False,
+    ctx: Admin = Depends(admin),
+):
     ctx.contract.require("audit")
     site = ctx.allow_site(site_id)
+    if excel:
+        sheets.require(ctx)
+        return sheets.admin_file(
+            ctx, "audit", site, ledger(ctx, site, filters, action, sheets.FETCH_ROWS, 0)
+        )
+    if (
+        limit
+        or offset
+        or action
+        or filters.term
+        or filters.params["start"]
+        or filters.params["end"]
+    ):
+        result = page(ledger(ctx, site, filters, action, limit or 15, offset))
+        return {**result, "actions": known_actions(ctx, site)}
+    # Older clients consume an array and depend on its shape.
     return ctx.conn.execute(
         """SELECT id,actor_id,action,target_id,site_id,created_at,
        EXISTS(SELECT FROM workspace_issuers i WHERE i.org_id=l.org_id AND i.id=l.actor_id)

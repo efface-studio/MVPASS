@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
 const names:Record<string,string>={
-  people:"사용자",sites:"사업장",devices:"키오스크",bookings:"예약관리",
+  people:"사용자",audit:"감사 기록",sites:"사업장",devices:"키오스크",bookings:"예약관리",
   visits:"출석이용기록",logs:"인증기록",list:"기관 목록",changes:"변경 이력",
   inquiries:"도입 문의",approvals:"기기 승인",features:"사용 기능",ota:"업데이트 기기",history:"전체 발행 기록",
 };
@@ -43,7 +43,7 @@ test("기관 관리자 목록의 Excel 로고와 저장 파일 "+width,async ({p
   await page.getByLabel("비밀번호").fill(password);
   await page.getByRole("button",{name:"로그인",exact:true}).click();
   await expect(page.getByRole("heading",{name:"운영 현황"})).toBeVisible();
-  for(const tab of ["people","sites","devices","bookings","visits","logs"]){
+  for(const tab of ["people","sites","devices","bookings","visits","logs","audit"]){
     await page.goto("/admin#"+tab);
     await verifyDownload(page,tab);
   }

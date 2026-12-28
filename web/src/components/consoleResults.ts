@@ -24,7 +24,7 @@ export type Matches = {
   applications?: (NonNullable<Filter["application"]> & {
     name: string | null; site_name: string; starts: number; state: RequestState;
   })[];
-  people?: (Named & { employee_no: string; affiliation: string })[];
+  people?: (Named & { employee_no: string; affiliation: string; locations?:string[] })[];
   bookings?: { id: string; service: string; starts: number; site_name: string; user_name: string | null }[];
   events?: (Located & { starts: number })[];
   resources?: (Named & { kind: "item" | "room"; site_name: string })[];
@@ -55,7 +55,7 @@ function adminResults(ctx: Context, term: string, data: Matches, slice: Slice): 
       platformNames[d.platform], purposes[d.purpose], deviceStatus(d)))) : [];
   return [
     { label: "사용자", rows: (data.people ?? []).map(p => ({
-      key: p.id, title: p.name, hint: join(p.employee_no, p.affiliation), icon: UserRound,
+      key: p.id, title: p.name, hint: join(p.employee_no, p.affiliation, p.locations?.join(", ") ?? ""), icon: UserRound,
       visit: () => go("people", { query: p.employee_no, user_id: p.id }),
     })) },
     { label: "사업장", rows: slice(sites).map(s => ({

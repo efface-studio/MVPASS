@@ -8,6 +8,7 @@ from .auth import Admin, admin
 from .call_history import update_call
 from .center_members import protect_update
 from .db import needed
+from .directory import Directory, directory
 from .forms import check_answers, site_form, store_signup
 from .kiosk_accounts import pairing, require_new_password, require_purpose, save_account
 from .schema import (
@@ -171,7 +172,7 @@ def find_user(ctx: Admin, person: UUID):
 @router.get("/people")
 def people(
     site_id: UUID | None = None,
-    q: str = Query("", max_length=80),
+    filters: Directory = Depends(),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0, le=1000000),
     ctx: Admin = Depends(admin),
@@ -182,33 +183,9 @@ def people(
         limit, offset = sheets.FETCH_ROWS, 0
     ctx.contract.require("people")
     site = ctx.allow_site(site_id)
-    rows = ctx.conn.execute(
-        """SELECT u.id,u.name,u.employee_no,u.affiliation,u.enabled,count(*) OVER() AS total,
-        COALESCE((SELECT json_agg(json_build_object('site_id',p.site_id,'site_name',w.name,
-                     'enabled',p.enabled,'service_only',p.service_only,'starts',p.starts,'ends',p.ends,'basis',p.basis,
-                     'local_enrolled',EXISTS (SELECT 1 FROM local_members l
-                       WHERE (l.org_id,l.site_id,l.user_id)=(p.org_id,p.site_id,p.user_id)
-                       AND NOT l.retired AND l.expires_at>extract(epoch FROM now())),
-                     'enrolled',(f.version IS NOT NULL AND f.version IS NOT DISTINCT FROM w.model_version)
-                       OR EXISTS (SELECT 1 FROM trial_face_templates ft
-                         WHERE (ft.org_id,ft.site_id,ft.user_id)=(p.org_id,p.site_id,p.user_id)
-                         AND ft.expires>extract(epoch FROM now())))
-                     ORDER BY w.name)
-                  FROM access_permissions p JOIN workplaces w ON (w.org_id,w.id)=(p.org_id,p.site_id)
-                  LEFT JOIN face_templates f ON (f.org_id,f.site_id,f.user_id)=(p.org_id,p.site_id,p.user_id)
-                  WHERE p.org_id=u.org_id AND p.user_id=u.id),'[]') AS permissions
-        FROM users u WHERE u.org_id=%s AND (%s::uuid IS NULL OR EXISTS (
-          SELECT 1 FROM access_permissions a WHERE a.org_id=u.org_id AND a.user_id=u.id AND a.site_id=%s))
-        AND (strpos(lower(u.name),lower(%s))>0 OR strpos(lower(u.employee_no),lower(%s))>0 OR strpos(lower(u.affiliation),lower(%s))>0)
-        ORDER BY (u.employee_no=%s) DESC,u.name,u.id LIMIT %s OFFSET %s""",
-        (ctx.org, site, site, q, q, q, q, limit, offset),
-    ).fetchall()
+    rows = directory(ctx, site, filters, limit, offset)
     if excel:
         return sheets.people(ctx, site, rows)
-    if not ctx.contract.has("face"):
-        for row in rows:
-            for permission in row["permissions"]:
-                permission.update(enrolled=False, local_enrolled=False, basis=None)
     return page(rows)
 
 

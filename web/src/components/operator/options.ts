@@ -39,6 +39,7 @@ export interface Details {
 }
 
 export interface Change {
+  workspace_title?:string;
   id:number;
   login:string;
   name:string|null;

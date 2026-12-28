@@ -8,9 +8,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import Field, field_validator
 
 from . import branding, sheets
+from .audit_labels import ACTIONS
 from .auth import passwords, session_hash
 from .db import bind, needed
 from .features import FEATURES
+from .history import History
 from .platform_console import COLUMNS, COOKIE, Operator, lock_customer, operator
 from .schema import MIN_PASSWORD_LENGTH, Code, Data, valid_password
 from .tenants import address
@@ -142,6 +144,7 @@ def changes(
     offset: int = Query(0, ge=0, le=10000000),
     ctx: Operator = Depends(operator),
     excel: bool = False,
+    filters: History = Depends(),
 ):
     clauses = {
         "customer": " AND c.org_id IS NOT NULL AND c.action NOT LIKE 'admin.%' AND c.action NOT LIKE 'workspace.%'",
@@ -153,22 +156,40 @@ def changes(
     condition = " WHERE (%(org)s::uuid IS NULL OR c.org_id=%(org)s)" + clauses[category].replace(
         "%", "%%"
     )
+    condition += """
+        AND (%(start)s::timestamptz IS NULL OR c.created_at>=%(start)s)
+        AND (%(end)s::timestamptz IS NULL OR c.created_at<%(end)s)
+        AND (%(q)s='' OR (
+        (%(by)s='any' AND (c.action=ANY(%(ops)s::text[]) OR
+            c.snapshot->>'workspace'=ANY(%(labels)s::text[]) OR
+            strpos(lower(concat_ws(chr(31),c.action,c.snapshot->>'workspace')),%(q)s)>0))
+        OR (%(by)s IN ('any','actor') AND strpos(lower(o.login),%(q)s)>0)
+        OR (%(by)s IN ('any','target') AND strpos(lower(concat_ws(chr(31),g.name,g.slug,c.org_id,
+           c.snapshot->>'target_id',c.snapshot->>'device_id',c.snapshot->>'site_id',
+           c.snapshot->>'site',c.snapshot->>'device')),%(q)s)>0)
+        OR (%(by)s IN ('any','record') AND strpos(concat_ws(chr(31),c.id,c.snapshot->>'audit_id'),%(q)s)>0)
+        ))"""
+    source = """ FROM control.changes c JOIN control.operators o ON c.operator_id=o.id
+        LEFT JOIN fp.organizations g ON c.org_id=g.id"""
     params = {
+        **filters.params,
+        "ops": filters.matching(sheets.OPERATOR_ACTIONS),
         "org": org_id,
         "limit": sheets.FETCH_ROWS if excel else 25,
         "offset": 0 if excel else offset,
     }
-    total = ctx.conn.execute(
-        "SELECT count(*) AS n FROM control.changes c" + condition, params
-    ).fetchone()["n"]
+    total = ctx.conn.execute("SELECT count(*) AS n" + source + condition, params).fetchone()["n"]
     rows = ctx.conn.execute(
-        """SELECT c.id,c.created_at,c.org_id,c.action,o.login,c.snapshot,g.name,g.slug
-        FROM control.changes c JOIN control.operators o ON c.operator_id=o.id
-        LEFT JOIN fp.organizations g ON c.org_id=g.id"""
+        """SELECT c.id,c.created_at,c.org_id,c.action,o.login,c.snapshot,g.name,g.slug"""
+        + source
         + condition
         + " ORDER BY c.id DESC LIMIT %(limit)s OFFSET %(offset)s",
         params,
     ).fetchall()
+    for row in rows:
+        workspace = (row["snapshot"] or {}).get("workspace")
+        if workspace:
+            row["workspace_title"] = ACTIONS.get(workspace, workspace)
     if excel:
         return sheets.operator_file(ctx, "changes", rows, org_id=org_id)
     return {"items": rows, "total": total}

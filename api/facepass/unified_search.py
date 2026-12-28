@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Query
 
 from .applications import KEEP, status
 from .auth import Admin, admin
+from .directory import initials
 from .platform_console import Operator, operator
 from .security import epoch
 from .tenants import address
@@ -41,7 +42,13 @@ def page(groups: dict[str, list[dict]]) -> dict:
 
 
 @router.get("/v1/admin/search")
-def search(q: Term, site_id: UUID | None = None, offset: Offset = 0, ctx: Admin = Depends(admin)):
+def search(
+    q: Term,
+    site_id: UUID | None = None,
+    offset: Offset = 0,
+    locations: bool = False,
+    ctx: Admin = Depends(admin),
+):
     # Check site access even if the query is empty or the contract has no catalog.
     args = dict(
         **criteria(q, offset),
@@ -57,7 +64,12 @@ def search(q: Term, site_id: UUID | None = None, offset: Offset = 0, ctx: Admin 
         # Account logins and local membership numbers are owner-only lookups.
         # Return the ordinary people projection, never pending forms or credentials.
         found["people"] = ctx.conn.execute(
-            """SELECT u.id,u.name,u.employee_no,u.affiliation FROM users u
+            """SELECT u.id,u.name,u.employee_no,u.affiliation,
+                      CASE WHEN %(locations)s THEN ARRAY(SELECT w.name FROM access_permissions p
+                       JOIN workplaces w ON (w.org_id,w.id)=(p.org_id,p.site_id)
+                       WHERE p.org_id=u.org_id AND p.user_id=u.id AND w.deleted_at IS NULL
+                         AND (%(site)s::uuid IS NULL OR w.id=%(site)s)
+                       ORDER BY w.name,w.id LIMIT 3) END AS locations FROM users u
                LEFT JOIN web_members m ON %(members)s AND (m.org_id,m.user_id)=(u.org_id,u.id)
                    AND (%(site)s::uuid IS NULL OR m.site_id=%(site)s)
                LEFT JOIN center_profiles c ON %(profiles)s
@@ -65,17 +77,23 @@ def search(q: Term, site_id: UUID | None = None, offset: Offset = 0, ctx: Admin 
                WHERE u.org_id=%(org)s AND (%(site)s::uuid IS NULL OR EXISTS (
                  SELECT 1 FROM access_permissions a WHERE a.org_id=u.org_id AND a.user_id=u.id
                    AND a.site_id=%(site)s))
-                 AND (u.id::text=%(q)s OR lower(translate(concat_ws(chr(31),u.name,u.employee_no,
+                 AND (u.id::text=%(q)s OR translate(u.name,' ·ㆍ','') COLLATE "C" ~ %(initials)s::text
+                      OR lower(translate(concat_ws(chr(31),u.name,u.employee_no,
                       u.affiliation,m.login,c.number),' ·ㆍ','')) LIKE ALL(%(words)s))
                ORDER BY (lower(u.employee_no)=%(q)s OR lower(u.name)=%(q)s
                     OR m.login=%(q)s OR c.number=%(q)s) DESC NULLS LAST,
                     u.name,u.id LIMIT %(limit)s OFFSET %(offset)s""",
             dict(
                 **args,
+                initials=initials(args["q"]),
+                locations=locations,
                 members=ctx.role == "owner" and ctx.contract.has("member"),
                 profiles=ctx.contract.has("member_profile"),
             ),
         ).fetchall()
+        if not locations:
+            for row in found["people"]:
+                row.pop("locations")
     if ctx.contract.has("reservation"):
         found["bookings"] = ctx.conn.execute(
             """SELECT b.id,b.service,b.starts,u.name AS user_name,w.name AS site_name
