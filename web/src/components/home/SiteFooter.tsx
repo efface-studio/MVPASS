@@ -1,3 +1,4 @@
+import { FooterTide } from "./FooterTide";
 import { publisher } from "@/lib/publicSite";
 import { navigation, prefix, words, type Language } from "@/lib/publicLocale";
 import { Wordmark } from "../Wordmark";
@@ -33,7 +34,8 @@ export function SiteFooter({ home = "", lang = "ko" }: { home?: string; lang?: L
       [t("이페이스 홈페이지","Visit efface","efface 官网","efface 公式サイト"), "https://efface.dev"],
     ]],
   ] as const;
-  return <footer className="mp-footer">
+  return <footer className="mp-footer" id="footer">
+    <FooterTide/>
     <div className="mp-frame">
       <div className="mp-foot-grid">
         <div className="mp-foot-id">
