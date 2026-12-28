@@ -114,6 +114,12 @@ export function connectDeviceChapters(
     clear,
     sync(frame: number) {
       show(chapterAt(frame));
+      // On rotation a newly loaded video at time zero still paints its poster
+      // until the first seek, even after loadeddata has fired.
+      if (frame === 0) {
+        const opening = hardwareCover(portrait.matches);
+        if (movie.getAttribute("poster") !== opening) movie.poster = opening;
+      }
       dissolve();
     },
     disconnect() {

@@ -742,6 +742,16 @@ test("기기 버튼은 표시된 시점에 맞춰 바뀌고 회전 뒤에도 키
   await select("phone",221);
   await select("tablet",0);
   await expect(section.locator("h2")).toHaveAccessibleName(/쓰던 태블릿에/);
+  await page.locator("#kiosk").evaluate(el=>el.scrollIntoView({behavior:"instant"}));
+  await expect(section).toHaveAttribute("data-device","kiosk");
+  await page.setViewportSize({width:390,height:844});
+  await section.evaluate(el=>{
+    const top=el.parentElement!.getBoundingClientRect().top-parseFloat(getComputedStyle(el).top);
+    scrollBy({top,behavior:"instant"});
+  });
+  await expect(movie).toHaveJSProperty("videoWidth",1000);
+  await expect(section).toHaveAttribute("data-device","tablet");
+  await expect(movie).toHaveAttribute("poster",/hardware-open\.webp/);
 });
 
 test("장면 경계에서 멈추거나 되돌아가도 배경 전환은 끝나고 한 기기만 보인다", async ({page})=>{
