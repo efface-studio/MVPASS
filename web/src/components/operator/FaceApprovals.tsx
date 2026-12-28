@@ -1,3 +1,4 @@
+import { tenantLabel } from "@/lib/tenantAddress";
 import { useRef, useState } from "react";
 import { ChevronDown, Search } from "lucide-react";
 import { localDate, query, request, textField, useResource } from "@/lib/api";
@@ -37,7 +38,7 @@ function expiry(seconds: number) {
   return value.endsWith("T00:00") ? localDate(seconds - 1).slice(0, 10) : value.replace("T", " ");
 }
 function account(item: Device) {
-  return item.login ? item.slug + "." + item.login : item.slug + ".mvpass.kr";
+  return item.login ? item.slug + "." + item.login : tenantLabel(item.slug) + ".mvpass.kr";
 }
 function appLabel(item: Device) {
   if (!item.moveface && item.reason === "connect") return "앱 연결 전";

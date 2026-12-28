@@ -88,6 +88,7 @@ class Settings:
     platform_origin: str | None = None
     tenant_domain: str | None = None
     releases: Path | None = None
+    previous_web_labels: frozenset[str] = frozenset()
 
     @classmethod
     def load(cls):
@@ -167,6 +168,7 @@ class Settings:
             platform,
             domain,
             Path(folder) if (folder := os.getenv("FP_INSTALL_DIR")) else None,
+            frozenset(os.getenv("FP_PREVIOUS_WEB_LABELS", "").split()),
         )
 
     def derive(self, name: str) -> bytes:

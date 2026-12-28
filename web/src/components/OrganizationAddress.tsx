@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { tenantDomain } from "@/lib/tenantAddress";
+import { tenantDomain, tenantLabel } from "@/lib/tenantAddress";
 
 type AddressProps = {
   label: string;
@@ -14,7 +14,7 @@ function prefix(input:string) {
   const value=input.trim().toLowerCase();
   const host=value.replace(/^https?:\/\//,"").replace(/\/(?:admin\/?)?$/,"");
   const suffix="."+tenantDomain;
-  return host.endsWith(suffix) ? host.slice(0,-suffix.length) : value;
+  return host.endsWith(suffix) ? tenantLabel(host.slice(0,-suffix.length)) : value;
 }
 
 export function OrganizationAddress({label,value,onChange,readOnly,invalid,description}:AddressProps) {

@@ -8,6 +8,8 @@ Cloudflare Worker `mvpass-public`과 정적 자산이 루트와 www의 홈페이
 
 공개 콘텐츠 변경 시 맥에 해당 웹 버전을 먼저 올리고 이 폴더에서 아래 명령을 실행한다. 단순히 맥의 컨테이너를 갱신하면 Cloudflare의 공개본은 바뀌지 않는다. Node.js와 Wrangler 로그인, OrbStack과 로컬 게이트웨이가 필요하다. 내보낼 때 관리 세션이나 요청 쿠키를 사용하지 않는다.
 
+`TENANT_SLUG`에는 점검할 기관의 현재 주소 앞부분을 넣는다. 한글도 사용할 수 있다.
+
 ```sh
 python3 build.py
 npx --yes wrangler@4.177.0 deploy --env preview
@@ -16,7 +18,7 @@ python3 verify.py "$PREVIEW_ORIGIN"
 npx --yes wrangler@4.177.0 deploy --env=""
 python3 verify.py https://mvpass.kr
 python3 verify.py https://www.mvpass.kr
-python3 ../check.py --www --tenant sjyc --tenant efface
+python3 ../check.py --www --tenant "$TENANT_SLUG" --tenant efface
 ```
 
 새 경로가 전파될 때 기존 응답이 섞일 수 있으므로 출처 헤더가 없으면 전파 후 재검사한다. 새 공개 페이지나 리소스 경로를 추가할 때는 build.py의 허용 목록과 검사도 갱신한다.

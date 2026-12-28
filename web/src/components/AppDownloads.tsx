@@ -1,3 +1,4 @@
+import { tenantLink } from "@/lib/tenantAddress";
 import { Check, Copy, Download, ExternalLink, Monitor, QrCode, Smartphone, Tablet } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { errorText, request, segment, stamp, useResource } from "@/lib/api";
@@ -114,7 +115,7 @@ function Issued({invite,close,back}:{invite:IssuedLink;close:()=>void;back:()=>v
   },[invite]);
   async function copy() {
     try {
-      await navigator.clipboard.writeText(invite.url);
+      await navigator.clipboard.writeText(tenantLink(invite.url));
       setStatus("복사했습니다.");
     } catch {
       input.current?.select();
@@ -127,7 +128,7 @@ function Issued({invite,close,back}:{invite:IssuedLink;close:()=>void;back:()=>v
       <CodeImage label="앱 설치 링크 QR" matrix={invite.matrix}/>
       <strong>{stamp(invite.expires)}까지 사용 가능</strong>
       <p>링크가 있는 사람은 파일을 받을 수 있습니다.<br/>설치 담당자에게만 공유하세요.</p>
-      <input aria-label="앱 설치 링크" ref={input} readOnly value={invite.url} onFocus={e=>e.currentTarget.select()}/>
+      <input aria-label="앱 설치 링크" ref={input} readOnly value={tenantLink(invite.url)} onFocus={e=>e.currentTarget.select()}/>
       <div className="actions">
         <button type="button" className="btn primary" onClick={()=>void copy()}>
           {status==="복사했습니다."?<Check/>:<Copy/>}링크 복사

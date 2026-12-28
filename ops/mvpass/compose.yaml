@@ -52,6 +52,9 @@ services:
   api:
     <<: [*api, *runtime]
     build: ../../api
+    env_file:
+      - path: ${MVPASS_SECRETS_DIR:?}/tenant-redirects.env
+        required: false
     secrets: [db_app, db_control, master, signer]
     volumes:
       - type: bind

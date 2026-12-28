@@ -4,7 +4,7 @@ import re
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from psycopg import Connection
 
 from . import branding
@@ -77,10 +77,48 @@ def registered(request: Request, conn: Connection):
     return org, policy
 
 
+def previous_page(request: Request) -> RedirectResponse | None:
+    """Only opt-in former web addresses may follow their original organization."""
+    cfg = request.app.state.settings
+    pool = request.app.state.control
+    if not cfg.previous_web_labels or not cfg.tenant_domain or pool is None:
+        return None
+    previous = tenant(request)
+    if previous not in cfg.previous_web_labels:
+        return None
+    # The gateway overwrites both headers on a tenant document check.
+    if request.headers.get("x-forwarded-method") not in {"GET", "HEAD"}:
+        return None
+    uri = request.headers.get("x-forwarded-uri", "")
+    if uri.partition("?")[0] not in {"/", "/admin", "/apply", "/install"}:
+        return None
+    with pool.connection() as conn:
+        target = conn.execute(
+            """SELECT o.slug FROM control.addresses a JOIN fp.organizations o ON o.id=a.org_id
+               WHERE a.slug=%s AND a.slug<>o.slug AND o.enabled""",
+            (previous,),
+        ).fetchone()
+    if not target:
+        return None
+    try:
+        code = address(target["slug"])
+    except ValueError:
+        return None
+    if code != target["slug"] or code == previous:
+        return None
+    return RedirectResponse(
+        f"https://{code}.{cfg.tenant_domain}{uri}",
+        status_code=302,
+        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+    )
+
+
 @router.get("/check")
 def check(request: Request, conn: Connection = Depends(connection, scope="function")):
     """The gateway checks documents before handing them to the web server."""
     if not registered(request, conn):
+        if redirect := previous_page(request):
+            return redirect
         return HTMLResponse(
             '<!doctype html><html lang="ko"><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'

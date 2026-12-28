@@ -1,3 +1,4 @@
+import { tenantLabel } from "@/lib/tenantAddress";
 import { useState } from "react";
 import { CloudUpload, FileUp, RefreshCw } from "lucide-react";
 import { request, useResource } from "@/lib/api";
@@ -19,7 +20,7 @@ function DeviceList({data}:{data:Overview}) {
   const devices=data.organizations.flatMap(org=>org.devices.map(device=>({org,device})));
   const filtered=devices.filter(({org,device})=>
     (!status || (status==="unreported" ? !device.reported : device.online===(status==="online"))) &&
-    (!system||device.system===system)&&[org.name,org.slug,device.name].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+    (!system||device.system===system)&&[org.name,org.slug,tenantLabel(org.slug),device.name].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   const first=filtered.filter(({device})=>!device.reported).length;
   const current=Math.min(page,Math.max(0,Math.ceil(filtered.length/pageSize)-1));
   return <>
