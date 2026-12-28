@@ -532,7 +532,9 @@ def account_target(ctx: Admin, device_id: UUID):
     ctx.workplace(site, lock=True)
     row = needed(
         ctx.conn.execute(
-            """SELECT d.*,a.login,a.password_hash FROM devices d LEFT JOIN kiosk_accounts a
+            """SELECT d.*,a.login,a.password_hash,c.moveface FROM devices d
+           JOIN device_credentials c ON (d.org_id,d.id)=(c.org_id,c.device_id)
+           LEFT JOIN kiosk_accounts a
            ON (d.org_id,d.id)=(a.org_id,a.device_id)
            WHERE d.org_id=%s AND d.id=%s FOR UPDATE OF d""",
             (ctx.org, device_id),
@@ -561,6 +563,8 @@ def replace_device(device_id: UUID, data: KioskReplacement, ctx: Admin = Depends
         raise HTTPException(409, "교체할 키오스크와 계정을 다시 확인해 주세요.")
     if data.platform == "windows" and row["purpose"] != "attendance":
         raise HTTPException(422, "Windows 키오스크는 출석 체크만 지원합니다.")
+    if row["moveface"] and data.platform != "ios":
+        raise HTTPException(422, "무브페이스는 전용 iOS 기기로만 교체할 수 있습니다.")
     require_new_password(row["password_hash"], data.password)
     # Retire the old identity and any grants before exposing the new login.
     # Both changes, including the forced wipe, roll back if creation fails.
@@ -570,7 +574,13 @@ def replace_device(device_id: UUID, data: KioskReplacement, ctx: Admin = Depends
     )
     device = create_device(ctx, replacement)
     ctx.audit("device.account_replaced", device, row["site_id"])
-    return save_account(ctx, row["site_id"], device, data)
+    account = save_account(ctx, row["site_id"], device, data)
+    if row["moveface"]:
+        ctx.conn.execute(
+            "UPDATE device_credentials SET moveface=true WHERE org_id=%s AND device_id=%s",
+            (ctx.org, device),
+        )
+    return account
 
 
 @router.post("/devices/{device_id}/command")
