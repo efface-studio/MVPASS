@@ -82,17 +82,24 @@ struct AutomaticCheckIn: View {
                     prompt = "출석을 기록하고 있습니다"
                     kiosk.pilot(permit,admin:false,operation:{ try $0.attend(index,gallery:gallery) }) { reply in
                         guard allowed, current == generation else { return }
-                        guard case let .success(check) = reply else { kiosk.automaticAttendance(false); return }
+                        guard case let .success(check) = reply else {
+                            FaceSound.recordFailed.play()
+                            kiosk.automaticAttendance(false)
+                            return
+                        }
+                        (check.repeated ? FaceSound.attended : .confirmed).play()
                         kiosk.choose(.done(check.repeated ? "오늘 이미 출석했습니다" : "출석 완료",
                                           check.greeting,Int64(check.moment.timeIntervalSince1970)))
                     }
                 case .failure(let error) where ["camera","depth","permission"].contains((error as? Retry)?.reason ?? ""):
+                    FaceSound.unavailable.play()
                     kiosk.pilotCameraCheck(.failed,permit:permit)
                     kiosk.automaticAttendance(false)
                 case .failure(let error) where (error as? Retry)?.reason == "timeout":
                     // Refresh membership and get new short-lived tickets.
                     prepare()
                 case .failure(let error) where ["ambiguous","unknown"].contains((error as? Retry)?.reason ?? ""):
+                    FaceSound.retry.play()
                     kiosk.needsClearCamera = true
                     canRetry = true
                     prompt = "얼굴 인증을 마치지 못했어요"

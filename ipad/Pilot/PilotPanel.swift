@@ -187,8 +187,10 @@ struct PilotPanel: View {
     private func result(title: String, detail: String, success: Bool) -> some View {
         VStack(spacing:22) {
             Spacer()
-            Image(systemName:success ? "checkmark.circle.fill" : "faceid").font(.system(size:74,weight:.medium))
-                .foregroundStyle(success ? Palette.green : brand.ink).accessibilityHidden(true)
+            Image(systemName:success ? "checkmark.circle.fill" : stage == .empty ? "faceid" : "exclamationmark.circle.fill")
+                .font(.system(size:74,weight:.medium))
+                .foregroundStyle(success ? Palette.green : stage == .empty ? brand.ink : Color.red)
+                .accessibilityHidden(true)
             Text(t(title)).font(.title2.bold())
             Text(t(detail)).foregroundStyle(Palette.muted).font(.title3).lineSpacing(5)
                 .fixedSize(horizontal:false,vertical:true)
@@ -273,6 +275,7 @@ struct PilotPanel: View {
                 let samples = pending
                 let saving = uptime()
                 perform({ try $0.register(member,samples:samples) }) {
+                    FaceSound.saved.play()
                     elapsed = timing?.durations(saving:saving,finished:uptime())
                     finish()
                 }
@@ -280,15 +283,15 @@ struct PilotPanel: View {
         }
     }
 
-    private func perform<T>(_ operation: @escaping (PilotContext) throws -> T, done: @escaping (T) -> Void) {
+    private func perform<T>(_ operation: @escaping (PilotContext) throws -> T, recording: Bool = false, done: @escaping (T) -> Void) {
         guard active else { return }
         let current = UUID()
         request = current
-        stage = .loading
+        if camera?.feedback == nil { stage = .loading }
         kiosk.pilot(permit,admin:task.admin,operation:operation) { response in
             guard active, request == current else { return }
             do { done(try response.get()) }
-            catch { failed(error) }
+            catch { failed(error,recording:recording) }
         }
     }
 
@@ -326,9 +329,16 @@ struct PilotPanel: View {
                      didOpen:{ if active { kiosk.pilotCameraCheck(.ready,permit:permit) } }) { answer in
             guard active, stage == .scanning else { return }
             timing = self.camera?.completedTiming
-            self.camera = nil
+            if camera.feedback == nil { self.camera = nil }
             switch answer {
-            case .failure(let error): failed(error)
+            case .failure(let error):
+                guard camera.feedback != nil else { failed(error); return }
+                FaceSound.failure((error as? Retry)?.reason,enrolling:task == .enrollment).play()
+                DispatchQueue.main.asyncAfter(deadline:.now()+FaceFeedback.duration) {
+                    guard active, self.camera === camera, stage == .scanning else { return }
+                    self.camera = nil
+                    failed(error,played:true)
+                }
             case .success(.enrollment(let vectors)):
                 guard task == .enrollment, member != nil, personal && biometric else { close(); return }
                 guard LocalMatch.consistent(vectors) else { failed(Retry("inconsistent")); return }
@@ -338,9 +348,23 @@ struct PilotPanel: View {
                 resumeEnrollment()
             case .success(.matched(let index)):
                 guard task == .attendance else { close(); return }
-                perform({ try $0.attend(index,gallery:gallery) }) { result in
-                    kiosk.choose(.done(result.repeated ? "오늘 이미 출석했습니다" : "출석 완료",
-                                       result.greeting,Int64(result.moment.timeIntervalSince1970)))
+                // Submit now. Only the screen transition waits for face feedback.
+                let until = DispatchTime.now() + (camera.feedback == nil ? 0 : FaceFeedback.duration)
+                if camera.feedback != nil {
+                    DispatchQueue.main.asyncAfter(deadline:until) {
+                        guard self.camera === camera else { return }
+                        self.camera = nil
+                        if stage == .scanning { stage = .loading }
+                    }
+                }
+                perform({ try $0.attend(index,gallery:gallery) },recording:true) { result in
+                    (result.repeated ? FaceSound.attended : .confirmed).play()
+                    let current = request
+                    DispatchQueue.main.asyncAfter(deadline:until) {
+                        guard active, request == current else { return }
+                        kiosk.choose(.done(result.repeated ? "오늘 이미 출석했습니다" : "출석 완료",
+                                           result.greeting,Int64(result.moment.timeIntervalSince1970)))
+                    }
                 }
             }
         }
@@ -353,8 +377,11 @@ struct PilotPanel: View {
         DispatchQueue.main.asyncAfter(deadline:.now()+4) { if active { close() } }
     }
 
-    private func failed(_ error: Error) {
+    private func failed(_ error: Error, recording: Bool = false, played: Bool = false) {
         let reason = (error as? Retry)?.reason
+        if !played, task != .withdrawal, reason != "key", reason != "credentials", reason != "limited" {
+            FaceSound.failure(reason,enrolling:task == .enrollment,recording:recording).play()
+        }
         if task == .enrollment {
             switch reason {
             case "enrolled", "linked":

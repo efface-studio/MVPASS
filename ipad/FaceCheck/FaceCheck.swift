@@ -160,6 +160,7 @@ private struct CheckView: View {
     @State private var started: Int64?
     @State private var frontAt: Int64?
     @State private var matched = false
+    @State private var rejected = false
     @State private var requesting = false
     @State private var pendingCapture: Bool?
     @State private var expiry: Task<Void,Never>?
@@ -217,9 +218,9 @@ private struct CheckView: View {
             ScrollView {
                 VStack(alignment:.leading,spacing:16) {
                     Spacer(minLength:4)
-                    Image(systemName:reference.isEmpty ? "faceid" : matched ? "checkmark.circle.fill" : "person.crop.circle.badge.checkmark")
+                    Image(systemName:rejected ? "xmark.circle.fill" : reference.isEmpty ? "faceid" : matched ? "checkmark.circle.fill" : "person.crop.circle.badge.checkmark")
                         .font(.system(size:60,weight:.medium))
-                        .foregroundStyle(matched ? Color.green : Palette.blue)
+                        .foregroundStyle(rejected ? Color.red : matched ? Color.green : Palette.blue)
                         .accessibilityHidden(true)
                     Text(result ?? "한 바퀴 가볍게\n얼굴을 움직여 보세요")
                         .font(.largeTitle.bold()).fixedSize(horizontal:false,vertical:true)
@@ -242,7 +243,7 @@ private struct CheckView: View {
                         .font(.callout).foregroundStyle(.secondary)
                         .fixedSize(horizontal:false,vertical:true)
                     Button { begin(comparing:!reference.isEmpty) } label: {
-                        Text(reference.isEmpty ? (result == nil ? "테스트 시작" : "다시 촬영") : "같은 사람인지 비교")
+                        Text(rejected ? "다시하기" : reference.isEmpty ? (result == nil ? "테스트 시작" : "다시 촬영") : "같은 사람인지 비교")
                             .font(.headline).frame(maxWidth:.infinity,minHeight:40)
                     }
                     .buttonStyle(.borderedProminent).controlSize(.large)
@@ -271,6 +272,7 @@ private struct CheckView: View {
         started = nil
         frontAt = nil
         matched = false
+        rejected = false
     }
 
     private func expireWhenIdle() {
@@ -324,6 +326,7 @@ private struct CheckView: View {
             let allowed = await AVCaptureDevice.requestAccess(for:.video)
             guard request == id else { return }
             guard allowed, !recorded else {
+                if !recorded { FaceSound.unavailable.play() }
                 clear()
                 result = "설정에서 카메라 접근을 허용해 주세요"
                 return
@@ -350,6 +353,7 @@ private struct CheckView: View {
         result = nil
         timing = nil
         matched = false
+        rejected = false
         let started = uptime()
         self.started = started
         frontAt = nil
@@ -358,9 +362,14 @@ private struct CheckView: View {
             let ended = uptime()
             let elapsed = Double(ended-started)/1000
             diagnostics = active?.summary.report
-            camera = nil
+            if active?.feedback != nil {
+                DispatchQueue.main.asyncAfter(deadline:.now()+FaceFeedback.duration) {
+                    if request == id { camera = nil }
+                }
+            } else { camera = nil }
             switch outcome {
             case .success(.enrollment(let views)) where !comparing && views.count == 5 && LocalMatch.consistent(views):
+                FaceSound.saved.play()
                 reference = views
                 result = "촬영을 마쳤어요"
                 timing = String(format:"촬영 시작부터 %.1f초",elapsed)
@@ -369,10 +378,13 @@ private struct CheckView: View {
                                     elapsed,Double(front-started)/1000,Double(captured-front)/1000)
                 }
             case .success(.matched(0)) where comparing:
+                FaceSound.confirmed.play()
                 matched = true
-                result = "같은 사람으로 확인했어요"
+                result = "인증됨"
                 timing = String(format:"비교 시작부터 %.1f초",elapsed)
             case .failure(let error):
+                FaceSound.failure((error as? Retry)?.reason,enrolling:!comparing).play()
+                rejected = comparing
                 timing = report(from:started,until:ended,guide:comparing ? nil : active?.guide)
                 switch (error as? Retry)?.reason {
                 case "depth": result = "TrueDepth 카메라를 확인해 주세요"
@@ -382,7 +394,9 @@ private struct CheckView: View {
                 case "heat": result = "기기가 식은 후 다시 시도해 주세요"
                 default: result = "촬영을 다시 시도해 주세요"
                 }
-            default: result = "얼굴을 다시 확인해 주세요"
+            default:
+                FaceSound.failure(nil,enrolling:!comparing).play()
+                result = "얼굴을 다시 확인해 주세요"
             }
             expireWhenIdle()
         }

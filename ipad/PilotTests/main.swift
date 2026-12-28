@@ -340,11 +340,13 @@ private func foregroundChecks() throws {
                     calls += 1
                     return id ?? original
                 }
-                if let box = scan.targetBounds {
-                    precondition(box.midX == selected?.face.center.x && box.midY == 80)
-                    precondition(box.width == selected?.face.width && box.height == 100)
-                } else if selected != nil {
-                    precondition(scan.issue == "motion")
+                precondition(scan.boxes.count == ordered.count)
+                for (face,box) in zip(ordered,scan.boxes) {
+                    precondition(box.rect.midX == face.center.x && box.rect.midY == 80)
+                    precondition(box.rect.width == face.width && box.rect.height == 100)
+                    if let match, face.center.x == selected?.face.center.x {
+                        precondition(box.state == (match.reason == .match ? .verified : .rejected))
+                    } else { precondition(box.state == .detected) }
                 }
                 return match
             }
@@ -361,15 +363,17 @@ private func foregroundChecks() throws {
     }
     precondition(calls == 0 && enrollment.guide.percent == 0 && scan.status.percent == 0)
     for _ in 0..<2 { _ = try step(group,closest:4) }
-    precondition(scan.targetBounds == CGRect(x:4*side+35,y:30,width:90,height:100))
+    precondition(scan.boxes.allSatisfy { $0.state == .detected })
     let swapped: [Float] = [0.30,0.82,0.66,1.10,0.42]
     let changed = try step(swapped,closest:0,id:other)
-    precondition(scan.targetBounds == nil)
+    precondition(scan.boxes.count == 5 && scan.boxes.allSatisfy { $0.state == .detected })
     precondition(changed == nil && scan.status.percent == 0 && !enrollment.guide.ready)
     enrollment.restart()
     for _ in 0..<2 { _ = try step(group,closest:4) }
     let identified = try step(group,closest:4)
     precondition(identified?.index == 0 && enrollment.guide.ready)
+    precondition(scan.boxes.filter { $0.state == .verified }.map(\.rect) == [CGRect(x:4*side+35,y:30,width:90,height:100)])
+    precondition(scan.boxes.filter { $0.state == .detected }.count == 4)
     for _ in 0..<3 { _ = try step(group,closest:4,x:1) }
     let progress = enrollment.guide.percent
     precondition(progress == 40)
@@ -382,11 +386,34 @@ private func foregroundChecks() throws {
     precondition(enrollment.samples.count == 5)
     precondition(enrollment.samples.allSatisfy { $0.similarity(original) > 0.99 })
     _ = try step([],closest:nil)
-    precondition(scan.targetBounds == nil)
+    precondition(scan.boxes.isEmpty)
+    let stranger = try Vector([0,0,1]+Array(repeating:0,count:dim-3))
+    for _ in 0..<2 { _ = try step(group,closest:4,id:stranger) }
+    let unknown = try step(group,closest:4,id:stranger)
+    precondition(unknown?.reason == .unknown)
+    precondition(scan.boxes.filter { $0.state == .rejected }.map(\.rect) == [CGRect(x:4*side+35,y:30,width:90,height:100)])
+    precondition(scan.boxes.filter { $0.state == .detected }.count == 4)
+    scan.reset("다시 시작")
+    precondition(scan.boxes.isEmpty)
     print("여러 사람의 거리순 선택·동거리 보류·앞사람 변경과 뒤쪽 대리 인증 차단 통과")
 }
 depthOrderChecks()
 try foregroundChecks()
+for size in [CGSize(width:1080,height:1920), CGSize(width:1920,height:1080)] {
+    let bounds = CGRect(origin:.zero,size:size)
+    let preview = CGRect(x:12,y:34,width:size.width/3,height:size.height/3)
+    for width: Double in [93,132,240,420] {
+        let face = Face(center:Point(x:360,y:480),width:width,yaw:0,marks:[],height:width*1.2)
+        let box = FaceBox(face,within:bounds,state:.detected)!
+        let mirrored = box.mirrored(from:size,into:preview)
+        precondition(abs(mirrored.midX-(preview.maxX-120)) < 0.001)
+        precondition(abs(mirrored.midY-(preview.minY+160)) < 0.001)
+        let outline = FaceBox.outline(mirrored,in:preview)!
+        precondition(abs(outline.width-width*1.07/3) < 0.001)
+        precondition(abs(outline.height-width*1.27/3) < 0.001)
+    }
+}
+print("얼굴별 회색 표시·앞사람 단독 초록/빨강 표시·가로세로 크기와 좌우 반전 검증 통과")
 #endif
 if CommandLine.arguments.contains("--conflicts") {
     try gallerySweep()
@@ -786,6 +813,7 @@ private func conflictChecks() throws {
         preconditionFailure("A real duplicate was not stopped")
     } catch let error as Retry {
         precondition(error.reason == "enrolled" && attempt.scan.samples.isEmpty)
+        precondition(attempt.scan.subjectIndex == 0)
     }
     var restarted = Exercise()
     try restarted.start()

@@ -62,6 +62,8 @@ def make():
         add("Pilot/" + source.name, "sourcecode.swift")
     add("Lab/SFace.cpp", "sourcecode.cpp.cpp")
     add("PrivacyInfo.xcprivacy", "text.xml", "PBXResourcesBuildPhase")
+    for sound in sorted((ROOT / "Pilot/Sounds").glob("*.wav")):
+        add("Pilot/Sounds/" + sound.name, "audio.wav", "PBXResourcesBuildPhase")
     for name in (
         MODEL,
         "ORT-LICENSE.txt",
@@ -87,7 +89,7 @@ def make():
         target.update(
             SWIFT_ACTIVE_COMPILATION_CONDITIONS="$(inherited) MVPASS_FACE_TRIAL",
             MARKETING_VERSION="0.5.8",
-            CURRENT_PROJECT_VERSION="34",
+            CURRENT_PROJECT_VERSION="36",
             CODE_SIGN_IDENTITY="Apple Development",
             SKIP_INSTALL="NO",
             PRODUCT_NAME="FacePassPilot",

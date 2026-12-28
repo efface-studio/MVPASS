@@ -1,5 +1,27 @@
 import AVFoundation
 import SwiftUI
+#if MVPASS_FACE_TRIAL
+import VideoToolbox
+
+/// Only the frame that produced the final decision may carry a colored outline.
+struct FaceFeedback {
+    static let duration = 0.75
+    let image: CGImage
+    let boxes: [FaceBox]
+    let verified: Bool
+
+    init?(_ buffer: CVPixelBuffer, boxes: [FaceBox]) {
+        var frame: CGImage?
+        let decisions = boxes.filter { $0.state != .detected }
+        guard decisions.count == 1,
+              VTCreateCGImageFromCVPixelBuffer(buffer,options:nil,imageOut:&frame) == noErr,
+              let frame else { return nil }
+        image = frame
+        verified = decisions[0].state == .verified
+        self.boxes = boxes
+    }
+}
+#endif
 
 #if BEFORE || MVPASS_SMALL_BASELINE
 private typealias CameraEnrollment = TrialFlow
@@ -18,16 +40,18 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     @Published private(set) var status = TrialStatus()
     #if MVPASS_FACE_TRIAL
     @Published private(set) var guide = RotationGuide()
-    @Published private(set) var target: CGRect?
+    @Published private(set) var targets: [CGRect] = []
+    @Published private(set) var feedback: FaceFeedback?
     private var targetExpiry: DispatchWorkItem?
+    private var crowdNotice = FaceSound.CrowdNotice()
 
     // Clear the overlay even when the next camera frame never arrives.
-    private func showTarget(_ rect: CGRect?) {
+    private func showTargets(_ rects: [CGRect] = []) {
         targetExpiry?.cancel()
         targetExpiry = nil
-        if target != rect { target = rect }
-        guard rect != nil else { return }
-        let expiry = DispatchWorkItem { [weak self] in self?.target = nil }
+        if targets != rects { targets = rects }
+        guard !rects.isEmpty else { return }
+        let expiry = DispatchWorkItem { [weak self] in self?.targets = [] }
         targetExpiry = expiry
         DispatchQueue.main.asyncAfter(deadline:.now()+0.55,execute:expiry)
     }
@@ -146,7 +170,8 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         onClear = nil
         live = false
         #if MVPASS_FACE_TRIAL
-        showTarget(nil)
+        showTargets()
+        feedback = nil
         #endif
         worker.async { self.finish(nil) }
     }
@@ -212,7 +237,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                 self.flow.cameraRotated()
                 self.scan?.reset("카메라를 바라봐 주세요")
                 DispatchQueue.main.async {
-                    self.showTarget(nil)
+                    self.showTargets()
                     self.captureSize = nil
                 }
                 let sync = AVCaptureDataOutputSynchronizer(dataOutputs:[self.video,self.depth])
@@ -269,7 +294,8 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     }
     #endif
 
-    private func finish(_ outcome: Result<PilotCapture, Error>?) {
+    private func finish(_ outcome: Result<PilotCapture, Error>?, decisionFrame: CVPixelBuffer? = nil,
+                        enrollmentFaces: [Face] = []) {
         guard running else { return }
         running = false
         if let observer { NotificationCenter.default.removeObserver(observer) }
@@ -288,6 +314,12 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         engine = nil
         #if MVPASS_FACE_TRIAL
         let recorded = flow.status.step == .registered ? timing : nil
+        let feedback = automatic ? nil : decisionFrame.flatMap { buffer in
+            let size = CGRect(x:0,y:0,width:CVPixelBufferGetWidth(buffer),height:CVPixelBufferGetHeight(buffer))
+            let boxes = scan?.boxes ?? FaceBox.detections(enrollmentFaces,in:size,
+                                                          subject:flow.subjectIndex,state:.rejected)
+            return FaceFeedback(buffer,boxes:boxes)
+        }
         #if MVPASS_FACE_CHECK
         let totals = runSummary
         #endif
@@ -305,7 +337,8 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             #if MVPASS_FACE_CHECK
             self.summary = totals
             #endif
-            self.showTarget(nil)
+            self.showTargets()
+            if self.callback != nil { self.feedback = feedback }
             #endif
             #if MVPASS_FIELD_TEST
             self.measurement = reading
@@ -337,7 +370,9 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         let guide = flow.guide
         // Convert on the capture queue, before a rotation can change the
         // connection. The preview layer applies its own mirroring and fit.
-        let bounds = automatic ? nil : scan?.targetBounds.map { video.metadataOutputRectConverted(fromOutputRect:$0) }
+        let bounds = automatic ? [] : (scan?.boxes ?? []).map {
+            video.metadataOutputRectConverted(fromOutputRect:$0.rect)
+        }
         #endif
         #if MVPASS_FACE_CHECK
         let report = currentReading()
@@ -353,7 +388,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             #endif
             #if MVPASS_FACE_TRIAL
             if self.guide != guide { self.guide = guide }
-            self.showTarget(bounds)
+            self.showTargets(bounds)
             #endif
             if self.status != value { self.status = value }
         }
@@ -442,6 +477,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         previousDepth = map.timestamp
         last = now
         let captured = CMTimeConvertScale(stamp,timescale:1000,method:.roundTowardZero).value
+        var enrollmentFaces: [Face] = []
         do {
             var result: LocalMatch?
             try analyze(image) { faces, rgb in
@@ -478,6 +514,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                         #if BEFORE || MVPASS_SMALL_BASELINE
                         try flow.frame(faces,rgb:rgb,surface:surface,now:now,extract:engine.extract)
                         #else
+                        enrollmentFaces = faces
                         try flow.frame(faces,rgb:rgb,surface:surface,now:captured,extract:engine.extract)
                         #if MVPASS_FACE_TRIAL
                         let focused = flow.hasSubject ? 1 : 0
@@ -487,6 +524,14 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                         #endif
                         #endif
                     }
+                    #if MVPASS_FACE_TRIAL && !BEFORE && !MVPASS_SMALL_BASELINE
+                    let ambiguous = faces.count > 1 && (scan.map { $0.issue == "multiple" } ?? !flow.hasSubject)
+                    if crowdNotice.observe(ambiguous:ambiguous,now:captured) {
+                        DispatchQueue.main.async {
+                            if self.callback != nil, self.live { FaceSound.crowd.play() }
+                        }
+                    }
+                    #endif
                 }
             }
             #if MVPASS_FACE_CHECK
@@ -494,12 +539,18 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             #endif
             if let expiresAt, epoch() >= expiresAt { finish(.failure(Retry("timeout"))); return }
             if let result {
-                if result.reason == .match, let index = result.index { finish(.success(.matched(index))) }
-                else { finish(.failure(Retry(result.reason == .ambiguous ? "ambiguous" : "unknown"))) }
+                if result.reason == .match, let index = result.index {
+                    finish(.success(.matched(index)),decisionFrame:image)
+                } else {
+                    let reason = result.reason == .ambiguous ? "ambiguous" : "unknown"
+                    finish(.failure(Retry(reason)),decisionFrame:image)
+                }
             } else if flow.status.step == .registered {
                 update()
                 finish(.success(.enrollment(flow.samples)))
             } else { update() }
+        } catch let problem as Retry where ["enrolled","similar","inconsistent"].contains(problem.reason) {
+            finish(.failure(problem),decisionFrame:image,enrollmentFaces:enrollmentFaces)
         } catch { finish(.failure(error)) }
     }
 }

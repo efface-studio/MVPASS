@@ -350,7 +350,8 @@ struct CircularEnrollment {
     private(set) var status = TrialStatus()
     private(set) var guide = RotationGuide()
     private(set) var samples: [Vector] = []
-    private(set) var hasSubject = false
+    private(set) var subjectIndex: Int?
+    var hasSubject: Bool { subjectIndex != nil }
 
     private let quality = TrialAlignment()
     private var depthTrack = DepthTrack()
@@ -487,7 +488,7 @@ struct CircularEnrollment {
         #if MVPASS_FACE_CHECK
         reading = CaptureReading(foreground, count:faces.count)
         #endif
-        hasSubject = foreground != nil
+        subjectIndex = foreground?.detectionIndex
         if foreground == nil && !faces.isEmpty {
             breakTrack()
             interruptedByCrowd = anchor != nil
