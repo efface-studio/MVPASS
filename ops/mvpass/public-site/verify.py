@@ -3,6 +3,7 @@ import argparse
 import concurrent.futures
 import gzip
 import re
+import urllib.error
 import urllib.request
 from urllib.parse import urlparse
 from build import FILES, LOCALES, PAGES
@@ -59,6 +60,25 @@ def check(url, encoding='identity'):
             raise RuntimeError("Expected HTML for " + url)
 
 
+def check_missing(origin, locale):
+    path = locale + "/unknown-mvpass-page"
+    try:
+        urllib.request.urlopen(origin + path, timeout=18).close()
+    except urllib.error.HTTPError as response:
+        with response:
+            html = response.read()
+            lang = locale[1:] or "ko"
+            if (response.code == 404 and response.headers.get_content_type() == "text/html"
+                    and response.headers.get("X-MovePass-Source") == "cloudflare"
+                    and "no-store" in response.headers.get("Cache-Control", "")
+                    and "noindex" in response.headers.get("X-Robots-Tag", "")
+                    and "frame-ancestors 'none'" in response.headers.get("Content-Security-Policy", "")
+                    and b'data-status="404"' in html and f'<html lang="{lang}">'.encode() in html
+                    and b"<script" not in html):
+                return
+    raise RuntimeError("Unexpected missing page response for " + path)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("origin")
@@ -77,4 +97,6 @@ if __name__ == "__main__":
     chunks = {path for result in results if result for path in result[1]}
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(check, sorted(origin + path for path in chunks)))
-    print(origin, len(results) + len(chunks), "checks passed")
+    for locale in ("", *LOCALES):
+        check_missing(origin, locale)
+    print(origin, len(results) + len(chunks) + len(LOCALES) + 1, "checks passed")
