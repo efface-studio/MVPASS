@@ -68,3 +68,4 @@ windows/.vs/
 *.mobileconfig
 
 /ipad/FacePassBench.xcodeproj/
+/ipad/FaceCheck.xcodeproj/
