@@ -69,7 +69,8 @@ const canvasTexture = (w, h, fn) => {
   return t;
 };
 const portrait = location.search.includes("portrait");
-const ratio = portrait ? 0.75 : 16 / 9,
+const classic = location.search.includes("classic");
+const ratio = portrait ? 0.75 : classic ? 5 / 4 : 16 / 9,
   H = w / ratio;
 renderer.setSize(w, H);
 cam.aspect = ratio;
@@ -241,8 +242,8 @@ function device(x, z, isKiosk) {
   shade(g, 1.2, 0.62, 0, -0.12, 0.49, 0.105);
   box(g, 0.48, 0.58, 0.38, 0.068, m, 0, 1.635, -0.11);
   box(a, bw, bh, 0.124, 0.06, m, 0, 0, 0);
-  box(a, bw - 0.008, bh - 0.01, 0.075, 0.036, rim, 0, 0, 0.04);
-  screen(a, bw - 0.011, bh - 0.009, 0.079, 0.064, bezel);
+  box(a, bw - 0.016, bh - 0.016, 0.075, 0.037, rim, 0, 0, 0.04);
+  screen(a, bw - 0.011, bh - 0.009, 0.079, 0.052, bezel);
   let display = screen(a, sw, sh, 0.082, 0.037, basic(0xfdfdfd, { map: isKiosk ? ready : overview }));
   const reflection = gleam.clone();
   reflection.wrapS = T.MirroredRepeatWrapping;
@@ -401,13 +402,14 @@ const path = new T.CatmullRomCurve3([
   local(desktop, -0.3, -0.262),
 ]);
 const transfer = group(scene, 0, 0, 0);
-screen(transfer, 1.848, 0.56, 0.019, 0.108, basic(0x8eaccd));
+// The floating record has only one edge. No offset rear plate or texture
+// stroke, which would separate from the front corners as the camera turns.
 screen(
   transfer,
-  1.846,
-  0.557,
+  1.85,
+  0.555,
   0.028,
-  0.11,
+  0.094,
   basic(0xffffff, {
     map: canvasTexture(1120, 336, (c) => {
       c.scale(2, 2);
@@ -542,13 +544,19 @@ function track(t) {
 function frame(t) {
   const [, x, y, z, dist, yaw, lift, shift, mobile, mx, my] = track(t);
   const target = new T.Vector3(portrait ? mx : x, portrait ? my : y, z);
+  // Reserve the outer part of the shot for landscape viewport cropping.
+  // Pull back during the transfer, then bring the search fields back in.
+  const handoff = ease(4.8, 6.36, t) - ease(7.8, 9.38, t);
+  const closeup = ease(11.8, 13.1, t) - ease(19, 20, t);
+  const wideZoom = 0.91 - handoff * 0.066 + 0.035 * closeup;
+  cam.zoom = portrait ? 1 : wideZoom * (ratio / (16 / 9));
   cam.position.setFromSphericalCoords(portrait ? mobile : dist, Math.PI / 2 - lift, yaw).add(target);
   cam.lookAt(target);
   cam.setViewOffset(w, H, portrait ? 0 : -w * shift, -H * (0.025 + 0.058 * (1 - ease(2.6, 4.1, dist))), w, H);
   const travel = ease(4.66, 10.74, t);
   const framing = 0.82 + 0.14 * ease(4, 9, dist);
-  bg.repeat.set((portrait ? 0.289 : 0.674) * framing, 0.99 * framing);
-  bg.offset.set((portrait ? 0.31 : 0.01) + 0.269 * travel + 0.08 * yaw, (1 - bg.repeat.y) * 0.62);
+  bg.repeat.set((portrait ? 0.289 : classic ? 0.48 : 0.674) * framing, 0.99 * framing);
+  bg.offset.set((portrait ? 0.31 : classic ? 0.108 : 0.01) + 0.269 * travel + 0.08 * yaw, (1 - bg.repeat.y) * 0.62);
   reflections.forEach((m, i) => m.offset.set(0.27 * yaw + (i ? 0.2 : 0), 0.05 * lift));
 }
 window.draw = (t) => {

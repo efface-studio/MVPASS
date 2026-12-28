@@ -338,9 +338,9 @@ test("구간 탐색과 관리자 예시가 세로 스크롤과 역방향 이동�
   }
 });
 
-const deskVideo = /\/product\/(desk|portrait)-\d+\.mp4(?:\?.*)?$/;
+const deskVideo = /\/product\/(desk|classic|portrait)-\d+\.mp4(?:\?.*)?$/;
 
-for (const [width,height,source] of [[1440,880,"desk-1920"],[390,844,"portrait-960"],[844,390,"desk-960"]] as const) {
+for (const [width,height,source] of [[1440,880,"desk-1920"],[1988,1257,"desk-1920"],[1024,768,"classic-1440"],[390,844,"portrait-960"],[844,390,"desk-960"]] as const) {
   test("키오스크와 운영 기록 영상을 앞뒤로 탐색한다 · "+width, async ({page})=>{
     await page.setViewportSize({width,height});
     const sources: string[] = [];
@@ -361,6 +361,10 @@ for (const [width,height,source] of [[1440,880,"desk-1920"],[390,844,"portrait-9
       await expect(page.locator(".mp-header")).toHaveCSS("background-color","rgba(0, 0, 0, 0)");
       await expect.poll(()=>clip.evaluate(el=>el.getBoundingClientRect().top)).toBeCloseTo(0,0);
       await expect(section).toHaveAttribute("data-full","");
+      if (width>height) {
+        await expect(clip).toHaveCSS("object-fit","cover");
+        await expect.poll(()=>clip.evaluate(el=>el.getBoundingClientRect().height)).toBeCloseTo(height,0);
+      }
       await expect.poll(()=>clip.evaluate(el=>{
         const video=el as HTMLVideoElement;
         return video.seeking ? -1 : video.currentTime;

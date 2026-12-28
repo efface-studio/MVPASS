@@ -49,17 +49,17 @@ export function tick(c, x, y, size, p) {
   c.restore();
 }
 export function receipt(c) {
-  const color = c.createLinearGradient(0, 0, 400, 178);
-  color.addColorStop(0, "#243854");
-  color.addColorStop(1, "#121e31");
+  // Bleed the ink to the edges. A single mesh defines the rounded silhouette.
+  const color = c.createLinearGradient(0, 0, 560, 168);
+  color.addColorStop(0, "#1a3045");
+  color.addColorStop(1, "#0f1c2d");
   c.fillStyle = color;
   c.fillRect(0, 0, 560, 168);
-  rect(c, 2, 2, 556, 164, 34, null, "#f9fcff9a", 3);
-  tick(c, 68, 84, 34, 1);
-  label(c, "홍길동", 127, 77, 41, 730, "white");
-  label(c, "출석", 259, 76, 29, 660, "#77efc9");
-  label(c, "본점  ·  1층 로비", 127, 122, 28, 540, "#c7d4ea");
-  label(c, "13:10:41", 520, 80, 40, 670, "#ffffff", "right");
+  tick(c, 64, 84, 32, 1);
+  label(c, "홍길동", 119, 77, 40, 690, "white");
+  label(c, "출석 완료", 239, 75, 26, 620, "#77efc9");
+  label(c, "본점 · 1층 로비", 120, 120, 28, 490, "#cbd8e6");
+  label(c, "13:10:41", 522, 97, 37, 570, "#ffffff", "right");
 }
 
 // Keep the captured kiosk header stationary through the tap, scan and confirmation.

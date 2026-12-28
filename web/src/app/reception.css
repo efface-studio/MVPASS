@@ -96,8 +96,8 @@
         calc((100svh - var(--movie-height) + var(--top)) * var(--closed)) round calc(var(--closed) * 40px));
     }
     .mp-film video {
-      position:absolute; inset:0; height:100%; max-height:none; object-fit:cover;
-      object-position:calc(64% - 14% * var(--together,0)) center;
+      position:absolute; inset:0; height:100%; max-height:none;
+      object-position:calc(72% - 22% * var(--together,0)) 38%;
       /* The dashboard menu moves behind the site header during the close-up. */
       mask-image:linear-gradient(transparent calc(var(--nav-h) * .8 * var(--detail,0)),black calc(var(--nav-h) * 1.5 * var(--detail,0)));
     }
@@ -135,9 +135,10 @@
       }
       .mp-film :is([data-cue="search"],[data-cue="export"]) h3 { margin-bottom:4px; }
     }
-    @media (max-aspect-ratio: 8/5) and (orientation:landscape), (min-aspect-ratio: 2/1) {
-      .mp-film video { object-fit:contain; object-position:center; }
-      .mp-film { --edge:max(0px,50vw - 88.889svh); --top:max(0px,50svh - 28.125vw); }
+    /* The 5:4 and 16:9 cameras share a safe action area. Cover the entire
+       stage as it opens, including 16:10 Mac screens and wide windows. */
+    @media (aspect-ratio > 1/1) {
+      .mp-film video { object-fit:cover; background-size:cover; }
     }
     @media (max-height:600px) and (orientation:landscape) {
       #desk-title { font-size:clamp(20px,5.8svh,26px); top:19%; }
@@ -676,9 +677,12 @@
 @media (scripting:none) {
   .mp-hardware-film { background:center / contain no-repeat url("/product/hardware.webp?v=318"); }
   .mp-enroll-film video { background:center / cover no-repeat url("/product/enroll.webp"); }
-  .mp-film video { background:center / contain no-repeat url("/product/desk.webp?v=322"); }
+  .mp-film video { background:center / contain no-repeat url("/product/desk.webp?v=336"); }
+  @media (1/1 < aspect-ratio < 3/2) {
+    .mp-film video { background-image:url("/product/classic.webp?v=336"); }
+  }
   @media (max-aspect-ratio:1/1) {
-    .mp-film video { background-image:url("/product/portrait.webp?v=322"); }
+    .mp-film video { background-image:url("/product/portrait.webp?v=336"); }
   }
 }
 /* Before a scene approaches the viewport, defer its CSS photos and the

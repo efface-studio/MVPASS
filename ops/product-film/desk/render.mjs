@@ -19,12 +19,12 @@ const directory = registration
     : base;
 if (
   !folder ||
-  !["portrait", "wide", "hardware", "enroll", "finish"].includes(cut) ||
+  !["portrait", "wide", "classic", "hardware", "enroll", "finish"].includes(cut) ||
   !Number.isInteger(+width) ||
   +width <= 0 ||
   samples.some((n) => !Number.isInteger(+n) || +n < 0 || +n > lastFrame)
 ) {
-  throw Error("render.mjs <output directory> <wide|portrait|hardware|enroll|finish> <width> [frame numbers]");
+  throw Error("render.mjs <output directory> <wide|classic|portrait|hardware|enroll|finish> <width> [frame numbers]");
 }
 const out = resolve(folder);
 mkdirSync(out, { recursive: true });
