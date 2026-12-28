@@ -46,6 +46,21 @@ private struct CheekDepth {
         across = ((topR-topL)+(lowR-lowL))/2
     }
 
+    static func reference(in samples: [CheekDepth?]) -> CheekDepth? {
+        let valid = samples.compactMap { $0 }
+        guard valid.count >= 2 else { return nil }
+        // Use a real frontal observation close to the others on both
+        // axes. A median on vertical slope alone can pick the first frame
+        // of a sideways turn and make that same side hard to reach.
+        func distance(_ view: CheekDepth) -> Double {
+            valid.reduce(0) { sum, other in
+                sum + abs(view.across-other.across) +
+                    (abs(view.left-other.left)+abs(view.right-other.right))/2
+            }
+        }
+        return valid.min { distance($0) < distance($1) }
+    }
+
     func tilt(from base: CheekDepth?) -> Double? {
         guard let base else { return nil }
         let a = left-base.left, b = right-base.right
@@ -59,8 +74,9 @@ private struct CheekDepth {
         // Upper and lower cheek pairs must have changed in the same direction.
         let change = across-base.across
         let halfGap = ((right-left)-(base.right-base.left))/2
-        guard abs(change) >= 0.007, abs(change) < 0.050,
-              abs(halfGap) < abs(change)*0.5 else { return nil }
+        let aligned = abs(change) >= 0.007 && abs(halfGap) < abs(change)*0.5
+        let subtle = abs(change) >= 0.0055 && abs(halfGap) < abs(change)*0.30
+        guard abs(change) < 0.050, aligned || subtle else { return nil }
         return change
     }
 }
@@ -78,7 +94,7 @@ private extension TrialPose {
     }
 
     func covers(_ turn: HeadTurn, from neutral: TrialPose, tilt: Double?, lateral: Double?,
-                continuing: Bool) -> Bool {
+                continuing: Bool, previousNod: Double?) -> Bool {
         if turn == .left || turn == .right, let lateral {
             let sign = turn == .left ? 1.0 : -1.0
             // Small circles may miss the nominal yaw. Only use this route
@@ -87,19 +103,20 @@ private extension TrialPose {
             if lateral*sign > 0, abs(vertical-neutral.vertical) < 0.12,
                abs((pitch ?? 0)-(neutral.pitch ?? 0)) <= 20 {
                 if abs(lateral) >= 0.010, travel >= 0.105 { return true }
-                let measuredTurn = yaw.flatMap { y in neutral.yaw.map { abs(y-$0) >= 11 && abs(y) >= 11 } }
-                // A low camera and a small roll can project the mouth
-                // against the rotation. Require independent yaw, bilateral
-                // depth and nose travel relative to both the eye line and
-                // the moving eye-to-lip midline in that case.
+                // Do not fill a profile with the top or bottom of a
+                // diagonal sweep just because its yaw is nonzero.
+                if let tilt, abs(lateral) < 1.55*abs(tilt) { return false }
                 let advances = (noseFromMidline-neutral.noseFromMidline)*sign
-                if measuredTurn == true, abs(lateral) >= 0.010,
-                   offset*sign >= 0.035, (offset-neutral.offset)*sign >= 0.05,
-                   advances >= 0.060 { return true }
-                // With a weaker signal both mouth and nose must move
-                // relative to the eyes, with the nose leading the mouth.
-                if measuredTurn == true || abs(lateral) >= 0.010,
-                   offset*sign >= 0.04, (offset-neutral.offset)*sign >= 0.075,
+                // A shallow arc can cross the pupil line by only a few
+                // pixels. Require an independent yaw change, translation
+                // against both facial axes and matching upper/lower depth.
+                if let yaw, let initial = neutral.yaw,
+                   abs(yaw-initial) >= (abs(lateral) < 0.007 ? 10 : 8), abs(yaw) >= 5,
+                   offset*sign >= 0.022, (offset-neutral.offset)*sign >= 0.043,
+                   advances >= 0.034 { return true }
+                // Without reliable yaw, require stronger depth and movement
+                // of both mouth and nose relative to the eyes.
+                if abs(lateral) >= 0.010, offset*sign >= 0.04, (offset-neutral.offset)*sign >= 0.075,
                    (lipOffset-neutral.lipOffset)*sign >= 0.010,
                    advances >= 0.060 { return true }
             }
@@ -107,6 +124,23 @@ private extension TrialPose {
         if turn == .up || turn == .down {
             let sign = turn == .up ? -1.0 : 1.0
             let travel = (vertical-neutral.vertical)*sign
+            // A small nod moves the nose less when the camera is above
+            // eye level. Confirm motion on both cheeks and reject contrary
+            // pitch when it is available, including diagonal movement.
+            if let tilt, tilt*sign >= 0.00375,
+               abs(offset-neutral.offset) < 0.13, abs(yaw ?? 0) <= 18 {
+                let nod = pitch.flatMap { value in neutral.pitch.map { (value-$0)*sign } }
+                let minimum = abs(tilt) >= 0.0045 ? 0.016 : 0.024
+                if travel >= minimum, nod.map({ $0 >= 4 }) ?? (travel >= 0.020) { return true }
+                // At a short eye span one pixel of landmark jitter can
+                // hide most of a small nod. Two independent depth pairs
+                // must agree on its sign and both noses must have moved.
+                if let previousNod, previousNod*sign >= 0.010, travel >= 0.010 {
+                    let average = (travel+previousNod*sign)/2
+                    if let nod, nod >= 4, average >= 0.014 { return true }
+                    if nod == nil, average >= 0.020 { return true }
+                }
+            }
             // Keep following an established tilt through the trailing
             // edge of the arc even when Vision misses one pitch sample.
             if let tilt, tilt*sign >= 0.0045, travel >= (continuing ? 0.025 : 0.035),
@@ -162,6 +196,56 @@ struct RotationGuide: Equatable {
     }
 }
 
+/// Compare a camera observation once, regardless of how many saved poses
+/// it resembles. No overlapping observation is eligible for enrollment.
+/// A duplicate message needs an independent, unambiguous identification.
+struct EnrollmentComparison {
+    private var recent: [(time: Int64, vector: Vector)] = []
+    private var retry: (time: Int64, turn: HeadTurn?)?
+    private var firstConflict: Int64?
+
+    func needsHelp(at time: Int64) -> Bool {
+        firstConflict.map { time-$0 >= 2000 } ?? false
+    }
+
+    func ready(at time: Int64, turn: HeadTurn?) -> Bool {
+        guard let retry, retry.turn == turn else { return true }
+        return time - retry.time >= 180
+    }
+
+    mutating func accepts(_ vector: Vector, at time: Int64, turn: HeadTurn?,
+                          in gallery: [[Vector]]) throws -> Bool {
+        guard !gallery.isEmpty else { return true }
+        guard gallery.allSatisfy({ LocalMatch.validCount($0.count) }) else { throw Retry("store") }
+        guard ready(at:time,turn:turn) else { return false }
+        guard LocalMatch.overlaps([vector],gallery:gallery) else {
+            self = EnrollmentComparison()
+            return true
+        }
+        if firstConflict == nil { firstConflict = time }
+        retry = (time,turn)
+        // A similar profile alone cannot identify the person. Use three
+        // separate, depth-checked frontal frames and the attendance matcher,
+        // including its voting, runner-up and cross-frame consistency checks.
+        guard turn == nil else { recent.removeAll(); return false }
+        recent.removeAll { time - $0.time > 1200 }
+        if let last = recent.last, time - last.time > 550 { recent.removeAll() }
+        recent.append((time,vector))
+        guard recent.count == 3 else { return false }
+        let probes = recent.map(\.vector)
+        recent.removeFirst()
+        let decision = LocalMatch.identify(probes,gallery:gallery)
+        if decision.reason == .match, let index = decision.index,
+           let front = gallery[index].first, probes.allSatisfy({
+               $0.similarity(front) >= LocalMatch.reference &&
+               LocalMatch.support($0,against:gallery[index]).majority >= LocalMatch.reference + LocalMatch.separation
+           }) {
+            throw Retry("enrolled")
+        }
+        return false
+    }
+}
+
 /// Capture independently supported real views as the person moves. The
 /// sampled order is free; storage order remains front, left, right, up, down.
 struct CircularEnrollment {
@@ -176,9 +260,10 @@ struct CircularEnrollment {
     private var frontPoses: [TrialPose] = []
     private var frontDepths: [CheekDepth?] = []
     private let gallery: [[Vector]]
-    private var remeasured = false
+    private var comparison = EnrollmentComparison()
     private var repeatedSector = false
     private var neutralDepth: CheekDepth?
+    private var lastNod: (time: Int64, travel: Double)?
     private var neutral: TrialPose?
     private var anchor: Vector?
     private var takes: [HeadTurn: TrialTake] = [:]
@@ -193,6 +278,10 @@ struct CircularEnrollment {
 
     init(gallery: [[Vector]] = []) { self.gallery = gallery }
 
+    mutating func restart() {
+        self = CircularEnrollment(gallery:gallery)
+    }
+
     func wantsFrame(_ now: Int64) -> Bool { status.step == .register }
 
     private mutating func prompt(at now: Int64) {
@@ -206,14 +295,12 @@ struct CircularEnrollment {
             return
         }
         guard guide.ready else {
-            status.instruction = front.verifying ? "정면을 한 번 더 확인할게요" : "정면을 바라봐 주세요"
+            status.instruction = "정면을 바라봐 주세요"
             return
         }
         let missing = guide.missing
         let stalled = lastProgress.map { now - $0 >= 1300 } ?? false
-        if let recheck = missing.first(where: { takes[$0]?.verifying == true }) {
-            guide.cue = recheck
-        } else if missing.count == 1 || stalled {
+        if missing.count == 1 || stalled {
             guide.cue = missing.first
         }
         switch guide.cue {
@@ -221,7 +308,7 @@ struct CircularEnrollment {
         case .right: status.instruction = "오른쪽으로 조금만 더 돌려 주세요"
         case .up: status.instruction = "화면을 보며 턱을 살짝 들어 주세요"
         case .down: status.instruction = "턱을 살짝 내려 주세요"
-        case nil: status.instruction = "코끝으로 천천히 원을 그려 주세요"
+        case nil: status.instruction = "코끝으로 원을 그려 주세요"
         }
     }
 
@@ -237,6 +324,8 @@ struct CircularEnrollment {
     }
 
     private mutating func breakTrack() {
+        comparison = EnrollmentComparison()
+        lastNod = nil
         depthTrack = DepthTrack()
         narrow = NarrowTrack()
         rejected = nil
@@ -267,13 +356,14 @@ struct CircularEnrollment {
                         extract: ([Float]) throws -> Vector) throws {
         guard wantsFrame(now), lastStamp.map({ now > $0 }) ?? true else { return }
         lastStamp = now
+        let priorNod = lastNod
+        lastNod = nil
         if let rejected, now-rejected.time > 550 { self.rejected = nil }
         status.holding = false
         status.captureCheck = nil
         if faces.count > 1 {
-            let used = remeasured, repeated = repeatedSector
+            let repeated = repeatedSector
             self = CircularEnrollment(gallery:gallery)
-            remeasured = used
             repeatedSector = repeated
             lastStamp = now
             pause("한 분만 화면에 서 주세요",at:now,immediate:true)
@@ -281,6 +371,7 @@ struct CircularEnrollment {
         }
         if let tracked, now - tracked.time > 1200 { breakTrack() }
         guard var face = faces.first else {
+            comparison = EnrollmentComparison()
             depthTrack = DepthTrack()
             narrow = NarrowTrack()
             pause("카메라를 바라봐 주세요",at:now)
@@ -333,6 +424,7 @@ struct CircularEnrollment {
         let normal = depthTrack.confirm(evidence,face:face,now:now)
         let depth = narrow.enrollment(normal,surface:surface,face:face,pose:pose,videoWidth:rgb.width,now:now)
         let sweep = tilt != nil || lateral != nil ? pose : nil
+        let measuredDepth = evidence == .relief && cheeks != nil
         // Classify by actual displacement from the original neutral pose,
         // never by movement direction or by the sector the UI suggests.
         let turn: HeadTurn?
@@ -343,15 +435,22 @@ struct CircularEnrollment {
             var y = (pose.vertical-neutral.vertical) / 0.075
             if let tilt, tilt*y > 0 { y = 0.5*y + 0.5*max(-1.5,min(1.5,tilt/0.010)) }
             guide.follow(x:x,y:y)
+            var previousNod: Double?
+            if depth == .relief, let tilt, abs(tilt) >= 0.00375, tilt*y > 0 {
+                if let priorNod, now-priorNod.time <= 125 { previousNod = priorNod.travel }
+                lastNod = (now,pose.vertical-neutral.vertical)
+            }
             let candidates = guide.missing.filter {
                 pose.covers($0,from:neutral,tilt:tilt,lateral:lateral,
-                            continuing:lastTurn == $0 && takes[$0] != nil)
+                            continuing:lastTurn == $0 && takes[$0] != nil,previousNod:previousNod)
             }
             // Prefer the dominant axis, not the first side in storage order.
             // A diagonal can cover two sectors, but its image can only count
             // once. Use the other unfinished axis if the first is cooling down.
             let vertical = abs(y) > abs(x)
-            let usable = candidates.filter { takes[$0]?.canSample(at:now,moving:sweep) ?? true }
+            let usable = candidates.filter {
+                takes[$0]?.canSample(at:now,moving:sweep,measuredDepth:measuredDepth) ?? true
+            }
             turn = usable.first { ($0 == .up || $0 == .down) == vertical } ?? usable.first ?? candidates.first
             lastTurn = turn
             guard turn != nil else {
@@ -383,7 +482,8 @@ struct CircularEnrollment {
         var take = turn.map { takes[$0] ?? TrialTake() } ?? front
         let moving = turn == nil ? nil : sweep
         if let rejected, !needsFrontCheck, now-rejected.time < 160 { return }
-        guard needsFrontCheck || take.canSample(at:now,moving:moving) else {
+        guard comparison.ready(at:now,turn:turn) else { return }
+        guard needsFrontCheck || take.canSample(at:now,moving:moving,measuredDepth:measuredDepth) else {
             prompt(at:now)
             return
         }
@@ -401,17 +501,29 @@ struct CircularEnrollment {
         }
 
         let vector = try extract(aligned)
-        if needsFrontCheck, let anchor {
-            guard anchor.similarity(vector) >= LocalMatch.reference else {
-                pause("정면을 한 번 더 확인할게요",at:now,immediate:true)
-                return
-            }
+        if needsFrontCheck, let anchor, anchor.similarity(vector) < LocalMatch.reference {
+            // A different visitor entering the frame is not evidence about
+            // the member who started this sweep.
+            comparison = EnrollmentComparison()
+            pause("정면을 한 번 더 확인할게요",at:now,immediate:true)
+            return
+        }
+        guard try comparison.accepts(vector,at:now,turn:turn,in:gallery) else {
+            // Keep only previously cleared samples. Vary the pose a little
+            // rather than treating repeated weak hits as independent people.
+            rejected = nil
+            let hint = turn == nil ? "정면을 보며 턱을 살짝 움직여 주세요" : "고개를 조금 덜 돌려 주세요"
+            pause(comparison.needsHelp(at:now) ? "조명이나 각도를 바꿔 보세요. 다시하기로 촬영을 새로 시작할 수 있어요." : hint,at:now)
+            if status.interrupted { guide.cue = turn }
+            return
+        }
+        if needsFrontCheck {
             needsFrontCheck = false
             rejected = nil
             prompt(at:now)
             return
         }
-        guard take.consider(vector,quality:score,time:now,anchor:anchor,moving:moving) else {
+        guard take.consider(vector,quality:score,time:now,anchor:anchor,moving:moving,measuredDepth:measuredDepth) else {
             // A single weak sample could otherwise keep a sector stuck
             // indefinitely. Two new frames must agree with each other and
             // the original anchor. Discard the partial set and check the front
@@ -431,8 +543,6 @@ struct CircularEnrollment {
             }
             return
         }
-        let removed = try take.remeasure(in:gallery,allowed:!remeasured)
-        if removed != nil { remeasured = true }
         rejected = nil
         lastProgress = now
         status.holding = true
@@ -443,17 +553,10 @@ struct CircularEnrollment {
             front = take
             frontPoses.append(pose)
             frontDepths.append(cheeks)
-            if let removed {
-                frontPoses.remove(at:removed)
-                frontDepths.remove(at:removed)
-            }
             guide.front = take.count
             if let vector = take.selected() {
                 neutral = TrialPose.reference(in:frontPoses)
-                let ordered = frontDepths.compactMap { $0 }.sorted { $0.left+$0.right < $1.left+$1.right }
-                if ordered.count >= 2 {
-                    neutralDepth = ordered[ordered.count/2]
-                }
+                neutralDepth = CheekDepth.reference(in:frontDepths)
                 anchor = vector
                 frontPoses.removeAll()
                 frontDepths.removeAll()

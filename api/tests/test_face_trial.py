@@ -80,6 +80,42 @@ def test_only_provisioned_phone_with_exact_key_and_version_can_report(trial):
     d.post("trial-gallery", {"trial": trial_id, "refs": []}, 403)
 
 
+@pytest.mark.parametrize("renew_operator", [False, True])
+def test_retry_rechecks_gallery_without_repeating_member_login(trial, renew_operator):
+    t = make_service(trial)
+    web = Browser(t).active()
+    d = t.device
+    pilot = enable(t, d)
+    d.post("sync", {**SYNC, "app_version": BUILD})
+    key = mint(t)
+    operator = d.post("operator", {"key": key})
+    member = d.post("member-login", {**web.auth, "intent": "trial-face"})
+    assert member["action"] == "verified"
+    assert epoch() < operator["expires_at"] < member["expires_at"]
+
+    # A failed capture never submits face data. Each restart refreshes eligibility.
+    for _ in range(3):
+        roster = d.post("trial-gallery", {"trial": pilot, "refs": []})
+        assert roster["action"] == "eligible" and roster["tickets"] == {}
+    assert t.admin("GET", "/visits")["total"] == 0
+
+    data = {
+        "trial": pilot,
+        "grant": operator["grant"],
+        "member": member["grant"],
+        "ref": str(uuid4()),
+        "version": 1,
+        "personal": True,
+        "biometric": True,
+    }
+    if renew_operator:
+        renewed = d.post("operator", {"key": key})
+        d.post("trial-enroll", data, 403)
+        data["grant"] = renewed["grant"]
+    assert d.post("trial-enroll", data)["action"] == "registered"
+    d.post("trial-enroll", data, 403)
+
+
 def test_enrollment_consent_member_grant_attendance_withdrawal(trial, monkeypatch):
     t = make_service(trial)
     web = Browser(t).active()

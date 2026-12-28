@@ -12,6 +12,7 @@ struct AutomaticCheckIn: View {
     @State private var generation = UUID()
     @State private var active = false
     @State private var prompt = "자동 출석 준비 중"
+    @State private var canRetry = false
 
     private var allowed: Bool {
         active && phase == .active && kiosk.step == .home && !kiosk.editing && !UIScreen.main.isCaptured
@@ -21,7 +22,21 @@ struct AutomaticCheckIn: View {
     }
 
     var body: some View {
-        Label(t(prompt),systemImage:"faceid").font(.headline)
+        HStack(spacing:12) {
+            Label(t(prompt),systemImage:"faceid").font(.headline)
+            if canRetry {
+                Spacer(minLength:0)
+                Button(t("다시하기")) {
+                    guard allowed, canRetry else { return }
+                    canRetry = false
+                    generation = UUID()
+                    camera?.cancel()
+                    camera = nil
+                    kiosk.choose(.face)
+                }.font(.headline).frame(minHeight:48)
+                    .accessibilityIdentifier("trial.automatic.retry")
+            }
+        }
             .frame(maxWidth:.infinity,alignment:.leading)
             .accessibilityIdentifier("pilot.automatic.status")
             .onAppear { active = true; prepare() }
@@ -51,6 +66,7 @@ struct AutomaticCheckIn: View {
             prompt = clearing ? "카메라 앞을 잠시 비워 주세요" : "자동 출석 중 · 카메라를 바라봐 주세요"
             let rearm: () -> Void = {
                 guard allowed, current == generation else { return }
+                canRetry = false
                 kiosk.needsClearCamera = false
                 prompt = "자동 출석 중 · 카메라를 바라봐 주세요"
             }
@@ -78,7 +94,8 @@ struct AutomaticCheckIn: View {
                     prepare()
                 case .failure(let error) where ["ambiguous","unknown"].contains((error as? Retry)?.reason ?? ""):
                     kiosk.needsClearCamera = true
-                    prompt = "확인하지 못했어요. 다른 출석 방법을 선택해 주세요."
+                    canRetry = true
+                    prompt = "얼굴 인증을 마치지 못했어요"
                     DispatchQueue.main.asyncAfter(deadline:.now()+3) {
                         if allowed, current == generation { prepare() }
                     }

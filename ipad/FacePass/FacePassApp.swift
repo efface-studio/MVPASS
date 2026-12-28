@@ -428,6 +428,11 @@ private struct OperatorPanel: View {
                 guard let expiry else { return }
                 let token = timer
                 DispatchQueue.main.asyncAfter(deadline: .now()+Double(min(180,max(0,expiry-epoch())))) {
+                    #if MVPASS_FACE_TRIAL
+                    // The panel checks both credentials again before saving.
+                    // The operator menu remains inaccessible during capture.
+                    if pilotTask == .enrollment { return }
+                    #endif
                     if timer == token { kiosk.endEditing(); dismiss() }
                 }
             }
