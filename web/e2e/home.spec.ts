@@ -523,35 +523,125 @@ test("구간 탐색과 관리자 예시가 세로 스크롤과 역방향 이동�
   }
 });
 
-for (const [width,height] of [[1440,880],[390,844]] as const) {
+const deskVideo = /\/product\/(desk|portrait)-\d+\.mp4(?:\?.*)?$/;
+
+for (const [width,height,source] of [[1440,880,"desk-1920"],[390,844,"portrait-960"],[844,390,"desk-960"]] as const) {
   test("키오스크와 운영 기록 영상을 앞뒤로 탐색한다 · "+width, async ({page})=>{
     await page.setViewportSize({width,height});
     const sources: string[] = [];
-    page.on("request",req=>{if(/\/(desk|portrait)-\d+\.mp4$/.test(req.url())) sources.push(new URL(req.url()).pathname);});
+    page.on("request",req=>{if(deskVideo.test(req.url())) sources.push(new URL(req.url()).pathname);});
     await page.goto("/");
-    const clip = page.locator("#desk video");
-    test.skip(!await clip.evaluate(el=>(el as HTMLVideoElement).canPlayType('video/mp4; codecs="avc1.42E01E"')), "H.264 미지원");
+    const section = page.locator("#desk");
+    const clip = section.locator("video");
+    test.skip(!await clip.evaluate(el=>(el as HTMLVideoElement).canPlayType("video/mp4")), "H.264 미지원");
+    await expect(page.locator("#start [data-pin]")).toHaveAttribute("data-state","start");
     expect(sources).toEqual([]);
-    for (const position of [.48,.84,.17]) {
-      await page.locator("#desk").evaluate((el,step)=>{
+    for (const [position,seconds,cue] of [
+      [.2,2.67,"checkin"],[.4,7.33,"transfer"],[.54,10.58,"total"],
+      [.7,14.3,"search"],[.89,18.72,"export"],[.4,7.33,"transfer"],[.2,2.67,"checkin"],
+    ] as const) {
+      await section.evaluate((el,step)=>{
         scrollBy({top:el.getBoundingClientRect().top + (el.clientHeight-innerHeight)*step,behavior:"instant"});
       },position);
       await expect(page.locator(".mp-header")).toHaveCSS("background-color","rgba(0, 0, 0, 0)");
       await expect.poll(()=>clip.evaluate(el=>el.getBoundingClientRect().top)).toBeCloseTo(0,0);
-      await expect(page.locator("#desk")).toHaveAttribute("data-full","");
-      await expect.poll(()=>clip.evaluate(el=>(el as HTMLVideoElement).currentTime))
-        .toBeCloseTo(position===.48 ? 3.12 : position===.84 ? 7.71 : .02,1);
+      await expect(section).toHaveAttribute("data-full","");
+      await expect.poll(()=>clip.evaluate(el=>{
+        const video=el as HTMLVideoElement;
+        return video.seeking ? -1 : video.currentTime;
+      })).toBeCloseTo(seconds,1);
+      await expect(section).toHaveAttribute("data-cue",cue);
+      // In the wide transfer shot the name and time are on the animated receipt.
+      if (cue !== "transfer" || height > width) {
+        const caption = section.locator('[data-cue="'+cue+'"]');
+        await expect(caption).toHaveCSS("opacity","1");
+        await expect(caption).toBeInViewport({ratio:.99});
+      }
     }
-    expect(sources).toEqual([width===390 ? "/product/portrait-960.mp4" : "/product/desk-1920.mp4"]);
+    expect(await clip.evaluate(el=>(el as HTMLVideoElement).duration)).toBeCloseTo(20.03,1);
+    await expect(clip).toHaveJSProperty("paused",true);
+    expect(sources).toEqual(["/product/"+source+".mp4"]);
   });
 }
 
-test("동작 줄이기에서는 영상 다운로드 없이 두 설명을 함께 읽을 수 있다", async ({page})=>{
+test("기기 연동 바로가기는 제목에서 열리고 회전하면 해당 비율의 영상으로 교체한다", async ({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/#desk");
+  const section=page.locator("#desk");
+  const clip=section.locator("video");
+  test.skip(!await clip.evaluate(el=>(el as HTMLVideoElement).canPlayType("video/mp4")), "H.264 미지원");
+  await expect(section.locator("h2")).toBeInViewport({ratio:.99});
+  await expect.poll(()=>clip.evaluate(el=>(el as HTMLVideoElement).videoHeight)).toBe(1280);
+  for (const [width,height,videoHeight] of [[844,390,540],[390,844,1280]] as const) {
+    await page.setViewportSize({width,height});
+    await section.evaluate(el=>el.scrollIntoView({behavior:"instant"}));
+    await expect.poll(()=>clip.evaluate(el=>(el as HTMLVideoElement).videoHeight)).toBe(videoHeight);
+    await expect(section.locator("h2")).toBeInViewport({ratio:.99});
+    await expect(section).not.toHaveAttribute("data-full","");
+    await expect(clip).toHaveJSProperty("currentTime",0);
+  }
+});
+
+test("동작 줄이기에서는 영상 다운로드 없이 다섯 장면의 설명을 읽을 수 있다", async ({page})=>{
+  const sources: string[] = [];
+  page.on("request",req=>{if (deskVideo.test(req.url())) sources.push(req.url());});
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.goto("/#desk");
+  await expect(page.locator("#desk .mp-film")).toHaveAttribute("data-still","");
+  await expect(page.locator("#desk-title")).toBeInViewport({ratio:.99});
+  await expect.poll(()=>page.locator("#desk-title").evaluate(el=>el.getBoundingClientRect().top)).toBeGreaterThan(await page.locator(".mp-header").evaluate(el=>el.clientHeight));
   await expect(page.locator("#desk video")).not.toHaveAttribute("src",/.+/);
-  for (const title of await page.locator("#desk h3").all()) await expect(title).toHaveCSS("opacity","1");
+  await expect(page.locator("#desk h3")).toHaveCount(5);
+  for (const caption of await page.locator("#desk [data-cue]").all()) {
+    await expect(caption).toBeVisible();
+    await expect(caption).toHaveCSS("opacity","1");
+  }
   await expect(page.locator("#desk > div")).toHaveCSS("position","relative");
+  expect(sources).toEqual([]);
+});
+
+test("영상이 늦게 도착해도 포스터에는 검색 자막이 나오지 않고 로딩 후 현재 위치를 따라간다", async ({page})=>{
+  const {promise,resolve} = Promise.withResolvers<void>();
+  await page.route(deskVideo,async route=>{
+    await promise;
+    await route.continue();
+  });
+  await page.goto("/");
+  const section=page.locator("#desk");
+  test.skip(!await section.locator("video").evaluate(el=>(el as HTMLVideoElement).canPlayType("video/mp4")), "H.264 미지원");
+  try {
+    await section.evaluate(el=>{
+      scrollBy({top:el.getBoundingClientRect().top+(el.clientHeight-innerHeight)*.7,behavior:"instant"});
+    });
+    await expect(section).toHaveAttribute("data-full","");
+    await expect(section.locator('[data-cue="checkin"]')).toHaveCSS("opacity","1");
+    await expect(section.locator('[data-cue="search"]')).toHaveCSS("opacity","0");
+  } finally {
+    resolve();
+  }
+  await expect(section).toHaveAttribute("data-cue","search");
+  await expect.poll(()=>section.locator("video").evaluate(el=>(el as HTMLVideoElement).currentTime)).toBeCloseTo(14.3,1);
+});
+
+test("영상 요청이 실패하면 다시 고정하지 않고 정지 화면과 설명을 유지한다", async ({page})=>{
+  let attempts = 0;
+  await page.route(deskVideo,route=>{
+    attempts++;
+    return route.fulfill({status:503,body:"Unavailable"});
+  });
+  await page.goto("/");
+  const section=page.locator("#desk");
+  await section.evaluate(el=>el.scrollIntoView({behavior:"instant"}));
+  await expect(section.locator(".mp-film")).toHaveAttribute("data-still","");
+  await expect(section.locator("video")).toHaveAttribute("poster",/desk\.webp/);
+  await page.evaluate(()=>scrollTo({top:0,behavior:"instant"}));
+  await expect(section).not.toBeInViewport();
+  await section.evaluate(el=>el.scrollIntoView({behavior:"instant"}));
+  await expect(section).toBeInViewport();
+  await expect(section.locator(".mp-film")).toHaveAttribute("data-still","");
+  await expect(section.locator("h3:visible")).toHaveCount(5);
+  await expect(section.locator(":scope > div")).toHaveCSS("position","relative");
+  expect(attempts).toBe(1);
 });
 
 test("정책 페이지에서 언어를 바꿔도 같은 문서와 운영사 링크를 유지한다", async ({page})=>{
@@ -704,7 +794,7 @@ for (const [width,height] of [[1440,880],[390,844]] as const) {
 test("동작 줄이기는 추가 영상 없이 문서와 기기 사양, 출석 예시를 유지한다", async ({page})=>{
   await page.emulateMedia({reducedMotion:"reduce"});
   const sources:string[]=[];
-  page.on("request",req=>{if(req.url().endsWith(".mp4")) sources.push(req.url());});
+  page.on("request",req=>{if(new URL(req.url()).pathname.endsWith(".mp4")) sources.push(req.url());});
   await page.goto("/");
   for (const stage of await page.locator("[data-take]").all()) {
     await stage.scrollIntoViewIfNeeded();
@@ -787,7 +877,7 @@ test("모바일에서는 고정 시연의 스크롤 거리만 두 배로 늘린�
     }
     const film=page.locator("#desk");
     const distance=await film.evaluate(el=>el.getBoundingClientRect().height-el.firstElementChild!.getBoundingClientRect().height);
-    expect(distance).toBeCloseTo(height*2.6*factor,0);
+    expect(distance).toBeCloseTo(height*4.6*factor,0);
   }
 });
 

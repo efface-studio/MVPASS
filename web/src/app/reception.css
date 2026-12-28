@@ -82,23 +82,109 @@
     @keyframes mp-enter-desktop { from {transform:rotateX(13deg) rotateZ(3deg) translateY(9%)} to {transform:none} }
   }
 }
-.mp-flow .mp-desk { height:calc(100svh + 260svh * var(--scroll-distance)); }
-.mp-desk>div { position:sticky; height:100svh; top:0; display:grid; place-items:center; overflow:clip; }
-.mp-desk #desk-title { position:absolute; text-align:center; top:19%; font-size:clamp(27px,3.75vw,58px); opacity:calc(1 - 2 * var(--open,0)); }
-.mp-film { width:100%; height:100%; position:relative; overflow:hidden; isolation:isolate; background:#312b26;
-  clip-path:inset(calc((1 - var(--open,0)) * 38%) calc((1 - var(--open,0)) * 14%) calc((1 - var(--open,0)) * 13%) round calc((1 - var(--open,0)) * 42px)); }
-.mp-film video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:calc(61% - 11% * var(--aim,0)) center; }
-.mp-desk[data-full] .mp-film::before {
-  content:""; position:absolute; inset:0 0 auto; height:calc(var(--nav-h) * 2.4);
-  z-index:1; background:linear-gradient(#10171fa6,transparent); pointer-events:none;
+/* Without motion, show a still and the complete transcript. */
+.mp-desk>div { position:relative; display:grid; gap:24px; padding-block:calc(var(--nav-h) + 24px) 48px; }
+.mp-desk #desk-title { font-size:clamp(26px,3.75vw,58px); text-align:center; padding-inline:24px; text-wrap:balance; }
+.mp-film { position:relative; background:#211e1b; color:white; }
+.mp-film video { width:100%; max-height:65svh; aspect-ratio:16/9; object-fit:contain; }
+.mp-film .mp-frame { padding-block:24px; }
+.mp-film [data-cue] { margin-block:22px; }
+.mp-film p { color:white; }
+.mp-film span { font-size:clamp(14px,1.06vw,18px); font-weight:600; }
+@media (max-aspect-ratio:1/1) {
+  .mp-film video { aspect-ratio:3/4; }
 }
-.mp-film::after { content:""; position:absolute; inset:0; background:linear-gradient(90deg,#0e10139e,#0e10135c 27%,transparent 41%); }
-.mp-film .mp-frame { position:relative; z-index:1; height:100%; display:grid; align-items:center; }
-.mp-film .mp-frame>div { grid-area:1/1; color:white; max-width:min(24vw,340px); opacity:var(--front,0); }
-.mp-film .mp-frame>div:last-child { opacity:var(--back,0); }
-.mp-film .mp-sync-caption { display:none; }
-.mp-film p { color:#fff; }
-.mp-film span { font-size:14px; border:1px solid #fff6; display:inline-block; padding:6px 12px; border-radius:30px; }
+@media (scripting:enabled) and (prefers-reduced-motion:no-preference) {
+  .mp-flow .mp-desk:not(:has(.mp-film[data-still])) {
+    /* The desk film keeps a clear left margin until the camera moves into the log. */
+    height:calc(100svh + 460svh * var(--scroll-distance));
+    &>div { position:sticky; height:100svh; top:0; padding:0; gap:0; place-items:center; overflow:clip; }
+    #desk-title {
+      position:absolute; top:18%;
+      opacity:calc(1 - 2 * var(--open,0));
+    }
+    .mp-film {
+      --closed:calc(1 - var(--open,0));
+      --movie-height:100svh;
+      --shrink:.41;
+      --edge:0px;
+      --top:0px;
+      width:100%; height:100%; overflow:hidden; isolation:isolate;
+      transform-origin:center top;
+      transform:translateY(calc(33svh * var(--closed))) scale(calc(1 - var(--shrink) * var(--closed)));
+      clip-path:inset(calc(var(--top) * var(--closed)) calc(var(--edge) * var(--closed))
+        calc((100svh - var(--movie-height) + var(--top)) * var(--closed)) round calc(var(--closed) * 40px));
+    }
+    .mp-film video {
+      position:absolute; inset:0; height:100%; max-height:none; object-fit:cover;
+      object-position:calc(64% - 14% * var(--together,0)) center;
+      /* The dashboard menu moves behind the site header during the close-up. */
+      mask-image:linear-gradient(transparent calc(var(--nav-h) * .8 * var(--detail,0)),black calc(var(--nav-h) * 1.5 * var(--detail,0)));
+    }
+    &[data-full] .mp-film::before {
+      content:""; position:absolute; inset:0 0 auto; height:calc(var(--nav-h) * 1.75);
+      z-index:1; background:linear-gradient(#0c1019c4,transparent); pointer-events:none;
+    }
+    .mp-film::after {
+      content:""; position:absolute; inset:0;
+      background:linear-gradient(90deg,#100d0bbf, #100d0b85 25%, transparent 43%);
+      opacity:calc(var(--open,0) - var(--together,0) - var(--detail,0));
+    }
+    .mp-film .mp-frame { position:relative; z-index:1; height:100%; display:grid; align-items:center; padding-block:0; }
+    .mp-film .mp-frame::before {
+      content:""; position:absolute; inset:0 auto 0 50%; width:100vw; transform:translateX(-50%);
+      z-index:-1; opacity:var(--detail,0);
+      background:linear-gradient(0deg,#11151d 0%,#11151df7 14%,transparent 32%);
+      mask-image:linear-gradient(90deg,black 37%,transparent 61%);
+    }
+    .mp-film [data-cue] {
+      grid-area:1/1; margin:0; max-width:min(24vw,340px); opacity:0;
+      transform:translateY(calc((1 - var(--caption,0)) * 10px));
+    }
+    &:lang(ko) .mp-film [data-cue] { word-break:keep-all; }
+    &[data-cue="checkin"] [data-cue="checkin"],
+    &[data-cue="transfer"] [data-cue="transfer"],
+    &[data-cue="total"] [data-cue="total"],
+    &[data-cue="search"] [data-cue="search"],
+    &[data-cue="export"] [data-cue="export"] { opacity:var(--caption,0); }
+    @media (aspect-ratio > 1/1) {
+      /* Both screens and the check-in itself fill this shot. */
+      .mp-film [data-cue="transfer"] { display:none; }
+      .mp-film :is([data-cue="search"],[data-cue="export"]) {
+        align-self:end; max-width:min(36vw,505px); padding-bottom:4svh;
+      }
+      .mp-film :is([data-cue="search"],[data-cue="export"]) h3 { margin-bottom:4px; }
+    }
+    @media (max-aspect-ratio: 8/5) and (orientation:landscape), (min-aspect-ratio: 2/1) {
+      .mp-film video { object-fit:contain; object-position:center; }
+      .mp-film { --edge:max(0px,50vw - 88.889svh); --top:max(0px,50svh - 28.125vw); }
+    }
+    @media (max-height:600px) and (orientation:landscape) {
+      #desk-title { font-size:clamp(20px,5.8svh,26px); top:19%; }
+      .mp-film h3 { font-size:clamp(17px,3vw,24px); margin-block:6px; }
+      .mp-film p { font-size:14px; line-height:1.45; }
+      .mp-film span, .mp-film :is([data-cue="search"],[data-cue="export"]) p { display:none; }
+      .mp-film [data-cue] { max-width:25vw; }
+      .mp-film .mp-frame { padding-top:var(--nav-h); }
+    }
+    @media (max-aspect-ratio:1/1) {
+      .mp-film { --movie-height:min(133.334vw,73svh); --edge:max(0px,50vw - var(--movie-height) * .375); --shrink:.25; }
+      .mp-film video { height:var(--movie-height); object-fit:contain; object-position:center top; mask-image:none; }
+      .mp-film::after {
+        opacity:var(--open,0); background:linear-gradient(transparent calc(var(--movie-height) - 9svh),#211e1b var(--movie-height));
+      }
+      .mp-film .mp-frame { align-items:center; padding-top:calc(var(--movie-height) - 3svh); }
+      .mp-film .mp-frame::before { display:none; }
+      .mp-film .mp-frame [data-cue] { width:min(100%,480px); max-width:none; justify-self:center; }
+      .mp-film h3 { margin-block:7px; font-size:clamp(22px,6.6vw,32px); }
+      .mp-film p { font-size:clamp(15px,4.1vw,19px); line-height:1.55; }
+      @media (max-height:655px) {
+        .mp-film span { display:none; }
+        .mp-film { --movie-height:69svh; }
+      }
+    }
+  }
+}
 .mp-flow:has(.mp-rail [href="#desk"][aria-current]) .mp-rail { color:white; mix-blend-mode:difference; }
 .mp-flow:lang(en) :is(h2,h3,p) { letter-spacing:-.026em; }
 .mp-site:is(:lang(ja),:lang(zh)) { word-break:normal; overflow-wrap:anywhere; }
@@ -120,43 +206,10 @@
   .mp-flow .mp-auth-preview { max-width:415px; }
   .mp-console-story article { margin-bottom:70px; }
   .mp-flow .mp-console { padding-bottom:10px; }
-  .mp-film::after { background:linear-gradient(0deg,#131514dd,transparent 47%); }
-  .mp-film .mp-frame { align-items:end; padding-bottom:6svh; }
-  .mp-film .mp-frame>div { max-width:100%; }
-  .mp-film h3 { margin-block:7px; }
-  .mp-film p { font-size:15px; }
-  .mp-desk #desk-title { padding-inline:25px; text-wrap:balance; }
 }
-@media(max-aspect-ratio:1/1){
-  .mp-film { background:#252321; }
-  .mp-film video { top:0; height:min(66%,151vw); object-position:center; }
-  .mp-film::after { background:linear-gradient(transparent 54%,#252321 74%); }
-  .mp-film .mp-frame { align-items:end; padding-bottom:6svh; }
-  .mp-film .mp-frame>div { max-width:100%; }
-}
-@media(prefers-reduced-motion:reduce),(scripting:none) {
-  .mp-flow .mp-desk { height:auto; }
-  .mp-desk>div { position:relative; height:auto; gap:24px; padding-block:48px; }
-  .mp-desk #desk-title { position:static; }
-  .mp-film { clip-path:none; height:auto; }
-  .mp-film video { position:relative; width:100%; height:auto; }
-  .mp-film .mp-frame { display:block; padding-block:24px; }
-  .mp-film .mp-frame>div { max-width:none; opacity:1; margin:16px 0; }
-  .mp-film::after { display:none; }
-}
-
 /* A short scroll through the first photograph is the sole clock for the tap. */
 
 .mp-flow .mp-rail:has([href="#tablets"][aria-current]) { color:white; mix-blend-mode:difference; }
-.mp-film::after { opacity:calc(1 - .82 * var(--aim,0)); }
-@media(max-aspect-ratio:1/1) {
-  .mp-film video { object-fit:contain; object-position:center top; }
-  .mp-film .mp-frame>.mp-sync-caption { display:block; opacity:var(--sync,0); }
-  .mp-desk .mp-film::after { opacity:1; background:linear-gradient(transparent min(49svh,101vw),#252321 min(66svh,133vw)); }
-}
-@media(scripting:none) {
-  .mp-film video { background:center/cover url(/product/desk.webp); aspect-ratio:16/9; }
-}
 
 /* A single grid runs through both mirrored report scenes. */
 .mp-flow .mp-intro {
@@ -311,10 +364,6 @@
   .mp-device-copy { padding:0; }
   .mp-device-copy br { display:initial; }
   .mp-hardware-film { width:min(100cqw,150cqh); }
-}
-@media(prefers-reduced-motion:reduce){
-  .mp-flow .mp-film video { height:auto; top:auto; }
-  .mp-flow .mp-film .mp-sync-caption { display:none; }
 }
 
 /* A film follows only the scroll distance inside its own section. */
@@ -550,9 +599,9 @@
 @media (scripting:none) {
   .mp-hardware-film { background:center / contain no-repeat url("/product/hardware.webp"); }
   .mp-enroll-film video { background:center / cover no-repeat url("/product/enroll.webp"); }
-  .mp-film video { background:center / cover no-repeat url("/product/desk.webp"); }
+  .mp-film video { background:center / contain no-repeat url("/product/desk.webp?v=314"); }
   @media (max-aspect-ratio:1/1) {
-    .mp-film video { background-image:url("/product/portrait.webp"); }
+    .mp-film video { background-image:url("/product/portrait.webp?v=314"); }
   }
 }
 @media (max-width:600px) and (orientation:landscape) {
