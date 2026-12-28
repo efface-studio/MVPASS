@@ -28,7 +28,7 @@ clang++ -O3 -std=c++17 -I"$headers" -c ipad/Lab/SFace.cpp -o "$work/embed.o"
 clang++ -O3 -std=c++17 -I"$headers" -c ipad/Pilot/Presentation.cpp -o "$work/pad.o"
 swiftc -O -DMVPASS_DEVICE_BENCH -DMVPASS_FACE_TRIAL -import-objc-header ipad/Pilot/FaceModels.h \
     ipad/Sources/FacePassCore/Engine.swift ipad/Lab/{TrialFlow,TrialAttendance,Embedder}.swift \
-    ipad/Pilot/{CircularEnrollment,RGBPresence,RelativeDepth,PresentationCheck,RGBSession,PresentationModel}.swift \
+    ipad/Pilot/{CircularEnrollment,RGBInput,RGBPresence,RelativeDepth,PresentationCheck,RGBSession,PresentationModel}.swift \
     "$work/Vision.swift" evaluation/device/RGB.swift "$work/pad.o" "$work/embed.o" \
     -L"$lib" -lonnxruntime -lc++ -Xlinker -rpath -Xlinker "$work" -o "$work/check"
 "$work/check" "$work" ops/product-film/enroll/scan.mp4 web/public/product/{enroll,portrait-960}.mp4

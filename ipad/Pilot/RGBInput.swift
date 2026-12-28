@@ -1,5 +1,46 @@
 import AVFoundation
 
+/// Rank the actual video stream, never a camera's advertised still-photo size.
+/// Keep original pixels for landmark refinement and both on-device models.
+struct RGBStream {
+    let long, short: Int
+    let period: CMTime
+
+    static func supports(width: Int, height: Int) -> Bool {
+        let wide = max(width,height), narrow = min(width,height)
+        // Include 2592 × 1944 and 3072 × 1728. Bound the BGRA capture cost
+        // on older hardware even when the front camera also advertises UHD.
+        return (1280...3072).contains(wide) && (720...2048).contains(narrow)
+            && wide*narrow <= 5_400_000
+    }
+
+    static func deliveredSize(_ buffer: CVPixelBuffer) -> CGSize? {
+        let w = CVPixelBufferGetWidth(buffer), h = CVPixelBufferGetHeight(buffer)
+        guard supports(width:w,height:h),
+              CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_32BGRA,
+              CVPixelBufferGetBytesPerRow(buffer) >= w*4 else { return nil }
+        return CGSize(width:w,height:h)
+    }
+
+    init?(width: Int, height: Int, period: CMTime) {
+        guard Self.supports(width:width,height:height), period.isNumeric,
+              period.seconds > 0, (23.95...60.01).contains(1/period.seconds) else { return nil }
+        long = max(width,height)
+        short = min(width,height)
+        self.period = period
+    }
+
+    func preferred(over other: Self) -> Bool {
+        func rank(_ value: Self) -> (Int,Int,Int,Double) {
+            let native = value.long == 1920 && value.short == 1080
+            let adequate = value.long >= 1920 && value.short >= 1080
+            return (native ? 2 : (adequate ? 1 : 0), value.long, value.short, -value.period.seconds)
+        }
+        return rank(self) > rank(other)
+    }
+}
+
+#if os(iOS)
 /// Capability is measured on the device before requests. Only the method
 /// explicitly returned by the signed service permit may be started.
 enum KioskFaceCamera: String {
@@ -11,7 +52,7 @@ enum KioskFaceCamera: String {
         if AVCaptureDevice.default(.builtInTrueDepthCamera,for:.video,position:.front) != nil {
             return supportsTrialDepth() ? .depth : .unavailable
         }
-        guard let device = front(), device.formats.contains(where: supported) else { return .unavailable }
+        guard let device = front(), selection(device) != nil else { return .unavailable }
         return .motion
     }
 
@@ -19,24 +60,33 @@ enum KioskFaceCamera: String {
         AVCaptureDevice.default(.builtInWideAngleCamera,for:.video,position:.front)
     }
 
-    private static func supported(_ format: AVCaptureDevice.Format) -> Bool {
-        let size = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
-        let type = CMFormatDescriptionGetMediaSubType(format.formatDescription)
-        return size.width >= 1280 && size.height >= 720 && size.width <= 1920 && size.height <= 1440
-            && (type == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
-                || type == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
-            && FaceVideo.fps(format) >= 24
+    private typealias Selection = (format: AVCaptureDevice.Format, stream: RGBStream)
+
+    private static func selection(_ camera: AVCaptureDevice) -> Selection? {
+        var best: Selection?
+        for format in camera.formats {
+            let size = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
+            let type = CMFormatDescriptionGetMediaSubType(format.formatDescription)
+            let w = Int(size.width), h = Int(size.height)
+            guard RGBStream.supports(width:w,height:h),
+                  type == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange ||
+                  type == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                  !format.unsupportedCaptureOutputClasses.contains(where: { $0 == AVCaptureVideoDataOutput.self })
+            else { continue }
+            // A 5 MP buffer costs ~20 MB. Avoid requesting twice as many
+            // exposures as the analyser can consume on these larger streams.
+            let rates = w*h > 1920*1440 ? [30,25,24,60,50] : [60,30,25,24,50]
+            guard let period = FaceVideo.duration(format,rates:rates),
+                  let stream = RGBStream(width:w,height:h,period:period) else { continue }
+            if let best, !stream.preferred(over:best.stream) { continue }
+            best = (format,stream)
+        }
+        return best
     }
 
     static func configureMotion(_ session: AVCaptureSession, video: AVCaptureVideoDataOutput) throws {
-        guard current == .motion, let camera = front(),
-              let format = camera.formats.filter(supported).max(by:{ a,b in
-                  let x = CMVideoFormatDescriptionGetDimensions(a.formatDescription)
-                  let y = CMVideoFormatDescriptionGetDimensions(b.formatDescription)
-                  // Prefer native 1080p. Preserve still usable 720p front cameras.
-                  return (x.width, -abs(x.height-1080), FaceVideo.fps(a)) <
-                         (y.width, -abs(y.height-1080), FaceVideo.fps(b))
-              }) else { throw Retry("camera") }
+        guard AVCaptureDevice.default(.builtInTrueDepthCamera,for:.video,position:.front) == nil,
+              let camera = front(), let choice = selection(camera) else { throw Retry("camera") }
         let input = try AVCaptureDeviceInput(device:camera)
         session.beginConfiguration()
         defer { session.commitConfiguration() }
@@ -44,14 +94,16 @@ enum KioskFaceCamera: String {
         session.addInput(input)
         do {
             try camera.lockForConfiguration()
-            camera.activeFormat = format
-            FaceVideo.setRate(camera)
+            camera.activeFormat = choice.format
+            FaceVideo.setRate(camera,selected:choice.stream.period)
             camera.unlockForConfiguration()
             video.alwaysDiscardsLateVideoFrames = true
             video.automaticallyConfiguresOutputBufferDimensions = false
             video.deliversPreviewSizedOutputBuffers = false
             guard session.canAddOutput(video) else { throw Retry("camera") }
             session.addOutput(video)
+            guard video.availableVideoPixelFormatTypes.contains(kCVPixelFormatType_32BGRA)
+            else { throw Retry("camera") }
             video.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32BGRA]
             guard let link = video.connection(with:.video) else { throw Retry("camera") }
             if link.isVideoMirroringSupported {
@@ -72,3 +124,4 @@ enum KioskFaceCamera: String {
         }
     }
 }
+#endif

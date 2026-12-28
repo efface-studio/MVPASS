@@ -29,6 +29,8 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     private var previewOnly: FaceFeedback?
     #if !MVPASS_FACE_CHECK
     private let approvedCamera: KioskFaceCamera
+    private var motionSize: CGSize?
+    var usesMotion: Bool { approvedCamera == .motion }
     private var rgbSession: RGBSession?
     private var presentation: PresentationModel?
     @Published private(set) var motionProgress: RGBSession.Preparation?
@@ -275,6 +277,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                 #if !MVPASS_FACE_CHECK
                 if !synchronized {
                     self.rgbSession?.reset()
+                    self.motionSize = nil
                     self.timing = .init()
                     self.video.setSampleBufferDelegate(self,queue:self.worker)
                 }
@@ -713,17 +716,24 @@ extension PilotCamera: AVCaptureVideoDataOutputSampleBufferDelegate {
             return
         }
         guard running, let engine, rgbSession != nil else { return }
+        guard let size = RGBStream.deliveredSize(image) else { finish(.failure(Retry("camera"))); return }
         guard let presentation else { finish(.failure(Retry("model"))); return }
         if let expiresAt, epoch() >= expiresAt { finish(.failure(Retry("timeout"))); return }
         let thermal = ProcessInfo.processInfo.thermalState
         guard thermal != .serious && thermal != .critical else { finish(.failure(Retry("heat"))); return }
+        // Never carry a partial challenge or template across a stream change.
+        if size != motionSize {
+            if motionSize != nil {
+                rgbSession?.reset()
+                timing = .init()
+                previous = .invalid
+            }
+            motionSize = size
+            DispatchQueue.main.async { if self.callback != nil { self.captureSize = size } }
+        }
         if previous.isValid {
             let delta = CMTimeSubtract(stamp,previous).seconds
             guard delta >= (idle ? 0.18 : 0.030) else { return }
-        }
-        let size = CGSize(width:CVPixelBufferGetWidth(image),height:CVPixelBufferGetHeight(image))
-        if !previous.isValid {
-            DispatchQueue.main.async { if self.callback != nil { self.captureSize = size } }
         }
         previous = stamp
         let captured = CMTimeConvertScale(stamp,timescale:1000,method:.roundTowardZero).value
