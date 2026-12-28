@@ -19,11 +19,14 @@ let unknown = Array(repeating:stranger,count:5)
 
 func face(_ cue: RGBPresence.Cue? = nil, pitch: Double = 0,
           expression: Bool = true, shift: Double = 0, width: Double = 90) -> Face {
-    var marks = TrialAlignment().points.map { Point(x:$0.x+24+shift,y:$0.y+24) }
+    let scale = width/90
+    var marks = TrialAlignment().points.map {
+        Point(x:80+shift+($0.x-56)*scale,y:80+($0.y-56)*scale)
+    }
     let offset: Double = cue == .left ? 7.7 : (cue == .right ? -7.7 : 0)
     marks[2] = Point(x:marks[2].x+offset,y:marks[2].y+pitch*4.1)
     let eyes = cue == .blink ? 0.045 : 0.28
-    return Face(center:Point(x:80+shift,y:80),width:width,yaw:offset*4,marks:marks,height:98,
+    return Face(center:Point(x:80+shift,y:80),width:width,yaw:offset*4,marks:marks,height:98*scale,
                 pitch:pitch*12,expression:expression ? .init(smallerEye:eyes,largerEye:eyes+0.01,
                                                              innerLipGap:cue == .mouth ? 0.21 : 0.025,
                                                              bridge:Point(x:0.5+offset*0.014,y:0.27)) : nil)
@@ -35,6 +38,7 @@ struct MockFeed {
     var calls = 0
     var checks = 0
     var score: Float = 0.98
+    var bystanders: [Face] = []
     var result: LocalMatch?
     var seed: UInt32 = 17
     let width, height, row: Int
@@ -68,7 +72,10 @@ struct MockFeed {
                            originalEyeSpan:f.originalEyeSpan,expression:f.expression)
         let response = try texture.withUnsafeBufferPointer { p in
             let image = RgbFrame(width:width,height:height,stride:row,pixels:p)
-            return try scan.frame(Array(repeating:subject,count:count),rgb:image,now:now,assess:{ _,_ in
+            var people = Array(repeating:subject,count:count)
+            people.insert(contentsOf:bystanders,at:calls.isMultiple(of:2) ? 0 : people.count)
+            return try scan.frame(people,rgb:image,now:now,assess:{ observed,_ in
+                precondition(observed.width == subject.width)
                 checks += 1
                 return score
             }) { pixels in
@@ -113,6 +120,16 @@ struct MockFeed {
         precondition(!scan.checkingPresence && result == nil && scan.samples.isEmpty)
         if scan.enrolling { precondition(scan.preparation?.prompting == false) }
         else { precondition(scan.preparation == nil) }
+    }
+
+    mutating func resume() throws {
+        let saved = scan.guide
+        precondition(scan.checkingPresence && scan.preparation?.resuming == true)
+        for _ in 0..<3 where scan.challenge == nil { try show() }
+        precondition(scan.challenge != nil && scan.guide == saved)
+        for index in 0..<2 { try respond(at:index) }
+        precondition(!scan.checkingPresence && result == nil && scan.samples.isEmpty)
+        precondition(scan.guide.front >= saved.front && scan.guide.counts == saved.counts)
     }
 }
 
@@ -221,6 +238,32 @@ precondition(RelativeDepth(front:RGBPresence.Reading(face())!,
 precondition(RGBSession.foreground([face(),face()]) == nil)
 precondition(RGBSession.foreground([face(shift:89,width:52),face()]) == 1)
 precondition(RGBSession.foreground([face(),face(shift:22,width:34)]) == nil)
+precondition(RGBSession.foreground([face(shift:100,width:71),face()]) == 1)
+precondition(RGBSession.foreground([face(shift:100,width:85),face()]) == nil)
+var conflict = face(shift:105,width:60)
+conflict.originalEyeSpan = 36
+precondition(RGBSession.foreground([face(),conflict]) == nil)
+var missingAngles = face()
+missingAngles.yaw = .nan
+missingAngles.pitch = nil
+let far = face(shift:105,width:55)
+let recovered = RGBSession.addingAngles(to:[far,missingAngles],from:[face(.left),far])
+precondition(recovered.count == 2 && recovered[1].yaw == face(.left).yaw && recovered[0].yaw == far.yaw)
+let extraVisitor = RGBSession.addingAngles(to:[far,missingAngles],from:[face(.left),far,face(shift:-120)])
+precondition(extraVisitor.count == 3 && RGBSession.foreground(extraVisitor) == nil)
+let confused = RGBSession.addingAngles(to:[far,missingAngles],from:[face(.left),face(.right)])
+precondition(!confused[1].yaw.isFinite && RGBSession.foreground(confused) == nil)
+for (gallery,state) in [([views],FaceBox.State.verified),([unknown],.rejected)] {
+    var group = MockFeed(gallery,width:480,height:320)
+    group.bystanders = [face(shift:-15,width:56),face(shift:310,width:64)]
+    try group.answer()
+    try group.show(after:190)
+    try group.show(after:190)
+    precondition(group.scan.boxes.count == 3 && group.result != nil)
+    for box in group.scan.boxes {
+        precondition(box.state == (box.rect.width == 90 ? state : .detected))
+    }
+}
 
 var frozen = MockFeed()
 try frozen.show()
@@ -336,6 +379,68 @@ for f in [face(),face(.right),face(pitch:-1),face(.left),face(pitch:1)] {
     for _ in 0..<3 { try enrollment.show(f,after:175) }
 }
 precondition(enrollment.scan.samples.count == 5 && enrollment.scan.status.step == .registered)
+
+// A short blink does not clear accepted front readings. No liveness credit
+// or new view is earned by a missing frame, a bystander or an old approval.
+var blink = MockFeed([],enrolling:true)
+try blink.show()
+let beforeBlink = blink.scan.preparation
+try blink.show(face(.blink))
+precondition(blink.scan.preparation == beforeBlink && blink.scan.challenge == nil)
+try blink.show()
+try blink.show()
+precondition(blink.scan.challenge != nil)
+
+var interrupted = MockFeed([],enrolling:true)
+try interrupted.answer()
+try interrupted.show(count:2)
+precondition(interrupted.scan.preparation?.percent == 86 && interrupted.scan.guide.front == 1)
+try interrupted.resume()
+for _ in 0..<3 { try interrupted.show(after:175) }
+precondition(interrupted.scan.guide.ready)
+for (index,pose) in [face(.right),face(pitch:-1),face(.left),face(pitch:1)].enumerated() {
+    try interrupted.show(pose,after:175)
+    let saved = interrupted.scan.guide.counts
+    let accepted = interrupted.scan.status.percent
+    switch index {
+    case 0:
+        try interrupted.show(after:650,count:0)
+    case 1:
+        interrupted.scan.cameraRotated()
+    case 2:
+        for _ in 0..<4 { try interrupted.show(after:175,identity:stranger) }
+        precondition(interrupted.scan.challenge == nil)
+    default:
+        // Keep the foreground continuously visible past the live proof lifetime.
+        for _ in 0..<60 where !interrupted.scan.checkingPresence { try interrupted.show(after:390) }
+    }
+    precondition(interrupted.scan.status.percent == accepted && interrupted.scan.guide.counts == saved)
+    precondition(interrupted.scan.samples.isEmpty && interrupted.scan.checkingPresence)
+    try interrupted.resume()
+    for _ in 0..<3 { try interrupted.show(pose,after:175) }
+}
+precondition(interrupted.scan.samples.count == 5 && interrupted.scan.status.step == .registered)
+interrupted.scan.reset()
+precondition(interrupted.scan.samples.isEmpty && interrupted.scan.guide == RotationGuide())
+precondition(interrupted.scan.preparation?.percent == 0 && interrupted.scan.checkingPresence)
+
+var swapped = MockFeed([],enrolling:true)
+try swapped.answer()
+try swapped.show(after:190)
+try swapped.show(after:190)
+try swapped.show(face(.left),after:190)
+let acceptedBeforeSwap = swapped.scan.guide.counts
+try swapped.show(count:2)
+for _ in 0..<10 { try swapped.show(identity:stranger) }
+precondition(swapped.scan.challenge == nil && swapped.scan.samples.isEmpty)
+precondition(swapped.scan.guide.counts == acceptedBeforeSwap)
+swapped.score = 0.01
+do {
+    try swapped.resume()
+    fatalError("stale PAD evidence survived interruption")
+} catch let issue as Retry {
+    precondition(issue.reason == "presentation" && swapped.scan.samples.isEmpty)
+}
 var duplicate = MockFeed([views],enrolling:true)
 do {
     try duplicate.answer()
