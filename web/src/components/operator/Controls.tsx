@@ -1,3 +1,4 @@
+import { cameraLabels } from "@/lib/faceApproval";
 import { ExcelButton } from "../ExcelButton";
 import { StaffCodes, adminRoles, type StaffTask, type Administrator, type PendingCode } from "./StaffCodes";
 import { useHistorySearch } from "@/lib/audit";
@@ -174,6 +175,7 @@ function ChangeDetails({entry, user, close}: {entry: Change; user: Operator; clo
         <dt>사업장</dt><dd>{record.site}</dd>
         <dt>기기</dt><dd>{record.device}</dd>
         <dt>앱 버전</dt><dd>{record.app_version || "확인 전"}</dd>
+        {record.camera && <><dt>인증 방식</dt><dd>{cameraLabels[record.camera]}</dd></>}
         {record.previous_expires && <><dt>기존 만료</dt><dd>{localDate(record.previous_expires).replace("T"," ")}</dd></>}
         <dt>변경 후</dt><dd>{record.expires ? localDate(record.expires).replace("T"," ")+" 만료" : "승인 중지"}</dd>
         <dt>단말 ID</dt><dd><CopyValue label="단말 ID" value={record.device_id}/></dd>

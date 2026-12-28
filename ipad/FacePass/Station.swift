@@ -140,12 +140,12 @@ final class Station {
 
     #if MVPASS_FACE_TRIAL
     // This hardware capability only controls eligibility. A current server permit
-    // is still required for every operation, and capture validates depth again.
-    private lazy var ipadDepth = supportsTrialDepth()
+    // is still required for every operation. Capture rechecks the camera mode.
+    private lazy var faceCamera = KioskFaceCamera.current
 
     // Only execute on stationQueue. Never hand the operator token to the UI.
     func pilotContext(_ permit: PilotPermit, admin: Bool) throws -> PilotContext {
-        guard platform == "ios" || (platform == "ipados" && ipadDepth),
+        guard ["ios","ipados"].contains(platform), permit.camera == faceCamera, faceCamera != .unavailable,
               status == "pending", online, purpose == "attendance",
               services.pilot == permit, permit.valid, let client else { throw Retry("offline") }
         guard !admin || (editing && grant != nil && uptime() < grantDeadline) else { throw Retry("key") }
@@ -477,7 +477,7 @@ final class Station {
                                  "memory_mb":os_proc_available_memory()/1048576]
             request["model_version"] = gallery?.profile.version
             #if MVPASS_FACE_TRIAL
-            if platform == "ipados" { request["ipad_depth"] = ipadDepth }
+            request["face_camera"] = faceCamera.rawValue
             #endif
             let began = uptime()
             let res = try api.post("sync",request)

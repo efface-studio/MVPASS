@@ -112,7 +112,19 @@ struct FaceCaptureView: View {
                             progress
                         }
                         #else
-                        if enrolling && scanning && camera.feedback == nil { progress }
+                        if scanning && camera.feedback == nil {
+                            if let percent = camera.motionProgress {
+                                HStack(spacing:12) {
+                                    Text(text("동작 확인")).fixedSize()
+                                    ProgressView(value:Double(percent),total:100)
+                                        .tint(.mint).frame(maxWidth:240)
+                                        .accessibilityLabel(text("동작 확인"))
+                                }
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.white.opacity(0.85))
+                                .accessibilityIdentifier("trial.motion")
+                            } else if enrolling { progress }
+                        }
                         #endif
                     }
                     .padding(.horizontal,wide ? 0:18)
@@ -212,7 +224,9 @@ struct FaceCaptureView: View {
                 .accessibilityIdentifier("trial.instruction")
             #if !MVPASS_FACE_CHECK
             if !compact && scanning && !camera.status.interrupted {
-                if rotating && guide.cue == nil {
+                if camera.motionProgress != nil {
+                    hint("화면의 안내에 따라 본인 확인 동작을 해 주세요.")
+                } else if rotating && guide.cue == nil {
                     hint("흰 선이 남은 방향으로 가볍게 움직여 주세요")
                 } else if enrolling && !guide.ready {
                     hint("정면 확인이 끝나면 고개를 돌릴 때를 알려드려요")

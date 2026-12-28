@@ -6,10 +6,11 @@ import { localDate, query, request, textField, useResource } from "@/lib/api";
 import { Empty, Loading, Modal, Pager, Pill } from "../Shared";
 import { updated, type Customer, type WorkspaceProps } from "./options";
 import { ExcelButton } from "../ExcelButton";
-import { approvalStates, approvalReasons, approvalLabel, type FaceApproval } from "@/lib/faceApproval";
+import { approvalStates, approvalReasons, approvalLabel, cameraLabels, type FaceApproval, type FaceCamera } from "@/lib/faceApproval";
 
 type Device = FaceApproval & {
   platform: "ios" | "ipados";
+  approved_camera?: FaceCamera | null;
   org_id: string; organization: string; slug: string; site_id: string; site: string;
   device_id: string; device: string; login: string | null; app_version: string | null;
   last_seen: string | null; revision: string;
@@ -70,13 +71,18 @@ function ApprovalDialog({ target, user, close, saved }: {
   const maxDays = (Date.parse(latest) - Date.parse(today)) / day + 1;
   const shorter = !!current && !!end && end < current;
   const label = stop ? "승인 중지" : action(item);
+  const camera = stop ? item.approved_camera : item.camera;
+  const rgb = !stop && camera === "rgb_challenge_v1";
 
-  async function submit() {
+  async function submit(values: FormData) {
     if (!stop && (!end || end < today || end > latest)) {
       throw new Error("오늘부터 " + latest + " 사이의 날짜를 선택하세요.");
     }
     if (renew && end === current) throw new Error("변경할 만료일을 선택하세요.");
-    const command = stop ? { action: "stop" } : { action: "approve", valid_through: end };
+    if (rgb && !values.has("confirmRGB")) throw new Error("동작 확인 시험 방식을 확인해 주세요.");
+    const command = stop ? { action: "stop" } : {
+      action: "approve", valid_through: end, ...(camera ? { camera } : {}),
+    };
     await request("/face-approvals/" + item.org_id + "/" + item.device_id, "PUT",
       { ...command, site_id: item.site_id, revision: item.revision }, user.csrf, undefined, "platform");
     close();
@@ -91,12 +97,19 @@ function ApprovalDialog({ target, user, close, saved }: {
       <strong>{item.organization} · {item.site}</strong>
       <span>{item.device} · {account(item)}</span>
       <small>{appLabel(item)} · 기기 {item.device_id.slice(0, 8)}</small>
+      {camera && <strong>{cameraLabels[camera]}</strong>}
+      {!stop && item.approved_camera && item.approved_camera !== camera &&
+        <small>이전 승인 방식 · {cameraLabels[item.approved_camera]}</small>}
       {!stop && <p>{item.moveface
         ? "실제 회원 등록과 얼굴 대조가 가능합니다. 출석 기록은 남지 않습니다."
         : "회원 얼굴 등록과 얼굴 출석을 허용합니다. 인증에 성공하면 출석이 기록됩니다."}</p>}
       {item.expires && <small>기존 승인 {expiry(item.expires)}까지</small>}
     </div>
     {stop ? <p>이 기기에서 얼굴 등록과 인식을 중지합니다. 기존 회원의 등록 정보는 유지되며, 다시 사용하려면 재승인이 필요합니다.</p> : <>
+      {rgb && <div className="approval-camera">
+        <p>일반 전면 카메라로 고개 방향과 표정을 확인하는 시험 기능입니다. 얼굴의 깊이를 측정하지 않아 사진이나 영상 재생을 구별하는 데 한계가 있습니다.</p>
+        <label className="check"><input type="checkbox" name="confirmRGB" required/>동작 확인 시험 방식으로 얼굴 등록과 출석을 허용합니다.</label>
+      </div>}
       <fieldset className="approval-presets">
         <legend>{renew ? "기존 만료일에서 연장" : "승인 기간 선택"}</legend>
         <div>{presets.map(([text, length]) => {
@@ -167,7 +180,7 @@ export function FaceApprovals({ org, revision, user, onSaved, initialStatus, ini
     {!data ? <Loading error={error}/> : <>
       <div className="op-directory">
         <div className="approval-row approval-head" aria-hidden="true">
-          <span>{org ? "사업장" : "기관 · 사업장"}</span><span>기기 · 계정</span><span>앱 버전 · 최근 연결</span>
+          <span>{org ? "사업장" : "기관 · 사업장"}</span><span>기기 · 계정</span><span>앱 · 인증 방식 · 최근 연결</span>
           <span>승인 상태 · 만료일</span><span>관리</span>
         </div>
         {data.items.length ? <ul>{data.items.map(item => {
@@ -181,6 +194,7 @@ export function FaceApprovals({ org, revision, user, onSaved, initialStatus, ini
             </div>
             <div className="approval-name"><strong>{item.device}</strong><small>{account(item)}</small></div>
             <div className="approval-version">{appLabel(item)}
+              {item.camera && item.camera !== "unavailable" && <small className="approval-method">{cameraLabels[item.camera]}</small>}
               <small>{item.last_seen ? updated(item.last_seen) : "연결 기록 없음"}</small>
             </div>
             <div className="approval-status">

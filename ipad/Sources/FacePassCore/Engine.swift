@@ -64,6 +64,12 @@ struct Face {
     var pitch: Double? = nil
     var confidence: Float? = nil
     var originalEyeSpan: Double? = nil
+    // Dimensionless, short-lived Vision observations, never part of a template.
+    struct Expression {
+        let smallerEye, largerEye: Double
+        let innerLipGap: Double
+    }
+    var expression: Expression? = nil
 
     // Recover only missing or geometrically unusable landmarks. A second
     // view of the same pixels must agree in both location and direction.
@@ -83,7 +89,7 @@ struct Face {
             let marks = face.noseOffset != nil ? [1,0,2,4,3].map { restore(face.marks[$0]) } : face.marks.map(restore)
             return Face(center:restore(face.center), width:face.width, yaw:-face.yaw,
                         marks:marks, height:face.height, pitch:face.pitch, confidence:face.confidence,
-                        originalEyeSpan:face.originalEyeSpan)
+                        originalEyeSpan:face.originalEyeSpan, expression:face.expression)
         }
         guard let first = direct.first else { return found }
         guard let index = first.correspondingIndex(in:found) else { return direct + found }
@@ -166,7 +172,8 @@ struct FaceWindow {
     func restoring(_ face: Face) -> Face {
         func shift(_ p: Point) -> Point { Point(x:p.x+Double(left),y:p.y+Double(top)) }
         return Face(center:shift(face.center),width:face.width,yaw:face.yaw,marks:face.marks.map(shift),
-                    height:face.height,pitch:face.pitch,confidence:face.confidence)
+                    height:face.height,pitch:face.pitch,confidence:face.confidence,
+                    expression:face.expression)
     }
 
     // Compare direction in the eye-line coordinate system, including a nod.
@@ -229,7 +236,7 @@ struct FaceWindow {
         // change. Depth must also cover the original eye separation.
         let corrected = Face(center:first.center,width:first.width,yaw:first.yaw,marks:other.marks,
                              height:first.height,pitch:first.pitch,confidence:first.confidence,
-                             originalEyeSpan:first.originalEyeSpan ?? span)
+                             originalEyeSpan:first.originalEyeSpan ?? span, expression:other.expression)
         guard rules.distance(corrected,width:width) == nil,
               (try? RgbFrame.transform(corrected,rules)) != nil else { report(.unresolved); return faces }
         report(.recovered)

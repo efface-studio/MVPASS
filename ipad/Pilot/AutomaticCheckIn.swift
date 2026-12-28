@@ -60,7 +60,7 @@ struct AutomaticCheckIn: View {
                 kiosk.automaticAttendance(false)
                 return
             }
-            let monitor = PilotCamera()
+            let monitor = PilotCamera(camera:permit.camera)
             camera = monitor
             let clearing = kiosk.needsClearCamera
             prompt = clearing ? "카메라 앞을 잠시 비워 주세요" : "자동 출석 중 · 카메라를 바라봐 주세요"
@@ -69,6 +69,10 @@ struct AutomaticCheckIn: View {
                 canRetry = false
                 kiosk.needsClearCamera = false
                 prompt = "자동 출석 중 · 카메라를 바라봐 주세요"
+            }
+            monitor.motionPrompt = { instruction in
+                guard allowed, current == generation, !kiosk.needsClearCamera else { return }
+                prompt = instruction
             }
             monitor.start(templates:gallery.templates,deadline:gallery.deadline(permit),automatic:true,
                           afterDeparture:clearing ? rearm : nil, didOpen:{

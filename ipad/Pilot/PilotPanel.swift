@@ -323,7 +323,7 @@ struct PilotPanel: View {
     private func start(_ gallery: PilotGallery) {
         guard active, permit.valid else { close(); return }
         if task == .attendance && !(0...30).contains(epoch()-gallery.checked) { failed(Retry("timeout")); return }
-        let camera = PilotCamera()
+        let camera = PilotCamera(camera:permit.camera)
         self.camera = camera
         stage = .scanning
         let deadline = task == .attendance ? gallery.deadline(permit) : permit.expires
@@ -413,11 +413,12 @@ struct PilotPanel: View {
         case "key": message = "관리자 인증 시간이 지났습니다. 다시 인증해 주세요."
         case "limited": message = "로그인 시도가 많습니다. 잠시 후 다시 시도해 주세요."
         case "credentials": message = "아이디 또는 비밀번호를 확인해 주세요."
-        case "permission": message = "아이폰 설정에서 MovePass의 카메라 접근을 허용해 주세요."
+        case "permission": message = "설정에서 무브패스의 카메라 접근을 허용해 주세요."
         case "full": message = "시험 등록 인원을 모두 채웠어요."
         case "similar": message = "얼굴을 다시 확인해야 해요. 정면을 보고 다시 시도해 주세요."
         case "heat": message = "기기가 뜨겁습니다. 잠시 후 다시 시도해 주세요."
-        case "depth","camera": message = "전면 깊이 카메라를 사용할 수 없습니다."
+        case "depth","camera":
+            message = permit.camera == .motion ? "전면 카메라를 사용할 수 없습니다." : "전면 깊이 카메라를 사용할 수 없습니다."
         case "inconsistent": message = "촬영 중 얼굴이 일관되게 확인되지 않았어요. 한 분만 화면을 바라봐 주세요."
         case "ambiguous","unknown": message = "등록된 한 사람의 얼굴을 확인할 수 없어요. 정면에서 다시 시도해 주세요."
         case "timeout": message = "촬영 시간이 지났습니다. 다시 시도해 주세요."

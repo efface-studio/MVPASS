@@ -435,7 +435,8 @@ def devices(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
             o.slug || '.' || a.login AS kiosk_login,
             CASE WHEN f.device_id IS NOT NULL THEN jsonb_build_object(
                 'moveface',f.moveface,'status',f.status,'reason',f.reason,'expires',f.expires
-            ) END AS face_approval,
+            ) || CASE WHEN f.camera IS NOT NULL THEN jsonb_build_object('camera',f.camera)
+                      ELSE '{}'::jsonb END END AS face_approval,
             k.expires_at AS operator_expires,k.failures>=5 AS operator_locked,d.intake_paused,
             CASE WHEN d.help_at>%s AND w.enabled AND d.state='paired'
               THEN jsonb_build_object('id',d.help_id,'requested_at',d.help_at,

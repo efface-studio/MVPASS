@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ChevronDown, ChevronRight, History, KeyRound, MonitorCog, ScanFace, ShieldAlert, UserRoundCheck } from "lucide-react";
 import { stamp, localDate } from "@/lib/api";
 import { allowed, can } from "@/lib/features";
-import { approvalLabel, approvalReasons, type FaceApproval } from "@/lib/faceApproval";
+import { approvalLabel, approvalReasons, cameraLabels, type FaceApproval } from "@/lib/faceApproval";
 import { deviceStatus, deviceTone, healthText } from "@/lib/deviceStatus";
 import type { Context, Device } from "@/lib/types";
 import { CopyValue } from "../CopyValue";
@@ -27,6 +27,7 @@ function FaceAccess({approval}: {approval: FaceApproval}) {
       <Pill tone={active ? "good" : approval.reason === "connect" ? "" : "warn"}>{approvalLabel(approval)}</Pill>
     </h3>
     {active && approval.expires && <strong>{localDate(approval.expires - 1).replace("T", " ")}까지 · 한국 시간</strong>}
+    {approval.camera && approval.camera !== "unavailable" && <p>{cameraLabels[approval.camera]}</p>}
     <p>{faceGuide(approval)}</p>
   </section>;
 }

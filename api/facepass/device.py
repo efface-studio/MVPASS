@@ -140,9 +140,16 @@ class Terminal(Scope):
 
     def ios_trial(self) -> dict | None:
         d, w = self.row, self.workplace_row
-        supported_ipad = d["platform"] == "ipados" and not d["moveface"] and d["ipad_depth"] is True
+        camera = d["face_camera"]
+        supported_ipad = (
+            d["platform"] == "ipados"
+            and not d["moveface"]
+            and (camera is not None or d["ipad_depth"] is True)
+        )
         if (
             (d["platform"] != "ios" and not supported_ipad)
+            or camera == "unavailable"
+            or (camera == "rgb_challenge_v1" and (d["moveface"] or d["app_version"] != "0.5.8"))
             or d["purpose"] != "attendance"
             or d["local_sync"]
             or d["state"] != "paired"
@@ -154,15 +161,22 @@ class Terminal(Scope):
         ):
             return None
         return self.conn.execute(
-            """SELECT coalesce(scope_id,id) AS id,id AS registration_id,expires FROM ios_face_trials
-            WHERE org_id=%s AND site_id=%s AND stopped_at IS NULL
-            AND device_id=%s AND version=%s AND key_hash=%s AND starts<=%s AND expires>%s""",
+            """SELECT coalesce(scope_id,id) AS id,id AS registration_id,expires,camera
+            FROM ios_face_trials t WHERE org_id=%s AND site_id=%s AND stopped_at IS NULL
+            AND device_id=%s AND version=%s AND key_hash=%s AND camera=%s AND camera_revision=%s
+            AND starts<=%s AND expires>%s AND (camera='depth' OR EXISTS (
+                SELECT 1 FROM kiosk_accounts a
+                WHERE (a.org_id,a.site_id,a.device_id)=(t.org_id,t.site_id,t.device_id)
+                AND a.password_hash IS NOT NULL
+            ))""",
             (
                 self.org,
                 self.site,
                 self.actor,
                 d["app_version"],
                 hashlib.sha256(d["public_key"]).digest(),
+                camera or "depth",
+                d["camera_revision"],
                 epoch(),
                 epoch(),
             ),
@@ -207,6 +221,7 @@ class Terminal(Scope):
                     "face_trial": {
                         "id": str(trial["id"]),
                         "expires": trial["expires"],
+                        **({"camera": trial["camera"]} if self.row["face_camera"] else {}),
                         "sharing": "organization"
                         if self.contract.operations.face_sharing
                         else "site",
@@ -495,12 +510,41 @@ def roster(t: Terminal, rows: list[dict]):
 
 @router.post("/sync", response_model=SignedReply)
 def sync(data: Sync, t: Terminal = Depends(terminal)):
-    # Older builds must not inherit a previous sync's TrueDepth capability.
-    depth = data.ipad_depth if t.row["platform"] == "ipados" and not t.row["moveface"] else None
+    # Only an attendance kiosk may report its front-camera method. Once a
+    # device reports it, missing reports must not restore legacy phone defaults.
+    d = t.row
+    camera = depth = None
+    camera_revision = d["camera_revision"]
+    if d["platform"] in ("ios", "ipados") and d["purpose"] == "attendance" and not d["moveface"]:
+        camera = data.face_camera
+        if camera is None and (
+            d["face_camera"] is not None or "face_camera" in data.model_fields_set
+        ):
+            camera = "unavailable"
+        if camera is None and d["platform"] == "ipados":
+            depth = data.ipad_depth
+        if camera and (
+            camera != (d["face_camera"] or "depth")
+            or (d["app_version"] and d["app_version"] != data.app_version)
+        ):
+            # The device lock covers this update and the resulting signed reply.
+            # Returning to a previous method/version cannot restore a stale permit.
+            camera_revision += 1
     t.conn.execute(
         """UPDATE devices SET last_seen=now(),app_version=%s,model_version=%s,
-        health=%s,memory_mb=%s,ipad_depth=%s WHERE org_id=%s AND id=%s""",
-        (data.app_version, data.model_version, data.health, data.memory_mb, depth, t.org, t.actor),
+        health=%s,memory_mb=%s,ipad_depth=%s,face_camera=%s,camera_revision=%s
+        WHERE org_id=%s AND id=%s""",
+        (
+            data.app_version,
+            data.model_version,
+            data.health,
+            data.memory_mb,
+            depth,
+            camera,
+            camera_revision,
+            t.org,
+            t.actor,
+        ),
     )
     t.conn.execute(
         """DELETE FROM request_nonces WHERE org_id=%s AND device_id=%s
@@ -515,7 +559,13 @@ def sync(data: Sync, t: Terminal = Depends(terminal)):
         )
         t.row["trusted_until"] = None
         t.audit("device.app_changed", t.actor)
-    t.row.update(app_version=data.app_version, health=data.health, ipad_depth=depth)
+    t.row.update(
+        app_version=data.app_version,
+        health=data.health,
+        ipad_depth=depth,
+        face_camera=camera,
+        camera_revision=camera_revision,
+    )
     w = t.workplace_row
     now = epoch()
     revision = w["revision"]

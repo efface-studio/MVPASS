@@ -23,6 +23,7 @@ class Target(Data):
 class Approve(Target):
     action: Literal["approve"]
     valid_through: date
+    camera: Literal["depth", "rgb_challenge_v1"] = "depth"
 
     @field_validator("valid_through", mode="before")
     @classmethod
@@ -61,6 +62,8 @@ def devices(
           AND (%(status)s::text IS NULL OR status=%(status)s)
           AND (%(term)s='' OR strpos(lower(concat_ws(' ',organization,site,device,
                    slug,slug||'.'||login,app_version,
+                   CASE camera WHEN 'rgb_challenge_v1' THEN 'RGB 일반 카메라 동작 확인 시험'
+                        WHEN 'depth' THEN 'TrueDepth 깊이' END,
                    CASE platform WHEN 'ipados' THEN 'iPadOS 아이패드' ELSE 'iOS iPhone 아이폰' END)),
                    lower(%(term)s))>0)"""
     dates = ctx.conn.execute("SELECT today,latest FROM control.face_dates").fetchone()
@@ -87,7 +90,7 @@ def change(
     ctx: Operator = Depends(operator),
 ):
     result = ctx.conn.execute(
-        "SELECT control.change_face_device(%s,%s,%s,%s,%s,%s) AS operation",
+        "SELECT control.change_face_device(%s,%s,%s,%s,%s,%s,%s) AS operation",
         (
             ctx.id,
             org_id,
@@ -95,6 +98,7 @@ def change(
             device_id,
             data.revision,
             data.valid_through if isinstance(data, Approve) else None,
+            data.camera if isinstance(data, Approve) else None,
         ),
     ).fetchone()["operation"]
     if result == "missing":
@@ -103,6 +107,8 @@ def change(
         raise HTTPException(403, "운영자 계정을 확인하세요.")
     if result == "date":
         raise HTTPException(422, "오늘부터 최대 10년 이내의 만료일을 선택하세요.")
+    if result == "camera":
+        raise HTTPException(409, "기기에서 사용하는 카메라와 인증 방식을 다시 확인하세요.")
     if result == "blocked":
         raise HTTPException(409, "승인할 수 없는 기기입니다. 연결 상태와 기관 설정을 확인하세요.")
     if result == "unchanged":

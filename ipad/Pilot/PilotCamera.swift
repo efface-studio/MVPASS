@@ -27,6 +27,17 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     private var crowdNotice = FaceSound.CrowdNotice()
     // Only the capture queue may read or update this short-lived track.
     private var previewOnly: FaceFeedback?
+    #if !MVPASS_FACE_CHECK
+    private let approvedCamera: KioskFaceCamera
+    private var rgbSession: RGBSession?
+    @Published private(set) var motionProgress: Int?
+    var motionPrompt: ((String) -> Void)?
+
+    init(camera: KioskFaceCamera) {
+        approvedCamera = camera
+        super.init()
+    }
+    #endif
 
     // Clear the overlay even when the next camera frame never arrives.
     private func showTargets(_ overlay: FaceOverlay? = nil) {
@@ -109,9 +120,19 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                 if templates == nil { self.flow = CameraEnrollment(gallery:existing) }
                 #endif
                 self.engine = try Embedder()
-                let sync = try trialSynchronizer(session:self.session,video:self.video,depth:self.depth)
-                sync.setDelegate(self,queue:self.worker)
-                self.link = sync
+                #if MVPASS_FACE_TRIAL && !MVPASS_FACE_CHECK
+                guard self.approvedCamera == KioskFaceCamera.current else { throw Retry("camera") }
+                switch self.approvedCamera {
+                case .motion:
+                    self.rgbSession = RGBSession(enrolling:templates == nil,gallery:templates ?? existing)
+                    try KioskFaceCamera.configureMotion(self.session,video:self.video)
+                    self.video.setSampleBufferDelegate(self,queue:self.worker)
+                case .depth: try self.connectDepth()
+                case .unavailable: throw Retry("camera")
+                }
+                #else
+                try self.connectDepth()
+                #endif
                 self.observer = NotificationCenter.default.addObserver(
                     forName:AVCaptureSession.runtimeErrorNotification,object:self.session,queue:nil
                 ) { [weak self] _ in
@@ -150,7 +171,16 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         }
     }
 
+    private func connectDepth() throws {
+        let sync = try trialSynchronizer(session:session,video:video,depth:depth)
+        sync.setDelegate(self,queue:worker)
+        link = sync
+    }
+
     func cancel() {
+        #if MVPASS_FACE_TRIAL && !MVPASS_FACE_CHECK
+        motionPrompt = nil
+        #endif
         callback = nil
         onClear = nil
         live = false
@@ -175,10 +205,10 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             rotationObserver = source.observe(\.videoRotationAngleForHorizonLevelCapture,
                                                 options:[.initial,.new]) { [weak self] value,_ in
                 let angle = value.videoRotationAngleForHorizonLevelCapture
-                self?.requestTurn {
-                    guard $0.isVideoRotationAngleSupported(angle), $1.isVideoRotationAngleSupported(angle),
-                          $0.videoRotationAngle != angle || $1.videoRotationAngle != angle else { return nil }
-                    return { $0.videoRotationAngle = angle; $1.videoRotationAngle = angle }
+                self?.requestTurn { connections in
+                    guard connections.allSatisfy({ $0.isVideoRotationAngleSupported(angle) }),
+                          connections.contains(where:{ $0.videoRotationAngle != angle }) else { return nil }
+                    return { $0.videoRotationAngle = angle }
                 }
             }
         } else {
@@ -191,10 +221,10 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                 case .landscapeRight: orientation = .landscapeLeft
                 default: return
                 }
-                self?.requestTurn {
-                    guard $0.isVideoOrientationSupported, $1.isVideoOrientationSupported,
-                          $0.videoOrientation != orientation || $1.videoOrientation != orientation else { return nil }
-                    return { $0.videoOrientation = orientation; $1.videoOrientation = orientation }
+                self?.requestTurn { connections in
+                    guard connections.allSatisfy({ $0.isVideoOrientationSupported }),
+                          connections.contains(where:{ $0.videoOrientation != orientation }) else { return nil }
+                    return { $0.videoOrientation = orientation }
                 }
             }
             deviceObserver = NotificationCenter.default.addObserver(
@@ -204,21 +234,28 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         }
     }
 
-    private typealias Turn = (AVCaptureConnection,AVCaptureConnection) -> Void
-    private func requestTurn(_ prepare: @escaping (AVCaptureConnection,AVCaptureConnection) -> Turn?) {
+    private typealias Turn = (AVCaptureConnection) -> Void
+    private func requestTurn(_ prepare: @escaping ([AVCaptureConnection]) -> Turn?) {
         worker.async { [weak self] in
             guard let self, self.running else { return }
             self.pendingTurn?.cancel()
             let work = DispatchWorkItem { [weak self] in
-                guard let self, self.running,
-                      let image = self.video.connection(with:.video),
-                      let depth = self.depth.connection(with:.depthData),
-                      let apply = prepare(image,depth) else { return }
+                guard let self, self.running, let image = self.video.connection(with:.video) else { return }
+                var connections = [image]
+                let synchronized = self.link != nil
+                if synchronized {
+                    guard let map = self.depth.connection(with:.depthData) else { return }
+                    connections.append(map)
+                }
+                guard let apply = prepare(connections) else { return }
                 self.link?.setDelegate(nil,queue:nil)
+                #if !MVPASS_FACE_CHECK
+                if !synchronized { self.video.setSampleBufferDelegate(nil,queue:nil) }
+                #endif
                 self.link = nil
                 self.session.stopRunning()
                 self.session.beginConfiguration()
-                apply(image,depth)
+                connections.forEach(apply)
                 self.session.commitConfiguration()
                 self.previous = .invalid
                 self.previousDepth = .invalid
@@ -228,9 +265,18 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                     self.showTargets()
                     self.captureSize = nil
                 }
-                let sync = AVCaptureDataOutputSynchronizer(dataOutputs:[self.video,self.depth])
-                self.link = sync
-                sync.setDelegate(self,queue:self.worker)
+                if synchronized {
+                    let sync = AVCaptureDataOutputSynchronizer(dataOutputs:[self.video,self.depth])
+                    self.link = sync
+                    sync.setDelegate(self,queue:self.worker)
+                }
+                #if !MVPASS_FACE_CHECK
+                if !synchronized {
+                    self.rgbSession?.reset()
+                    self.timing = .init()
+                    self.video.setSampleBufferDelegate(self,queue:self.worker)
+                }
+                #endif
                 self.session.startRunning()
                 if !self.session.isRunning { self.finish(.failure(Retry("camera"))) }
             }
@@ -245,6 +291,9 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         worker.async { [weak self] in
             guard let self, self.running, self.scan == nil else { return }
             self.flow.restart()
+            #if !MVPASS_FACE_CHECK
+            self.rgbSession?.reset()
+            #endif
             #if MVPASS_FACE_CHECK
             self.lastDisplay = nil
             self.runSummary = CaptureSummary()
@@ -270,7 +319,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             }
             if self.last == 0 || uptime()-self.last >= 1500 {
                 var stalled = self.flow.status
-                stalled.instruction = "깊이 카메라 신호를 기다리고 있어요"
+                stalled.instruction = self.link == nil ? "카메라 신호를 기다리고 있어요" : "깊이 카메라 신호를 기다리고 있어요"
                 stalled.interrupted = true
                 let value = stalled
                 DispatchQueue.main.async {
@@ -285,6 +334,9 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     private func stopPreview() {
         #if MVPASS_FACE_TRIAL
         previewOnly = nil
+        #if !MVPASS_FACE_CHECK
+        if approvedCamera == .motion { video.setSampleBufferDelegate(nil,queue:nil) }
+        #endif
         #endif
         link?.setDelegate(nil,queue:nil)
         link = nil
@@ -295,12 +347,14 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     // The preview layer draws the live video at camera speed. Only refresh
     // rectangles here. Never run the embedder or send another attendance.
     private func trackPreview(_ collection: AVCaptureSynchronizedDataCollection) {
-        guard var current = previewOnly,
-              let frame = collection.synchronizedData(for:video) as? AVCaptureSynchronizedSampleBufferData,
+        guard let frame = collection.synchronizedData(for:video) as? AVCaptureSynchronizedSampleBufferData,
               !frame.sampleBufferWasDropped,
               let image = CMSampleBufferGetImageBuffer(frame.sampleBuffer) else { return }
-        let stamp = CMSampleBufferGetPresentationTimeStamp(frame.sampleBuffer)
-        guard stamp.isNumeric, stamp > previous else { return }
+        trackPreview(image,stamp:CMSampleBufferGetPresentationTimeStamp(frame.sampleBuffer))
+    }
+
+    private func trackPreview(_ image: CVPixelBuffer, stamp: CMTime) {
+        guard var current = previewOnly, stamp.isNumeric, stamp > previous else { return }
         let elapsed = CMTimeSubtract(stamp,previous).seconds
         guard elapsed >= 0.05 else { return }
         previous = stamp
@@ -343,7 +397,13 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         #endif
         engine = nil
         #if MVPASS_FACE_TRIAL
+        #if MVPASS_FACE_CHECK
         let recorded = flow.status.step == .registered ? timing : nil
+        #else
+        let recorded = (rgbSession?.status.step ?? flow.status.step) == .registered ? timing : nil
+        let motionBoxes = rgbSession?.boxes
+        rgbSession = nil
+        #endif
         #if MVPASS_FACE_CHECK
         // The service tab must recheck the roster before showing success.
         let showFeedback = diagnostics && !automatic
@@ -351,6 +411,9 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         let showFeedback = !automatic
         #endif
         let feedback = !showFeedback ? nil : decisionSize.flatMap { size in
+            #if !MVPASS_FACE_CHECK
+            if let motionBoxes { return FaceFeedback(size:size,boxes:motionBoxes) }
+            #endif
             let boxes = scan?.boxes ?? FaceBox.detections(enrollmentFaces,in:CGRect(origin:.zero,size:size),
                                                           subject:flow.subjectIndex,state:.rejected)
             return FaceFeedback(size:size,boxes:boxes)
@@ -378,6 +441,10 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         DispatchQueue.main.async {
             #if MVPASS_FACE_TRIAL
             self.completedTiming = recorded
+            #if !MVPASS_FACE_CHECK
+            self.motionPrompt = nil
+            self.motionProgress = nil
+            #endif
             #if MVPASS_FACE_CHECK
             self.summary = totals
             #endif
@@ -396,6 +463,27 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     }
 
     private func update(frameSize: CGSize? = nil) {
+        #if MVPASS_FACE_TRIAL && !MVPASS_FACE_CHECK
+        if let motion = rgbSession {
+            let feedback = motion.status, guide = motion.guide
+            let progress = motion.checkingPresence ? motion.progress : nil
+            let overlay = frameSize.flatMap { size -> FaceOverlay? in
+                guard !automatic, !motion.enrolling, !motion.boxes.isEmpty else { return nil }
+                return FaceOverlay(size:size,boxes:motion.boxes)
+            }
+            DispatchQueue.main.async {
+                guard self.callback != nil else { return }
+                if self.guide != guide { self.guide = guide }
+                if self.motionProgress != progress { self.motionProgress = progress }
+                if self.status != feedback {
+                    self.status = feedback
+                    self.motionPrompt?(feedback.instruction)
+                }
+                self.showTargets(overlay)
+            }
+            return
+        }
+        #endif
         #if BEFORE
         let value = scan?.status ?? flow.status
         #else
@@ -607,3 +695,79 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         } catch { finish(.failure(error)) }
     }
 }
+
+#if MVPASS_FACE_TRIAL && !MVPASS_FACE_CHECK
+extension PilotCamera: AVCaptureVideoDataOutputSampleBufferDelegate {
+    func captureOutput(_ output: AVCaptureOutput, didOutput buffer: CMSampleBuffer,
+                       from connection: AVCaptureConnection) {
+        guard approvedCamera == .motion, output === video, link == nil,
+              connection === video.connection(with:.video), CMSampleBufferDataIsReady(buffer),
+              let image = CMSampleBufferGetImageBuffer(buffer) else { return }
+        let stamp = CMSampleBufferGetPresentationTimeStamp(buffer)
+        guard stamp.isNumeric else { return }
+        if previewOnly != nil {
+            trackPreview(image,stamp:stamp)
+            return
+        }
+        guard running, let engine, rgbSession != nil else { return }
+        if let expiresAt, epoch() >= expiresAt { finish(.failure(Retry("timeout"))); return }
+        let thermal = ProcessInfo.processInfo.thermalState
+        guard thermal != .serious && thermal != .critical else { finish(.failure(Retry("heat"))); return }
+        if previous.isValid {
+            let delta = CMTimeSubtract(stamp,previous).seconds
+            guard delta >= (idle ? 0.18 : 0.030) else { return }
+        }
+        let size = CGSize(width:CVPixelBufferGetWidth(image),height:CVPixelBufferGetHeight(image))
+        if !previous.isValid {
+            DispatchQueue.main.async { if self.callback != nil { self.captureSize = size } }
+        }
+        previous = stamp
+        let captured = CMTimeConvertScale(stamp,timescale:1000,method:.roundTowardZero).value
+        let now = uptime()
+        last = now
+        var result: LocalMatch?
+        do {
+            try analyze(image) { faces, rgb in
+                idle = automatic && faces.isEmpty
+                if clearScene != nil {
+                    if clearScene?.observe(faces:faces.count,at:captured) == true {
+                        clearScene = nil
+                        DispatchQueue.main.async {
+                            self.onClear?()
+                            self.onClear = nil
+                        }
+                    }
+                    return
+                }
+                result = try rgbSession?.frame(faces,rgb:rgb,now:captured,extract:engine.extract)
+                guard let current = rgbSession else { return }
+                if current.enrolling {
+                    let count = current.subjectIndex == nil ? 0 : 1
+                    presence.observe(faces:count,at:now)
+                    timing.observe(faces:count,at:now)
+                    timing.progress(ready:current.guide.ready,complete:current.status.step == .registered,at:uptime())
+                }
+                if crowdNotice.observe(ambiguous:faces.count > 1 && current.subjectIndex == nil,now:captured) {
+                    DispatchQueue.main.async {
+                        if self.callback != nil, self.live { FaceSound.crowd.play() }
+                    }
+                }
+            }
+            if let expiresAt, epoch() >= expiresAt { finish(.failure(Retry("timeout"))); return }
+            if let result {
+                if result.reason == .match, let index = result.index {
+                    finish(.success(.matched(index)),decisionSize:size)
+                } else {
+                    let reason = result.reason == .ambiguous ? "ambiguous" : "unknown"
+                    finish(.failure(Retry(reason)),decisionSize:size)
+                }
+            } else if let current = rgbSession, current.status.step == .registered {
+                update()
+                finish(.success(.enrollment(current.samples)))
+            } else if clearScene == nil { update(frameSize:size) }
+        } catch let issue as Retry where ["enrolled","similar","inconsistent"].contains(issue.reason) {
+            finish(.failure(issue),decisionSize:size)
+        } catch { finish(.failure(error)) }
+    }
+}
+#endif
