@@ -431,11 +431,6 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         #if BEFORE || MVPASS_SMALL_BASELINE
         let interval: Int64 = idle ? 180 : 90
         guard now-last >= interval else { return }
-        #else
-        // Schedule from capture time on both paths. If inference took
-        // longer on one frame, queue delivery times can appear too close
-        // together even when the sensor observations are independent.
-        let interval = scan == nil ? 0.030 : (idle ? 0.180 : 0.090)
         #endif
         guard running, let engine, scan != nil || flow.wantsFrame(now) else { return }
         if let expiresAt, epoch() >= expiresAt { finish(.failure(Retry("timeout"))); return }
@@ -450,8 +445,17 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
               abs(CMTimeSubtract(stamp,map.timestamp).seconds) <= 1.0/30.0,
               !previous.isValid || stamp > previous,
               !previousDepth.isValid || map.timestamp > previousDepth else { return }
+        let captured = CMTimeConvertScale(stamp,timescale:1000,method:.roundTowardZero).value
         #if !BEFORE && !MVPASS_SMALL_BASELINE
-        if previous.isValid, CMTimeSubtract(stamp,previous).seconds < interval { return }
+        // Schedule from capture time on both paths. If inference took
+        // longer on one frame, queue delivery times can appear too close
+        // together even when the sensor observations are independent.
+        if previous.isValid {
+            let elapsed = CMTimeConvertScale(CMTimeSubtract(stamp,previous),timescale:1000,method:.roundTowardZero).value
+            if let scan {
+                guard idle ? elapsed >= 180 : scan.shouldProcess(elapsed:elapsed,captured:captured) else { return }
+            } else if elapsed < 30 { return }
+        }
         #endif
         if !previous.isValid {
             #if MVPASS_FACE_CHECK
@@ -476,7 +480,6 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         previous = stamp
         previousDepth = map.timestamp
         last = now
-        let captured = CMTimeConvertScale(stamp,timescale:1000,method:.roundTowardZero).value
         var enrollmentFaces: [Face] = []
         do {
             var result: LocalMatch?

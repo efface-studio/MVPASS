@@ -414,6 +414,34 @@ for size in [CGSize(width:1080,height:1920), CGSize(width:1920,height:1080)] {
     }
 }
 print("얼굴별 회색 표시·앞사람 단독 초록/빨강 표시·가로세로 크기와 좌우 반전 검증 통과")
+// Exercise the capture scheduler separately from Vision and camera latency.
+private func probeSchedule(hz: Int64, adaptive: Bool) -> [Int64] {
+    var frames: [Int64] = [0]
+    var last: Int64 = 0
+    for tick in 1...hz {
+        let now = tick*1000/hz
+        let since = now-frames.last!
+        let due = adaptive
+            ? AttendanceScan.shouldProcess(elapsed:now-last,sinceProbe:since,collectingDepth:false)
+            : now-last >= 90
+        guard due else { continue }
+        last = now
+        if since >= 180 { frames.append(now) }
+        if frames.count == 3 { break }
+    }
+    return frames
+}
+for hz: Int64 in [15,24,30,60] {
+    let before = probeSchedule(hz:hz,adaptive:false)
+    let after = probeSchedule(hz:hz,adaptive:true)
+    precondition(after.count == 3 && after[1] >= 180 && after[2]-after[1] >= 180)
+    precondition(after[2] <= before[2])
+    if hz == 15 { precondition(after == [0,200,400]) }
+    print("표본 수집",hz,"Hz",before,after)
+}
+precondition(!AttendanceScan.shouldProcess(elapsed:64,sinceProbe:nil,collectingDepth:true))
+precondition(AttendanceScan.shouldProcess(elapsed:65,sinceProbe:nil,collectingDepth:true))
+precondition(!AttendanceScan.shouldProcess(elapsed:65,sinceProbe:179,collectingDepth:true))
 #endif
 if CommandLine.arguments.contains("--conflicts") {
     try gallerySweep()
