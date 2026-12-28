@@ -28,13 +28,29 @@ for (const operator of [false, true]) {
     await bar.getByRole("link",{name:target,exact:true}).click();
     await expect(bar.locator('[aria-current=page]')).toHaveAccessibleName(target);
     const address = page.url();
+    const longSite = "중구청소년센터 신관 청소년 문화활동 지원실";
+    if (!operator) {
+      await page.route(/\/admin\/sites$/, async route=>{
+        const response = await route.fetch();
+        const sites: {name:string}[] = await response.json();
+        await route.fulfill({response, json:sites.map((s,i)=>i ? s : {...s, name:longSite})});
+      });
+    }
     await page.reload();
     await expect(top).toHaveAttribute("aria-pressed","true");
     await expect(bar.locator('[aria-current=page]')).toHaveAccessibleName(target);
-    for (const width of [1600,1470,1360,1261,1160,1024,941,940,390,320]) {
+    if (!operator) {
+      await page.getByRole("button",{name:"사업장 범위", exact:true}).click();
+      await page.getByRole("option",{name:longSite}).click();
+      await expect(page.locator(".topbar .workspace-picker")).toContainText(longSite);
+    }
+    for (const width of [1600,1470,1360,1350,1261,1160,1131,1024,941,940,390,320]) {
       await page.setViewportSize({width,height:810});
       if (width > 940) {
         await expect(bar).toBeVisible();
+        const home = page.locator(".topbar .brand-link");
+        expect(await home.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+        expect(await page.locator(".topbar .directory-search").evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
         expect(await page.locator(".topbar").evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
         expect(await bar.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
         expect(await groups.boundingBox().then(rect=>!!rect&&rect.width>0)).toBe(true);
