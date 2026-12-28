@@ -149,6 +149,15 @@ test("운영자가 기관을 개설하고 사용 중인 기관의 기능과 이�
   await expect(page.locator(".brand-example .tenant-mark")).toBeVisible();
   await page.getByLabel("강조색 코드").fill("#FFF000");
   await expect(page.locator(".brand-example .btn.primary")).toHaveCSS("color","rgb(0, 0, 0)");
+  const previewTabs = page.getByRole("group", { name: "미리보기 화면" });
+  for (const name of ["관리자 웹", "키오스크", "회원 웹"]) {
+    const tab = previewTabs.getByRole("button", { name, exact:true });
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".brand-example")).toHaveAccessibleName(new RegExp(name + " 로고와 강조색"));
+    await expect(page.locator(".brand-example .tenant-mark")).toBeVisible();
+    await expect(page.locator(".brand-example .btn.primary")).toHaveCSS("color","rgb(0, 0, 0)");
+  }
   await expect(page.locator(".topbar .tenant-mark")).toHaveCount(0);
   await page.getByLabel("강조색 코드").fill("#087553");
   await button(page,"변경 사항 저장").click();
