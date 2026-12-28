@@ -78,6 +78,25 @@ def build(out):
                 shutil.copyfile(src, target)
             continue
         subprocess.run(docker + ["cp", container + ":/app/" + source, str(target)], check=True)
+    # A public 404 or an unavailable origin must not require another fetch.
+    # Keep standalone error HTML out of the public asset list and the sitemap.
+    errors = {}
+    with tempfile.TemporaryDirectory(dir=out.parent) as recovery:
+        if LOCAL:
+            base = Path(LOCAL) / ".next/recovery"
+        else:
+            base = Path(recovery) / "recovery"
+            subprocess.run(docker + ["cp", container + ":/app/.next/recovery", str(base)], check=True)
+        for lang in ("ko", "en", "zh", "ja"):
+            statuses = (404, 500, 502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 530) if lang == "ko" else (404, 500)
+            for status in statuses:
+                key = f"{lang}-{status}"
+                document = (base / f"{key}.html").read_text(encoding="utf-8")
+                if ('<script' in document or f'data-status="{status}"' not in document
+                        or f'<html lang="{lang}">' not in document or 'content="noindex,nofollow"' not in document):
+                    raise RuntimeError("Invalid error document " + key)
+                errors[key] = document
+    (out / "errors.json").write_text(json.dumps(errors, ensure_ascii=False))
     for name in FILES:
         (assets / name).write_bytes(read("/" + name)[0])
     pages = {path: render(path) for path in PAGES}

@@ -60,6 +60,17 @@ def inspect(
             conn.request("GET", path, headers=headers)
         response = conn.getresponse()
         content = response.read()
+        if path.startswith("/v1/") and b'class="mp-recovery"' in content:
+            raise RuntimeError("API 오류를 문서로 변경하면 안 됩니다.")
+        if host == "not-registered-mvpass-qa.mvpass.kr" and path in ("/", "/admin", "/install"):
+            if (b'data-context="tenant"' not in content or b'data-status="404"' not in content
+                    or b'/_recovery/visit.js' not in content
+                    or "text/html" not in response.getheader("Content-Type", "")
+                    or "noindex" not in response.getheader("X-Robots-Tag", "")
+                    or "no-store" not in response.getheader("Cache-Control", "")):
+                raise RuntimeError("미등록 기관 안내 및 캐시·검색 제외 정책을 확인하세요.")
+        if host == PLATFORM and path == "/contact" and b'data-context="page"' not in content:
+            raise RuntimeError("운영자 오류 화면을 확인하세요.")
         proof = re.fullmatch(r"/([a-f0-9]{32})\.txt", path)
         label = "IndexNow 확인 파일" if proof else path
         if response.status != expected:

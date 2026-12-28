@@ -30,6 +30,10 @@
 		method GET HEAD POST
 		path /v1/install/*
 	}
+	@visitScript {
+		method GET HEAD
+		path /_recovery/visit.js
+	}
 	@tenantAssets {
 		method GET HEAD
 		path /favicon.ico /apple-icon.png /icon.svg /mvpass.svg /_next/static/* /fonts/* /catalog/*
@@ -60,6 +64,16 @@
 	@webDocuments {
 		method GET HEAD
 		not path /v1/*
+	}
+	# Keep JSON, static files, RSC requests and the device API out of the
+	# document error handler, including when an upstream is unavailable.
+	@document {
+		method GET HEAD
+		not host devices.mvpass.kr
+		not path /v1 /v1/* /_next/* /_recovery/* /catalog/* /fonts/* /product/*
+		not path_regexp (?i)\.(?:css|js|mjs|json|txt|xml|svg|ico|png|webp|jpg|jpeg|gif|woff2?|map|pdf|zip|apk|ipa|exe|mp4|webm)$
+		not header Accept application/json*
+		not header RSC 1
 	}
 	@plain header X-Forwarded-Proto http
 	@indexNowProof {
@@ -102,6 +116,15 @@
 		}
 		respond @wrongHost 404
 		redir @plain https://{host}{uri} 308
+		vars @document recovery page
+		vars @oauthCallback recovery signIn
+		@recover expression `{vars.recovery} != null`
+		intercept @recover {
+			@problem status 4xx 5xx
+			handle_response @problem {
+				error "Page unavailable" {resp.status_code}
+			}
+		}
 		route @inquiries {
 			request_body {
 				max_size 24KiB
@@ -157,11 +180,19 @@
 		}
 		route @tenant {
 			header X-Robots-Tag "noindex, nofollow, nosnippet"
+			handle @visitScript {
+				root * /srv/recovery
+				rewrite * /visit.js
+				header Cache-Control "no-store"
+				file_server
+			}
 			route @tenantPages {
 				header Cache-Control "no-store"
+				vars @document recovery tenant
 				forward_auth api:8000 {
 					uri /v1/tenant/check
 				}
+				vars @document recovery page
 				rewrite / /member
 				reverse_proxy web:3000 {
 					header_up X-Forwarded-Proto https
@@ -191,5 +222,46 @@
 			header_up X-Forwarded-Proto https
 		}
 		respond 404
+	}
+	handle_errors {
+		@screen expression `{vars.recovery} != null`
+		route @screen {
+			header {
+				-Server
+				-Content-Encoding
+				-Content-Length
+				-Content-Disposition
+				-Link
+				-X-Powered-By
+				-ETag
+				-Last-Modified
+				X-MovePass-Recovery 1
+				Strict-Transport-Security "max-age=86400"
+				Permissions-Policy "camera=(), microphone=(), geolocation=()"
+				Content-Type "text/html; charset=utf-8"
+				Cache-Control "private, no-store, no-transform"
+				X-Robots-Tag "noindex, nofollow, nosnippet"
+				X-Content-Type-Options nosniff
+				X-Frame-Options DENY
+				Referrer-Policy no-referrer
+				Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+			}
+			root * /srv/recovery
+			vars lang ko
+			@english path /en /en/*
+			@japanese path /ja /ja/*
+			@chinese path /zh /zh/*
+			vars @english lang en
+			vars @japanese lang ja
+			vars @chinese lang zh
+			@missing expression `{vars.recovery} == "tenant" && {err.status_code} == 404`
+			@invalid expression `{vars.recovery} == "signIn" && {err.status_code} == 400`
+			vars template {vars.lang}-{err.status_code}
+			vars @missing template tenant
+			vars @invalid template signIn
+			try_files /{vars.template}.html /{vars.lang}-500.html
+			file_server
+		}
+		respond "" {err.status_code}
 	}
 }

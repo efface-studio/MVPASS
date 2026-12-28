@@ -1,0 +1,261 @@
+.mp-recovery, .mp-recovery * { box-sizing: border-box; }
+.mp-recovery {
+  --mp-ink: #10192c;
+  --mp-blue: #1e53e8;
+  --mp-muted: #535f73;
+  --mp-width: 1180px;
+  background: #fff;
+  overflow-x: clip;
+  color: var(--mp-ink);
+  color-scheme: light;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: 0 clamp(28px, 6vw, 112px);
+  display: grid;
+  grid-template-rows: auto 1fr;
+  font: 16px/1.55 "MovePass UI", "Pretendard Variable", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  letter-spacing: -.025em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  -webkit-font-smoothing: antialiased;
+}
+.mp-recovery:lang(zh), .mp-recovery:lang(ja) { word-break: normal; letter-spacing: 0; }
+.mp-recovery :is(a, button) {
+  cursor: pointer;
+  text-decoration: none;
+  font-family: inherit;
+  letter-spacing: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  transition: color .16s, background-color .16s, transform .16s;
+}
+.mp-recovery :is(a, button, input):focus-visible { outline: 3px solid #123ca8; outline-offset: 4px; }
+.mp-recovery :is(a, button):active { transform: translateY(1px); }
+.mp-recovery header {
+  width: min(100%, var(--mp-width));
+  z-index: 1;
+  margin-inline: auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: max(env(safe-area-inset-top), 22px);
+  padding-bottom: 20px;
+}
+.mp-recovery header a {
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--mp-muted);
+}
+.mp-recovery header a:hover, .mp-recovery .mp-return:hover { color: var(--mp-blue); }
+.mp-recovery .mp-logo { display: block; width: 124px; height: auto; }
+.mp-recovery main {
+  width: min(100%, 660px);
+  margin: auto;
+  padding-block: 26px max(88px, 13svh);
+  text-align: center;
+  outline: none;
+}
+.mp-recovery h1 {
+  color: inherit;
+  font-size: clamp(32px, 3.05vw, 42px);
+  line-height: 1.32;
+  letter-spacing: -.043em;
+  font-weight: 700;
+  margin: 0;
+  text-wrap: balance;
+}
+.mp-recovery p {
+  font-size: clamp(17px, 1.45vw, 19px);
+  line-height: 1.7;
+  margin: 16px auto 0;
+  color: var(--mp-muted);
+  max-width: 21.5em;
+  font-weight: 450;
+  text-wrap: balance;
+}
+.mp-recovery:lang(en) p { max-width: 24em; }
+.mp-recovery:lang(ja) p, .mp-recovery:lang(zh) p { text-wrap: balance; }
+.mp-recovery .mp-actions {
+  margin-top: 34px;
+  justify-content: center;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.mp-recovery .mp-action {
+  background: var(--mp-blue);
+  padding: 0 25px;
+  border: none;
+  border-radius: 14px;
+  font-size: 17px;
+  font-weight: 650;
+  min-height: 56px;
+  color: white;
+}
+.mp-recovery .mp-action:hover { background: #123fd1; }
+.mp-recovery .mp-return {
+  color: #3f4c63;
+  background: #f1f4f8;
+  padding: 0 24px;
+  font-size: 17px;
+  min-height: 56px;
+  border-radius: 14px;
+  font-weight: 600;
+}
+.mp-recovery .mp-code {
+  --size: clamp(94px, min(15.5vw, 19svh), 196px);
+  display: flex;
+  justify-content: center;
+  margin: 0 auto clamp(22px, 3.4svh, 42px);
+  width: fit-content;
+  direction: ltr;
+  user-select: none;
+}
+.mp-recovery .mp-digit {
+  --delay: 0ms;
+  --tilt: -13deg;
+  --rebound: -33%;
+  position: relative;
+  width: var(--size);
+  aspect-ratio: 8/9;
+}
+.mp-recovery .mp-digit:nth-child(2) { --delay: 84ms; --tilt: 8deg; --rebound: -40%; }
+.mp-recovery .mp-digit:last-child { --delay: 161ms; --tilt: 14deg; --rebound: -29%; }
+.mp-recovery .mp-digit > span {
+  position: absolute;
+  inset: 0;
+  color: transparent;
+  font: 800 var(--size)/1.125 system-ui, sans-serif;
+  letter-spacing: 0;
+  background: center center / contain no-repeat;
+  transform-origin: 50% 93%;
+}
+.mp-recovery [data-digit="0"] > span { background-image: url("./digits/0.webp"); }
+.mp-recovery [data-digit="1"] > span { background-image: url("./digits/1.webp"); }
+.mp-recovery [data-digit="2"] > span { background-image: url("./digits/2.webp"); }
+.mp-recovery [data-digit="3"] > span { background-image: url("./digits/3.webp"); }
+.mp-recovery [data-digit="4"] > span { background-image: url("./digits/4.webp"); }
+.mp-recovery [data-digit="5"] > span { background-image: url("./digits/5.webp"); }
+.mp-recovery [data-digit="6"] > span { background-image: url("./digits/6.webp"); }
+.mp-recovery [data-digit="7"] > span { background-image: url("./digits/7.webp"); }
+.mp-recovery [data-digit="8"] > span { background-image: url("./digits/8.webp"); }
+.mp-recovery [data-digit="9"] > span { background-image: url("./digits/9.webp"); }
+.mp-recovery .mp-digit[data-digit="1"] { margin-inline: calc(var(--size) * -.09); }
+.mp-recovery .mp-digit::before {
+  content: "";
+  position: absolute;
+  width: 112%;
+  height: 17%;
+  bottom: -2%;
+  left: -6%;
+  background:
+    radial-gradient(ellipse 35% 22% at var(--foot, 50%) 47%, rgb(14 44 127 / .28), transparent 96%),
+    radial-gradient(ellipse closest-side, rgb(45 98 218 / .17), transparent);
+  transform-origin: var(--foot, 50%) center;
+}
+.mp-recovery [data-digit="4"] { --foot: 61%; }
+.mp-recovery [data-digit="1"] { --foot: 56%; }
+.mp-recovery [data-digit="7"] { --foot: 42%; }
+.mp-recovery .mp-address { margin: 28px auto 0; max-width: 392px; text-align: left; }
+.mp-recovery .mp-address[hidden] { display: none; }
+.mp-recovery .mp-address label {
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  background: #f4f6fa;
+  border: 1px solid #dce2eb;
+  border-radius: 14px;
+  font-size: 17px;
+  color: #535f73;
+}
+.mp-recovery .mp-address label:focus-within { box-shadow: 0 0 0 2px var(--mp-blue); border-color: transparent; }
+.mp-recovery .mp-address label span { flex: none; white-space: nowrap; }
+.mp-recovery .mp-address input {
+  min-width: 0;
+  flex: 1 1 0;
+  width: 0;
+  font: inherit;
+  color: var(--mp-ink);
+  height: 56px;
+  border: 0;
+  background: transparent;
+  outline: none;
+  box-shadow: none;
+  padding: 0 6px 0 0;
+}
+.mp-recovery .mp-address input::placeholder { color: #687589; }
+.mp-recovery .mp-address button { width: 100%; margin-top: 12px; }
+.mp-recovery .mp-address p { margin: 8px 0 0; color: #b12935; font-size: 15px; }
+.mp-recovery .mp-address p:empty { display: none; }
+.mp-recovery .mp-address:not([hidden]) + .mp-actions { margin-top: 8px; }
+.mp-recovery .mp-address:not([hidden]) + .mp-actions .mp-return {
+  width: auto; font-size: 15px; min-height: 44px; background: transparent;
+}
+@media (max-width: 800px) {
+  .mp-recovery { padding-inline: clamp(22px, 6vw, 46px); }
+  .mp-recovery header { padding-block: max(12px, env(safe-area-inset-top)) 10px; }
+  .mp-recovery header a { font-size: 14px; }
+  .mp-recovery .mp-logo { width: 104px; }
+  .mp-recovery main { padding-block: 24px max(60px, 12svh); }
+  .mp-recovery .mp-code { --size: min(26.7vw, 17svh, 142px); margin-bottom: 26px; }
+  .mp-recovery h1 { font-size: clamp(25px, 7.35vw, 34px); letter-spacing: -.045em; }
+  .mp-recovery p { margin-top: 14px; font-size: 16px; max-width: 19.5em; }
+  .mp-recovery .mp-actions { margin-top: 28px; gap: 9px; }
+  .mp-recovery .mp-action, .mp-recovery .mp-return { padding-inline: 18px; font-size: 16px; min-height: 52px; }
+  .mp-recovery .mp-address { margin-top: 24px; }
+  .mp-recovery .mp-address label span { font-size: 16px; }
+  .mp-recovery .mp-address input { height: 52px; }
+}
+@media (max-width: 380px) {
+  .mp-recovery .mp-actions { flex-direction: column; }
+  .mp-recovery .mp-actions a, .mp-recovery .mp-actions button { width: 100%; }
+}
+@media (max-height: 650px) {
+  .mp-recovery header { padding-block: 8px; }
+  .mp-recovery main { padding-block: 12px max(30px, env(safe-area-inset-bottom)); }
+  .mp-recovery .mp-code { --size: clamp(66px, 14svh, 90px); margin-bottom: 18px; }
+  .mp-recovery h1 { font-size: clamp(24px, 5.7svh, 32px); }
+  .mp-recovery p { margin-top: 8px; }
+  .mp-recovery .mp-address, .mp-recovery .mp-actions { margin-top: 18px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mp-recovery .mp-digit > span { animation: mp-drop 1320ms linear var(--delay) backwards; }
+  .mp-recovery .mp-digit::before { animation: mp-contact 1320ms ease-in-out var(--delay) backwards; }
+  /* Each flight accelerates on the way down, losing height and time at each landing. */
+  @keyframes mp-drop {
+    0% { transform: translateY(-64svh) rotate(var(--tilt)); animation-timing-function: cubic-bezier(.33, 0, .67, .33); }
+    31% { transform: translateY(0) scale(.98, 1.04); }
+    34% { transform: scale(1.09, .84); animation-timing-function: ease-out; }
+    38% { transform: translateY(-6%) scale(.965, 1.06); animation-timing-function: cubic-bezier(.33, .67, .67, 1); }
+    50% { transform: translateY(var(--rebound)) rotate(calc(var(--tilt) * -.28)); animation-timing-function: cubic-bezier(.33, 0, .67, .33); }
+    62% { transform: translateY(0) scale(.99, 1.02); }
+    64.5% { transform: scale(1.044, .917); animation-timing-function: ease-out; }
+    67% { transform: translateY(-2%) scale(.985, 1.025); animation-timing-function: cubic-bezier(.33, .67, .67, 1); }
+    74% { transform: translateY(-10%) rotate(calc(var(--tilt) * .1)); animation-timing-function: cubic-bezier(.33, 0, .67, .33); }
+    81% { transform: translateY(0); }
+    83% { transform: scale(1.02, .963); animation-timing-function: cubic-bezier(.33, .67, .67, 1); }
+    88% { transform: translateY(-2.4%); animation-timing-function: cubic-bezier(.33, 0, .67, .33); }
+    92% { transform: translateY(0); }
+    94% { transform: scale(1.007, .986); }
+    100% { transform: none; }
+  }
+  @keyframes mp-contact {
+    0%, 12% { opacity: 0; transform: scale(1.38, 1.6); }
+    31%, 35%, 62%, 66%, 81%, 84%, 93%, 100% { opacity: 1; transform: none; }
+    50% { opacity: .24; transform: scale(1.23, 1.55); }
+    74% { opacity: .52; transform: scale(1.11, 1.25); }
+    88% { opacity: .8; transform: scale(1.05, 1.1); }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mp-recovery :is(a, button) { transition: none; }
+  .mp-recovery :is(a, button):active { transform: none; }
+}
+@media (forced-colors: active) {
+  .mp-recovery .mp-digit > span { color: CanvasText; background: none; }
+  .mp-recovery .mp-action, .mp-recovery .mp-return { border: 1px solid ButtonText; }
+}

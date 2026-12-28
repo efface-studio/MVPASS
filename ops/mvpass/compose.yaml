@@ -145,7 +145,10 @@ services:
   gateway:
     <<: *runtime
     image: mvpass-gateway:${MVPASS_VERSION:-local}
-    build: .
+    build:
+      context: .
+      additional_contexts:
+        web_release: service:web
     env_file:
       - path: ${MVPASS_SECRETS_DIR:?}/indexnow.env
         required: false

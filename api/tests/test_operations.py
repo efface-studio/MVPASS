@@ -128,7 +128,8 @@ def test_previous_web_label_only_redirects_pages_to_its_current_owner(trial):
             follow_redirects=False,
         )
 
-    assert get().status_code == 404
+    blocked = get()
+    assert blocked.status_code == 404 and not blocked.content
     client.app.state.settings = replace(cfg, previous_web_labels=frozenset([old["slug"]]))
     for path in ("/", "/apply", "/install", "/admin?mode=1&key=2"):
         for method in ("GET", "HEAD"):

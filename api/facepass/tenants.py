@@ -4,7 +4,7 @@ import re
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import RedirectResponse
 from psycopg import Connection
 
 from . import branding
@@ -119,15 +119,9 @@ def check(request: Request, conn: Connection = Depends(connection, scope="functi
     if not registered(request, conn):
         if redirect := previous_page(request):
             return redirect
-        return HTMLResponse(
-            '<!doctype html><html lang="ko"><meta charset="utf-8">'
-            '<meta name="viewport" content="width=device-width,initial-scale=1">'
-            '<title>MVPASS · 기관 주소 확인</title><main style="margin:15vh auto;padding:24px;'
-            'max-width:440px;font-family:system-ui;color:#151c2a"><h1>기관 주소를 확인해 주세요.</h1>'
-            "<p>등록되지 않았거나 현재 이용할 수 없는 주소입니다.</p>"
-            '<a href="https://mvpass.kr/">MVPASS 홈으로</a></main></html>',
-            status_code=404,
-        )
+        # Only the gateway renders the branded document. No tenant information
+        # or request details are sent back by this internal check.
+        return Response(status_code=404)
     return Response(status_code=204)
 
 
