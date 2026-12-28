@@ -1,4 +1,5 @@
 import { tenantLabel } from "@/lib/tenantAddress";
+import { WorkspaceLinks } from "./WorkspaceLinks";
 import { ChannelLabels } from "./FeatureChannels";
 import { useState } from "react";
 import { ArrowRight, Building2, ChevronRight, Plus, Search, SlidersHorizontal, X } from "lucide-react";
@@ -17,7 +18,7 @@ interface Directory {
 
 type Mode="list"|"access"|"staff";
 const pageTitles={
-  list:["기업·기관 관리","이용 등급과 기능을 설정하고 기관별 상태를 관리하세요."],
+  list:["기업·기관 관리","기관명을 눌러 설정을 바꾸거나, 사용자 관리와 기관 업무를 바로 여세요."],
   access:["주소·이용 정책","기관을 선택해 전용 주소와 로그인 시간, QR 유효 시간, 신청 기간을 변경하세요."],
   staff:["기관 관리자","기관을 선택해 소속 사업장과 관리자별 이용 상태를 확인하세요."],
 };
@@ -27,19 +28,22 @@ export const AddCustomer=()=> <a className="btn primary" href="#new"><Plus aria-
 export function OrganizationRows({rows,user,mode="list",compact=false}:{
   rows:Customer[];user:Operator;mode?:Mode;compact?:boolean;
 }) {
-  return <div className={"op-directory"+(compact?" compact":"")}>
-    <div aria-hidden="true" className="op-row op-columns"><span>기업·기관명 / 기관 주소</span>
-      <span>이용 등급</span><span>사용 기능</span><span>상태</span><span>최근 변경</span><span/></div>
+  const manage = !compact && mode === "list";
+  return <div className={"op-directory"+(compact?" compact":manage?" op-workspaces":"")}>
+    <div className="op-directory-head" aria-hidden="true"><div className="op-row op-columns"><span>기업·기관명 / 기관 주소</span>
+      <span>이용 등급</span><span>사용 기능</span><span>상태</span><span>최근 변경</span><span/></div>{manage&&<span>바로가기</span>}</div>
     <ul aria-label="기관 목록">{rows.map(row=>{
       const n=extras(user.options,row.plan,row.features).length;
+      const address = tenantLabel(row.slug) + ".mvpass.kr";
       return <li key={row.id}>
         <a className="op-row" href={"#"+row.id+(mode==="list"?"":"/"+mode)}>
           <span className="op-name"><Building2 aria-hidden/><span><strong>{row.name}</strong>
-            <small>{tenantLabel(row.slug)}.mvpass.kr</small></span></span>
+            <small title={address}>{address}</small></span></span>
           <span>{user.plans[row.plan]}</span><span>{row.features.length}개 기능{n>0&&<small className="op-added">등급 외 {n}개</small>}</span>
           <span><Pill tone={row.enabled?"good":"warn"}>{row.enabled?"이용 중":"일시 중지"}</Pill></span>
           <time dateTime={row.updated_at}>{updated(row.updated_at)}</time><ChevronRight aria-hidden size={18}/>
         </a>
+        {manage && (row.enabled ? <WorkspaceLinks org={row}/> : <span className="op-paused">이용 재개 후 가능</span>)}
       </li>;
     })}</ul>
   </div>;

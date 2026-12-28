@@ -3,6 +3,7 @@ import type { Entitlements } from "./features";
 import type { Kind, RequestState } from "./applications";
 
 export interface Session extends Entitlements {
+  platform?: boolean;
   expires_at: number;
   slug: string;
   login: string;
@@ -109,7 +110,7 @@ export interface Summary extends Record<Outcome, number> {
   hours: Hour[];
 }
 export interface Page<T> { total: number; items: T[] }
-export interface Audit { id: string; action: string; created_at: string; target_id: string | null; actor_id: string }
+export interface Audit { platform_actor?: boolean; id: string; action: string; created_at: string; target_id: string | null; actor_id: string }
 export type VisitPurpose = "attendance" | "reservation";
 interface ServiceEntry {
   id: string;

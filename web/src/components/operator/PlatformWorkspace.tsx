@@ -14,6 +14,7 @@ import { CustomerLinks } from "./CustomerLinks";
 import { SocialSettings } from "./SocialSettings";
 import { Updates } from "./Updates";
 import { CustomerEditor } from "./CustomerEditor";
+import { WorkspaceLinks } from "./WorkspaceLinks";
 import { OrganizationList, OverviewPage } from "./Directory";
 import { AccessSettings, Administrators, History, MyAccount } from "./Controls";
 import { tabs, type Tab, type Customer, type Details, type Operator } from "./options";
@@ -113,8 +114,10 @@ export default function Workspace({user,exit}:{user:Operator;exit:()=>void}) {
           <a className="op-back" href={"#"+(tab==="changes"?"list":tab)}><ArrowLeft aria-hidden size={17}/>{tab==="approvals" ? "전체 기기 승인" : "기관 목록"}</a>
           {creating?<CustomerEditor key="new" user={user} saved={saved} reload={()=>reload("")}/>:
           !record||!detail.data?<Loading error={detail.error}/>:<>
-            <div className="op-title org-identity"><div><h1>{record.name}</h1><p>{tenantLabel(record.slug)}.mvpass.kr · {user.plans[record.plan]}</p></div>
-              <Pill tone={record.enabled?"good":"warn"}>{record.enabled?"이용 중":"일시 중지"}</Pill>
+            <div className="op-title op-organization"><div><div className="op-org-heading"><h1>{record.name}</h1>
+              <Pill tone={record.enabled?"good":"warn"}>{record.enabled?"이용 중":"일시 중지"}</Pill></div>
+              <p>{tenantLabel(record.slug)}.mvpass.kr · {user.plans[record.plan]}</p></div>
+              <WorkspaceLinks org={record} detail/>
             </div>
             <nav aria-label="기관 세부 설정" className="op-sections">{sections.map(([key,text])=>
               <a key={key} aria-current={key===sub?"page":undefined} href={"#"+record.id+(key==="list"?"":"/"+key)}>{text}</a>

@@ -1,3 +1,4 @@
+import { auditTitle } from "@/lib/audit";
 import { useState, type FormEvent } from "react";
 import { ChevronRight, KeyRound, LogOut, Settings2 } from "lucide-react";
 import { errorText, localDate, query, request, textField, useResource } from "@/lib/api";
@@ -131,7 +132,7 @@ export function AccessSettings({org,user,onSaved}:ControlProps) {
 
 function ChangeDetails({entry, user, close}: {entry: Change; user: Operator; close: () => void}) {
   const {action, name, login, created_at, org_id, snapshot: record} = entry;
-  const title = actions[action] ?? action;
+  const title = record && "workspace" in record ? auditTitle(record.workspace) : actions[action] ?? action;
   return <Modal inspector title={title} close={close}>
     <section className="inspector-section">
       <dl className="details">
@@ -140,7 +141,14 @@ function ChangeDetails({entry, user, close}: {entry: Change; user: Operator; clo
         <dt>변경 시각</dt><dd><time dateTime={created_at}>{updated(created_at)}</time></dd>
       </dl>
     </section>
-    {record && ("device_id" in record ? <section className="inspector-section">
+    {record && ("workspace" in record ? <section className="inspector-section">
+      <h3>기관 업무 기록</h3>
+      <dl className="details">
+        {record.site_id && <><dt>사업장 ID</dt><dd><CopyValue label="사업장 ID" value={record.site_id}/></dd></>}
+        {record.target_id && <><dt>대상 ID</dt><dd><CopyValue label="대상 ID" value={record.target_id}/></dd></>}
+        <dt>감사 기록 ID</dt><dd><CopyValue label="감사 기록 ID" value={record.audit_id}/></dd>
+      </dl>
+    </section> : "device_id" in record ? <section className="inspector-section">
       <h3>기기 승인 내역</h3>
       <dl className="details">
         <dt>사업장</dt><dd>{record.site}</dd>
@@ -194,9 +202,9 @@ export function History({org,user,revision}:WorkspaceProps & {org?:Customer}) {
   const [detail, inspect] = useState<Change>();
   const {data,error}=useResource<{items:Change[];total:number}>("/changes"+query({org_id:org?.id,category:type,offset:page*25}),revision,0,"platform");
   return <>
-    {!org&&<div className="op-title"><div><h1>변경 이력</h1><p>기관 설정과 계정 변경, 운영자 접속 기록을 확인하세요.</p></div></div>}
+    {!org&&<div className="op-title"><div><h1>변경 이력</h1><p>기관 업무와 설정 변경, 운영자 접속 기록을 확인하세요.</p></div></div>}
     <div className="op-tools"><div role="group" aria-label="기록 구분">
-      {[["","전체"],["customer","기관 설정"],["account","계정 관리"],...(!org?[["session","운영자 접속"]]:[])].map(([key="",text])=>
+      {[["","전체"],["customer","기관 설정"],["workspace","기관 업무"],["account","계정 관리"],...(!org?[["session","운영자 접속"]]:[])].map(([key="",text])=>
         <button key={key} aria-pressed={key===type} onClick={()=>{choose(key);setPage(0);}}>{text}</button>)}
     </div>{data && <span className="list-count" role="status">총 <b>{data.total.toLocaleString()}건</b></span>}</div>
     {!data?<Loading error={error}/>:data.items.length?<>
@@ -206,8 +214,8 @@ export function History({org,user,revision}:WorkspaceProps & {org?:Customer}) {
         </div>
         <ul className="op-journal">{data.items.map(entry=>{
           const {id,action,created_at,login,name,snapshot:s}=entry;
-          const title=actions[action]??action;
-          const target = s && "device_id" in s ? s.site+" · "+s.device :
+          const title=s && "workspace" in s ? auditTitle(s.workspace) : actions[action]??action;
+          const target = s && "workspace" in s ? "기관 업무" : s && "device_id" in s ? s.site+" · "+s.device :
             s && "publication" in s ? (s.kind==="app"?"앱":"환영 화면")+" #"+s.publication :
             action==="address" && s?.subject ? tenantLabel(s.subject) : s?.subject ?? "";
           return <li key={id}>

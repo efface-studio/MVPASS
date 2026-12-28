@@ -7,8 +7,8 @@ import {listenForSessionChange,sessionTime,type ProtectedArea} from "@/lib/sessi
 
 type SignedIn={csrf:string;expires_at:number};
 
-export function SessionBoundary<T extends SignedIn>({area,session,update,children}:{
-  area:ProtectedArea;session:T;update:(value:T|null)=>void;children:ReactNode;
+export function SessionBoundary<T extends SignedIn>({area,session,update,children,listenAs=area}:{
+  area:ProtectedArea;listenAs?:ProtectedArea;session:T;update:(value:T|null)=>void;children:ReactNode;
 }){
   const {csrf,expires_at}=session;
   const receive=useEffectEvent(update);
@@ -76,7 +76,7 @@ export function SessionBoundary<T extends SignedIn>({area,session,update,childre
     function restore(event:PageTransitionEvent){
       if(event.persisted&&masked)void check();
     }
-    const remove=listenForSessionChange(area,exit,()=>{hide();void check();});
+    const remove=listenForSessionChange(listenAs,exit,()=>{hide();void check();});
     retry.current=()=>{mask(true);void check();};
     expire();
     if(document.hidden)hide();
@@ -103,7 +103,7 @@ export function SessionBoundary<T extends SignedIn>({area,session,update,childre
       window.removeEventListener("fp:permissions",check);
       mask(false);
     };
-  },[area,csrf,expires_at]);
+  },[area,listenAs,csrf,expires_at]);
   if(offline)return <div className="session-interrupted" role="alert">
     <p>로그인 상태를 확인할 수 없어요. 인터넷 연결을 확인해 주세요.</p>
     <button type="button" className="btn primary" onClick={()=>retry.current?.()}>다시 확인</button>
