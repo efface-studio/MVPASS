@@ -324,6 +324,36 @@ test("키오스크에서 요청한 언어로 직원 호출을 확인하고 닫�
   await expect(calls.getByText(/응대 중/)).toBeVisible();
   await calls.getByRole("button",{name:"응대 완료"}).click();
   await expect(calls).toHaveCount(0);
+  await page.getByRole("link",{name:/^키오스크/}).click();
+  await button(page,"호출 내역").click();
+  const history=page.getByRole("dialog",{name:"직원 호출 내역"});
+  await history.getByRole("button",{name:"응대 상태"}).click();
+  await page.getByRole("option",{name:"응대 완료"}).click();
+  await expect(history.getByText(/일본어 안내 요청/)).toBeVisible();
+  await expect(history.getByText(/담당 owner/)).toBeVisible();
+});
+
+test("지난 출석 안내와 기록 취소·복원 이력",async ({page})=>{
+  await button(page,"직접 출석 확인").click();
+  await page.getByLabel("지난 출석 입력").check();
+  await expect(page.getByLabel("처리 사유")).toBeVisible();
+  await page.keyboard.press("Escape");
+  const record=page.getByRole("row").filter({hasText:"단말 직접 확인"});
+  await record.getByRole("button",{name:"기록 상세"}).click();
+  const review=page.getByRole("dialog",{name:"출석·이용 기록 상세"});
+  await review.getByLabel("처리 사유").fill("대상 확인 필요");
+  await review.getByRole("button",{name:"기록 취소"}).click();
+  await expect(review).toHaveCount(0);
+  await expect(record).toHaveCount(0);
+  await button(page,"집계 상태").click();
+  await page.getByRole("option",{name:"취소 기록"}).click();
+  await button(page,"조회").click();
+  await record.getByRole("button",{name:"기록 상세"}).click();
+  await expect(review.getByText("대상 확인 필요")).toBeVisible();
+  await review.getByLabel("처리 사유").fill("현장 재확인");
+  await review.getByRole("button",{name:"기록 복원"}).click();
+  await expect(review).toHaveCount(0);
+  await expect(record).toHaveCount(0);
 });
 
 test("기기 상태와 얼굴 승인을 구분하고 목록 조건을 유지한 채 상세 작업을 취소한다", async ({ page }) => {

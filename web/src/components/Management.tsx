@@ -1,4 +1,5 @@
 import { AccountFields, AccountSaved, readAccount, type KioskReceipt } from "./KioskAccount";
+import { CallHistory } from "./StaffCalls";
 import { AppDownloads } from "./AppDownloads";
 import { Memberships } from "./Memberships";
 import { FormEditor, SignupAnswers } from "./QuestionEditor";
@@ -311,6 +312,7 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
   function present(data: unknown) { show(JSON.stringify(data)); ctx.refresh("연결 정보를 발급했습니다."); }
   return <section aria-label="키오스크 관리">
     <DeviceTable ctx={ctx} inspect={set}>
+      <CallHistory ctx={ctx}/>
       {writer && <>
         <AppDownloads csrf={ctx.session.csrf}/>
         <button className="btn primary" onClick={() => ctx.sites.length ? set("add") : ctx.go("sites")}><Plus/>{ctx.sites.length ? "계정 만들기" : "사업장 먼저 등록"}</button>

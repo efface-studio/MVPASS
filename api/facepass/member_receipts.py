@@ -85,7 +85,7 @@ def visits(
         raise HTTPException(403, "이 기관에서는 출석 내역을 제공하지 않습니다.")
     rows = ctx.conn.execute(
         """SELECT v.*,b.service,count(*) OVER() AS total
-        FROM visits v LEFT JOIN reservations b
+        FROM active_visits v LEFT JOIN reservations b
         ON (v.org_id,v.site_id,v.user_id,v.reservation_id)=(b.org_id,b.site_id,b.user_id,b.id)
         WHERE v.org_id=%(org)s AND v.site_id=%(site)s AND v.user_id=%(user)s
         AND (%(day)s::date IS NULL OR v.day=%(day)s) AND v.purpose=ANY(%(purposes)s)

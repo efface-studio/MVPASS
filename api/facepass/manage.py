@@ -170,6 +170,7 @@ def local_attendance(slug: str, device: UUID) -> None:
 
 
 def verify_logs(slug: str) -> None:
+    from .visit_review import change_seal
     from .visits import visit_seal
 
     cfg = Settings.load()
@@ -192,6 +193,16 @@ def verify_logs(slug: str) -> None:
                     raise RuntimeError(f"출석·이용 무결성 오류 {record['id']}")
                 count += 1
         print(f"출석·이용 기록 {count}건의 무결성 확인 완료")
+        with db.cursor(name="verify_changes") as cursor:
+            for row in cursor.execute("SELECT * FROM fp.visit_changes"):
+                if row["seal"] != change_seal(cfg, row):
+                    raise RuntimeError(f"정정 무결성 오류 {row['visit_id']}")
+        if db.execute("""SELECT 1 FROM fp.visits v LEFT JOIN LATERAL (
+                    SELECT max(revision) latest,count(*) entries, bool_or(revision=v.revision AND action='void') voided
+                    FROM fp.visit_changes c WHERE (c.org_id,c.site_id,c.visit_id)=(v.org_id,v.site_id,v.id)
+                    ) c ON true WHERE c.entries<>v.revision OR coalesce(c.latest,0)<>v.revision OR
+                    coalesce(c.voided,false)<>v.voided LIMIT 1""").fetchone():
+            raise RuntimeError("출석 기록의 정정 상태가 일치하지 않습니다.")
 
 
 def main():

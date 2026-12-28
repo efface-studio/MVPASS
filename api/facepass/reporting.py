@@ -73,7 +73,7 @@ def dashboard(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
         """SELECT ((moment-%(start)s)/3600)::int AS hour,
         count(*) FILTER(WHERE purpose='attendance') AS attendance,
         count(*) FILTER(WHERE purpose='reservation') AS redeemed
-        FROM visits WHERE org_id=%(org)s AND (%(site)s::uuid IS NULL OR site_id=%(site)s)
+        FROM active_visits WHERE org_id=%(org)s AND (%(site)s::uuid IS NULL OR site_id=%(site)s)
         AND day=%(day)s GROUP BY 1 ORDER BY 1""",
         {**scope, "day": local.date()},
     ).fetchall()
@@ -84,7 +84,7 @@ def dashboard(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
         FROM reservations r
         WHERE r.org_id=%(org)s AND (%(site)s::uuid IS NULL OR r.site_id=%(site)s)
         AND r.canceled_at IS NULL AND r.starts<%(end)s AND r.ends>%(now)s
-        AND NOT EXISTS (SELECT 1 FROM visits v WHERE
+        AND NOT EXISTS (SELECT 1 FROM active_visits v WHERE
         (v.org_id,v.site_id,v.reservation_id)=(r.org_id,r.site_id,r.id))""",
         {**scope, "now": int(local.timestamp())},
     ).fetchone()
@@ -94,7 +94,7 @@ def dashboard(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
            count(*) FILTER (WHERE method IN ('operator','local_operator')) AS manual,
            count(DISTINCT user_id) AS unique_visitors,
            count(*) FILTER (WHERE mode='offline') AS offline_visits
-           FROM visits
+           FROM active_visits
            WHERE org_id=%(org)s AND day=%(day)s AND (%(site)s::uuid IS NULL OR site_id=%(site)s)
            AND purpose=ANY(%(purposes)s::text[])""",
         dict(org=ctx.org, site=site, day=local.date(), purposes=ctx.contract.purposes),

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from . import branding
 from .auth import Admin, admin
+from .call_history import update_call
 from .center_members import protect_update
 from .db import needed
 from .forms import check_answers, site_form, store_signup
@@ -471,33 +472,7 @@ def devices(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
 
 @router.post("/devices/{device_id}/help", status_code=204)
 def handle_help(device_id: UUID, data: HelpUpdate, ctx: Admin = Depends(admin)):
-    ctx.contract.require("kiosk")
-    row = needed(
-        ctx.conn.execute(
-            """SELECT site_id,help_id,help_at,help_accepted FROM devices
-           WHERE org_id=%s AND id=%s AND state='paired' FOR UPDATE""",
-            (ctx.org, device_id),
-        ).fetchone()
-    )
-    site = ctx.allow_site(row["site_id"])
-    if row["help_id"] != data.id or row["help_at"] <= epoch() - HELP_LIFETIME:
-        raise HTTPException(409, "이미 종료된 호출입니다. 다시 확인해 주세요.")
-    if data.action == "accept":
-        if row["help_accepted"]:
-            return
-        ctx.conn.execute(
-            "UPDATE devices SET help_accepted=true WHERE org_id=%s AND id=%s",
-            (ctx.org, device_id),
-        )
-    else:
-        if not row["help_accepted"]:
-            raise HTTPException(409, "호출을 먼저 확인해 주세요.")
-        ctx.conn.execute(
-            """UPDATE devices SET help_id=NULL, help_language=NULL, help_at=NULL,
-               help_accepted=false WHERE org_id=%s AND id=%s""",
-            (ctx.org, device_id),
-        )
-    ctx.audit("device.help_" + data.action, device_id, site)
+    update_call(ctx, device_id, data, live_only=True, now=epoch())
 
 
 def create_device(ctx: Admin, data: NewDevice):

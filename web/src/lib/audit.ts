@@ -37,6 +37,7 @@ const actions: Record<string,string> = {
   "operator.intake_pause":"기기 접수 일시 정지","operator.intake_resume":"기기 접수 재개",
   "operator.verified":"관리자 키 확인","person.registered":"단말 사용자 등록","operator.registered":"사용자 등록 승인",
   "operator.attended":"직접 출석 확인","operator.redeemed":"예약 이용 확인",
+  "reservation.moved":"예약 시간 변경","visit.late":"지난 출석 입력","visit.void":"이용 기록 취소","visit.restore":"이용 기록 복원",
   "reservation.created":"예약 등록","reservation.canceled":"예약 취소","visits.exported":"출석·이용 기록 내보내기",
   "admin.joined":"관리자 초대 수락","admin.recovered":"관리자 계정 복구","admin.password":"관리자 비밀번호 변경",
   "admin.end_session":"관리자 접속 종료","member.end_session":"회원 접속 종료",

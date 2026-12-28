@@ -39,6 +39,16 @@ class Manual(Data):
     user_id: UUID
     confirmed: Literal[True]
     reservation_id: UUID | None = None
+    moment: Stamp | None = None
+    reason: Label | None = None
+
+    @model_validator(mode="after")
+    def late_entry(self):
+        if (self.moment is None) != (self.reason is None) or (
+            self.moment is not None and self.reservation_id
+        ):
+            raise ValueError("지난 출석은 실제 방문 시각과 사유를 함께 입력해 주세요.")
+        return self
 
 
 def eligible(ctx: Scope, site: UUID, user: UUID, start: int, end: int):
@@ -80,6 +90,7 @@ def record_visit(
     purpose: Purpose,
     moment: int,
     *,
+    visit_id: UUID | None = None,
     event: UUID | None = None,
     offline: bool = False,
     reservation: UUID | None = None,
@@ -99,7 +110,7 @@ def record_visit(
         reservation = bookings[0]["id"]
     delegated = not event and isinstance(ctx, Admin) and ctx.platform
     row = dict(
-        id=uuid4(),
+        id=visit_id or uuid4(),
         org_id=ctx.org,
         site_id=site,
         user_id=user,
@@ -165,7 +176,7 @@ def cancel(reservation_id: UUID, ctx: Admin = Depends(admin)):
         ).fetchone()
     )
     if ctx.conn.execute(
-        "SELECT 1 FROM visits WHERE org_id=%s AND site_id=%s AND reservation_id=%s",
+        "SELECT 1 FROM active_visits WHERE org_id=%s AND site_id=%s AND reservation_id=%s",
         (ctx.org, booking["site_id"], reservation_id),
     ).fetchone():
         raise HTTPException(409, "이미 사용한 예약입니다")
@@ -191,11 +202,12 @@ def list_bookings(
     return page(
         ctx.conn.execute(
             """SELECT b.id,b.site_id,b.service,b.user_id,b.starts,b.ends,
-        b.canceled_at,v.moment AS used_at,u.name AS user_name,u.affiliation,w.name AS site_name,
+        b.canceled_at,v.moment AS used_at,
+        EXISTS (SELECT 1 FROM reservation_moves m WHERE (m.org_id,m.site_id,m.reservation_id)=(b.org_id,b.site_id,b.id)) AS moved,u.name AS user_name,u.affiliation,w.name AS site_name,
         count(*) OVER() AS total FROM reservations b JOIN workplaces w
           ON (w.org_id,w.id)=(b.org_id,b.site_id)
         LEFT JOIN users u ON (u.org_id,u.id)=(b.org_id,b.user_id)
-        LEFT JOIN visits v ON (v.org_id,v.site_id,v.reservation_id)=(b.org_id,b.site_id,b.id)
+        LEFT JOIN active_visits v ON (v.org_id,v.site_id,v.reservation_id)=(b.org_id,b.site_id,b.id)
         WHERE b.org_id=%(org)s AND (%(site)s::uuid IS NULL OR b.site_id=%(site)s)
         AND (%(user)s::uuid IS NULL OR b.user_id=%(user)s)
         AND (%(booking)s::uuid IS NULL OR b.id=%(booking)s)
@@ -223,27 +235,36 @@ def confirm(data: Manual, ctx: Admin = Depends(admin)):
     ctx.allow_site(site)
     active = ctx.workplace(site, lock=True)["enabled"]
     now = epoch()
-    if not active or not eligible(ctx, site, data.user_id, now, now + 1):
+    actual = data.moment if data.moment is not None else now
+    if not now - 7 * 86400 <= actual <= now:
+        raise HTTPException(409, "현재부터 지난 7일 이내의 시각만 입력할 수 있습니다.")
+    visit_id = uuid4()
+    if not active or not eligible(ctx, site, data.user_id, actual, actual + 1):
         raise HTTPException(409, "이용 기간과 계정 상태를 확인해 주세요")
     result = record_visit(
         ctx,
         site,
         data.user_id,
         "reservation" if data.reservation_id else "attendance",
-        now,
+        actual,
+        visit_id=visit_id,
         reservation=data.reservation_id,
     )
     if result not in {"attended", "redeemed"}:
         raise HTTPException(
             409,
             {
-                "already_attended": "오늘 이미 출석한 사용자입니다",
+                "already_attended": "해당 날짜에 이미 출석한 사용자입니다",
                 "already_used": "이미 사용한 예약입니다",
                 "no_reservation": "지금 사용할 수 있는 예약이 없습니다",
             }[result],
         )
+    if data.reason:
+        from .visit_review import append_change
+
+        append_change(ctx, site, visit_id, 0, "late", data.reason)
     ctx.audit("operator." + result, data.reservation_id or data.user_id, site)
-    return {"result": result, "moment": now}
+    return {"result": result, "moment": actual}
 
 
 @router.get("/visits")
@@ -257,6 +278,7 @@ def list_visits(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0, le=1000000),
     ctx: Admin = Depends(admin),
+    voided: bool = False,
 ):
     if not ctx.contract.purposes or purpose and purpose not in ctx.contract.purposes:
         raise HTTPException(403, "이 기관에서 사용할 수 없는 이용 기록입니다.")
@@ -264,13 +286,13 @@ def list_visits(
         purpose = ctx.contract.purposes[0]
     site = ctx.allow_site(site_id)
     rows = ctx.conn.execute(
-        """SELECT v.*,b.service,u.name AS user_name,u.affiliation,u.employee_no,
+        """SELECT v.*,EXISTS(SELECT 1 FROM visit_changes c WHERE c.org_id=v.org_id AND c.visit_id=v.id AND c.revision=1 AND c.action='late') AS late,b.service,u.name AS user_name,u.affiliation,u.employee_no,
         w.name AS site_name,d.name AS device_name,count(*) OVER() AS total
         FROM visits v JOIN workplaces w ON (w.org_id,w.id)=(v.org_id,v.site_id)
         LEFT JOIN reservations b ON (b.org_id,b.site_id,b.id)=(v.org_id,v.site_id,v.reservation_id)
         LEFT JOIN users u ON (u.org_id,u.id)=(v.org_id,v.user_id)
         LEFT JOIN devices d ON (d.org_id,d.id)=(v.org_id,v.device_id)
-        WHERE v.org_id=%(org)s AND (%(site)s::uuid IS NULL OR v.site_id=%(site)s)
+        WHERE v.org_id=%(org)s AND v.voided=%(voided)s AND (%(site)s::uuid IS NULL OR v.site_id=%(site)s)
         AND (%(user)s::uuid IS NULL OR v.user_id=%(user)s)
         AND (%(device)s::uuid IS NULL OR v.device_id=%(device)s)
         AND (%(day)s::date IS NULL OR v.day=%(day)s)
@@ -284,6 +306,7 @@ def list_visits(
             user=user_id,
             device=device_id,
             q=q,
+            voided=voided,
             day=day,
             purpose=purpose,
             limit=limit,
@@ -307,11 +330,12 @@ def export_visits(
     purpose: Purpose | None = None,
     q: str = Query("", max_length=80),
     ctx: Admin = Depends(admin),
+    voided: bool = False,
 ):
     ctx.contract.require("xlsx")
     if ctx.role == "auditor":
         raise HTTPException(403, "조회 전용 계정은 다운로드할 수 없습니다")
-    result = list_visits(site_id, user_id, device_id, day, purpose, q, 10001, 0, ctx)
+    result = list_visits(site_id, user_id, device_id, day, purpose, q, 10001, 0, ctx, voided)
     data = spreadsheet(
         "출석·이용 기록",
         "facepass-visits.xlsx",
@@ -326,6 +350,7 @@ def export_visits(
             "확인 방법",
             "단말",
             "연결",
+            "처리 상태",
         ],
         [
             [
@@ -350,6 +375,7 @@ def export_visits(
                 else "온라인"
                 if r["mode"] == "online"
                 else "오프라인",
+                "취소됨" if r["voided"] else "사후 입력" if r["late"] else "정상",
             ]
             for r in result["items"]
         ],

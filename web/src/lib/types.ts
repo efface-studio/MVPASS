@@ -128,6 +128,7 @@ interface ServiceEntry {
 }
 
 export interface Booking extends ServiceEntry {
+  moved?: boolean;
   service: string;
   starts: number;
   ends: number;
@@ -136,6 +137,9 @@ export interface Booking extends ServiceEntry {
 }
 
 export interface Visit extends ServiceEntry {
+  revision: number;
+  voided: boolean;
+  late: boolean;
   day: string;
   moment: number;
   purpose: VisitPurpose;

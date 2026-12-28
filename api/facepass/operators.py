@@ -183,7 +183,7 @@ def station_details(t: Terminal):
         """SELECT d.name,d.intake_paused,
             EXISTS (SELECT 1 FROM application_portals p WHERE p.org_id=d.org_id
                 AND p.site_id=d.site_id AND p.kiosk_enabled) AS site_enabled,
-            (SELECT count(*) FROM visits v WHERE (v.org_id,v.site_id,v.device_id)=(d.org_id,d.site_id,d.id)
+            (SELECT count(*) FROM active_visits v WHERE (v.org_id,v.site_id,v.device_id)=(d.org_id,d.site_id,d.id)
                 AND v.day=%s AND v.purpose='attendance') AS checks,
             (SELECT count(*) FROM applications a WHERE (a.org_id,a.site_id,a.intake_device_id)=(d.org_id,d.site_id,d.id)
                 AND a.submitted_at>=%s AND a.submitted_at<%s) AS requests
