@@ -202,8 +202,13 @@ test("행사 신청 취소와 만료된 신청 주소 차단",async ({page,brows
   await fill(user,"직접 취소",true);
   await user.getByRole("checkbox").check();
   await button(user,"참가 신청").click();
+  // The provisional receipt and the server-confirmed receipt share a cancel
+  // button. Wait for the status line to settle before tapping the latter.
+  await expect(button(user,"신청 상태 새로고침")).toBeEnabled();
   await button(user,"신청 취소").click();
-  await button(dialog(user,"신청을 취소할까요?"),"신청 취소").click();
+  const confirmation = dialog(user,"신청을 취소할까요?");
+  await expect(confirmation).toBeVisible();
+  await button(confirmation,"신청 취소").click();
   await expect(user.getByRole("heading",{name:"행사 신청 · 취소"})).toBeVisible();
   await button(page,"접수 설정").click();
   await expect(button(page,"신청 중지")).toBeHidden();
