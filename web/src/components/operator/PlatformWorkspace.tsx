@@ -16,7 +16,8 @@ import { Updates } from "./Updates";
 import { CustomerEditor } from "./CustomerEditor";
 import { WorkspaceLinks } from "./WorkspaceLinks";
 import { OrganizationList, OverviewPage } from "./Directory";
-import { AccessSettings, Administrators, History, MyAccount } from "./Controls";
+import { AccessSettings, Administrators, History } from "./Controls";
+import { MyAccount } from "./MyAccount";
 import { tabs, type Tab, type Customer, type Details, type Operator } from "./options";
 
 const icons={dashboard:Home,inquiries:Inbox,list:Building2,features:Layers3,access:Settings2,staff:ShieldCheck,approvals:ScanFace,oauth:KeyRound,ota:CloudUpload,changes:ClipboardList,account:UserCircle2};
@@ -132,7 +133,7 @@ export default function Workspace({user,exit}:{user:Operator;exit:()=>void}) {
             </div>
           </>}
         </>:tab==="dashboard"||tab==="features"?<OverviewPage {...props} key={tab} features={tab==="features"}/>:
-          tab==="approvals"?<FaceApprovals key={hash} {...props} initialStatus={filters.get("status")} onSaved={reload}/>:tab==="inquiries"?<Inquiries {...props}/>:tab==="oauth"?<SocialSettings {...props}/>:tab==="ota"?<Updates {...props}/>:tab==="changes"?<History {...props}/>:tab==="account"?<MyAccount user={user} logout={logout} exit={leave}/>:
+          tab==="approvals"?<FaceApprovals key={hash} {...props} initialStatus={filters.get("status")} onSaved={reload}/>:tab==="inquiries"?<Inquiries {...props}/>:tab==="oauth"?<SocialSettings {...props}/>:tab==="ota"?<Updates {...props}/>:tab==="changes"?<History {...props}/>:tab==="account"?<MyAccount {...props} logout={logout} exit={leave} onChanged={reload}/>:
             <OrganizationList {...props} key={hash} mode={tab} filters={filters}/>}
       </main>
     </div>

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import Field, field_validator
 
 from . import branding
-from .auth import passwords
+from .auth import passwords, session_hash
 from .db import bind, needed
 from .platform_console import COLUMNS, COOKIE, Operator, lock_customer, operator
 from .schema import MIN_PASSWORD_LENGTH, Code, Data, valid_password
@@ -226,6 +226,48 @@ def logout_all(org_id: UUID, data: Revision, ctx: Operator = Depends(operator)):
     lock_customer(ctx, org_id, data.revision)
     ctx.conn.execute("UPDATE fp.organizations SET login_epoch=login_epoch+1 WHERE id=%s", (org_id,))
     return amended(ctx, org_id, "revoked")
+
+
+@router.get("/account/activity")
+def account_activity(request: Request, ctx: Operator = Depends(operator)):
+    # Only return the caller's security events. Customer snapshots and session
+    # identifiers are deliberately excluded from the result.
+    activity = ctx.conn.execute(
+        """SELECT action,created_at FROM control.changes
+           WHERE operator_id=%s AND org_id IS NULL
+           AND action IN ('login','logout','operator.created','operator.password','operator.logout_others')
+           ORDER BY id DESC LIMIT 8""",
+        (ctx.id,),
+    ).fetchall()
+    others = ctx.conn.execute(
+        """SELECT count(*) AS n FROM control.sessions
+           WHERE operator_id=%s AND expires_at>now() AND digest<>%s""",
+        (ctx.id, session_hash(request.cookies[COOKIE])),
+    ).fetchone()
+    return {"expires_at": ctx.expires_at, "other_sessions": others["n"], "activity": activity}
+
+
+@router.post("/account/logout-others")
+def logout_other_sessions(request: Request, ctx: Operator = Depends(operator)):
+    digest = session_hash(request.cookies[COOKIE])
+    # Serialize competing requests from two different browsers. A session
+    # revoked while waiting for the lock must not revoke the surviving one.
+    ctx.conn.execute("SELECT id FROM control.operators WHERE id=%s FOR UPDATE", (ctx.id,))
+    current = ctx.conn.execute(
+        """SELECT 1 FROM control.sessions
+           WHERE operator_id=%s AND digest=%s AND expires_at>now()""",
+        (ctx.id, digest),
+    ).fetchone()
+    if not current:
+        raise HTTPException(401, "운영자 계정으로 로그인해 주세요.")
+    ended = ctx.conn.execute(
+        """DELETE FROM control.sessions
+           WHERE operator_id=%s AND digest<>%s AND expires_at>now()""",
+        (ctx.id, digest),
+    ).rowcount
+    if ended:
+        ctx.audit("operator.logout_others")
+    return {"ended": ended}
 
 
 @router.put("/account/password", status_code=204)
