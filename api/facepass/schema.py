@@ -72,7 +72,19 @@ class FormAnswers(Data):
     answers: dict[FieldKey, str] = Field(default_factory=dict, max_length=12, repr=False)
 
 
+class MemberCredentials(Data):
+    login: Code
+    password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=256, repr=False)
+
+    @model_validator(mode="after")
+    def check_password(self) -> Self:
+        if not valid_password(self.login.lower(), self.password) or self.password == self.login:
+            raise ValueError("비밀번호는 아이디와 다르게 8자 이상 입력해 주세요.")
+        return self
+
+
 class NewPerson(Person):
+    member: MemberCredentials | None = Field(default=None, repr=False)
     form: FormAnswers = Field(default_factory=FormAnswers)
     site_id: UUID
     permission: Permission

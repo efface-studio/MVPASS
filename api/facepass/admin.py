@@ -11,6 +11,7 @@ from .db import needed
 from .directory import Directory, directory
 from .forms import check_answers, site_form, store_signup
 from .kiosk_accounts import pairing, require_new_password, require_purpose, save_account
+from .member_access import issue_member
 from .schema import (
     HELP_LIFETIME,
     DeviceCommand,
@@ -232,6 +233,8 @@ def create_user(data: NewPerson, ctx: Admin = Depends(admin)):
     grant(ctx, row["id"], data.site_id, data.permission)
     answers = check_answers(site_form(ctx, data.site_id, "signup"), data.form)
     store_signup(ctx, data.site_id, row["id"], answers)
+    if data.member:
+        issue_member(ctx, data.site_id, row["id"], data.member)
     ctx.audit("person.created", row["id"], data.site_id)
     return row
 

@@ -15,7 +15,8 @@ from .auth import Admin, admin
 from .db import needed
 from .device import Terminal, terminal
 from .forms import check_answers, site_form, store_signup
-from .schema import Data, FormAnswers, Label, SignedReply, Stamp
+from .member_access import LoginTaken, issue_member
+from .schema import Data, FormAnswers, Label, MemberCredentials, SignedReply, Stamp
 from .security import epoch
 
 router = APIRouter(tags=["현장 관리자와 사용자 등록"])
@@ -40,6 +41,7 @@ class PanelRequest(Grant):
 
 
 class Registration(Grant):
+    member: MemberCredentials | None = Field(default=None, repr=False)
     form: FormAnswers = Field(default_factory=FormAnswers)
     name: Label
     affiliation: Label
@@ -109,7 +111,8 @@ def credential(t: Terminal):
     if not t.workplace_row["enabled"] or t.workplace_row["deleted_at"] or t.row["local_sync"]:
         return None
     return t.conn.execute(
-        """SELECT k.*,coalesce(k.admin_id,k.platform_actor_id) AS issuer_id FROM operator_keys k
+        """SELECT k.*,coalesce(k.admin_id,k.platform_actor_id) AS issuer_id,
+            coalesce(i.enabled OR a.role='owner',false) AS member_issuer FROM operator_keys k
         LEFT JOIN admins a ON (a.org_id,a.id)=(k.org_id,k.admin_id)
         LEFT JOIN workspace_issuers i ON (i.org_id,i.id)=(k.org_id,k.platform_actor_id)
         WHERE k.org_id=%s AND k.site_id=%s AND k.device_id=%s
@@ -117,6 +120,16 @@ def credential(t: Terminal):
         AND k.expires_at>%s AND k.failures<5 FOR UPDATE OF k""",
         (t.org, t.site, t.actor, epoch()),
     ).fetchone()
+
+
+def can_issue_member(t: Terminal, key: dict) -> bool:
+    # Only organization owners and authorized platform issuers may provision logins.
+    return (
+        key["member_issuer"]
+        and not t.row["moveface"]
+        and t.row["purpose"] != "access"
+        and t.contract.has("member")
+    )
 
 
 @router.post("/v1/device/operator", response_model=SignedReply)
@@ -155,6 +168,7 @@ def unlock(data: Unlock, t: Terminal = Depends(terminal)):
         site_name=t.workplace_row["name"],
         valid_until=row["valid_until"],
         can_enroll=t.ready(),
+        can_issue_member=can_issue_member(t, row),
         form=site_form(t, t.site, "signup")
         if t.row["purpose"] != "access"
         else {"revision": 0, "fields": [], "instructions": ""},
@@ -237,6 +251,8 @@ def register(data: Registration, t: Terminal = Depends(terminal)):
         WHERE org_id=%s AND device_id=%s""",
         (t.org, t.actor),
     )
+    if data.member and not can_issue_member(t, row):
+        return t.reply("rejected", reason="member_unavailable")
     if data.consent_ref and not t.ready():
         return t.reply("unavailable")
     # A response lost after commit must not silently create a second profile at the same site.
@@ -251,6 +267,15 @@ def register(data: Registration, t: Terminal = Depends(terminal)):
         answers = check_answers(site_form(t, t.site, "signup"), data.form)
     except HTTPException as exc:
         return t.reply("rejected", reason=exc.detail)
+    # Consume the one-use grant even on a conflict. The savepoint covers both records.
+    try:
+        with t.conn.transaction():
+            return register_person(t, row, data, now, answers)
+    except LoginTaken:
+        return t.reply("rejected", reason="member_login_taken")
+
+
+def register_person(t: Terminal, row: dict, data: Registration, now: int, answers: list[dict]):
     user = uuid4()
     number = "FP-" + user.hex[:16].upper()
     t.conn.execute("SELECT set_config('fp.registration',%s,true)", (str(user),))
@@ -266,6 +291,8 @@ def register(data: Registration, t: Terminal = Depends(terminal)):
         (t.org, t.site, user, now, row["valid_until"]),
     )
     store_signup(t, t.site, user, answers)
+    if data.member:
+        issue_member(t, t.site, user, data.member)
     t.audit("person.registered", user)
     t.conn.execute(
         """INSERT INTO audit_logs(org_id,site_id,actor_id,action,target_id)
