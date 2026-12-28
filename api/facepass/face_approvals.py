@@ -64,7 +64,8 @@ def devices(
                    slug,slug||'.'||login,app_version,
                    CASE camera WHEN 'rgb_challenge_v1' THEN 'RGB 일반 카메라 동작 확인 시험'
                         WHEN 'depth' THEN 'TrueDepth 깊이' END,
-                   CASE platform WHEN 'ipados' THEN 'iPadOS 아이패드' ELSE 'iOS iPhone 아이폰' END)),
+                   CASE platform WHEN 'android' THEN 'Android 안드로이드'
+                        WHEN 'ipados' THEN 'iPadOS 아이패드' ELSE 'iOS iPhone 아이폰' END)),
                    lower(%(term)s))>0)"""
     dates = ctx.conn.execute("SELECT today,latest FROM control.face_dates").fetchone()
     total = ctx.conn.execute("SELECT count(*) AS n" + condition, params).fetchone()["n"]

@@ -217,3 +217,43 @@ test("일반 카메라는 이전 승인 방식과 동작 확인 시험 안내를
   await expect(row.getByText("승인됨")).toBeVisible();
   expect(writes).toBe(1);
 });
+
+test("Android 시험 앱은 동작 확인만 승인하고 버전 변경 후에는 중지만 제공한다", async ({ page }) => {
+  const tablet = {
+    org_id: randomUUID(), site_id: randomUUID(), device_id: randomUUID(), organization: "교육관",
+    site: "본사", device: "로비", login: "android", slug: "center", moveface: false, platform: "android",
+    app_version: "0.6.5", revision: "e".repeat(64), last_seen: null, reason: null, expires: null,
+    camera: "rgb_challenge_v1", status: "pending", can_stop: false,
+  };
+  let approved = false;
+  await page.route("**/v1/platform/me", route => route.fulfill({
+    json: { login: "operator", csrf: randomUUID(), expires_at: Math.floor(Date.now()/1000) + 7200 },
+  }));
+  await page.route("**/v1/platform/face-approvals**", async route => {
+    if (route.request().method() === "GET") {
+      const changed = { ...tablet, can_stop: true, app_version: "0.6.6", status: "unavailable", reason: "android_update" };
+      return route.fulfill({ json: {
+        today: "2028-02-28", latest: "2038-02-28", total: 1, items: [approved ? changed : tablet],
+      } });
+    }
+    expect(route.request().postDataJSON()).toMatchObject({
+      action: "approve", site_id: tablet.site_id, revision: tablet.revision, camera: tablet.camera,
+    });
+    approved = true;
+    return route.fulfill({ json: { action: "face.approved" } });
+  });
+  await page.goto("/operator#approvals");
+  const row = page.getByRole("listitem").filter({ hasText: "center.android" });
+  await expect(row).toContainText("Android · 무브패스 0.6.5");
+  await expect(row).toContainText("일반 카메라 · 동작 확인 시험");
+  await page.setViewportSize({width: 320, height: 700});
+  await row.getByRole("button",{name: "승인", exact: true}).click();
+  const modal = page.getByRole("dialog");
+  await expect(modal).toContainText("Android · 무브패스 0.6.5");
+  await modal.getByRole("checkbox", { name: /동작 확인 시험 방식/ }).check();
+  await modal.getByRole("button", { name: "승인하기" }).click();
+  await expect(row).toContainText("시험 앱 확인 필요");
+  await expect(row.getByRole("button", { name: "중지" })).toBeVisible();
+  await expect(row.getByRole("button", { name: /승인/ })).toHaveCount(0);
+  expect(await row.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+});

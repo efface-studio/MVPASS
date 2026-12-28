@@ -12,6 +12,7 @@ export const approvalReasons = {
   organization: "기관 이용 중지", features: "얼굴 인증·회원 로그인 기능 확인 필요",
   site: "사업장 이용 중지", model: "별도 인증 모델 사용 중", blocked: "기관에서 기기 차단",
   connect: "키오스크 계정으로 로그인한 뒤 동기화하세요.", account: "기기 계정 확인 필요",
+  android_update: "Android용 무브패스 0.6.5 시험 앱에서 기기를 동기화해야 운영자가 재승인할 수 있습니다.",
   ipad_update: "iPad에서 무브패스 앱을 업데이트한 뒤 다시 열어 주세요.",
   ipad_camera: "이 버전은 전면 TrueDepth 카메라가 필요합니다. 앱을 업데이트한 뒤 다시 동기화하세요.",
   camera: "전면 카메라를 사용할 수 없습니다. 앱과 카메라 상태를 확인하고 다시 동기화하세요.",
@@ -27,6 +28,7 @@ export interface FaceApproval {
 }
 
 export function approvalLabel(approval: FaceApproval) {
+  if (approval.reason === "android_update") return "시험 앱 확인 필요";
   if (approval.reason === "ipad_update") return "앱 업데이트 필요";
   if (approval.reason === "ipad_camera" || approval.reason === "camera") return "카메라 미지원";
   return approval.reason === "connect" ? "연결 대기" : approvalStates[approval.status];

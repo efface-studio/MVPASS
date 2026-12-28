@@ -136,7 +136,7 @@ def can_issue_member(t: Terminal, key: dict) -> bool:
 def unlock(data: Unlock, t: Terminal = Depends(terminal)):
     t.contract.require("people", "kiosk")
     if t.row["moveface"]:
-        if not t.ios_trial():
+        if not t.trial_permit():
             raise HTTPException(403, "무브페이스 기기 승인이 필요합니다.")
         terminal_members.forget(t)
     row = credential(t)

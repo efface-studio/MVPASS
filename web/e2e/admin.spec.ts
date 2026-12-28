@@ -376,12 +376,23 @@ test("기기 상태와 얼굴 승인을 구분하고 목록 조건을 유지한 
       device,
       {...device, id: "other", kiosk_login: "test.other", name: "로비",
         face_approval: { moveface: false, status: "active", reason: null, expires: 2100000000 }},
+      {...device, id: "tablet", kiosk_login: "test.tablet", name: "태블릿", platform: "android", app_version: "0.6.5",
+        face_approval: { moveface: false, status: "pending", camera: "rgb_challenge_v1", reason: null, expires: null }},
     ]});
   });
   await button(page,"새로고침").click();
   await button(page,"사이드바 접기").click();
   await page.getByRole("link",{name:"키오스크",exact:true}).click();
   await button(page,"사이드바 펼치기").click();
+  const tablet = page.getByRole("row").filter({hasText:"test.tablet"});
+  await expect(tablet).toContainText("Android");
+  await expect(tablet).toContainText("동작 확인 시험");
+  await tablet.getByRole("button",{name:/상세 보기/}).click();
+  const info = page.getByRole("dialog",{name:"태블릿"});
+  await expect(info).toContainText("일반 카메라 · 동작 확인 시험");
+  await expect(info).toContainText("운영자의 재승인");
+  await expect(info.getByRole("button",{name:"승인",exact:true})).toHaveCount(0);
+  await page.keyboard.press("Escape");
   const row = page.getByRole("row").filter({hasText: "test.desk"});
   await expect(row).toContainText("연결됨");
   await expect(row).toContainText("승인 대기");
