@@ -193,6 +193,94 @@ def test_old_device_keeps_working_until_admin_replaces_it(trial, app):
     unit.post("pair", proof, 401)
 
 
+def reconnect(app, t, invite, old):
+    unit, proof = device(app, t, invite, old.platform)
+    unit.key, unit.point = old.key, old.point
+    proof["public_key"] = b64(unit.point)
+    return unit, proof
+
+
+@pytest.mark.parametrize("platform", ["ipados", "ios"])
+def test_reinstall_after_requested_wipe_keeps_old_ack_separate(trial, app, platform):
+    t = trial
+    previous, first_login = issue(t, new(t, "before", platform))
+    old, first = device(app, t, sign_in(app, first_login), platform)
+    old.post("pair", first)
+    sync = dict(SYNC, app_version="0.5.8", face_camera="rgb_challenge_v1")
+    old.post("sync", sync)
+    next_id, next_login = issue(t, new(t, "after", platform))
+    invite = sign_in(app, next_login)
+    current, proof = reconnect(app, t, invite, old)
+    path = f"/devices/{previous}/command"
+    current.post("pair", proof, 409)
+    t.admin("POST", path, {"command": "block"})
+    current.post("pair", proof, 409)
+    assert old.post("sync", sync)["action"] == "blocked"
+    t.admin("POST", path, {"command": "wipe"})
+    current.post("pair", dict(proof, code=secrets.token_urlsafe(32)), 401)
+    other, _ = device(app, t, invite, platform)
+    other.post("pair", proof, 401)
+    assert old.post("sync", sync)["action"] == "wipe"
+    assert current.post("pair", proof)["action"] == "paired"
+    current.post("pair", proof, 401)
+    sign_in(app, first_login, 401)
+    assert current.post("sync", sync)["action"] == "pending"
+    units = {row["id"]: row for row in t.admin("GET", "/devices")}
+    assert units[previous]["state"] == "wipe" and units[previous]["public_key_hash"] is None
+    assert units[next_id]["state"] == "paired" and units[next_id]["public_key_hash"]
+    assert not units[next_id]["trusted_until"] and not units[next_id]["operator_expires"]
+    events = [r for r in t.admin("GET", "/audit") if r["target_id"] == previous]
+    assert sum(x["action"] == "device.wipe_key_separated" for x in events) == 1
+    assert not any(x["action"] == "device.wipe_confirmed" for x in events)
+    old.post("branding", {"revision": 0}, 401)
+    response = old.post("sync", sync)
+    assert response["action"] == "wipe" and "services" not in response
+    assert old.post("wipe", {})["action"] == "wiped"
+    old.post("sync", sync, 401)
+    assert current.post("sync", sync)["action"] == "pending"
+
+
+def test_reinstall_cannot_move_pending_key_between_sites_or_platforms(trial, app):
+    t = trial
+    previous, login = issue(t, new(t, "first", "ipados"))
+    old, proof = device(app, t, sign_in(app, login), "ipados")
+    old.post("pair", proof)
+    t.admin("POST", f"/devices/{previous}/command", {"command": "wipe"})
+    site = t.admin("POST", "/sites", {"name": "분관"}, 201)["id"]
+    for data in [dict(new(t, "other_site", "ipados"), site_id=site), new(t, "other_os", "ios")]:
+        _, account = issue(t, data)
+        unit, request = reconnect(app, t, sign_in(app, account), old)
+        unit.post("pair", dict(request, platform=data["platform"]), 409)
+    legacy = t.admin(
+        "POST", "/devices", {"name": "수동 연결", "site_id": t.site, "platform": "ipados"}, 201
+    )
+    unit, request = reconnect(app, t, legacy, old)
+    unit.post("pair", request, 409)
+    assert old.post("sync", SYNC)["action"] == "wipe"
+    assert old.post("wipe", {})["action"] == "wiped"
+
+
+def test_one_key_can_only_activate_one_successor(trial, app):
+    t = trial
+    identity, login = issue(t, new(t, "first", "ipados"))
+    old, proof = device(app, t, sign_in(app, login), "ipados")
+    old.post("pair", proof)
+    t.admin("POST", f"/devices/{identity}/command", {"command": "wipe"})
+    new_connections = []
+    for name in ("next_a", "next_b"):
+        _, credentials = issue(t, new(t, name, "ipados"))
+        successor, request = reconnect(app, t, sign_in(app, credentials), old)
+        new_connections.append(successor.request("pair", request))
+
+    def submit(parts):
+        path, headers, content = parts
+        return app.post(path, headers=headers, content=content).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        assert sorted(workers.map(submit, new_connections)) == [200, 409]
+    old.post("wipe", {})
+
+
 def test_simultaneous_pairing_selects_exactly_one_key(trial, app):
     t = trial
     identity, credentials = issue(t, new(t))

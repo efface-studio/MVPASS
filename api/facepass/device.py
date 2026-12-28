@@ -6,6 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from psycopg import Connection
+from psycopg.errors import UniqueViolation
 
 from . import branding, kiosk_accounts
 from .approvals import artifact
@@ -332,6 +333,7 @@ def terminal(
     ).fetchone()
     row = conn.execute(
         """SELECT d.*,c.pairing_hash,c.pairing_until>clock_timestamp() AS can_pair,c.public_key,
+         c.wipe_public_key,
          c.trusted_until,c.approved_app,c.approved_model,c.moveface FROM devices d
          JOIN device_credentials c ON (c.org_id,c.device_id)=(d.org_id,d.id)
          WHERE d.org_id=%s AND d.id=%s FOR UPDATE OF d,c""",
@@ -350,9 +352,15 @@ def terminal(
     if not policy.has("offline"):
         w["offline_seconds"] = 0
     if p.operation != "pair":
-        if not row["public_key"]:
+        point = row["public_key"]
+        if row["wipe_public_key"] is not None:
+            # An old installation can fetch and acknowledge its own wipe only.
+            if row["state"] != "wipe" or p.operation not in {"sync", "wipe"}:
+                raise HTTPException(401, unauthorized)
+            point = row["wipe_public_key"]
+        if not point:
             raise HTTPException(401, unauthorized)
-        t.authenticate(row["public_key"])
+        t.authenticate(point)
         # MoveFace keys can neither request an attendance ticket nor invoke any
         # ordinary terminal method (including member-login's attendance default).
         if row["moveface"]:
@@ -428,6 +436,41 @@ def login_kiosk(data: KioskLogin, request: Request):
     return kiosk_accounts.login(data, request)
 
 
+def separate_pending_wipe(t: Terminal, point: bytes) -> None:
+    """Preserve the old wipe channel after the same iOS device signs a new invite."""
+    if (
+        t.row["platform"] not in {"ios", "ipados"}
+        or t.row["purpose"] != "attendance"
+        or t.row["local_sync"]
+        or t.row["moveface"]
+    ):
+        return
+
+    # Never transfer an active binding, change a site's scope or inherit any
+    # approval. A legacy pairing code is not a kiosk account login.
+    previous = t.conn.execute(
+        """SELECT d.id FROM devices d
+        JOIN device_credentials c ON (c.org_id,c.site_id,c.device_id)=(d.org_id,d.site_id,d.id)
+        JOIN kiosk_accounts old ON (old.org_id,old.site_id,old.device_id)=(d.org_id,d.site_id,d.id)
+        WHERE d.org_id=%s AND d.site_id=%s AND d.id<>%s
+          AND c.public_key=%s AND d.state='wipe' AND d.platform=%s AND d.purpose='attendance'
+          AND NOT d.local_sync AND NOT c.moveface AND old.password_hash IS NULL
+          AND EXISTS (SELECT 1 FROM kiosk_accounts a
+             WHERE a.org_id=d.org_id AND a.site_id=d.site_id
+             AND a.device_id=%s AND a.password_hash IS NOT NULL)
+        FOR UPDATE OF d,c""",
+        (t.org, t.site, t.actor, point, t.row["platform"], t.actor),
+    ).fetchone()
+    if previous:
+        t.conn.execute(
+            """UPDATE device_credentials SET wipe_public_key=public_key,public_key=NULL,
+               approval_hash=NULL,trusted_until=NULL,approved_app=NULL,approved_model=NULL
+               WHERE org_id=%s AND site_id=%s AND device_id=%s""",
+            (t.org, t.site, previous["id"]),
+        )
+        t.audit("device.wipe_key_separated", previous["id"])
+
+
 @router.post("/pair", response_model=SignedReply)
 def pair(data: Pair, t: Terminal = Depends(terminal)):
     if (
@@ -447,11 +490,17 @@ def pair(data: Pair, t: Terminal = Depends(terminal)):
     except ValueError as e:
         raise HTTPException(401, unauthorized) from e
     t.authenticate(point)
-    t.conn.execute(
-        """UPDATE device_credentials SET public_key=%s,pairing_hash=NULL,pairing_until=NULL
-        WHERE org_id=%s AND device_id=%s""",
-        (point, t.org, t.actor),
-    )
+    separate_pending_wipe(t, point)
+    try:
+        t.conn.execute(
+            """UPDATE device_credentials SET public_key=%s,pairing_hash=NULL,pairing_until=NULL
+            WHERE org_id=%s AND device_id=%s""",
+            (point, t.org, t.actor),
+        )
+    except UniqueViolation as error:
+        if error.diag.constraint_name != "device_credentials_org_id_public_key_key":
+            raise
+        raise HTTPException(409, "이 기기는 이미 다른 키오스크 계정에 연결되어 있습니다.") from None
     t.conn.execute(
         "UPDATE devices SET state='paired',last_seen=now() WHERE org_id=%s AND id=%s",
         (t.org, t.actor),
@@ -471,7 +520,7 @@ def wipe(_: Data, t: Terminal = Depends(terminal)):
         (t.org, t.actor),
     )
     t.conn.execute(
-        """UPDATE device_credentials SET public_key=NULL,approval_hash=NULL,trusted_until=NULL
+        """UPDATE device_credentials SET public_key=NULL,wipe_public_key=NULL,approval_hash=NULL,trusted_until=NULL
           WHERE org_id=%s AND device_id=%s""",
         (t.org, t.actor),
     )
@@ -513,6 +562,8 @@ def sync(data: Sync, t: Terminal = Depends(terminal)):
     # Only an attendance kiosk may report its front-camera method. Once a
     # device reports it, missing reports must not restore legacy phone defaults.
     d = t.row
+    if d["wipe_public_key"] is not None:
+        return t.reply("wipe")
     camera = depth = None
     camera_revision = d["camera_revision"]
     if d["platform"] in ("ios", "ipados") and d["purpose"] == "attendance" and not d["moveface"]:
