@@ -10,6 +10,10 @@ trap 'rm -f "$work"/{check,libonnxruntime.1.dylib,Vision.swift,embed.o,pad.o,fac
 ln -s "$lib/libonnxruntime.dylib" "$work/libonnxruntime.1.dylib"
 ln -s "$PWD/.local/lab/face_recognition_sface_2021dec_int8.onnx" "$work/"
 ln -s "$PWD/.local/motion/minifasnet_v2.onnx" "$work/"
+entry=evaluation/device/RGB.swift
+if [[ ${2:-} == --android-pair ]]; then
+    entry=evaluation/device/AndroidPair.swift
+else
 # Load the three public upstream smoke-test fixtures only. Do not use member data.
 samples=https://raw.githubusercontent.com/minivision-ai/Silent-Face-Anti-Spoofing/b6d5f04ad78778917853b25c778acef6d5626d15/images/sample
 for name in T1 F1 F2; do
@@ -22,6 +26,7 @@ f4455149f488f76205fdee5499ec5261d08ef6279a1cff7b778ea85405331e94  T1.jpg
 fbbea73450ae9d9bb555c8ccac77bf39d234261fe3be4190e3ed2999690c485f  F2.jpg
 DIGESTS
 )
+fi
 headers=.local/lab/onnxruntime.xcframework/ios-arm64/onnxruntime.framework/Headers
 sed '/^final class FeedView/,$d' ipad/FacePass/VisionFrame.swift > "$work/Vision.swift"
 clang++ -O3 -std=c++17 -I"$headers" -c ipad/Lab/SFace.cpp -o "$work/embed.o"
@@ -29,6 +34,10 @@ clang++ -O3 -std=c++17 -I"$headers" -c ipad/Pilot/Presentation.cpp -o "$work/pad
 swiftc -O -DMVPASS_DEVICE_BENCH -DMVPASS_FACE_TRIAL -import-objc-header ipad/Pilot/FaceModels.h \
     ipad/Sources/FacePassCore/Engine.swift ipad/Lab/{TrialFlow,TrialAttendance,Embedder}.swift \
     ipad/Pilot/{CircularEnrollment,RGBInput,RGBPresence,RelativeDepth,PresentationCheck,RGBSession,PresentationModel}.swift \
-    "$work/Vision.swift" evaluation/device/RGB.swift "$work/pad.o" "$work/embed.o" \
+    "$work/Vision.swift" "$entry" "$work/pad.o" "$work/embed.o" \
     -L"$lib" -lonnxruntime -lc++ -Xlinker -rpath -Xlinker "$work" -o "$work/check"
-"$work/check" "$work" ops/product-film/enroll/scan.mp4 web/public/product/{enroll,portrait-960}.mp4
+if [[ ${2:-} == --android-pair ]]; then
+    "${PYTHON:-python3}" evaluation/device/android_pair.py "$work/check"
+else
+    "$work/check" "$work" ops/product-film/enroll/scan.mp4 web/public/product/{enroll,portrait-960}.mp4
+fi
