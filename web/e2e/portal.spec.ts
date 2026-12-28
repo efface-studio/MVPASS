@@ -1,19 +1,32 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
+import { consentVersion } from "../src/lib/applications";
 import { calendarFile } from "../src/lib/memberCalendar";
 
 const button=(page:Page,name:string)=>page.getByRole("button",{name,exact:true});
-const widths=[320,360,430,768,820,1024,1440];
+const widths=[320,360,430,520,768,820,1024,1440];
 
 const entry={
   kind:"room" as const,state:"approved" as const,id:randomUUID(),resource_name:"강의실 A반",
   starts:1800000000,ends:1800007200,submitted_at:1790000000,updated_at:1790000001,
   event_name:null,event_id:null,event_location:null,started_at:null,finished_at:null,quantity:4,
 };
-async function fits(page:Page){
+async function fits(page:Page,...stacks:[Locator,Locator][]){
   for(const width of widths){
     await page.setViewportSize({width,height:780});
-    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+    const layout=await page.getByRole("main").evaluate(main=>{
+      const {clientWidth,scrollWidth}=document.documentElement;
+      const rect=main.getBoundingClientRect();
+      return {clientWidth,scrollWidth,width:rect.width,offset:rect.left-(clientWidth-rect.right)};
+    });
+    expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth+1);
+    expect(layout.width).toBe(Math.min(520,layout.clientWidth));
+    expect(Math.abs(layout.offset)).toBeLessThanOrEqual(1);
+    for(const [above,below] of stacks){
+      const bottom=await above.evaluate(el=>el.getBoundingClientRect().bottom);
+      const top=await below.evaluate(el=>el.getBoundingClientRect().top);
+      expect(bottom, width+"px에서 위아래로 배치").toBeLessThanOrEqual(top);
+    }
   }
 }
 
@@ -38,7 +51,37 @@ test("가입 중단 기관은 로그인과 계정 찾기만 제공하고 이용 
   await page.keyboard.press("Escape");
   await expect(button(page,"이용 안내")).toBeFocused();
   await expect(button(page,"아이디 찾기")).toBeVisible();
-  await fits(page);
+  await fits(page,[page.locator(".signin-intro"),page.locator(".portal-forms")]);
+});
+
+test("지점 신청 링크는 PC에서도 신청자 이름과 연락처를 한 열에 표시한다",async({page})=>{
+  const site=["a".repeat(32),"b".repeat(32),"c".repeat(64)].join(".");
+  const catalog={
+    name:"본관",organization:"문화센터",location:"",consent:consentVersion,retention_days:30,
+    kinds:["room"],forms:{room:{revision:1,fields:[],name_rule:"required",phone_rule:"required"}},
+    resources:[{id:randomUUID(),kind:"room",name:"연습실",units:8,photo:null}],events:[],
+  };
+  await page.route("**/v1/apply/catalog",route=>route.fulfill({json:catalog}));
+  await page.goto("/apply#"+site);
+  await button(page,"대관 장소").click();
+  await page.getByRole("option",{name:/연습실/}).click();
+  await fits(page,[page.getByLabel("신청자 이름"),page.getByLabel("연락처")]);
+});
+
+test("긴 기관명이 삽화와 겹치지 않고 시설 목록은 화면을 넓혀도 한 열로 유지된다",async({page})=>{
+  const name="서울특별시 중구 청소년문화예술센터";
+  const policy={modules:["facility_home"],kinds:["room"]};
+  const site={id:randomUUID(),name,key:"branch",location:""};
+  await install(page,null,{...policy,slug:"sample",member:true,signup:false,name,sites:[site]});
+  const resources=["강의실","연습실"].map(name=>({id:randomUUID(),kind:"room",name,units:8,photo:null}));
+  const catalog={...policy,resources,events:[],forms:{},consent:consentVersion,retention_days:30};
+  await page.route("**/v1/apply/catalog",r=>r.fulfill({json:catalog}));
+  await page.goto("/member");
+  const rooms=page.locator(".yc-list .yc-row");
+  await expect(rooms).toHaveCount(2);
+  const heading=page.getByRole("heading",{name,exact:true});
+  await expect(heading).toBeVisible();
+  await fits(page,[rooms.first(),rooms.last()],[heading,page.locator(".campus")]);
 });
 
 test("비회원 지점의 이용 안내에는 계정 메뉴와 회원용 안내가 없다",async({page})=>{
@@ -118,7 +161,7 @@ test("기관에서 지정한 프로그램명으로 날짜와 장소를 검색하
   await page.goto("/member");
   await expect(page.getByRole("group",{name:"문화 체험 날짜 선택"})).toBeVisible();
   await expect(page.getByRole("button",{name:/여름 음악 교실/})).toContainText("2자리 남음");
-  await fits(page);
+  await fits(page,[page.getByRole("group",{name:"문화 체험 날짜 선택"}),page.locator(".yc-schedule")]);
   const search=page.getByRole("searchbox",{name:"이름, 장소로 일정 검색"});
   await search.fill("공원");
   await expect(page.getByRole("button",{name:/여름 음악 교실/})).toHaveCount(0);
