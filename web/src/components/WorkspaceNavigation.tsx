@@ -1,5 +1,6 @@
 import { useState, type ReactNode, type RefObject, type MouseEvent } from "react";
-import { LayoutGrid, PanelLeft, PanelTop, PanelLeftClose, PanelLeftOpen, X, type LucideIcon } from "lucide-react";
+import { LayoutGrid, PanelLeft, PanelTop, X, type LucideIcon } from "lucide-react";
+import { WorkspaceRail } from "./WorkspaceRail";
 import { Brand } from "./Shared";
 
 export interface MenuItem<T> {
@@ -81,7 +82,6 @@ interface NavigationProps<T extends string> extends MenuProps<T> {
 export function WorkspaceNavigation<T extends string>({
   drawer, items, current, operator, context, children, navigate, placement,
 }: NavigationProps<T>) {
-  const [compact, setCompact] = useState(false);
   const label = operator ? "운영 메뉴" : "관리 메뉴";
   const active = items.find(item => item.id === current)?.group;
   const itemLink = ({id, icon: Icon, short, label}: MenuItem<T>) =>
@@ -108,16 +108,7 @@ export function WorkspaceNavigation<T extends string>({
       {allMenus}
       {items.filter(item => item.group === active).map(itemLink)}
     </nav>}
-    <aside className="rail" data-compact={compact}>
-      <div className="rail-head">
-        {allMenus}
-        <button type="button" className="icon rail-resize" aria-label={compact ? "사이드바 펼치기" : "사이드바 접기"}
-          aria-expanded={!compact} onClick={() => setCompact(value => !value)}>
-          {compact ? <PanelLeftOpen /> : <PanelLeftClose />}
-        </button>
-      </div>
-      {links}
-    </aside>
+    <WorkspaceRail operator={operator} allMenus={allMenus}>{links}</WorkspaceRail>
     <dialog className="drawer" ref={drawer} aria-label={"전체 " + label}>
       <header><Brand operator={operator}/><button type="button" className="icon" aria-label="메뉴 닫기" onClick={() => drawer.current?.close()}><X/></button></header>
       {context}
