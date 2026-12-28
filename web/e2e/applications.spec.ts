@@ -1,3 +1,4 @@
+import { expectExcel } from "./expectExcel";
 import { test, expect, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
 const button = (root: Page|Locator, name:string) => root.getByRole("button",{name,exact:true});
@@ -56,6 +57,7 @@ for (const [type,nav,start,finish,done,resource,kind] of [
 ] as const) {
   test(type+" 신청, 연락처 확인, 승인, 이용 처리와 완료 상태 재조회",async ({page,browser})=>{
     if (resource) await asset(page,kind,resource);
+    await expectExcel(page,"장소 및 물품");
     const url=await portal(page);
     const user=await browser.newPage({viewport:{width:390,height:844}});
     const invalidRequests:string[]=[];
@@ -88,6 +90,7 @@ for (const [type,nav,start,finish,done,resource,kind] of [
     const row=page.getByRole("row").filter({hasText:name});
     await expect(row).toHaveCount(1);
     await expect(row).not.toContainText("01000000000");
+    await expectExcel(page,type);
     await button(row,"상세").click();
     await button(page,"연락처·상세 정보 확인").click();
     await expect(page.getByRole("dialog")).toContainText("01000000000");
@@ -123,6 +126,7 @@ test("관리자 대관 접수, 대시보드 알림과 반려 시 신청자 정�
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.goto("/admin");
   await page.reload();
+  await expectExcel(page,"처리할 신청");
   await button(page,"승인 대기 1건").click();
   await expect(button(page,"신청 상태")).toContainText("승인 대기");
   await button(page,"반려").click();
@@ -172,12 +176,15 @@ test("행사 참여 정보와 집계, 관리자 참석 확인 및 온라인 결�
   await expect(user.getByRole("heading",{name:"행사 신청 · 신청 완료"})).toBeVisible();
   await button(page,"행사 관리").click();
   const row=page.getByRole("row").filter({hasText:"과학 체험"});
+  await expectExcel(page,"행사 현황");
   await button(row,"응답 집계").click();
   await button(page,"항목별 인원 확인").click();
+  await expectExcel(page,"참가자 응답 집계");
   await expect(page.getByRole("dialog").getByText("중등",{exact:true}).locator("..")).toContainText("1명");
   await page.keyboard.press("Escape");
   await button(row,"참가자").click();
   const applicant=page.getByRole("row").filter({hasText:"참가자 예시"});
+  await expectExcel(page,"행사신청자");
   await expect(applicant).not.toContainText("가상동");
   await button(applicant,"상세").click();
   await button(page,"연락처·상세 정보 확인").click();
@@ -929,7 +936,26 @@ test("동아리 가입 심사, 회원 전용 소식과 활동 출석 코드",asy
   await button(page.locator(".club-area"),"새로고침").click();
   await button(page,"가입 승인").click();
   await button(dialog(page,"가입을 승인할까요?"),"승인").click();
-  await expect(page.locator(".club-area")).toContainText("동아리원 1명");
+  const clubs=page.locator(".club-area");
+  await expect(clubs).toContainText("동아리원 1명");
+  const original=page.viewportSize();
+  await page.setViewportSize({width:320,height:790});
+  async function saveClub(part:string){
+    const excel=button(clubs,"Excel");
+    await expect(excel.locator(".excel-mark")).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    const [file]=await Promise.all([page.waitForEvent("download"),excel.click()]);
+    expect(file.suggestedFilename().normalize("NFC")).toContain("동아리-"+part);
+    expect(await file.failure()).toBeNull();
+  }
+  await saveClub("가입심사");
+  await button(clubs,"동아리원").click();
+  await saveClub("동아리원");
+  await button(clubs,"동아리 목록").click();
+  await expect(clubs.locator(".club-choice").filter({hasText:name})).toBeVisible();
+  await saveClub("목록");
+  await clubs.locator(".club-choice").filter({hasText:name}).click();
+  if(original)await page.setViewportSize(original);
   await button(page,"소식").click();
   await button(page,"소식 작성").click();
   const post=dialog(page,"소식 작성");
@@ -965,6 +991,10 @@ test("동아리 가입 심사, 회원 전용 소식과 활동 출석 코드",asy
   }
   await button(page,"출석부 새로고침").click();
   await expect(page.locator(".club-area")).toContainText("회원 입력");
+  await page.setViewportSize({width:320,height:790});
+  await saveClub("출석부-");
+  await button(page,"활동 목록").click();
+  await saveClub("월별출석-");
   await web.close();
 });
 

@@ -40,7 +40,7 @@ export function Performance({ctx}:{ctx:Context}) {
           options={[1,2,3,4].map(n=>({value:String(n),label:n+"분기"}))}/>
       </div>
       {ctx.session.role!=="auditor"&&<div className="actions wrap">
-        {can(ctx.session,"report_excel")&&<button className="btn" disabled={!data||busy} onClick={()=>download("excel")}><ExcelLabel/></button>}
+        {can(ctx.session,"report_excel")&&<button className="btn excel-button" title="운영실적 Excel 다운로드" disabled={!data||busy} onClick={()=>download("excel")}><ExcelLabel/></button>}
         {can(ctx.session,"report_pdf")&&<button className="btn" disabled={!data||busy} onClick={()=>download("pdf")}><FileText/>PDF 저장<Download/></button>}
       </div>}
     </div>

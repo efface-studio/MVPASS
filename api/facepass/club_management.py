@@ -5,7 +5,8 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from . import clubs
+from . import clubs, sheets
+from .auth import Admin
 from .clubs import Definition, Introduction, Management, Post, Review
 from .db import needed
 from .member_access import ACTIVE
@@ -186,6 +187,69 @@ def update_role(m: Management, user: UUID, role: Literal["member", "leader", "re
         ).fetchone()
     )
     m.ctx.audit("club.member_removed" if role == "remove" else "club.role_changed", user)
+
+
+@router.get(clubs.ADMIN + "/{club_id}/manage/directory.xlsx")
+def directory_file(view: Literal["members", "reviews"], m: Management = Depends(clubs.staff_scope)):
+    ctx = m.ctx
+    if not m.staff or not isinstance(ctx, Admin):
+        raise HTTPException(403, "기관 관리자만 명단을 내려받을 수 있습니다.")
+    sheets.require(ctx)
+    # Never project applications' free-text motivation or review reason into a workbook.
+    if view == "reviews":
+        title = "동아리 가입 심사"
+        records = ctx.conn.execute(
+            """SELECT u.name,u.employee_no,a.state,a.submitted_at,a.decided_at
+               FROM club_applications a JOIN users u ON (u.org_id,u.id)=(a.org_id,a.user_id)
+               WHERE a.org_id=%s AND a.site_id=%s AND a.club_id=%s
+               ORDER BY (a.state='pending') DESC,a.submitted_at DESC,a.id DESC LIMIT %s""",
+            (*m.args, sheets.FETCH_ROWS),
+        ).fetchall()
+    else:
+        title = "동아리원 명단"
+        records = ctx.conn.execute(
+            """SELECT u.name,u.employee_no,m.role,m.joined_at FROM club_members m
+               JOIN users u ON (u.org_id,u.id)=(m.org_id,m.user_id)
+               WHERE m.org_id=%s AND m.site_id=%s AND m.club_id=%s
+               ORDER BY m.role,u.name,m.joined_at,m.user_id LIMIT %s""",
+            (*m.args, sheets.FETCH_ROWS),
+        ).fetchall()
+    sheets.check_limit(len(records))
+    include_number = ctx.contract.has("people")
+    fields = ["동아리", "회원 이름"]
+    if include_number:
+        fields.append("사용자 번호")
+    fields += (
+        ["심사 상태", "신청 시각 (한국 시간)", "처리 시각 (한국 시간)"]
+        if view == "reviews"
+        else ["역할", "가입 시각 (한국 시간)"]
+    )
+    decisions = {
+        "pending": "심사 중",
+        "approved": "승인",
+        "rejected": "반려",
+        "cancelled": "신청 취소",
+    }
+    rows = []
+    for record in records:
+        row = [m.club["name"], record["name"]]
+        if include_number:
+            row.append(record["employee_no"])
+        if view == "reviews":
+            row += [
+                decisions[record["state"]],
+                sheets.local(record["submitted_at"]),
+                sheets.local(record["decided_at"]),
+            ]
+        else:
+            row += [
+                "회장" if record["role"] == "leader" else "회원",
+                sheets.local(record["joined_at"]),
+            ]
+        rows.append(row)
+    result = sheets.spreadsheet(title, f"mvpass-club-{view}.xlsx", fields, rows)
+    ctx.audit("excel.club_" + view, m.club["id"])
+    return result
 
 
 def routes(prefix, guard):

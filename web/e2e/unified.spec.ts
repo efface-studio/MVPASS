@@ -68,7 +68,8 @@ test("320px 화면에서는 최신 응답만 노출하고 선택한 장소로 �
   await input.fill("음악실");
   await page.waitForRequest(r=>new URL(r.url()).searchParams.get("q")==="음악실");
   await input.fill("댄스");
-  await expect(panel.getByRole("option",{name:/댄스 연습실/})).toBeVisible();
+  // The same room may appear again in a cancelled booking. Enter must target the place.
+  await expect(panel.getByRole("option",{name:/^댄스 연습실 장소 ·/})).toHaveAttribute("aria-selected","true");
   await expect.poll(()=>aborted).toBeTruthy();
   await expect(panel.getByText("음악실")).toHaveCount(0);
   expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth && el.getBoundingClientRect().right<=innerWidth)).toBe(true);

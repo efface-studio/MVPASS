@@ -171,3 +171,65 @@ for (const operator of [false, true]) {
     }
   });
 }
+
+for(const operator of [false,true]){
+  test((operator?"운영자":"기관 관리자")+" 월별 통계에서 원본 조회 뒤 복귀하고 비교 조건대로 Excel을 받는다", async({page})=>{
+    await page.setViewportSize({width:1280,height:860});
+    await signIn(page,operator);
+    await button(page,"기간별 통계").click();
+    const section=page.getByRole("region",{name:"기간별 통계",exact:true});
+    const graph=section.locator(".usage-graph");
+    const excel=button(page,"Excel");
+    await expect(excel).toBeEnabled();
+    const open=graph.locator('.usage-hits button[aria-haspopup="dialog"]').last();
+    const modal=page.getByRole("dialog",{name:"집계 원본"});
+    await expect(open).toBeVisible();
+    const count=(await open.getAttribute("aria-label"))?.match(/([\d,]+)(?:건|곳)/)?.[1];
+    expect(count).toBeTruthy();
+    await open.focus();
+    await page.keyboard.press("Enter");
+    await expect(modal.getByRole("status")).toContainText("총 "+count+"건");
+    await page.goBack();
+    await expect(modal).toHaveCount(0);
+    await expect(button(page,"기간별 통계")).toHaveAttribute("aria-pressed","true");
+    await expect(open).toBeFocused();
+    const entry=operator?section.locator(".insight-breakdown .insight-link").first():section.locator(".sites-comparison .insight-link").first();
+    await entry.click();
+    await expect(modal.getByRole("status")).toContainText(/총 [\d,]+건/);
+    await modal.getByRole("button",{name:"통계로 돌아가기"}).click();
+    await expect(modal).toHaveCount(0);
+    await button(page,"이번 달").click();
+    await expect(section.locator(":scope > header")).toContainText("까지 집계");
+    await button(page,"지난달").click();
+    await expect(section.locator(":scope > header")).toContainText("하루 전체");
+    await button(page,"기간 설정").click();
+    const editor=page.getByRole("dialog",{name:"조회 기간과 비교 기준"});
+    await editor.getByRole("button",{name:"비교 기준",exact:true}).click();
+    await page.getByRole("option",{name:"비교 시작일 지정"}).click();
+    await editor.getByRole("button",{name:/^비교 시작일 ·/}).click();
+    await button(page,"이전 달").click();
+    await page.locator('.calendar-days button:not([data-outside])[aria-label*="-01 "]').click();
+    await editor.getByRole("button",{name:"통계 보기"}).click();
+    await expect(editor).toHaveCount(0);
+    await expect(button(page,"지정 기간 비교")).toBeVisible();
+    await button(page,"시간대별").click();
+    for(const width of [1440,980,768,540,390,320]){
+      await page.setViewportSize({width,height:800});
+      await fits(page);
+      expect(await section.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+      expect(await section.locator(":scope > header button").evaluateAll(buttons=>buttons.every(el=>{
+        const rect=el.getBoundingClientRect();return rect.left>=-1&&rect.right<=innerWidth+1&&el.scrollWidth<=el.clientWidth+1;
+      })),String(width)).toBe(true);
+    }
+    const [file,resp]=await Promise.all([
+      page.waitForEvent("download"),
+      page.waitForResponse(r=>r.url().includes("/trends?")&&r.url().includes("excel=true")),
+      excel.click(),
+    ]);
+    const params=new URL(resp.url()).searchParams;
+    expect(params.get("axis")).toBe("hour");
+    for(const k of ["start","end","compare","snapshot","metric"])expect(params.has(k)).toBeTruthy();
+    expect(file.suggestedFilename().normalize("NFC")).toContain((operator?"운영":"기관")+"통계-"+params.get("start"));
+    expect(await file.failure()).toBeNull();
+  });
+}

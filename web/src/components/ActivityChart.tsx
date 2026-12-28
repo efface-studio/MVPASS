@@ -12,6 +12,8 @@ type Graph = {
   unit: "건" | "곳";
   hourly?: boolean;
   comparison?: Comparison;
+  customComparison?: boolean;
+  onPoint?: (index:number)=>void;
 };
 
 const format = (n: number) => n.toLocaleString("ko-KR");
@@ -33,7 +35,8 @@ function move(event: KeyboardEvent<HTMLButtonElement>, index: number, size: numb
   if (cell instanceof HTMLButtonElement) cell.focus({ preventScroll: true });
 }
 
-export function ActivityChart({ title, points, series, unit, hourly, comparison }: Graph) {
+export function ActivityChart({ title, points, series, unit, hourly, comparison, customComparison, onPoint }: Graph) {
+  const compareLabel=customComparison?"비교 기간":"직전 기간";
   const [table, setTable] = useState(false);
   const [compare, setCompare] = useState(true);
   const prior = compare ? comparison?.values : undefined;
@@ -59,7 +62,7 @@ export function ActivityChart({ title, points, series, unit, hourly, comparison 
   const line = (values: number[]) => values.map((n, i) => x(i) + "," + (100 - y(n))).join(" ");
   const message = (p: Point, index: number) => [
     p.label, ...columns.map(i => series[i] + " " + format(p.values[i] ?? 0) + unit),
-    ...(prior ? ["직전 " + (p.priorLabel ?? "") + " " + format(prior[index] ?? 0) + unit] : []),
+    ...(prior ? [(customComparison?"비교 ":"직전 ") + (p.priorLabel ?? "") + " " + format(prior[index] ?? 0) + unit] : []),
   ].join(", ");
   return <section className="surface usage-graph" aria-label={title} data-hourly={timed} data-bars={!!bars} data-sparse={sparse}>
     <header>
@@ -75,8 +78,8 @@ export function ActivityChart({ title, points, series, unit, hourly, comparison 
     </header>
     {comparison && <div className="usage-compare">
       <span>조회 기간 <b>{format(sum)}{unit}</b></span>
-      <button type="button" aria-pressed={compare} aria-label="직전 기간 비교" onClick={() => setCompare(!compare)}>
-        직전 기간 <b>{format(comparison.values.reduce((a, b) => a + b, 0))}{unit}</b>
+      <button type="button" aria-pressed={compare} aria-label={customComparison?"지정 기간 비교":"직전 기간 비교"} onClick={() => setCompare(!compare)}>
+        {compareLabel} <b>{format(comparison.values.reduce((a, b) => a + b, 0))}{unit}</b>
       </button>
     </div>}
     {series.length > 1 && <div role="group" aria-label="표시 항목" className="usage-series">
@@ -89,10 +92,13 @@ export function ActivityChart({ title, points, series, unit, hourly, comparison 
     {table ? <div className="usage-values" role="region" tabIndex={0} aria-label={title + " 표"}>
       <table><thead><tr><th scope="col">{hourly ? "시간대" : comparison?.axis ?? "날짜"}</th>
         {columns.map(i => <th key={i} scope="col">{comparison ? "조회 기간" : series[i]}</th>)}
-        {prior && <th scope="col">직전 기간</th>}
+        {prior && <th scope="col">{compareLabel}</th>}
         {columns.length > 1 && <th scope="col">합계</th>}</tr></thead>
         <tbody>{points.map((p, index) => <tr key={p.label}><th scope="row">{p.label}</th>
-          {columns.map(i => <td key={i}>{format(p.values[i] ?? 0)}{unit}</td>)}
+          {columns.map(i => <td key={i}>{onPoint && (p.values[i]??0)>0?
+            <button className="insight-link" type="button" onClick={()=>onPoint(index)}
+              aria-label={p.label+" 원본 보기"}>{format(p.values[i]??0)}{unit}</button>:
+            <>{format(p.values[i]??0)}{unit}</>}</td>)}
           {prior && <td>{p.priorLabel && <span className="usage-prior-date">{p.priorLabel}</span>}
             {format(prior[index] ?? 0)}{unit}</td>}
           {columns.length > 1 && <td>{format(totals[index] ?? 0)}{unit}</td>}</tr>)}</tbody>
@@ -114,7 +120,8 @@ export function ActivityChart({ title, points, series, unit, hourly, comparison 
               const value = totals[index] ?? 0;
               return <button type="button" key={p.label} aria-label={message(p, index)} tabIndex={index === target ? 0 : -1}
                 onPointerEnter={() => inspect(index)} data-inspecting={active === index}
-                onFocus={() => { focus(index); inspect(index); }} onClick={() => inspect(index)}
+                onFocus={() => { focus(index); inspect(index); }} aria-haspopup={onPoint && value?"dialog":undefined}
+                onClick={() => {inspect(index); if(value)onPoint?.(index);}}
                 onKeyDown={event => event.key === "Escape" ? inspect(undefined) : move(event, index, points.length)}>
                 {pairedBars && prior && <span aria-hidden className="usage-prior-bar" style={{ height: y(prior[index] ?? 0) + "%" }}/>}
                 {bars ? <span className="usage-bar" style={{ height: y(value) + "%" }}>
@@ -130,7 +137,7 @@ export function ActivityChart({ title, points, series, unit, hourly, comparison 
             <strong>{selected.label}</strong>
             {columns.map(i => <div key={i}><i style={{ background: color(i) }}/>{comparison ? "조회 기간" : series[i]}
               <b>{format(selected.values[i] ?? 0)}{unit}</b></div>)}
-            {prior && active !== undefined && <div><i className="usage-prior-key"/>{selected.priorLabel ?? "직전 기간"}
+            {prior && active !== undefined && <div><i className="usage-prior-key"/>{selected.priorLabel ?? compareLabel}
               <b>{format(prior[active] ?? 0)}{unit}</b></div>}
           </div>}
         </div>

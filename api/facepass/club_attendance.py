@@ -6,11 +6,12 @@ from datetime import date
 from typing import Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pydantic import Field, StrictBool, field_validator
 
-from . import clubs
+from . import clubs, sheets
+from .auth import Admin
 from .clubs import Management, Trimmed
 from .db import Scope, needed
 from .members import Member
@@ -266,3 +267,118 @@ def routes(prefix, guard):
 
 routes(clubs.ADMIN, clubs.staff_scope)
 routes(clubs.MEMBER, clubs.delegate_scope)
+
+
+def export_scope(m: Management) -> Admin:
+    if not m.staff or not isinstance(m.ctx, Admin):
+        raise HTTPException(403, "기관 관리자만 출석부를 내려받을 수 있습니다.")
+    sheets.require(m.ctx)
+    return m.ctx
+
+
+@router.get(clubs.ADMIN + "/{club_id}/manage/sessions/{ref}/export.xlsx")
+def attendance_file(ref: UUID, revision: int, m: Management = Depends(clubs.staff_scope)):
+    ctx = export_scope(m)
+    session = activity(m, ref)
+    if session["revision"] != revision:
+        raise HTTPException(409, "출석부가 변경됐습니다. 새로고침한 뒤 다시 내려받으세요.")
+    entries = ctx.conn.execute(
+        """SELECT u.name,u.employee_no,a.status,a.method,a.checked_at
+           FROM club_attendance a JOIN users u ON (a.org_id,a.user_id)=(u.org_id,u.id)
+           WHERE a.org_id=%s AND a.site_id=%s AND a.club_id=%s AND a.session_id=%s
+           ORDER BY u.name,a.user_id LIMIT %s""",
+        (*m.args, ref, sheets.FETCH_ROWS),
+    ).fetchall()
+    include_number = ctx.contract.has("people")
+    fields = ["동아리", "활동일", "활동 이름", "회원 이름"]
+    if include_number:
+        fields.append("사용자 번호")
+    fields += ["출석 상태", "확인 방법", "확인 시각 (한국 시간)"]
+    rows = []
+    for r in entries:
+        method = "회원 입력" if r["method"] == "self" else "담당자" if r["checked_at"] else None
+        rows.append(
+            [
+                m.club["name"],
+                session["day"],
+                session["title"],
+                r["name"],
+                *([r["employee_no"]] if include_number else []),
+                STATUS.get(r["status"], "미확인"),
+                method,
+                sheets.local(r["checked_at"]),
+            ]
+        )
+    result = sheets.spreadsheet("동아리 활동 출석부", "mvpass-club-attendance.xlsx", fields, rows)
+    ctx.audit("excel.club_attendance", ref)
+    return result
+
+
+@router.get(clubs.ADMIN + "/{club_id}/manage/month.xlsx")
+def monthly_file(
+    month: str = Query(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$"),
+    m: Management = Depends(clubs.staff_scope),
+):
+    ctx = export_scope(m)
+    try:
+        first = date.fromisoformat(month + "-01")
+    except ValueError as exc:
+        raise HTTPException(422, "집계할 연월을 확인해 주세요.") from exc
+    # Freeze both projections at one database snapshot, including the roster of
+    # each past activity instead of joining against the club's current members.
+    items = ctx.conn.execute(
+        """SELECT s.day,s.title,u.name,u.employee_no,a.user_id,GROUPING(s.id) AS member,
+                  count(a.user_id) AS total,count(*) FILTER(WHERE a.status='present') AS present,
+                  count(*) FILTER(WHERE a.status='late') AS late,count(*) FILTER(WHERE a.status='absent') AS absent,
+                  count(*) FILTER(WHERE a.status='excused') AS excused
+           FROM club_sessions s LEFT JOIN club_attendance a ON
+              (s.org_id,s.site_id,s.club_id,s.id)=(a.org_id,a.site_id,a.club_id,a.session_id)
+           LEFT JOIN users u ON (a.org_id,a.user_id)=(u.org_id,u.id)
+           WHERE s.org_id=%s AND s.site_id=%s AND s.club_id=%s
+             AND s.day>=%s AND s.day<%s::date + interval '1 month'
+           GROUP BY GROUPING SETS ((s.id,s.day,s.title),(a.user_id,u.name,u.employee_no))
+           ORDER BY member,s.day,s.title,u.name,a.user_id LIMIT %s""",
+        (*m.args, first, first, sheets.FETCH_ROWS),
+    ).fetchall()
+    sheets.check_limit(len(items))
+    members = []
+    sessions = []
+    include_number = ctx.contract.has("people")
+    for row in items:
+        counts = [row[key] for key in STATUS]
+        counts.append(row["total"] - sum(counts))
+        base = [m.club["name"], month]
+        if row["member"]:
+            if row["user_id"] is not None:
+                members.append(
+                    [
+                        *base,
+                        row["name"],
+                        *([row["employee_no"]] if include_number else []),
+                        row["total"],
+                        *counts,
+                    ]
+                )
+        else:
+            sessions.append([*base, row["day"], row["title"], row["total"], *counts])
+    labels = [*STATUS.values(), "미확인"]
+    base = ["동아리", "집계 월"]
+    result = sheets.workbook(
+        "mvpass-club-month.xlsx",
+        [
+            (
+                "회원별 출석",
+                [
+                    *base,
+                    "회원 이름",
+                    *(["사용자 번호"] if include_number else []),
+                    "활동 수",
+                    *labels,
+                ],
+                members,
+            ),
+            ("활동별 출석", [*base, "활동일", "활동 이름", "명단 인원", *labels], sessions),
+        ],
+    )
+    ctx.audit("excel.club_month", m.club["id"])
+    return result

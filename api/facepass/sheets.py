@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from io import BytesIO
 from typing import TYPE_CHECKING
 from unicodedata import east_asian_width
@@ -58,14 +58,19 @@ def width(value):
 
 
 def spreadsheet(title: str, filename: str, columns: list[str], rows: list[list]):
+    return workbook(filename, [(title, columns, rows)])
+
+
+def workbook(filename: str, tables: list[tuple[str, list[str], list[list]]]):
+    """Use the same typed cells and allowlisted column names on every sheet."""
     import xlsxwriter
 
-    check_limit(len(rows))
+    for _, _, rows in tables:
+        check_limit(len(rows))
     out = BytesIO()
     with xlsxwriter.Workbook(
         out, {"in_memory": True, "strings_to_formulas": False, "strings_to_urls": False}
     ) as book:
-        sheet = book.add_worksheet(title)
         header = book.add_format(
             {
                 "bold": True,
@@ -79,32 +84,40 @@ def spreadsheet(title: str, filename: str, columns: list[str], rows: list[list])
         for stripe, color in enumerate(["#FFFFFF", "#F2F7F5"]):
             for key, props in (
                 ("text", {}),
+                ("day", {"num_format": "yyyy-mm-dd"}),
+                ("decimal", {"num_format": "#,##0.00"}),
                 ("date", {"num_format": "yyyy-mm-dd hh:mm:ss"}),
                 ("number", {"num_format": "#,##0"}),
             ):
                 formats[stripe, key] = book.add_format(
                     {"bg_color": color, "valign": "vcenter", "font_color": "#142B2B", **props}
                 )
-        sheet.set_default_row(20)
-        sheet.set_row(0, 28)
-        sheet.write_row(0, 0, columns, header)
-        sheet.hide_gridlines(2)
-        sheet.freeze_panes(1, 0)
-        for col, name in enumerate(columns):
-            size = max([width(name) + 4] + [width(row[col]) for row in rows[:200]])
-            sheet.set_column(col, col, min(52, max(13, size)))
-        for i, row in enumerate(rows, 1):
-            for j, value in enumerate(row):
-                if value is None:
-                    sheet.write_blank(i, j, None, formats[i % 2, "text"])
-                elif isinstance(value, datetime):
-                    sheet.write_datetime(i, j, value, formats[i % 2, "date"])
-                elif isinstance(value, (float, int)) and not isinstance(value, bool):
-                    sheet.write_number(i, j, value, formats[i % 2, "number"])
-                else:
-                    # Preserve leading zeros and literal formula/URL prefixes.
-                    sheet.write_string(i, j, str(value), formats[i % 2, "text"])
-        sheet.autofilter(0, 0, len(rows), len(columns) - 1)
+        for title, columns, rows in tables:
+            sheet = book.add_worksheet(title)
+            sheet.set_default_row(20)
+            sheet.set_row(0, 28)
+            sheet.write_row(0, 0, columns, header)
+            sheet.hide_gridlines(2)
+            sheet.freeze_panes(1, 0)
+            for col, name in enumerate(columns):
+                size = max([width(name) + 4] + [width(row[col]) for row in rows[:200]])
+                sheet.set_column(col, col, min(52, max(13, size)))
+            for i, row in enumerate(rows, 1):
+                for j, value in enumerate(row):
+                    if value is None:
+                        sheet.write_blank(i, j, None, formats[i % 2, "text"])
+                    elif isinstance(value, datetime):
+                        sheet.write_datetime(i, j, value, formats[i % 2, "date"])
+                    elif isinstance(value, date):
+                        sheet.write_datetime(i, j, value, formats[i % 2, "day"])
+                    elif isinstance(value, float):
+                        sheet.write_number(i, j, value, formats[i % 2, "decimal"])
+                    elif isinstance(value, int) and not isinstance(value, bool):
+                        sheet.write_number(i, j, value, formats[i % 2, "number"])
+                    else:
+                        # Preserve leading zeros and literal formula/URL prefixes.
+                        sheet.write_string(i, j, str(value), formats[i % 2, "text"])
+            sheet.autofilter(0, 0, len(rows), len(columns) - 1)
     return Response(
         out.getvalue(),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -198,6 +211,7 @@ OPERATOR_ACTIONS = {
     "excel.features": "사용 기능 Excel 저장",
     "excel.inquiries": "도입 문의 Excel 저장",
     "excel.changes": "변경 이력 Excel 저장",
+    "excel.trends": "기간별 통계 Excel 저장",
     "workspace.opened": "기관 업무 열기",
     "workspace.action": "기관 업무 처리",
     "face.approved": "얼굴인식 기기 승인",
@@ -244,6 +258,20 @@ def operator_action(row):
 
 
 TABLES = {
+    "clubs": (
+        "동아리 목록",
+        {
+            "동아리": "name",
+            "활동 분야": "field",
+            "소개": "summary",
+            "모임 시간·장소": "meeting_info",
+            "상태": lambda r: (
+                "운영 중지" if not r["active"] else "모집 중" if r["recruiting"] else "모집 마감"
+            ),
+            "동아리원 수": "member_count",
+            "심사 대기": "pending",
+        },
+    ),
     "audit": (
         "감사 기록",
         {
