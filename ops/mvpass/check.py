@@ -119,6 +119,15 @@ def inspect(
                 raise RuntimeError(
                     f"{host}{path} 비공개 문서의 캐시 방지를 확인하세요."
                 )
+        if expected == 200 and path in ("/offline-init.js", "/offline-worker.js"):
+            if ("javascript" not in response.getheader("Content-Type", "")
+                    or "no-store" not in response.getheader("Cache-Control", "")
+                    or "connect-src 'self'" not in policy or not content):
+                raise RuntimeError(f"{host}{path} 오프라인 안내 파일을 확인하세요.")
+        if page and (local or not public_doc) and (
+            b'src="/offline-init.js"' not in content or "worker-src 'self'" not in policy
+        ):
+            raise RuntimeError(f"{host}{path} 오프라인 안내 등록을 확인하세요.")
         if public_doc:
             if path in ("/", "/home", "/pricing") and b'href="/contact"' not in content:
                 raise RuntimeError(f"{host}{path} 도입 문의 링크 누락")
@@ -253,6 +262,12 @@ def main():
         inspect(DEVICES, path, 404, local=options.local, post=True)
     for other in (host, PLATFORM, "not-registered-mvpass-qa.mvpass.kr"):
         inspect(other, "/v1/device/sync", 404, local=options.local, post=True)
+    for script in ("/offline-init.js", "/offline-worker.js"):
+        inspect(DEVICES, script, 404, local=options.local)
+        for web_host in (PLATFORM, "not-registered-mvpass-qa.mvpass.kr", *dict.fromkeys(options.tenant)):
+            inspect(web_host, script, 200, local=options.local)
+        if options.local:
+            inspect(host, script, 200, local=True)
     for tenant in dict.fromkeys(options.tenant):
         inspect(tenant, "/v1/platform/face-approvals", 404, local=options.local)
         for path in ("/", "/admin", "/apply", "/install"):

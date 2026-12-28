@@ -10,6 +10,12 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const lang=(await headers()).get("x-mp-lang") ?? "";
-  return <html lang={isLanguage(lang)?lang:"ko"}><body>{children}</body></html>;
+  const requestHeaders = await headers();
+  const lang = requestHeaders.get("x-mp-lang") ?? "";
+  return <html lang={isLanguage(lang) ? lang : "ko"}>
+    <body>
+      {children}
+      <script async nonce={requestHeaders.get("x-nonce") ?? undefined} src="/offline-init.js" />
+    </body>
+  </html>;
 }

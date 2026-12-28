@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "build": "next build --webpack && npm run build:recovery",
-    "build:recovery": "tsc --target ES2022 --module commonjs --jsx react-jsx --strict --skipLibCheck --rootDir src --outDir .next/recovery-tools src/recovery/export.tsx src/recovery/visit.ts && node .next/recovery-tools/recovery/export.js",
+    "build:recovery": "tsc --target ES2022 --module commonjs --jsx react-jsx --strict --skipLibCheck --rootDir src --outDir .next/recovery-tools src/recovery/export.tsx src/recovery/visit.ts src/recovery/reconnect.ts && node .next/recovery-tools/recovery/export.js && node --check .next/recovery/offline-worker.js",
     "start": "next start",
     "test": "playwright test"
   },

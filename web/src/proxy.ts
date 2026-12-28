@@ -7,6 +7,7 @@ export function proxy(request: NextRequest) {
   const policy = [
     ...(landing ? ["media-src 'self' blob:"] : []),
     "default-src 'self'",
+    "worker-src 'self'",
     "script-src 'self' 'nonce-" + nonce + "' 'strict-dynamic'" + (dev ? " 'unsafe-eval'" : ""),
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",

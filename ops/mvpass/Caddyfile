@@ -30,6 +30,10 @@
 		method GET HEAD POST
 		path /v1/install/*
 	}
+	@offlineScripts {
+		method GET HEAD
+		path /offline-init.js /offline-worker.js
+	}
 	@visitScript {
 		method GET HEAD
 		path /_recovery/visit.js
@@ -157,6 +161,17 @@
 			}
 			respond 404
 		}
+		# One origin-scoped worker per web host, independent of the web process.
+		handle @offlineScripts {
+			root * /srv/recovery
+			header {
+				Content-Type "text/javascript; charset=utf-8"
+				Cache-Control "no-store, no-transform"
+				Content-Security-Policy "default-src 'none'; connect-src 'self'"
+				X-Robots-Tag "noindex"
+			}
+			file_server
+		}
 		# Keep React markup, contact links and nonce-bearing scripts intact on all web pages.
 		header @webDocuments {
 			match header Content-Type text/html*
@@ -244,7 +259,7 @@
 				X-Content-Type-Options nosniff
 				X-Frame-Options DENY
 				Referrer-Policy no-referrer
-				Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+				Content-Security-Policy "default-src 'none'; worker-src 'self'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 			}
 			root * /srv/recovery
 			vars lang ko

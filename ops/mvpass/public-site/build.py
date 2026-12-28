@@ -17,6 +17,8 @@ LOCALES = ("/en", "/zh", "/ja")
 PAGES += tuple(lang + path.rstrip("/") for lang in LOCALES for path in PAGES if path != "/home")
 LOCAL = os.environ.get("MVPASS_PUBLIC_DIR")
 FILES = ("robots.txt", "sitemap.xml", "llms.txt", "icon.svg", "favicon.ico", "apple-icon.png")
+OFFLINE_FILES = ("offline-init.js", "offline-worker.js")
+OFFLINE_TAG = '<script async src="/offline-init.js"></script>'
 MARKER = "__MVPASS_REQUEST_NONCE__"
 
 
@@ -109,7 +111,8 @@ def build(out):
                 shutil.copyfile(src, target)
             continue
         subprocess.run(docker + ["cp", container + ":/app/" + source, str(target)], check=True)
-    # A public 404 or an unavailable origin must not require another fetch.
+    # Rendering the error screen never requires a second fetch. The optional
+    # registration script prepares future offline visits.
     # Keep standalone error HTML out of the public asset list and the sitemap.
     errors = {}
     with tempfile.TemporaryDirectory(dir=out.parent) as recovery:
@@ -118,12 +121,15 @@ def build(out):
         else:
             base = Path(recovery) / "recovery"
             subprocess.run(docker + ["cp", container + ":/app/.next/recovery", str(base)], check=True)
+        for script in OFFLINE_FILES:
+            shutil.copyfile(base / script, assets / script)
         for lang in ("ko", "en", "zh", "ja"):
             statuses = (404, 500, 502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 530) if lang == "ko" else (404, 500)
             for status in statuses:
                 key = f"{lang}-{status}"
                 document = (base / f"{key}.html").read_text(encoding="utf-8")
-                if ('<script' in document or f'data-status="{status}"' not in document
+                if (document.count(OFFLINE_TAG) != 1 or "<script" in document.replace(OFFLINE_TAG, "")
+                        or f'data-status="{status}"' not in document
                         or f'<html lang="{lang}">' not in document or 'content="noindex,nofollow"' not in document):
                     raise RuntimeError("Invalid error document " + key)
                 errors[key] = document
@@ -156,7 +162,11 @@ def build(out):
   Cache-Control: public, max-age=86400
 /_next/static/*
   Cache-Control: public, max-age=31536000, immutable
-""")
+""" + "".join(f"""/{script}
+  Cache-Control: no-store, no-transform
+  Content-Security-Policy: default-src 'none'; connect-src 'self'
+  X-Robots-Tag: noindex
+""" for script in OFFLINE_FILES))
     if not LOCAL and subprocess.check_output(docker + ["inspect", "--format", "{{.Id}}", "mvpass-web-1"],
                                text=True).strip() != container:
         raise RuntimeError("Web release changed during export")

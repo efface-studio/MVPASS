@@ -1,6 +1,6 @@
 import { words, type Language } from "../lib/publicLocale";
 
-export type Context = "page" | "tenant" | "signIn" | "member";
+export type Context = "page" | "tenant" | "signIn" | "member" | "offline";
 
 type Notice = {
   title: string;
@@ -10,6 +10,12 @@ type Notice = {
 
 export function notice(status: number, context: Context, lang: Language): Notice {
   const t = words(lang);
+  if (context === "offline") return {
+    title: t("인터넷 연결을 확인해 주세요", "Check your connection", "请检查网络连接", "インターネット接続をご確認ください"),
+    detail: t("연결되면 이 페이지가 자동으로 다시 열려요.",
+      "This page will reload when you’re back online.",
+      "网络恢复后，页面会自动重新加载。", "接続が戻ると、このページは自動で再読み込みされます。"),
+  };
   if (context === "tenant") return {
     title: "기관을 찾을 수 없어요",
     detail: "안내받은 기관 주소의 앞부분을 입력해 주세요.",

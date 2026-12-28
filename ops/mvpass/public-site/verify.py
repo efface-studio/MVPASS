@@ -7,7 +7,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlparse
 
-from build import FILES, LOCALES, PAGES
+from build import FILES, LOCALES, OFFLINE_FILES, OFFLINE_TAG, PAGES
 
 
 def deployment_request(url):
@@ -46,7 +46,9 @@ def check(url, encoding='identity'):
             if not styles or any(f"<{path.decode()}>; rel=preload; as=style" not in hints for path in styles):
                 raise RuntimeError("Missing stylesheet preload on " + url)
             match = re.search(r"'nonce-([^']+)'", headers["Content-Security-Policy"])
-            if (not match or b'__MVPASS_REQUEST_NONCE__' in body or
+            if (not match or b'src="/offline-init.js"' not in body
+                    or "worker-src 'self'" not in headers["Content-Security-Policy"]
+                    or b'__MVPASS_REQUEST_NONCE__' in body or
                     b'nonce="' + match[1].encode() + b'"' not in body or
                     b"application/ld+json" not in body or "no-store" not in headers["Cache-Control"]):
                 raise RuntimeError("Invalid HTML or CSP on " + url)
@@ -54,6 +56,11 @@ def check(url, encoding='identity'):
                 raise RuntimeError("Unexpected noindex on " + url)
             chunks = re.findall(rb'(?:href|src)="(/_next/static/[^"?]+)', body)
             return match[1], {chunk.decode() for chunk in chunks}
+        if urlparse(url).path[1:] in OFFLINE_FILES:
+            if ("javascript" not in headers.get_content_type()
+                    or "no-store" not in headers.get("Cache-Control", "")
+                    or "connect-src 'self'" not in headers.get("Content-Security-Policy", "")):
+                raise RuntimeError("Invalid offline script policy on " + url)
         if urlparse(url).path.startswith("/_next/static/") and "immutable" not in headers.get("Cache-Control", ""):
             raise RuntimeError("Missing immutable cache policy on " + url)
         if urlparse(url).path.startswith(("/product/", "/fonts/", "/mvpass.svg")):
@@ -78,7 +85,8 @@ def check_missing(origin, locale):
                     and "noindex" in response.headers.get("X-Robots-Tag", "")
                     and "frame-ancestors 'none'" in response.headers.get("Content-Security-Policy", "")
                     and b'data-status="404"' in html and f'<html lang="{lang}">'.encode() in html
-                    and b"<script" not in html):
+                    and html.count(OFFLINE_TAG.encode()) == 1
+                    and b"<script" not in html.replace(OFFLINE_TAG.encode(), b"")):
                 return
     raise RuntimeError("Unexpected missing page response for " + path)
 
@@ -87,7 +95,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("origin")
     origin = parser.parse_args().origin.rstrip("/")
-    urls = [origin + p for p in PAGES] + [origin + "/" + f for f in FILES]
+    urls = [origin + p for p in PAGES] + [origin + "/" + f for f in (*FILES, *OFFLINE_FILES)]
     urls += [origin + "/product/reception.webp", origin + "/mvpass.svg", origin + "/fonts/MovePassHome.woff2",
              origin + "/_next/image?url=%2Fproduct%2Fcheck-in.webp&w=640&q=75", origin + "/"]
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
