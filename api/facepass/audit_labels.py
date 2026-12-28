@@ -171,6 +171,7 @@ ACTIONS = {
     "device.resume": "단말 재개",
     "device.wipe": "폐기 요청",
     "device.wipe_confirmed": "폐기 확인",
+    "device.wipe_key_separated": "기기 재연결 · 기존 폐기 확인 전용 키 분리",
     "device.reissue": "연결 정보 재발급",
     "device.trusted": "무결성 확인",
     "face.ticket": "얼굴 등록 코드 발급",
