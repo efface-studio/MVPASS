@@ -31,3 +31,20 @@ done
 마지막 인수로 프레임 수를 주면 30fps 무음 영상을, 0에서 1까지 위치를 나열하면 정지 이미지를 생성한다. 정지 이미지는 순서대로 lens, body, scan, complete에 해당한다. 가로는 너비 1360px, 세로는 너비 840px의 WebP(품질 85)로 변환한다. 비율과 파일명은 보관한 결과 파일을 따른다. 소스 이미지는 테스트용 합성 명단만 사용한다.
 
 이 렌더러는 macOS 27 SDK에서 이전 AVAssetWriter 입력 API 관련 경고가 발생한다. 웹 배포나 iOS 앱 빌드와 별개다.
+
+## 태블릿·스마트폰·키오스크 소개 영상
+
+[기기 장면](hardware/scene.mjs)은 매장에서 쓰는 태블릿에서 시작해 스마트폰 출석과 로비 키오스크를 차례로 보여 준다. 기기, 유리, 받침대, 바닥 반사와 카메라를 오프라인으로 렌더링한다. 30fps 영상의 90번째 프레임에서 스마트폰, 176번째 프레임에서 키오스크 설명으로 바뀐다. 등장 시점을 옮길 때는 [화면 설명 전환](../../web/src/components/home/useScrollFilm.ts)도 함께 조정한다.
+
+[기기 연동 영상](desk/README.md)과 같은 제작 환경에서 저장소 루트 기준으로 실행한다.
+
+```sh
+work="$(mktemp -d)"
+npm install --prefix "$work" --no-audit --no-fund --ignore-scripts three@0.188.0
+export NODE_PATH="$work/node_modules"
+node ops/product-film/desk/render.mjs "$work/hardware" hardware 2300
+bash ops/product-film/hardware/encode.sh "$work/hardware"
+ls -lh "$work/hardware/encoded"
+```
+
+출력 폴더에서 기본 영상과 작은 화면용 영상, 시작 장면과 세 기기가 모두 보이는 정지 화면을 확인한다. 네 파일을 함께 `web/public/product`에 적용하고 `useScrollFilm.ts`와 `reception.css`에서 캐시 버전을 갱신한다.
