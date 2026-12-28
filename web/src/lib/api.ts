@@ -64,6 +64,8 @@ export async function request<T>(path: string, method = "GET", data?: unknown, c
   }
   if(path==="/me"||path==="/login"||path==="/session"||path==="/oauth/complete")syncSessionClock(response);
   if(method==="POST"&&["/login","/logout","/withdraw","/oauth/connect"].includes(path))announceSessionChange(area);
+  if(method==="POST"&&path==="/activate")announceSessionChange(area,"check");
+  if(method==="PUT"&&path==="/account/password")announceSessionChange(area);
   if(method==="PUT"&&path==="/password"&&area==="member")announceSessionChange(area);
   if(method==="POST"&&path==="/recovery/password")announceSessionChange(area,"check");
   if (response.status === 204) return undefined as T;

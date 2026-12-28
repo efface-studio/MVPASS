@@ -245,7 +245,8 @@ def account_activity(request: Request, ctx: Operator = Depends(operator)):
     activity = ctx.conn.execute(
         """SELECT action,created_at FROM control.changes
            WHERE operator_id=%s AND org_id IS NULL
-           AND action IN ('login','logout','operator.created','operator.password','operator.logout_others')
+           AND action IN ('login','logout','operator.created','operator.password','operator.logout_others',
+               'operator.recovery_issued','operator.recovered','operator.end_session')
            ORDER BY id DESC LIMIT 8""",
         (ctx.id,),
     ).fetchall()
@@ -286,6 +287,24 @@ def password_change(
 ):
     if data.password == data.current or not valid_password(ctx.login, data.password):
         raise HTTPException(422, "아이디와 기존 비밀번호를 제외한 8자 이상을 입력해 주세요.")
+    verify_operator(ctx, request, data.current)
+    cfg = request.app.state.settings
+    ctx.conn.execute(
+        "UPDATE control.operators SET password_hash=%s WHERE id=%s",
+        (passwords.hash(data.password), ctx.id),
+    )
+    ctx.conn.execute("DELETE FROM control.sessions WHERE operator_id=%s", (ctx.id,))
+    ctx.audit("operator.password")
+    response.delete_cookie(
+        COOKIE,
+        path="/v1/platform",
+        httponly=True,
+        secure=bool(cfg.platform_origin) or cfg.origin.startswith("https://"),
+        samesite="strict",
+    )
+
+
+def verify_operator(ctx: Operator, request: Request, current: str):
     row = needed(
         ctx.conn.execute(
             "SELECT password_hash FROM control.operators WHERE id=%s AND enabled FOR UPDATE",
@@ -306,22 +325,9 @@ def password_change(
     if attempts > 8:
         raise HTTPException(429, "잠시 후 다시 시도해 주세요.")
     try:
-        passwords.verify(row["password_hash"], data.current)
+        passwords.verify(row["password_hash"], current)
     except VerificationError:
         # Persist the current-password failure counter.
         ctx.conn.commit()
         raise HTTPException(403, "현재 비밀번호를 확인해 주세요.") from None
     ctx.conn.execute("DELETE FROM control.attempts WHERE bucket=%s", (bucket,))
-    ctx.conn.execute(
-        "UPDATE control.operators SET password_hash=%s WHERE id=%s",
-        (passwords.hash(data.password), ctx.id),
-    )
-    ctx.conn.execute("DELETE FROM control.sessions WHERE operator_id=%s", (ctx.id,))
-    ctx.audit("operator.password")
-    response.delete_cookie(
-        COOKIE,
-        path="/v1/platform",
-        httponly=True,
-        secure=bool(cfg.platform_origin) or cfg.origin.startswith("https://"),
-        samesite="strict",
-    )

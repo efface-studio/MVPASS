@@ -7,6 +7,8 @@ import {errorText,request,textField} from "@/lib/api";
 import {origin} from "@/lib/publicSite";
 import {Brand,Loading} from "../Shared";
 import {SessionBoundary} from "../SessionBoundary";
+import { ActivateAccount } from "../StaffAccess";
+import PasswordField from "../member/PasswordField";
 import {LoginPreferences} from "../LoginPreferences";
 import type {Operator} from "./options";
 
@@ -34,11 +36,12 @@ function Login({done}:{done:(user:Operator)=>void}) {
       <h1>서비스 운영자 로그인</h1>
       <p className="muted">MVPASS 운영자 전용입니다. <a className="op-link" href={base+"/admin"}>기관 관리자 로그인</a></p>
       <label>운영자 아이디<input name="login" required autoComplete="username" maxLength={64}/></label>
-      <label>비밀번호<input name="password" type="password" required autoComplete="current-password" maxLength={256}/></label>
-      <LoginPreferences busy={busy}/>
+      <PasswordField toggleLabel="입력 내용"/>
+      <LoginPreferences busy={busy} operator/>
       {error && <p className="notice error" role="alert">{error}</p>}
       <button type="submit" className="btn primary" disabled={busy}>{busy?"확인 중":"로그인"}<ArrowRight aria-hidden/></button>
     </form>
+    <ActivateAccount area="platform"/>
   </section></main>;
 }
 

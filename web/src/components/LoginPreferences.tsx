@@ -4,11 +4,12 @@ import "./login-preferences.css";
 type Preferences = {
   children?: ReactNode;
   busy: boolean;
+  operator?:boolean;
   autoLogin?: boolean;
   onChange?: (checked: boolean) => void;
 };
 
-export function LoginPreferences({children, busy, autoLogin, onChange}: Preferences) {
+export function LoginPreferences({children, busy, autoLogin, onChange, operator}: Preferences) {
   const hint = useId();
   return <div className="login-preferences">
     <div className="login-choices">
@@ -20,6 +21,6 @@ export function LoginPreferences({children, busy, autoLogin, onChange}: Preferen
       </label>
       {children}
     </div>
-    <small id={hint}>공용 기기에서는 자동 로그인을 해제해 주세요.</small>
+    <small id={hint}>{operator?"로그인은 최대 2시간 유지됩니다.":"로그인 유지 시간은 기관 정책에 따라 달라집니다."}<br/>공용 기기에서는 자동 로그인을 해제해 주세요.</small>
   </div>;
 }

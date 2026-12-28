@@ -1,3 +1,4 @@
+import { StaffCodes, adminRoles, type StaffTask, type Administrator, type PendingCode } from "./StaffCodes";
 import { auditTitle } from "@/lib/audit";
 import { useState, type FormEvent } from "react";
 import { ChevronRight, LogOut } from "lucide-react";
@@ -10,21 +11,23 @@ import { CustomerLinks } from "./CustomerLinks";
 import { actions, labels, updated, type Change, type Customer, type Operator, type WorkspaceProps } from "./options";
 
 type ControlProps=WorkspaceProps & {org:Customer;onSaved:(message:string)=>void};
-type Administrator={id:string;login:string;enabled:boolean;role:"owner"|"manager"|"auditor";site_name:string|null;sessions:number};
 type AccountAction="disable"|"enable"|"logout";
 type OrganizationData={admins:Administrator[];sites:{id:string;name:string;location:string;enabled:boolean}[]};
-const adminRoles={owner:"조직 관리자",manager:"사업장 관리자",auditor:"조회 담당자"};
 const adminActions={disable:"이용 중지",enable:"이용 재개",logout:"강제 로그아웃"};
 
 export function Administrators({user,org,revision,onSaved}:ControlProps) {
   const endpoint="/organizations/"+org.id+"/administrators";
+  const [task,manage]=useState<StaffTask>();
+  const pending=useResource<PendingCode[]>("/organizations/"+org.id+"/staff-codes",revision,60000,"platform");
   const {data,error}=useResource<OrganizationData>(endpoint,revision,0,"platform");
   const [target,set]=useState<{admin:Administrator;action:AccountAction}>();
   if(!data)return <Loading error={error}/>;
   const owners=data.admins.filter(a=>a.enabled&&a.role==="owner").length;
   return <div className="op-settings">
     <section className="op-block">
-      <h2>관리자 계정 <span>{data.admins.length}개</span></h2>
+      <div className="staff-heading"><h2>관리자 계정 <span>{data.admins.length}개</span></h2>
+        <button className="btn primary" disabled={!org.enabled} aria-haspopup="dialog" onClick={()=>manage({action:"invite"})}>직원 초대</button>
+      </div>
       <p>이용 중지 시 해당 관리자의 모든 세션이 종료됩니다. 활성 조직 관리자는 최소 한 명이 필요합니다.</p>
       <ul className="op-admin-list">{data.admins.map(admin=>{
         const oneOwner=admin.role==="owner"&&admin.enabled&&owners===1;
@@ -32,6 +35,8 @@ export function Administrators({user,org,revision,onSaved}:ControlProps) {
           <div><strong>{admin.login}</strong> <Pill tone={admin.enabled?"good":"warn"}>{admin.enabled?"이용 중":"중지"}</Pill>
             <small>{adminRoles[admin.role]} · {admin.site_name??"전체 사업장"} · 로그인 {admin.sessions}개</small></div>
           <div className="actions wrap">
+            {admin.enabled&&<button className="btn" disabled={!org.enabled} aria-haspopup="dialog"
+              onClick={()=>manage({action:"manage",target:admin,oneOwner})}>권한·계정 관리</button>}
             {admin.enabled&&<button className="btn" disabled={!admin.sessions} aria-haspopup="dialog" onClick={()=>set({admin,action:"logout"})}>강제 로그아웃</button>}
             <button className={"btn"+(admin.enabled?" negative":"")} disabled={oneOwner} title={oneOwner?"마지막 조직 관리자입니다.":undefined}
               aria-haspopup="dialog" onClick={()=>set({admin,action:admin.enabled?"disable":"enable"})}>{admin.enabled?"이용 중지":"이용 재개"}</button>
@@ -39,6 +44,15 @@ export function Administrators({user,org,revision,onSaved}:ControlProps) {
         </li>;
       })}</ul>
     </section>
+    {task&&<StaffCodes task={task} org={org} sites={data.sites} csrf={user.csrf} close={()=>manage(undefined)}
+      saved={message=>{manage(undefined);onSaved(message);}}/>}
+    {!pending.data?<Loading shape="line" error={pending.error}/>:pending.data.length>0&&<section className="op-block">
+      <h2>사용 대기 중인 코드 <span>{pending.data.length}개</span></h2>
+      <ul className="op-admin-list">{pending.data.map(item=><li key={item.id}>
+        <div><strong>{item.login}</strong><small>{item.recovery?"복구":"초대"} · {adminRoles[item.role]} · {updated(item.expires_at)} 만료</small></div>
+        <button className="btn" aria-haspopup="dialog" onClick={()=>manage({action:"revoke",target:item})}>코드 회수</button>
+      </li>)}</ul>
+    </section>}
     <section className="op-block">
       <h2>사업장 <span>{data.sites.length}곳</span></h2>
       <ul className="op-admin-list">{data.sites.map(site=><li key={site.id}>

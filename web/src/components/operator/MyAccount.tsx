@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   ArrowUpRight, ChevronRight, Clock3, KeyRound, LogIn, LogOut, Monitor, MonitorOff, ShieldCheck, UserPlus,
 } from "lucide-react";
+import { SessionDevices } from "../SessionDevices";
 import { request, useResource } from "@/lib/api";
 import { Loading, Modal } from "../Shared";
 import PasswordField from "../member/PasswordField";
@@ -36,7 +37,7 @@ function SecurityLog({ rows }: { rows: Activity["activity"] }) {
 }
 
 export function MyAccount({user, revision, logout, exit, onChanged}: Props) {
-  const [dialog, open] = useState<"password" | "sessions">();
+  const [dialog, open] = useState<"password" | "sessions" | "devices">();
   const { data, error } = useResource<Activity>("/account/activity", revision, 60000, "platform");
   const close = () => open(undefined);
   const expiry = new Date((data?.expires_at ?? user.expires_at) * 1000).toISOString();
@@ -49,7 +50,11 @@ export function MyAccount({user, revision, logout, exit, onChanged}: Props) {
     </header>
     <div className="operator-security">
       <section aria-label="로그인 관리">
-        <h2>로그인 관리</h2>
+        <div className="security-title">
+          <h2>로그인 관리</h2>
+          <button className="link" type="button" aria-haspopup="dialog" onClick={()=>open("devices")}>로그인한 기기<ChevronRight/></button>
+        </div>
+        {dialog==="devices" && <SessionDevices area="platform" csrf={user.csrf} close={close} onChanged={()=>onChanged("선택한 접속을 종료했습니다.")}/>}
         <div className="security-line">
           <Clock3 aria-hidden/>
           <div><h3>현재 로그인 만료</h3><p><time dateTime={expiry}>{updated(expiry)}</time></p></div>

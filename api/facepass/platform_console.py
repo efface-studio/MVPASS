@@ -13,7 +13,7 @@ from psycopg import Connection
 from psycopg.types.json import Jsonb
 from pydantic import Field, field_validator, model_validator
 
-from .auth import dummy, passwords, session_hash
+from .auth import client_name, dummy, passwords, session_hash
 from .db import bind, needed
 from .features import ALL, FEATURES, PLANS, Plan, extras, lock_org, selected
 from .schema import MIN_PASSWORD_LENGTH, Code, Data, Label, valid_password
@@ -155,6 +155,12 @@ def operator(
         check_origin(request)
         if not hmac.compare_digest(csrf.encode(), request.headers.get("x-csrf", "").encode()):
             raise HTTPException(403, "운영자 세션을 확인해 주세요.")
+    if request.method == "GET":
+        conn.execute(
+            """UPDATE control.sessions SET last_seen_at=now() WHERE digest=%s
+            AND (last_seen_at IS NULL OR last_seen_at < now()-interval '1 minute')""",
+            (session_hash(raw),),
+        )
     return Operator(conn, row["id"], row["login"], csrf, int(row["expires_at"].timestamp()))
 
 
@@ -189,9 +195,9 @@ def login(data: Login, request: Request, response: Response):
                 "DELETE FROM control.sessions WHERE expires_at<=now() OR digest=%s", (previous,)
             )
             issued = conn.execute(
-                """INSERT INTO control.sessions(digest,operator_id,expires_at)
-                 VALUES(%s,%s,now()+%s*interval '1 second') RETURNING expires_at""",
-                (session_hash(raw), row["id"], LIFETIME),
+                """INSERT INTO control.sessions(digest,operator_id,expires_at,client,started)
+                 VALUES(%s,%s,now()+%s*interval '1 second',%s,now()) RETURNING expires_at""",
+                (session_hash(raw), row["id"], LIFETIME, client_name(request)),
             ).fetchone()
             ctx = Operator(
                 conn,
