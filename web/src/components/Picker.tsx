@@ -92,7 +92,7 @@ export function Layer({trigger, label, id, role, close, children}: LayerProps) {
     role={role} id={id} aria-label={label}>{children}</div>,trigger.closest("dialog") ?? document.body);
 }
 
-type Choice = {value:string;label:string;disabled?:boolean;icon?:ReactNode};
+type Choice = {value:string;label:string;disabled?:boolean;icon?:ReactNode;lang?:string};
 type PickerProps = {
   options: Choice[];
   label:string;
@@ -100,13 +100,14 @@ type PickerProps = {
   defaultValue?:string;
   name?:string;
   required?:boolean;
+  errorId?:string;
   placeholder?:string;
   onChange?:(value:string)=>void;
   className?:string;
   prefix?:ReactNode;
 };
 
-export function Picker({name, options, label, value, defaultValue, required, placeholder, onChange, className="", prefix}:PickerProps) {
+export function Picker({name, options, label, value, defaultValue, required, errorId, placeholder, onChange, className="", prefix}:PickerProps) {
   const id = useId();
   const [trigger, open] = useState<HTMLButtonElement|null>(null);
   const [picked, choose] = useState(defaultValue);
@@ -134,16 +135,16 @@ export function Picker({name, options, label, value, defaultValue, required, pla
   }
   return <>
     {name && <input type="hidden" name={name} value={item?.value ?? ""}/>}
-    <button type="button" className={"pick-trigger "+className} aria-label={item?.icon?label+" · "+item.label:label}
+    <button type="button" className={"pick-trigger "+className} aria-label={item?.icon || item?.lang ? label + " · " + item.label : label}
       aria-haspopup="listbox" aria-expanded={!!trigger} aria-controls={trigger ? id : undefined}
-      data-empty={required && !item?.value || undefined}
+      aria-describedby={errorId} data-empty={required && !item?.value || undefined}
       onKeyDown={e=>{ if(["ArrowDown","ArrowUp"].includes(e.key)){e.preventDefault();open(e.currentTarget);} }}
       onClick={e=>open(trigger ? null : e.currentTarget)}>
       {prefix}<span className={item ? "" : "placeholder"}>{item?.label ?? placeholder ?? "선택"}</span>
       <ChevronDown size={16} aria-hidden="true"/>
     </button>
     {trigger && <Layer id={id} label={label} trigger={trigger} role="listbox" close={()=>open(null)}>
-      {options.map(o=><button key={o.value} type="button" role="option" aria-selected={o.value===selected}
+      {options.map(o=><button key={o.value} type="button" role="option" lang={o.lang} aria-selected={o.value===selected}
         data-focus={o===item || undefined} disabled={o.disabled} onKeyDown={keys} onClick={()=>{
           open(null); trigger.focus({preventScroll:true}); choose(o.value); onChange?.(o.value);
         }}>{o.icon}<span>{o.label}</span>{o.value===selected && <Check size={16}/>}</button>)}

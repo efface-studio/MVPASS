@@ -1,7 +1,10 @@
 "use client";
 
-import { ChevronDown, Globe } from "lucide-react";
+import { Globe } from "lucide-react";
 import { languages, isLanguage, prefix, words, type Language } from "@/lib/publicLocale";
+import { Picker } from "../Picker";
+
+const options = Object.entries(languages).map(([value, label]) => ({ value, label, lang: value }));
 
 export function LanguagePicker({ lang }: { lang: Language }) {
   function change(value: string) {
@@ -11,13 +14,12 @@ export function LanguagePicker({ lang }: { lang: Language }) {
     const target = prefix(value) + (path === "/" || path === "/home" ? "" : path);
     location.assign((target || "/") + search + hash);
   }
-  return <label className="mp-language">
-    <Globe size={17} aria-hidden/>
-    <select aria-label={words(lang)("언어 변경", "Change language", "切换语言", "言語を変更")}
-      value={lang} onChange={event => change(event.target.value)}>
-      {Object.entries(languages).map(([code, name]) =>
-        <option key={code} value={code} lang={code}>{name}</option>)}
-    </select>
-    <ChevronDown size={15} aria-hidden/>
-  </label>;
+  return <Picker
+    className="mp-language"
+    label={words(lang)("언어 변경", "Change language", "切换语言", "言語を変更")}
+    prefix={<Globe size={17} aria-hidden/>}
+    options={options}
+    value={lang}
+    onChange={change}
+  />;
 }

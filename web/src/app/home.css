@@ -280,11 +280,15 @@ html:has(.mp-site dialog[open]) { overflow: hidden; }
 .mp-business a { text-decoration:underline; text-underline-offset:4px; white-space:nowrap; font-weight:560; }
 .mp-footer small { display:block; font-size:inherit; margin-top:12px; }
 .mp-footer a:hover { color:#051e5c; text-decoration:underline; text-underline-offset:4px; }
-.mp-language { display:inline-flex; position:relative; align-items:center; flex-shrink:0; border-radius:10px; color:#091b32; }
-.mp-language svg { position:absolute; left:14px; top:50%; transform: translateY(-50%); pointer-events:none; }
-.mp-language svg:last-child { right:12px; left:auto; }
-.mp-language select { min-height:44px; appearance:none; background:transparent; cursor:pointer; padding:0 36px 0 40px; color:inherit; border:1px solid #243a5966; border-radius:inherit; font-size:15px; font-weight:550; }
-.mp-language select:hover { border-color:#243a59; }
+.mp-footer .mp-language {
+  min-height:44px; min-width:134px; padding:9px 13px; gap:10px;
+  flex-shrink:0; background:transparent; border:1px solid #243a5966;
+  border-radius:10px; color:#091b32; font-size:15px; font-weight:550;
+}
+.mp-footer .mp-language svg { color:inherit; }
+.mp-footer .mp-language:enabled:hover,.mp-footer .mp-language[aria-expanded=true] {
+  border-color:#243a59; background:#ffffff36; box-shadow:none;
+}
 .mp-footer :focus-visible { outline:2px solid #082970; outline-offset:3px; }
 @media(max-width:1200px) {
   .mp-foot-grid { grid-template-columns:repeat(4,1fr); }

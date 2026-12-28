@@ -1,11 +1,12 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { ArrowRight, Check, CheckCircle2, ChevronDown } from "lucide-react";
+import { ArrowRight, Check, CheckCircle2 } from "lucide-react";
 import { navigation, prefix, words, type Language } from "@/lib/publicLocale";
 import { planCodes, selectedOptions } from "../home/contactLink";
 import { planNames } from "../home/plans";
 import { useInteractive } from "../home/useInteractive";
+import { Picker } from "../Picker";
 import { contactOptions } from "./contactOptions";
 
 function validPhone(value: string) {
@@ -36,6 +37,7 @@ export function ContactForm({ lang }: { lang: Language }) {
   const [busy, setBusy] = useState(false);
   const [receipt, setReceipt] = useState("");
   const [error, setError] = useState("");
+  const [missing, setMissing] = useState("");
   const [topicError, setTopicError] = useState(false);
   const request = useRef("");
   const inFlight = useRef(false);
@@ -93,6 +95,14 @@ export function ContactForm({ lang }: { lang: Language }) {
     if (!ready || inFlight.current) return;
     const form = e.currentTarget;
     form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea").forEach(validate);
+    // The custom pickers use hidden values, so validate them in document
+    // order alongside the browser's phone, email and agreement constraints.
+    const invalid = form.querySelector("button[data-empty], input:invalid, textarea:invalid");
+    if (invalid instanceof HTMLButtonElement) {
+      setMissing(invalid.getAttribute("aria-label") ?? "");
+      invalid.focus();
+      return;
+    }
     if (!form.reportValidity()) return;
     const data = new FormData(form);
     const interests = data.getAll("interests");
@@ -178,6 +188,10 @@ export function ContactForm({ lang }: { lang: Language }) {
     }
   }
   const choose = t("선택해 주세요", "Select an option", "请选择", "選択してください");
+  function changed() {
+    setError("");
+    request.current = "";
+  }
   const hint = t("선택", "optional", "选填", "任意");
   function select(
     name: string,
@@ -190,17 +204,23 @@ export function ContactForm({ lang }: { lang: Language }) {
       <label>
         {title}
         {optional && <span> ({hint})</span>}
-        <span className="mp-inquiry-select">
-          <select name={name} required={!optional} defaultValue={value}>
-            <option value="">{optional ? t("미정", "Undecided", "未定", "未定") : choose}</option>
-            {Object.entries(options).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </select>
-          <ChevronDown size={18} aria-hidden />
-        </span>
+        <Picker
+          name={name}
+          label={title}
+          defaultValue={value}
+          required={!optional}
+          errorId={missing === title ? "required-" + name : undefined}
+          placeholder={choose}
+          options={[
+            ...(optional ? [{ value: "", label: t("미정", "Undecided", "未定", "未定") }] : []),
+            ...Object.entries(options).map(([value, label]) => ({ value, label })),
+          ]}
+          onChange={() => {
+            if (missing === title) setMissing("");
+            changed();
+          }}
+        />
+        {missing === title && <span id={"required-" + name} className="mp-inquiry-required" role="alert">{choose}</span>}
       </label>
     );
   }
@@ -244,14 +264,14 @@ export function ContactForm({ lang }: { lang: Language }) {
   return (
     <form
       method="post"
+      noValidate
       aria-busy={busy}
       onSubmit={submit}
       key={String(ready)}
       onChange={(e) => {
         validate(e.target);
         if (e.target instanceof HTMLInputElement && e.target.name === "interests") setTopicError(false);
-        setError("");
-        request.current = "";
+        changed();
       }}
     >
       <noscript>

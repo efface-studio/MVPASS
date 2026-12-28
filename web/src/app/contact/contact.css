@@ -73,7 +73,7 @@
   color: #202c3c;
   letter-spacing: -0.018em;
 }
-.mp-inquiry label > span:not(.mp-inquiry-select),
+.mp-inquiry label > span,
 .mp-inquiry-topics legend span {
   color: #5c6c80;
   font-size: 14px;
@@ -97,20 +97,10 @@
 .mp-inquiry-wide {
   grid-column: 1/-1;
 }
-.mp-inquiry-select {
-  position: relative;
+.mp-inquiry :is(input:not([type="checkbox"], [type="hidden"]), textarea) {
   display: block;
 }
-.mp-inquiry-select svg {
-  position: absolute;
-  top: 50%;
-  right: 15px;
-  transform: translateY(-50%);
-  color: #566477;
-  pointer-events: none;
-}
-.mp-inquiry :is(input:not([type="checkbox"]), select, textarea) {
-  display: block;
+.mp-inquiry :is(input:not([type="checkbox"], [type="hidden"]), .pick-trigger, textarea) {
   width: 100%;
   min-width: 0;
   margin-top: 9px;
@@ -128,12 +118,10 @@
   appearance: none;
   scroll-margin-top: calc(var(--nav-h) + 52px);
 }
-.mp-inquiry select {
-  cursor: pointer;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
-  padding-right: 38px;
+.mp-inquiry label > .mp-inquiry-required {
+  display: block;
+  margin-top: 6px;
+  color: #af2134;
 }
 .mp-inquiry textarea {
   resize: vertical;
@@ -141,17 +129,18 @@
   line-height: 1.65;
 }
 .mp-inquiry :is(input, textarea)::placeholder,
-.mp-inquiry select:required:invalid {
+.mp-inquiry .pick-trigger[data-empty] {
   color: #657187;
   opacity: 1;
 }
-.mp-inquiry :is(input, select, textarea):hover {
+.mp-inquiry :is(input, .pick-trigger, textarea):hover {
   border-color: #7385a1;
 }
-.mp-inquiry :is(input, textarea, select):user-invalid {
+.mp-inquiry .pick-trigger[aria-describedby],
+.mp-inquiry :is(input, textarea):user-invalid {
   border-color: #ce3f42;
 }
-.mp-inquiry :is(input:not([type="checkbox"]), textarea, select):focus {
+.mp-inquiry :is(input:not([type="checkbox"], [type="hidden"]), textarea, .pick-trigger):focus {
   border-color: var(--blue);
   outline: 2px solid #1854ed26;
   outline-offset: 1px;
@@ -240,7 +229,7 @@
   font-weight: 580;
   margin-top: 16px;
 }
-.mp-inquiry form button {
+.mp-inquiry form button[type="submit"] {
   border: 0;
   font: inherit;
   width: 100%;
@@ -257,13 +246,13 @@
   font-weight: 660;
   cursor: pointer;
 }
-.mp-inquiry form button:hover {
+.mp-inquiry form button[type="submit"]:hover {
   background: #113fc3;
 }
-.mp-inquiry form button:active {
+.mp-inquiry form button[type="submit"]:active {
   background: #133496;
 }
-.mp-inquiry form button:disabled {
+.mp-inquiry form button[type="submit"]:disabled {
   background: #5b6e8d;
   cursor: wait;
 }

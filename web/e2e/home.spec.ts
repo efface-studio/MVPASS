@@ -465,8 +465,9 @@ test("영상 요청이 실패하면 다시 고정하지 않고 정지 화면과 
 
 test("정책 페이지에서 언어를 바꿔도 같은 문서와 운영사 링크를 유지한다", async ({page})=>{
   await page.goto("/policies/privacy?from=home");
-  for (const code of ["en","zh","ja","ko"]) {
-    await page.locator(".mp-language select").selectOption(code);
+  for (const [code, name] of [["en","English"],["zh","简体中文"],["ja","日本語"],["ko","한국어"]] as const) {
+    await page.locator(".mp-language").click();
+    await page.getByRole("option",{name,exact:true}).click();
     await expect(page).toHaveURL((code==="ko"?"":"/"+code)+"/policies/privacy?from=home");
     await expect(page.locator("html")).toHaveAttribute("lang",code);
     await expect(page.locator("footer .mp-efface")).toHaveAttribute("href","https://efface.dev");
@@ -957,4 +958,31 @@ test("푸터가 마우스 조작 없이 가로형 MVPASS와 슬로건을 차례�
   await wait("wordmark");
   await page.emulateMedia({reducedMotion:"reduce"});
   await wait("wordmark");
+});
+
+test("언어 메뉴는 네이티브 목록 없이 키보드와 작은 화면을 지원하고 주소를 유지한다", async ({ page }) => {
+  await page.setViewportSize({width:320,height:610});
+  await page.goto("/?from=nav#footer");
+  const trigger = page.locator(".mp-language");
+  await expect(page.locator("footer select")).toHaveCount(0);
+  await trigger.press("ArrowUp");
+  const list = page.getByRole("listbox",{name:"언어 변경"});
+  await expect(list).toBeInViewport({ratio:.99});
+  await expect(list.getByRole("option")).toHaveText(["한국어","English","简体中文","日本語"]);
+  await expect(list.getByRole("option",{selected:true})).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(list.getByRole("option",{name:"日本語"})).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(list).not.toBeAttached();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await expect(list).toBeVisible();
+  // The list can cover the address when it opens upward. Tap the page gutter.
+  await page.mouse.click(5,480);
+  await expect(list).not.toBeAttached();
+  await trigger.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/en?from=nav#footer");
+  await expect(page.locator(".mp-language")).toHaveText("English");
 });
