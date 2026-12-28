@@ -1,4 +1,8 @@
 {
+  "일반 카메라로 고개 움직임과 표정을 확인합니다. 사진과 영상은 저장하거나 전송하지 않습니다. 얼굴 특징값은 서버에 암호화해 보관하고 기기에서 대조합니다.": ["The camera checks head movements and expressions. Photos and videos are never stored or sent. Face templates are encrypted on the server and compared on this device.","普通摄像头会确认头部动作和表情。不保存或传输照片和视频。人脸特征在服务器上加密存储，在设备上比对。","通常のカメラで顔の向きや表情の変化を確認します。写真や動画は保存・送信しません。顔の特徴量は暗号化してサーバーに保管し、端末で照合します。"],
+  "동의하지 않아도 회원 로그인으로 출석할 수 있습니다.": ["You can still sign in with your member ID to check in without consenting.","不同意也可登录会员账号签到。","同意しなくても会員ログインで出席できます。"],
+  "이 지점에서 등록한 얼굴 특징값을 삭제합니다. 다른 지점에서 등록한 정보와 기존 출석 기록은 유지됩니다.": ["This deletes the face templates enrolled at this location. Other locations’ enrollments and past check-ins are kept.","仅删除在本场所登记的人脸特征。其他场所的登记信息和以往的考勤记录将保留。","この拠点で登録した顔の特徴量を削除します。他の拠点の登録情報と過去の出席記録は残ります。"],
+  "이 지점에 등록한 얼굴 정보가 없습니다. 등록하신 지점에서 철회해 주세요.": ["No face enrollment was found here. Withdraw at the location where you enrolled.","本场所没有您的人脸登记信息。请到原登记场所撤销。","この拠点には顔の登録がありません。登録した拠点で取り消してください。"],
   "회원 아이디": ["Member ID","会员账号","会員ID"],
   "회원 아이디 (선택)": ["Member ID (optional)","会员账号（选填）","会員ID（任意）"],
   "회원 비밀번호": ["Member password","会员密码","会員パスワード"],

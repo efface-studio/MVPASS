@@ -38,6 +38,7 @@ class OperatorPanel(
     private val worker: Executor,
     private val station: Station,
     private val blue: Int,
+    private val manageFace: (withdraw: Boolean, expires: Long) -> Boolean,
     private val cameraSummary: (Boolean) -> String?,
 ) {
     private val dp = owner.resources.displayMetrics.density
@@ -49,6 +50,7 @@ class OperatorPanel(
     private val dock = FormDock(owner,scroll,{blue})
     private val code = StringBuilder()
     private var generation = 0
+    private var handedOff = false
     private val skeleton = KioskSkeleton(owner).apply {
         visibility = View.GONE
         isClickable = true
@@ -103,7 +105,7 @@ class OperatorPanel(
         dialog.setCanceledOnTouchOutside(false)
         dialog.setOnDismissListener {
             clear()
-            worker.execute { station.closeOperator() }
+            if (!handedOff) worker.execute { station.closeOperator() }
         }
         if (paired) unlock() else setup()
         dialog.show()
@@ -344,9 +346,21 @@ class OperatorPanel(
             }
         }
         if (session.purpose != Purpose.ACCESS) link("사용자 등록") { register(session) }
-        if (session.biometric) link("기존 사용자 얼굴 등록") { unlock(session) }
+        if (BuildConfig.RGB_PILOT && state?.face == true && session.purpose == Purpose.ATTENDANCE &&
+            station.trialPermit != null) {
+            text("일반 카메라 · 동작 확인 시험",19,ink)
+            text("회원 아이디와 비밀번호로 본인을 확인합니다. 등록이나 철회로 출석이 처리되지는 않습니다.",16)
+            fun transfer(withdraw: Boolean) {
+                if (session.expires <= epoch() || !dialog.isShowing) return close()
+                handedOff = manageFace(withdraw,session.expires)
+                close()
+            }
+            link("회원 얼굴 등록") { transfer(false) }
+            link("얼굴 등록 철회") { transfer(true) }
+        } else if (session.biometric) link("기존 사용자 얼굴 등록") { unlock(session) }
         else if (state?.face == true) text(when (station.faceSetup) {
-            "model" -> "이 지점에 승인된 얼굴 인식 모델이 필요합니다. 모델을 설정한 뒤 단말 승인을 확인해 주세요."
+            "model" -> if (BuildConfig.RGB_PILOT) "기기를 동기화한 뒤 서비스 운영자에게 이 기기의 일반 카메라 시험 승인을 요청해 주세요."
+                else "이 지점에 승인된 얼굴 인식 모델이 필요합니다. 모델을 설정한 뒤 단말 승인을 확인해 주세요."
             "device" -> "단말의 얼굴 인증 승인이 필요합니다. 앱 버전과 기기 승인 상태를 확인해 주세요."
             else -> "기기와 얼굴 인식 모델 검증이 끝나면 얼굴 등록을 이용할 수 있습니다."
         },16)
@@ -423,6 +437,7 @@ class OperatorPanel(
         val consent=if(grant.biometric) field("얼굴 등록 시 별도 동의 증빙 번호",kind,80) else null
         if (consent != null) dock.attach(consent,"별도 동의 증빙 번호")
         text(if (grant.biometric) "얼굴 특징값은 기기에서 추출합니다. 증빙 번호를 입력하면 등록을 시작합니다. 비워 두면 명단만 저장합니다."
+            else if (BuildConfig.RGB_PILOT && station.trialPermit != null) "얼굴 등록은 명단 저장 후 관리자 메뉴의 회원 얼굴 등록에서 진행하세요."
             else "승인된 모델과 단말이 필요합니다. 지금은 명단만 등록할 수 있습니다.")
         val note=errorLabel()
         val expected=generation

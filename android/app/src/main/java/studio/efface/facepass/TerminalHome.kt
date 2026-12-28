@@ -84,11 +84,14 @@ class TerminalHome(
     private var confirmation: android.app.Dialog? = null
     private val trail = DeskTrail()
     private var entry: DeskShortcut? = null
+    private var visit: TrialVisit? = null
+    @Volatile internal var trialScan: TrialVisit? = null
+        private set
     @Volatile var scan: Long? = null
         private set
     private val back = object: OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
-            if (step == CheckIn.SENDING) return
+            if (step == CheckIn.SENDING && visit == null) return
             when {
                 step == CheckIn.DESK -> if (!formDock.close()) deskBack()
                 step == CheckIn.LOGIN -> keyboard?.back()
@@ -392,13 +395,15 @@ class TerminalHome(
             if (wide && !landscape) 34f else 25f,bold=true,center=false,gap=if (landscape) 1 else 8).isAccessibilityHeading = true
         if (support.large && !landscape) label("원하는 메뉴를 누르면 다음 단계가 표시돼요.",if(wide) 19f else 16f,
             muted,center=false,gap=12)
-        val canScan = current.state == "ready" || opts.face
+        val permit = current.trial?.takeIf { current.online && epoch() < it.expires }
+        val canScan = current.state == "ready" || opts.face || permit != null
         var notice: TextView? = null
         val attendance = buildList {
             if (canScan || opts.showsFace) {
                 val status = if (canScan) null else if (opts.faceStatus == "unsupported") "지원 안 됨" else "준비 중"
                 add(MenuItem("얼굴 인증",R.drawable.menu_face,true,status) {
-                    if (canScan) select(CheckIn.FACE)
+                    if (permit != null) startTrial(TrialMode.ATTEND)
+                    else if (canScan) select(CheckIn.FACE)
                     else notice?.let { it.visibility = if (it.visibility == View.GONE) View.VISIBLE else View.GONE }
                 })
             }
@@ -488,8 +493,11 @@ class TerminalHome(
         panel.scrollTo(0,0)
     }
 
-    private fun authorizationLeft() =
-        grant?.remaining(SystemClock.elapsedRealtime(),System.currentTimeMillis()) ?: Long.MAX_VALUE
+    private fun authorizationLeft(): Long {
+        val end = visit?.until
+        if (end != null) return (end*1000-System.currentTimeMillis()).coerceAtLeast(0)
+        return grant?.remaining(SystemClock.elapsedRealtime(),System.currentTimeMillis()) ?: Long.MAX_VALUE
+    }
 
     private fun endGrant(token: String?) {
         if (token!=null && !worker.isShutdown) worker.execute {
@@ -516,6 +524,7 @@ class TerminalHome(
     }
 
     fun close() {
+        finishTrial()
         support.close()
         desk.clearPhotos()
         illustrations.clear()
@@ -543,6 +552,7 @@ class TerminalHome(
     fun update(value: Screen, color: Int): Boolean {
         val previous = screen
         if (!value.paired) {
+            finishTrial()
             accent = color
             screen = value
             if (previous?.paired != false || step == CheckIn.SENDING || previous.message != value.message)
@@ -553,7 +563,7 @@ class TerminalHome(
             if (previous != null) close()
             return false
         }
-        val refresh = previous == null || !previous.paired || previous.options != value.options || previous.purpose != value.purpose ||
+        val refresh = previous == null || !previous.paired || previous.options != value.options || previous.purpose != value.purpose || previous.trial != value.trial ||
             (previous.state != value.state && step != CheckIn.FACE) || previous.online != value.online || accent != color
         accent = color
         screen = value.copy(greeting=null)
@@ -562,12 +572,14 @@ class TerminalHome(
         if (step == CheckIn.FACE && value.message in setOf("attended","already_attended","queued","allow","redeemed","already_used")) {
             touch(5)
         }
-        return step != CheckIn.FACE
+        return step != CheckIn.FACE || trialScan != null
     }
 
     fun cameraUnavailable(): Boolean {
         if (screen == null) return false
-        if (step == CheckIn.QR || step == CheckIn.FACE) select(CheckIn.ERROR,
+        val face = trialScan
+        if (face != null) trialFailed(face, Retry("camera"))
+        else if (step == CheckIn.QR || step == CheckIn.FACE) select(CheckIn.ERROR,
             CheckInResult("카메라를 사용할 수 없습니다. 권한과 연결 상태를 확인해 주세요."))
         return true
     }
@@ -623,8 +635,13 @@ class TerminalHome(
         }
     }
 
-    private fun select(next: CheckIn, result: CheckInResult? = null, keepPreferences: Boolean = false) {
+    private fun select(next: CheckIn, result: CheckInResult? = null, keepPreferences: Boolean = false,
+                       retake: TrialVisit? = null) {
         val current = screen ?: return
+        val previousTrial = visit?.mode
+        if (next == CheckIn.HOME || next == CheckIn.MENU || next == CheckIn.DONE ||
+            (next == CheckIn.ERROR && (retake == null || retake !== visit || retake.mode != TrialMode.ENROLL)))
+            finishTrial()
         if (!current.paired) return setupStep(next,current)
         if (next == CheckIn.HOME && !keepPreferences) {
             edition=station.updates.enter()
@@ -633,9 +650,12 @@ class TerminalHome(
         host.findViewById<TextView>(R.id.network).text = t(if (current.online) "온라인" else "오프라인")
         host.findViewById<View>(R.id.headerSettings).contentDescription = t("관리자 메뉴")
         previousButton.visibility = View.GONE
-        bottom.text = t("처음으로")
+        bottom.text = t(if (visit?.admin == true) "잠그고 나가기" else "처음으로")
         bottom.textSize = scale(if (wide) 20f else 16f)
-        support.show(next,current.online)
+        val trial = visit
+        trialScan = if (next == CheckIn.FACE) trial else null
+        // No modal help overlay may hide a live verification.
+        support.show(if (trialScan != null) CheckIn.SENDING else next,current.online)
         if(next==CheckIn.HOME || next==CheckIn.MENU || next==CheckIn.ERROR) clearDesk()
         if(next==CheckIn.SERVICE) { service=true; entry=shortcut }
         id++
@@ -649,22 +669,29 @@ class TerminalHome(
         inner.gravity = if (next == CheckIn.HOME) Gravity.CENTER_HORIZONTAL or Gravity.TOP else Gravity.CENTER
         back.isEnabled = next != CheckIn.HOME
         clearFields()
-        touch()
+        if (next == CheckIn.FACE && trial?.mode == TrialMode.ENROLL) {
+            // The grant remains a hard limit. A generic one-minute UI timeout
+            // must not interrupt an enrolment that is still authorised.
+            touch((trial.until - epoch()).coerceAtLeast(1))
+        } else touch()
         val useCamera = next == CheckIn.FACE || next == CheckIn.QR
         worker.execute {
-            station.choseFace = next == CheckIn.FACE
+            station.choseFace = next == CheckIn.FACE && trial == null
             station.resetCapture()
         }
         frame.visibility = if (useCamera) View.VISIBLE else View.GONE
+        guide.showTrial(null)
         guide.visibility = if (next == CheckIn.FACE) View.VISIBLE else View.GONE
+        animation.update(emptyList())
         animation.visibility = View.GONE
         message.visibility = frame.visibility
         hint.visibility = frame.visibility
         panel.visibility = if (useCamera) View.GONE else View.VISIBLE
         val root = next == CheckIn.HOME || next == CheckIn.MENU
         setting.visibility = if (root) View.VISIBLE else View.GONE
-        heading.visibility = if (root || next in setOf(CheckIn.LOGIN, CheckIn.DESK, CheckIn.TICKET, CheckIn.RECEIPT, CheckIn.SENDING)) View.GONE else View.VISIBLE
-        bottom.visibility = if (root || next == CheckIn.SENDING) View.GONE else View.VISIBLE
+        heading.visibility = if (root || next in setOf(CheckIn.LOGIN, CheckIn.REVIEW, CheckIn.DESK, CheckIn.TICKET, CheckIn.RECEIPT, CheckIn.SENDING) ||
+            (trialScan != null && landscape)) View.GONE else View.VISIBLE
+        bottom.visibility = if (root || (next == CheckIn.SENDING && trial == null)) View.GONE else View.VISIBLE
         bottom.setTextColor(accent)
         heading.text = t(when (next) {
             CheckIn.HOME, CheckIn.MENU -> ""
@@ -672,7 +699,8 @@ class TerminalHome(
             CheckIn.QR -> if (service) "회원 확인" else "QR 출석"
             CheckIn.SERVICE -> shortcut?.let { current.options.display(it) } ?: "현장 접수"
             CheckIn.DESK,CheckIn.RECEIPT,CheckIn.TICKET -> "현장 접수"
-            CheckIn.FACE -> "얼굴인식"
+            CheckIn.FACE -> trial?.mode?.title ?: "얼굴인식"
+            CheckIn.ERROR, CheckIn.DONE -> previousTrial?.title ?: "출석 체크"
             else -> "출석 체크"
         })
         heading.textSize = scale(if (wide) 30f else 24f)
@@ -711,10 +739,32 @@ class TerminalHome(
             CheckIn.FACE, CheckIn.QR -> {
                 message.setTextColor(0xFF182336.toInt())
                 message.text = t(if (next == CheckIn.FACE) "카메라를 바라봐 주세요." else "회원 QR을 카메라에 보여 주세요.")
-                hint.text = if (next == CheckIn.FACE) host.getString(R.string.privacy)
-                    else t("회원 웹에 로그인하고 QR 코드 생성을 눌러 주세요.")
+                if (trial != null) {
+                    guide.showTrial(emptyList())
+                    hint.visibility = if (landscape) View.GONE else View.VISIBLE
+                    hint.text = t("화면의 안내에 따라 본인 확인 동작을 해 주세요.")
+                } else {
+                    hint.text = if (next == CheckIn.FACE) host.getString(R.string.privacy)
+                        else t("회원 웹에 로그인하고 QR 코드 생성을 눌러 주세요.")
+                }
             }
-            CheckIn.LOGIN -> login()
+            CheckIn.LOGIN -> if (trial == null) login() else {
+                if (result != null) label(result.message,18f,0xFFA52A26.toInt())
+                    .accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+                keyboard = MemberKeyboard(this,true,trial.mode.title,{ select(CheckIn.HOME) }) { account,password ->
+                    trialRequest(trial,{ login(account,password) }) { name ->
+                        select(CheckIn.REVIEW,CheckInResult("",name))
+                    }
+                }
+            }
+            CheckIn.REVIEW -> trialReview(checkNotNull(trial),checkNotNull(result?.name),current.options.qr) { personal, biometric ->
+                if (visit !== trial || step != CheckIn.REVIEW) return@trialReview
+                if (trial.mode == TrialMode.WITHDRAW) {
+                    trialRequest(trial,{ withdraw() }) { select(CheckIn.DONE,it) }
+                } else if (personal && biometric) {
+                    trialRequest(trial,{ prepare(personal,biometric) }) { select(CheckIn.FACE) }
+                }
+            }
             CheckIn.SENDING -> {
                 val height = (host.resources.configuration.screenHeightDp-162).coerceIn(200,850)
                 add(KioskSkeleton(host).display(loading,::t),0,dp(height))
@@ -732,6 +782,103 @@ class TerminalHome(
             }
         }
         camera(useCamera)
+    }
+
+    internal fun manageTrial(withdraw: Boolean, expires: Long) =
+        startTrial(if (withdraw) TrialMode.WITHDRAW else TrialMode.ENROLL,expires)
+
+    private fun startTrial(mode: TrialMode, operatorUntil: Long = 0L): Boolean {
+        val current = screen ?: return false
+        val permit = current.trial ?: return false
+        if (!TrialPermit.enabled || !current.online || !current.hasMenu || visit != null ||
+            step !in setOf(CheckIn.HOME,CheckIn.MENU,CheckIn.ERROR)) return false
+        val task = TrialVisit(permit,mode,operatorUntil)
+        if (task.until <= epoch()) {
+            worker.execute { station.refreshView() }
+            return false
+        }
+        visit = task
+        if (task.admin) select(CheckIn.LOGIN)
+        else trialRequest(task,{ prepare() }) { select(CheckIn.FACE) }
+        return true
+    }
+
+    private fun finishTrial() {
+        val task = visit ?: return
+        task.cancelled = true
+        visit = null
+        trialScan = null
+        guide.showTrial(null)
+        animation.update(emptyList())
+        worker.execute { station.finishTrial(task) }
+    }
+
+    private fun <T> trialRequest(task: TrialVisit, action: TrialFlow.() -> T, success: (T) -> Unit) {
+        if (visit !== task || task.cancelled) return
+        val loggingIn = step == CheckIn.LOGIN
+        loading = LoadingLayout.RESULT
+        select(CheckIn.SENDING)
+        val generation = id
+        worker.execute {
+            if (task.cancelled || id != generation) return@execute
+            val response = runCatching { station.trial(task).action() }
+            host.runOnUiThread {
+                if (task.cancelled || id != generation || visit !== task) return@runOnUiThread
+                response.onSuccess(success).onFailure { trialFailed(task,it,loggingIn) }
+            }
+        }
+    }
+
+    internal fun trialFeedback(task: TrialVisit, feedback: TrialFeedback, boxes: List<TrialBox>) {
+        if (trialScan !== task || task.cancelled) return
+        guide.showTrial(boxes)
+        val instruction = t(feedback.message)
+        if (message.text != instruction) message.text = instruction
+        if (task.mode == TrialMode.ENROLL && feedback.progress.size == 5) {
+            val help = t(if (feedback.rechecking) "촬영한 방향은 유지돼요. 안내에 따라 다시 확인해 주세요."
+                else "화면의 안내에 따라 본인 확인 동작을 해 주세요.")
+            if (hint.text != help) hint.text = help
+            animation.update(feedback.progress,listOf("정면","왼쪽","오른쪽","위","아래").map(::t))
+        }
+    }
+
+    internal fun trialSending(task: TrialVisit) {
+        if (trialScan !== task || task.cancelled) return
+        loading = LoadingLayout.RESULT
+        select(CheckIn.SENDING)
+    }
+
+    internal fun trialComplete(task: TrialVisit, outcome: Result<CheckInResult>) {
+        if (visit !== task || task.cancelled || step !in setOf(CheckIn.FACE,CheckIn.SENDING)) return
+        outcome.onSuccess { select(CheckIn.DONE,it) }.onFailure { trialFailed(task,it) }
+    }
+
+    private fun trialFailed(task: TrialVisit, error: Throwable, loggingIn: Boolean = false) {
+        if (visit !== task || task.cancelled) return
+        if (error is TrialRetake && task.mode == TrialMode.ENROLL && task.until > epoch()) {
+            select(CheckIn.ERROR,CheckInResult(trialFailure(error.reason)),retake=task)
+            button("다시하기") {
+                if (visit === task && !task.cancelled && step == CheckIn.ERROR)
+                    trialRequest(task,{ retake() }) { select(CheckIn.FACE) }
+            }
+            return
+        }
+        val reason = (error as? Retry)?.reason
+        val result = CheckInResult(trialFailure(reason))
+        if (reason == "credentials" && loggingIn && task.admin && task.until > epoch()) {
+            select(CheckIn.LOGIN,result)
+            return
+        }
+        select(CheckIn.ERROR,result)
+        if (reason == "empty") label("오른쪽 위 설정에서 관리자 키를 입력하고 ‘회원 얼굴 등록’을 선택해 주세요.",18f)
+        if (!task.admin) {
+            if (reason !in listOf("empty","full","disabled")) button("다시하기") {
+                if (!startTrial(TrialMode.ATTEND)) select(CheckIn.MENU)
+            }
+            button("다른 출석 방법 선택",main=false) { select(CheckIn.MENU) }
+        } else if (reason !in listOf("linked","enrolled","full","limited","absent")) {
+            button("다시하기") { select(CheckIn.HOME); host.setup() }
+        }
     }
 
     internal fun field(title: String, secret: Boolean): EditText {

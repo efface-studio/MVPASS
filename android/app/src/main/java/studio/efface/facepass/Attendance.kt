@@ -118,7 +118,7 @@ data class AttendanceOptions(
 }
 
 enum class CheckIn(val seconds: Long) {
-    HOME(0), MENU(60), SERVICE(60), DESK(60), RECEIPT(8), TICKET(25), LOGIN(60), FACE(60), QR(60), SENDING(20), DONE(5), ERROR(12)
+    HOME(0), MENU(60), SERVICE(60), DESK(60), RECEIPT(8), TICKET(25), LOGIN(60), REVIEW(90), FACE(60), QR(60), SENDING(20), DONE(5), ERROR(12)
 }
 
 data class CheckInResult(val message: String, val name: String? = null, val moment: Long? = null) {
@@ -145,6 +145,12 @@ data class CheckInResult(val message: String, val name: String? = null, val mome
     }
 }
 
+// Reject JSON strings and fractions instead of coercing signed times.
+internal fun JSONObject.stamp(key: String): Long? {
+    val value = opt(key)
+    return if (value is Int) value.toLong() else value as? Long
+}
+
 // The signed expiry is the upper bound. Touches, a slow reply, or moving
 // the system clock backward must never extend a visitor's identity.
 internal class DeskGrant private constructor(
@@ -165,15 +171,10 @@ internal class DeskGrant private constructor(
         fun read(reply: JSONObject?, sent: Long, uptime: Long, wall: Long): DeskGrant? {
             val value = verified(reply) ?: return null
             if (reply == null || sent < 0 || uptime < sent || wall < 0) return null
-            fun integer(key: String): Long? = when (val n = reply.opt(key)) {
-                is Int -> n.toLong()
-                is Long -> n
-                else -> null
-            }
-            val issued = integer("issued_at") ?: return null
-            val seconds = integer("seconds") ?: return null
+            val issued = reply.stamp("issued_at") ?: return null
+            val seconds = reply.stamp("seconds") ?: return null
             if (issued !in 1L..253402300799L || seconds !in 1L..300L) return null
-            val end = if (reply.has("expires_at")) integer("expires_at") ?: return null else issued + seconds
+            val end = if (reply.has("expires_at")) reply.stamp("expires_at") ?: return null else issued + seconds
             if (end <= issued || end > issued + seconds) return null
             val left = minOf((end - issued)*1000 - (uptime - sent), end*1000 - wall)
             if (left <= 0 || uptime > Long.MAX_VALUE - left) return null
