@@ -65,6 +65,7 @@ class Member(Scope):
             "clubs": self.contract.has("clubs"),
             "kinds": self.contract.kinds if self.intake else [],
             "history_kinds": self.contract.kinds,
+            "visit_purposes": self.contract.purposes,
             "expires_at": self.expires,
         }
 

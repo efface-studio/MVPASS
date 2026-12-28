@@ -5,7 +5,7 @@ import {textField} from "@/lib/api";
 import type {ProfileRules} from "@/lib/servicePolicy";
 import type {FormDefinition} from "@/lib/forms";
 
-export interface EnrollmentResult {state:"active"|"pending";number?:string;pending_days?:number}
+export interface EnrollmentResult {state:"active"|"pending";number?:string;pending_days?:number;receipt?:string;expires_at?:number}
 
 function birthDate(digits:string) {
   if (!/^\d{8}$/.test(digits)) return "";

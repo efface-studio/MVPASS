@@ -2,6 +2,7 @@
 
 import json
 import os
+import secrets
 from typing import Literal
 from uuid import UUID, uuid4
 
@@ -32,11 +33,16 @@ class Signup(Data):
     form: FormAnswers = Field(default_factory=FormAnswers)
     consent: Literal["web-members-v1"]
     center: center_members.Profile | None = None
+    track_status: bool = Field(default=False, strict=True)
 
 
 class Access(Data):
     signup_open: bool = Field(strict=True)
     member_intake: bool = Field(strict=True)
+    help_phone: str | None = Field(
+        default=None, max_length=24, pattern=r"^(?:\+?[0-9][0-9 ()-]{5,22}[0-9])?$"
+    )
+    help_desk: str | None = Field(default=None, max_length=100, pattern=r"^[^\x00-\x1f]*$")
 
 
 class Approval(Data):
@@ -123,6 +129,24 @@ def signup(
     return register(resolve_scope(request, conn), data, "web")
 
 
+def proof(ctx: Scope, code: str):
+    raw = code.replace("-", "").replace(" ", "").upper()
+    return ctx.cfg.mac("signup-receipt", ctx.org.bytes + raw.encode())
+
+
+def issue_receipt(ctx: Scope, site: UUID, account: UUID, deadline: int):
+    code = "-".join(
+        "".join(secrets.choice("23456789ABCDEFGHJKLMNPQRSTUVWXYZ") for _ in range(4))
+        for _ in range(4)
+    )
+    ctx.conn.execute(
+        """INSERT INTO signup_receipts(org_id,site_id,account_id,digest,expires_at)
+        VALUES(%s,%s,%s,%s,%s)""",
+        (ctx.org, site, account, proof(ctx, code), deadline),
+    )
+    return {"receipt": code, "expires_at": deadline}
+
+
 def register(
     ctx: Scope, data: Signup, channel: Literal["web", "kiosk"], *, account: UUID | None = None
 ):
@@ -171,6 +195,9 @@ def register(
     if not pending_review:
         result = center_members.activate(ctx, data.site_id, account, info)
         return {"state": result["state"], "number": result["number"]}
+    if data.track_status and channel == "web":
+        days = data.center.pending_days if data.center else PENDING_SECONDS // 86400
+        return {"state": "pending", **issue_receipt(ctx, data.site_id, account, now + days * 86400)}
     return {"state": "pending"}
 
 
@@ -237,9 +264,12 @@ def accounts(
         """SELECT m.id,m.login,m.site_id,coalesce(m.request_box,p.request_box) AS request_box,
            CASE WHEN %(pending)s AND p.account_id IS NOT NULL THEN p.requested_at ELSE m.requested_at END AS requested_at,
            u.name,u.employee_no,c.number AS member_number,c.linked,
+           r.expires_at AS receipt_expires,r.follow_up,
            count(*) OVER() AS total FROM web_members m
            LEFT JOIN users u ON (u.org_id,u.id)=(m.org_id,m.user_id)
            LEFT JOIN center_profiles c ON (m.org_id,m.site_id,m.id)=(c.org_id,c.site_id,c.account_id)
+           LEFT JOIN signup_receipts r ON (m.org_id,m.site_id,m.id)=(r.org_id,r.site_id,r.account_id)
+           AND %(pending)s AND r.expires_at>%(now)s
            LEFT JOIN center_pending p ON (m.org_id,m.site_id,m.id)=(p.org_id,p.site_id,p.account_id)
            AND p.expires_at>%(now)s
            WHERE m.org_id=%(org)s AND m.site_id=%(site)s AND
@@ -256,6 +286,8 @@ def accounts(
             if info.get("center"):
                 row["guardian"] = True
                 row["linked"] = info["channel"] == "existing"
+        if not row["receipt_expires"]:
+            del row["receipt_expires"], row["follow_up"]
         if not row["member_number"]:
             del row["member_number"]
         if row["linked"] is None:
@@ -264,6 +296,8 @@ def accounts(
             row.pop(col)
     return {
         "signup_open": w["signup_open"],
+        "help_phone": w["help_phone"],
+        "help_desk": w["help_desk"],
         "member_intake": w["member_intake"],
         "items": rows,
         "total": total,
@@ -274,11 +308,15 @@ def accounts(
 def configure(site: UUID, data: Access, ctx: Admin = Depends(admin)):
     manage(ctx, site)
     w = ctx.workplace(site, lock=True)
+    if data.help_phone and sum(ch.isdigit() for ch in data.help_phone) < 7:
+        raise HTTPException(422, "전화번호는 숫자 7자리 이상으로 입력하세요.")
     if w["member_intake"] != data.member_intake:
         ctx.contract.require("online")
     ctx.conn.execute(
-        "UPDATE workplaces SET signup_open=%s,member_intake=%s WHERE org_id=%s AND id=%s",
-        (data.signup_open, data.member_intake, ctx.org, site),
+        """UPDATE workplaces SET signup_open=%s,member_intake=%s,
+         help_phone=coalesce(%s,help_phone), help_desk=coalesce(%s,help_desk)
+         WHERE org_id=%s AND id=%s""",
+        (data.signup_open, data.member_intake, data.help_phone, data.help_desk, ctx.org, site),
     )
     purge_pending(ctx, site)
     ctx.audit("membership.settings", site, site)

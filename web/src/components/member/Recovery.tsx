@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { ArrowLeft } from "lucide-react";
 import { errorText, request, textField } from "@/lib/api";
+import {ServiceDesk} from "./SignupStatus";
 import PasswordField from "./PasswordField";
 
 export type RecoveryMode="lookup"|"reset";
@@ -55,6 +56,7 @@ export function Recovery({mode,organization,back,complete}:Props) {
       <button className="btn primary" type="button" onClick={()=>complete(found)}>이 아이디로 로그인</button>
     </div>:<>
       <p className="access-intro"><b>{organization}</b> 담당자에게 본인 확인 후 {title} 코드를 요청하세요. 발급 후 10분 안에 한 번만 사용할 수 있어요.</p>
+      <ServiceDesk/>
       <form className="member-form" onSubmit={submit}>
         <fieldset disabled={busy}>
           <label>일회용 코드<input name="code" required maxLength={19} spellCheck={false} autoCapitalize="characters"
