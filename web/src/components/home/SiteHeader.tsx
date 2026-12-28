@@ -98,7 +98,7 @@ export function SiteHeader({ page = "home", lang = "ko" }: { page?: PublicPage |
     // a deep link. Preserve history traversal and any nonzero reading position.
     const hash = location.hash;
     if (page !== "home" || !hash) return;
-    if (hash !== "#desk" && hash !== "#kiosk" && !menu.some(([href]) => href === hash)) return;
+    if (hash !== "#desk" && hash !== "#kiosk" && hash !== "#footer" && !menu.some(([href]) => href === hash)) return;
     const navigation = performance.getEntriesByType("navigation")[0];
     if (!(navigation instanceof PerformanceNavigationTiming) || navigation.type === "back_forward") return;
     let frame = 0;

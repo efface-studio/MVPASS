@@ -10,15 +10,16 @@ const { chromium } = createRequire(join(web, "package.json"))("@playwright/test"
 const assets = join(web, "public");
 const three = join(dirname(createRequire(import.meta.url).resolve("three")), "..");
 const [folder, cut, width, ...samples] = process.argv.slice(2);
-const lastFrame = 600;
+const hardware = cut === "hardware";
+const lastFrame = hardware ? 240 : 600;
 if (
   !folder ||
-  !["portrait", "wide"].includes(cut) ||
+  !["portrait", "wide", "hardware"].includes(cut) ||
   !Number.isInteger(+width) ||
   +width <= 0 ||
   samples.some((n) => !Number.isInteger(+n) || +n < 0 || +n > lastFrame)
 ) {
-  throw Error("render.mjs <output directory> <wide|portrait> <width> [frame numbers]");
+  throw Error("render.mjs <output directory> <wide|portrait|hardware> <width> [frame numbers]");
 }
 const out = resolve(folder);
 mkdirSync(out, { recursive: true });
@@ -41,7 +42,7 @@ try {
       ? join(three, pathname.slice(7))
       : /^\/(fonts\/|product\/|mvpass\.svg)/.test(pathname)
         ? join(assets, pathname)
-        : join(base, pathname);
+        : join(hardware ? join(base, "../hardware") : base, pathname);
     return route.fulfill({ path });
   });
   await page.goto("https://studio.invalid/?" + cut + "#" + width);

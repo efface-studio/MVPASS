@@ -6,6 +6,20 @@ import { ramp } from "./useScrollScene";
 
 type Film = "desk" | "hardware" | "enroll";
 
+function filmFiles(name: Film, portrait: boolean, small: boolean) {
+  if (name === "hardware") return {
+    poster: "/product/hardware-open.webp?v=318",
+    still: "/product/hardware.webp?v=318",
+    src: small ? "/product/hardware-small.mp4?v=318" : "/product/hardware.mp4?v=318",
+  };
+  if (name === "enroll") return { poster: "/product/enroll.webp", src: "/product/enroll.mp4" };
+  return {
+    poster: portrait ? "/product/portrait.webp?v=314" : "/product/desk.webp?v=314",
+    src: portrait ? "/product/portrait-960.mp4?v=314" :
+      small ? "/product/desk-960.mp4?v=314" : "/product/desk-1920.mp4?v=314",
+  };
+}
+
 // Cue boundaries follow the edits of the 20 s desk film (both cuts use the same clock).
 const lengthSeconds = 20;
 const captions = [
@@ -51,6 +65,18 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
       const time=Math.round((movie.duration*fps-1)*target)/fps;
       if (Math.abs(movie.currentTime-time)>.012) movie.currentTime=time;
     }
+    // A slow decoder can trail the scroll position. Only change the description
+    // after a seek has actually reached the phone or the lobby kiosk.
+    const syncHardware = () => {
+      if (name !== "hardware" || !stage || stage.hasAttribute("data-still")) return;
+      const seconds = movie.currentTime;
+      const device = seconds < 3 ? "tablet" : seconds < 5.85 ? "phone" : "kiosk";
+      if (stage.dataset.device !== device) stage.dataset.device = device;
+    };
+    const seeked = () => {
+      syncHardware();
+      seek();
+    };
     const film = movie.closest(".mp-film");
     const read=()=>{
       if (!visible || reduce.matches || film?.hasAttribute("data-still")) return;
@@ -83,6 +109,9 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
     let request: AbortController | undefined;
     const fallback = () => {
       stage?.setAttribute("data-still", "");
+      if (stage) delete stage.dataset.device;
+      const { still } = filmFiles(name, portrait.matches, small.matches);
+      if (visible && still && movie.getAttribute("poster") !== still) movie.poster = still;
       if (film) {
         film.setAttribute("data-still", "");
         for (const key of ["--open","--caption","--together","--detail"]) root.style.removeProperty(key);
@@ -93,6 +122,7 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
     const ready = () => {
       loaded = true;
       stage?.setAttribute("data-loaded", "");
+      syncHardware();
       schedule();
     };
     const release = () => {
@@ -119,28 +149,31 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
       } catch {
         // Do not collapse and re-pin the same section on every observer event after an error.
         if (!signal.aborted) {
-          if (!film) active = "";
+          if (name === "enroll") active = "";
           fallback();
         }
       }
     };
     const check=()=>{
-      const poster = name !== "desk" ? `/product/${name}.webp` : portrait.matches ? "/product/portrait.webp?v=314" : "/product/desk.webp?v=314";
-      if (visible && movie.getAttribute("poster") !== poster) movie.poster = poster;
-      if (reduce.matches || !movie.canPlayType("video/mp4")) {
+      const { src, poster, still } = filmFiles(name, portrait.matches, small.matches);
+      const staticOnly = reduce.matches || !movie.canPlayType("video/mp4");
+      const failed = active === src && stage?.hasAttribute("data-still");
+      const cover = (staticOnly || failed) && still ? still : poster;
+      if (visible && movie.getAttribute("poster") !== cover) movie.poster = cover;
+      if (staticOnly) {
         fallback();
         release();
         return;
       }
+      if (failed) return;
       stage?.removeAttribute("data-still");
-      const src = name !== "desk" ? `/product/${name}.mp4` : portrait.matches ? "/product/portrait-960.mp4" :
-        small.matches ? "/product/desk-960.mp4" : "/product/desk-1920.mp4";
       if (active !== src) film?.removeAttribute("data-still");
       if (visible && active !== src) {
         release();
         active = src;
+        if (stage && name === "hardware") stage.dataset.device = "tablet";
         request = new AbortController();
-        void load(name === "desk" ? src + "?v=314" : src, request.signal);
+        void load(src, request.signal);
       }
       schedule();
     };
@@ -159,11 +192,11 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
     size.observe(root);
     observer.observe(root);
     movie.addEventListener("loadeddata",ready);
-    if (film) movie.addEventListener("error",fallback);
+    movie.addEventListener("error",fallback);
     movie.addEventListener("loadedmetadata",schedule);
-    movie.addEventListener("seeked",seek);
+    movie.addEventListener("seeked",seeked);
     portrait.addEventListener("change",check);
-    if (film) small.addEventListener("change",check);
+    if (name !== "enroll") small.addEventListener("change",check);
     reduce.addEventListener("change",check);
     window.addEventListener("scroll",schedule,{passive:true});
     window.addEventListener("resize",measure);
@@ -173,12 +206,12 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
       window.removeEventListener("scroll",schedule);
       window.removeEventListener("resize",measure);
       portrait.removeEventListener("change",check);
-      if (film) small.removeEventListener("change",check);
+      if (name !== "enroll") small.removeEventListener("change",check);
       reduce.removeEventListener("change",check);
       movie.removeEventListener("loadeddata",ready);
-      if (film) movie.removeEventListener("error",fallback);
+      movie.removeEventListener("error",fallback);
       movie.removeEventListener("loadedmetadata",schedule);
-      movie.removeEventListener("seeked",seek);
+      movie.removeEventListener("seeked",seeked);
       cancelScroll(read);
       release();
     };

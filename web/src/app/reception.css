@@ -93,9 +93,10 @@
   .mp-film video { aspect-ratio:3/4; }
 }
 @media (scripting:enabled) and (prefers-reduced-motion:no-preference) {
+  .mp-desk[data-mac] { --desk-distance:2; }
   .mp-flow .mp-desk:not(:has(.mp-film[data-still])) {
     /* The desk film keeps a clear left margin until the camera moves into the log. */
-    height:calc(100svh + 460svh * var(--scroll-distance));
+    height:calc(100svh + 460svh * var(--scroll-distance) * var(--desk-distance,1));
     &>div { position:sticky; height:100svh; top:0; padding:0; gap:0; place-items:center; overflow:clip; }
     #desk-title {
       position:absolute; top:18%;
@@ -321,48 +322,6 @@
   .mp-sheet-tabs:focus-within .mp-demo-pointer,.mp-months:focus-within .mp-demo-pointer { display:none; }
 }
 
-/* The hardware film has its own charcoal stage, with copy outside the moving silhouettes. */
-.mp-tablets { background:#181a1d; color:white; }
-.mp-flow .mp-tablet-stage {
-  display:grid; grid-template-rows:auto minmax(0,1fr) auto; justify-items:center;
-  align-items:center; text-align:center; padding-inline:18px;
-}
-.mp-device-copy { padding-top:clamp(6px,3.6svh,44px); }
-.mp-flow .mp-tablet-stage h2 { color:#f4f5f6; font-size:clamp(34px,min(4.3vw,7svh),68px); text-wrap:balance; }
-.mp-device-copy br { display:none; }
-.mp-flow .mp-device-copy p { color:#d5d8de; margin:14px auto 0; font-size:clamp(16px,1.4vw,21px); text-wrap:balance; }
-.mp-device-art { container-type:size; display:grid; grid-template-columns:minmax(0,1fr); place-items:center; width:100%; height:100%; }
-.mp-hardware-film {
-  display:block; width:min(100cqw,150cqh); height:auto; aspect-ratio:1.5; object-fit:contain;
-  mask-image:linear-gradient(transparent,#000 5%,#000 95%,transparent),linear-gradient(90deg,transparent,#000 7%,#000 93%,transparent);
-  mask-composite:intersect;
-}
-.mp-specs,.mp-specs ul,.mp-specs a { display:flex; align-items:center; justify-content:center; }
-.mp-specs { flex-wrap:wrap; gap:0 22px; font-size:clamp(12px,1vw,15px); line-height:1.5; padding-bottom:1.8svh; }
-.mp-specs h3 { font-size:inherit; font-weight:650; }
-.mp-specs ul { flex-wrap:wrap; gap:4px 0; padding:0; list-style:none; }
-.mp-specs li+li::before { content:""; display:inline-block; height:.85em; width:1px; background:#ffffff63; margin:0 1.3em; }
-.mp-specs a { min-height:36px; font-weight:560; gap:3px; }
-.mp-specs a:is(:hover,:focus-visible) { text-decoration:underline; text-underline-offset:4px; }
-@media (max-width:900px) {
-  .mp-specs { flex-direction:column; gap:4px; }
-  .mp-specs ul { flex-direction:column; gap:1px; }
-  .mp-specs li+li::before { display:none; }
-  .mp-specs a { min-height:30px; }
-  .mp-device-copy br { display:initial; }
-  .mp-flow .mp-device-copy p { font-size:15px; max-width:23em; }
-  .mp-hardware-film { width:min(118cqw,150cqh); max-width:none; }
-}
-@media (max-height:620px) and (orientation:landscape) {
-  .mp-flow .mp-tablet-stage { grid-template-columns:42% 58%; grid-template-rows:minmax(0,1fr) auto; }
-  .mp-specs { grid-column:1/-1; flex-direction:row; padding:0; gap:0 10px; font-size:11px; }
-  .mp-specs ul { flex-direction:row; gap:0 10px; }
-  .mp-specs li+li::before { display:none; }
-  .mp-device-copy { padding:0; }
-  .mp-device-copy br { display:initial; }
-  .mp-hardware-film { width:min(100cqw,150cqh); }
-}
-
 /* A film follows only the scroll distance inside its own section. */
 .mp-flow [data-track] { position:relative; }
 .mp-flow [data-track] > :is([data-take],[data-demo]) {
@@ -384,20 +343,113 @@
 .mp-flow [data-track]:has(> [data-still])::after { display:none; }
 @media (max-height:700px) and (orientation:portrait) {
   .mp-flow [data-track] > :is([data-take],[data-demo]) { padding-block:10px; }
-  .mp-device-copy { padding-top:1.5svh; }
-  .mp-flow .mp-tablet-stage h2 { font-size:26px; }
 }
 
 @media (max-height:580px) and (orientation:landscape) {
-  .mp-flow .mp-tablet-stage h2 { font-size:26px; }
-  .mp-flow .mp-device-copy p,.mp-flow .mp-story-words p { font-size:14px; margin-top:10px; }
+  .mp-flow .mp-story-words p { font-size:14px; margin-top:10px; }
   .mp-flow .mp-story-words :is(h2,h3) { font-size:22px; }
   .mp-flow [data-track] > :is([data-take],[data-demo]) { padding-block:10px; }
 }
 
-.mp-flow #tablets .mp-tablet-stage { height:calc(100svh - var(--nav-h)); min-height:430px; padding-block:18px; }
-@media (orientation:landscape) and (max-height:620px) {
-  .mp-flow #tablets .mp-tablet-stage { min-height:300px; padding-block:8px; }
+/* Keep the hardware large enough to read while the camera arcs around it.
+   The metal and its reflections are lit in the film, not by a CSS glow. */
+.mp-flow #tablets { background:#0b0c0f; color:white; scroll-margin-top:0; padding-top:var(--nav-h); }
+.mp-flow #tablets .mp-tablet-stage {
+  display:grid;
+  grid-template-columns:41% minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr) auto;
+  width:min(100%,1770px);
+  height:calc(100svh - var(--nav-h));
+  min-height:490px;
+  margin-inline:auto;
+  padding:0 var(--page-pad) clamp(20px,4svh,58px);
+  align-items:center;
+}
+.mp-device-copy { z-index:1; padding-block:1em; }
+/* Captions share their grid cell so neither the stage nor the video shifts
+   as translated titles change length. There is just one accessible heading. */
+.mp-device-copy :is(h2,p) { display:grid; }
+.mp-device-copy [data-for] {
+  grid-area:1/1; color:inherit; margin:0; white-space:pre-line; word-break:keep-all;
+  opacity:0; visibility:hidden;
+}
+.mp-tablet-stage:not([data-device]) [data-for="still"],
+.mp-tablet-stage[data-device="tablet"] [data-for="tablet"],
+.mp-tablet-stage[data-device="phone"] [data-for="phone"],
+.mp-tablet-stage[data-device="kiosk"] [data-for="kiosk"] {
+  visibility:visible; opacity:1;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .mp-tablet-stage[data-loaded] [data-for] {
+    transition:opacity .22s ease, visibility .22s;
+  }
+}
+.mp-flow .mp-device-copy h2 {
+  color:white; font-size:clamp(36px,min(4.24vw,8.3svh),74px);
+  line-height:1.18; letter-spacing:-.056em; text-wrap:balance;
+}
+.mp-flow .mp-device-copy p {
+  color:#bec1ca; margin:1.35em 0 0; font-size:clamp(16px,1.44vw,23px);
+  line-height:1.58; text-wrap:balance;
+}
+.mp-device-art {
+  height:100%; width:calc(100% + var(--page-pad)); margin-left:calc(-.32 * var(--page-pad));
+  container-type:size; display:grid; place-items:center; background:#0b0c0f;
+}
+.mp-hardware-film {
+  display:block; width:min(100cqw,125cqh); aspect-ratio:5/4;
+  /* Some video decoders map near-black levels below the WebP backdrop. */
+  mix-blend-mode:lighten;
+  mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent),
+    linear-gradient(transparent,#000 8%,#000 96%,transparent);
+  mask-composite:intersect;
+}
+.mp-specs,.mp-specs ul,.mp-specs a { display:flex; align-items:center; }
+.mp-specs {
+  grid-column:1/-1; align-self:end; gap:2.4vw; border-top:1px solid #ffffff30;
+  padding-top:clamp(10px,1.7svh,20px); font-size:clamp(12px,1vw,15px); line-height:1.55;
+}
+.mp-specs h3 { font-size:inherit; font-weight:630; flex:none; }
+.mp-specs ul { flex-wrap:wrap; gap:4px 0; padding:0; list-style:none; color:#d6d8df; }
+.mp-specs li+li::before { content:""; display:inline-block; height:.84em; width:1px; background:#ffffff4d; margin:0 1.5em; }
+.mp-specs a { min-height:44px; margin-left:auto; font-weight:620; gap:4px; flex:none; }
+.mp-specs a:is(:hover,:focus-visible) { text-decoration:underline; text-underline-offset:4px; }
+.mp-specs a:focus-visible { outline:2px solid white; outline-offset:3px; }
+@media(max-width:1000px) {
+  .mp-specs li+li::before { margin:0 .72em; }
+  .mp-flow .mp-device-copy h2 { font-size:clamp(31px,4.35vw,43px); }
+}
+@media (max-aspect-ratio:1/1), (max-width:660px) and (min-height:501px) {
+  .mp-flow #tablets .mp-tablet-stage {
+    grid-template-columns:100%;
+    grid-template-rows:auto minmax(0,1fr) auto;
+    padding-block:clamp(18px,5svh,62px) clamp(18px,3.6svh,40px);
+    min-height:590px;
+  }
+  .mp-device-copy { padding:0; }
+  .mp-flow .mp-device-copy h2 { font-size:clamp(32px,min(9.65vw,5.4svh),58px); }
+  .mp-flow .mp-device-copy p { font-size:clamp(15px,min(4.1vw,2.3svh),21px); margin-top:.9em; }
+  .mp-device-art { width:100vw; margin-left:calc(-1 * var(--page-pad)); }
+  .mp-specs { display:grid; grid-template-columns:1fr auto; gap:0 8px; padding-top:6px; font-size:13px; }
+  .mp-specs h3 { font-size:14px; }
+  .mp-specs a { grid-row:1; grid-column:2; }
+  .mp-specs ul { grid-column:1/-1; display:grid; gap:3px; }
+  .mp-specs li+li::before { display:none; }
+}
+@media(max-height:710px) and (orientation:portrait) {
+  .mp-flow #tablets .mp-tablet-stage { min-height:495px; padding-block:10px 14px; }
+  .mp-flow .mp-device-copy h2 { font-size:clamp(25px,4.9svh,32px); }
+  .mp-flow .mp-device-copy p { font-size:14px; margin-top:8px; line-height:1.42; }
+  .mp-specs { padding-top:0; font-size:12px; }
+  .mp-specs ul { gap:0; }
+}
+@media(max-height:620px) and (orientation:landscape) {
+  .mp-flow #tablets .mp-tablet-stage { min-height:300px; padding-bottom:5px; }
+  .mp-flow .mp-device-copy h2 { font-size:clamp(23px,6.6svh,36px); }
+  .mp-flow .mp-device-copy p { font-size:clamp(13px,2.9svh,16px); margin-top:.7em; }
+  .mp-specs { padding-top:2px; font-size:11px; gap:1.8vw; }
+  .mp-specs ul { column-gap:1em; }
+  .mp-specs li+li::before { display:none; }
 }
 @media (prefers-reduced-motion:no-preference) {
   .mp-flow #tablets [data-track]:not(:has([data-still]))::after { height:calc(160svh * var(--scroll-distance)); }
@@ -590,7 +642,7 @@
 }
 
 @media (scripting:none) {
-  .mp-hardware-film { background:center / contain no-repeat url("/product/hardware.webp"); }
+  .mp-hardware-film { background:center / contain no-repeat url("/product/hardware.webp?v=318"); }
   .mp-enroll-film video { background:center / cover no-repeat url("/product/enroll.webp"); }
   .mp-film video { background:center / contain no-repeat url("/product/desk.webp?v=314"); }
   @media (max-aspect-ratio:1/1) {
