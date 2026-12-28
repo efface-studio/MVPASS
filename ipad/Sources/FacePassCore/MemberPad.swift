@@ -1,6 +1,6 @@
 import Foundation
 
-/// A per-visit keyboard. Only masked characters are exposed for the password step.
+/// A per-visit keyboard. Only the login display can opt in to showing its password.
 struct MemberPad {
     enum Layout { case letters, digits, symbols, hangul }
     private(set) var layout = Layout.letters
@@ -40,7 +40,11 @@ struct MemberPad {
         default: return 80
         }
     }
-    var display: String { secret || ["secret","invite","password"].contains(field ?? "") ? String(repeating:"•",count:value.count) : value }
+    var allowsKeyPreview: Bool { !secret && !["secret","invite","password"].contains(field ?? "") }
+    var display: String { allowsKeyPreview ? value : String(repeating:"•",count:value.count) }
+    func loginDisplay(revealPassword: Bool) -> String {
+        secret && revealPassword ? value : display
+    }
     var ready: Bool {
         guard field == nil else { return false }
         if secret { return ((connecting ? 8 : 1)...256).contains(value.unicodeScalars.count) }

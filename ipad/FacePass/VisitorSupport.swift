@@ -124,7 +124,7 @@ struct AssistanceBar: View {
             HStack(spacing:8) {
                 if kiosk.step == .home {
                     control(kiosk.largeText ? "기본 크기" : "크게 보기","textformat.size") { kiosk.toggleLargeText() }
-                } else if kiosk.step == .menu {
+                } else if kiosk.step == .menu || (kiosk.step == .login && size != .regular) {
                     control("처음으로","house") { kiosk.choose(.home) }
                 }
                 control("이용 안내","questionmark.circle") {

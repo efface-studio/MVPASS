@@ -8,7 +8,7 @@ struct OperatorPad: View {
     let submit: (String) -> Void
     private var length: Int { ticket ? 10 : 6 }
     private var title: String { ticket ? "얼굴 등록 코드" : "관리자 키" }
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var flash: KeyFlash?
 
     private let letters = ["","","ABC","DEF","GHI","JKL","MNO","PQRS","TUV","WXYZ"]
     private let digits = [[1,2,3],[4,5,6],[7,8,9],[-1,0,-2]]
@@ -38,14 +38,17 @@ struct OperatorPad: View {
                             if key == -1 { Color.clear.frame(width: 78,height: 78).accessibilityHidden(true) }
                             else if key == -2 {
                                 Button {
+                                    flash = KeyFlash(row:row,column:key)
                                     if !value.isEmpty { value.removeLast() }
                                 } label: {
                                     Image(systemName: "delete.left").font(.system(size: 23))
                                         .frame(width: 78,height: 78).contentShape(Rectangle())
-                                }.buttonStyle(.plain).accessibilityLabel("한 자리 지우기").disabled(value.isEmpty)
+                                }.buttonStyle(KioskKeyStyle(shape:Circle(),fill:.clear,flashed:flash?.column == key))
+                                    .accessibilityLabel("한 자리 지우기").disabled(value.isEmpty)
                             } else {
                                 Button {
                                     guard !busy, value.count < length else { return }
+                                    flash = KeyFlash(row:row,column:key)
                                     value.append(String(key))
                                     if value.count == length { submit(value) }
                                 } label: {
@@ -57,13 +60,13 @@ struct OperatorPad: View {
                                         }
                                     }.frame(width: 78,height: 78).contentShape(Circle())
                                 }
-                                .buttonStyle(DigitStyle(reduceMotion: reduceMotion))
+                                .buttonStyle(KioskKeyStyle(shape:Circle(),fill:Color(uiColor:.systemGray5),flashed:flash?.column == key))
                                 .accessibilityLabel("\(key)")
                             }
                         }
                     }
                 }
-            }.disabled(busy)
+            }.disabled(busy).clearKeyFlash($flash)
         }
         .frame(maxWidth: .infinity).foregroundStyle(Palette.ink)
         .onChange(of: failure) { error in
@@ -75,13 +78,4 @@ struct OperatorPad: View {
         .onDisappear { value = "" }
     }
 
-    private struct DigitStyle: ButtonStyle {
-        let reduceMotion: Bool
-        func makeBody(configuration: Configuration) -> some View {
-            configuration.label.background(
-                configuration.isPressed ? Palette.blue.opacity(0.24) : Color(uiColor: .systemGray5),
-                in: Circle()
-            ).animation(reduceMotion ? nil : .easeOut(duration: 0.10),value: configuration.isPressed)
-        }
-    }
 }

@@ -476,9 +476,19 @@ struct FormTarget: View {
 
     var body: some View {
         let active = focus == field.key
-        let display = field.type == "secret" || field.type == "invite" ? String(repeating:"•", count:min(value.count,field.keyboard == "password" ? 32 : 12)) : value
+        if field.keyboard == "password" {
+            PasswordEntry(active:active,empty:value.isEmpty,touch:{ focus = field.key }) { showing in
+                target(active:active,display:showing ? value : String(repeating:"•",count:value.count))
+            }
+        } else {
+            let masked = field.type == "secret" || field.type == "invite"
+            target(active:active,display:masked ? String(repeating:"•",count:min(value.count,12)) : value)
+        }
+    }
+
+    private func target(active:Bool,display:String) -> some View {
         let hint = t(field.label) + " · " + t("입력")
-        Button { focus = field.key } label: {
+        return Button { focus = field.key } label: {
             if field.keyboard == "secret" {
                 HStack(spacing:4) {
                     ForEach(0..<12,id:\.self) { i in
@@ -499,7 +509,7 @@ struct FormTarget: View {
         }
         .buttonStyle(KioskMenuStyle())
         .accessibilityLabel(t(field.label))
-        .accessibilityValue(display)
+        .accessibilityValue(field.keyboard == "password" ? "" : display)
         .accessibilityIdentifier("form." + field.key)
         .accessibilityAddTraits(active ? .isSelected : [])
     }
@@ -512,6 +522,8 @@ struct FormTarget: View {
                     .lineLimit(field.type == "long" ? 5 : 1)
                     .truncationMode(active ? .head : .tail)
                     .multilineTextAlignment(center ? .center : .leading)
+                    .accessibilityLabel(field.keyboard == "password" ? t(field.label) : display.isEmpty ? hint : display)
+                    .accessibilityHidden(field.keyboard == "password")
                 if active && !value.isEmpty { caret }
             }
         .frame(maxWidth:.infinity,minHeight:54,alignment:center ? .center : .leading)
