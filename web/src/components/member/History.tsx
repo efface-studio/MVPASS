@@ -34,6 +34,7 @@ const periods=[
 export function History({member,revision,refresh}:{member:Member;revision:number;refresh:()=>void}){
   const kinds=member.history_kinds??member.kinds;
   const [selected,cancel]=useState<Receipt>();
+  const [notice,announce]=useState("");
   const [filters,show]=useState(false);
   const [period,choose]=useState("all");
   const [kind,select]=useState("");
@@ -73,6 +74,7 @@ export function History({member,revision,refresh}:{member:Member;revision:number
       </button>
       <button type="button" className="icon" aria-label="신청 내역 새로고침" onClick={refresh}><RefreshCw size={18}/></button>
     </div>
+    {notice&&<p role="status" className="notice">{notice}</p>}
     {filters&&<div className="portal-filters">
       <div className="filter-line">
         <SearchBox value={value} update={change} placeholder="장소, 행사, 물품명 검색"/>
@@ -105,7 +107,11 @@ export function History({member,revision,refresh}:{member:Member;revision:number
             <ReceiptActions entry={entry} now={now} key={entry.version}
               load={(data,signal)=>request("/applications/"+entry.id+"/slots","POST",data,member.csrf,signal,"member")}
               send={body=>request("/applications/"+entry.id+"/adjust","POST",body,member.csrf,undefined,"member")}
-              done={refresh}/>
+              done={updated=>{
+                const moved=entry.starts!==updated.starts||entry.ends!==updated.ends;
+                announce(!moved?"":updated.state==="pending"?"변경 요청을 접수했어요. 승인 후 일정을 다시 저장해 주세요.":"이용 시간이 바뀌었어요. 내역을 열어 변경 일정을 다시 저장해 주세요.");
+                refresh();
+              }}/>
             {cancelClosed&&<p className="muted">{reason}</p>}
             {canCancel&&<button type="button" className="btn" onClick={()=>cancel(entry)}>신청 취소</button>}
           </div>
@@ -114,7 +120,7 @@ export function History({member,revision,refresh}:{member:Member;revision:number
     {data&&!waiting&&!missingPage&&data.total>20&&<Pager total={data.total} page={offset/20} size={20} set={page=>move(page*20)}/>}
     {selected&&<CancelReceipt row={selected} now={now} close={()=>cancel(undefined)} submit={async()=>{
       await request("/applications/"+selected.id+"/cancel","POST",{},member.csrf,undefined,"member");
-      cancel(undefined);refresh();
+      cancel(undefined);announce("신청을 취소했어요. 개인 캘린더에 저장한 일정도 삭제해 주세요.");refresh();
     }}><ReceiptFacts entry={selected}/></CancelReceipt>}
   </section>;
 }

@@ -18,6 +18,8 @@ export function ReceiptFacts({entry}:{entry:Receipt}){
   const type=applicationKinds[entry.kind];
   return (
     <dl className="application-details">
+      {entry.decision&&<div><dt>반려 사유</dt><dd>{entry.decision}</dd></div>}
+      {entry.promoted_at&&<div><dt>대기 확정</dt><dd>{localDate(entry.promoted_at).replace("T"," ")}</dd></div>}
       {entry.state==="waiting"&&<div><dt>대기 순서</dt><dd>{entry.position?entry.position+"번 · ":""}빈자리가 생기면 순서대로 확정됩니다. 신청 내역에서 확인해 주세요.</dd></div>}
       {entry.event_name && <div><dt>행사</dt><dd>{entry.event_name} · {entry.event_location}</dd></div>}
       {entry.resource_name && <div><dt>{type.object}</dt><dd>{entry.resource_name}</dd></div>}

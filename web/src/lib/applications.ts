@@ -45,6 +45,7 @@ export interface ManagedAsset extends Asset {
   archived: boolean;
 }
 export interface Portal {
+  paused?:boolean;
   listed: boolean;
   kiosk_enabled: boolean;
   enabled: boolean;
@@ -63,6 +64,7 @@ export function firstKind(intake:Intake) {
   return intake.kinds.find(kind=>available(intake,kind))??intake.kinds[0]??"visitor";
 }
 export interface Catalog extends Intake {
+  paused?:boolean;
   branding?:Branding;
   name: string;
   location: string;
@@ -71,6 +73,9 @@ export interface Catalog extends Intake {
   retention_days: number;
 }
 export interface Receipt {
+  decision?:string;
+  promoted_at?:number;
+  calendar_revision?:number;
   position?:number;
   version?:number;
   resource_id?:string|null;
@@ -111,6 +116,7 @@ export interface Receipt {
   finished_at: number | null;
 }
 export interface Application extends Receipt {
+  notification?:"seen"|"checked"|"member"|"desk";
   site_id: string;
   site_name: string;
   resource_id: string | null;

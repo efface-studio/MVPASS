@@ -442,6 +442,8 @@ TABLES = {
             "소속": "affiliation",
             "인원·수량": "quantity",
             "대기 순번": "position",
+            "대기 확정": date_cell("promoted_at"),
+            "반려 안내": "decision",
             "상태": label(
                 "state",
                 {

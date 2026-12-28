@@ -64,7 +64,7 @@ export default function LoginSettings({member,refresh,changed}:Props){
     <button type="button" className="link" aria-haspopup="dialog" onClick={()=>show(true)}>
       <Monitor size={16} aria-hidden/>로그인한 기기
     </button>
-    <small>로그인 만료 {stamp(member.expires_at)}</small>
+    {Number.isFinite(member.expires_at)&&<small>로그인 만료 {stamp(member.expires_at)}</small>}
     {sessions&&<SessionDevices area="member" csrf={member.csrf} close={()=>show(false)}/>}
     <SocialSettings member={member} refresh={refresh}/>
     {open&&<Modal title="비밀번호 변경" save="변경 후 로그아웃" close={()=>toggle(false)} onSave={save}>

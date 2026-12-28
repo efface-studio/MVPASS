@@ -258,3 +258,23 @@ dialog:has(.policy-target)>form>footer {z-index:2;}
 .recovery-purpose legend { margin-bottom:8px; font-weight:600; }
 .recovery-purpose label { flex-direction:row; align-items:center; gap:8px; min-height:44px; cursor:pointer; }
 .recovery-purpose input[type=radio] { width:18px; height:18px; min-height:0; padding:0; accent-color:var(--color-sea); }
+
+.portal-access { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin:4px 0 12px; padding-block:14px; border-block:1px solid #e3e9f1; }
+.portal-access div { display:grid; gap:6px; align-content:space-between; padding-inline:8px; }
+.portal-access div+div { border-inline-start:1px solid #e3e9f1; }
+.portal-access dt, .batch-actions>span, .batch-review span {font-size:13px; color:#55647d;}
+.portal-access dd {margin:0; font-weight:650;}
+.repeat-weeks .week-options {display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:4px 10px; max-height:230px; overflow:auto;}
+.repeat-weeks .week-options .check {min-height:40px; margin:0;}
+.batch-actions {padding:12px var(--column-space,20px); display:flex; gap:12px; align-items:center; flex-wrap:wrap; border-top:1px solid #e3e9f1;}
+.batch-actions .check, .record-list .batch-pick {display:flex;align-items:center;gap:8px;font-size:14px;margin:0;cursor:pointer;}
+.batch-actions .check input,.record-list .batch-pick input {min-height:18px;width:18px;height:18px;flex:none;accent-color:var(--color-sea);}
+.batch-actions button {margin-left:auto;}
+.batch-review {padding:0;list-style:none;max-height:40vh;overflow:auto;}
+.batch-review li {padding:12px 0;display:grid;gap:4px;border-top:1px solid #e3e9f1;overflow-wrap:anywhere;}
+@media(max-width:560px){
+  .batch-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:10px 12px;}
+  .batch-actions .btn {grid-row:1/3;grid-column:2;}
+  .batch-actions>span {grid-column:1;}
+  .portal-access dt {font-size:12px;word-break:keep-all;}
+}

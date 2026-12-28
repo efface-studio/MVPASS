@@ -53,6 +53,8 @@ def receipt(row: dict):
     ]
     if row["kind"] != "visitor":
         lines.append(f"{'이용 인원' if row['kind'] == 'room' else '수량'} {row['quantity']}")
+    if row.get("decision"):
+        lines.append(row["decision"])
     if row.get("position"):
         lines.append(f"현재 대기 {row['position']}번 · 자리가 나면 순서대로 확정됩니다.")
     if row.get("rental"):

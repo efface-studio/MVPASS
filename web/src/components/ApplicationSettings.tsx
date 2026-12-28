@@ -28,13 +28,13 @@ export function SiteChoice({sites,value,choose}: {sites:Site[]; value:string; ch
   </label>;
 }
 
-function PublicLink({value, slug}: {value:string; slug?:string}) {
+function PublicLink({value, slug, paused}: {value:string; slug?:string;paused?:boolean}) {
   const [copied,copy] = useState(false);
   const [fallback,show] = useState(false);
   const base = slug ? "https://" + slug + "." + tenantDomain : window.location.origin;
   const href = tenantLink(base+"/apply#"+value);
   return <>
-    <p>신청자는 공개된 항목을 보고 신청할 수 있습니다. 신청 내역 확인 주소는 개인별로 발급합니다.</p>
+    <p>{paused?"현재 새 신청을 받지 않습니다. 신청자가 저장한 내역 확인 주소는 유지됩니다.":"신청자는 공개된 항목에 신청할 수 있고, 접수하면 개인별 확인 주소를 받습니다."}</p>
     <div className="actions wrap">
       <button type="button" className="btn primary" onClick={async()=>{
         try { await navigator.clipboard.writeText(href); copy(true); show(false); }
@@ -49,12 +49,23 @@ function PublicLink({value, slug}: {value:string; slug?:string}) {
 export function PortalManager({ctx,close,initialSite}:ManagementProps & {initialSite?:string}) {
   const sites=enabledSites(ctx);
   const [site,choose] = useState(sites.find(s=>s.id===initialSite)?.id??sites[0]?.id??"");
-  const [confirm,ask] = useState<"issue"|"close"|"kiosk"|"listing">();
+  const [confirm,ask] = useState<"issue"|"close"|"kiosk"|"listing"|"pause">();
   const path = "/portals/"+segment(site);
   const link = useResource<Portal>(site ? path : null,ctx.revision);
   const [saved,set] = useState<Portal>();
   const portal = saved ?? link.data;
   const active = portal?.enabled;
+  if(confirm==="pause"&&portal){
+    const action=portal.paused?"신규 접수 재개":"신규 접수만 중지";
+    return <Modal title={action} close={()=>ask(undefined)} save={action} onSave={async()=>{
+      set(await request<Portal>(path+"/accepting","PUT",{enabled:!!portal.paused},ctx.session.csrf));
+      ask(undefined);ctx.refresh(portal.paused?"기존 링크로 다시 신청을 받습니다.":"기존 내역 조회를 유지하고 새 신청을 중지했습니다.");
+    }}>
+      <strong>{sites.find(s=>s.id===site)?.name}</strong>
+      <p>{portal.paused?"기존 링크에서 새 신청을 받습니다.":"기존 링크에서는 새로 신청할 수 없습니다. 기존 신청의 조회와 취소는 유지됩니다."}</p>
+      <p>기관 홈 노출, 회원 로그인 후 신청, 키오스크 접수 설정은 유지됩니다.</p>
+    </Modal>;
+  }
   if (confirm==="listing" && portal) {
     const enabled=!portal.listed;
     const action=enabled?"공개":"숨기기";
@@ -63,7 +74,7 @@ export function PortalManager({ctx,close,initialSite}:ManagementProps & {initial
       ask(undefined);ctx.refresh("기관 홈 공개 설정을 저장했습니다.");
     }}>
       <strong>{sites.find(s=>s.id===site)?.name}</strong>
-      <p>{enabled?"기관 홈을 방문한 누구나 이 사업장의 신청 화면을 열 수 있습니다.":"기관 홈에서 링크를 숨깁니다. 이미 공유한 링크로는 계속 신청할 수 있습니다."}</p>
+      <p>{enabled?"기관 홈을 방문한 누구나 이 사업장의 신청 화면을 열 수 있습니다.":portal.paused?"기관 홈에서 링크를 숨깁니다. 신규 접수 중지 상태는 유지됩니다.":"기관 홈에서 링크를 숨깁니다. 이미 공유한 링크로는 계속 신청할 수 있습니다."}</p>
     </Modal>;
   }
   if (confirm==="kiosk" && portal) {
@@ -103,16 +114,24 @@ export function PortalManager({ctx,close,initialSite}:ManagementProps & {initial
       </section>}
       {can(ctx.session,"online") && <>
         <section className="inspector-section intake-setting">
-          <h3>웹 신청 링크<Pill tone={portal.key?"good":""}>{portal.key?"접수 중":"중지"}</Pill></h3>
-          {portal.key ? <PublicLink key={portal.key} value={portal.key} slug={ctx.session.platform ? ctx.session.slug : undefined}/> : <>
+          <h3>웹 신청 링크<Pill tone={portal.key&&!portal.paused?"good":""}>{portal.paused?"신규 접수 중지":portal.key?"접수 중":"중지"}</Pill></h3>
+          {portal.key ? <PublicLink key={portal.key} paused={portal.paused} value={portal.key} slug={ctx.session.platform ? ctx.session.slug : undefined}/> : <>
             <p>온라인 신청을 받으려면 이 사업장 전용 링크를 발급하세요.</p>
             <button type="button" className="btn primary" onClick={()=>ask("issue")}>신청 링크 발급</button>
           </>}
         </section>
         {portal.key && <>
           <section className="inspector-section intake-setting">
-            <h3>기관 홈<Pill tone={portal.listed?"good":""}>{portal.listed?"공개 중":"비공개"}</Pill></h3>
-            <button type="button" className="btn" onClick={()=>ask("listing")}>신청 링크 {portal.listed?"숨기기":"공개"}</button>
+            <h3>공개 링크 이용 범위</h3>
+            <dl className="portal-access">
+              <div><dt>기관 홈 노출</dt><dd>{portal.listed?"공개":"숨김"}</dd></div>
+              <div><dt>신규 신청</dt><dd>{portal.paused?"중지":"가능"}</dd></div>
+              <div><dt>기존 내역 조회</dt><dd>가능</dd></div>
+            </dl>
+            <div className="actions wrap">
+              <button type="button" className="btn" onClick={()=>ask("pause")}>{portal.paused?"신규 접수 재개":"신규 접수만 중지"}</button>
+              <button type="button" className="btn" onClick={()=>ask("listing")}>신청 링크 {portal.listed?"숨기기":"공개"}</button>
+            </div>
           </section>
           <details className="inspector-section inspector-fold request-link-actions" key={portal.key}>
             <summary><Link2/>신청 링크 재발급 및 중지<ChevronDown/></summary>

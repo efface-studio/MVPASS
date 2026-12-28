@@ -31,6 +31,15 @@ import { enabledSites, PortalManager, ResourceList, SiteChoice, type ManagementP
 import { Picker } from "./Picker";
 import { Empty, Loading, Modal, Pager, Pill } from "./Shared";
 
+const declineOptions=[
+  {value:"contact",label:"기관에 문의해 주세요"},
+  {value:"schedule",label:"이용 시간 변경 필요"},
+  {value:"capacity",label:"인원 또는 수량 초과"},
+  {value:"eligibility",label:"신청 대상에 해당하지 않음"},
+  {value:"incomplete",label:"신청 정보 보완 필요"},
+  {value:"policy",label:"기관 이용 조건 미충족"},
+];
+const noticeLabel={desk:"직접 안내 필요",member:"회원 알림 미확인",seen:"회원 확인",checked:"담당자 안내 완료"};
 const size = 25;
 const states: RequestState[] = ["waiting","pending","approved","in_use","completed","declined","canceled","expired"];
 const tone = {waiting:"warn",pending:"warn", approved:"info", in_use:"good", completed:"", expired:"", canceled:"", declined:"bad"};
@@ -88,6 +97,8 @@ function ApplicationDetails({row}: {row:Application}) {
   return <>
     <dl className="application-details">
       <div><dt>사업장</dt><dd>{row.site_name}</dd></div>
+      {row.decision&&<div><dt>반려 안내</dt><dd>{row.decision}</dd></div>}
+      {row.notification&&<div><dt>대기 확정</dt><dd>{noticeLabel[row.notification]}</dd></div>}
       {row.name && <div><dt>신청자</dt><dd>{row.name}{row.affiliation && " · "+row.affiliation}</dd></div>}
       {row.event_name && <div><dt>행사</dt><dd>{row.event_name} · {row.event_location}</dd></div>}
       {row.resource_name && <div><dt>{type.object}</dt><dd>{row.resource_name} · {row.quantity}{type.unit}</dd></div>}
@@ -125,8 +136,18 @@ export function RequestDetails({ctx,row,close}: ManagementProps & {row:Applicati
         catch(err) { fail(errorText(err)); }
         finally { busy(false); }
       }}>{loading?"확인 중":"연락처·상세 정보 확인"}</button>
-      {error && <p role="alert" className="notice error">{error}</p>}
     </>}
+    {ctx.session.role!=="auditor"&&(row.notification==="member"||row.notification==="desk")&&<>
+      <p>문자 알림은 발송되지 않습니다. 직접 참가자에게 안내한 뒤 완료로 표시해 주세요.</p>
+      <button type="button" className="btn" disabled={loading} onClick={async()=>{
+        busy(true);fail("");
+        try{
+          await request(endpoint(row)+"/follow-up","POST",{},ctx.session.csrf);
+          close();ctx.refresh("대기 확정 안내를 완료했습니다.");
+        }catch(err){fail(errorText(err));}finally{busy(false);}
+      }}>직접 안내 완료</button>
+    </>}
+    {error&&<p className="notice error" role="alert">{error}</p>}
   </Modal>;
 }
 
@@ -135,11 +156,16 @@ export function ConfirmAction({ctx,row,action,close}:ManagementProps & Action) {
   const type=applicationKinds[row.kind];
   const title={approve:"신청 승인",decline:"신청 반려",cancel:"신청 취소",start:type.start,finish:type.finish,attend:"참석 확인"}[action];
   const danger=action==="decline" || action==="cancel";
-  return <Modal title={title} close={close} save={title} danger={danger} onSave={async()=>{
-    await request(endpoint(row)+"/action","POST",{action,version:row.version},ctx.session.csrf);
+  return <Modal title={title} close={close} save={title} danger={danger} onSave={async form=>{
+    const reason=action==="decline"?textField(form,"reason"):undefined;
+    await request(endpoint(row)+"/action","POST",{action,reason,version:row.version},ctx.session.csrf);
     close();ctx.refresh(title+" 처리를 마쳤습니다.");
   }}>
     <ApplicationDetails row={row}/>
+    {action==="decline"&&<label>신청자에게 표시할 반려 사유
+      <Picker label="반려 사유" name="reason" options={declineOptions} defaultValue="contact" required/>
+      <small>신청 내역에 사유와 재신청 안내가 남습니다.</small>
+    </label>}
     {danger && <p className="negative">이 작업은 되돌릴 수 없습니다. 신청자 정보가 즉시 삭제됩니다.</p>}
     {action==="approve" && row.kind!=="visitor" && <p>승인할 때 다른 신청과 시간이 겹치는지, 이용 가능한 수량이 충분한지 다시 확인합니다.</p>}
     {action==="finish" && row.kind==="item" && <p>대여한 물품 {row.quantity}개{row.rental?.linked_name&&"와 "+row.rental.linked_name+" "+(row.rental.linked_count??1)+"개"}를 모두 돌려받았는지 확인해 주세요.</p>}
@@ -150,7 +176,38 @@ function RequestRows({ctx,rows,now}: {ctx:Context; rows:Application[]; now:numbe
   const [view,open] = useState<Application>();
   const [change,act] = useState<Action>();
   const canEdit=ctx.session.role!=="auditor";
+  const [selection,select]=useState<Application[]>([]);
+  const [review,confirm]=useState(false);
+  const base=selection[0];
+  const targets=canEdit?rows.filter(r=>r.state==="pending"&&r.kind!=="visitor"):[];
+  const eligible=(row:Application)=>!base||base.site_id===row.site_id&&base.kind===row.kind;
+  const current=targets.filter(eligible);
+  function selected(row:Application){return selection.some(item=>item.id===row.id);}
   return <>
+    {!!(targets.length||selection.length)&&<div className="batch-actions">
+      <label className="check"><input type="checkbox" disabled={!current.length}
+        checked={!!current.length&&current.every(selected)}
+        onChange={event=>{
+          const first=base??current[0];
+          select(event.target.checked&&first?current.filter(r=>r.site_id===first.site_id&&r.kind===first.kind):[]);
+        }}/>이 페이지 승인 대기 선택</label>
+      <span>{base?base.site_name+" · "+selection.length+"건":"같은 사업장·종류끼리 선택"}</span>
+      <button type="button" className="btn" disabled={!base} onClick={()=>confirm(true)}>선택 승인</button>
+    </div>}
+    {review&&base&&<Modal title="선택한 신청 승인" close={()=>confirm(false)} save={selection.length+"건 승인"} onSave={async()=>{
+      const result=await request<{approved:number;held:number;skipped:number;duplicate:number}>(
+        "/applications/"+segment(base.site_id)+"/approve-batch","POST",
+        {kind:base.kind,rows:selection.map(({id,version})=>({id,version}))},ctx.session.csrf);
+      confirm(false);select([]);
+      ctx.refresh("승인 "+result.approved+"건 · 보류 "+result.held+"건 · 변경 또는 처리됨 "+result.skipped+"건 · 중복 "+result.duplicate+"건");
+    }}>
+      <strong>{base.site_name} · {applicationKinds[base.kind].title}</strong>
+      <p>접수 순서대로 시간을 확인하고, 정원이나 재고가 부족하면 해당 건만 보류합니다.</p>
+      <ul className="batch-review">{selection.map(item=><li key={item.id}>
+        <strong>{item.resource_name} · {item.quantity}{applicationKinds[item.kind].unit}</strong>
+        <span>{item.name||"이름 없음"} · {requestTimes(item)}</span>
+      </li>)}</ul>
+    </Modal>}
     <div className="table-scroll" role="region" aria-label="신청 내역 표" tabIndex={0}>
       <table className="record-list"><thead><tr>
         <th>이용 일시</th><th>신청자</th><th>신청 내역</th><th>사업장</th><th>상태</th><th>{canEdit?"처리":"확인"}</th>
@@ -160,11 +217,16 @@ function RequestRows({ctx,rows,now}: {ctx:Context; rows:Application[]; now:numbe
         const time=requestTimes(row.pickup_until&&!row.started_at?{starts:row.starts,ends:row.pickup_until}:row).split(" – ");
         const late=row.state==="in_use" && row.ends+(row.overdue_grace??0)*60<=now;
         return <tr key={row.id}>
-          <td data-label="이용 일시"><strong>{time[0]}</strong><small>{time[1]}까지</small></td>
+          <td data-label="이용 일시">{canEdit&&row.state==="pending"&&row.kind!=="visitor"?
+            <label className="check batch-pick"><input type="checkbox" disabled={!eligible(row)} checked={selected(row)}
+              aria-label={[row.name||row.resource_name,time[0],"승인 선택"].join(" ")}
+              onChange={e=>select(e.target.checked?[...selection,row]:selection.filter(item=>item.id!==row.id))}/>
+              <strong>{time[0]}</strong></label>:<strong>{time[0]}</strong>}<small>{time[1]}까지</small></td>
           <td data-label="신청자">{row.name ? <><strong>{row.name}</strong><small>{row.affiliation}</small></> : ctx.session.role==="auditor"?"비공개":row.name===""?"이름 미수집":"정보 삭제"}</td>
           <td data-label="신청 내역">{row.event_name??row.resource_name??type.title}{row.kind!=="visitor" && <small>{row.quantity}{type.unit}{row.rental?.linked_name&&" + "+row.rental.linked_name+" "+(row.rental.linked_count??1)+"개"}</small>}</td>
           <td data-label="사업장">{row.site_name}<small>{intakeSource[row.source]}</small></td>
           <td data-label="상태"><Pill tone={late?"bad":tone[row.state]}>{applicationStatus(row)}</Pill>
+            {row.notification&&<small>{noticeLabel[row.notification]}</small>}
             {late && <small className="negative">{row.kind==="item"?"반납 지연":"시간 초과"}</small>}</td>
           <td data-label={canEdit?"처리":"확인"}><div className="actions">
             {canEdit && row.state==="pending" && <>
@@ -193,7 +255,9 @@ function RequestList({ctx,kind,filter,add,event,clearEvent}: {ctx:Context; kind:
   const [page,turn] = useState(0);
   const start=criteria.day?koreanTime(criteria.day+"T00:00"):undefined;
   const options=useResource<ManagedAsset[]>(kind==="visitor"?null:"/resources"+query({site_id:ctx.site}),ctx.revision);
+  const [reminders,follow]=useState(false);
   const criteriaForList={
+    reminders:reminders?"true":undefined,
     kind,site_id:ctx.site,event_id:event?.id,state:criteria.state,resource_id:criteria.resource_id,
     legacy:kind==="room"&&can(ctx.session,"facility_visit")?"true":undefined,
     starts:start,ends:start!==undefined ? start+86400 : undefined,
@@ -204,7 +268,7 @@ function RequestList({ctx,kind,filter,add,event,clearEvent}: {ctx:Context; kind:
   function submit(e:FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form=new FormData(e.currentTarget);
-    set({state:textField(form,"state"),day:textField(form,"day"),resource_id:textField(form,"resource_id")});turn(0);
+    set({state:textField(form,"state"),day:textField(form,"day"),resource_id:textField(form,"resource_id")});turn(0);follow(false);
   }
   return <section className="surface request-list">
     {event&&<button className="link" onClick={clearEvent}>{event.name} · 전체 행사 보기</button>}
@@ -220,13 +284,15 @@ function RequestList({ctx,kind,filter,add,event,clearEvent}: {ctx:Context; kind:
         {(criteria.state || criteria.day || criteria.resource_id) && <button type="button" className="link"
           onClick={()=>{set({state:"",day:"",resource_id:""});turn(0);clear(n=>n+1);}}>초기화</button>}
       </form>
+      {kind==="visitor"&&<button type="button" className={"btn"+(reminders?" primary":"")} aria-pressed={reminders}
+        onClick={()=>{set({state:"",day:"",resource_id:""});turn(0);clear(n=>n+1);follow(!reminders);}}>대기 확정 미확인</button>}
       <ExcelButton ctx={ctx} name={kind==="visitor"?"행사신청자":type.title} path={"/applications"+query({...criteriaForList,excel:"true"})}/>
       {!(kind==="room"&&can(ctx.session,"facility_visit"))&&ctx.session.role!=="auditor" && enabledSites(ctx).length>0 && <button className="btn primary" onClick={add}><Plus/>{kind==="visitor"?"참가자":type.title} 등록</button>}
     </div>
     {options.error && <Loading error={options.error}/>}
     {!data.data ? <Loading error={data.error}/> : data.data.items.length ?
-      <RequestRows ctx={ctx} rows={data.data.items} now={Math.floor((data.updated??0)/1000)}/> :
-      <Empty>{page || criteria.state || criteria.day || criteria.resource_id?"조건에 맞는 신청이 없습니다.":type.title+" 내역이 없습니다."}</Empty>}
+      <RequestRows key={query(criteriaForList)+"/"+page} ctx={ctx} rows={data.data.items} now={Math.floor((data.updated??0)/1000)}/> :
+      <Empty>{reminders?"확정을 알릴 신청이 없습니다.":page || criteria.state || criteria.day || criteria.resource_id?"조건에 맞는 신청이 없습니다.":type.title+" 내역이 없습니다."}</Empty>}
     {data.data && <Pager page={page} size={size} total={data.data.total} set={turn}/>}
   </section>;
 }

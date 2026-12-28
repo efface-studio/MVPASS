@@ -11,6 +11,7 @@ from psycopg_pool import PoolTimeout
 
 from . import (
     admin,
+    application_followup,
     application_work,
     applications,
     approvals,
@@ -201,6 +202,7 @@ def create_app(settings: Settings | None = None, *, devices_only=False) -> FastA
         visits,
         call_history,
         visit_review,
+        application_followup,
         application_work,
         applications,
         booking_rules,

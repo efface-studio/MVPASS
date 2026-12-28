@@ -10,6 +10,7 @@ import { Modal } from "../Shared";
 import type { Member } from "./Account";
 import { MemberHeader } from "./MemberHeader";
 import { History } from "./History";
+import { Promotions } from "./Promotions";
 import { EmptyResults, PortalLoading, ServiceButton, serviceName, useView } from "./Portal";
 import "../clubs/clubs.css";
 
@@ -39,6 +40,7 @@ export function Workspace({member,organization,exit}:{member:Member;organization
   return <div className="portal-dashboard">
     <MemberHeader member={member} organization={organization} exit={exit}/>
     {view==="home"?<>
+      {member.history_kinds?.includes("visitor")&&<Promotions member={member} revision={revision} refresh={refresh}/>}
       {services.length>0&&<nav className="portal-shortcuts" aria-label="회원 서비스">
         {services.map(key=><ServiceButton key={key} service={key} title={serviceName(key,member)} open={()=>open(key)}/>)}
       </nav>}
