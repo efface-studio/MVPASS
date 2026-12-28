@@ -62,7 +62,7 @@ export default async function Guide() {
             <p>Windows에서는 키보드 방식 USB QR 스캐너로도 회원 코드를 읽을 수 있습니다. 휴대폰이 없거나 카메라를 쓰기 어렵다면 키오스크에 <strong>회원 로그인</strong>이 표시되는지 확인하세요. 이 메뉴에서 회원 웹과 같은 아이디와 비밀번호로 출석할 수 있습니다. 회원 로그인과 QR 출석에는 인터넷 연결이 필요합니다.</p>
             <p>얼굴인식을 쓰려면 도입 전에 모바일 기기의 전면 카메라와 인식 모델이 호환되는지 확인하세요. 얼굴인식을 지원하는 단말에서 처음 한 번 얼굴을 등록하면 다음부터는 카메라를 바라보고 출석할 수 있습니다.</p>
             <a href={homePath+"#tablets"}>기기별 권장 사양 보기<ArrowRight aria-hidden/></a>
-            <a href={homePath+"#member-login"}>QR 출석 시연 보기<ArrowRight aria-hidden/></a>
+            <a href={new URL(handbooks["qr-attendance"].url).pathname}>QR 출석 방법 보기<ArrowRight aria-hidden/></a>
           </section>
           <section id="forms">
             <h2>어떤 정보를 신청서에 넣을까요?</h2>

@@ -10,7 +10,7 @@ export function SectionRail({lang = "ko"}: {lang?: Language}) {
   const n = navigation(lang);
   const sections = [
     ["start", "MovePass"], ["overview", n.home], ["tablets", n.kiosk],
-    ["applications", n.apply], ["console", n.admin], ["desk", t("기기 연동","Connected devices","设备联动","端末連携")], ["attendance", n.check],
+    ["applications", n.apply], ["console", n.admin], ["desk", t("기기 연동","Connected devices","设备联动","端末連携")],
     ["kiosk", t("얼굴 등록","Face enrollment","人脸注册","顔登録")], ["faq", n.faq],
   ];
   useEffect(() => {
