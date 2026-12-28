@@ -68,6 +68,15 @@ struct Face {
     struct Expression {
         let smallerEye, largerEye: Double
         let innerLipGap: Double
+        // Bridge coordinates in the rectified eye/lip quadrilateral. Cropping
+        // preserves it, horizontal reflection swaps its left and right edges.
+        var bridge: Point? = nil
+
+        var mirrored: Self {
+            var value = self
+            value.bridge = bridge.map { Point(x:1-$0.x,y:$0.y) }
+            return value
+        }
     }
     var expression: Expression? = nil
 
@@ -89,7 +98,7 @@ struct Face {
             let marks = face.noseOffset != nil ? [1,0,2,4,3].map { restore(face.marks[$0]) } : face.marks.map(restore)
             return Face(center:restore(face.center), width:face.width, yaw:-face.yaw,
                         marks:marks, height:face.height, pitch:face.pitch, confidence:face.confidence,
-                        originalEyeSpan:face.originalEyeSpan, expression:face.expression)
+                        originalEyeSpan:face.originalEyeSpan, expression:face.expression?.mirrored)
         }
         guard let first = direct.first else { return found }
         guard let index = first.correspondingIndex(in:found) else { return direct + found }
@@ -326,7 +335,8 @@ struct RgbFrame {
     let width, height, stride: Int
     let pixels: UnsafeBufferPointer<UInt8>
 
-    private func sample(_ x: Double, _ y: Double, _ channel: Int) -> Double {
+    // Bilinear sampling within [0,width-1) × [0,height-1), BGRA order.
+    func sample(_ x: Double, _ y: Double, _ channel: Int) -> Double {
         let u = Int(x), v = Int(y), dx = x-Double(u), dy = y-Double(v)
         let i = v*stride + u*4 + channel
         let top = (1-dx)*Double(pixels[i]) + dx*Double(pixels[i+4])
