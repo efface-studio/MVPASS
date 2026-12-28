@@ -142,10 +142,8 @@
 }
 .workspace-context strong { padding-left: 14px; border-left: 1px solid #d7cee9; }
 .workspace-context span { font-size: 13px; color: #625779; }
-@media (max-width: 1110px) {
-  .workspace-operator { display: none; }
-}
 @media (max-width: 940px) {
+  .workspace-operator { display: none; }
   .managed-shell.shell { --bar: 105px; }
   .workspace-context { padding-inline: 15px; gap: 10px; }
 }

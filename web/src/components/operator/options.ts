@@ -68,9 +68,9 @@ export const actions:Record<string,string> = {
 };
 export type WorkspaceProps = {user:Operator; revision:number};
 export const tabs = [
-  ["dashboard", "운영 현황", "홈", "서비스 운영"],
-  ["inquiries", "도입 문의", "문의", "서비스 운영"],
-  ["approvals", "기기 승인", "기기 승인", "서비스 운영"],
+  ["dashboard", "운영 현황", "홈", "업무"],
+  ["inquiries", "도입 문의", "문의", "업무"],
+  ["approvals", "기기 승인", "기기 승인", "업무"],
   ["list", "기업·기관 관리", "기관", "기관 설정"],
   ["features", "등급·기능", "기능", "기관 설정"],
   ["access", "주소·이용 정책", "정책", "기관 설정"],
