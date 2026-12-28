@@ -389,6 +389,7 @@
 .mp-flow :is(.mp-device-copy,.mp-register) :is(h2,p) span:where(:lang(ja),:lang(zh)) {
   word-break:normal; line-break:strict;
 }
+.mp-flow .mp-device-copy h2 { color:#14191f; }
 .mp-flow .mp-device-copy p { margin-top:14px; }
 .mp-device-art {
   pointer-events:none;
