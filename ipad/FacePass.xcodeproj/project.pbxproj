@@ -263,7 +263,7 @@
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = MovePass;
+				INFOPLIST_KEY_CFBundleDisplayName = "무브패스";
 				INFOPLIST_KEY_NSCameraUsageDescription = "본인 확인과 사용자 등록을 위해 단말 안에서 얼굴을 인식합니다.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "관리하는 사업장 서버와 사용자를 등록하고 출석 및 예약 정보를 동기화합니다.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -274,7 +274,7 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 0.6.4;
-				PRODUCT_BUNDLE_IDENTIFIER = studio.efface.facepass;
+				PRODUCT_BUNDLE_IDENTIFIER = kr.mvpass.kiosk;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -355,7 +355,7 @@
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = MovePass;
+				INFOPLIST_KEY_CFBundleDisplayName = "무브패스";
 				INFOPLIST_KEY_NSCameraUsageDescription = "본인 확인과 사용자 등록을 위해 단말 안에서 얼굴을 인식합니다.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "관리하는 사업장 서버와 사용자를 등록하고 출석 및 예약 정보를 동기화합니다.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -366,7 +366,7 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 0.6.4;
-				PRODUCT_BUNDLE_IDENTIFIER = studio.efface.facepass;
+				PRODUCT_BUNDLE_IDENTIFIER = kr.mvpass.kiosk;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
