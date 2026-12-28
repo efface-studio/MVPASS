@@ -52,7 +52,7 @@ function errorDocument(request, path, status, retryAfter) {
       ...safety,
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "private, no-store, no-transform",
-      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "Content-Security-Policy": "default-src 'none'; worker-src 'self'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
       "X-Robots-Tag": "noindex, nofollow, nosnippet",
       ...(retryAfter && {"Retry-After": retryAfter}),
     },

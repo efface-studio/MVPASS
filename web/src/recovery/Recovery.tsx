@@ -79,11 +79,11 @@ export function Recovery({ code, lang = "ko", context = "page", logo = "/mvpass.
         <p>{detail}</p>
         {tenant && <noscript>기관 주소를 직접 입력하거나 자바스크립트를 켜고 다시 시도해 주세요.</noscript>}
         {tenant && <AddressForm/>}
-        <div className="mp-actions">
+        {context !== "offline" && <div className="mp-actions">
           {retry && onRetry
             ? <button className="mp-action" type="button" onClick={onRetry}>{action}</button>
             : <a className="mp-action" href={retry ? "" : home}>{action}</a>}
-        </div>
+        </div>}
       </section>
     </main>
   </div>;
