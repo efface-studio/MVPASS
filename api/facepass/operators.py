@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field
 
+from . import terminal_members
 from .auth import Admin, admin
 from .db import needed
 from .device import Terminal, terminal
@@ -109,6 +110,10 @@ def credential(t: Terminal):
 @router.post("/v1/device/operator", response_model=SignedReply)
 def unlock(data: Unlock, t: Terminal = Depends(terminal)):
     t.contract.require("people", "kiosk")
+    if t.row["moveface"]:
+        if not t.ios_trial():
+            raise HTTPException(403, "무브페이스 기기 승인이 필요합니다.")
+        terminal_members.forget(t)
     row = credential(t)
     expected = operator_digest(t, t.actor, data.key)
     if not row or not hmac.compare_digest(row["key_hash"], expected):
@@ -129,6 +134,8 @@ def unlock(data: Unlock, t: Terminal = Depends(terminal)):
         (t.cfg.mac("registration", grant.encode()), expiry, t.org, t.actor),
     )
     t.audit("operator.verified", row["admin_id"])
+    if t.row["moveface"]:
+        return t.reply("unlocked", grant=grant, expires_at=expiry)
     return t.reply(
         "unlocked",
         grant=grant,

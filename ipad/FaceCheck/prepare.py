@@ -1,4 +1,4 @@
-"""Build the independent, in-memory camera test using the pilot capture pipeline."""
+"""Build the independent MoveFace client without kiosk or attendance flows."""
 
 import hashlib
 import json
@@ -44,7 +44,7 @@ def make():
         phase["files"] = [available[name] for name in names]
         return phase
 
-    # Explicit lists exclude kiosk login, member storage, sync and networking.
+    # The matcher is shared. Do not link Station, PilotContext, offline storage or visit reporting.
     sources = keep(
         "PBXSourcesBuildPhase",
         (
@@ -76,10 +76,18 @@ def make():
         "Pilot/FaceCaptureView.swift",
         "Pilot/FaceSound.swift",
         *sorted(
-            str(p.relative_to(ROOT)) for p in (ROOT / "Pilot/Sounds").glob("*.wav")
+            str(p.relative_to(ROOT))
+            for p in (ROOT / "Pilot/Sounds").glob("*.wav")
+            if p.stem not in {"attended", "recordFailed"}
         ),
+        "FacePass/DeviceAPI.swift",
+        "FacePass/DeviceStore.swift",
+        "Sources/FacePassCore/ResponseBuffer.swift",
         "FaceCheck/FaceCheck.swift",
-        "PrivacyInfo.xcprivacy",
+        "FaceCheck/CaptureReading.swift",
+        "FaceCheck/MoveFaceService.swift",
+        "FaceCheck/MoveFaceView.swift",
+        "FaceCheck/PrivacyInfo.xcprivacy",
     ):
         ref, entry = [
             hashlib.sha256((path + tag).encode()).hexdigest()[:24].upper()
@@ -117,10 +125,10 @@ def make():
             PRODUCT_BUNDLE_IDENTIFIER=APP_ID,
             SWIFT_ACTIVE_COMPILATION_CONDITIONS="$(inherited) MVPASS_FACE_TRIAL MVPASS_FACE_CHECK",
             MARKETING_VERSION="1.0",
-            CURRENT_PROJECT_VERSION="9",
+            CURRENT_PROJECT_VERSION="10",
             SKIP_INSTALL="NO",
             INFOPLIST_KEY_CFBundleDisplayName="무브페이스",
-            INFOPLIST_KEY_NSCameraUsageDescription="얼굴 등록과 비교를 시험할 때만 전면 카메라를 사용해요. 사진과 깊이 영상은 저장하지 않아요.",
+            INFOPLIST_KEY_NSCameraUsageDescription="테스트와 무브패스 얼굴 등록·인식에 전면 카메라를 사용해요. 사진과 깊이 영상은 저장하거나 전송하지 않아요.",
             INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone=ORIENTATIONS,
             INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad=ORIENTATIONS,
         )

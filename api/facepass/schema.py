@@ -117,6 +117,7 @@ class KioskReplacement(KioskAccount):
 
 
 class KioskLogin(Data):
+    client: Literal["moveface"] | None = None
     login: str = Field(pattern=r"^[a-z0-9-]{1,63}\.[a-z0-9][a-z0-9_-]{1,31}$")
     password: str = Field(min_length=1, max_length=256, repr=False)
     platform: DevicePlatform
@@ -218,6 +219,7 @@ class Integrity(Approval):
 
 
 class Pair(Data):
+    client: Literal["moveface"] | None = None
     public_key: str = Field(max_length=100)
     code: str = Field(min_length=24, max_length=128)
     platform: DevicePlatform

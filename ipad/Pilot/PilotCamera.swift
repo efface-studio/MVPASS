@@ -45,6 +45,8 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     @Published private(set) var live = false
     @Published private(set) var captureSize: CGSize?
     #if MVPASS_FACE_CHECK
+    // Set once, before start. Only test captures display diagnostic metrics.
+    var diagnostics = true
     @Published private(set) var reading = CaptureReading()
     private var runSummary = CaptureSummary()
     private(set) var summary = CaptureSummary()
@@ -342,7 +344,13 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         engine = nil
         #if MVPASS_FACE_TRIAL
         let recorded = flow.status.step == .registered ? timing : nil
-        let feedback = automatic ? nil : decisionSize.flatMap { size in
+        #if MVPASS_FACE_CHECK
+        // The service tab must recheck the roster before showing success.
+        let showFeedback = diagnostics && !automatic
+        #else
+        let showFeedback = !automatic
+        #endif
+        let feedback = !showFeedback ? nil : decisionSize.flatMap { size in
             let boxes = scan?.boxes ?? FaceBox.detections(enrollmentFaces,in:CGRect(origin:.zero,size:size),
                                                           subject:flow.subjectIndex,state:.rejected)
             return FaceFeedback(size:size,boxes:boxes)
@@ -410,7 +418,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         }
         #endif
         #if MVPASS_FACE_CHECK
-        let report = currentReading()
+        let report = diagnostics ? currentReading() : nil
         let totals = runSummary
         #endif
         DispatchQueue.main.async {
@@ -580,7 +588,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                 }
             }
             #if MVPASS_FACE_CHECK
-            runSummary.observe(scan?.reading ?? flow.reading)
+            if diagnostics { runSummary.observe(scan?.reading ?? flow.reading) }
             #endif
             if let expiresAt, epoch() >= expiresAt { finish(.failure(Retry("timeout"))); return }
             if let result {

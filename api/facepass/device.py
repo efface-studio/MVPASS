@@ -315,7 +315,7 @@ def terminal(
     ).fetchone()
     row = conn.execute(
         """SELECT d.*,c.pairing_hash,c.pairing_until>clock_timestamp() AS can_pair,c.public_key,
-         c.trusted_until,c.approved_app,c.approved_model FROM devices d
+         c.trusted_until,c.approved_app,c.approved_model,c.moveface FROM devices d
          JOIN device_credentials c ON (c.org_id,c.device_id)=(d.org_id,d.id)
          WHERE d.org_id=%s AND d.id=%s FOR UPDATE OF d,c""",
         (p.org, p.device),
@@ -326,7 +326,7 @@ def terminal(
     t = Terminal(
         conn, request.app.state.settings, p.org, p.device, site, p, row, w, contract=policy
     )
-    if p.operation not in {"sync", "wipe", "local-sync"}:
+    if p.operation not in {"sync", "wipe", "local-sync", "moveface-ready"}:
         kiosk_accounts.require_purpose(policy, row["purpose"])
         if p.operation in {"enroll", "model", "history", "decide"}:
             policy.require("face")
@@ -336,6 +336,21 @@ def terminal(
         if not row["public_key"]:
             raise HTTPException(401, unauthorized)
         t.authenticate(row["public_key"])
+        # MoveFace keys can neither request an attendance ticket nor invoke any
+        # ordinary terminal method (including member-login's attendance default).
+        if row["moveface"]:
+            if p.operation not in {
+                "wipe",
+                "moveface-ready",
+                "operator",
+                "moveface-member",
+                "moveface-read",
+                "moveface-end",
+                "trial-enroll",
+            }:
+                raise HTTPException(403, "무브페이스에서 사용할 수 없는 기능입니다.")
+        elif p.operation.startswith("moveface-"):
+            raise HTTPException(403, "무브페이스 전용 요청입니다.")
         if row["local_sync"] and p.operation not in {
             "local-sync",
             "ota",
@@ -349,7 +364,12 @@ def terminal(
             "desk",
         }:
             raise HTTPException(403, "출석 전용 단말에서 사용할 수 없는 기능입니다")
-        if row["state"] != "paired" and p.operation not in {"sync", "wipe", "local-sync"}:
+        if row["state"] != "paired" and p.operation not in {
+            "sync",
+            "wipe",
+            "local-sync",
+            "moveface-ready",
+        }:
             raise HTTPException(403, "비활성 단말입니다")
     return t
 
@@ -398,6 +418,7 @@ def pair(data: Pair, t: Terminal = Depends(terminal)):
         or not t.workplace_row["enabled"]
         or t.workplace_row["deleted_at"]
         or not t.row["can_pair"]
+        or (data.client == "moveface") != t.row["moveface"]
         or data.platform != t.row["platform"]
         or not hmac.compare_digest(
             t.cfg.mac("pair", data.code.encode()), t.row["pairing_hash"] or b""
@@ -419,6 +440,8 @@ def pair(data: Pair, t: Terminal = Depends(terminal)):
         (t.org, t.actor),
     )
     t.audit("device.paired", t.actor)
+    if t.row["moveface"]:
+        return t.reply("paired", client="moveface")
     return t.reply("paired", local_sync=t.row["local_sync"])
 
 

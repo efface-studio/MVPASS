@@ -1,55 +1,8 @@
 import AVFoundation
 import SwiftUI
 
-// The shared camera uses monotonic milliseconds for capture intervals.
-func uptime() -> Int64 { Int64(ProcessInfo.processInfo.systemUptime * 1000) }
-func epoch() -> Int64 { Int64(Date().timeIntervalSince1970) }
 enum Palette {
     static let blue = Color(red:0.35,green:0.25,blue:0.82)
-}
-
-// FaceCheck only. Keep aggregate measurements in memory for this run.
-// Never retain image buffers, coordinates, landmarks or embeddings here.
-struct CaptureReading: Equatable {
-    var count: Int
-    var width, distance, yaw, pitch, landmarks: Int?
-    var depth: DepthEvidence?
-    var score, fps: Double?
-    var issue: String?
-    var probes = 0
-
-    init(_ subject: ForegroundFace? = nil, count: Int = 0) {
-        self.count = count
-        guard let subject else { return }
-        func rounded(_ value: Double) -> Int? { Int(exactly:value.rounded()) }
-        width = rounded(subject.face.width)
-        distance = subject.distance.flatMap { rounded($0*100) }
-        yaw = rounded(subject.face.yaw)
-        pitch = subject.face.pitch.flatMap(rounded)
-        landmarks = subject.face.marks.count
-    }
-
-    var relief: String {
-        switch depth {
-        case .relief: return "입체 확인"
-        case .subtle: return "굴곡 약함"
-        case .uncertain: return "판정 보류"
-        case .tooSmall: return "영역 작음"
-        case .sparse: return "표본 부족"
-        case .flat: return "평면"
-        case .format: return "형식 오류"
-        case nil: return "—"
-        }
-    }
-
-    var reason: String? {
-        guard let issue else { return nil }
-        let descriptions = ["blur":"선명도 부족","landmarks":"특징점 부족","light":"밝기 부적합",
-                            "motion":"얼굴 위치 변화","multiple":"대상 선택 보류","absent":"얼굴 미검출",
-                            "closer":"얼굴 크기 부족","farther":"얼굴이 너무 가까움","plane":"평면 감지",
-                            "depth":"깊이 판정 보류","format":"깊이 형식 오류","clock":"프레임 순서 오류"]
-        return descriptions[issue] ?? issue
-    }
 }
 
 struct CaptureReadout: View {
@@ -146,7 +99,25 @@ struct CaptureSummary {
 @main
 struct FaceCheck: App {
     var body: some Scene {
-        WindowGroup { CheckView().tint(Palette.blue) }
+        WindowGroup { MoveFaceTabs().tint(Palette.blue) }
+    }
+}
+
+private struct MoveFaceTabs: View {
+    @State private var selection: Mode = .test
+    enum Mode { case test, register, recognize }
+
+    var body: some View {
+        // Use the system bar so iOS 26 supplies Liquid Glass and earlier
+        // releases keep the native tab bar and accessibility behavior.
+        TabView(selection:$selection) {
+            CheckView()
+                .tabItem { Label("테스트 등록",systemImage:"viewfinder") }.tag(Mode.test)
+            MoveFaceView(registering:true)
+                .tabItem { Label("실제 등록",systemImage:"person.badge.plus") }.tag(Mode.register)
+            MoveFaceView(registering:false)
+                .tabItem { Label("얼굴 인식",systemImage:"faceid") }.tag(Mode.recognize)
+        }
     }
 }
 
@@ -173,6 +144,7 @@ private struct CheckView: View {
                 FaceCaptureView(camera:camera,enrolling:reference.isEmpty,
                                 title:reference.isEmpty ? "얼굴 등록 테스트":"얼굴 비교 테스트",
                                 exitTitle:"종료",close:clear,stop:{ stop(camera) })
+                    .toolbar(.hidden,for:.tabBar)
                     .onReceive(camera.$guide.map(\.ready).removeDuplicates()) { ready in
                         if ready && frontAt == nil { frontAt = uptime() }
                         if !ready && frontAt != nil { frontAt = nil }
@@ -181,7 +153,7 @@ private struct CheckView: View {
                 VStack(spacing:12) {
                     HStack {
                         Image(systemName:"viewfinder").foregroundStyle(Palette.blue)
-                        Text("얼굴인식 테스트").font(.headline)
+                        Text("테스트 등록").font(.headline)
                         Spacer()
                         if !reference.isEmpty || result != nil {
                             Button("종료",action:clear).frame(minWidth:50,minHeight:44)
@@ -204,7 +176,9 @@ private struct CheckView: View {
         .opacity(scene == .active ? 1 : 0)
         .onChange(of:scene) { phase in
             if phase == .background || (phase == .inactive && !requesting) { clear() }
-            if phase == .active { startIfReady() }
+        }
+        .task(id:scene) {
+            if scene == .active { startIfReady() }
         }
         .onReceive(NotificationCenter.default.publisher(for:UIScreen.capturedDidChangeNotification)) { _ in
             recorded = UIScreen.main.isCaptured
@@ -318,6 +292,11 @@ private struct CheckView: View {
     private func begin(comparing: Bool) {
         guard !requesting, camera == nil, !recorded, scene == .active else { return }
         if !comparing { clear() }
+        guard MoveFaceView.hasCamera else {
+            result = "TrueDepth 카메라가 필요해요"
+            expireWhenIdle()
+            return
+        }
         expiry?.cancel()
         let id = UUID()
         request = id

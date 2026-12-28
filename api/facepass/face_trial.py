@@ -12,7 +12,7 @@ from . import operators, terminal_members
 from .db import bind
 from .device import Terminal, terminal
 from .member_access import ACTIVE
-from .schema import Data, Digest, SignedReply, Stamp
+from .schema import Code, Data, Digest, SignedReply, Stamp
 from .security import b64, canonical, epoch, validate_vector
 from .visits import record_visit
 
@@ -27,6 +27,19 @@ class Scope(Data):
 
 class Gallery(Scope):
     profile: Literal["sface-2021dec-int8-v1"]
+
+
+class MoveFaceBuild(Data):
+    app_version: str = Field(pattern=r"^moveface-[0-9]+(?:\.[0-9]+){0,2}-[0-9]+$", max_length=64)
+
+
+class MoveFaceRead(operators.Grant, Gallery):
+    pass
+
+
+class MoveFaceMember(operators.Grant, Scope):
+    login: Code
+    password: str = Field(min_length=1, max_length=256, repr=False)
 
 
 class Consent(operators.Grant, Scope):
@@ -167,6 +180,111 @@ def active(t: Terminal, now: int, ref: UUID | None = None):
     return rows
 
 
+def vectors_for(t: Terminal, row: dict):
+    raw = t.cfg.box(t.org, row["site_id"]).decrypt(
+        row["nonce"],
+        row["ciphertext"],
+        aad(t.org, row["site_id"], row["id"], row["ref"], row["share_org"], row["expires"]),
+    )
+    return [b64(raw[i : i + 512]) for i in range(0, len(raw), 512)]
+
+
+@router.post("/moveface-ready", response_model=SignedReply)
+def moveface_ready(data: MoveFaceBuild, t: Terminal = Depends(terminal)):
+    # A restricted heartbeat. No sync, model lease, roster, attendance or OTA side effects.
+    if t.row["state"] == "wipe":
+        return t.reply("wipe")
+    if (
+        t.row["state"] != "paired"
+        or not t.workplace_row["enabled"]
+        or t.workplace_row["deleted_at"]
+        or not t.contract.has("kiosk", "people", "member", "kiosk_login", "face")
+    ):
+        return t.reply("blocked")
+    if t.row["app_version"] != data.app_version:
+        terminal_members.forget(t)
+        t.conn.execute(
+            """UPDATE operator_keys SET grant_hash=NULL,grant_until=NULL
+               WHERE org_id=%s AND device_id=%s""",
+            (t.org, t.actor),
+        )
+    t.conn.execute(
+        """UPDATE devices SET last_seen=now(),app_version=%s,health='standby'
+        WHERE org_id=%s AND id=%s""",
+        (data.app_version, t.org, t.actor),
+    )
+    t.conn.execute(
+        """DELETE FROM request_nonces WHERE org_id=%s AND device_id=%s
+        AND received_at<now()-interval '5 minutes'""",
+        (t.org, t.actor),
+    )
+    t.row["app_version"] = data.app_version
+    organization = t.conn.execute("SELECT name FROM organizations WHERE id=%s", (t.org,)).fetchone()
+    details = dict(
+        organization=organization["name"],
+        site=t.workplace_row["name"],
+        app_version=data.app_version,
+        client="moveface",
+    )
+    permit = t.ios_trial()
+    if not permit:
+        return t.reply("pending", **details)
+    return t.reply(
+        "ready",
+        **details,
+        trial=str(permit["id"]),
+        expires=permit["expires"],
+        sharing="organization" if t.contract.operations.face_sharing else "site",
+        profile=PROFILE,
+    )
+
+
+@router.post("/moveface-member", response_model=SignedReply)
+def moveface_member(data: MoveFaceMember, t: Terminal = Depends(terminal)):
+    permission(t, data)
+    if not operators.authorized(t, data.grant):
+        raise HTTPException(403, "관리자 확인이 필요합니다.")
+    # This path has no intent parameter. It can only create a face-only grant.
+    credentials = terminal_members.Login(
+        login=data.login, password=data.password, intent="trial-face"
+    )
+    return terminal_members.login(credentials, t)
+
+
+@router.post("/moveface-end", response_model=SignedReply)
+def moveface_end(data: operators.Grant, t: Terminal = Depends(terminal)):
+    # An older tab closing must not invalidate a newly unlocked session.
+    if operators.authorized(t, data.grant):
+        terminal_members.forget(t)
+        t.conn.execute(
+            """UPDATE operator_keys SET grant_hash=NULL,grant_until=NULL
+               WHERE org_id=%s AND device_id=%s""",
+            (t.org, t.actor),
+        )
+    return t.reply("cleared")
+
+
+@router.post("/moveface-read", response_model=SignedReply)
+def moveface_read(data: MoveFaceRead, t: Terminal = Depends(terminal)):
+    permit = permission(t, data)
+    operator = operators.authorized(t, data.grant)
+    if not operator:
+        raise HTTPException(403, "관리자 확인이 필요합니다.")
+    now = epoch()
+    rows = active(t, now)
+    if len(rows) > CAPACITY:
+        return t.reply("full")
+    # The app compares anonymous templates in RAM only. There is no member
+    # lookup, persistent reference, attendance capability or result callback.
+    return t.reply(
+        "templates",
+        trial=str(data.trial),
+        profile=PROFILE,
+        expires=min(permit["expires"], operator["grant_until"], now + 45),
+        templates=[vectors_for(t, r) for r in rows],
+    )
+
+
 def ticket(t: Terminal, trial: UUID, ref: UUID, checked: int):
     return t.cfg.mac(
         "ios-attendance",
@@ -190,12 +308,7 @@ def gallery(data: Gallery, t: Terminal = Depends(terminal)):
     vectors = {}
     for r in rows:
         ref = str(r["ref"])
-        raw = t.cfg.box(t.org, r["site_id"]).decrypt(
-            r["nonce"],
-            r["ciphertext"],
-            aad(t.org, r["site_id"], r["id"], r["ref"], r["share_org"], r["expires"]),
-        )
-        vectors[ref] = [b64(raw[i : i + 512]) for i in range(0, len(raw), 512)]
+        vectors[ref] = vectors_for(t, r)
         approvals[ref] = ticket(t, data.trial, r["ref"], now)
     return t.reply(
         "eligible",

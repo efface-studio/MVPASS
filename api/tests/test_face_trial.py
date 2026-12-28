@@ -16,14 +16,14 @@ from tests.test_web_members import Browser
 BUILD = "0.5.3"
 
 
-def enable(t, d, lifetime=86400, *, site=None):
+def enable(t, d, lifetime=86400, *, site=None, version=BUILD):
     with psycopg.connect(os.environ["FP_ADMIN_URL"]) as db:
         return str(
             db.execute(
                 """INSERT INTO fp.ios_face_trials(org_id,site_id,device_id,key_hash,version,starts,expires)
             SELECT org_id,%s,device_id,sha256(public_key),%s,%s,%s FROM fp.device_credentials
             WHERE org_id=%s AND device_id=%s RETURNING id""",
-                (site or t.site, BUILD, epoch() - 60, epoch() + lifetime, t.org, d.id),
+                (site or t.site, version, epoch() - 60, epoch() + lifetime, t.org, d.id),
             ).fetchone()[0]
         )
 

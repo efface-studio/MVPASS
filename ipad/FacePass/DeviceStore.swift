@@ -4,10 +4,18 @@ import Security
 
 final class DeviceStore {
     private let manager = FileManager.default
+    #if MVPASS_FACE_CHECK
+    private let service = "kr.mvpass.face.device.keys"
+    private var directory: URL {
+        manager.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("moveface")
+    }
+    #else
     private let service = "studio.efface.facepass.keys"
     private var directory: URL {
         manager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("station")
     }
+
+    #endif
 
     private func query(_ account: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: account,
@@ -58,6 +66,9 @@ final class DeviceStore {
     }
 
     private func file(_ name: String) throws -> URL {
+        #if MVPASS_FACE_CHECK
+        guard name == "connection" || name == "pending-link" else { throw Retry("store") }
+        #endif
         guard !name.isEmpty, name.count <= 90, name.utf8.allSatisfy({
             (97...122).contains($0) || (48...57).contains($0) || $0 == 45
         }) else { throw Retry("store") }
@@ -92,10 +103,13 @@ final class DeviceStore {
         return try AES.GCM.open(box,using: batchKey ?? key(),authenticating: Data(name.utf8))
     }
 
+    #if !MVPASS_FACE_CHECK
     func pending() throws -> [String] {
         if !manager.fileExists(atPath: directory.path) { return [] }
         return try manager.contentsOfDirectory(atPath: directory.path).filter { $0.hasPrefix("event-") }.sorted()
     }
+
+    #endif
 
     func remove(_ name: String) throws {
         let url = try file(name)

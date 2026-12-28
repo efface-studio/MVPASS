@@ -109,13 +109,14 @@ def _login(data: KioskLogin, request: Request):
         # Same lock order as signed requests. Re-read the credential after
         # Argon2 so a concurrent reset, transfer or revocation cannot win twice.
         active = conn.execute(
-            """SELECT enabled FROM workplaces WHERE org_id=%s AND id=%s
+            """SELECT enabled,model_version FROM workplaces WHERE org_id=%s AND id=%s
                AND deleted_at IS NULL FOR SHARE""",
             (org, site),
         ).fetchone()
         row = conn.execute(
-            """SELECT platform,purpose,state,local_sync FROM devices
-               WHERE org_id=%s AND id=%s FOR UPDATE""",
+            """SELECT d.platform,d.purpose,d.state,d.local_sync,c.moveface FROM devices d
+               JOIN device_credentials c ON (c.org_id,c.device_id)=(d.org_id,d.id)
+               WHERE d.org_id=%s AND d.id=%s FOR UPDATE OF d,c""",
             (org, device),
         ).fetchone()
         if not row or not active or not active["enabled"] or row["local_sync"]:
@@ -132,6 +133,20 @@ def _login(data: KioskLogin, request: Request):
             raise HTTPException(409, "이미 연결되었거나 중지된 키오스크입니다.")
         if data.platform != row["platform"]:
             raise HTTPException(412, "관리자 페이지에서 키오스크의 운영체제를 확인해 주세요.")
+        if data.client == "moveface":
+            policy.require("people", "member", "kiosk_login", "face")
+            if data.platform != "ios" or row["purpose"] != "attendance" or active["model_version"]:
+                raise HTTPException(412, "무브페이스 전용 iOS 기기와 지점 설정을 확인해 주세요.")
+            # Claim the role inside the login transaction, before issuing the one-use code.
+            # An interrupted pairing must never be recoverable as an attendance terminal.
+            if not row["moveface"]:
+                conn.execute(
+                    """UPDATE device_credentials SET moveface=true WHERE org_id=%s AND device_id=%s""",
+                    (org, device),
+                )
+                ctx.audit("device.moveface", device)
+        elif row["moveface"]:
+            raise HTTPException(403, "무브페이스 전용 계정입니다.")
         conn.execute("DELETE FROM login_limits WHERE org_id=%s AND bucket=%s", (org, bucket))
         ctx.audit("device.account_login", device)
         return pairing(ctx, site, device, by_login=True)
