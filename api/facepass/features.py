@@ -228,7 +228,7 @@ class Contract:
             "features": [k for k in ALL if self.has(k)],
             **(
                 {"operations": self.operations.model_dump(mode="json")}
-                if self.features.intersection(MODULES)
+                if self.features.intersection(MODULES) or self.operations.face_sharing
                 else {}
             ),
         }

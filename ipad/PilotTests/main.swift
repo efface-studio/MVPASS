@@ -124,6 +124,19 @@ struct Exercise {
     }
 }
 
+private func progressChecks() {
+    var guide = RotationGuide()
+    for (index, expected) in [0,33,67,100].enumerated() {
+        guide.front = index
+        precondition(guide.frontPercent == expected && guide.ready == (index == 3))
+    }
+    guide.counts[.left] = TrialTake.requiredSamples
+    precondition(guide.frontPercent == 100)
+    guide.front = 0
+    precondition(guide.frontPercent == 0 && !guide.ready)
+}
+progressChecks()
+
 // The detector's angle can be biased independently of the five measured
 // landmarks. A frontal face must make progress without filling a side sector.
 private func frontalChecks() throws {

@@ -89,7 +89,7 @@ def make():
         target.update(
             SWIFT_ACTIVE_COMPILATION_CONDITIONS="$(inherited) MVPASS_FACE_TRIAL",
             MARKETING_VERSION="0.5.8",
-            CURRENT_PROJECT_VERSION="37",
+            CURRENT_PROJECT_VERSION="38",
             CODE_SIGN_IDENTITY="Apple Development",
             SKIP_INSTALL="NO",
             PRODUCT_NAME="FacePassPilot",

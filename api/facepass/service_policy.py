@@ -32,6 +32,7 @@ class Operations(Data):
     area: Name = "관내"
     guardian_age: int = Field(default=14, strict=True, ge=14, le=19)
     pending_days: int = Field(default=30, strict=True, ge=1, le=30)
+    face_sharing: StrictBool = False
     number_lookup: StrictBool = True
     birth_lookup: StrictBool = True
     weekly: list[Shift | None] = Field(default_factory=schedule, min_length=7, max_length=7)

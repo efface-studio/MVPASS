@@ -80,7 +80,7 @@ struct PilotPanel: View {
                 KioskSkeleton(.result)
             case .finish:
                 result(title:task == .withdrawal ? "얼굴 등록을 철회했습니다" : "얼굴 등록 완료",
-                       detail:task == .withdrawal ? "이 기기에 등록한 얼굴 정보를 삭제했습니다." : "출석할 때 얼굴 인증을 선택해 주세요.",success:true)
+                       detail:task == .withdrawal ? "등록한 얼굴 특징값을 삭제했습니다." : "출석할 때 얼굴 인증을 선택해 주세요.",success:true)
             case .empty:
                 result(title:"먼저 얼굴을 등록해 주세요", detail:"오른쪽 위 설정에서 관리자 키를 입력하고 ‘회원 얼굴 등록’을 선택해 주세요.",success:false)
             case .enrolled:
@@ -159,21 +159,24 @@ struct PilotPanel: View {
             VStack(alignment:.leading,spacing:18) {
                 Text(account.name + (t == .ko ? "님" : "")).font(.title.bold())
                 if task == .withdrawal {
-                    Text(t("이 기기에서 얼굴 정보를 삭제하고 회원 계정과의 연결을 해제합니다. 기존 출석 기록은 유지됩니다."))
+                    Text(t("등록한 얼굴 특징값을 서버에서 삭제합니다. 기존 출석 기록은 유지됩니다."))
                         .font(.title3)
                     Button(t("얼굴 등록 철회하기"),role:.destructive) {
                         perform({ try $0.withdraw(account) }) { finish() }
                     }.buttonStyle(MainAction())
                 } else {
-                    Text(t("이 아이폰에서만 쓰는 시험 기능입니다. 본인 얼굴을 직접 등록해 주세요."))
+                    Text(t("얼굴 출석을 위해 본인의 얼굴을 등록해 주세요."))
                         .font(.headline)
-                    Text(t("정면을 본 뒤 코끝으로 천천히 원을 그려 주세요. 얼굴 사진과 깊이 영상은 저장하거나 전송하지 않아요. 얼굴 특징값은 이 기기에 암호화해 보관합니다."))
-                    Text(t("서버에는 회원과 기기를 연결하는 번호, 동의 시각과 출석 기록이 남습니다. 얼굴 등록은 {date}까지 유효하며, 관리자 메뉴에서 철회할 수 있습니다.").replacingOccurrences(of:"{date}",with:KioskTime.validUntil(permit.expires)))
+                    Text(t("얼굴 사진과 깊이 영상은 저장하거나 전송하지 않습니다. 얼굴 특징값은 서버에 암호화해 보관하며 대조는 기기에서 진행합니다."))
+                    Text(t(permit.sharing == "organization"
+                        ? "이 기관에서 이용 권한이 있는 지점의 승인된 키오스크에 얼굴 특징값을 동기화합니다."
+                        : "이 지점의 승인된 키오스크에 얼굴 특징값을 동기화합니다."))
+                    Text(t("등록은 {date}까지 유효하며 관리자 메뉴에서 철회할 수 있습니다. 서버에 동의 시각과 출석 기록이 남습니다.").replacingOccurrences(of:"{date}",with:KioskTime.validUntil(permit.expires)))
                     Text(t("동의하지 않아도 회원 로그인이나 QR로 출석할 수 있습니다.")).foregroundStyle(Palette.muted)
                     Divider()
-                    Toggle(t("회원 정보와 출석 기록 처리에 동의합니다"),isOn:$personal).accessibilityIdentifier("trial.personal")
+                    Toggle(t("[필수] 회원 정보와 출석 기록 처리에 동의합니다"),isOn:$personal).accessibilityIdentifier("trial.personal")
                     Divider()
-                    Toggle(t("얼굴 특징값을 기기에서 처리하는 데 동의합니다"),isOn:$biometric).accessibilityIdentifier("trial.biometric")
+                    Toggle(t("[필수] 얼굴 특징값 수집·보관 및 키오스크 동기화에 동의합니다"),isOn:$biometric).accessibilityIdentifier("trial.biometric")
                     Button(t("동의하고 촬영 시작")) {
                         next = .capture
                         resumeEnrollment()
@@ -411,7 +414,7 @@ struct PilotPanel: View {
         case "limited": message = "로그인 시도가 많습니다. 잠시 후 다시 시도해 주세요."
         case "credentials": message = "아이디 또는 비밀번호를 확인해 주세요."
         case "permission": message = "아이폰 설정에서 MovePass의 카메라 접근을 허용해 주세요."
-        case "full": message = "이 기기의 시험 등록 인원을 모두 채웠어요."
+        case "full": message = "시험 등록 인원을 모두 채웠어요."
         case "similar": message = "얼굴을 다시 확인해야 해요. 정면을 보고 다시 시도해 주세요."
         case "heat": message = "기기가 뜨겁습니다. 잠시 후 다시 시도해 주세요."
         case "depth","camera": message = "전면 깊이 카메라를 사용할 수 없습니다."

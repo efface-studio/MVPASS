@@ -223,7 +223,7 @@ final class DeviceAPI {
             "Content-Type": "application/json", "X-Org": org, "X-Device": device, "X-Time": timestamp,
             "X-Nonce": nonce, "X-Signature": try store.sign(Data(text.utf8))
         ]
-        let limit = ["model","sync"].contains(operation) ? 48*1024*1024 : 128*1024
+        let limit = ["model","sync"].contains(operation) ? 48*1024*1024 : (operation == "trial-gallery" ? 256 : 128)*1024
         let reply = Reply(limit: limit)
         let task = session.dataTask(with: request)
         transport.track(task, reply: reply)

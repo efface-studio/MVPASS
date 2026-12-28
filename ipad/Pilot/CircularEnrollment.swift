@@ -278,6 +278,9 @@ struct RotationGuide: Equatable {
     var distanceCM: Int?
 
     var ready: Bool { front == TrialTake.requiredSamples }
+    var frontPercent: Int {
+        (100 * front + TrialTake.requiredSamples / 2) / TrialTake.requiredSamples
+    }
     var missing: [HeadTurn] { Self.turns.filter { counts[$0] != TrialTake.requiredSamples } }
     var percent: Int {
         let total = counts.values.reduce(front,+)

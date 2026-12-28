@@ -106,7 +106,7 @@ interface TicketInfo { code:string; device:string; valid:number; issued:number }
 async function issueTicket(path:string, device:Device, form:FormData, linking:boolean, csrf:string):Promise<TicketInfo> {
   const issued = Date.now();
   const data = await request<{ticket:string;valid_seconds:number}>(path+(linking ? "/local-ticket" : "/ticket"),"POST",{
-    device_id:device.id,...(linking ? {} : {basis:textField(form,"basis"),basis_ref:checked(form,"basis_ref")}),
+    device_id:device.id,...(linking ? {} : {basis:"consent",share_org:form.has("share_org"),basis_ref:checked(form,"basis_ref")}),
   },csrf);
   return {code:data.ticket,device:device.name,valid:data.valid_seconds,issued};
 }
@@ -200,10 +200,11 @@ function PersonDialog({ action, person, ctx, close }: { action: PersonAction; pe
       <label>등록 단말<Picker name="device" label="등록 단말" required placeholder="단말 선택"
         options={devices.map(d=>({value:d.id,label:d.name+" · "+deviceStatus(d),disabled:!d.trusted_until}))}/></label>
       <p>검증된 단말에서만 등록할 수 있습니다. 재등록이 완료되면 기존 특징값은 교체됩니다.</p>
-      <label>생체정보 처리 근거<Picker required name="basis" label="생체정보 처리 근거" placeholder="근거 선택"
-        options={[{value:"consent",label:"별도 동의"},{value:"law",label:"법령상 근거"}]}/></label>
+      {ctx.session.operations?.face_sharing && <input type="hidden" name="share_org" value="yes"/>}
+      <p>얼굴 특징값은 서버에 암호화해 보관하고 {ctx.session.operations?.face_sharing
+        ? "이 기관에서 회원에게 이용 권한이 있는 지점" : "이 지점"}의 승인된 키오스크에 동기화합니다.</p>
       <label>증빙 문서 관리 번호<input name="basis_ref" required maxLength={80}/></label>
-      <label className="check"><input type="checkbox" required/>본인 확인과 처리 근거 검토를 마쳤습니다</label>
+      <label className="check"><input type="checkbox" required/>본인 확인을 마쳤고 얼굴 특징값의 수집·보관 및 위 범위의 동기화에 대해 별도 동의를 받았습니다</label>
     </>}
     {action === "erase" && member?.local_enrolled && <p className="notice">기기 연동을 해제합니다. 해당 기기가 다음에 통신하면 이 사용자의 얼굴과 로컬 기록을 삭제합니다. 서버에 이미 반영된 출석은 남습니다.</p>}
     {action === "erase" && <p>선택한 사업장의 얼굴 특징값과 등록 코드를 삭제합니다. 오프라인 단말에서는 재연결이나 권한 만료 후 차단됩니다.</p>}
