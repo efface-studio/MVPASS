@@ -602,7 +602,14 @@ for (const [width,height] of [[1440,880],[390,844]] as const) {
     test.skip(!await films.first().evaluate(el=>(el as HTMLVideoElement).canPlayType("video/mp4")), "H.264 미지원");
     for (const stage of await page.locator("[data-take]").all()) {
       const clip = stage.locator("video");
-      for (const progress of [.1,.54,1,.23]) {
+      const registration = await stage.evaluate(el=>el.classList.contains("mp-register"));
+      const shots = new Map<number, [string, RegExp]>([
+        [0,["approach",/처음 한 번만/]], [.13,["tap",/처음 한 번만/]],
+        [.26,["lens",/카메라를/]], [.40,["landmarks",/카메라를/]],
+        [.53,["depth",/얼굴의 깊이도/]], [.65,["angles",/고개를 천천히/]],
+        [.85,["complete",/다음부터는/]], [1,["complete",/다음부터는/]],
+      ]);
+      for (const progress of registration ? [...shots.keys(),.13] : [.1,.54,1,.23]) {
         await stage.evaluate((el,p)=>{
           const track = el.parentElement!;
           const top = track.getBoundingClientRect().top - parseFloat(getComputedStyle(el).top);
@@ -612,8 +619,15 @@ for (const [width,height] of [[1440,880],[390,844]] as const) {
         await expect(page.locator(".mp-header")).toHaveCSS("background-color","rgba(0, 0, 0, 0)");
         await expect(page.locator(".mp-header")).toHaveAttribute("data-dark","");
         await expect(clip).toBeInViewport({ratio:.8});
-        if (await stage.evaluate(el=>el.classList.contains("mp-register"))) {
-          await expect(stage).toHaveAttribute("data-phase", progress===1 ? "complete" : progress===.54 ? "depth" : "landmarks");
+        if (registration) {
+          const [shot, title] = shots.get(progress)!;
+          await expect(stage).toHaveAttribute("data-phase",shot);
+          await expect(stage.locator('[data-shot="'+shot+'"]')).toHaveCSS("opacity","1");
+          await expect(stage.locator("h2")).toHaveAccessibleName(title);
+          await expect(stage.locator("h2 span:visible")).toHaveCount(1);
+          await expect(stage.locator("h2 span:visible")).toHaveCSS("color","rgb(255, 255, 255)");
+          await expect(stage.locator(".mp-in-person p span:visible")).toHaveCount(1);
+          await expect(clip).toHaveJSProperty("videoWidth", width <= 960 ? 832 : 1152);
         } else {
           const cue = progress === 1 ? "kiosk" : progress === .54 ? "phone" : "tablet";
           const title = {tablet:"쓰던 태블릿을",phone:"행사장에선",kiosk:"로비에선"}[cue];
@@ -645,8 +659,31 @@ test("동작 줄이기는 추가 영상 없이 문서와 기기 사양, 출석 �
     await expect(stage.locator("video")).not.toHaveAttribute("src",/.+/);
   }
   expect(sources).toEqual([]);
+  await expect(page.locator("#kiosk video")).toHaveAttribute("poster",/enroll\.webp/);
+  await expect(page.locator('#kiosk [data-shot="landmarks"]')).toHaveCSS("opacity","1");
   await expect(page.locator("#tablets video")).toHaveAttribute("poster",/hardware\.webp/);
   await expect(page.locator("#tablets h2")).toHaveAccessibleName(/쓰던 기기를/);
+});
+
+test("얼굴 등록 영상을 불러오지 못하면 특징점 이미지로 전환하고 다시 요청하지 않는다", async ({page})=>{
+  let attempts = 0;
+  await page.route(/enroll(-small)?\.mp4/,route=>{
+    attempts++;
+    return route.fulfill({status:503});
+  });
+  await page.goto("/#kiosk");
+  const stage=page.locator("#kiosk [data-take]");
+  await expect(stage).toHaveAttribute("data-still","");
+  await expect(stage.locator("video")).toHaveAttribute("poster",/enroll\.webp/);
+  await expect(stage.locator('[data-shot="landmarks"]')).toHaveCSS("opacity","1");
+  await expect(stage.locator('[data-shot="approach"]')).toHaveCSS("opacity","0");
+  await page.evaluate(()=>scrollTo({top:0,behavior:"instant"}));
+  await expect(stage).not.toBeInViewport();
+  await page.locator("#kiosk").evaluate(el=>el.scrollIntoView({behavior:"instant"}));
+  await expect(stage).toBeInViewport();
+  await expect(page.locator(".mp-header")).toHaveAttribute("data-dark","");
+  await expect(stage).toHaveAttribute("data-still","");
+  expect(attempts).toBe(1);
 });
 
 test("기기 영상이 실패하면 세 기기의 정지 화면을 유지하고 추가 요청을 멈춘다", async ({page})=>{
@@ -704,7 +741,7 @@ for (const width of [390,1440]) {
     await page.goto("/");
     await expect(page.locator("#start [data-pin]")).toHaveAttribute("data-state","start");
     expect(images.has("/product/foyer.webp")).toBeFalsy();
-    expect([...images].some(path=>/\/product\/(tide|hardware)/.test(path))).toBeFalsy();
+    expect([...images].some(path=>/\/product\/(tide|hardware|enroll)/.test(path))).toBeFalsy();
     if (width===1440) expect(images.has("/product/reception-tall.webp")).toBeFalsy();
     for (const motion of ["no-preference","reduce"] as const) {
       await page.emulateMedia({reducedMotion:motion});
@@ -733,7 +770,7 @@ test("모바일에서는 고정 시연의 스크롤 거리만 두 배로 늘린�
     await page.setViewportSize({width,height});
     const sections = [
       ["#start",110],[".mp-chart-track",155],[".mp-book-track",172],
-      ["#tablets [data-track]",160],["#applications",285],["#kiosk",175],
+      ["#tablets [data-track]",160],["#applications",285],["#kiosk",390],
       ...(factor===2 ? [["#console",205] as const] : []),
     ] as const;
     for (const [selector,units] of sections) {

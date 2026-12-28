@@ -456,7 +456,12 @@
 }
 
 /* The captions sit on the scan so each locale can use the same footage. */
-.mp-flow #kiosk .mp-register { padding:0; isolation:isolate; }
+.mp-flow #kiosk { scroll-margin-top:0; }
+.mp-flow #kiosk .mp-register {
+  padding:var(--nav-h) 0 0;
+  min-height:100svh;
+  isolation:isolate;
+}
 .mp-flow #kiosk .mp-register::before {
   content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
   background:linear-gradient(90deg,#080f2040,#080f20af 54%,#080f2075),url(/product/foyer.webp) center/cover;
@@ -477,35 +482,54 @@
   font-size:clamp(15px,1.25vw,21px); color:white; font-weight:590; text-shadow:0 2px 6px #080f20;
 }
 .mp-scan-caption span { grid-area:1/1; opacity:0; }
-.mp-register:is(:not([data-phase]),[data-phase=landmarks],[data-still]) .mp-scan-caption span:first-child,
-.mp-register[data-phase=depth]:not([data-still]) .mp-scan-caption span:nth-child(2),
-.mp-register[data-phase=angles]:not([data-still]) .mp-scan-caption span:nth-child(3),
-.mp-register[data-phase=complete]:not([data-still]) .mp-scan-caption span:last-child { opacity:1; }
+.mp-register[data-phase=approach] .mp-scan-caption [data-shot=approach],
+.mp-register[data-phase=tap] .mp-scan-caption [data-shot=tap],
+.mp-register[data-phase=lens] .mp-scan-caption [data-shot=lens],
+.mp-register:is(:not([data-phase]),[data-phase=landmarks]) .mp-scan-caption [data-shot=landmarks],
+.mp-register[data-phase=depth] .mp-scan-caption [data-shot=depth],
+.mp-register[data-phase=angles] .mp-scan-caption [data-shot=angles],
+.mp-register[data-phase=complete] .mp-scan-caption [data-shot=complete] { opacity:1; }
 .mp-register[data-phase=complete]:not([data-still]) .mp-scan-caption { color:#73f7d6; }
 .mp-scan-caption::after {
   content:""; width:35%; height:2px; margin-top:10px;
   background:linear-gradient(90deg,#65e8ff calc(var(--scan,0)*100%),#ffffff38 0);
 }
-.mp-register:not([data-loaded]) .mp-scan-caption::after { visibility:hidden; }
+.mp-register:is(:not([data-loaded]),[data-still]) .mp-scan-caption::after { visibility:hidden; }
 .mp-flow .mp-register .mp-in-person { position:relative; padding-block:36px; color:white; }
 .mp-flow .mp-register h2 { font-size:clamp(34px,3.8vw,64px); line-height:1.28; color:white; margin-bottom:24px; }
 .mp-flow .mp-register p { color:#d1dae8; word-break:keep-all; text-wrap:pretty; font-size:clamp(16px,1.36vw,21px); line-height:1.65; }
-.mp-flow .mp-register p+p { margin-top:10px; }
+/* Stack translations in the same track. Switching shots keeps the rate and
+   privacy controls at a fixed position, even while scrubbing backwards. */
+.mp-register .mp-in-person :is(h2,p) { display:grid; }
+.mp-register [data-for-step] {
+  grid-area:1/1;
+  visibility:hidden;
+  opacity:0;
+  text-wrap:balance;
+  word-break:keep-all;
+}
+.mp-register h2 [data-for-step] { margin:0; color:inherit; align-self:end; white-space:pre-line; }
+.mp-register:not([data-step]) [data-for-step=still],
+.mp-register[data-step=start] [data-for-step=start],
+.mp-register[data-step=front] [data-for-step=front],
+.mp-register[data-step=depth] [data-for-step=depth],
+.mp-register[data-step=turn] [data-for-step=turn],
+.mp-register[data-step=done] [data-for-step=done] { visibility:visible; opacity:1; }
 .mp-flow .mp-register .mp-match-rate strong,.mp-flow .mp-in-person a { color:#84b5ff; border-color:#84b5ff70; }
 .mp-register .mp-match-rate small,.mp-register .mp-match-rate button { color:#bac9dd; }
 .mp-register .mp-match-rate button:hover { background:#ffffff17; }
 @media (prefers-reduced-motion:no-preference) {
-  .mp-flow #kiosk:not(:has([data-still]))::after { height:calc(175svh * var(--scroll-distance)); }
+  .mp-flow #kiosk:not(:has([data-still]))::after { height:calc(390svh * var(--scroll-distance)); }
   .mp-scan-caption span { transition:opacity .22s; }
+  .mp-register[data-loaded] [data-for-step] { transition:opacity .25s ease; }
 }
 @media(max-width:800px) and (orientation:portrait), (max-width:600px) {
   .mp-flow #kiosk .mp-kiosk { grid-template-columns:100%; gap:10px; padding-block:14px; }
   .mp-enroll-film { width:min(106vw,53svh); }
   .mp-flow .mp-register .mp-in-person { padding:6px 0 14px; text-align:center; }
   .mp-flow .mp-register h2 { font-size:clamp(24px,6.7vw,36px); margin-bottom:12px; }
-  .mp-flow .mp-register h2 br { display:none; }
+  .mp-flow .mp-register h2 [data-for-step] { white-space:normal; }
   .mp-flow .mp-register p { margin-inline:auto; max-width:26em; font-size:clamp(14px,1.88svh,18px); text-wrap:balance; line-height:1.5; }
-  .mp-flow .mp-register p+p { margin-top:5px; }
   .mp-flow .mp-register a { margin-top:12px; font-size:14px; }
   .mp-scan-caption { font-size:14px; padding-bottom:0; }
   .mp-scan-caption::after { margin-top:6px; }
@@ -522,7 +546,7 @@
   .mp-enroll-film { width:min(44vw,82svh); }
   .mp-flow .mp-register .mp-in-person { text-align:left; padding-block:12px; }
   .mp-flow .mp-register h2 { margin-bottom:8px; font-size:24px; }
-  .mp-flow .mp-register h2 br { display:none; }
+  .mp-flow .mp-register h2 [data-for-step] { white-space:normal; }
   .mp-flow .mp-register p { font-size:14px; line-height:1.4; max-width:none; }
   .mp-flow .mp-register .mp-match-rate,.mp-flow .mp-register a { margin-top:8px; }
 }
