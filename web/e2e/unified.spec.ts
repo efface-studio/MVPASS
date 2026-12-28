@@ -81,6 +81,8 @@ test("운영자 통합 검색에서는 기관 자료와 기능별 기관 목록�
   await trigger.click();
   await input.fill("연동 검증");
   await expect(panel.getByRole("status")).toHaveText("검색 결과가 없습니다.");
+  await input.fill("서비스 운영");
+  await expect(panel.getByRole("group",{name:"메뉴",exact:true}).getByRole("option",{name:/운영 현황/})).toBeVisible();
   await input.fill("기기 승인");
   await panel.getByRole("option",{name:/기기 승인/}).first().click();
   await expect(page).toHaveURL(/#approvals$/);

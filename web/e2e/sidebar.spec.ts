@@ -19,8 +19,20 @@ for (const operator of [false, true]) {
     const top = page.getByRole("button",{name:"상단 메뉴",exact:true});
     const side = page.getByRole("button",{name:"사이드 메뉴",exact:true});
     await expect(side).toHaveAttribute("aria-pressed","true");
+    const identity = page.locator(operator ? ".topbar .op-badge" : ".topbar .workspace-organization");
+    await expect(identity).toBeVisible();
+    await page.evaluate(()=>document.fonts.ready);
+    const labelStyle = () => identity.evaluate(el=>{
+      const {fontSize,fontWeight,lineHeight,color} = getComputedStyle(el);
+      const {x,y} = el.getBoundingClientRect();
+      return {text:el.textContent,fontSize,fontWeight,lineHeight,color,x,y};
+    });
+    const initial = await labelStyle();
     await top.press("Enter");
     await expect(rail).toBeHidden();
+    await expect(identity).toBeVisible();
+    expect(await labelStyle()).toEqual(initial);
+    if (operator) await expect(page.locator(".topbar").getByText("서비스 운영",{exact:true})).toHaveCount(1);
     const groups = page.getByRole("navigation",{name:"업무 영역"});
     await groups.getByRole("link",{name:operator?"기관 설정":"기관 관리",exact:true}).click();
     const bar = page.locator(".workspace-subnav");
@@ -28,8 +40,14 @@ for (const operator of [false, true]) {
     await bar.getByRole("link",{name:target,exact:true}).click();
     await expect(bar.locator('[aria-current=page]')).toHaveAccessibleName(target);
     const address = page.url();
+    const longName = "중구청소년센터 청소년문화활동 지원본부";
     const longSite = "중구청소년센터 신관 청소년 문화활동 지원실";
     if (!operator) {
+      await page.route("**/v1/admin/me", async route=>{
+        const response = await route.fetch();
+        const session = await response.json();
+        await route.fulfill({response,json:{...session,organization:longName}});
+      });
       await page.route(/\/admin\/sites$/, async route=>{
         const response = await route.fetch();
         const sites: {name:string}[] = await response.json();
@@ -40,14 +58,20 @@ for (const operator of [false, true]) {
     await expect(top).toHaveAttribute("aria-pressed","true");
     await expect(bar.locator('[aria-current=page]')).toHaveAccessibleName(target);
     if (!operator) {
+      await expect(identity).toHaveAttribute("title",longName);
       await page.getByRole("button",{name:"사업장 범위", exact:true}).click();
       await page.getByRole("option",{name:longSite}).click();
       await expect(page.locator(".topbar .workspace-picker")).toContainText(longSite);
     }
-    for (const width of [1600,1470,1360,1350,1261,1160,1131,1024,941,940,390,320]) {
+    for (const width of [1600,1440,1439,1360,1350,1261,1200,1199,1160,1131,1130,1024,941,940,390,320]) {
       await page.setViewportSize({width,height:810});
       if (width > 940) {
         await expect(bar).toBeVisible();
+        await expect(identity).toBeVisible();
+        await expect(identity).toHaveText(operator ? "서비스 운영" : longName);
+        await expect(identity).toHaveCSS("font-size",initial.fontSize);
+        expect(await identity.evaluate(el => el.clientWidth)).toBeGreaterThanOrEqual(operator ? 50 : 80);
+        expect(await page.locator(".topbar .tools").evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
         const home = page.locator(".topbar .brand-link");
         expect(await home.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
         expect(await page.locator(".topbar .directory-search").evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
@@ -76,6 +100,8 @@ for (const operator of [false, true]) {
       await page.setViewportSize({width,height:790});
       if (width > 940) {
         await expect(rail).toBeVisible();
+        await expect(identity).toBeVisible();
+        await expect(identity).toHaveCSS("font-size",initial.fontSize);
         if (width >= 1160) {
           if (width >= 1360) expect((await rail.boundingBox())!.width).toBeGreaterThanOrEqual(300);
           await page.getByRole("button",{name:"사이드바 접기"}).press("Enter");

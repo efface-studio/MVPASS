@@ -132,8 +132,11 @@
   overflow-y: auto;
   scrollbar-width: thin;
 }
+.workspace-identity {
+  display: grid; min-width: 0; max-width: 17vw; padding-left: 14px; border-left: 1px solid var(--color-line);
+}
+.workspace-identity .demo { justify-self: start; padding-block: 1px; }
 .workspace-organization {
-  min-width: 0; max-width: 17vw; padding-left: 16px; border-left: 1px solid var(--color-line);
   color: #394559; font-size: 14px; font-weight: 620;
   white-space: nowrap; text-overflow: ellipsis; overflow: hidden;
 }
@@ -195,8 +198,9 @@ dialog.drawer header { border: none; padding: 0 0 20px 8px; }
   .rail { padding: 8px 5px; }
   .nav-group { gap: 1px; }
 }
-@media (max-width: 1110px) { .workspace-organization { display: none; } }
 @media (max-width: 940px) {
+  .workspace-identity { display: contents; }
+  .workspace-organization { display: none; }
   .shell { display: block; --bar: 61px; }
   .shell .topbar { height: var(--bar); padding-inline: 12px; gap: 10px; }
   .topbar .menu { display: flex; }
@@ -352,9 +356,12 @@ dialog.drawer header { border: none; padding: 0 0 20px 8px; }
     grid-template: var(--menu-top) 51px 1fr / minmax(0, 1fr);
   }
   .shell.managed-shell[data-placement=top] { --menu-top: 108px; }
-  .shell[data-placement=top] .brand-link { flex-shrink: 0; }
-  .shell[data-placement=top] > .rail,
-  .shell[data-placement=top] .topbar :is(.op-badge,.workspace-organization,.workspace-operator) { display: none; }
+  .shell[data-placement=top] > .rail { display: none; }
+  .topbar :is(.brand-link,.op-badge,.workspace-operator) { flex: none; white-space: nowrap; }
+  .topbar .tools { min-width: min-content; }
+  .topbar .directory-search { white-space: nowrap; }
+  .shell[data-placement=top] .site-control { margin-left: 0; }
+  .shell[data-placement=top] .site-control .workspace-picker { max-width: clamp(118px,10.5vw,200px); padding-inline: 8px; gap: 4px; }
   .workspace-groups, .workspace-subnav { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
   .workspace-groups a, .workspace-subnav a {
     display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 12px;
@@ -379,18 +386,25 @@ dialog.drawer header { border: none; padding: 0 0 20px 8px; }
   .workspace-subnav svg { width: 17px; height: 17px; }
   .shell[data-placement=top] .workarea :focus { scroll-margin-top: calc(var(--bar) + 16px); }
 }
-@media (min-width: 941px) and (max-width: 1260px) {
+@media (min-width: 941px) and (max-width: 1439px) {
   .shell .topbar { padding-inline: 16px; gap: 10px; }
   .workspace-groups { gap: 1px; }
   .workspace-groups a { padding-inline: 8px; font-size: 14px; }
-  .shell .topbar .directory-search { min-width: 0; width: clamp(162px, 18vw, 215px); margin-right: 2px; }
+  .shell .topbar .directory-search { width: clamp(162px, 18vw, 215px); margin-right: 2px; }
   .topbar .site-control .workspace-picker { max-width: 138px; }
 }
-@media (min-width: 941px) and (max-width: 1130px) {
+@media (min-width: 941px) and (max-width: 1199px) {
   .topbar .tools .quick-tool { width: 38px; padding: 0; margin: 0; }
-  .topbar .quick-tool span, .topbar .workspace-operator { display: none; }
+  .topbar .quick-tool span { display: none; }
   .topbar .tools { gap: 2px; }
   .topbar .tools .help-tool { width: 33px; }
+}
+@media (min-width: 941px) and (max-width: 1130px) {
+  .shell .topbar { padding-inline: 12px; gap: 8px; }
+  .shell[data-placement=top]:not(.op-shell) .topbar .directory-search {
+    width: 38px; padding: 0; margin: 0; border: none; justify-content: center;
+  }
+  .shell[data-placement=top]:not(.op-shell) .directory-search :is(span,kbd) { display: none; }
 }
 @media (min-width: 1350px) {
   .menu-placement span { display: block; }

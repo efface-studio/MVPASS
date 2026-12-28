@@ -122,7 +122,8 @@ export function groups(scope: SearchScope, term: string, data: Matches = {}): Gr
     ? scope.items.map(item => ({ ...item, visit: () => scope.ctx.go(item.id) }))
     : scope.items.map(item => ({ ...item, visit: jump(item.id) }));
   const rows: Match[] = menu.filter(m => !term || matches(term, m.label, m.group, m.short, m.id,
-    m.id === "devices" ? "단말" : ""))
+    m.id === "devices" ? "단말" : "",
+    scope.area === "platform" && m.group === "업무" ? "서비스 운영" : ""))
     .map(m => ({ key: m.id, title: m.label, icon: m.icon, hint: m.group, visit: m.visit }));
   const canReadTrends = scope.area === "platform" || (scope.ctx.sites.length &&
     (allowed(scope.ctx.session, "visits") || allowed(scope.ctx.session, "applications")));

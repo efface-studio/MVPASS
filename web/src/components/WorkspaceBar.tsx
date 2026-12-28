@@ -41,8 +41,10 @@ export function WorkspaceBar({ ctx, showMenu, logout, ready, items, children }: 
     <a href="#dashboard" className="brand-link" aria-label="MovePass 운영 현황"
       onClick={event => { if (!event.metaKey && !event.ctrlKey) { event.preventDefault(); go("dashboard"); } }}><Brand operator={session.platform}/></a>
     {session.platform ? <span className="workspace-operator">서비스 운영자</span>
-      : <span className="workspace-organization" title={session.organization}>{session.organization}</span>}
-    {ctx.demo && <span className="demo">테스트 환경</span>}
+      : <div className="workspace-identity">
+        <span className="workspace-organization" title={session.organization}>{session.organization}</span>
+        {ctx.demo && <span className="demo">테스트 환경</span>}
+      </div>}
     {children}
     <div className="tools">
       <UnifiedSearch key={ctx.session.org_id+ctx.site} area="admin" ctx={ctx} items={items}/>
