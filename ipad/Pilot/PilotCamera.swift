@@ -1,6 +1,12 @@
 import AVFoundation
 import SwiftUI
 
+#if BEFORE || MVPASS_SMALL_BASELINE
+private typealias CameraEnrollment = TrialFlow
+#else
+private typealias CameraEnrollment = CircularEnrollment
+#endif
+
 enum PilotCapture {
     case enrollment([Vector])
     case matched(Int)
@@ -10,6 +16,9 @@ enum PilotCapture {
 /// Only a local index or enrollment vectors leave this capture pipeline.
 final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchronizerDelegate {
     @Published private(set) var status = TrialStatus()
+    #if MVPASS_FACE_TRIAL
+    @Published private(set) var guide = RotationGuide()
+    #endif
     @Published private(set) var live = false
     @Published private(set) var captureSize: CGSize?
     #if MVPASS_FIELD_TEST
@@ -22,7 +31,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     private let depth = AVCaptureDepthDataOutput()
     private var link: AVCaptureDataOutputSynchronizer?
     private var engine: Embedder?
-    private var flow = TrialFlow()
+    private var flow = CameraEnrollment()
     private var scan: AttendanceScan?
     private var last: Int64 = 0
     private var idle = false
@@ -73,6 +82,9 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                     self.live = true
                     didOpen?()
                 }
+                #if MVPASS_FACE_TRIAL
+                if templates == nil { self.checkDepthStream() }
+                #endif
                 #if MVPASS_FIELD_TEST
                 let lifetime: Int64 = templates == nil ? 90 : 5
                 self.field.started = uptime()
@@ -94,6 +106,26 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         worker.async { self.finish(nil) }
     }
 
+    #if MVPASS_FACE_TRIAL
+    // The preview can still be moving while no synchronized pair reaches
+    // the worker. Do not leave a stale pose instruction on screen at 0%.
+    private func checkDepthStream() {
+        worker.asyncAfter(deadline:.now()+1.5) { [weak self] in
+            guard let self, self.running, self.scan == nil else { return }
+            if self.last == 0 || uptime()-self.last >= 1500 {
+                var stalled = self.flow.status
+                stalled.instruction = "깊이 카메라 신호를 기다리고 있어요"
+                stalled.interrupted = true
+                let value = stalled
+                DispatchQueue.main.async {
+                    if self.callback != nil, self.status != value { self.status = value }
+                }
+            }
+            self.checkDepthStream()
+        }
+    }
+    #endif
+
     private func finish(_ outcome: Result<PilotCapture, Error>?) {
         guard running else { return }
         running = false
@@ -102,7 +134,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         link?.setDelegate(nil,queue:nil)
         link = nil
         engine = nil
-        flow = TrialFlow()
+        flow = CameraEnrollment()
         scan = nil
         #if MVPASS_FIELD_TEST
         let reading = field.end(at:uptime())
@@ -136,8 +168,15 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             }
         }
         #endif
+        #if MVPASS_FACE_TRIAL
+        let guide = flow.guide
+        #endif
         DispatchQueue.main.async {
-            if self.callback != nil && self.status != value { self.status = value }
+            guard self.callback != nil else { return }
+            #if MVPASS_FACE_TRIAL
+            if self.guide != guide { self.guide = guide }
+            #endif
+            if self.status != value { self.status = value }
         }
     }
 
@@ -162,7 +201,14 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             }
         }
         #endif
-        guard running, let engine, now-last >= (idle ? 180 : 90), scan != nil || flow.wantsFrame(now) else { return }
+        #if BEFORE || MVPASS_SMALL_BASELINE
+        let interval: Int64 = idle ? 180 : 90
+        #else
+        // Sample moving poses more frequently. The per-view extraction
+        // interval is still measured on distinct synchronized camera frames.
+        let interval: Int64 = scan == nil ? 0 : (idle ? 180 : 90)
+        #endif
+        guard running, let engine, now-last >= interval, scan != nil || flow.wantsFrame(now) else { return }
         if let expiresAt, epoch() >= expiresAt { finish(.failure(Retry("timeout"))); return }
         let thermal = ProcessInfo.processInfo.thermalState
         guard thermal != .serious && thermal != .critical else { finish(.failure(Retry("heat"))); return }
@@ -175,6 +221,11 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
               abs(CMTimeSubtract(stamp,map.timestamp).seconds) <= 1.0/30.0,
               !previous.isValid || stamp > previous,
               !previousDepth.isValid || map.timestamp > previousDepth else { return }
+        #if !BEFORE && !MVPASS_SMALL_BASELINE
+        // Use sample time, not delegate arrival time. A slow inference must
+        // not suppress the next good frame on a 24/30 Hz depth stream.
+        if scan == nil, previous.isValid, CMTimeSubtract(stamp,previous).seconds < 0.030 { return }
+        #endif
         if !previous.isValid {
             // Report the buffers that actually arrived, after device rotation.
             let size = CGSize(width:CVPixelBufferGetWidth(image),height:CVPixelBufferGetHeight(image))
@@ -217,7 +268,11 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                         result = try scan?.frame(faces,rgb:rgb,surface:surface,now:captured,extract:engine.extract)
                         #endif
                     } else {
+                        #if BEFORE || MVPASS_SMALL_BASELINE
                         try flow.frame(faces,rgb:rgb,surface:surface,now:now,extract:engine.extract)
+                        #else
+                        try flow.frame(faces,rgb:rgb,surface:surface,now:captured,extract:engine.extract)
+                        #endif
                     }
                 }
             }
@@ -226,6 +281,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                 if result.reason == .match, let index = result.index { finish(.success(.matched(index))) }
                 else { finish(.failure(Retry(result.reason == .ambiguous ? "ambiguous" : "unknown"))) }
             } else if flow.status.step == .registered {
+                update()
                 finish(.success(.enrollment(flow.samples)))
             } else { update() }
         } catch { finish(.failure(error)) }

@@ -315,7 +315,7 @@ struct RgbFrame {
         return (1-dy)*top + dy*bottom
     }
 
-    enum Border { case reject, sfaceContext }
+    enum Border { case reject, sfaceContext, sfaceEnrollment }
 
     // Fit the same five-point transform for geometry validation and sampling.
     // This step has no access to pixels, recognition scores or depth.
@@ -367,18 +367,22 @@ struct RgbFrame {
             return true
         }
         let full = visible(0,last,0,last)
-        if border == .sfaceContext, let h = face.height {
+        if border != .reject, let h = face.height {
             guard h.isFinite, h > 0,
-                  face.center.x-face.width/2 >= 0, face.center.x+face.width/2 <= Double(width),
-                  face.center.y-h/2 >= 0, face.center.y+h/2 <= Double(height),
                   face.marks.allSatisfy({ $0.x >= 0 && $0.x < Double(width-1) &&
                       $0.y >= 0 && $0.y < Double(height-1) }) else { throw Retry("center") }
+            // During enrollment the detector's outer box can include hair or
+            // background. The actual aligned facial region must still be visible.
+            if border == .sfaceContext {
+                guard face.center.x-face.width/2 >= 0, face.center.x+face.width/2 <= Double(width),
+                      face.center.y-h/2 >= 0, face.center.y+h/2 <= Double(height)
+                else { throw Retry("center") }
+            }
         }
         if !full {
-            // Keep the signed cross-platform profile strict. The local SFace
-            // path can fill peripheral context only if the observed face box,
-            // all actual landmarks and the central crop have full coverage.
-            guard border == .sfaceContext, face.height != nil else { throw Retry("center") }
+            // Only a local SFace pass may pad peripheral pixels. All five
+            // landmarks and the full central crop must be observed.
+            guard border != .reject, face.height != nil else { throw Retry("center") }
             let inset = floor((p.points[1].x-p.points[0].x)/2)
             let bottom = max(last-inset,max(p.points[3].y,p.points[4].y)+inset)
             guard inset > 0, inset < last/2, bottom <= last,
