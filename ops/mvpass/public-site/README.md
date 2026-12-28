@@ -21,6 +21,8 @@ python3 verify.py https://www.mvpass.kr
 python3 ../check.py --www --tenant "$TENANT_SLUG" --tenant efface
 ```
 
+공개본을 교체할 때는 `MVPASS_PREVIOUS_PUBLIC_BUILD`에 직전 운영 배포의 `public-site/build` 절대 경로를 지정하고 `python3 build.py`를 실행한다. 처음 배포하거나 이전 파일을 즉시 내려야 할 때는 지정하지 않는다. 직전 공개 HTML이 참조한 해시 경로의 JS·CSS와 지연 로딩 파일을 한 버전 동안 유지한다. `retained.json`은 다음 빌드에서 보존 대상을 구분하는 로컬 목록으로, 정적 자산에 포함되지 않는다.
+
 새 경로가 전파될 때 기존 응답이 섞일 수 있으므로 출처 헤더가 없으면 전파 후 재검사한다. 새 공개 페이지나 리소스 경로를 추가할 때는 build.py의 허용 목록과 검사도 갱신한다.
 
 잘못된 주소와 일시 장애 안내는 같은 웹 빌드의 독립 HTML을 사용한다.

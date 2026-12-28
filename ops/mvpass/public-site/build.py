@@ -2,11 +2,11 @@
 import http.client
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import tempfile
+from pathlib import Path
 from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parent
@@ -60,6 +60,37 @@ def render(path, windows=False):
     return page
 
 
+def retain_previous(previous, out):
+    # During propagation, clients may still request files from the last HTML.
+    # Keep its fingerprinted references and deferred numeric chunks for one release.
+    source = previous / "assets" / "_next" / "static"
+    old_pages = json.loads((previous / "pages.json").read_text())
+    retained = previous / "retained.json"
+    exclude = set(json.loads(retained.read_text())) if retained.exists() else set()
+    files = {unquote(url) for page in old_pages.values() for kind in ("html", "windows")
+             for url in re.findall(r'(?:href|src)="/_next/static/([^"?]+)', page.get(kind, ""))}
+    files.update("chunks/" + f.name for f in (source / "chunks").glob("*.js")
+                 if re.fullmatch(r"\d+[.-][0-9a-f]{16}\.js", f.name))
+    copied = []
+    for name in sorted(files - exclude):
+        if not re.fullmatch(r"(?:chunks|css)/[a-zA-Z0-9_./\[\]-]*[0-9a-f]{16}\.(?:css|js)", name):
+            continue
+        src = source / name
+        dst = out / "assets" / "_next" / "static" / name
+        if ".." in src.parts or src.is_symlink() or not src.resolve().is_relative_to(source.resolve()):
+            raise RuntimeError("Invalid previous asset path")
+        if dst.exists():
+            if src.read_bytes() != dst.read_bytes():
+                raise RuntimeError("Conflicting fingerprinted asset " + name)
+            continue
+        dst.parent.mkdir(exist_ok=True, parents=True)
+        shutil.copyfile(src, dst)
+        copied.append(name)
+    # This bookkeeping stays outside the uploaded asset directory.
+    (out / "retained.json").write_text(json.dumps(copied))
+    print(len(copied), "previous public dependencies retained")
+
+
 def build(out):
     assets = out / "assets"
     docker = ["docker", "--context", "orbstack"]
@@ -106,6 +137,9 @@ def build(out):
         for url in re.findall(r'(?:href|src)="(/_next/static/[^"?]+)', page["html"]):
             if not (assets / unquote(url[1:])).is_file():
                 raise RuntimeError("Missing static dependency " + url)
+    previous = os.environ.get("MVPASS_PREVIOUS_PUBLIC_BUILD")
+    if previous:
+        retain_previous(Path(previous), out)
     if any(p.is_symlink() or p.suffix in (".map", ".env", ".pem") for p in assets.rglob("*")):
         raise RuntimeError("Unexpected asset in public files")
     (assets / "_headers").write_text("""/*
