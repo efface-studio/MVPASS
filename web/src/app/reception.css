@@ -644,9 +644,9 @@
 @media (scripting:none) {
   .mp-hardware-film { background:center / contain no-repeat url("/product/hardware.webp?v=318"); }
   .mp-enroll-film video { background:center / cover no-repeat url("/product/enroll.webp"); }
-  .mp-film video { background:center / contain no-repeat url("/product/desk.webp?v=314"); }
+  .mp-film video { background:center / contain no-repeat url("/product/desk.webp?v=322"); }
   @media (max-aspect-ratio:1/1) {
-    .mp-film video { background-image:url("/product/portrait.webp?v=314"); }
+    .mp-film video { background-image:url("/product/portrait.webp?v=322"); }
   }
 }
 @media (max-width:600px) and (orientation:landscape) {

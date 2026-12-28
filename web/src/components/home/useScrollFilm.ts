@@ -14,9 +14,9 @@ function filmFiles(name: Film, portrait: boolean, small: boolean) {
   };
   if (name === "enroll") return { poster: "/product/enroll.webp", src: "/product/enroll.mp4" };
   return {
-    poster: portrait ? "/product/portrait.webp?v=314" : "/product/desk.webp?v=314",
-    src: portrait ? "/product/portrait-960.mp4?v=314" :
-      small ? "/product/desk-960.mp4?v=314" : "/product/desk-1920.mp4?v=314",
+    poster: portrait ? "/product/portrait.webp?v=322" : "/product/desk.webp?v=322",
+    src: portrait ? "/product/portrait-960.mp4?v=322" :
+      small ? "/product/desk-960.mp4?v=322" : "/product/desk-1920.mp4?v=322",
   };
 }
 
