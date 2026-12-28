@@ -26,7 +26,7 @@ export function SectionRail({lang = "ko"}: {lang?: Language}) {
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const content = () => site.querySelectorAll<HTMLElement>(nativeClip && !reduced.matches
       ? "#start .mp-frame, #desk .mp-frame, #desk-title"
-      : "main .mp-frame, .mp-footer > .mp-frame, .mp-tablet-stage, #desk-title");
+      : "main .mp-frame, .mp-footer > .mp-frame, .mp-device-copy, .mp-specs, #desk-title");
     const crossing = new Set<HTMLElement>();
     let boundary: IntersectionObserver;
     let edge = 0;

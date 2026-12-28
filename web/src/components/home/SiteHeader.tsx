@@ -60,7 +60,7 @@ export function SiteHeader({ page = "home", lang = "ko" }: { page?: PublicPage |
         }
         bar.current?.toggleAttribute("data-dark", dark.size > 0);
       }, {rootMargin: "-" + line + "px 0px -" + (innerHeight-line-2) + "px 0px"});
-      document.querySelectorAll("#tablets, #desk .mp-film, #kiosk").forEach(section=>contrast.observe(section));
+      document.querySelectorAll("#desk .mp-film, #kiosk").forEach(section=>contrast.observe(section));
       const visible = new Set<string>();
       const marker = Math.floor(innerHeight * .4);
       observer = new IntersectionObserver(entries => {

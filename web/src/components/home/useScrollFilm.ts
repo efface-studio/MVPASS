@@ -2,15 +2,17 @@
 
 import { cancelScroll, scheduleScroll } from "./scrollFrame";
 import { useEffect, type RefObject } from "react";
+import { connectDeviceChapters, filmTravel, hardwareCover } from "./deviceChapters";
 import { ramp } from "./useScrollScene";
 
 type Film = "desk" | "hardware" | "enroll";
 
 function filmFiles(name: Film, portrait: boolean, small: boolean) {
   if (name === "hardware") return {
-    poster: "/product/hardware-open.webp?v=318",
-    still: "/product/hardware.webp?v=318",
-    src: small ? "/product/hardware-small.mp4?v=318" : "/product/hardware.mp4?v=318",
+    poster: hardwareCover(portrait),
+    still: hardwareCover(portrait),
+    src: portrait ? "/product/hardware-small.mp4?v=321.2" :
+      small ? "/product/hardware-compact.mp4?v=321.2" : "/product/hardware.mp4?v=321.2",
   };
   if (name === "enroll") return {
     poster: "/product/enroll-open.webp?v=319.2",
@@ -69,13 +71,17 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
     const reduce=matchMedia("(prefers-reduced-motion: reduce)");
     const portrait=matchMedia("(max-aspect-ratio:1/1)");
     const small=matchMedia("(max-width:960px)");
+    const hardware = stage && name === "hardware" ? connectDeviceChapters(root,stage,movie,portrait) : null;
     let visible=false, target=0, loaded=false;
     let inset: number | undefined;
     function seek(){
       if (!movie || movie.seeking || movie.readyState<1 || !Number.isFinite(movie.duration)) return;
       // Seek once per encoded frame, including during slow touch drags.
       const time=Math.round((movie.duration*fps-1)*target)/fps;
-      if (Math.abs(movie.currentTime-time)>.012) movie.currentTime=time;
+      if (Math.abs(movie.currentTime-time)>.012) {
+        hardware?.beforeSeek(Math.round(time * fps));
+        movie.currentTime=time;
+      }
     }
     // Caption the frame the decoder actually reached, including on reverse seeks.
     const syncStage = () => {
@@ -89,9 +95,8 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
           stage.dataset.step = shot[2];
         }
         stage.style.setProperty("--scan", String(Math.min(1, index / enrollmentComplete)));
-      } else if (name === "hardware") {
-        const device = seconds < 3 ? "tablet" : seconds < 5.85 ? "phone" : "kiosk";
-        if (stage.dataset.device !== device) stage.dataset.device = device;
+      } else {
+        hardware?.sync(Math.round(seconds * fps));
       }
     };
     const seeked = () => {
@@ -105,7 +110,7 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
       if (stage) {
         inset ??= parseFloat(getComputedStyle(stage).top) || 0;
         const travel = Math.max(1, rect.height - stage.offsetHeight);
-        const progress = Math.max(0, Math.min(1, (inset - rect.top) / (travel * .96)));
+        const progress = Math.max(0, Math.min(1, (inset - rect.top) / (travel * filmTravel)));
         return () => {
           target = progress;
           seek();
@@ -124,14 +129,14 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
     let active = "", url = "";
     let request: AbortController | undefined;
     const fallback = () => {
+      hardware?.clear();
       stage?.setAttribute("data-still", "");
       if (stage) {
-        delete stage.dataset.device;
         delete stage.dataset.phase;
         delete stage.dataset.step;
         stage.style.removeProperty("--scan");
       }
-      const { still } = filmFiles(name, portrait.matches, small.matches);
+      const still = hardware?.poster() ?? filmFiles(name, portrait.matches, small.matches).still;
       if (visible && still && movie.getAttribute("poster") !== still) movie.poster = still;
       if (film) {
         film.setAttribute("data-still", "");
@@ -147,6 +152,7 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
       schedule();
     };
     const release = () => {
+      hardware?.clear();
       loaded = false;
       stage?.removeAttribute("data-loaded");
       request?.abort();
@@ -176,8 +182,8 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
       const { src, poster, still } = filmFiles(name, portrait.matches, small.matches);
       const staticOnly = reduce.matches || !movie.canPlayType("video/mp4");
       const failed = active === src && stage?.hasAttribute("data-still");
-      const cover = (staticOnly || failed) && still ? still : poster;
-      if (visible && movie.getAttribute("poster") !== cover) movie.poster = cover;
+      const cover = hardware?.poster() ?? ((staticOnly || failed) && still ? still : poster);
+      if (visible && (!loaded || active !== src || staticOnly) && movie.getAttribute("poster") !== cover) movie.poster = cover;
       if (staticOnly) {
         fallback();
         release();
@@ -189,7 +195,6 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
       if (visible && active !== src) {
         release();
         active = src;
-        if (stage && name === "hardware") stage.dataset.device = "tablet";
         if (stage && name === "enroll") {
           stage.dataset.phase = "approach";
           stage.dataset.step = "start";
@@ -224,6 +229,7 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
     window.addEventListener("scroll",schedule,{passive:true});
     window.addEventListener("resize",measure);
     return ()=>{
+      hardware?.disconnect();
       observer.disconnect();
       size.disconnect();
       window.removeEventListener("scroll",schedule);
