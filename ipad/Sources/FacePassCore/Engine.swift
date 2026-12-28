@@ -119,7 +119,7 @@ struct Face {
 
     // A second detector can find the original face plus bystanders. Merge
     // only a unique overlap. Never drop a detection when location is unclear.
-    private func correspondingIndex(in detections: [Face]) -> Int? {
+    func correspondingIndex(in detections: [Face]) -> Int? {
         var match: Int?
         for (i,other) in detections.enumerated() {
             let scale = min(width,other.width)

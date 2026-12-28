@@ -112,6 +112,7 @@
   "다른 얼굴과 구분하기 어려워 등록을 멈췄어요. 관리자에게 확인을 요청해 주세요.": ["We couldn't reliably distinguish this face from another one. Ask an administrator for help.","无法准确区分您与其他人脸，已暂停登记。请联系管理员核实。","他の顔との区別が難しいため登録を停止しました。管理者にご確認ください。"],
   "촬영 중 얼굴이 일관되게 확인되지 않았어요. 한 분만 화면을 바라봐 주세요.": ["We couldn't confirm the same face throughout. Only one person should face the screen.","拍摄过程中无法确认是同一个人。请一人面对屏幕。","同じ方の顔を確認できませんでした。お一人で画面をご覧ください。"],
   "정면을 한 번 더 확인할게요": ["Look straight ahead once more.","请再看一次正前方。","もう一度正面を向いてください。"],
+  "촬영한 방향은 유지돼요. 안내에 따라 다시 확인해 주세요.": ["Captured angles are kept. Follow the prompts to resume.","已保留拍摄的角度。请按提示重新确认。","撮影済みの向きは保持されます。案内に沿ってもう一度確認してください。"],
   "얼굴을 옆으로 살짝 움직여 주세요": ["Move your face slightly to one side.","请将脸稍微向一侧平移。","顔を横に少し動かしてください。"],
   "얼굴을 확인하고 있어요": ["Checking your face.","正在确认人脸。","顔を確認しています。"],
   "기기가 뜨겁습니다. 잠시 후 다시 시도해 주세요.": ["This device is too warm. Try again later.","设备过热，请稍后重试。","端末が高温です。しばらくしてから再度お試しください。"],

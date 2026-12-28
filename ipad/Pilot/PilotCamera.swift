@@ -276,7 +276,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                 }
                 #if !MVPASS_FACE_CHECK
                 if !synchronized {
-                    self.rgbSession?.reset()
+                    self.rgbSession?.cameraRotated()
                     self.motionSize = nil
                     self.timing = .init()
                     self.video.setSampleBufferDelegate(self,queue:self.worker)
@@ -724,7 +724,7 @@ extension PilotCamera: AVCaptureVideoDataOutputSampleBufferDelegate {
         // Never carry a partial challenge or template across a stream change.
         if size != motionSize {
             if motionSize != nil {
-                rgbSession?.reset()
+                rgbSession?.cameraRotated()
                 timing = .init()
                 previous = .invalid
             }
