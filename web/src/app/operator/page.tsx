@@ -5,6 +5,7 @@ import "./branding.css";
 import "./operator.css";
 import "./updates.css";
 import "./inquiries.css";
+import "./approvals.css";
 
 export const metadata = {
   title:"MVPASS · 서비스 운영자",

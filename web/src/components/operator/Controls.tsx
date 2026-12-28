@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { KeyRound, LogOut, Settings2 } from "lucide-react";
-import { errorText, query, request, textField, useResource } from "@/lib/api";
+import { errorText, localDate, query, request, textField, useResource } from "@/lib/api";
 import { customerAddress } from "@/lib/tenantAddress";
 import { OrganizationAddress } from "../OrganizationAddress";
 import { Empty, Loading, Modal, Pager, Pill } from "../Shared";
@@ -145,7 +145,11 @@ export function History({org,user,revision}:WorkspaceProps & {org?:Customer}) {
             {org_id&&!org&&<a href={"#"+org_id} className="op-link">{name}</a>}</div>
             <span>{login} · <time dateTime={created_at}>{updated(created_at)}</time></span>
           </div>
-          {s&&"publication" in s?<p>{s.kind==="app"?"앱":"화면"} #{s.publication} · {s.platforms.join(", ")}</p>:s&&<details><summary>변경 내용</summary>
+          {s&&"device_id" in s?<details><summary>{s.site} · {s.device}</summary>
+            <p>{s.app_version} · 기기 {s.device_id.slice(0,8)}</p>
+            {s.previous_expires&&<p>기존 만료 시각 {localDate(s.previous_expires).replace("T"," ")} (한국 시간)</p>}
+            <p>{s.expires?"변경된 만료 시각 "+localDate(s.expires).replace("T"," ")+" (한국 시간)":"승인 중지"}</p>
+          </details>:s&&"publication" in s?<p>{s.kind==="app"?"앱":"화면"} #{s.publication} · {s.platforms.join(", ")}</p>:s&&<details><summary>변경 내용</summary>
             {s.subject&&<p>{action==="address"?"이전 주소 "+s.subject+".mvpass.kr":action==="branding"?s.subject:"대상 계정 "+s.subject}</p>}
             <p>{s.name} · {s.slug&&s.slug+".mvpass.kr · "}{user.plans[s.plan]} · {s.enabled?"이용 중":"일시 중지"}</p>
             {s.admin_hours&&<p>관리자 {s.admin_hours}시간 · 회원 {s.member_hours}시간 · QR {s.qr_seconds}초 · 사전 신청 {s.advance_days}일</p>}

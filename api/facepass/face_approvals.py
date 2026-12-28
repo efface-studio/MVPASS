@@ -1,0 +1,99 @@
+"""Explicit operator approval of a paired MoveFace installation."""
+
+from datetime import date
+from typing import Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from pydantic import field_validator
+
+from .platform_console import Operator, operator
+from .schema import Data, Digest
+
+router = APIRouter(prefix="/v1/platform/face-approvals", tags=["얼굴인식 기기 승인"])
+Status = Literal["pending", "changed", "active", "expired", "stopped", "unavailable"]
+
+
+class Target(Data):
+    site_id: UUID
+    revision: Digest
+
+
+class Approve(Target):
+    action: Literal["approve"]
+    valid_through: date
+
+    @field_validator("valid_through", mode="before")
+    @classmethod
+    def calendar_date(cls, value):
+        if not isinstance(value, str) or len(value) != 10 or value[4] != "-" or value[7] != "-":
+            raise ValueError("한국 시간 기준 만료일을 입력하세요.")
+        return date.fromisoformat(value)
+
+
+class Stop(Target):
+    action: Literal["stop"]
+
+
+@router.get("")
+def devices(
+    org_id: UUID | None = None,
+    status: Status | None = None,
+    q: str = Query("", max_length=100, pattern=r"^[^\x00-\x1f\x7f]*$"),
+    offset: int = Query(0, ge=0, le=10000000),
+    ctx: Operator = Depends(operator),
+):
+    params = dict(org=org_id, status=status, term=q.strip(), offset=offset)
+    condition = """
+        FROM control.face_devices
+        WHERE (%(org)s::uuid IS NULL OR org_id=%(org)s)
+          AND (%(status)s::text IS NULL OR status=%(status)s)
+          AND (%(term)s='' OR strpos(lower(concat_ws(' ',organization,site,device,
+                   slug,slug||'.'||login,app_version)),lower(%(term)s))>0)"""
+    dates = ctx.conn.execute("SELECT today,latest FROM control.face_dates").fetchone()
+    total = ctx.conn.execute("SELECT count(*) AS n" + condition, params).fetchone()["n"]
+    rows = ctx.conn.execute(
+        "SELECT *"
+        + condition
+        + """
+        ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'changed' THEN 1
+            WHEN 'expired' THEN 2 WHEN 'active' THEN 3 WHEN 'stopped' THEN 4 ELSE 5 END,
+            last_seen DESC NULLS LAST,org_id,device_id LIMIT 25 OFFSET %(offset)s""",
+        params,
+    ).fetchall()
+    return {**dates, "items": rows, "total": total}
+
+
+@router.put("/{org_id}/{device_id}")
+def change(
+    org_id: UUID,
+    device_id: UUID,
+    data: Approve | Stop = Body(discriminator="action"),
+    ctx: Operator = Depends(operator),
+):
+    result = ctx.conn.execute(
+        "SELECT control.change_face_device(%s,%s,%s,%s,%s,%s) AS operation",
+        (
+            ctx.id,
+            org_id,
+            data.site_id,
+            device_id,
+            data.revision,
+            data.valid_through if isinstance(data, Approve) else None,
+        ),
+    ).fetchone()["operation"]
+    if result == "missing":
+        raise HTTPException(404, "기관과 연결된 기기를 찾을 수 없습니다.")
+    if result == "denied":
+        raise HTTPException(403, "운영자 계정을 확인하세요.")
+    if result == "date":
+        raise HTTPException(422, "오늘부터 최대 10년 이내의 만료일을 선택하세요.")
+    if result == "blocked":
+        raise HTTPException(409, "승인할 수 없는 기기입니다. 연결 상태와 기관 설정을 확인하세요.")
+    if result == "unchanged":
+        raise HTTPException(409, "기존 만료일과 다른 날짜를 선택하세요.")
+    if result == "stale":
+        raise HTTPException(
+            409, "기기 정보나 승인 상태가 바뀌었습니다. 목록을 새로고침하고 다시 확인하세요."
+        )
+    return {"action": result}

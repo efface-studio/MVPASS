@@ -216,6 +216,7 @@ def main():
     inspect(PLATFORM, "/", 308, local=options.local, plain=True)
     inspect(PLATFORM, "/v1/platform/me", 401, local=options.local)
     inspect(PLATFORM, "/v1/platform/inquiries", 401, local=options.local)
+    inspect(PLATFORM, "/v1/platform/face-approvals", 401, local=options.local)
     for private in (PLATFORM, DEVICES, *dict.fromkeys(options.tenant)):
         inspect(private, "/contact", 404, local=options.local)
         inspect(private, "/en/contact", 404, local=options.local)
@@ -242,6 +243,7 @@ def main():
     for other in (host, PLATFORM, "not-registered-mvpass-qa.mvpass.kr"):
         inspect(other, "/v1/device/sync", 404, local=options.local, post=True)
     for tenant in dict.fromkeys(options.tenant):
+        inspect(tenant, "/v1/platform/face-approvals", 404, local=options.local)
         for path in ("/", "/admin", "/apply", "/install"):
             inspect(tenant, path, 200, local=options.local)
     if options.local:

@@ -1,0 +1,94 @@
+import { randomUUID } from "node:crypto";
+import { expect, test } from "@playwright/test";
+
+test.use({ timezoneId: "America/Los_Angeles" });
+
+test("기기 승인 날짜는 한국 기준으로 계산하고 저장 직전 변경된 대상은 갱신한다", async ({ page }) => {
+  const csrf = randomUUID();
+  const pending = {
+    org_id: randomUUID(), organization: "테스트 교육관", site_id: randomUUID(), site: "본사",
+    device_id: randomUUID(), device: "안내 데스크", login: "desk", slug: "test-center",
+    moveface: true, app_version: "moveface-1.0-12", last_seen: null, status: "pending",
+    revision: "a".repeat(64), expires: null, reason: null, can_stop: false,
+  };
+  const changed = { ...pending, app_version: "moveface-1.0-13", revision: "b".repeat(64) };
+  let current = pending;
+  let writes = 0;
+  await page.route("**/v1/platform/me", route => route.fulfill({
+    json: { login: "operator", csrf, expires_at: Math.floor(Date.now() / 1000) + 7200 },
+  }));
+  await page.route("**/v1/platform/face-approvals**", async route => {
+    const request = route.request();
+    if (request.method() === "GET") {
+      return route.fulfill({ json: { today: "2028-02-29", latest: "2038-02-28", total: 1, items: [current] } });
+    }
+    expect(request.method()).toBe("PUT");
+    expect(new URL(request.url()).pathname).toBe("/v1/platform/face-approvals/" + pending.org_id + "/" + pending.device_id);
+    expect(request.headers()["x-csrf"]).toBe(csrf);
+    expect(request.postDataJSON()).toEqual({
+      action: "approve", site_id: pending.site_id, revision: pending.revision, valid_through: "2031-10-20",
+    });
+    writes++;
+    current = changed;
+    return route.fulfill({ status: 409, json: { detail: "기기 정보가 바뀌었습니다. 새로고침하세요." } });
+  });
+  await page.goto("/operator#approvals");
+  await expect(page.getByText("test-center.desk")).toBeVisible();
+  for (const width of [1360, 820, 390, 320]) {
+    await page.setViewportSize({ width, height: 720 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await page.getByRole("button", { name: "승인", exact: true }).click();
+  const modal = page.getByRole("dialog", { name: "기기 승인" });
+  const until = modal.getByLabel("만료일 직접 지정");
+  const days = modal.getByLabel("오늘부터 총 일수");
+  await expect(until).toHaveValue("2028-03-29");
+  await modal.getByRole("button", { name: "10년" }).click();
+  await expect(until).toHaveValue("2038-02-28");
+  await modal.getByRole("button", { name: "직접" }).click();
+  await expect(days).toBeFocused();
+  await days.fill("400");
+  await expect(until).toHaveValue("2029-04-03");
+  await until.fill("2031-10-20");
+  await expect(modal).toContainText("2031-10-20 23:59까지");
+  expect(await modal.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await modal.getByRole("button", { name: "승인하기" }).click();
+  await expect(modal.getByRole("alert")).toHaveText(/새로고침/);
+  await modal.getByRole("button", { name: "취소" }).click();
+  await page.reload();
+  await expect(page.getByText(changed.app_version)).toBeVisible();
+  expect(writes).toBe(1);
+});
+
+test("승인 중지는 날짜 변경 없이 확인한 기기에만 적용한다", async ({ page }) => {
+  const item = {
+    org_id: randomUUID(), site_id: randomUUID(), device_id: randomUUID(), organization: "교육관",
+    site: "본관", device: "로비", login: "desk", slug: "test-center", moveface: true,
+    revision: "c".repeat(64), expires: Date.parse("2030-01-01T00:00:00+09:00") / 1000,
+    app_version: "moveface-1.0-12", reason: null, last_seen: null,
+  };
+  let stopped = false;
+  await page.route("**/v1/platform/me", route => route.fulfill({
+    json: { login: "operator", csrf: randomUUID(), expires_at: Math.floor(Date.now() / 1000) + 7200 },
+  }));
+  await page.route("**/v1/platform/face-approvals**", async route => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: {
+        today: "2028-02-28", latest: "2038-02-28", total: 1,
+        items: [{ ...item, can_stop: !stopped, status: stopped ? "stopped" : "active" }],
+      } });
+    }
+    expect(route.request().postDataJSON()).toEqual({
+      action: "stop", site_id: item.site_id, revision: item.revision,
+    });
+    stopped = true;
+    return route.fulfill({ json: { action: "face.stopped" } });
+  });
+  await page.goto("/operator#approvals");
+  await page.getByRole("button", { name: "중지", exact: true }).click();
+  const modal = page.getByRole("dialog");
+  await expect(modal.getByLabel("만료일 직접 지정")).toHaveCount(0);
+  await modal.getByRole("button", { name: "중지하기" }).click();
+  await expect(page.getByRole("button", { name: "재승인" })).toBeVisible();
+  expect(stopped).toBe(true);
+});

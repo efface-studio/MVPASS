@@ -126,7 +126,17 @@ def enroll(data: Approval, t: Terminal = Depends(terminal)):
         """INSERT INTO trial_face_templates(org_id,site_id,user_id,device_id,trial_id,ref,share_org,
                profile,nonce,ciphertext,expires,consent_version)
            VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,2) ON CONFLICT DO NOTHING RETURNING ref""",
-        (*key, t.actor, data.trial, data.ref, share, PROFILE, nonce, ciphertext, permit["expires"]),
+        (
+            *key,
+            t.actor,
+            permit["registration_id"],
+            data.ref,
+            share,
+            PROFILE,
+            nonce,
+            ciphertext,
+            permit["expires"],
+        ),
     ).fetchone()
     if not found:
         return t.reply("exists")
