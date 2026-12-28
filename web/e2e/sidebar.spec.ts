@@ -1,0 +1,80 @@
+import { expect, test } from "@playwright/test";
+
+for (const operator of [false, true]) {
+  test((operator ? "운영자" : "기관 관리자") + " 사이드바를 넓히고 줄여도 메뉴와 본문이 겹치지 않는다", async ({ page }) => {
+    const organization = process.env.FP_TEST_ORGANIZATION;
+    const username = operator ? process.env.FP_TEST_CONTROL_LOGIN : "owner";
+    const password = operator ? process.env.FP_TEST_CONTROL_PASSWORD : process.env.FP_TEST_PASSWORD;
+    test.skip(operator && !username, "격리된 운영자 테스트 계정이 필요합니다.");
+    if (!organization?.startsWith("qa-") || !username || !password || (operator && !username.startsWith("browser-"))) {
+      throw Error("격리된 브라우저 계정이 필요합니다.");
+    }
+    await page.goto(operator ? "/operator" : "/admin");
+    if (!operator) await page.getByLabel("조직 코드").fill(organization);
+    await page.getByLabel(operator ? "운영자 아이디" : "계정", {exact:true}).fill(username);
+    await page.getByLabel("비밀번호").fill(password);
+    await page.getByRole("button", {name:"로그인",exact:true}).click();
+    const rail = page.locator(".shell > .rail");
+    await expect(rail).toBeVisible();
+    const top = page.getByRole("button",{name:"상단 메뉴",exact:true});
+    const side = page.getByRole("button",{name:"사이드 메뉴",exact:true});
+    await expect(side).toHaveAttribute("aria-pressed","true");
+    await top.press("Enter");
+    await expect(rail).toBeHidden();
+    const groups = page.getByRole("navigation",{name:"업무 영역"});
+    await groups.getByRole("link",{name:operator?"기관 설정":"기관 관리",exact:true}).click();
+    const bar = page.locator(".workspace-subnav");
+    const target = operator ? "등급·기능" : "사업장";
+    await bar.getByRole("link",{name:target,exact:true}).click();
+    await expect(bar.locator('[aria-current=page]')).toHaveAccessibleName(target);
+    const address = page.url();
+    await page.reload();
+    await expect(top).toHaveAttribute("aria-pressed","true");
+    await expect(bar.locator('[aria-current=page]')).toHaveAccessibleName(target);
+    for (const width of [1600,1470,1360,1261,1160,1024,941,940,390,320]) {
+      await page.setViewportSize({width,height:810});
+      if (width > 940) {
+        await expect(bar).toBeVisible();
+        expect(await page.locator(".topbar").evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+        expect(await bar.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+        expect(await groups.boundingBox().then(rect=>!!rect&&rect.width>0)).toBe(true);
+        expect(await page.locator(".workarea").evaluate(el=>el.getBoundingClientRect().x)).toEqual(0);
+      } else {
+        await expect(bar).toBeHidden();
+        await expect(top).toBeHidden();
+        await page.getByRole("button",{name:"메뉴 열기"}).click();
+        await expect(page.locator("dialog.drawer [aria-current=page]")).toHaveAccessibleName(target);
+        await page.keyboard.press("Escape");
+      }
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    }
+    await page.setViewportSize({width:1360,height:810});
+    await bar.getByRole("button",{name:"전체 메뉴"}).click();
+    await page.keyboard.press("Escape");
+    await side.press("Space");
+    await expect(rail.locator('[aria-current=page]')).toHaveAccessibleName(target);
+    await expect(page).toHaveURL(address);
+    await page.reload();
+    await expect(side).toHaveAttribute("aria-pressed","true");
+    for (const width of [1600,1360,1160,1024,941,940,390,320]) {
+      await page.setViewportSize({width,height:790});
+      if (width > 940) {
+        await expect(rail).toBeVisible();
+        if (width >= 1160) {
+          if (width >= 1360) expect((await rail.boundingBox())!.width).toBeGreaterThanOrEqual(300);
+          await page.getByRole("button",{name:"사이드바 접기"}).press("Enter");
+          await expect(rail).toHaveCSS("width","120px");
+          await page.getByRole("button",{name:"사이드바 펼치기"}).press("Enter");
+        }
+        expect(await rail.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+        expect(await rail.locator("a").evaluateAll(links=>links.every(a=>a.scrollWidth<=a.clientWidth))).toBe(true);
+      } else {
+        await expect(rail).not.toBeVisible();
+        await page.getByRole("button",{name:"메뉴 열기"}).click();
+        await expect(page.locator("dialog.drawer")).toBeVisible();
+        await page.keyboard.press("Escape");
+      }
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    }
+  });
+}
