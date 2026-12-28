@@ -209,14 +209,23 @@ def extend(ctx: Scope, row: dict, *, customer: bool):
             ctx, site, user, now, until if rules.require_valid_until_end else now
         )["affiliation"]
         resource_policy.check_quota(
-            ctx, site, asset, user, rules.quota, row["quantity"], started, until, now, row["id"]
+            ctx,
+            site,
+            asset,
+            user,
+            rules.quota,
+            row["quantity"] - row["settled"],
+            started,
+            until,
+            now,
+            row["id"],
         )
     check_capacity(
         ctx,
         site,
         asset,
         kind,
-        row["quantity"],
+        row["quantity"] - row["settled"],
         row["ends"],
         until,
         now,

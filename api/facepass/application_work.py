@@ -36,6 +36,8 @@ def work(
     row = ctx.conn.execute(
         """WITH source AS (
                SELECT a.id,a.site_id,w.name AS site_name,a.kind,a.resource_name,a.quantity,a.state,
+                    CASE WHEN a.state='in_use' AND a.kind='item' THEN a.quantity-a.settled END AS remaining,
+                    CASE WHEN a.state='in_use' AND a.linked_id IS NOT NULL THEN (a.rental->>'linked_count')::int-a.linked_settled END AS companion_remaining,
                     a.starts,a.ends,a.submitted_at,a.version,
                     a.starts-coalesce((a.conditions->>'arrive_before')::int,0)*60 AS opens,
                     coalesce(a.deadline,a.pickup_until,a.ends) AS cutoff,
@@ -56,7 +58,7 @@ def work(
                          THEN CASE WHEN kind='item' THEN 'pickup' ELSE 'entry' END
                     END AS topic FROM source
            ), tasks AS (
-               SELECT id,site_id,site_name,kind,resource_name,quantity,version,topic,starts,ends,
+               SELECT id,site_id,site_name,kind,resource_name,quantity,remaining,companion_remaining,version,topic,starts,ends,
                       CASE WHEN topic='late' THEN late_at WHEN topic='due' THEN ends
                            ELSE cutoff END AS deadline
                FROM classified WHERE topic IS NOT NULL

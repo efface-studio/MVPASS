@@ -24,6 +24,12 @@ export function ReceiptPolicy({row}:{row:Receipt}){
   if(row.event_id)return null;
   const open=row.state==="approved"||row.state==="pending";
   return <>
+    {row.returns&&Object.entries(row.returns).map(([key,p])=><div key={key}>
+      <dt>{key==="main"?"반납 현황":"연계 물품"}</dt>
+      <dd>{p.remaining>0&&<strong>미반납 {p.remaining}개 · </strong>}정상 반납 {p.normal}개
+        {!!(p.damaged||p.missing)&&<small>점검 중 {p.damaged}개 · 분실 {p.missing}개</small>}
+      </dd>
+    </div>)}
     {row.quote&&<>
       <div><dt>예상 이용료</dt><dd>{won(row.quote.amount)}{row.quote.base>row.quote.amount&&" · "+won(row.quote.base-row.quote.amount)+" 감면"}</dd></div>
       {row.quote.deposit>0&&<div><dt>보증금</dt><dd>{won(row.quote.deposit)}</dd></div>}
@@ -70,7 +76,8 @@ function AdjustmentDialog({entry:r,staff,action,title,load,send,done,close}:Prop
     const result=await send(body);
     close();done(result);
   }}>
-    <strong>{r.resource_name} · {r.quantity}{type.unit}</strong>
+    <strong>{r.resource_name} · {r.returns?.main.remaining??r.quantity}{type.unit}</strong>
+    {action==="finish"&&r.returns?.linked&&<strong>{r.rental?.linked_name} · {r.returns.linked.remaining}개</strong>}
     <p>{requestTimes(r)}</p>
     {action==="change"&&<>
       {r.change_quantity&&<label>{type.units}<input min={1} max={100000} type="number" inputMode="numeric" required

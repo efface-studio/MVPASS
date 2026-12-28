@@ -53,6 +53,12 @@ def receipt(row: dict):
     ]
     if row["kind"] != "visitor":
         lines.append(f"{'이용 인원' if row['kind'] == 'room' else '수량'} {row['quantity']}")
+    if progress := row.get("returns"):
+        for key, part in progress.items():
+            name = "주 물품" if key == "main" else "연계 물품"
+            lines.append(f"{name} · 미반납 {part['remaining']}개 · 정상 반납 {part['normal']}개")
+            if part["damaged"] or part["missing"]:
+                lines.append(f"점검 {part['damaged']}개 · 분실 {part['missing']}개")
     if row.get("decision"):
         lines.append(row["decision"])
     if row.get("position"):

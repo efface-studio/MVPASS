@@ -39,10 +39,38 @@ def occupied(
         ):
             ref = block["resource_id"]
             result[ref].append(Period(block["starts"], block["ends"], by_id[ref]["units"]))
+    items = [key for key, asset in by_id.items() if asset["kind"] == "item"]
+    if items:
+        # A damaged/lost unit stays unavailable across future bookings and extensions.
+        # Each normal return or repair has its own cleaning interval.
+        for hold in ctx.conn.execute(
+            """SELECT resource_id,linked_id,damaged+missing AS held,linked_damaged+linked_missing AS extra
+               FROM applications WHERE org_id=%s AND site_id=%s
+                AND damaged+missing+linked_damaged+linked_missing>0
+                AND (resource_id=ANY(%s) OR linked_id=ANY(%s))""",
+            (ctx.org, site, items, items),
+        ):
+            for ref, count in (
+                (hold["resource_id"], hold["held"]),
+                (hold["linked_id"], hold["extra"]),
+            ):
+                if count and ref in result:
+                    result[ref].append(Period(low, high, count))
+        for row in ctx.conn.execute(
+            """SELECT resource_id,changed_at,ready_at,
+                CASE WHEN operation='restore' THEN damaged+missing ELSE normal END AS units
+               FROM rental_movements WHERE org_id=%s AND site_id=%s AND resource_id=ANY(%s)
+                AND ready_at>changed_at AND ready_at>%s AND changed_at<%s""",
+            (ctx.org, site, items, low, high),
+        ):
+            if row["units"]:
+                result[row["resource_id"]].append(
+                    Period(row["changed_at"], row["ready_at"], row["units"])
+                )
     # The configured setup/cleanup periods are at most 24 h. Fetch one extra
     # day on either side. Unreturned overdue units block all later requests.
     rows = ctx.conn.execute(
-        """SELECT resource_id,linked_id,quantity,starts,ends,state,started_at,finished_at,conditions
+        """SELECT resource_id,linked_id,quantity,settled,linked_settled,starts,ends,state,started_at,finished_at,conditions,rental
             FROM applications WHERE org_id=%s AND site_id=%s
             AND (resource_id=ANY(%s) OR linked_id=ANY(%s))
             AND id IS DISTINCT FROM %s::uuid AND starts<%s
@@ -85,7 +113,13 @@ def occupied(
                 start = min(start, row["started_at"])
             if start >= high or end <= low:
                 continue
-            units = row["quantity"] if not linked else policy.get("linked_count", 1)
+            units = (
+                row["rental"]["linked_count"] - row["linked_settled"]
+                if linked
+                else row["quantity"] - row["settled"]
+            )
+            if not units:
+                continue
             if by_id[ref]["kind"] == "room" and not config.get("shared", False):
                 units = by_id[ref]["units"]
             result[ref].append(Period(start, end, units))

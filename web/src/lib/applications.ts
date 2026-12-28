@@ -42,6 +42,8 @@ export interface ManagedAsset extends Asset {
   site_name: string;
   enabled: boolean;
   in_use: number;
+  damaged?:number;
+  missing?:number;
   archived: boolean;
 }
 export interface Portal {
@@ -72,7 +74,9 @@ export interface Catalog extends Intake {
   consent: string;
   retention_days: number;
 }
+export type ReturnPart={remaining:number;normal:number;damaged:number;missing:number};
 export interface Receipt {
+  returns?:{main:ReturnPart;linked?:ReturnPart};
   decision?:string;
   promoted_at?:number;
   calendar_revision?:number;
@@ -150,6 +154,12 @@ export function requestStatus(kind: Kind, state: RequestState) {
 }
 
 export function applicationStatus(row:Receipt){
+  if(row.returns){
+    const {main,linked}=row.returns;
+    const left=main.remaining+(linked?.remaining??0);
+    if(row.state==="in_use"&&left<row.quantity+(row.rental?.linked_count??0))return "부분 반납";
+    if(row.state==="completed"&&(main.damaged||main.missing||linked?.damaged||linked?.missing))return "대여 종료 · 점검 필요";
+  }
   if(row.state==="waiting"&&row.position)return "대기 "+row.position+"번";
   if(row.rental&&row.state==="approved")return "수령 대기";
   if(row.rental&&row.state==="expired")return "미수령 만료";
