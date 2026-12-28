@@ -25,7 +25,7 @@ export function MemberInfo({member,organization,exit}:{member:Member;organizatio
   const [busy,pending]=useState(false);
   const rules=member.operations;
   if(!rules)return <p>기관 설정이 변경되었습니다. 화면을 새로 열어 주세요.</p>;
-  if(!data)return <PortalLoading error={error} retry={()=>refresh(r=>r+1)}/>;
+  if(!data)return <PortalLoading shape="detail" error={error} retry={()=>refresh(r=>r+1)}/>;
   if("state" in data){
     if(data.state==="pending")return <section className="yc-profile">
       <h2>법정대리인 동의 확인 중</h2>

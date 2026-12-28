@@ -1,15 +1,16 @@
 .member-list { border-top: 1px solid var(--color-line); }
-.member-list a { display:flex; align-items:center; gap:16px; padding:22px 4px; border-bottom:1px solid var(--color-line); }
+.member-list a { display:flex; align-items:center; gap:12px; padding:17px 2px; border-bottom:1px solid var(--color-line); }
 .member-list a:hover { background:#f5f8fc; }
 .member-list svg { width:20px; color:var(--color-sea); flex-shrink:0; }
-.member-list strong { flex:1; font-size:17px; }
+.member-list strong { flex:1; font-size:16px; font-weight:650; }
+.member-list a>svg:last-child { color:var(--color-muted); width:17px; }
 .member-list small { display:block; margin-top:4px; color:var(--color-muted); }
 .member-missing { color:var(--color-muted); line-height:1.8; }
 
 .member-shell .application-page { width:100%; padding:0; }
 .member-access { min-width:0; }
 .member-access h2 { margin:0 0 16px; font-size:22px; }
-.member-access + section { padding-top:8px; border-top:1px solid var(--color-line); margin-top:24px; }
+.member-access + .guest-sites { padding-top:8px; border-top:1px solid var(--color-line); margin-top:24px; }
 .member-access .access-intro { color:var(--color-muted); line-height:1.65; margin-bottom:26px; }
 .member-access .member-back { margin:0 0 14px -5px; color:var(--color-muted); gap:7px; }
 .member-signin .member-form { margin-top:26px; gap:14px; }
@@ -22,8 +23,9 @@
 .member-recovery button { position:relative; font-size:14px; color:var(--color-muted); font-weight:550; min-height:44px; padding:8px 16px; }
 .member-recovery button:hover { color:var(--color-sea); }
 .member-recovery button + button::before { position:absolute; left:0; top:calc(50% - 6px); height:12px; width:1px; content:""; background:var(--color-line); }
-.member-join { gap:5px; font-size:15px; margin:14px auto 0; }
-.member-join .link { font-size:15px; gap:1px; min-height:44px; }
+.member-join { margin-top:10px; }
+.member-join .btn { width:100%; min-height:50px; border-radius:12px; font-size:16px; font-weight:620; }
+.member-join .btn:is(:hover,:focus-visible) { border-color:var(--color-sea); color:var(--color-sea); }
 .member-found { display:grid; gap:24px; }
 .member-found strong { color:var(--color-sea); }
 .member-found .btn, .member-access .member-form > .btn { font-size:17px; border-radius:12px; min-height:54px; }
@@ -62,6 +64,11 @@ dialog:has(.member-ticket) .fields { padding:14px 10px; }
   gap:10px;
   width:100%;
 }
+.ticket-validity { display:grid; gap:9px; justify-items:center; width:min(72%,236px); font-size:16px; font-variant-numeric:tabular-nums; }
+.ticket-validity progress { width:100%; height:5px; background:#e7ebf1; color:var(--color-sea); border:none; border-radius:8px; overflow:hidden; appearance:none; }
+.ticket-validity progress::-webkit-progress-bar { background:#e7ebf1; }
+.ticket-validity progress::-webkit-progress-value { background:var(--color-sea); }
+.ticket-validity progress::-moz-progress-bar { background:var(--color-sea); }
 .ticket-placeholder {
   width:min(100%,300px,max(140px,calc(94dvh - 235px)));
   aspect-ratio:1;

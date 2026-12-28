@@ -81,9 +81,13 @@ test("기기 시계를 되돌려도 시간이 끝나면 QR을 감추고 오프�
     return route.fulfill({json:{id:pass.id,state:"attended",moment:at/1000+28}});
   });
   await expect(image(page)).toBeVisible();
+  const validity=page.getByRole("progressbar",{name:"QR 남은 시간"});
+  await expect(validity).toHaveAttribute("max","30");
+  await expect(validity).toHaveAttribute("aria-valuetext",/^\d+초$/);
   await page.clock.setSystemTime(new Date(at-3600000));
   await page.clock.fastForward(31000);
   await expect(image(page)).toHaveCount(0,{timeout:1200});
+  await expect(validity).toHaveCount(0);
   const retry=button(page,"출석 결과 다시 확인");
   await expect(retry).toBeVisible();
   const stopped=reads;

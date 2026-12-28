@@ -1,8 +1,8 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useState, type FormEvent } from "react";
-import { Check, ChevronRight } from "lucide-react";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Check } from "lucide-react";
 import { providers, type SocialConnection } from "@/lib/social";
 import {saveBeforeRedirect,type MemberSelection} from "@/lib/memberSelection";
 import { SignInChoices } from "./SocialSignIn";
@@ -15,8 +15,8 @@ import type { Kind } from "@/lib/applications";
 import { PortalLoading } from "./Portal";
 import type { EnrollmentResult } from "../center/Enrollment";
 
-const Signup=dynamic(()=>import("./Signup"),{loading:()=> <PortalLoading/>});
-const Recovery=dynamic(()=>import("./Recovery").then(m=>m.Recovery),{loading:()=> <PortalLoading/>});
+const Signup=dynamic(()=>import("./Signup"),{loading:()=> <PortalLoading shape="form"/>});
+const Recovery=dynamic(()=>import("./Recovery").then(m=>m.Recovery),{loading:()=> <PortalLoading shape="form"/>});
 
 export interface Member extends PortalOptions {
   name:string;
@@ -30,7 +30,7 @@ export interface Member extends PortalOptions {
   site_id?:string;
 }
 
-type AccountProps = {selection?:MemberSelection;signup?:boolean;link?: SocialConnection; cancelLink?:()=>void; csrf?:string; organization:string; slug:string; enter:(m:Member)=>void; branch?:string; start?:"login"|"signup"};
+type AccountProps = {guestSites?:ReactNode;selection?:MemberSelection;signup?:boolean;link?: SocialConnection; cancelLink?:()=>void; csrf?:string; organization:string; slug:string; enter:(m:Member)=>void; branch?:string; start?:"login"|"signup"};
 
 function savedId(key:string){
   try{
@@ -48,7 +48,7 @@ function remember(key:string,value:string){
   }
 }
 
-export function Account({organization,slug,enter,branch,selection,start="login",signup=true,link:pending,cancelLink,csrf}:AccountProps) {
+export function Account({guestSites,organization,slug,enter,branch,selection,start="login",signup=true,link:pending,cancelLink,csrf}:AccountProps) {
   const key="mvpass.member."+slug+".login";
   const [initial,prefill]=useState(()=>savedId(key));
   const [save,toggle]=useState(!!initial);
@@ -83,7 +83,7 @@ export function Account({organization,slug,enter,branch,selection,start="login",
       finish(found?"login":"changed");
     }}/>;
 
-  return <section className="member-access member-signin">
+  return <><section className="member-access member-signin">
     <h2>{link?providers[link.provider].name+" 계정 연결":"회원 로그인"}</h2>
     {selection&&!link&&mode==="login"&&<p className="social-info">
       로그인 후 선택한 {selection.kind==="room"?"공간 예약을":"물품 대여를"} 이어갈 수 있어요.
@@ -114,9 +114,10 @@ export function Account({organization,slug,enter,branch,selection,start="login",
     </div>
     {!link&&<SignInChoices beforeRedirect={()=>saveBeforeRedirect(slug,selection)}/>}
     {signup?<div className="member-join">
-      <span>처음 이용하시나요?</span>
-      <button type="button" className="link" disabled={busy} onClick={()=>open("signup")}>회원가입<ChevronRight size={16} aria-hidden/></button>
+      <button type="button" className="btn" disabled={busy} onClick={()=>open("signup")}>회원가입</button>
     </div>:<p className="signup-closed">현재 온라인 회원가입 접수가 닫혀 있습니다.</p>}</>}
     {link&&<button type="button" className="link social-cancel" disabled={busy} onClick={cancelLink}>연결하지 않고 돌아가기</button>}
-  </section>;
+  </section>
+    {!link&&guestSites}
+  </>;
 }
