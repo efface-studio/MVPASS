@@ -3,8 +3,7 @@ import SwiftUI
 
 /// Transparent outlines over the live camera layer, including during feedback.
 final class FaceReticle: UIView {
-    private var targets: [CGRect] = []
-    private var feedback: FaceFeedback?
+    private var overlay: FaceOverlay?
     private var outlines: [CAShapeLayer] = []
 
     override init(frame: CGRect) {
@@ -16,9 +15,8 @@ final class FaceReticle: UIView {
 
     required init?(coder: NSCoder) { nil }
 
-    func display(_ targets: [CGRect], feedback: FaceFeedback?, on preview: AVCaptureVideoPreviewLayer) {
-        self.targets = targets
-        self.feedback = feedback
+    func display(_ overlay: FaceOverlay?, on preview: AVCaptureVideoPreviewLayer) {
+        self.overlay = overlay
         place(on:preview)
     }
 
@@ -28,7 +26,7 @@ final class FaceReticle: UIView {
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         frame = preview.bounds
-        let count = feedback?.boxes.count ?? targets.count
+        let count = overlay?.boxes.count ?? 0
         while outlines.count < count {
             let line = CAShapeLayer()
             line.fillColor = nil
@@ -41,19 +39,9 @@ final class FaceReticle: UIView {
         }
         for (index,line) in outlines.enumerated() {
             line.isHidden = true
-            guard index < count, !bounds.isEmpty else { continue }
-            let rect: CGRect
-            let state: FaceBox.State
-            if let feedback {
-                let size = feedback.size
-                let box = feedback.boxes[index]
-                rect = box.mirrored(from:size,into:AVMakeRect(aspectRatio:size,insideRect:bounds))
-                state = box.state
-            } else {
-                rect = preview.layerRectConverted(fromMetadataOutputRect:targets[index])
-                state = .detected
-            }
-            guard let box = FaceBox.outline(rect,in:bounds) else { continue }
+            guard let overlay, index < count,
+                  let box = overlay.outline(at:index,in:bounds) else { continue }
+            let state = overlay.boxes[index].state
             let radius = min(16,min(box.width,box.height)*0.12)
             line.frame = bounds
             line.path = UIBezierPath(roundedRect:box,cornerRadius:radius).cgPath
@@ -174,12 +162,18 @@ struct FaceCaptureView: View {
         .padding(.horizontal,16).padding(.vertical,6)
     }
 
+    private var faceOverlay: FaceOverlay? {
+        if let feedback = camera.feedback {
+            return FaceOverlay(size:feedback.size,boxes:feedback.boxes)
+        }
+        return enrolling ? nil : camera.targets
+    }
+
     private func preview(wide: Bool) -> some View {
         let aspect = camera.captureSize.map { $0.width / $0.height } ?? (wide ? 4.0/3 : 3.0/4)
         return ZStack {
             if camera.live || camera.feedback != nil {
-                Feed(session:camera.session,fullFrame:true,targets:enrolling ? [] : camera.targets,
-                     feedback:camera.feedback)
+                Feed(session:camera.session,fullFrame:true,overlay:faceOverlay)
                     .accessibilityHidden(true)
                 if enrolling && scanning { RotationOverlay(guide:guide) }
             } else {
@@ -216,7 +210,7 @@ struct FaceCaptureView: View {
                     hint("흰 선이 남은 방향으로 가볍게 움직여 주세요")
                 } else if enrolling && !guide.ready {
                     hint("정면을 확인하면 바로 시작해요")
-                } else if !enrolling && camera.targets.isEmpty && camera.status.instruction == "카메라를 바라봐 주세요" {
+                } else if !enrolling && camera.targets == nil && camera.status.instruction == "카메라를 바라봐 주세요" {
                     hint("카메라와 가장 가까운 한 분을 확인해요")
                 }
             }

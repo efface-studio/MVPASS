@@ -146,14 +146,14 @@ final class FeedView: UIView {
     override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
     #if MVPASS_FACE_TRIAL
     private var reticle: FaceReticle?
-    func showFaces(_ targets: [CGRect], feedback: FaceFeedback?) {
-        if reticle == nil, !targets.isEmpty || feedback != nil {
+    func showFaces(_ overlay: FaceOverlay?) {
+        if reticle == nil, overlay != nil {
             let frame = FaceReticle(frame:.zero)
             addSubview(frame)
             reticle = frame
         }
         guard let preview = layer as? AVCaptureVideoPreviewLayer else { return }
-        reticle?.display(targets,feedback:feedback,on:preview)
+        reticle?.display(overlay,on:preview)
     }
     #endif
 
@@ -207,8 +207,7 @@ struct Feed: UIViewRepresentable {
     let session: AVCaptureSession
     var fullFrame = false
     #if MVPASS_FACE_TRIAL
-    var targets: [CGRect] = []
-    var feedback: FaceFeedback? = nil
+    var overlay: FaceOverlay? = nil
     #endif
     func makeUIView(context: Context) -> FeedView {
         let view = FeedView()
@@ -225,7 +224,7 @@ struct Feed: UIViewRepresentable {
             if layer.videoGravity != gravity { layer.videoGravity = gravity }
             mirrorPreview(layer)
             #if MVPASS_FACE_TRIAL
-            view.showFaces(targets,feedback:feedback)
+            view.showFaces(overlay)
             #endif
         }
     }

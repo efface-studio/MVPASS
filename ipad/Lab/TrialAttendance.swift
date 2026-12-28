@@ -993,13 +993,33 @@ struct FaceBox: Equatable {
         guard !rect.isEmpty, !rect.isInfinite, bounds.width > 8, bounds.height > 8 else { return nil }
         let margin = min(rect.width,rect.height)*0.035
         let box = rect.insetBy(dx:-margin,dy:-margin).intersection(bounds.insetBy(dx:3,dy:3))
-        return !box.isNull && box.width > 8 && box.height > 8 ? box : nil
+        // A sliver of a face entering the frame must not become a horizontal bar.
+        // Only suppress drawing. Matching and feedback continuity use the original detection.
+        guard !box.isNull, box.width > 8, box.height > 8,
+              box.width <= box.height * 1.12, box.height <= box.width * 2.2 else { return nil }
+        return box
     }
 
+    // The front preview uses resizeAspect and is mirrored. Use one scale even
+    // during layout changes when its aspect differs from the capture buffer.
     func mirrored(from image: CGSize, into preview: CGRect) -> CGRect {
-        let sx = preview.width/image.width, sy = preview.height/image.height
-        return CGRect(x:preview.maxX-rect.maxX*sx,y:preview.minY+rect.minY*sy,
-                      width:rect.width*sx,height:rect.height*sy)
+        guard image.width > 0, image.height > 0, image.width.isFinite, image.height.isFinite,
+              !preview.isInfinite, !preview.isEmpty else { return .null }
+        let scale = min(preview.width/image.width, preview.height/image.height)
+        return CGRect(x:preview.midX + (image.width/2-rect.maxX)*scale,
+                      y:preview.midY + (rect.minY-image.height/2)*scale,
+                      width:rect.width*scale,height:rect.height*scale)
+    }
+}
+
+/// Geometry and pixel dimensions always come from the same captured frame.
+struct FaceOverlay: Equatable {
+    let size: CGSize
+    let boxes: [FaceBox]
+
+    func outline(at index: Int, in bounds: CGRect) -> CGRect? {
+        let rect = boxes[index].mirrored(from:size,into:bounds)
+        return FaceBox.outline(rect,in:bounds)
     }
 }
 
