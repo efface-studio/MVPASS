@@ -23,7 +23,7 @@ def main() -> None:
     if not devices:
         control = quote(secret("db_control"), safe="")
         os.environ["FP_CONTROL_URL"] = f"postgresql://facepass_control:{control}@db:5432/mvpass"
-    if command[0] in {"migrate", "admin", "platform"}:
+    if command[0] in {"migrate", "admin", "platform", "operator-recovery"}:
         owner = quote(secret("db_owner"), safe="")
         os.environ["FP_ADMIN_URL"] = f"postgresql://postgres:{owner}@db:5432/mvpass"
     else:
