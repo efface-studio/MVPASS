@@ -6,11 +6,16 @@ import re
 import urllib.error
 import urllib.request
 from urllib.parse import urlparse
+
 from build import FILES, LOCALES, PAGES
 
 
+def deployment_request(url):
+    return urllib.request.Request(url, headers={"User-Agent": "MovePass-Deploy-Check/1.0 (+https://mvpass.kr)"})
+
+
 def check(url, encoding='identity'):
-    request = urllib.request.Request(url, headers={"User-Agent": "MovePass-Deploy-Check/1.0 (+https://mvpass.kr)"})
+    request = deployment_request(url)
     request.add_header("Accept-Encoding", encoding)
     with urllib.request.urlopen(request, timeout=18) as response:
         body = response.read()
@@ -49,9 +54,8 @@ def check(url, encoding='identity'):
                 raise RuntimeError("Unexpected noindex on " + url)
             chunks = re.findall(rb'(?:href|src)="(/_next/static/[^"?]+)', body)
             return match[1], {chunk.decode() for chunk in chunks}
-        if urlparse(url).path.startswith("/_next/static/"):
-            if "immutable" not in headers.get("Cache-Control", ""):
-                raise RuntimeError("Missing immutable cache policy on " + url)
+        if urlparse(url).path.startswith("/_next/static/") and "immutable" not in headers.get("Cache-Control", ""):
+            raise RuntimeError("Missing immutable cache policy on " + url)
         if urlparse(url).path.startswith(("/product/", "/fonts/", "/mvpass.svg")):
             ttl = re.search(r"max-age=(\d+)", headers.get("Cache-Control", ""))
             if not ttl or int(ttl[1]) < 3600:
@@ -63,7 +67,7 @@ def check(url, encoding='identity'):
 def check_missing(origin, locale):
     path = locale + "/unknown-mvpass-page"
     try:
-        urllib.request.urlopen(origin + path, timeout=18).close()
+        urllib.request.urlopen(deployment_request(origin + path), timeout=18).close()
     except urllib.error.HTTPError as response:
         with response:
             html = response.read()
