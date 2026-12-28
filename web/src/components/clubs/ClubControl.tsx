@@ -5,6 +5,7 @@ import { Plus, RefreshCw } from "lucide-react";
 import { request, stamp, textField, useResource } from "@/lib/api";
 import { Loading, Modal, Pill } from "../Shared";
 import { Picker } from "../Picker";
+import { ExcelButton } from "../ExcelButton";
 import { ClubFields, ClubHeading, Empty, More, NoticeBody, readClub } from "./Shared";
 import { categories, decisions, type Access, type ClubManagement, type Notice, type Panel } from "./types";
 import ClubRoll from "./ClubRoll";
@@ -12,7 +13,7 @@ import ClubRoll from "./ClubRoll";
 const tabs={review:"가입 심사",people:"동아리원",attendance:"활동 출석",posts:"소식",settings:"운영 설정"};
 type View=keyof typeof tabs;
 
-export default function ClubControl({path,area,csrf,back}:Access&{back:()=>void}){
+export default function ClubControl({path,area,csrf,back,ctx}:Access&{back:()=>void}){
   const [revision,update]=useState(0);
   const refresh=()=>update(n=>n+1);
   const [view,select]=useState<View>("review");
@@ -24,7 +25,7 @@ export default function ClubControl({path,area,csrf,back}:Access&{back:()=>void}
     <button type="button" className="link" onClick={back}>돌아가기</button>
     <Loading shape="form" error={error}/>
   </>;
-  const panel={path,area,csrf,refresh,data};
+  const panel={path,area,csrf,refresh,data,ctx};
   return <>
     <ClubHeading club={data.club} back={back} returnLabel={area==="admin"?"동아리 목록":"동아리로 돌아가기"}/>
     <div className="club-line">
@@ -44,12 +45,16 @@ export default function ClubControl({path,area,csrf,back}:Access&{back:()=>void}
 
 type Slice=Panel&{offset:number;move:(offset:number)=>void};
 
-function ReviewList({data,path,area,csrf,refresh,offset,move}:Slice){
+function ReviewList({data,path,area,ctx,csrf,refresh,offset,move}:Slice){
   const [review,set]=useState<{id:string;approve:boolean}>();
   const leave=()=>set(undefined);
   const picked=data.applications.find(a=>a.id===review?.id);
   return <>
-    <h3>가입 신청 내역</h3>
+    <div className="club-line">
+      <h3>가입 신청 내역</h3>
+      {ctx&&area==="admin"&&<ExcelButton ctx={ctx} name="동아리-가입심사" path={path+"/manage/directory.xlsx?view=reviews"}
+        disabled={!data.applications.length&&offset===0}/>}
+    </div>
     {data.applications.length===0&&<Empty text="이 페이지에 가입 신청이 없습니다."/>}
     {data.applications.map(row=><article key={row.id} className="club-row">
       <div className="club-line">
@@ -77,13 +82,17 @@ function ReviewList({data,path,area,csrf,refresh,offset,move}:Slice){
   </>;
 }
 
-function People({data,path,area,csrf,refresh}:Panel){
+function People({data,path,area,ctx,csrf,refresh}:Panel){
   const [change,set]=useState<{id:string;remove:boolean}>();
   const person=data.members.find(m=>m.user_id===change?.id);
   const leave=()=>set(undefined);
   const title=change?.remove?"명단에서 제외":person?.role==="leader"?"일반 회원으로 변경":"회장 지정";
   return <>
-    <h3>동아리원 {data.members.length}명</h3>
+    <div className="club-line">
+      <h3>동아리원 {data.members.length}명</h3>
+      {ctx&&area==="admin"&&<ExcelButton ctx={ctx} name="동아리-동아리원" path={path+"/manage/directory.xlsx?view=members"}
+        disabled={!data.members.length}/>}
+    </div>
     <p className="muted">회장은 명단에 표시되는 역할입니다. 운영 권한은 운영 설정에서 담당자에게 부여합니다.</p>
     {data.members.length===0&&<Empty text="가입한 동아리원이 없습니다."/>}
     {data.members.map(m=><div className="club-line club-row" key={m.user_id}>

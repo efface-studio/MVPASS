@@ -13,10 +13,14 @@
 .period-insights > header [role=group], .trend-tools [role=group] {
   display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); padding:3px; gap:2px; border-radius:9px;
 }
-.period-insights > header [role=group] { width:186px; border:1px solid #e7ebf1; background:#f3f5f8; }
-.period-insights > header button { min-height:32px; border-radius:6px; color:#56657a; font-size:14px; font-weight:560; white-space:nowrap; }
-.period-insights > header button:hover { color:var(--color-ink); }
-.period-insights > header [aria-pressed=true] { background:white; color:var(--color-ink); font-weight:680; box-shadow:0 1px 4px #10203a1f; }
+.insight-actions { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+.period-insights > header .insight-range {
+  grid-template-columns:repeat(3,54px) repeat(2,69px) 94px;
+  border:1px solid #e7ebf1; background:#f3f5f8;
+}
+.period-insights .insight-range button { min-height:32px; border-radius:6px; color:#56657a; font-size:14px; font-weight:560; white-space:nowrap; }
+.period-insights .insight-range button:hover { color:var(--color-ink); }
+.period-insights .insight-range [aria-pressed=true] { background:white; color:var(--color-ink); font-weight:680; box-shadow:0 1px 4px #10203a1f; }
 .insight-totals { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(138px,100%),1fr)); border-radius:12px; border:1px solid var(--color-line); }
 .insight-totals button { position:relative; display:grid; align-content:start; justify-items:start; text-align:left; font-weight:570; font-size:14px; color:#48566d; padding:17px clamp(14px,1.5vw,24px); gap:4px; }
 .insight-totals button + button::before { content:""; position:absolute; left:0; top:16%; height:68%; width:1px; background:var(--color-line); }
@@ -48,7 +52,7 @@
 @media (max-width:580px) {
   .dashboard-views { gap:18px; }
   .dashboard-views button { font-size:14px; gap:6px; }
-  .period-insights > header button { min-height:36px; }
+  .period-insights .insight-range button { min-height:36px; }
   .insight-breakdown { padding:16px; }
 }
 
@@ -112,4 +116,37 @@
   .today-brief :is(button,a) { grid-template-columns:minmax(0,1fr) auto auto; min-height:56px; align-items:center; gap:3px 6px; }
   .today-brief strong { grid-area:1/2/3/3; font-size:17px; }
   .today-brief small { grid-column:1; font-size:12px; }
+}
+
+.insight-range button { display:flex; align-items:center; justify-content:center; gap:5px; }
+.insight-dates { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(168px,100%),1fr)); gap:12px; }
+.insight-dates .calendar-trigger { min-width:0; width:100%; }
+.insight-drill h3 { margin:18px 0 6px; font-size:19px; line-height:1.38; overflow-wrap:anywhere; }
+.insight-drill .link { display:inline-flex; align-items:center; gap:5px; }
+.insight-drill p { font-size:13px; }
+.insight-record-count { margin:22px 0 10px; display:grid; gap:4px; }
+.insight-record-count span { font-size:13px; color:var(--color-muted); }
+.insight-drill li { display:grid; gap:6px; padding:14px 0; border-top:1px solid var(--color-line); }
+.insight-drill li > div { display:flex; justify-content:space-between; align-items:baseline; gap:3px 10px; flex-wrap:wrap; overflow-wrap:anywhere; }
+.insight-drill li > div:last-child { font-size:13px; color:var(--color-muted); }
+.insight-drill li time { font-variant-numeric:tabular-nums; }
+.insight-link { color:var(--color-sea); font-weight:640; text-decoration:underline; text-decoration-color:color-mix(in srgb,currentColor 40%,transparent); text-underline-offset:3px; padding-block:6px; margin-block:-6px; }
+.insight-link:is(:focus-visible,:hover) { text-decoration-color:currentColor; }
+.insight-link:focus-visible { outline:2px solid var(--color-sea); outline-offset:2px; }
+@container insights (max-width:840px) {
+  .period-insights > header { display:grid; grid-template-columns:minmax(0,1fr) auto; }
+  .period-insights .insight-actions { display:contents; }
+  .period-insights > header .insight-range { width:100%; grid-area:2 / 1 / 3 / -1; grid-template-columns:repeat(3,minmax(0,.8fr)) repeat(2,minmax(0,1fr)) minmax(88px,1.36fr); }
+  .insight-actions .excel-button { grid-area:1 / 2; }
+  .insight-actions .excel-error { grid-column:1/-1; }
+}
+@container insights (max-width:476px) {
+  .period-insights > header .insight-range { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .period-insights .insight-range button { min-height:38px; font-size:13px; gap:3px; }
+  .period-insights > header { row-gap:10px; }
+  .period-insights > header h2 { font-size:17px; }
+  .period-insights > header p { font-size:12px; word-break:keep-all; }
+}
+@container insights (max-width:307px) {
+  .insight-range svg { display:none; }
 }

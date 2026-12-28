@@ -51,7 +51,7 @@ export function Dashboard({ ctx, initialTrends = false }: { ctx: Context; initia
   const unit = "건" as const;
   return <div className="dashboard-body">
     <DashboardViews active={showStats} onChange={select}/>
-    {showStats ? <PeriodInsights revision={ctx.revision} site={ctx.site} metrics={[
+    {showStats ? <PeriodInsights ctx={ctx} revision={ctx.revision} site={ctx.site} metrics={[
       ...(hasAttendance(session) ? [{ key: "attendance", label: "출석", unit }] : []),
       ...(can(session, "reservation") ? [{ key: "reservation", label: "예약 이용", unit }] : []),
       ...kinds.filter(key => can(session, key)).map(key => ({ key, label: applicationKinds[key].title, unit })),

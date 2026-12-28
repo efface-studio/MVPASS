@@ -132,3 +132,11 @@
   .club-line > .actions { flex-wrap: wrap; }
   .club-area .btn, .club-area .link { min-height: 44px; }
 }
+
+.club-month { margin:16px 0; padding:14px 0; border-block:1px solid var(--color-line); }
+.club-month .pick-trigger { width:auto; min-width:132px; }
+.club-month .club-actions { gap:8px; }
+@container club (max-width:420px) {
+  .club-month .club-actions { width:100%; }
+  .club-month .pick-trigger { min-width:0; flex:1 1 112px; }
+}

@@ -1,5 +1,7 @@
 "use client";
 
+import { can } from "@/lib/features";
+import { ExcelButton } from "../ExcelButton";
 import { Picker } from "../Picker";
 import { useEffect, useState } from "react";
 import { ChevronLeft, Plus, RefreshCw } from "lucide-react";
@@ -17,7 +19,11 @@ function Breakdown({row}:{row:Totals}){
 }
 
 export default function ClubRoll(props:Panel){
-  const {data,path,area,csrf,refresh}=props;
+  const {data,path,area,csrf,refresh,ctx}=props;
+  const [preferred,pickMonth]=useState("");
+  const months=Array.from(new Set(data.sessions.map(s=>s.day.slice(0,7))));
+  const [current]=useState(()=>localDate(Date.now()/1000).slice(0,7));
+  const month=months.includes(preferred)?preferred:months.find(m=>m<=current)??months.at(-1);
   const [selected,select]=useState("");
   const [creating,set]=useState("");
   const [stats,show]=useState(false);
@@ -30,6 +36,14 @@ export default function ClubRoll(props:Panel){
       </button>
     </div>
     <p className="muted">활동을 추가한 시점의 동아리원으로 출석부를 만듭니다. 일반 출석과 별도로 집계합니다.</p>
+    {ctx&&area==="admin"&&can(ctx.session,"xlsx")&&month&&<div className="club-line club-month">
+      <b>월별 출석 요약</b>
+      <div className="club-actions">
+        <Picker label="출석 집계 월" value={month} onChange={pickMonth}
+          options={months.map(value=>({value,label:value.slice(0,4)+"년 "+Number(value.slice(5))+"월"}))}/>
+        <ExcelButton ctx={ctx} name={"동아리-월별출석-"+month} path={path+"/manage/month.xlsx?month="+month}/>
+      </div>
+    </div>}
     {!data.sessions.length&&<Empty text={data.members.length?"등록된 활동이 없습니다.":"먼저 동아리 가입 신청을 승인해 주세요."}/>}
     {data.stats.length>0&&<button className="link" type="button" aria-expanded={stats} onClick={()=>show(!stats)}>{stats?"활동 목록":"회원별 출석 통계"}</button>}
     {stats?data.stats.map(row=><div className="club-row" key={row.user_id}><b>{row.name} · 총 {row.total}회</b><Breakdown row={row}/></div>):
@@ -65,7 +79,7 @@ function Countdown({issued}:{issued:CheckCode}){
 }
 
 type Action="issue"|"close"|"remove"|"edit";
-function RollDetail({id,path,area,csrf,back,refresh}:Panel&{id:string;back:()=>void}){
+function RollDetail({id,path,area,csrf,back,refresh,ctx}:Panel&{id:string;back:()=>void}){
   const target=path+"/manage/sessions/"+id;
   const [revision,update]=useState(0);
   const reload=()=>{update(n=>n+1);refresh();};
@@ -92,7 +106,11 @@ function RollDetail({id,path,area,csrf,back,refresh}:Panel&{id:string;back:()=>v
     </div>
     <div className="club-line">
       <b>출석 명단</b>
-      <button className="btn" type="button" onClick={()=>set("edit")} disabled={!records.length}>직접 출석 처리</button>
+      <div className="club-actions">
+        {ctx&&area==="admin"&&<ExcelButton ctx={ctx} disabled={!records.length} name={"동아리-출석부-"+data.day}
+          path={target+"/export.xlsx?revision="+data.revision}/>}
+        <button className="btn" type="button" onClick={()=>set("edit")} disabled={!records.length}>직접 출석 처리</button>
+      </div>
     </div>
     {records.map(row=><div className="club-line club-row" key={row.user_id}>
       <div><strong>{row.name}</strong>{row.note&&<small>메모 · {row.note}</small>}</div>

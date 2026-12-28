@@ -1,3 +1,5 @@
+import type { Context } from "@/lib/types";
+
 export type Club = {
   id:string; name:string; field:string; summary:string; description:string; meeting_info:string;
   target:string; active:boolean; recruiting:boolean; sort_order:number; revision:number;
@@ -26,5 +28,5 @@ export type ClubManagement={
   stats:(Totals&{user_id:string;name:string})[];
 };
 export type Roll=SessionInfo&{revision:number;records:(Mark&{user_id:string;name:string;note:string})[]};
-export interface Access {path:string;csrf:string;area:"admin"|"member"}
+export interface Access {ctx?:Context;path:string;csrf:string;area:"admin"|"member"}
 export interface Panel extends Access {data:ClubManagement;refresh:()=>void}

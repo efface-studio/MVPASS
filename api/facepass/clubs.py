@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import ConfigDict, Field, StrictBool, StringConstraints
 
+from . import sheets
 from .auth import Admin, admin
 from .db import Scope, bind, needed
 from .members import Member, member
@@ -175,8 +176,13 @@ def mask(name: str):
 
 
 @router.get(ADMIN)
-def list_admin(offset: int = Query(0, ge=0), ctx: Admin = Depends(site_admin)):
-    return catalog(ctx, None, offset=offset)
+def list_admin(
+    offset: int = Query(0, ge=0), ctx: Admin = Depends(site_admin), *, excel: bool = False
+):
+    if not excel:
+        return catalog(ctx, None, offset=offset)
+    sheets.require(ctx)
+    return sheets.admin_file(ctx, "clubs", ctx.site, catalog(ctx, None, size=sheets.FETCH_ROWS))
 
 
 @router.post(ADMIN, status_code=201)

@@ -1,3 +1,4 @@
+import { expectExcel } from "./expectExcel";
 import {test,expect,type Page,type Locator} from "@playwright/test";
 import {readFile} from "node:fs/promises";
 import {randomBytes} from "node:crypto";
@@ -179,6 +180,7 @@ test("시설 관리에서 지점별 공간 수정·삭제와 동아리 일정 �
   await expect(page.locator(".yc-blocks")).toContainText("합주실 A · 동아리");
   await page.setViewportSize({width:360,height:780});
   await checkWidth(page);
+  await expectExcel(page,"이용불가일정");
   await button(page.locator(".yc-blocks"),"해제").click();
   await button(dialog,"해제").click();
   await expect(page.locator(".yc-blocks")).toHaveCount(0);
@@ -212,6 +214,7 @@ test("키오스크 실이용 내역 정정, 변경 이력, 교차 집계 및 센
   await dialog.locator("input[name=reason]").fill("현장 대조 후 추가");
   await button(dialog,"수정 저장").click();
   await expect(row).toContainText("1 / 2명");
+  await expectExcel(page,"공간이용-",true);
   await button(row,"실적 수정").click();
   await dialog.locator("summary").click();
   await expect(dialog).toContainText("현장 대조 후 추가");
@@ -225,6 +228,7 @@ test("키오스크 실이용 내역 정정, 변경 이력, 교차 집계 및 센
   await checkWidth(page);
   await page.setViewportSize({width:375,height:812});
   await checkWidth(page);
+  await expectExcel(page,"시설이용실적_",true);
   const download=page.waitForEvent("download");
   await button(page,"센터 양식 CSV").click();
   const file=await download;

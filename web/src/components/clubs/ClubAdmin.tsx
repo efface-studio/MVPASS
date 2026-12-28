@@ -7,6 +7,7 @@ import { can } from "@/lib/features";
 import type { Context } from "@/lib/types";
 import { enabledSites, SiteChoice } from "../ApplicationSettings";
 import { Loading, Modal } from "../Shared";
+import { ExcelButton } from "../ExcelButton";
 import ClubControl from "./ClubControl";
 import { ClubFields, Empty, ListingRows, More, readClub } from "./Shared";
 import type { Listing } from "./types";
@@ -36,12 +37,13 @@ function SiteClubs({site,ctx,initial}:{site:string;ctx:Context;initial?:string})
   const kiosk=can(ctx.session,"onsite")&&can(ctx.session,"qr","kiosk_login");
   const portal=useResource<{kiosk_enabled:boolean}>(kiosk?"/portals/"+site:null,ctx.revision+revision);
   const enabled=portal.data?.kiosk_enabled;
-  if(current)return <ClubControl path={path+"/"+current} csrf={csrf} area="admin" back={()=>{open("");refresh();}}/>;
+  if(current)return <ClubControl ctx={ctx} path={path+"/"+current} csrf={csrf} area="admin" back={()=>{open("");refresh();}}/>;
   return <>
     <div className="club-line">
       <div><h2>동아리 목록</h2><p className="muted">동아리를 선택하면 가입 심사와 활동별 출석부를 관리할 수 있습니다.</p></div>
       <div className="actions">
         <button type="button" onClick={refresh} className="icon" aria-label="동아리 새로고침"><RefreshCw size={17}/></button>
+        <ExcelButton ctx={ctx} name="동아리-목록" path={path+"?excel=true"} disabled={!result.data?.length}/>
         <button type="button" onClick={()=>creating(true)} className="btn primary"><Plus size={16}/>동아리 추가</button>
       </div>
     </div>

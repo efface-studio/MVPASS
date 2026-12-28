@@ -54,7 +54,7 @@ export interface Change {
 }
 export const actions:Record<string,string> = {
   "excel.organizations":"기관 목록 Excel 저장","excel.administrators":"관리자 계정 Excel 저장",
-  "excel.publications":"전체 발행 기록 Excel 저장",
+  "excel.publications":"전체 발행 기록 Excel 저장","excel.trends":"기간별 통계 Excel 저장",
   "excel.approvals":"기기 승인 Excel 저장","excel.fleet":"업데이트 기기 Excel 저장","excel.features":"사용 기능 Excel 저장",
   "excel.inquiries":"도입 문의 Excel 저장","excel.changes":"변경 이력 Excel 저장",
   "workspace.opened":"기관 업무 열기", "workspace.action":"기관 업무 처리",
