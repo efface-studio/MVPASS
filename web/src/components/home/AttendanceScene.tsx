@@ -9,6 +9,8 @@ import { useInteractive } from "./useInteractive";
 import { StatusBar } from "./PhoneScene";
 import { ramp, sceneSteps } from "./useScrollScene";
 
+import { useScrollFilm } from "./useScrollFilm";
+
 const timing = sceneSteps(.28, .435, .57, .748, .91);
 const phases = ["face", "matched", "login", "member", "scan", "result"] as const;
 const links = [["face-check-in",.167],["face-result",.35],["member-login",.51],["member-home",.64],["qr-check-in",.834]] as const;
@@ -108,6 +110,7 @@ export function AttendanceScene({lang = "ko"}: {lang?: Language}) {
     }
   }
   const scene = useRef<HTMLElement>(null);
+  useScrollFilm(scene, "optics");
   function seek(p:number) {
     const stage = scene.current?.querySelector<HTMLElement>("[data-pin]");
     if (stage) presentKiosk(stage,p);
@@ -149,8 +152,8 @@ export function AttendanceScene({lang = "ko"}: {lang?: Language}) {
     manual.current=requestAnimationFrame(step);
   }
 
-  return <section ref={scene} className="mp-attendance" id="attendance" aria-label={t("출석 방법", "Check-in", "签到方式", "チェックイン方法")}>
-    <div className="mp-attendance-stage" data-pin>
+  return <section ref={scene} data-track className="mp-attendance" id="attendance" aria-label={t("출석 방법", "Check-in", "签到方式", "チェックイン方法")}>
+    <div className="mp-attendance-stage" data-pin data-take>
       <div className="mp-frame mp-requests">
         <div className="mp-request-text">
           <div className="mp-request-kinds" role="group" aria-label={t("출석 방법 선택", "Choose check-in method", "选择签到方式", "チェックイン方法を選択")}>
@@ -191,6 +194,7 @@ export function AttendanceScene({lang = "ko"}: {lang?: Language}) {
             </div>
             <span className="mp-request-base" aria-hidden/>
           </div>
+          <video className="mp-optics-film" muted playsInline preload="auto" aria-hidden="true"/>
           <WebCheckIn state={state} login={()=>go(.635)} generate={generate}/>
         </div>
       </div>
