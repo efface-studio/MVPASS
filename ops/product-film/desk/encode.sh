@@ -15,11 +15,12 @@ encode_cut() {
     -colorspace bt709 -color_trc bt709 -color_primaries bt709 \
     -c:v libx264 -threads 5 -preset slow -g 15 -bf 2 -crf 18.5 -x264-params aq-mode=3 \
     -movflags +faststart -an "$out/$name-$width.mp4"
-  if [[ "$width" = 1920 || "$cut" = portrait ]]; then
+  if [[ "$width" = 1920 || "$cut" != wide ]]; then
     cwebp -quiet -q 92 -resize "$width" 0 "$work/$cut/000.jpg" -o "$out/$name.webp"
   fi
 }
 
 encode_cut wide desk 1920
 encode_cut wide desk 960
+encode_cut classic classic 1440
 encode_cut portrait portrait 960

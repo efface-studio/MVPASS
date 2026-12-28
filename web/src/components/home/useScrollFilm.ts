@@ -7,7 +7,7 @@ import { ramp } from "./useScrollScene";
 
 type Film = "desk" | "hardware" | "enroll";
 
-function filmFiles(name: Film, portrait: boolean, small: boolean) {
+function filmFiles(name: Film, portrait: boolean, small: boolean, classic: boolean) {
   if (name === "hardware") return {
     poster: hardwareCover(portrait),
     still: hardwareCover(portrait),
@@ -19,10 +19,14 @@ function filmFiles(name: Film, portrait: boolean, small: boolean) {
     still: "/product/enroll.webp",
     src: small ? "/product/enroll-small.mp4?v=319.2" : "/product/enroll.mp4?v=319.2",
   };
+  if (classic) return {
+    poster: "/product/classic.webp?v=336",
+    src: "/product/classic-1440.mp4?v=336",
+  };
   return {
-    poster: portrait ? "/product/portrait.webp?v=322" : "/product/desk.webp?v=322",
-    src: portrait ? "/product/portrait-960.mp4?v=322" :
-      small ? "/product/desk-960.mp4?v=322" : "/product/desk-1920.mp4?v=322",
+    poster: portrait ? "/product/portrait.webp?v=336" : "/product/desk.webp?v=336",
+    src: portrait ? "/product/portrait-960.mp4?v=336" :
+      small ? "/product/desk-960.mp4?v=336" : "/product/desk-1920.mp4?v=336",
   };
 }
 
@@ -35,7 +39,7 @@ const enrollmentShots = [
   [265, "angles", "turn"], [enrollmentComplete, "complete", "done"],
 ] as const;
 
-// Cue boundaries follow the edits of the 20 s desk film (both cuts use the same clock).
+// Cue boundaries follow the edits of the 20 s desk film (all cuts use the same clock).
 const lengthSeconds = 20;
 const captions = [
   ["checkin", 0, 5.2],
@@ -71,6 +75,7 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
     const reduce=matchMedia("(prefers-reduced-motion: reduce)");
     const portrait=matchMedia("(max-aspect-ratio:1/1)");
     const small=matchMedia("(max-width:960px)");
+    const classic=name==="desk"?matchMedia("(1/1 < aspect-ratio < 3/2)"):null;
     const hardware = stage && name === "hardware" ? connectDeviceChapters(root,stage,movie,portrait) : null;
     let visible=false, target=0, loaded=false;
     let inset: number | undefined;
@@ -136,7 +141,7 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
         delete stage.dataset.step;
         stage.style.removeProperty("--scan");
       }
-      const still = hardware?.poster() ?? filmFiles(name, portrait.matches, small.matches).still;
+      const still = hardware?.poster() ?? filmFiles(name, portrait.matches, small.matches, !!classic?.matches).still;
       if (visible && still && movie.getAttribute("poster") !== still) movie.poster = still;
       if (film) {
         film.setAttribute("data-still", "");
@@ -179,7 +184,7 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
       }
     };
     const check=()=>{
-      const { src, poster, still } = filmFiles(name, portrait.matches, small.matches);
+      const { src, poster, still } = filmFiles(name, portrait.matches, small.matches, !!classic?.matches);
       const staticOnly = reduce.matches || !movie.canPlayType("video/mp4");
       const failed = active === src && stage?.hasAttribute("data-still");
       const cover = hardware?.poster() ?? ((staticOnly || failed) && still ? still : poster);
@@ -225,6 +230,7 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
     movie.addEventListener("seeked",seeked);
     portrait.addEventListener("change",check);
     small.addEventListener("change",check);
+    classic?.addEventListener("change",check);
     reduce.addEventListener("change",check);
     window.addEventListener("scroll",schedule,{passive:true});
     window.addEventListener("resize",measure);
@@ -236,6 +242,7 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
       window.removeEventListener("resize",measure);
       portrait.removeEventListener("change",check);
       small.removeEventListener("change",check);
+      classic?.removeEventListener("change",check);
       reduce.removeEventListener("change",check);
       movie.removeEventListener("loadeddata",ready);
       movie.removeEventListener("error",fallback);
