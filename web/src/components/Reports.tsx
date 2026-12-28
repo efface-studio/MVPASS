@@ -40,8 +40,8 @@ const requestLabels: Record<RequestState, string> = {
   canceled: "취소", in_use: "이용 중", completed: "이용 완료", expired: "기한 만료",
 };
 
-export function Dashboard({ ctx }: { ctx: Context }) {
-  const [showStats, select] = useState(false);
+export function Dashboard({ ctx, initialTrends = false }: { ctx: Context; initialTrends?: boolean }) {
+  const [showStats, select] = useState(initialTrends);
   const { session } = ctx;
   const usage = allowed(session, "visits");
   const requests = allowed(session, "applications");

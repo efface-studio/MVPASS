@@ -15,7 +15,7 @@ type Device = FaceApproval & {
 type Calendar = { today: string; latest: string };
 type Queue = Calendar & { items: Device[]; total: number };
 type Selection = { item: Device; stop: boolean } & Calendar;
-type Props = WorkspaceProps & { org?: Customer; initialStatus?: string | null; onSaved: (message: string) => void };
+type Props = WorkspaceProps & { org?: Customer; initialStatus?: string | null; initialDevice?: string | null; onSaved: (message: string) => void };
 
 const day = 86400000;
 const presets = [
@@ -127,12 +127,13 @@ function ApprovalDialog({ target, user, close, saved }: {
   </Modal>;
 }
 
-export function FaceApprovals({ org, revision, user, onSaved, initialStatus }: Props) {
+export function FaceApprovals({ org, revision, user, onSaved, initialStatus, initialDevice }: Props) {
+  const [device, focus] = useState(() => initialDevice && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(initialDevice) ? initialDevice : "");
   const [target, select] = useState<Selection>();
   const [status, setStatus] = useState(() => initialStatus && Object.hasOwn(approvalStates, initialStatus) ? initialStatus : "");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
-  const path = "/face-approvals" + query({ org_id: org?.id, q: search, status, offset: page * 25 });
+  const path = "/face-approvals" + query({ org_id: org?.id, device_id: device, q: search, status, offset: page * 25 });
   const { data, error } = useResource<Queue>(path, revision, 30000, "platform");
 
   return <section className="face-approvals" aria-label="얼굴인식 기기 승인">
@@ -142,8 +143,8 @@ export function FaceApprovals({ org, revision, user, onSaved, initialStatus }: P
     </div><a className="op-link" href="#changes">변경 이력</a></div>}
     <form className="approval-filters" role="search" aria-label="기기 검색" onSubmit={event => {
       event.preventDefault();
-      setSearch(textField(new FormData(event.currentTarget), "q")); setPage(0);
-    }} onReset={() => { setStatus(""); setSearch(""); setPage(0); }}>
+      focus(""); setSearch(textField(new FormData(event.currentTarget), "q")); setPage(0);
+    }} onReset={() => { focus(""); setStatus(""); setSearch(""); setPage(0); }}>
       <button type="button" className="pending-filter" aria-pressed={status === "pending"}
         onClick={() => { setStatus(status === "pending" ? "" : "pending"); setPage(0); }}>승인 대기만 보기</button>
       <div className="approval-select"><select aria-label="승인 상태" value={status} onChange={event => { setStatus(event.target.value); setPage(0); }}>
@@ -153,8 +154,9 @@ export function FaceApprovals({ org, revision, user, onSaved, initialStatus }: P
       <input aria-label="기관, 기기명 또는 계정" name="q" type="search" placeholder="기관, 기기명 또는 계정" maxLength={100}
         onChange={event => { if (!event.target.value && search) { setSearch(""); setPage(0); } }}/>
       <button className="btn" type="submit"><Search aria-hidden/>검색</button>
+      {device && <button type="button" className="link" onClick={()=>focus("")}>전체 기기 보기</button>}
       {(status || search) && <button type="reset" className="link">초기화</button>}
-      {data && <span className="list-count" role="status">{status || search ? "검색 결과" : "전체"} <b>{data.total.toLocaleString()}대</b></span>}
+      {data && <span className="list-count" role="status">{device || status || search ? "검색 결과" : "전체"} <b>{data.total.toLocaleString()}대</b></span>}
     </form>
     {!data ? <Loading error={error}/> : <>
       <div className="op-directory">
@@ -189,7 +191,7 @@ export function FaceApprovals({ org, revision, user, onSaved, initialStatus }: P
               {item.can_stop && <button className="btn negative" aria-haspopup="dialog" onClick={() => open(true)}>중지</button>}
             </div>
           </li>;
-        })}</ul> : <Empty>{status || search ? "조건에 맞는 기기가 없습니다." :
+        })}</ul> : <Empty>{device || status || search ? "조건에 맞는 기기가 없습니다." :
           "기관에서 iOS 출석 체크용 키오스크 계정을 만들고 무브패스 또는 무브페이스에 로그인하면 기기가 표시됩니다."}</Empty>}
       </div>
       <Pager total={data.total} page={page} set={setPage} size={25}/>

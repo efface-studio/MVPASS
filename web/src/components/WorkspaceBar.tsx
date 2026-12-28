@@ -6,9 +6,11 @@ import {
 import { tenantLabel } from "@/lib/tenantAddress";
 import { can } from "@/lib/features";
 import { origin } from "@/lib/publicSite";
-import type { Context } from "@/lib/types";
+import type { Context, Tab } from "@/lib/types";
+import type { MenuItem } from "./WorkspaceNavigation";
+import { UnifiedSearch } from "./UnifiedSearch";
 import { Brand } from "./Shared";
-import { DirectorySearch, ToolPopup } from "./ConsoleTools";
+import { ToolPopup } from "./ConsoleTools";
 import { Picker } from "./Picker";
 import { deviceStatus, needsAttention } from "@/lib/deviceStatus";
 
@@ -19,7 +21,8 @@ export function SitePicker({ ctx }: { ctx: Context }) {
       ...ctx.sites.map(s => ({ value:s.id, label:s.name }))]} />;
 }
 
-export function WorkspaceBar({ ctx, showMenu, logout, ready, children }: {
+export function WorkspaceBar({ ctx, showMenu, logout, ready, items, children }: {
+  items: MenuItem<Tab>[];
   children: ReactNode;
   ctx: Context; showMenu: () => void; logout: () => void; ready: boolean;
 }) {
@@ -42,7 +45,7 @@ export function WorkspaceBar({ ctx, showMenu, logout, ready, children }: {
     {ctx.demo && <span className="demo">테스트 환경</span>}
     {children}
     <div className="tools">
-      {can(session,"people")&&<DirectorySearch onSearch={query=>ctx.go("people",{query})} />}
+      <UnifiedSearch key={ctx.session.org_id+ctx.site} area="admin" ctx={ctx} items={items}/>
       <button className="tool-button refresh-tool" onClick={() => ctx.refresh()} aria-label="새로고침" data-tip="새로고침"><RefreshCw /></button>
       {can(session,"kiosk")&&<ToolPopup label="단말 알림" icon={<><Bell/>{alerts.length > 0 && <span className="rail-count">{alerts.length}</span>}</>}>
         {!ready ? <p>단말 정보를 확인할 수 없습니다.</p> : alerts.length === 0

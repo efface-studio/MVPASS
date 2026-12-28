@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Search, X } from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
+import { X } from "lucide-react";
 import { Layer } from "./Picker";
 
 type PopProps = {
@@ -29,43 +29,5 @@ export function ToolPopup({ label, icon, className = "", children }: PopProps) {
         {children}
       </div>
     </Layer>}
-  </>;
-}
-
-export function DirectorySearch({onSearch,subject="사용자",placeholder="이름, 소속, 사용자 번호 검색"}:
-  {onSearch:(value:string)=>void; subject?:string; placeholder?:string}) {
-  const input = useRef<HTMLInputElement>(null);
-  const [expanded, expand] = useState(false);
-  function search(e: FormEvent) {
-    e.preventDefault();
-    const query = input.current?.value.trim();
-    if (!query) { input.current?.focus(); return; }
-    onSearch(query);
-    if (input.current) input.current.value = "";
-    expand(false);
-  }
-  useEffect(() => {
-    const shortcut = (e: KeyboardEvent) => {
-      if (e.key !== "/" || e.isComposing || e.altKey || e.ctrlKey || e.metaKey ||
-        document.querySelector("dialog[open], .picker-layer") ||
-        (e.target instanceof Element && e.target.closest("input, textarea, [contenteditable]"))) return;
-      e.preventDefault();
-      expand(true);
-      input.current?.focus();
-    };
-    window.addEventListener("keydown", shortcut);
-    return () => window.removeEventListener("keydown", shortcut);
-  }, []);
-  useEffect(() => { if (expanded) input.current?.focus(); }, [expanded]);
-  return <>
-    <button className="tool-button mobile-search" aria-label="통합 검색 열기" onClick={() => expand(true)}><Search /></button>
-    <form role="search" className={"directory-search" + (expanded ? " expanded" : "")} onSubmit={search}
-      onKeyDown={e => { if (e.key === "Escape") { expand(false); input.current?.blur(); } }}>
-      <button aria-label={subject+" 찾기"} className="find"><Search size={17} /></button>
-      <input ref={input} type="text" name="directory" aria-keyshortcuts="/" aria-label={"통합 "+subject+" 검색"}
-        placeholder={placeholder} autoComplete="off" maxLength={80} />
-      <kbd aria-hidden="true">/</kbd>
-      <button type="button" className="close-search" aria-label="검색 닫기" onClick={() => expand(false)}><X size={18}/></button>
-    </form>
   </>;
 }

@@ -2,7 +2,7 @@ import { useState, type ReactNode, type RefObject, type MouseEvent } from "react
 import { LayoutGrid, PanelLeft, PanelTop, PanelLeftClose, PanelLeftOpen, X, type LucideIcon } from "lucide-react";
 import { Brand } from "./Shared";
 
-interface MenuItem<T> {
+export interface MenuItem<T> {
   id: T;
   label: string;
   short: string;

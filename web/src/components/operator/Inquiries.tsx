@@ -244,10 +244,13 @@ function InquiryDetails({
   );
 }
 
-export function Inquiries({ user, revision, initialStatus }: WorkspaceProps & { initialStatus: string | null }) {
+export function Inquiries({ user, revision, initialStatus, initialReceipt }: WorkspaceProps & {
+  initialStatus: string | null; initialReceipt: string | null;
+}) {
+  const target = initialReceipt && /^MP-[0-9A-F]{12}$/.test(initialReceipt) ? initialReceipt : "";
   const [status, filter] = useState<Status | "">(filters.find(key => key === initialStatus) ?? "");
-  const [receipt, search] = useState("");
-  const [term, edit] = useState("");
+  const [receipt, search] = useState(target);
+  const [term, edit] = useState(target);
   const [page, move] = useState(0);
   const [id, open] = useState("");
   const [notice, notify] = useState("");

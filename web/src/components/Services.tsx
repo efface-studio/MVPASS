@@ -141,18 +141,18 @@ function state(b: Booking, now: number) {
 }
 
 export function Bookings({ ctx, filter }: { ctx: Context; filter: Filter }) {
-  const [q, set] = useState("");
+  const [q, set] = useState(filter.query ?? "");
   const [page, setPage] = useState(0);
   const [add, open] = useState(Boolean(filter.add));
   const [confirm, act] = useState<{ item:Booking; cancel:boolean }>();
   const writer = ctx.session.role !== "auditor";
-  const list = useResource<Page<Booking>>("/reservations"+query({q,site_id:ctx.site,user_id:filter.user_id,limit:size,offset:page*size}),ctx.revision,5000);
+  const list = useResource<Page<Booking>>("/reservations"+query({q,site_id:ctx.site,user_id:filter.user_id,booking_id:filter.booking_id,limit:size,offset:page*size}),ctx.revision,5000);
   const now = (list.updated ?? 0)/1000;
   return <section className="surface">
     <div className="toolbar">
       <form className="actions wrap" onSubmit={event=>{ event.preventDefault();set(textField(new FormData(event.currentTarget),"q"));setPage(0); }}>
         {filter.label && <button className="btn" type="button" onClick={()=>ctx.go("bookings")}>{filter.label}<X/></button>}
-        <label className="search"><Search size={16}/><input type="search" name="q" placeholder="사용자 또는 서비스" aria-label="예약 검색" maxLength={80}/></label>
+        <label className="search"><Search size={16}/><input type="search" name="q" placeholder="사용자 또는 서비스" defaultValue={filter.query} aria-label="예약 검색" maxLength={80}/></label>
         <button className="btn">검색</button>
       </form>
       {writer && <button className="btn primary" onClick={()=>ctx.sites.length ? open(true) : ctx.go("sites")}><Plus/>{ctx.sites.length ? "예약 등록" : "사업장 먼저 등록"}</button>}

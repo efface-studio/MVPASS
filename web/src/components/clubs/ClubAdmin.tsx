@@ -12,19 +12,19 @@ import { ClubFields, Empty, ListingRows, More, readClub } from "./Shared";
 import type { Listing } from "./types";
 import "./clubs.css";
 
-export default function ClubAdmin({ctx}:{ctx:Context}){
+export default function ClubAdmin({ctx,initialSite,initialClub}:{ctx:Context;initialSite?:string;initialClub?:string}){
   const sites=enabledSites(ctx);
-  const [selected,choose]=useState("");
+  const [selected,choose]=useState(initialSite??"");
   const site=sites.find(s=>s.id===selected)??sites[0];
   if(!site)return <p className="notice">동아리를 운영할 사업장을 먼저 등록하고 활성화해 주세요.</p>;
   return <section className="club-area surface">
     {sites.length>1&&<div className="club-select"><SiteChoice sites={sites} value={site.id} choose={choose}/></div>}
-    <SiteClubs key={site.id} site={site.id} ctx={ctx}/>
+    <SiteClubs key={site.id} site={site.id} ctx={ctx} initial={site.id===initialSite?initialClub:undefined}/>
   </section>;
 }
 
-function SiteClubs({site,ctx}:{site:string;ctx:Context}){
-  const [current,open]=useState("");
+function SiteClubs({site,ctx,initial}:{site:string;ctx:Context;initial?:string}){
+  const [current,open]=useState(initial??"");
   const [offset,move]=useState(0);
   const [create,creating]=useState(false);
   const [toggle,toggling]=useState(false);

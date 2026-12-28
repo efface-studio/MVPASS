@@ -37,16 +37,18 @@ class Stop(Target):
 
 @router.get("")
 def devices(
+    device_id: UUID | None = None,
     org_id: UUID | None = None,
     status: Status | None = None,
     q: str = Query("", max_length=100, pattern=r"^[^\x00-\x1f\x7f]*$"),
     offset: int = Query(0, ge=0, le=10000000),
     ctx: Operator = Depends(operator),
 ):
-    params = dict(org=org_id, status=status, term=q.strip(), offset=offset)
+    params = dict(org=org_id, device=device_id, status=status, term=q.strip(), offset=offset)
     condition = """
         FROM control.face_devices
         WHERE (%(org)s::uuid IS NULL OR org_id=%(org)s)
+          AND (%(device)s::uuid IS NULL OR device_id=%(device)s)
           AND (%(status)s::text IS NULL OR status=%(status)s)
           AND (%(term)s='' OR strpos(lower(concat_ws(' ',organization,site,device,
                    slug,slug||'.'||login,app_version)),lower(%(term)s))>0)"""

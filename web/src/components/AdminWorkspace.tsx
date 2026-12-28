@@ -102,7 +102,7 @@ export default function Workspace({ session, demo, signOut, operatorCsrf }: { se
   return <OrganizationBrand name={session.organization} branding={brand.data}>
     <div className={session.platform ? "shell managed-shell" : "shell"} data-placement={layout.placement} onClickCapture={focusDialogTrigger}>
     <a href="#content" className="skip">본문으로 이동</a>
-    <WorkspaceBar ctx={ctx} showMenu={showMenu} logout={logout} ready={ready}>
+    <WorkspaceBar items={items} ctx={ctx} showMenu={showMenu} logout={logout} ready={ready}>
       <HeaderMenu items={items} current={tab} navigate={go} layout={layout}/>
     </WorkspaceBar>
     <WorkspaceNavigation placement={layout.placement} drawer={drawer} items={items} current={tab} navigate={go}
@@ -126,13 +126,13 @@ export default function Workspace({ session, demo, signOut, operatorCsrf }: { se
         {(sites.error || devices.error) && <Loading error={sites.error || devices.error} />}
         {ready && can(session, "kiosk") && <StaffCalls ctx={ctx} />}
         {sites.data && ready && <div key={site + tab + navigation}>
-          {tab === "dashboard" && <Dashboard ctx={ctx} />}
+          {tab === "dashboard" && <Dashboard ctx={ctx} initialTrends={filter.trends} />}
           {tab === "visits" && <Visits ctx={ctx} filter={filter} />}
           {tab === "bookings" && <Bookings ctx={ctx} filter={filter} />}
           {tab === "applications" && <Applications ctx={ctx} filter={filter} />}
-          {tab === "clubs" && <ClubAdmin ctx={ctx} />}
+          {tab === "clubs" && <ClubAdmin ctx={ctx} initialSite={filter.site_id} initialClub={filter.club_id} />}
           {tab === "forms" && <IntakeSettings ctx={ctx} />}
-          {tab === "sites" && <Sites ctx={ctx} />}
+          {tab === "sites" && <Sites ctx={ctx} focus={filter.site_id} />}
           {tab === "people" && <People ctx={ctx} initial={filter.query} add={filter.add} />}
           {tab === "devices" && <Devices ctx={ctx} focus={filter.device_id} add={filter.add} />}
           {tab === "logs" && <HistoryPage ctx={ctx} filter={filter} />}

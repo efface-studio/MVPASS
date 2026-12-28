@@ -6,7 +6,8 @@ import { ArrowLeft, Building2, ClipboardList, CloudUpload, Home, Inbox, KeyRound
 import { errorText, request, useResource } from "@/lib/api";
 import { Brand, focusDialogTrigger, Loading, Pill } from "../Shared";
 import { HeaderMenu, useMenuPlacement, WorkspaceNavigation } from "../WorkspaceNavigation";
-import { DirectorySearch, ToolPopup } from "../ConsoleTools";
+import { UnifiedSearch } from "../UnifiedSearch";
+import { ToolPopup } from "../ConsoleTools";
 import { OperatorBrandSettings } from "../BrandSettings";
 import { FaceApprovals } from "./FaceApprovals";
 import { Inquiries } from "./Inquiries";
@@ -87,9 +88,7 @@ export default function Workspace({user,exit}:{user:Operator;exit:()=>void}) {
       <span className="op-badge">서비스 운영</span>
       <HeaderMenu items={items} current={tab} layout={layout}/>
       <div className="tools">
-        <DirectorySearch subject="기관" placeholder="기관명 또는 기관 주소 검색" onSearch={value=>{
-          location.hash="list?q="+encodeURIComponent(value.replace(/^https?:\/\//i,"").replace(/\.mvpass\.kr(?:\/.*)?$/i,""));
-        }}/>
+        <UnifiedSearch key={hash} area="platform" user={user} items={items}/>
         <button className="tool-button refresh-tool" aria-label="새로고침" data-tip="새로고침" onClick={()=>reload("최신 정보를 불러왔습니다.")}><RefreshCw/></button>
         <a className="tool-button" href="#changes" aria-label="운영 이력" data-tip="변경 이력"><ClipboardList/></a>
         <a className="tool-button quick-tool" href="#new" aria-label="새 기관 등록"><Plus/><span>기관 등록</span></a>
@@ -134,8 +133,8 @@ export default function Workspace({user,exit}:{user:Operator;exit:()=>void}) {
               {sub==="changes"&&<History org={record} {...props}/>}
             </div>
           </>}
-        </>:tab==="dashboard"||tab==="features"?<OverviewPage {...props} key={tab} features={tab==="features"}/>:
-          tab==="approvals"?<FaceApprovals key={hash} {...props} initialStatus={filters.get("status")} onSaved={reload}/>:tab==="inquiries"?<Inquiries key={hash} {...props} initialStatus={filters.get("status")}/>:tab==="oauth"?<SocialSettings {...props}/>:tab==="ota"?<Updates {...props}/>:tab==="changes"?<History {...props}/>:tab==="account"?<MyAccount {...props} logout={logout} exit={leave} onChanged={reload}/>:
+        </>:tab==="dashboard"||tab==="features"?<OverviewPage {...props} key={hash} features={tab==="features"} initialTrends={filters.get("view")==="trends"}/>:
+          tab==="approvals"?<FaceApprovals key={hash} {...props} initialDevice={filters.get("device")} initialStatus={filters.get("status")} onSaved={reload}/>:tab==="inquiries"?<Inquiries key={hash} {...props} initialReceipt={filters.get("receipt")} initialStatus={filters.get("status")}/>:tab==="oauth"?<SocialSettings {...props}/>:tab==="ota"?<Updates {...props}/>:tab==="changes"?<History {...props}/>:tab==="account"?<MyAccount {...props} logout={logout} exit={leave} onChanged={reload}/>:
             <OrganizationList {...props} key={hash} mode={tab} filters={filters}/>}
       </main>
     </div>

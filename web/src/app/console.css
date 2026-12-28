@@ -40,7 +40,7 @@
 .shell .btn:disabled { cursor: not-allowed; }
 .shell :focus-visible { outline: 2px solid var(--color-sea); outline-offset: 2px; }
 .shell :is(.field,.search) input:focus-visible { outline-offset: 0; }
-.shell .directory-search input:focus-visible, .shell main:focus { outline: none; }
+.shell main:focus { outline: none; }
 .shell .directory-search:focus-within { box-shadow: 0 0 0 3px var(--selection); }
 .shell .quick-tool, .shell .workspace-picker { border-radius: 9px; }
 .shell .topbar .brand-link { min-width: 0; }
