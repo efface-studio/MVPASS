@@ -56,7 +56,7 @@ test("기기 승인 날짜는 한국 기준으로 계산하고 저장 직전 변
   await expect(modal.getByRole("alert")).toHaveText(/새로고침/);
   await modal.getByRole("button", { name: "취소" }).click();
   await page.reload();
-  await expect(page.getByText(changed.app_version)).toBeVisible();
+  await expect(page.getByText("무브페이스 1.0-13")).toBeVisible();
   expect(writes).toBe(1);
 });
 
@@ -91,4 +91,45 @@ test("승인 중지는 날짜 변경 없이 확인한 기기에만 적용한다"
   await modal.getByRole("button", { name: "중지하기" }).click();
   await expect(page.getByRole("button", { name: "재승인" })).toBeVisible();
   expect(stopped).toBe(true);
+});
+
+test("무브패스의 첫 승인에서 얼굴 출석 범위를 안내하고 지원되지 않는 기기는 차단한다", async ({ page }) => {
+  const item = {
+    org_id: randomUUID(), site_id: randomUUID(), device_id: randomUUID(), organization: "교육관",
+    site: "본사", device: "정문", login: "main", slug: "center", moveface: false,
+    app_version: "0.5.8", revision: "d".repeat(64), last_seen: null, reason: null, expires: null,
+  };
+  let approved = false;
+  await page.route("**/v1/platform/me", route => route.fulfill({
+    json: { login: "operator", csrf: randomUUID(), expires_at: Math.floor(Date.now() / 1000) + 7200 },
+  }));
+  await page.route("**/v1/platform/face-approvals**", async route => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: {
+        today: "2028-02-28", latest: "2038-02-28", total: 2, items: [
+          { ...item, can_stop: approved, status: approved ? "active" : "pending" },
+          { ...item, device_id: randomUUID(), login: "old", app_version: "0.6.4",
+            status: "unavailable", reason: "unsupported", can_stop: false },
+        ],
+      } });
+    }
+    expect(route.request().postDataJSON()).toEqual({
+      action: "approve", site_id: item.site_id, revision: item.revision, valid_through: "2029-02-27",
+    });
+    approved = true;
+    return route.fulfill({ json: { action: "face.approved" } });
+  });
+  await page.goto("/operator#approvals");
+  const regular = page.getByRole("listitem").filter({ hasText: "center.main" });
+  await expect(regular).toContainText("무브패스 0.5.8");
+  const old = page.getByRole("listitem").filter({ hasText: "center.old" });
+  await expect(old).toContainText("승인 불가");
+  await expect(old.getByRole("button")).toHaveCount(0);
+  await regular.getByRole("button", { name: "승인", exact: true }).click();
+  const modal = page.getByRole("dialog");
+  await expect(modal).toContainText("인증에 성공하면 출석이 기록됩니다.");
+  await modal.getByRole("button", { name: "1년", exact: true }).click();
+  await modal.getByRole("button", { name: "승인하기" }).click();
+  await expect(regular.getByText("승인됨")).toBeVisible();
+  await expect(page.getByText(/기기 동기화 후 관리자 메뉴/)).toBeVisible();
 });

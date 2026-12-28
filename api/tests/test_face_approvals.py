@@ -9,11 +9,12 @@ import psycopg
 import pytest
 
 from facepass import face_trial
+from facepass.db import bind
 from facepass.security import epoch
 from tests.support import SYNC
-from tests.test_face_trial import BUILD, enable
+from tests.test_face_trial import BUILD, approval, enable
 from tests.test_kiosk_accounts import app as app
-from tests.test_kiosk_accounts import issue, new
+from tests.test_kiosk_accounts import device, issue, new, sign_in
 from tests.test_moveface import HELLO, VERSION, connect, registration, unlock
 from tests.test_platform_console import BASE, staff
 from tests.test_visits import make_service
@@ -111,7 +112,7 @@ def test_requires_operator_origin_current_device_and_valid_calendar_day(trial, a
     assert t.http.get(PATH).status_code == 401
     csrf = staff(t)
     page = listing(t)
-    assert page["total"] == 1  # a regular paired iPhone is never eligible for first approval
+    assert page["total"] == 1  # a legacy iPhone without a kiosk account is not a new applicant
     target = url(t, unit)
     data = dict(
         action="approve",
@@ -243,3 +244,93 @@ def test_existing_pilot_renewal_never_opens_other_kiosks_or_db_roles(trial):
                 "UPDATE fp.ios_face_trials SET expires=starts+3655*86400 WHERE device_id=%s",
                 (unit.id,),
             )
+
+
+def connect_kiosk(t, gateway, login="lobby", platform="ios", site=None):
+    data = new(t, login, platform)
+    if site:
+        data["site_id"] = site
+    _, account = issue(t, data)
+    unit, proof = device(gateway, t, sign_in(gateway, account), platform)
+    assert unit.post("pair", proof)["action"] == "paired"
+    return unit
+
+
+PHONE = {**SYNC, "app_version": "0.5.8", "health": "standby"}
+
+
+def test_movepass_login_approval_sync_enroll_attend_and_stop(trial, app):
+    t = make_service(trial)
+    web = Browser(t).active()
+    unit = connect_kiosk(t, app)
+    t.device = unit
+    csrf = staff(t)
+    login = t.slug + ".lobby"
+    assert listing(t, q=login)["items"][0]["reason"] == "connect"
+    assert "face_trial" not in unit.post("sync", PHONE)["services"]
+    row = listing(t, q=login, status="pending")["items"][0]
+    assert row["device_id"] == unit.id and not row["moveface"] and not row["reason"]
+
+    def status():
+        detail = next(x for x in t.admin("GET", "/devices") if x["id"] == unit.id)
+        return detail["face_approval"]
+
+    assert status() == dict(status="pending", moveface=False, expires=None, reason=None)
+    assert change(t, unit, csrf, until=listing(t)["latest"]) == "face.approved"
+    services = unit.post("sync", PHONE)["services"]
+    assert services["face_status"] == "trial" and not services["face"]
+    assert status()["status"] == "active"
+    assert status()["expires"] == services["face_trial"]["expires"]
+    scope = services["face_trial"]["id"]
+    unit.post("moveface-ready", HELLO, 403)
+    consent = approval(t, web, scope)
+    unit.post("trial-enroll", {**consent, "biometric": False}, 403)
+    assert unit.post("trial-enroll", consent)["action"] == "registered"
+    refs = dict(trial=scope, profile=face_trial.PROFILE)
+    roster = unit.post("trial-gallery", refs)
+    ref = consent["ref"]
+    match = dict(trial=scope, ref=ref, checked=roster["checked"], ticket=roster["tickets"][ref])
+    assert unit.post("trial-attend", match)["action"] == "attended"
+    assert t.admin("GET", "/visits")["total"] == 1
+    assert change(t, unit, csrf) == "face.stopped"
+    assert status()["status"] == "stopped"
+    assert "face_trial" not in unit.post("sync", PHONE)["services"]
+    unit.post("trial-attend", match, 403)
+    assert change(t, unit, csrf, until=listing(t)["today"]) == "face.reapproved"
+    assert unit.post("sync", PHONE)["services"]["face_trial"]["id"] != scope
+    unit.post("trial-attend", match, 403)
+
+
+def test_movepass_approval_requires_supported_account_and_scoped_status(trial, app):
+    t = make_service(trial)
+    unit = connect_kiosk(t, app)
+    other_site = t.admin("POST", "/sites", {"name": "별관"}, 201)["id"]
+    second = connect_kiosk(t, app, "annex", site=other_site)
+    tablet = connect_kiosk(t, app, "tablet", platform="ipados")
+    csrf = staff(t)
+    for terminal in (unit, second, tablet):
+        terminal.post("sync", PHONE)
+    page = listing(t)
+    assert {item["device_id"] for item in page["items"]} == {unit.id, second.id}
+    pending = listing(t, q=t.slug + ".lobby")["items"][0]
+    for version in ("0.6.4", HELLO["app_version"]):
+        unit.post("sync", {**PHONE, "app_version": version})
+        assert listing(t, q=t.slug + ".lobby")["items"][0]["reason"] == "unsupported"
+        change(t, unit, csrf, until=page["latest"], expect=409)
+    stale = dict(
+        action="approve", site_id=t.site, revision=pending["revision"], valid_through=page["today"]
+    )
+    assert t.http.put(url(t, unit), headers=csrf, json=stale).status_code == 409
+    assert "face_trial" not in unit.post("sync", PHONE)["services"]
+    with psycopg.connect(os.environ["FP_DATABASE_URL"]) as db:
+        query = "SELECT device_id::text FROM fp.kiosk_face_status WHERE org_id=%s"
+        bind(db, trial.org)
+        assert not db.execute(query, (t.org,)).fetchall()
+        bind(db, t.org, t.site)
+        assert db.execute(query, (t.org,)).fetchall() == [(unit.id,)]
+        bind(db, t.org, other_site)
+        assert db.execute(query, (t.org,)).fetchall() == [(second.id,)]
+    with psycopg.connect(os.environ["FP_ADMIN_URL"]) as db:
+        db.execute("UPDATE fp.kiosk_accounts SET password_hash=NULL WHERE device_id=%s", (unit.id,))
+    assert not listing(t, q=t.slug + ".lobby")["total"]
+    assert t.http.put(url(t, unit), headers=csrf, json=stale).status_code == 404
