@@ -464,6 +464,21 @@ let entries: [(Int,Int,CMTime,Int)] = [
     (720,1280,CMTime(value:1,timescale:24),1),(1280,720,thirty,1)
 ]
 let formats = entries.map { RGBStream(width:$0.0,height:$0.1,period:$0.2)! }
+precondition(formats[0].preferred(over:formats[2],conserving:true))
+precondition(formats[0].preferred(over:formats[8],conserving:true))
+var pacer = RGBFramePacer()
+pacer.observe(milliseconds:120,faces:1)
+precondition(pacer.gap(automatic:false,conserving:false) == 30)
+for _ in 0..<10 { pacer.observe(milliseconds:52,faces:1) }
+precondition(pacer.limited && (65...78).contains(pacer.gap(automatic:false,conserving:false)))
+for _ in 0..<14 { pacer.observe(milliseconds:12,faces:1) }
+precondition(!pacer.limited && pacer.gap(automatic:false,conserving:false) == 30)
+precondition(pacer.gap(automatic:false,conserving:true) == 48)
+for _ in 0..<3 { pacer.observe(milliseconds:10,faces:0) }
+precondition(pacer.gap(automatic:false,conserving:false) == 120)
+precondition(pacer.gap(automatic:true,conserving:false) == 180)
+pacer.observe(milliseconds:15,faces:2)
+precondition(pacer.gap(automatic:true,conserving:false) == 30)
 precondition(formats[0].preferred(over:formats[4]) && formats[2].preferred(over:formats[0]))
 precondition(formats[4].preferred(over:formats[8]) && formats[0].preferred(over:formats[1]))
 for bad in [(640,480,thirty),(3840,2160,thirty),(1920,1080,CMTime.invalid),
@@ -512,3 +527,15 @@ for (w,h,period,skip) in entries {
     precondition(match?.reason == .match && match?.index == 0 && other?.reason == .unknown && other?.index == nil)
 }
 print("RGB frame layout and cadence: \(entries.count) cases each for enrollment, matching and unknown rejection")
+for (hz,work) in [(24,65),(25,40),(30,74),(60,54)] {
+    var pacer = RGBFramePacer()
+    for _ in 0..<16 { pacer.observe(milliseconds:Int64(work),faces:1) }
+    let period = CMTime(value:1,timescale:Int32(hz))
+    let gap = pacer.gap(automatic:false,conserving:false)
+    let skip = Int(ceil(Double(gap)/1000/period.seconds))
+    let accepted = try session(1920,1080,period,skip,gallery:[],enrolling:true).scan.samples
+    let ok = try session(1920,1080,period,skip,gallery:[accepted],enrolling:false)
+    let unknown = try session(1920,1080,period,skip,gallery:[unknown],enrolling:false)
+    precondition(accepted.count == 5 && ok.result?.reason == .match && unknown.result?.reason == .unknown)
+    print("Simulated frame budget",hz,"Hz",work,"ms, accepted every",skip,"frames")
+}

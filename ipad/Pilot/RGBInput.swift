@@ -30,13 +30,43 @@ struct RGBStream {
         self.period = period
     }
 
-    func preferred(over other: Self) -> Bool {
+    func preferred(over other: Self, conserving: Bool = false) -> Bool {
         func rank(_ value: Self) -> (Int,Int,Int,Double) {
             let native = value.long == 1920 && value.short == 1080
             let adequate = value.long >= 1920 && value.short >= 1080
-            return (native ? 2 : (adequate ? 1 : 0), value.long, value.short, -value.period.seconds)
+            let rate = conserving || value.long*value.short > 1920*1440
+                ? -abs(value.period.seconds - 1.0/30) : -value.period.seconds
+            return (native ? 2 : (adequate ? 1 : 0), value.long, value.short, rate)
         }
         return rank(self) > rank(other)
+    }
+}
+
+/// Pace only the serial analysis queue. The preview stays live at the
+/// negotiated camera rate. Use camera timestamps for all security windows.
+struct RGBFramePacer {
+    private var cost = 0.0
+    private var empty = 0
+    private var loaded = 0
+    private(set) var limited = false
+
+    mutating func observe(milliseconds elapsed: Int64, faces: Int) {
+        // A one-off model load must not put a fast tablet into a slow mode.
+        cost = 0.75*cost + 0.25*Double(min(120,max(0,elapsed)))
+        empty = faces == 0 ? min(3,empty+1) : 0
+        loaded = elapsed > 26 ? min(2,loaded+1) : 0
+        if cost > 26 && loaded == 2 { limited = true }
+        if cost < 18 { limited = false }
+    }
+
+    func gap(automatic: Bool, conserving: Bool) -> Int64 {
+        if automatic && empty > 0 { return 180 }
+        if empty >= 3 { return 120 }
+        let floor: Int64 = conserving ? 48 : 30
+        guard limited else { return floor }
+        // Keep two or more samples inside the 220 ms motion continuity
+        // window even on a 24 Hz stream. Never lengthen that window.
+        return max(floor,min(78,Int64((cost*1.4).rounded())))
     }
 }
 
@@ -64,6 +94,9 @@ enum KioskFaceCamera: String {
 
     private static func selection(_ camera: AVCaptureDevice) -> Selection? {
         var best: Selection?
+        let system = ProcessInfo.processInfo
+        let conserving = system.isLowPowerModeEnabled || system.physicalMemory <= 4 * 1024 * 1024 * 1024 ||
+            system.thermalState != .nominal
         for format in camera.formats {
             let size = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
             let type = CMFormatDescriptionGetMediaSubType(format.formatDescription)
@@ -75,10 +108,10 @@ enum KioskFaceCamera: String {
             else { continue }
             // A 5 MP buffer costs ~20 MB. Avoid requesting twice as many
             // exposures as the analyser can consume on these larger streams.
-            let rates = w*h > 1920*1440 ? [30,25,24,60,50] : [60,30,25,24,50]
+            let rates = conserving || w*h > 1920*1440 ? [30,25,24,60,50] : [60,30,25,24,50]
             guard let period = FaceVideo.duration(format,rates:rates),
                   let stream = RGBStream(width:w,height:h,period:period) else { continue }
-            if let best, !stream.preferred(over:best.stream) { continue }
+            if let best, !stream.preferred(over:best.stream,conserving:conserving) { continue }
             best = (format,stream)
         }
         return best

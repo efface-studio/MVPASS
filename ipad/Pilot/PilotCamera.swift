@@ -30,6 +30,8 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     #if !MVPASS_FACE_CHECK
     private let approvedCamera: KioskFaceCamera
     private var motionSize: CGSize?
+    private var motionPacer = RGBFramePacer()
+    private var lastGuide: (TrialStatus, RotationGuide, RGBSession.Preparation?)?
     var usesMotion: Bool { approvedCamera == .motion }
     private var rgbSession: RGBSession?
     private var presentation: PresentationModel?
@@ -129,6 +131,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                 case .motion:
                     self.presentation = try PresentationModel()
                     self.rgbSession = RGBSession(enrolling:templates == nil,gallery:templates ?? existing)
+                    self.lastGuide = nil
                     try KioskFaceCamera.configureMotion(self.session,video:self.video)
                     self.video.setSampleBufferDelegate(self,queue:self.worker)
                 case .depth: try self.connectDepth()
@@ -473,6 +476,14 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         if let motion = rgbSession {
             let feedback = motion.status, guide = motion.guide
             let progress = motion.preparation
+            // Enrollment has no tracking boxes. A stationary prompt can last
+            // seconds. Do not enqueue the same view for each camera frame.
+            if motion.enrolling {
+                if let lastGuide, lastGuide.0 == feedback && lastGuide.1 == guide && lastGuide.2 == progress {
+                    return
+                }
+                lastGuide = (feedback,guide,progress)
+            }
             let overlay = frameSize.flatMap { size -> FaceOverlay? in
                 guard !automatic, !motion.enrolling, !motion.boxes.isEmpty else { return nil }
                 return FaceOverlay(size:size,boxes:motion.boxes)
@@ -721,8 +732,9 @@ extension PilotCamera: AVCaptureVideoDataOutputSampleBufferDelegate {
         if let expiresAt, epoch() >= expiresAt { finish(.failure(Retry("timeout"))); return }
         let thermal = ProcessInfo.processInfo.thermalState
         guard thermal != .serious && thermal != .critical else { finish(.failure(Retry("heat"))); return }
-        // Never carry a partial challenge or template across a stream change.
+        // A stream change requires fresh live evidence even on the same device.
         if size != motionSize {
+            motionPacer = RGBFramePacer()
             if motionSize != nil {
                 rgbSession?.cameraRotated()
                 timing = .init()
@@ -733,7 +745,9 @@ extension PilotCamera: AVCaptureVideoDataOutputSampleBufferDelegate {
         }
         if previous.isValid {
             let delta = CMTimeSubtract(stamp,previous).seconds
-            guard delta >= (idle ? 0.18 : 0.030) else { return }
+            let gap = motionPacer.gap(automatic:automatic,conserving:
+                thermal == .fair || ProcessInfo.processInfo.isLowPowerModeEnabled)
+            guard delta*1000 >= Double(gap) else { return }
         }
         previous = stamp
         let captured = CMTimeConvertScale(stamp,timescale:1000,method:.roundTowardZero).value
@@ -742,7 +756,8 @@ extension PilotCamera: AVCaptureVideoDataOutputSampleBufferDelegate {
         var result: LocalMatch?
         do {
             try withTrialFrame(image,enrollment:scan == nil,motionCheck:true) { faces, rgb in
-                idle = automatic && faces.isEmpty
+                let count = faces.count
+                defer { motionPacer.observe(milliseconds:uptime()-now,faces:count) }
                 if clearScene != nil {
                     if clearScene?.observe(faces:faces.count,at:captured) == true {
                         clearScene = nil
