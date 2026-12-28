@@ -43,3 +43,24 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     }
   });
 }
+
+test("기기와 등록 문구가 관리자 안내와 같은 제목·본문 서체를 사용한다", async ({page})=>{
+  await page.goto("/#tablets");
+  for (const [width,height] of [[1916,1152],[1440,900],[390,844],[844,390]] as const) {
+    await page.setViewportSize({width,height});
+    const styles=await page.evaluate(()=>{
+      function sample(selector:string) {
+        const style=getComputedStyle(document.querySelector(selector)!);
+        return [style.fontFamily,style.fontSize,style.fontWeight,style.lineHeight,style.letterSpacing];
+      }
+      return [
+        sample(".mp-console-story h3"),sample(".mp-device-copy h2"),sample(".mp-register h2"),
+        sample(".mp-console-story p"),sample(".mp-device-copy p"),sample(".mp-register p"),
+      ];
+    });
+    expect(styles[1]).toEqual(styles[0]);
+    expect(styles[2]).toEqual(styles[0]);
+    expect(styles[4]).toEqual(styles[3]);
+    expect(styles[5]).toEqual(styles[3]);
+  }
+});

@@ -36,8 +36,15 @@
 .mp-console-story { display:grid; grid-template-columns:30% minmax(0,1fr); gap:6%; align-items:start; }
 .mp-console-story article { min-height:65svh; display:flex; flex-direction:column; justify-content:center; align-items:start; }
 .mp-console-story article>span { color:var(--blue); }
-.mp-console-story h3,.mp-film h3 { font-size:clamp(24px,2.24vw,38px); font-weight:720; line-height:1.35; letter-spacing:-.046em; margin:14px 0; text-wrap:balance; }
-.mp-console-story p,.mp-film p { font-size:clamp(16px,1.25vw,20px); line-height:1.7; text-wrap:pretty; }
+/* Keep chapter headings and body copy on the same scale as the console walkthrough. */
+.mp-console-story h3, .mp-film h3, .mp-flow :is(.mp-device-copy,.mp-register) h2 {
+  font-size:clamp(24px,2.24vw,38px); font-weight:720;
+  line-height:1.35; letter-spacing:-.046em; text-wrap:balance;
+}
+.mp-console-story h3,.mp-film h3 { margin:14px 0; }
+.mp-console-story p, .mp-film p, .mp-flow :is(.mp-device-copy,.mp-register) p {
+  font-size:clamp(16px,1.25vw,20px); line-height:1.7; text-wrap:pretty;
+}
 .mp-console-story button { display:flex; align-items:center; gap:12px; padding:12px 18px; font-weight:620; border-radius:40px; margin-top:24px; color:#243042; background:#e6e9ef; transition:background .2s; }
 .mp-console-story button:hover { background:#d9e0eb; }
 .mp-console-demo { position:sticky; top:max(95px,calc(50svh - 19vw)); width:min(68vw,1000px,106svh); display:grid; perspective:1400px; }
@@ -345,7 +352,7 @@
   padding-left:var(--studio-edge);
   padding-bottom:4svh;
 }
-.mp-device-choices { display:flex; gap:clamp(24px,2.1vw,38px); margin-bottom:clamp(22px,3.5svh,40px); }
+.mp-device-choices { display:flex; gap:clamp(24px,2.1vw,38px); margin-bottom:clamp(16px,2.2svh,24px); }
 .mp-device-choices button {
   min-height:46px;
   position:relative;
@@ -379,30 +386,10 @@
 .mp-tablet-stage[data-device=tablet] [data-for=tablet],
 .mp-tablet-stage[data-device=phone] [data-for=phone],
 .mp-tablet-stage[data-device=kiosk] [data-for=kiosk] { visibility:visible; opacity:1; }
-/* Use a lighter cut of the same variable face for instructions in the films. */
-.mp-flow :is(.mp-device-copy,.mp-register) h2 {
-  font-weight:555;
-  line-height:1.32;
-  letter-spacing:-.03em;
-  word-spacing:.025em;
-}
-.mp-flow :is(.mp-device-copy,.mp-register) p {
-  font-weight:430; letter-spacing:-.014em; word-spacing:.01em;
-}
 .mp-flow :is(.mp-device-copy,.mp-register) :is(h2,p) span:where(:lang(ja),:lang(zh)) {
   word-break:normal; line-break:strict;
 }
-.mp-flow .mp-device-copy h2 {
-  color:#14191f;
-  font-size:clamp(29px,min(3.55vw,7.25svh),62px);
-  text-wrap:balance;
-}
-.mp-flow .mp-device-copy p {
-  color:#40434a;
-  margin:clamp(18px,2.45svh,30px) 0 0;
-  font-size:clamp(16px,1.24vw,21px);
-  line-height:1.63; text-wrap:balance;
-}
+.mp-flow .mp-device-copy p { margin-top:14px; }
 .mp-device-art {
   pointer-events:none;
   position:absolute; inset:0; z-index:-1;
@@ -476,8 +463,7 @@
   .mp-device-copy { padding:clamp(6px,1.8svh,28px) 5vw 0; }
   .mp-device-choices { justify-content:center; gap:clamp(18px,6.8vw,44px); margin-bottom:clamp(14px,2.7svh,32px); }
   .mp-device-choices button { font-size:clamp(14px,3.8vw,19px); min-height:44px; }
-  .mp-flow .mp-device-copy h2 { font-size:clamp(26px,min(8vw,4.6svh),52px); }
-  .mp-flow .mp-device-copy p { margin:1.55svh auto 0; font-size:clamp(14px,min(4.2vw,2.05svh),21px); max-width:30em; line-height:1.52; }
+  .mp-flow .mp-device-copy p { margin:9px auto 0; max-width:30em; }
   .mp-device-art { grid-area:2/1; top:1svh; }
   .mp-hardware-film {
     width:min(100%,100cqh); height:min(100%,165cqw); left:50%; bottom:0; translate:-50% 0; object-position:50% center;
@@ -499,8 +485,7 @@
 @media (max-height:700px) and (orientation:portrait) {
   .mp-device-copy { padding-top:0; }
   .mp-device-choices { margin-bottom:9px; }
-  .mp-flow .mp-device-copy h2 { font-size:clamp(22px,6vw,30px); }
-  .mp-flow .mp-device-copy p { font-size:13px; margin-top:7px; line-height:1.45; }
+  .mp-flow .mp-device-copy p { margin-top:5px; }
   .mp-specs { padding-top:32px; }
 }
 @media (max-height:540px) and (orientation:landscape) {
@@ -508,7 +493,6 @@
   .mp-device-copy { padding-block:22px 0; }
   .mp-device-choices { margin-bottom:12px; gap:clamp(10px,2.3vw,18px); }
   .mp-device-choices button { font-size:14px; }
-  .mp-flow .mp-device-copy h2 { font-size:clamp(22px,3.5vw,32px); }
   .mp-flow .mp-device-copy p { margin-top:9px; font-size:14px; line-height:1.4; }
   .mp-specs { padding-top:24px; padding-bottom:1px; gap:12px; font-size:11px; }
   .mp-specs li+li::before { margin-inline:.55em; }
@@ -576,8 +560,8 @@
 }
 .mp-register:is(:not([data-loaded]),[data-still]) .mp-scan-caption::after { visibility:hidden; }
 .mp-flow .mp-register .mp-in-person { position:relative; container-type:inline-size; padding-block:36px; color:white; }
-.mp-flow .mp-register h2 { font-size:clamp(25px,8.45cqw,43px); color:white; margin-bottom:clamp(14px,2svh,22px); }
-.mp-flow .mp-register p { color:#cbd3e1; word-break:keep-all; text-wrap:pretty; font-size:clamp(16px,1.22vw,20px); line-height:1.65; }
+.mp-flow .mp-register h2 { color:white; margin-bottom:14px; }
+.mp-flow .mp-register p { color:#cbd3e1; word-break:keep-all; }
 /* Stack translations in the same track. Switching shots keeps the rate and
    privacy controls at a fixed position, even while scrubbing backwards. */
 .mp-register .mp-in-person :is(h2,p) { display:grid; }
@@ -612,8 +596,8 @@
   .mp-flow #kiosk .mp-kiosk { grid-template-columns:100%; gap:10px; padding-block:14px; }
   .mp-enroll-film { width:min(106vw,53svh); }
   .mp-flow .mp-register .mp-in-person { padding:6px 0 14px; text-align:center; }
-  .mp-flow .mp-register h2 { font-size:clamp(24px,6.7vw,36px); margin-bottom:12px; }
-  .mp-flow .mp-register p { margin-inline:auto; max-width:26em; font-size:clamp(14px,1.88svh,18px); text-wrap:balance; line-height:1.5; }
+  .mp-flow .mp-register h2 { margin-bottom:9px; }
+  .mp-flow .mp-register p { margin-inline:auto; max-width:26em; text-wrap:balance; }
   .mp-flow .mp-register a { margin-top:12px; font-size:14px; }
   .mp-scan-caption { font-size:14px; padding-bottom:0; }
   .mp-scan-caption::after { margin-top:6px; }
@@ -621,7 +605,7 @@
 @media(max-height:700px) and (orientation:portrait) {
   .mp-enroll-film { width:min(95vw,41svh); }
   .mp-flow #kiosk .mp-kiosk { padding-block:6px; gap:4px; }
-  .mp-flow .mp-register h2 { margin-bottom:6px; font-size:22px; }
+  .mp-flow .mp-register h2 { margin-bottom:6px; }
   .mp-flow .mp-register .mp-match-rate { margin-top:4px; font-size:16px; }
   .mp-flow .mp-register a { margin-top:6px; }
 }
@@ -629,9 +613,18 @@
   .mp-flow #kiosk .mp-kiosk { grid-template-columns:42% 52%; gap:6%; }
   .mp-enroll-film { width:min(44vw,82svh); }
   .mp-flow .mp-register .mp-in-person { text-align:left; padding-block:12px; }
-  .mp-flow .mp-register h2 { margin-bottom:8px; font-size:24px; }
+  .mp-flow .mp-register h2 { margin-bottom:8px; }
   .mp-flow .mp-register p { font-size:14px; line-height:1.4; max-width:none; }
   .mp-flow .mp-register .mp-match-rate,.mp-flow .mp-register a { margin-top:8px; }
+}
+
+@media (max-width:850px) {
+  .mp-console-story article h3, .mp-flow :is(.mp-device-copy,.mp-register) h2 { font-size:clamp(20px,5.5vw,29px); }
+  .mp-console-story article p, .mp-flow :is(.mp-device-copy,.mp-register) p { font-size:clamp(14px,3.85vw,18px); line-height:1.55; }
+  @media (max-height:730px) {
+    .mp-console-story article h3, .mp-flow :is(.mp-device-copy,.mp-register) h2 { font-size:18px; }
+    .mp-console-story article p, .mp-flow :is(.mp-device-copy,.mp-register) p { font-size:13px; line-height:1.45; }
+  }
 }
 
 /* One title and three synchronized views on narrow displays. */
@@ -655,8 +648,6 @@
   #console[data-index="2"] article:nth-child(3) {
     visibility:visible; opacity:1; transform:none; transition-delay:0s;
   }
-  .mp-console-story article h3 { font-size:clamp(20px,5.5vw,29px); }
-  .mp-console-story article p { font-size:clamp(14px,3.85vw,18px); line-height:1.55; }
   .mp-console-story article button { font-size:14px; margin:14px 0 18px; }
   .mp-console-story article figure { margin:auto auto 0; width:min(100%,66svh); }
   .mp-console-story article figure img { transform:scale(.94); transition:transform .52s cubic-bezier(.2,.75,.25,1); }
@@ -668,8 +659,7 @@
   @media (max-height:730px) {
     #console #tour-title { margin:4px 0 14px; font-size:clamp(20px,5.9vw,26px); }
     #console header>span,#console article>span { font-size:13px; }
-    .mp-console-story article h3 { margin:5px 0; font-size:18px; }
-    .mp-console-story article p { font-size:13px; line-height:1.45; }
+    .mp-console-story article h3 { margin:5px 0; }
     .mp-console-story article button { margin:8px 0 10px; padding:9px 15px; }
     .mp-console-story article figure { max-width:46svh; }
   }
