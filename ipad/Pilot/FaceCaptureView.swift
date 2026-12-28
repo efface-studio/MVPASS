@@ -106,7 +106,11 @@ struct FaceCaptureView: View {
                     VStack(spacing:spacing) {
                         instructions(compact:compact)
                         #if MVPASS_FACE_CHECK
-                        CaptureReadout(camera:camera,enrolling:enrolling)
+                        if camera.diagnostics {
+                            CaptureReadout(camera:camera,enrolling:enrolling)
+                        } else if enrolling && scanning && camera.feedback == nil {
+                            progress
+                        }
                         #else
                         if enrolling && scanning && camera.feedback == nil { progress }
                         #endif

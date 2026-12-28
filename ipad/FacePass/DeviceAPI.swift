@@ -156,6 +156,9 @@ final class DeviceAPI {
               let o = config["org_id"] as? String, UUID(uuidString: o) != nil,
               let key = config["server_key"] as? String, let bytes = Data(base64Encoded: key)
         else { throw Retry("pair_error") }
+        #if MVPASS_FACE_CHECK
+        guard address == Self.kioskOrigin, config["tls_ca"] == nil else { throw Retry("pair_error") }
+        #endif
         base = url
         device = d.lowercased()
         org = o.lowercased()
@@ -189,7 +192,12 @@ final class DeviceAPI {
         request.httpMethod = "POST"
         request.timeoutInterval = 8
         request.setValue("application/json", forHTTPHeaderField:"Content-Type")
+        #if MVPASS_FACE_CHECK
+        guard platform == "ios" else { throw Retry("account_platform") }
+        request.httpBody = try encode(["client":"moveface","login":id.lowercased(),"password":password,"platform":platform])
+        #else
         request.httpBody = try encode(["login":id.lowercased(),"password":password,"platform":platform])
+        #endif
         let reply = Reply(limit:8192)
         let task = session.dataTask(with:request)
         transport.track(task,reply:reply)
@@ -199,7 +207,12 @@ final class DeviceAPI {
         case 200:
             guard let data = reply.data else { throw Retry("account_network") }
             return try validateInvitation(data)
+        #if MVPASS_FACE_CHECK
+        case 404,405,422: throw Retry("upgrade")
+        case 401: throw Retry("account_invalid")
+        #else
         case 401,422: throw Retry("account_invalid")
+        #endif
         case 403: throw Retry("account_disabled")
         case 409: throw Retry("account_in_use")
         case 412: throw Retry("account_platform")
@@ -208,8 +221,24 @@ final class DeviceAPI {
         }
     }
 
+    #if MVPASS_FACE_CHECK
+    static func permits(_ operation: String, body: JSON) -> Bool {
+        switch operation {
+        case "pair": return body["client"] as? String == "moveface"
+        case "moveface-ready","operator","moveface-member","moveface-read","moveface-end","trial-enroll","wipe":
+            return true
+        default: return false
+        }
+    }
+    #endif
+
     func post(_ operation: String, _ body: JSON) throws -> JSON {
         dispatchPrecondition(condition: .notOnQueue(.main))
+        #if MVPASS_FACE_CHECK
+        // Only these signed operations exist in MoveFace. In particular, never
+        // fall back to member-login, sync, trial-gallery or an offline queue.
+        guard Self.permits(operation,body:body) else { throw Retry("scope") }
+        #endif
         let path = "/v1/device/" + operation
         let timestamp = String(epoch()), nonce = uuid()
         let raw = try encode(body)
@@ -223,13 +252,28 @@ final class DeviceAPI {
             "Content-Type": "application/json", "X-Org": org, "X-Device": device, "X-Time": timestamp,
             "X-Nonce": nonce, "X-Signature": try store.sign(Data(text.utf8))
         ]
+        #if MVPASS_FACE_CHECK
+        let limit = (operation == "moveface-read" ? 256 : 16)*1024
+        #else
         let limit = ["model","sync"].contains(operation) ? 48*1024*1024 : (operation == "trial-gallery" ? 256 : 128)*1024
+        #endif
         let reply = Reply(limit: limit)
         let task = session.dataTask(with: request)
         transport.track(task, reply: reply)
         task.resume()
         guard reply.done.wait(timeout: .now()+request.timeoutInterval+1) == .success
         else { task.cancel(); throw Retry("offline") }
+        #if MVPASS_FACE_CHECK
+        switch reply.status {
+        case 401: throw Retry("unpaired")
+        case 403: throw Retry("scope")
+        case 404,405: throw Retry("upgrade")
+        case 409: throw Retry("changed")
+        case 422: throw Retry(operation == "moveface-member" ? "credentials" : "upgrade")
+        case 429: throw Retry("account_wait")
+        default: break
+        }
+        #endif
         guard let data = reply.data else { throw Retry(reply.networkUnavailable ? "offline" : "sync_error") }
         let envelope = try object(data)
         guard let base64 = envelope["payload"] as? String, let payload = Data(base64Encoded: base64),
@@ -242,6 +286,7 @@ final class DeviceAPI {
               result["org_id"] as? String == org, result["operation"] as? String == operation,
               let issued = result["issued_at"] as? Int64, (received-30...received+30).contains(issued)
         else { throw Retry("signature") }
+        #if !MVPASS_FACE_CHECK
         // Only a verified sync reply can request a tenant logo refresh.
         if operation == "sync" || operation == "local-sync" {
             if let version = result["brand_revision"] as? Int {
@@ -255,6 +300,7 @@ final class DeviceAPI {
                 }
             } else { branding = KioskBrand() }
         }
+        #endif
         return result
     }
 }
