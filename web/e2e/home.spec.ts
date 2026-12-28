@@ -536,3 +536,39 @@ test("정책 페이지에서 언어를 바꿔도 같은 문서와 운영사 링�
     await expect(page.locator("main h1")).toBeVisible();
   }
 });
+
+test("첫 화면은 가만히 있을 때 시작 상태를 유지하고 스크롤을 되돌리면 초기화된다", async ({page}) => {
+  await page.clock.install();
+  await page.goto("/");
+  const hero = page.locator("#start .mp-stage");
+  await expect(hero).toHaveAttribute("data-state","start");
+  await page.clock.fastForward(5000);
+  await expect(hero).toHaveAttribute("data-state","start");
+  await expect(hero.locator(".mp-verified")).toHaveCSS("opacity","0");
+  await page.evaluate(()=>scrollTo({top:innerHeight*.3,behavior:"instant"}));
+  await expect(hero.locator(".mp-verified")).toHaveCSS("opacity","1");
+  await page.evaluate(()=>scrollTo({top:0,behavior:"instant"}));
+  await expect(hero).toHaveAttribute("data-state","start");
+  await expect(hero.locator(".mp-verified")).toHaveCSS("opacity","0");
+});
+
+test("분기 예시 합계는 보고서와 같고 모든 기기 선택에서 해당 사양을 강조한다", async ({page})=>{
+  await page.goto("/#overview");
+  const values = await page.locator(".mp-totals dd").allTextContents();
+  expect(values).toEqual(["3,408","439","126","214"]);
+  await page.getByRole("button",{name:"분기 실적"}).click();
+  await expect(page.locator(".mp-paper tbody td:last-child")).toHaveText(values);
+  const section = page.locator("#tablets");
+  for (const width of [1440,390,320]) {
+    await page.setViewportSize({width,height:820});
+    for (const [index,label] of ["iOS","Android","Windows","전체"].entries()) {
+      const button = section.getByRole("button",{name:label,exact:true});
+      await button.click();
+      await expect(button).toHaveAttribute("aria-pressed","true");
+      if(index<3) await expect(section.locator("dl div").nth(index)).toHaveAttribute("data-active","true");
+      await expect(section.locator('[data-active=true]')).toHaveCount(index===3 ? 3 : 1);
+      await expect(section.locator(".mp-notebook")).toHaveCount(label==="Windows" ? 1 : 0);
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+    }
+  }
+});

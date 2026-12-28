@@ -1,11 +1,16 @@
 "use client";
 
 import { words, type Language } from "@/lib/publicLocale";
+import { ramp, useScrollScene } from "./useScrollScene";
 import { ReportPreview } from "./ReportPreview";
 import { Customization } from "./Customization";
 export function ServiceIntro({lang = "ko"}: {lang?: Language}) {
   const t = words(lang);
-  return <section className="mp-intro" id="overview" aria-labelledby="overview-title">
+  const {scene} = useScrollScene((stage, p) => {
+    stage.style.setProperty("--collect", ramp(p,0,.68).toFixed(4));
+    stage.style.setProperty("--sheet", ramp(p,.18,1).toFixed(4));
+  }, "report");
+  return <section ref={scene} className="mp-intro" id="overview" aria-labelledby="overview-title">
     <div className="mp-intro-stage" data-pin>
       <div className="mp-frame mp-intro-grid">
         <div className="mp-intro-copy">

@@ -77,14 +77,35 @@ export function ReportPreview({lang = "ko"}: {lang?: Language}) {
   const t = words(lang);
   const [format,select]=useState<"Excel"|"PDF">("Excel");
   const [index,show]=useState(0);
+  const labels = [
+    t("출석 건수","Check-ins","签到次数","出席件数"),
+    t("행사 참가자","Participants","活动参与者","イベント参加者"),
+    t("장소 대관","Bookings","场地预约","施設予約"),
+    t("물품 대여","Loans","物品借用","備品貸出"),
+  ];
   const sheet=sheets[index]??sheets[0];
   const excel=format==="Excel";
-  return <div className="mp-report" data-format={format}>
+  return <div className="mp-report" data-focus data-format={format}>
+    <div className="mp-totals">
+      <div className="mp-period">{t("2026년 4분기 · 예시","Q4 2026 · Sample","2026 年第四季度 · 示例","2026年第4四半期 · 例")}</div>
+      <dl>{metrics.map(({name, counts},i)=>
+        <div key={name}>
+          <dt>{labels[i]}</dt>
+          <dd>{numbers.format(counts.reduce((a,b)=>a+b,0))}
+            <span aria-hidden>{counts.map(n=><i key={n} style={{height:Math.round(n/Math.max(...counts)*100)+"%"}}/>)}</span>
+          </dd>
+        </div>
+      )}</dl>
+      <svg viewBox="0 0 800 66" preserveAspectRatio="none" aria-hidden="true">
+        {[100,300,500,700].map(x=><path key={x} d={`M${x},0 V8 C${x},48 400,16 400,63`} pathLength="1"/>)}
+        <circle cx="400" cy="61" r="4"/>
+      </svg>
+    </div>
     <div className="mp-report-controls" role="group" aria-label={t("실적 보고서 예시 형식","Report format","报表格式","報告書形式")}>
       {formats.map(([label,Icon])=><button type="button" key={label} aria-pressed={label===format}
         aria-controls="performance-example" onClick={()=>select(label)}><Icon aria-hidden size={18}/>{label}</button>)}
     </div>
-    <div className="mp-workstation">
+    <div className="mp-workstation" key={format}>
       <div id="performance-example" className="mp-dossier" role="group" aria-label={format+" 실적 보고서 예시"}>
         {excel ? <Ribbon title={sheet.title}/> :
           <div className="mp-pdf-title"><FileText/>청소년센터 · 2026년 4분기<span>{index+1} / {sheets.length}</span></div>}
