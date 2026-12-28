@@ -1,3 +1,4 @@
+import type { FaceCamera } from "@/lib/faceApproval";
 import {providers} from "@/lib/social";
 import type {Operations} from "@/lib/servicePolicy";
 import type { Entitlements, Feature, Plan } from "@/lib/features";
@@ -49,7 +50,7 @@ export interface Change {
   created_at:string;
   snapshot:null | {workspace:string;site_id:string|null;target_id:string|null;audit_id:string}
     | {device_id:string;site_id:string;device:string;site:string;app_version:string|null;
-    previous_expires:number|null;expires:number|null} | {publication:number;platforms:string[];kind:"app"|"display"} | (Entitlements & {name:string;enabled:boolean;extras?:Feature[];slug?:string;subject?:string;
+    camera?: FaceCamera | null; previous_expires:number|null;expires:number|null} | {publication:number;platforms:string[];kind:"app"|"display"} | (Entitlements & {name:string;enabled:boolean;extras?:Feature[];slug?:string;subject?:string;
     admin_hours?:number;member_hours?:number;qr_seconds?:number;advance_days?:number});
 }
 export const actions:Record<string,string> = {

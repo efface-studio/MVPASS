@@ -327,6 +327,14 @@ TABLES = {
             "운영체제": label("platform", {"ios": "iOS", "ipados": "iPadOS"}),
             "앱": label("moveface", {True: "무브페이스", False: "무브패스"}),
             "앱 버전": "app_version",
+            "인증 방식": label(
+                "camera",
+                {
+                    "depth": "TrueDepth · 깊이 확인",
+                    "rgb_challenge_v1": "일반 카메라 · 동작 확인 시험",
+                    "unavailable": "카메라 미지원",
+                },
+            ),
             "승인 상태": label(
                 "status",
                 {

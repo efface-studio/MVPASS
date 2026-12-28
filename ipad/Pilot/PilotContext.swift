@@ -3,15 +3,19 @@ import Foundation
 struct PilotPermit: Equatable {
     let id: String
     let sharing: String
+    let camera: KioskFaceCamera
     let expires: Int64
     var valid: Bool { epoch() < expires }
 
     init?(_ options: JSON) {
         guard options["face_status"] as? String == "trial", options["face"] as? Bool == false,
               let data = options["face_trial"] as? JSON,
+              let mode = data["camera"] as? String, let camera = KioskFaceCamera(rawValue:mode),
+              camera != .unavailable,
               let scope = data["sharing"] as? String, ["site","organization"].contains(scope),
               let raw = data["id"] as? String, UUID(uuidString:raw) != nil,
               let until = data["expires"] as? Int64, until > epoch() else { return nil }
+        self.camera = camera
         sharing = scope
         id = raw
         expires = until

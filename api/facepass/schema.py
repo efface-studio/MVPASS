@@ -227,6 +227,7 @@ class Pair(Data):
 
 
 class Sync(Data):
+    face_camera: Literal["depth", "rgb_challenge_v1", "unavailable"] | None = None
     ipad_depth: bool | None = Field(default=None, strict=True)
     revision: int = Field(ge=0, le=2**63 - 1)
     app_version: Code

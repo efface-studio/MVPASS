@@ -10,13 +10,14 @@ import pytest
 
 from facepass import face_trial
 from facepass.db import bind
-from facepass.security import epoch
+from facepass.security import canonical, epoch
 from tests.support import SYNC
 from tests.test_face_trial import BUILD, approval, enable
 from tests.test_kiosk_accounts import app as app
 from tests.test_kiosk_accounts import device, issue, new, sign_in
 from tests.test_moveface import HELLO, VERSION, connect, registration, unlock
 from tests.test_platform_console import BASE, staff
+from tests.test_sheets import opened
 from tests.test_visits import make_service
 from tests.test_web_members import Browser
 
@@ -37,11 +38,13 @@ def url(t, unit):
     return f"{PATH}/{t.org}/{unit.id}"
 
 
-def change(t, unit, csrf, *, until=None, expect=200):
+def change(t, unit, csrf, *, until=None, expect=200, camera=None):
     row = next(r for r in listing(t)["items"] if r["device_id"] == unit.id)
     data = dict(site_id=row["site_id"], revision=row["revision"], action="stop")
     if until:
         data.update(action="approve", valid_through=until)
+        if camera:
+            data["camera"] = camera
     response = t.http.put(url(t, unit), headers=csrf, json=data)
     assert response.status_code == expect, response.text
     return response.json().get("action")
@@ -264,6 +267,10 @@ PHONE = {**SYNC, "app_version": "0.5.8", "health": "standby"}
     [
         ("ios", PHONE),
         ("ipados", {**PHONE, "ipad_depth": True}),
+        ("ios", {**PHONE, "face_camera": "depth"}),
+        ("ipados", {**PHONE, "face_camera": "depth"}),
+        ("ios", {**PHONE, "face_camera": "rgb_challenge_v1"}),
+        ("ipados", {**PHONE, "face_camera": "rgb_challenge_v1"}),
     ],
 )
 def test_movepass_login_approval_sync_enroll_attend_and_stop(trial, app, platform, sync):
@@ -282,13 +289,25 @@ def test_movepass_login_approval_sync_enroll_attend_and_stop(trial, app, platfor
         detail = next(x for x in t.admin("GET", "/devices") if x["id"] == unit.id)
         return detail["face_approval"]
 
-    assert status() == dict(status="pending", moveface=False, expires=None, reason=None)
-    assert change(t, unit, csrf, until=listing(t)["latest"]) == "face.approved"
+    camera = sync.get("face_camera")
+    assert row["camera"] == camera
+    assert status() == dict(
+        status="pending",
+        moveface=False,
+        expires=None,
+        reason=None,
+        **({"camera": camera} if camera else {}),
+    )
+    assert change(t, unit, csrf, until=listing(t)["latest"], camera=camera) == "face.approved"
     services = unit.post("sync", sync)["services"]
     assert services["face_status"] == "trial" and not services["face"]
     assert status()["status"] == "active"
     assert status()["expires"] == services["face_trial"]["expires"]
     scope = services["face_trial"]["id"]
+    if camera:
+        assert services["face_trial"]["camera"] == camera
+    else:
+        assert "camera" not in services["face_trial"]
     unit.post("moveface-ready", HELLO, 403)
     consent = approval(t, web, scope)
     unit.post("trial-enroll", {**consent, "biometric": False}, 403)
@@ -303,7 +322,7 @@ def test_movepass_login_approval_sync_enroll_attend_and_stop(trial, app, platfor
     assert status()["status"] == "stopped"
     assert "face_trial" not in unit.post("sync", sync)["services"]
     unit.post("trial-attend", match, 403)
-    assert change(t, unit, csrf, until=listing(t)["today"]) == "face.reapproved"
+    assert change(t, unit, csrf, until=listing(t)["today"], camera=camera) == "face.reapproved"
     assert unit.post("sync", sync)["services"]["face_trial"]["id"] != scope
     unit.post("trial-attend", match, 403)
 
@@ -374,3 +393,141 @@ def test_movepass_approval_requires_supported_account_and_scoped_status(trial, a
         db.execute("UPDATE fp.kiosk_accounts SET password_hash=NULL WHERE device_id=%s", (unit.id,))
     assert not listing(t, q=t.slug + ".lobby")["total"]
     assert t.http.put(url(t, unit), headers=csrf, json=stale).status_code == 404
+
+
+@pytest.mark.parametrize("platform", ["ios", "ipados"])
+def test_camera_changes_never_reuse_a_permit_or_an_open_approval(trial, app, platform):
+    t = make_service(trial)
+    unit = connect_kiosk(t, app, platform=platform)
+    csrf = staff(t)
+    legacy = PHONE if platform == "ios" else {**PHONE, "ipad_depth": True}
+    depth = {**PHONE, "face_camera": "depth"}
+    rgb = {**PHONE, "face_camera": "rgb_challenge_v1"}
+    unavailable = {**PHONE, "face_camera": "unavailable", "ipad_depth": True}
+    unit.post("sync", {**PHONE, "face_camera": "rgb"}, 422)
+    unit.post("sync", {**PHONE, "face_camera": True}, 422)
+    unit.post("sync", legacy)
+    until = listing(t)["latest"]
+    change(t, unit, csrf, until=until, camera=rgb["face_camera"], expect=409)
+    assert change(t, unit, csrf, until=until) == "face.approved"
+    original = unit.post("sync", legacy)["services"]["face_trial"]
+    assert unit.post("sync", depth)["services"]["face_trial"] == {**original, "camera": "depth"}
+    assert listing(t, q="TrueDepth")["total"] == 1
+
+    assert "face_trial" not in unit.post("sync", rgb)["services"]
+    unit.post("trial-gallery", dict(trial=original["id"], profile=face_trial.PROFILE), 403)
+    pending = listing(t, q="동작 확인", status="changed")["items"][0]
+    assert pending["approved_camera"] == "depth" and pending["camera"] == rgb["face_camera"]
+    change(t, unit, csrf, until=until, expect=409)
+    change(t, unit, csrf, until=until, camera="depth", expect=409)
+    change(t, unit, csrf, until=until, camera="unavailable", expect=422)
+    assert "face_trial" not in unit.post("sync", depth)["services"]
+    assert "face_trial" not in unit.post("sync", rgb)["services"]
+    stale = dict(
+        action="approve",
+        site_id=t.site,
+        revision=pending["revision"],
+        valid_through=until,
+        camera=rgb["face_camera"],
+    )
+    assert t.http.put(url(t, unit), headers=csrf, json=stale).status_code == 409
+    assert change(t, unit, csrf, until=until, camera=rgb["face_camera"]) == "face.reapproved"
+    granted = unit.post("sync", rgb)["services"]["face_trial"]
+    assert granted["id"] != original["id"] and granted["camera"] == rgb["face_camera"]
+    logs = t.http.get(BASE + "/changes", params={"org_id": t.org}).json()["items"]
+    assert logs[0]["snapshot"]["camera"] == rgb["face_camera"]
+    # A missing report cannot fall back to the old implicit iPhone capability.
+    for report in (legacy, unavailable, {**PHONE, "face_camera": None}):
+        assert "face_trial" not in unit.post("sync", report)["services"]
+        row = listing(t, status="unavailable")["items"][0]
+        assert row["reason"] == "camera" and row["can_stop"]
+        change(t, unit, csrf, until=until, camera=rgb["face_camera"], expect=409)
+    assert "face_trial" not in unit.post("sync", rgb)["services"]
+    unit.post("trial-gallery", dict(trial=granted["id"], profile=face_trial.PROFILE), 403)
+    assert change(t, unit, csrf) == "face.stopped"
+    assert "face_trial" not in unit.post("sync", rgb)["services"]
+
+
+def test_rgb_requires_current_version_key_account_and_unexpired_permission(trial, app):
+    t = make_service(trial)
+    unit = connect_kiosk(t, app)
+    csrf = staff(t)
+    camera = "rgb_challenge_v1"
+    rgb = {**PHONE, "face_camera": camera}
+    until = listing(t)["latest"]
+    unit.post("sync", rgb)
+    assert change(t, unit, csrf, camera=camera, until=until) == "face.approved"
+    assert "face_trial" not in unit.post("sync", {**rgb, "app_version": "0.5.9"})["services"]
+    assert listing(t)["items"][0]["reason"] == "unsupported"
+    change(t, unit, csrf, camera=camera, until=until, expect=409)
+    assert "face_trial" not in unit.post("sync", rgb)["services"]
+    assert change(t, unit, csrf, camera=camera, until=until) == "face.reapproved"
+    for sql, arguments, status in [
+        (
+            "UPDATE fp.ios_face_trials SET key_hash=%s WHERE device_id=%s",
+            (os.urandom(32), unit.id),
+            "changed",
+        ),
+        (
+            "UPDATE fp.ios_face_trials SET starts=%s,expires=%s WHERE device_id=%s",
+            (epoch() - 60, epoch(), unit.id),
+            "expired",
+        ),
+        (
+            "UPDATE fp.kiosk_accounts SET password_hash=NULL WHERE device_id=%s",
+            (unit.id,),
+            "unavailable",
+        ),
+    ]:
+        scope = unit.post("sync", rgb)["services"]["face_trial"]["id"]
+        with psycopg.connect(os.environ["FP_ADMIN_URL"]) as db:
+            db.execute(sql, arguments)
+        unit.post("trial-gallery", dict(trial=scope, profile=face_trial.PROFILE), 403)
+        assert "face_trial" not in unit.post("sync", rgb)["services"]
+        assert listing(t)["items"][0]["status"] == status
+        if status != "unavailable":
+            assert change(t, unit, csrf, camera=camera, until=until) == "face.reapproved"
+    change(t, unit, csrf, camera=camera, until=until, expect=409)
+    assert change(t, unit, csrf) == "face.stopped"
+
+
+def test_rgb_reports_are_signed_and_limited_to_attendance_kiosks(trial, app):
+    t = make_service(trial)
+    unit = connect_kiosk(t, app)
+    moveface = connect(t, app)
+    csrf = staff(t)
+    rgb = {**PHONE, "face_camera": "rgb_challenge_v1"}
+    # A valid signature over a different report does not apply the camera change.
+    path, headers, _ = unit.request("sync", {**PHONE, "face_camera": "depth"})
+    assert unit.http.post(path, headers=headers, content=canonical(rgb)).status_code == 401
+    assert listing(t, device_id=unit.id)["items"][0]["camera"] is None
+    moveface.post("sync", rgb, 403)
+    assert moveface.post("moveface-ready", HELLO)["action"] == "pending"
+    assert listing(t, device_id=moveface.id)["items"][0]["camera"] is None
+    change(t, moveface, csrf, until=listing(t)["today"], camera=rgb["face_camera"], expect=409)
+    for platform, purpose in [
+        ("ios", "access"),
+        ("ipados", "reservation"),
+        ("android", "attendance"),
+    ]:
+        other, _ = t.pair(t.site, platform, purpose)
+        assert "face_trial" not in other.post("sync", rgb)["services"]
+        assert listing(t, device_id=other.id)["total"] == 0
+    assert "face_trial" not in unit.post("sync", rgb)["services"]
+    page = listing(t, q="RGB")
+    assert page["total"] == 1
+    row = page["items"][0]
+    assert row["device_id"] == unit.id
+    labels, count = opened(t.http.get(PATH, params={"org_id": t.org, "q": "RGB", "excel": True}))
+    assert count == 1 and "일반 카메라 · 동작 확인 시험" in labels
+    assert row["revision"] not in labels and unit.id not in labels
+
+    # Also cover an older API process still using the original six-argument SQL call.
+    with psycopg.connect(os.environ["FP_CONTROL_URL"]) as db:
+        operation = db.execute(
+            """SELECT control.change_face_device(id,%s,%s,%s,%s,%s) FROM control.operators
+               WHERE enabled LIMIT 1""",
+            (t.org, t.site, unit.id, row["revision"], page["today"]),
+        ).fetchone()
+        assert operation == ("camera",)
+    assert "face_trial" not in unit.post("sync", rgb)["services"]

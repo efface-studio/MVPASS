@@ -31,6 +31,10 @@
 .approval-identity span { font-size:14px; }
 .approval-identity small { color:var(--color-muted); }
 .approval-identity p { margin-top:9px; line-height:1.6; font-size:14px; color:var(--color-ink); }
+.approval-row .approval-method { color:var(--color-ink); font-weight:600; word-break:keep-all; }
+.approval-camera { display:grid; gap:10px; line-height:1.6; font-size:14px; }
+.approval-camera label.check { align-items:flex-start; white-space:normal; }
+.approval-camera input { flex:none; margin-top:3px; }
 .approval-presets { min-width:0; }
 .approval-presets legend { font-size:14px; font-weight:620; margin-bottom:8px; }
 .approval-presets > div { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; }

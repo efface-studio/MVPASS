@@ -82,9 +82,34 @@ extension VNFaceObservation {
         if let nose = points(landmarks?.noseCrest).max(by: { below($0) < below($1) }) { marks.append(nose) }
         if let left = lips.first, let right = lips.last, left.x < right.x { marks += [left,right] }
         let span = eyes.count == 2 && marks.count < 5 ? hypot(eyes[1].x-eyes[0].x,eyes[1].y-eyes[0].y) : nil
+        var expression: Face.Expression?
+        #if MVPASS_FACE_TRIAL && !MVPASS_FACE_CHECK
+        if alignToEyes, marks.count == 5 {
+            let dx = eyes[1].x-eyes[0].x, dy = eyes[1].y-eyes[0].y
+            let scale = dx*dx + dy*dy
+            // Work in the face's axes, not screen axes. A missing contour
+            // must never count as a closed eye or mouth.
+            func aperture(_ contour: VNFaceLandmarkRegion2D?, eye: Bool) -> Double? {
+                let list = points(contour)
+                guard list.count >= 4, scale > 0 else { return nil }
+                let vertical = list.map { $0.y*dx - $0.x*dy }
+                let horizontal = list.map { $0.x*dx + $0.y*dy }
+                guard let a = vertical.min(), let b = vertical.max(),
+                      let l = horizontal.min(), let r = horizontal.max(),
+                      r-l > scale*0.10 else { return nil }
+                return (b-a)/(eye ? r-l : scale)
+            }
+            if let a = aperture(landmarks?.leftEye,eye:true),
+               let b = aperture(landmarks?.rightEye,eye:true),
+               let lips = aperture(landmarks?.innerLips,eye:false) {
+                expression = .init(smallerEye:min(a,b),largerEye:max(a,b),innerLipGap:lips)
+            }
+        }
+        #endif
         return Face(center: Point(x: rect.midX,y: Double(height)-rect.midY),width: rect.width,
                     yaw: (yaw?.doubleValue ?? .nan) * 180 / Double.pi, marks: marks, height: rect.height,
-                    pitch: pitch.map { $0.doubleValue * 180 / Double.pi }, confidence: confidence, originalEyeSpan: span)
+                    pitch: pitch.map { $0.doubleValue * 180 / Double.pi }, confidence: confidence, originalEyeSpan: span,
+                    expression: expression)
     }
 }
 

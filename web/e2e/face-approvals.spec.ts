@@ -163,3 +163,57 @@ test("구버전과 카메라 미지원 iPad의 안내를 구분하고 호환 기
     expect(await rows.evaluateAll(list=>list.every(row=>row.scrollWidth<=row.clientWidth+1 && row.textContent?.includes("iPadOS")))).toBe(true);
   }
 });
+
+test("일반 카메라는 이전 승인 방식과 동작 확인 시험 안내를 확인한 뒤에만 승인한다", async ({ page }) => {
+  const item = {
+    org_id: randomUUID(), site_id: randomUUID(), device_id: randomUUID(), organization: "교육관",
+    site: "본사", device: "정문", login: "front", slug: "center", moveface: false, platform: "ipados",
+    app_version: "0.5.8", revision: "e".repeat(64), last_seen: null, reason: null, expires: null,
+    camera: "rgb_challenge_v1", approved_camera: "depth",
+  };
+  let writes = 0;
+  await page.route("**/v1/platform/me", route => route.fulfill({
+    json: { login: "operator", csrf: randomUUID(), expires_at: Math.floor(Date.now() / 1000) + 7200 },
+  }));
+  await page.route("**/v1/platform/face-approvals**", async route => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: {
+        today: "2028-02-28", latest: "2038-02-28", total: 2, items: [
+          { ...item, can_stop: true, approved_camera: writes ? item.camera : "depth", status: writes ? "active" : "changed" },
+          { ...item, device_id: randomUUID(), login: "other", platform: "ios", camera: "unavailable",
+            status: "unavailable", reason: "camera", can_stop: false },
+        ],
+      } });
+    }
+    expect(route.request().postDataJSON()).toEqual({
+      action: "approve", site_id: item.site_id, revision: item.revision,
+      camera: item.camera, valid_through: "2029-02-27",
+    });
+    writes++;
+    return route.fulfill({ json: { action: "face.reapproved" } });
+  });
+  await page.goto("/operator#approvals");
+  const row = page.getByRole("listitem").filter({ hasText: "center.front" });
+  await expect(row).toContainText("일반 카메라 · 동작 확인 시험");
+  const unavailable = page.getByRole("listitem").filter({ hasText: "center.other" });
+  await expect(unavailable).toContainText("카메라 미지원");
+  await expect(unavailable.getByRole("button")).toHaveCount(0);
+  await row.getByRole("button", { name: "재승인", exact: true }).click();
+  const modal = page.getByRole("dialog");
+  await expect(modal).toContainText("이전 승인 방식 · TrueDepth");
+  await expect(modal).toContainText("깊이를 측정하지 않아");
+  const confirmation = modal.getByRole("checkbox", { name: /동작 확인 시험 방식/ });
+  for (const width of [1360, 820, 390, 320]) {
+    await page.setViewportSize({ width, height: 720 });
+    expect(await modal.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+    await expect(confirmation).toBeVisible();
+  }
+  await modal.getByRole("button", { name: "1년", exact: true }).click();
+  await modal.getByRole("button", { name: "승인하기" }).click();
+  await expect(confirmation).toBeFocused();
+  expect(writes).toBe(0);
+  await confirmation.check();
+  await modal.getByRole("button", { name: "승인하기" }).click();
+  await expect(row.getByText("승인됨")).toBeVisible();
+  expect(writes).toBe(1);
+});
