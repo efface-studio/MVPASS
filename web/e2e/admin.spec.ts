@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import type { Device } from "../src/lib/types";
+import type { Device, Person, Permission } from "../src/lib/types";
 
 const button = (page:Page,name:string) => page.getByRole("button",{name,exact:true});
 
@@ -58,6 +58,8 @@ test("서명된 단말 출석과 기기별 이력, 엑셀 및 명단 수정",asy
   await row.getByRole("button",{name:/상세/}).click();
   const dialog = page.getByRole("dialog",{name:"연동 단말"});
   await expect(dialog.getByText("기기에서 관리")).toBeVisible();
+  await expect(dialog.getByText("672 MB",{exact:true})).toBeHidden();
+  await dialog.getByText("기기 진단 및 기술 정보",{exact:true}).click();
   await expect(dialog.getByText("672 MB",{exact:true})).toBeVisible();
   await expect(dialog.getByText("무결성 승인",{exact:true})).toHaveCount(0);
   await dialog.getByRole("button",{name:"출석·이용 기록"}).click();
@@ -70,7 +72,7 @@ test("서명된 단말 출석과 기기별 이력, 엑셀 및 명단 수정",asy
   await page.getByRole("link",{name:"사용자",exact:true}).click();
   await expect(page.getByText("기기 내 등록")).toBeVisible();
   await button(page,"연동 검증 관리").click();
-  await page.getByRole("option",{name:"정보 수정"}).click();
+  await page.getByRole("button",{name:"정보 수정"}).click();
   const edit = page.getByRole("dialog",{name:"사용자 정보 수정"});
   await edit.getByLabel("소속",{exact:true}).fill("변경된 팀");
   await edit.getByRole("button",{name:"저장"}).click();
@@ -85,7 +87,7 @@ test("서명된 단말 출석과 기기별 이력, 엑셀 및 명단 수정",asy
 test("관리자 명단에서 지정한 출석 단말용 일회용 코드 발급과 만료",async ({page})=>{
   await page.getByRole("link",{name:"사용자",exact:true}).click();
   await button(page,"연결 대상 관리").click();
-  await page.getByRole("option",{name:"기기 연결",exact:true}).click();
+  await page.getByRole("button",{name:"기기 연결",exact:true}).click();
   const form=page.getByRole("dialog",{name:"기존 사용자와 기기 연결"});
   await expect(form).toContainText("TEST-LINK");
   await form.getByRole("button",{name:"출석 단말"}).click();
@@ -316,4 +318,100 @@ test("키오스크에서 요청한 언어로 직원 호출을 확인하고 닫�
   await expect(calls.getByText(/응대 중/)).toBeVisible();
   await calls.getByRole("button",{name:"응대 완료"}).click();
   await expect(calls).toHaveCount(0);
+});
+
+test("기기 상태와 얼굴 승인을 구분하고 목록 조건을 유지한 채 상세 작업을 취소한다", async ({ page }) => {
+  let writes = 0;
+  await page.route(/\/v1\/admin\/devices(?:\/.*|\?.*)?$/, async route => {
+    if (route.request().method() !== "GET") {
+      writes++;
+      return route.abort();
+    }
+    const response = await route.fetch();
+    const [sample]: Device[] = await response.json();
+    if (!sample) throw new Error("테스트 단말 누락");
+    const device: Device = {
+      ...sample, name: "안내 데스크", kiosk_login: "test.desk", platform: "ios", local_sync: false,
+      app_version: "0.5.8", state: "paired", health: "ok", online: true, trusted_until: null,
+      operator_expires: null, operator_locked: false, assistance: null, public_key_hash: "a".repeat(64),
+      face_approval: { moveface: false, status: "pending", reason: null, expires: null },
+    };
+    return route.fulfill({response, json: [
+      device,
+      {...device, id: "other", kiosk_login: "test.other", name: "로비",
+        face_approval: { moveface: false, status: "active", reason: null, expires: 2100000000 }},
+    ]});
+  });
+  await button(page,"새로고침").click();
+  await button(page,"사이드바 접기").click();
+  await page.getByRole("link",{name:"키오스크",exact:true}).click();
+  await button(page,"사이드바 펼치기").click();
+  const row = page.getByRole("row").filter({hasText: "test.desk"});
+  await expect(row).toContainText("연결됨");
+  await expect(row).toContainText("승인 대기");
+  const search = page.getByLabel("키오스크 검색");
+  await search.fill("TEST.");
+  await button(page,"기기 상태 필터").click();
+  await page.getByRole("option",{name:"얼굴 승인 필요"}).click();
+  await expect(page.getByText("test.other")).toHaveCount(0);
+  const open = row.getByRole("button",{name:/상세 보기/});
+  await open.focus();
+  await page.keyboard.press("Enter");
+  const panel = page.getByRole("dialog",{name:"안내 데스크"});
+  await expect(panel).toContainText("서비스 운영자");
+  await expect(panel.getByRole("button",{name:"원격 데이터 폐기"})).toHaveCount(0);
+  await expect(panel.getByRole("button",{name:"승인",exact:true})).toHaveCount(0);
+  await expect(panel.getByText("공개 키 지문",{exact:true})).toBeHidden();
+  await panel.getByRole("button",{name:"관리자 키 발급"}).click();
+  await expect(page.getByRole("dialog",{name:"관리자 키 발급"})).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel.getByRole("button",{name:"관리자 키 발급"})).toBeFocused();
+  await panel.getByText("사용 중지 및 폐기",{exact:true}).click();
+  await panel.getByRole("button",{name:"원격 데이터 폐기"}).click();
+  await page.getByRole("dialog",{name:"원격 데이터 폐기"}).getByRole("button",{name:"취소"}).click();
+  for (const width of [1024, 390, 320]) {
+    await page.setViewportSize({width,height:690});
+    expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+  }
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(open).toBeFocused();
+  await expect(search).toHaveValue("TEST.");
+  await search.fill("일치하지 않는 이름");
+  await expect(page.getByText(/조건에 맞는 키오스크/)).toBeVisible();
+  await button(page,"검색어 지우기").click();
+  await expect(search).toBeFocused();
+  await button(page,"기기 상태 필터").click();
+  await page.getByRole("option",{name:"전체 상태"}).click();
+  await button(page,"로비 상세 보기").click();
+  await expect(page.getByRole("dialog",{name:"로비"})).toContainText("회원 얼굴 등록");
+  expect(writes).toBe(0);
+});
+
+test("얼굴 등록은 사업장 수로 표시하지 않고 사용자 관리에서 동기화 범위를 안내한다", async ({page})=>{
+  const site: Permission = {
+    site_id:"branch-a", site_name:"본점", starts:1700000000, ends:1900000000, service_only:true,
+    enabled:true, enrolled:true, local_enrolled:false, basis:"consent",
+  };
+  const user: Person = { id:"person-a", employee_no:"USER001", name:"등록 회원", affiliation:"운영팀",
+    enabled:true, permissions:[site,{...site,site_id:"branch-b",site_name:"지점"}] };
+  const items = [user, {...user, id:"person-b", employee_no:"USER002", name:"신규 회원",
+    permissions:[{...site,enrolled:false}]}];
+  await page.route(/\/v1\/admin\/people\?.*$/, route=>route.fulfill({json:{items,total:items.length}}));
+  await page.getByRole("link",{name:"사용자",exact:true}).click();
+  const row=page.getByRole("row").filter({hasText:"USER001"});
+  await expect(row.getByText("등록됨",{exact:true})).toBeVisible();
+  await expect(row).not.toContainText(/등록\s*\d+곳/);
+  await expect(page.getByRole("row").filter({hasText:"USER002"})).toContainText("미등록");
+  await button(page,"등록 회원 관리").click();
+  const details=page.getByRole("dialog",{name:"등록 회원"});
+  await expect(details).toContainText("같은 사업장");
+  await expect(details).toContainText("동기화");
+  await expect(button(page,"사용자 삭제")).toBeHidden();
+  await button(page,"권한 설정").click();
+  await expect(page.getByRole("dialog",{name:"사업장 이용 권한"})).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(button(page,"권한 설정")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(button(page,"등록 회원 관리")).toBeFocused();
 });

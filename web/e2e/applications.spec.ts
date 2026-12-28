@@ -3,6 +3,11 @@ import { test, expect, type Browser, type BrowserContext, type Locator, type Pag
 const button = (root: Page|Locator, name:string) => root.getByRole("button",{name,exact:true});
 const dialog = (page:Page, name:string) => page.getByRole("dialog",{name,exact:true});
 
+async function addTemplate(form:Locator,name:string) {
+  await button(form,"자주 쓰는 항목").click();
+  await form.getByRole("listbox",{name:"자주 쓰는 항목"}).getByRole("option",{name,exact:true}).click();
+}
+
 test.beforeEach(async ({page})=>{
   const organization=process.env.FP_TEST_ORGANIZATION;
   const password=process.env.FP_TEST_PASSWORD;
@@ -136,9 +141,9 @@ async function createEvent(page:Page,name:string,custom=false){
   await form.getByLabel("행사 장소").fill("창작실");
   await button(form,"로봇 체험").click();
   if(custom){
-    await button(form,"거주지").click();
-    await button(form,"연령").click();
-    await button(form,"성별").click();
+    await addTemplate(form,"거주지");
+    await addTemplate(form,"연령");
+    await addTemplate(form,"성별");
     await form.getByRole("checkbox",{name:"필수",exact:true}).nth(1).check();
   }
   await button(form,"행사 등록").click();
@@ -201,6 +206,8 @@ test("행사 신청 취소와 만료된 신청 주소 차단",async ({page,brows
   await button(dialog(user,"신청을 취소할까요?"),"신청 취소").click();
   await expect(user.getByRole("heading",{name:"행사 신청 · 취소"})).toBeVisible();
   await button(page,"접수 설정").click();
+  await expect(button(page,"신청 중지")).toBeHidden();
+  await dialog(page,"접수 설정").getByText("신청 링크 재발급 및 중지",{exact:true}).click();
   await button(page,"신청 중지").click();
   await button(dialog(page,"신청 링크 중지"),"중지").click();
   await expect(button(page,"신청 링크 발급")).toBeVisible();
@@ -299,8 +306,8 @@ test("가입 양식의 항목 변경, 접수와 응답 조회",async ({page})=>{
   const settings=dialog(page,"회원가입 항목 설정");
   await button(settings,"항목 추가").click();
   await settings.getByLabel("항목 이름").first().fill("비상 연락 메모");
-  await button(settings,"성별").click();
-  await button(settings,"거주지").click();
+  await addTemplate(settings,"성별");
+  await addTemplate(settings,"거주지");
   await button(settings,"2번 항목 위로").click();
   await settings.getByLabel("표시").nth(1).uncheck();
   await settings.getByLabel("필수").last().check();
@@ -321,7 +328,7 @@ test("가입 양식의 항목 변경, 접수와 응답 조회",async ({page})=>{
   await button(add,"저장").click();
   await expect(add).toHaveCount(0);
   await button(page,"양식 검증 관리").click();
-  await page.getByRole("option",{name:"가입 응답",exact:true}).click();
+  await page.getByRole("button",{name:"가입 응답",exact:true}).click();
   await button(page,"가입 응답 확인").click();
   await expect(dialog(page,"가입 응답")).toContainText("예시구");
   await expect(dialog(page,"가입 응답")).not.toContainText("비상 연락 메모");
@@ -616,7 +623,7 @@ test("수집 항목 미리보기와 미수집 연락처가 실제 모바일 대�
   await settings.getByLabel("연락처",{exact:true}).selectOption("hidden");
   await settings.getByLabel("신청자 이름",{exact:true}).selectOption("optional");
   await settings.getByLabel("작성 안내 (선택)").fill("안내 데스크에서 열쇠를 받아 주세요.");
-  await button(settings,"이메일").click();
+  await addTemplate(settings,"이메일");
   await settings.getByLabel("도움말 (선택)").last().fill("회신용 주소를 적어 주세요.");
   await settings.getByLabel("필수",{exact:true}).last().check();
   await button(settings,"미리보기").click();
@@ -660,9 +667,10 @@ async function approvedMember(page:Page,browser:Browser|BrowserContext,login="re
   // Also exercise the required field when running this test without the editor suite.
   await button(page,"회원가입 항목 설정").click();
   const fields=dialog(page,"회원가입 항목 설정");
-  const residence=button(fields,"거주지");
+  await button(fields,"자주 쓰는 항목").click();
+  const residence=fields.getByRole("listbox",{name:"자주 쓰는 항목"}).getByRole("option",{name:"거주지",exact:true});
   await expect(residence).toBeVisible();
-  if(await residence.isEnabled())await residence.click();
+  if(await residence.isEnabled())await residence.click(); else await page.keyboard.press("Escape");
   await fields.locator('fieldset').filter({has:page.locator('input[value="거주지"]')}).getByLabel("필수").check();
   await button(fields,"저장").click();
   await expect(fields).toHaveCount(0);
