@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from psycopg import Connection
 from pydantic import Field
 
-from . import center_members
+from . import center_members, sheets
 from .admin import grant
 from .applications import public_limit
 from .auth import Admin, admin, passwords
@@ -257,7 +257,11 @@ def accounts(
     pending: bool = True,
     offset: int = Query(0, ge=0, le=1000000),
     ctx: Admin = Depends(admin),
+    excel: bool = False,
 ):
+    if excel:
+        sheets.require(ctx)
+        offset = 0
     manage(ctx, site)
     w = ctx.workplace(site)
     rows = ctx.conn.execute(
@@ -275,8 +279,15 @@ def accounts(
            WHERE m.org_id=%(org)s AND m.site_id=%(site)s AND
            CASE WHEN %(pending)s THEN ((m.user_id IS NULL AND m.requested_at+m.pending_days*86400>%(now)s)
                     OR p.account_id IS NOT NULL) ELSE m.user_id IS NOT NULL END
-           ORDER BY requested_at DESC, m.id LIMIT 20 OFFSET %(offset)s""",
-        {"org": ctx.org, "site": site, "pending": pending, "now": epoch(), "offset": offset},
+           ORDER BY requested_at DESC, m.id LIMIT %(limit)s OFFSET %(offset)s""",
+        {
+            "org": ctx.org,
+            "site": site,
+            "pending": pending,
+            "now": epoch(),
+            "limit": sheets.FETCH_ROWS if excel else 20,
+            "offset": offset,
+        },
     ).fetchall()
     total = rows[0]["total"] if rows else 0
     for row in rows:
@@ -294,6 +305,12 @@ def accounts(
             del row["linked"]
         for col in ("site_id", "request_box", "total"):
             row.pop(col)
+    if excel:
+        for r in rows:
+            r["display_state"] = (
+                "가입 완료" if not pending else "보완 요청" if r.get("follow_up") else "가입 대기"
+            )
+        return sheets.admin_file(ctx, "members", site, rows)
     return {
         "signup_open": w["signup_open"],
         "help_phone": w["help_phone"],

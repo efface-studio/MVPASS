@@ -1,5 +1,6 @@
 "use client";
 
+import { ExcelButton } from "../ExcelButton";
 import {useState} from "react";
 import {Download} from "lucide-react";
 import { errorText, exportSheet, localDate, query, useResource } from "@/lib/api";
@@ -60,6 +61,7 @@ export function FacilityReport({ctx}:{ctx:Context}){
       <div className="yc-controls">
         <label>시작일<CalendarField label="실적 시작일" name="start" defaultValue={start} onChange={day=>{from(day);fail("");choose("");setPolicy("");}} required/></label>
         <label>종료일<CalendarField label="실적 종료일" name="end" defaultValue={end} onChange={day=>{to(day);fail("");choose("");setPolicy("");}} required/></label>
+        {csv&&<ExcelButton ctx={ctx} name={"시설이용실적_"+start+"_"+end} path={"/center/stats"+query({site_id:site,start,end,policy:result.data?.selected,output:"xlsx"})} disabled={!focus?.total||!valid||waiting}/>}
         {csv&&<button type="button" onClick={download} className="btn primary" disabled={!focus?.total||!valid||waiting}>
           <Download/>{waiting?"내려받는 중":result.data?.format==="center"?"센터 양식 CSV":"실적 CSV"}</button>}
       </div>

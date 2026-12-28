@@ -7,6 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import field_validator
 
+from . import sheets
 from .platform_console import Operator, operator
 from .schema import Data, Digest
 
@@ -41,10 +42,18 @@ def devices(
     org_id: UUID | None = None,
     status: Status | None = None,
     q: str = Query("", max_length=100, pattern=r"^[^\x00-\x1f\x7f]*$"),
+    excel: bool = False,
     offset: int = Query(0, ge=0, le=10000000),
     ctx: Operator = Depends(operator),
 ):
-    params = dict(org=org_id, device=device_id, status=status, term=q.strip(), offset=offset)
+    params = dict(
+        org=org_id,
+        device=device_id,
+        status=status,
+        term=q.strip(),
+        offset=0 if excel else offset,
+        limit=sheets.FETCH_ROWS if excel else 25,
+    )
     condition = """
         FROM control.face_devices
         WHERE (%(org)s::uuid IS NULL OR org_id=%(org)s)
@@ -60,9 +69,11 @@ def devices(
         + """
         ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'changed' THEN 1
             WHEN 'expired' THEN 2 WHEN 'active' THEN 3 WHEN 'stopped' THEN 4 ELSE 5 END,
-            last_seen DESC NULLS LAST,org_id,device_id LIMIT 25 OFFSET %(offset)s""",
+            last_seen DESC NULLS LAST,org_id,device_id LIMIT %(limit)s OFFSET %(offset)s""",
         params,
     ).fetchall()
+    if excel:
+        return sheets.operator_file(ctx, "approvals", rows, org_id=org_id)
     return {**dates, "items": rows, "total": total}
 
 

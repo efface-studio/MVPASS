@@ -1,5 +1,6 @@
 "use client";
 
+import { ExcelButton } from "./ExcelButton";
 import { tenantDomain, tenantLink } from "@/lib/tenantAddress";
 import { can } from "@/lib/features";
 import { useState } from "react";
@@ -192,6 +193,7 @@ export function ResourceList({ctx,initialId,initialName}: {ctx:Context;initialId
   return <section className="surface request-list">
     <div className="toolbar">
       <h2>{center?"공간·물품":"장소·물품"} <span>{filtered.length}</span></h2>
+      <ExcelButton ctx={ctx} name="장소 및 물품" group="resources" rows={filtered}/>
       {canEdit && <div className="actions">
         {can(ctx.session,"room")&&<button className="btn" onClick={()=>edit({kind:"room"})}><Plus/>{center?"공간 등록":"장소 등록"}</button>}
         {can(ctx.session,"item")&&<button className="btn" onClick={()=>edit({kind:"item"})}><Plus/>물품 등록</button>}

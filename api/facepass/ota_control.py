@@ -3,10 +3,11 @@
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from psycopg.types.json import Jsonb
 from pydantic import Field, model_validator
 
+from . import sheets
 from .db import bind
 from .ota import MAX_REVISION, Display
 from .platform_console import Operator, operator
@@ -62,31 +63,83 @@ def audit(ctx: Operator, action: str, org: UUID, number: int, platforms: list[st
     )
 
 
+def fleet_organizations(ctx: Operator):
+    return ctx.conn.execute(
+        """SELECT id,slug,name,enabled AND 'kiosk'=ANY(features) AS active
+        FROM fp.organizations ORDER BY name,id"""
+    ).fetchall()
+
+
+def paired(ctx: Operator, key: UUID):
+    bind(ctx.conn, key)
+    devices = ctx.conn.execute(
+        """SELECT d.id,d.name,d.platform,d.app_version,d.last_seen,
+        COALESCE(d.last_seen>now()-interval '135 seconds',false) AS online,
+        r.version,r.build,r.display_revision,r.app_revision,r.status,r.last_seen AS reported
+        FROM devices d LEFT JOIN kiosk_receipts r ON r.org_id=d.org_id AND r.device_id=d.id
+        WHERE d.org_id=%s AND d.state='paired' ORDER BY d.name,d.id""",
+        (key,),
+    ).fetchall()
+    for device in devices:
+        device["system"] = platform_for(device["platform"])
+    return devices
+
+
+@router.get("/devices.xlsx")
+def download(
+    q: str = Query("", max_length=120),
+    system: Platform | None = None,
+    status: Literal["unreported", "online", "offline"] | None = None,
+    ctx: Operator = Depends(operator),
+):
+    term = q.strip().lower()
+    rows = []
+    for org in fleet_organizations(ctx):
+        try:
+            address = org["slug"].encode("ascii").decode("idna")
+        except UnicodeError:
+            address = org["slug"]
+        for device in paired(ctx, org["id"]):
+            if system and device["system"] != system:
+                continue
+            if status == "unreported" and device["reported"]:
+                continue
+            if status in {"online", "offline"} and device["online"] != (status == "online"):
+                continue
+            if (
+                term
+                and term
+                not in " ".join((org["name"], org["slug"], address, device["name"])).lower()
+            ):
+                continue
+            rows.append({**device, "organization": org["name"], "address": address})
+            sheets.check_limit(len(rows))
+    return sheets.operator_file(ctx, "fleet", rows)
+
+
+@router.get("/history.xlsx")
+def publication_history(ctx: Operator = Depends(operator)):
+    rows = ctx.conn.execute(
+        """SELECT revision,title,kind,created_at,stopped_at,count(DISTINCT org_id) AS organizations,
+            array_agg(DISTINCT platform ORDER BY platform) AS platforms
+        FROM kiosk_updates GROUP BY revision,title,kind,created_at,stopped_at
+        ORDER BY revision DESC LIMIT %s""",
+        (sheets.FETCH_ROWS,),
+    ).fetchall()
+    return sheets.operator_file(ctx, "publications", rows)
+
+
 @router.get("")
 def overview(request: Request, ctx: Operator = Depends(operator)):
     cfg = request.app.state.settings
     clock = ctx.conn.execute("SELECT revision FROM control.ota_clock").fetchone()["revision"]
-    organizations = ctx.conn.execute(
-        """SELECT id,slug,name,enabled AND 'kiosk'=ANY(features) AS active
-        FROM fp.organizations ORDER BY name,id"""
-    ).fetchall()
+    organizations = fleet_organizations(ctx)
     common = {k: release(cfg, k, UUID(int=0)) for k in FILES if k != "ios"}
     for org in organizations:
         key = org["id"]
-        bind(ctx.conn, key)
         packages = {**common, "ios": release(cfg, "ios", key)}
         org["packages"] = {k: p.info.public() for k, p in packages.items() if p}
-        devices = ctx.conn.execute(
-            """SELECT d.id,d.name,d.platform,d.app_version,d.last_seen,
-            COALESCE(d.last_seen>now()-interval '135 seconds',false) AS online,
-            r.version,r.build,r.display_revision,r.app_revision,r.status,r.last_seen AS reported
-            FROM devices d LEFT JOIN kiosk_receipts r ON r.org_id=d.org_id AND r.device_id=d.id
-            WHERE d.org_id=%s AND d.state='paired' ORDER BY d.name,d.id""",
-            (key,),
-        ).fetchall()
-        for device in devices:
-            device["system"] = platform_for(device["platform"])
-        org["devices"] = devices
+        org["devices"] = paired(ctx, key)
     current = ctx.conn.execute(
         """SELECT DISTINCT ON (org_id,platform,kind) org_id,platform,kind,revision,stopped_at,title,payload
            FROM kiosk_updates ORDER BY org_id,platform,kind,revision DESC"""

@@ -1,3 +1,4 @@
+import { ExcelButton } from "../ExcelButton";
 import { tenantLabel } from "@/lib/tenantAddress";
 import { WorkspaceLinks } from "./WorkspaceLinks";
 import { ChannelLabels } from "./FeatureChannels";
@@ -60,7 +61,7 @@ export function OrganizationList({user,revision,mode,filters}:WorkspaceProps & {
   const [title,description]=pageTitles[mode];
   const filtered=!!(q||status||plan||feature);
   return <>
-    <div className="op-title"><div><h1>{title}</h1><p>{description}</p></div>{mode==="list"&&<AddCustomer/>}</div>
+    <div className="op-title"><div><h1>{title}</h1><p>{description}</p></div><div className="actions wrap"><ExcelButton area="platform" name="기관 목록" path={"/organizations"+query({q,enabled:status,plan,feature,excel:"true"})}/>{mode==="list"&&<AddCustomer/>}</div></div>
     <div className="op-tools">
       <div role="group" aria-label="이용 상태">
         {[["","전체",list.data?.all_count],["true","이용 중",list.data?.active],["false","일시 중지",list.data&&list.data.all_count-list.data.active]].map(([id,label,count])=>
@@ -142,7 +143,8 @@ function CurrentOverview({ user, revision, features }: OverviewProps) {
     <div className="op-title"><div><h1>등급·기능</h1><p>등급별 기본 구성을 확인하고 기능을 사용하는 기관을 찾아보세요.</p></div><a className="btn" href="#list">기관별 설정 <ArrowRight/></a></div>
     {plans}
     <section className="surface op-matrix">
-      <div className="section-head"><h2>사용 기능 <span>{matching.length}개</span></h2>
+      <div className="section-head"><div className="actions wrap"><h2>사용 기능 <span>{matching.length}개</span></h2>
+          <ExcelButton area="platform" name="사용 기능" path={"/feature-usage.xlsx"+query({q:term,category})}/></div>
         <div role="search" aria-label="등급별 기능 찾기" className="matrix-filters">
           <ListSearch label="기능명 검색" placeholder="기능명 검색" value={term} onChange={filter}/>
           <select aria-label="기능 분류" value={category} onChange={e=>selectCategory(e.target.value)}>

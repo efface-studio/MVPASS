@@ -133,13 +133,23 @@ export function textField(form: FormData, name: string) {
 }
 export const segment = (id: string) => encodeURIComponent(id);
 
-export async function exportSheet(path: string, name: string) {
+type SheetOptions = { area?: "admin"|"platform" } |
+  {csrf:string;selection:{ids:string[];site_id?:string;day?:string}};
+export async function exportSheet(path: string, name: string, options:SheetOptions={}) {
   const headers = new Headers();
-  const response = await fetch(destination("admin", path, headers), { headers, cache:"no-store", credentials:"same-origin" });
-  if (response.status === 401) window.dispatchEvent(new Event(sessionEvent(headers.has("X-Workspace") ? "platform" : "admin")));
+  const selected="selection" in options;
+  const area=selected?"admin":options.area??"admin";
+  const method=selected?"POST":"GET";
+  const urlPath=destination(area,path,headers,method,selected?options.csrf:undefined);
+  if(selected)headers.set("Content-Type","application/json");
+  const response = await fetch(urlPath,{ headers,method,body:selected?JSON.stringify(options.selection):undefined,cache:"no-store",credentials:"same-origin" });
+  if (response.status === 401) window.dispatchEvent(new Event(sessionEvent(headers.has("X-Workspace") ? "platform" : area)));
   if (response.status === 403 && headers.has("X-Workspace")) window.dispatchEvent(new Event("fp:permissions"));
   if (!response.ok) {
     throw new Error(detail(await response.json().catch(()=>null),"내려받을 수 없습니다. 잠시 후 다시 시도해 주세요."));
+  }
+  if(name.endsWith(".xlsx")&&!response.headers.get("Content-Type")?.includes("spreadsheetml.sheet")){
+    throw new Error("Excel 파일을 받지 못했습니다. 새로고침 후 다시 시도해 주세요.");
   }
   const url = URL.createObjectURL(await response.blob());
   const link = document.createElement("a");

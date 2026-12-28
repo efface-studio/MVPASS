@@ -1,3 +1,4 @@
+import { ExcelButton } from "../ExcelButton";
 import { StaffCodes, adminRoles, type StaffTask, type Administrator, type PendingCode } from "./StaffCodes";
 import { auditTitle } from "@/lib/audit";
 import { useState, type FormEvent } from "react";
@@ -26,7 +27,10 @@ export function Administrators({user,org,revision,onSaved}:ControlProps) {
   return <div className="op-settings">
     <section className="op-block">
       <div className="staff-heading"><h2>관리자 계정 <span>{data.admins.length}개</span></h2>
-        <button className="btn primary" disabled={!org.enabled} aria-haspopup="dialog" onClick={()=>manage({action:"invite"})}>직원 초대</button>
+        <div className="actions wrap">
+          <ExcelButton area="platform" name="관리자 계정" path={endpoint+"?excel=true"}/>
+          <button className="btn primary" disabled={!org.enabled} aria-haspopup="dialog" onClick={()=>manage({action:"invite"})}>직원 초대</button>
+        </div>
       </div>
       <p>이용 중지 시 해당 관리자의 모든 세션이 종료됩니다. 활성 조직 관리자는 최소 한 명이 필요합니다.</p>
       <ul className="op-admin-list">{data.admins.map(admin=>{
@@ -220,7 +224,7 @@ export function History({org,user,revision}:WorkspaceProps & {org?:Customer}) {
     <div className="op-tools"><div role="group" aria-label="기록 구분">
       {[["","전체"],["customer","기관 설정"],["workspace","기관 업무"],["account","계정 관리"],...(!org?[["session","운영자 접속"]]:[])].map(([key="",text])=>
         <button key={key} aria-pressed={key===type} onClick={()=>{choose(key);setPage(0);}}>{text}</button>)}
-    </div>{data && <span className="list-count" role="status">총 <b>{data.total.toLocaleString()}건</b></span>}</div>
+    </div><ExcelButton area="platform" name="변경 이력" path={"/changes"+query({org_id:org?.id,category:type,excel:"true"})}/>{data && <span className="list-count" role="status">총 <b>{data.total.toLocaleString()}건</b></span>}</div>
     {!data?<Loading error={error}/>:data.items.length?<>
       <div className="surface">
         <div className="journal-row journal-head" aria-hidden>

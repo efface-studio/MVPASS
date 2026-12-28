@@ -13,6 +13,7 @@ from psycopg import Connection
 from psycopg.types.json import Jsonb
 from pydantic import Field, field_validator, model_validator
 
+from . import sheets
 from .auth import client_name, dummy, passwords, session_hash
 from .db import bind, needed
 from .features import ALL, FEATURES, PLANS, Plan, extras, lock_org, selected
@@ -250,6 +251,7 @@ def customers(
     feature: Code | None = None,
     offset: int = Query(0, ge=0, le=10000000),
     ctx: Operator = Depends(operator),
+    excel: bool = False,
 ):
     term = q.strip().lower()
     try:
@@ -260,7 +262,8 @@ def customers(
         "q": term,
         "code": slug,
         "enabled": enabled,
-        "offset": offset,
+        "limit": sheets.FETCH_ROWS if excel else 25,
+        "offset": 0 if excel else offset,
         "plan": plan,
         "feature": feature,
     }
@@ -273,9 +276,11 @@ def customers(
         + COLUMNS
         + " FROM fp.organizations "
         + where
-        + " ORDER BY updated_at DESC,id LIMIT 25 OFFSET %(offset)s",
+        + " ORDER BY updated_at DESC,id LIMIT %(limit)s OFFSET %(offset)s",
         args,
     ).fetchall()
+    if excel:
+        return sheets.operator_file(ctx, "organizations", rows)
     totals = ctx.conn.execute(
         "SELECT count(*) AS total FROM fp.organizations " + where, args
     ).fetchone()

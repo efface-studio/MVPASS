@@ -5,6 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from . import sheets
 from .auth import Admin, admin
 from .db import needed
 from .schema import HELP_LIFETIME, HelpUpdate
@@ -21,7 +22,11 @@ def calls(
     limit: int = Query(40, ge=1, le=200),
     offset: int = Query(0, ge=0, le=1000000),
     ctx: Admin = Depends(admin),
+    excel: bool = False,
 ):
+    if excel:
+        sheets.require(ctx)
+        limit, offset = sheets.FETCH_ROWS, 0
     ctx.contract.require("kiosk")
     site = ctx.allow_site(site_id)
     rows = ctx.conn.execute(
@@ -55,6 +60,8 @@ def calls(
             offset=offset,
         ),
     ).fetchall()
+    if excel:
+        return sheets.admin_file(ctx, "calls", site, rows)
     total = rows[0]["total"] if rows else 0
     for row in rows:
         row.pop("total")

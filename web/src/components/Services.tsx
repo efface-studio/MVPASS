@@ -1,10 +1,11 @@
+import { ExcelButton } from "./ExcelButton";
 import { can, hasAttendance } from "@/lib/features";
 import { LateEntry, MoveBooking, VisitReview } from "./VisitReview";
 import { Picker } from "./Picker";
 import { CalendarField } from "./CalendarField";
 import { useEffect, useState, type FormEvent } from "react";
-import { CalendarCheck, Download, Plus, Search, UserRoundCheck, X } from "lucide-react";
-import { errorText, exportSheet, koreanTime, localDate, query, request, segment, stamp, textField, useResource } from "@/lib/api";
+import { CalendarCheck, Plus, Search, UserRoundCheck, X } from "lucide-react";
+import { koreanTime, localDate, query, request, segment, stamp, textField, useResource } from "@/lib/api";
 import type { Booking, Context, Filter, Page, Person, Visit } from "@/lib/types";
 import { Empty, Loading, Modal, Pager, Pill } from "./Shared";
 
@@ -96,8 +97,6 @@ export function Visits({ ctx, filter }: { ctx: Context; filter: Filter }) {
   const [selected,inspect] = useState<Visit>();
   const [params,set] = useState<{q?:string;day?:string;purpose?:string;voided?:string}>({day:filter.day,purpose:filter.purpose});
   const [page, setPage] = useState(0);
-  const [error, setError] = useState("");
-  const [exporting,setExporting] = useState(false);
   const criteria = { ...params,site_id:ctx.site,user_id:filter.user_id,device_id:filter.device_id };
   const data = useResource<Page<Visit>>("/visits"+query({...criteria,limit:size,offset:page*size}),ctx.revision,5000);
   const writer = ctx.session.role !== "auditor";
@@ -106,14 +105,6 @@ export function Visits({ ctx, filter }: { ctx: Context; filter: Filter }) {
     const f = new FormData(event.currentTarget);
     set({ q:textField(f,"q"),day:textField(f,"day"),voided:textField(f,'voided'),purpose:textField(f,"purpose") });
     setPage(0);
-    setError("");
-  }
-  async function download() {
-    setExporting(true);
-    setError("");
-    try { await exportSheet("/visits.xlsx"+query(criteria),"MovePass-출석이용기록.xlsx"); }
-    catch (err) { setError(errorText(err)); }
-    finally { setExporting(false); }
   }
   return <section className="surface">
     <div className="toolbar">
@@ -127,11 +118,10 @@ export function Visits({ ctx, filter }: { ctx: Context; filter: Filter }) {
         <button className="btn">조회</button>
       </form>
       {writer && <div className="actions wrap">
-        {can(ctx.session,"xlsx") && <button className="btn" onClick={download} disabled={exporting}><Download/>엑셀</button>}
+        <ExcelButton ctx={ctx} name="출석이용기록" path={"/visits.xlsx"+query(criteria)}/>
         {can(ctx.session,"manual") && <button className="btn primary" onClick={()=> ctx.sites.length ? open(true) : ctx.go("sites")}><UserRoundCheck/>{ctx.sites.length ? "직접 출석 확인" : "사업장 먼저 등록"}</button>}
       </div>}
     </div>
-    {error && <p className="notice error" role="alert">{error}</p>}
     {!data.data ? <Loading error={data.error}/> : <><VisitRows rows={data.data.items} inspect={inspect}/><Pager total={data.data.total} page={page} set={setPage} size={size}/></>}
     <p className="caption">한국 시간 기준 · 자동 출석과 담당자 확인을 구분해 표시합니다.</p>
     {selected&&<VisitReview ctx={ctx} row={selected} close={()=>inspect(undefined)}/>}
@@ -164,7 +154,10 @@ export function Bookings({ ctx, filter }: { ctx: Context; filter: Filter }) {
         <label className="search"><Search size={16}/><input type="search" name="q" placeholder="사용자 또는 서비스" defaultValue={filter.query} aria-label="예약 검색" maxLength={80}/></label>
         <button className="btn">검색</button>
       </form>
+      <div className="actions wrap">
+      <ExcelButton ctx={ctx} name="예약관리" path={"/reservations"+query({q,site_id:ctx.site,user_id:filter.user_id,booking_id:filter.booking_id,excel:"true"})}/>
       {writer && <button className="btn primary" onClick={()=>ctx.sites.length ? open(true) : ctx.go("sites")}><Plus/>{ctx.sites.length ? "예약 등록" : "사업장 먼저 등록"}</button>}
+      </div>
     </div>
     {!list.data ? <Loading error={list.error}/> : !list.data.items.length ?
       <Empty>조건에 맞는 예약이 없습니다.</Empty> : <div className="table-scroll" role="region" tabIndex={0} aria-label="예약 목록">

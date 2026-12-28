@@ -4,6 +4,7 @@ import { ChevronDown, Search } from "lucide-react";
 import { localDate, query, request, textField, useResource } from "@/lib/api";
 import { Empty, Loading, Modal, Pager, Pill } from "../Shared";
 import { updated, type Customer, type WorkspaceProps } from "./options";
+import { ExcelButton } from "../ExcelButton";
 import { approvalStates, approvalReasons, approvalLabel, type FaceApproval } from "@/lib/faceApproval";
 
 type Device = FaceApproval & {
@@ -133,7 +134,8 @@ export function FaceApprovals({ org, revision, user, onSaved, initialStatus, ini
   const [status, setStatus] = useState(() => initialStatus && Object.hasOwn(approvalStates, initialStatus) ? initialStatus : "");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
-  const path = "/face-approvals" + query({ org_id: org?.id, device_id: device, q: search, status, offset: page * 25 });
+  const filters = { org_id: org?.id, device_id: device, q: search, status };
+  const path = "/face-approvals" + query({ ...filters, offset: page * 25 });
   const { data, error } = useResource<Queue>(path, revision, 30000, "platform");
 
   return <section className="face-approvals" aria-label="얼굴인식 기기 승인">
@@ -156,6 +158,7 @@ export function FaceApprovals({ org, revision, user, onSaved, initialStatus, ini
       <button className="btn" type="submit"><Search aria-hidden/>검색</button>
       {device && <button type="button" className="link" onClick={()=>focus("")}>전체 기기 보기</button>}
       {(status || search) && <button type="reset" className="link">초기화</button>}
+      <ExcelButton area="platform" name="기기 승인" path={"/face-approvals"+query({...filters,excel:"true"})}/>
       {data && <span className="list-count" role="status">{device || status || search ? "검색 결과" : "전체"} <b>{data.total.toLocaleString()}대</b></span>}
     </form>
     {!data ? <Loading error={error}/> : <>

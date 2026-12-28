@@ -1,0 +1,33 @@
+/* Excel icon by Microsoft. https://commons.wikimedia.org/wiki/File:Microsoft_Office_Excel_(2025%E2%80%93present).svg */
+.btn .excel-mark {
+  display:inline-block;
+  width:19px;
+  height:19px;
+  flex:0 0 19px;
+  background:url("./excel.svg") center / contain no-repeat;
+  margin:0;
+}
+.btn.excel-button {gap:7px; white-space:nowrap; flex-shrink:0;}
+.btn.excel-button:not(:disabled):hover {border-color:#85b9a0; background-color:#f4fbf7; color:#105532;}
+.btn.excel-button:not(:disabled):active {background-color:#e2f4ea;}
+.btn.excel-button:focus-visible {outline:3px solid #16875c;outline-offset:2px;}
+.excel-error {grid-column:1 / -1; color:#b42318; max-width:27em; overflow-wrap:anywhere; font-size:13px; line-height:1.5;}
+@media(max-width:560px) {
+  .shell :is(.people-list, .device-list) .list-buttons:has(.excel-button) {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    width:100%;
+    gap:8px;
+  }
+  .shell :is(.people-list, .device-list) .list-buttons:has(.excel-button) .btn {
+    width:100%; min-width:0; margin:0; min-height:44px;
+  }
+  .shell :is(.people-list,.device-list) .list-buttons:has(.excel-button) .btn:last-child:nth-child(odd) {
+    grid-column:1 / -1;
+  }
+  .shell .device-list .list-tools{display:grid;grid-template-columns:minmax(0,1fr);}
+  .shell .device-list .list-filters {display:grid; grid-template-columns:minmax(0,1fr) auto;}
+  .shell .device-list .list-filters .search{grid-column:1/-1;}
+  .shell .device-list .list-filters .list-count {order:1;justify-self:end;}
+  .shell .device-list .list-filters .pick-trigger {width:100%;}
+}

@@ -1,4 +1,10 @@
 const actions: Record<string,string> = {
+  "excel.people":"사용자 Excel 저장","excel.members":"회원 Excel 저장","excel.bookings":"예약 Excel 저장",
+  "excel.sites":"사업장 Excel 저장","excel.devices":"키오스크 Excel 저장","excel.calls":"직원 호출 Excel 저장",
+  "excel.applications":"이용 신청 Excel 저장","excel.work":"처리할 신청 Excel 저장","excel.resources":"장소·물품 Excel 저장",
+  "excel.responses":"참가자 응답 집계 Excel 저장",
+  "excel.events":"행사 Excel 저장","excel.desk":"입퇴장 Excel 저장","excel.facility":"시설 실적 Excel 저장",
+  "excel.usage":"공간 이용 Excel 저장","excel.blocks":"이용불가 일정 Excel 저장",
   "performance.pdf":"실적 PDF 저장","performance.excel":"실적 Excel 저장",
   "item.rules_updated":"물품별 대여 조건 변경","item.rules_reset":"물품별 대여 조건 해제",
   "room.rules_updated":"대관 예약 규칙 변경","room.rules_reset":"대관 예약 규칙 해제",

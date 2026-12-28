@@ -64,7 +64,17 @@ FEATURES = (
         "xlsx",
         "기록 Excel 다운로드",
         "기록과 보고서",
-        any_of=("manual", "kiosk_login", "qr", "reservation", "face"),
+        any_of=(
+            "manual",
+            "kiosk_login",
+            "qr",
+            "reservation",
+            "face",
+            "people",
+            "kiosk",
+            "audit",
+            *KINDS,
+        ),
     ),
     Feature(
         "report_pdf",

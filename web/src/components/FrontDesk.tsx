@@ -1,5 +1,6 @@
 "use client";
 
+import { ExcelButton } from "./ExcelButton";
 import { useState } from "react";
 import { Settings2 } from "lucide-react";
 import { localDate, query, request, useResource } from "@/lib/api";
@@ -77,6 +78,7 @@ function Ledger({site,ctx}:{site:string;ctx:Context}){
   const settings=config.data?.settings;
   return <>
     <div className="actions wrap">
+      <ExcelButton ctx={ctx} name="현장입퇴장" path={"/desk-visits/"+site+query({active:String(active),excel:"true"})}/>
       {canEdit&&<button type="button" className="btn" disabled={!config.data} onClick={()=>edit(true)}><Settings2/>입퇴장 설정</button>}
       {portal.data&&<Pill tone={portal.data.kiosk_enabled?"good":"warn"}>{portal.data.kiosk_enabled?"키오스크 접수 중":"키오스크 접수 꺼짐"}</Pill>}
     </div>

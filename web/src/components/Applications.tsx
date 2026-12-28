@@ -1,5 +1,6 @@
 "use client";
 
+import { ExcelButton } from "./ExcelButton";
 import type { LoadSlots } from "@/lib/booking";
 import { SpaceBoard } from "./center-admin/SpaceBoard";
 import { FacilityReport } from "./center-admin/FacilityReport";
@@ -192,11 +193,12 @@ function RequestList({ctx,kind,filter,add,event,clearEvent}: {ctx:Context; kind:
   const [page,turn] = useState(0);
   const start=criteria.day?koreanTime(criteria.day+"T00:00"):undefined;
   const options=useResource<ManagedAsset[]>(kind==="visitor"?null:"/resources"+query({site_id:ctx.site}),ctx.revision);
-  const data=useResource<Page<Application>>("/applications"+query({
+  const criteriaForList={
     kind,site_id:ctx.site,event_id:event?.id,state:criteria.state,resource_id:criteria.resource_id,
     legacy:kind==="room"&&can(ctx.session,"facility_visit")?"true":undefined,
-    starts:start,ends:start!==undefined ? start+86400 : undefined,limit:size,offset:page*size,
-  }),ctx.revision,10000);
+    starts:start,ends:start!==undefined ? start+86400 : undefined,
+  };
+  const data=useResource<Page<Application>>("/applications"+query({...criteriaForList,limit:size,offset:page*size}),ctx.revision,10000);
   const type=applicationKinds[kind];
   const [reset,clear] = useState(0);
   function submit(e:FormEvent<HTMLFormElement>) {
@@ -218,6 +220,7 @@ function RequestList({ctx,kind,filter,add,event,clearEvent}: {ctx:Context; kind:
         {(criteria.state || criteria.day || criteria.resource_id) && <button type="button" className="link"
           onClick={()=>{set({state:"",day:"",resource_id:""});turn(0);clear(n=>n+1);}}>초기화</button>}
       </form>
+      <ExcelButton ctx={ctx} name={kind==="visitor"?"행사신청자":type.title} path={"/applications"+query({...criteriaForList,excel:"true"})}/>
       {!(kind==="room"&&can(ctx.session,"facility_visit"))&&ctx.session.role!=="auditor" && enabledSites(ctx).length>0 && <button className="btn primary" onClick={add}><Plus/>{kind==="visitor"?"참가자":type.title} 등록</button>}
     </div>
     {options.error && <Loading error={options.error}/>}

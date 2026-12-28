@@ -1,0 +1,627 @@
+"""Authorized, explicit column projections for the admin and operator workbooks."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from io import BytesIO
+from typing import TYPE_CHECKING
+from unicodedata import east_asian_width
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+from fastapi import HTTPException, Response
+
+from .features import FEATURES, PLANS
+
+if TYPE_CHECKING:
+    from .auth import Admin
+    from .platform_console import Operator
+
+MAX_ROWS = 10_000
+FETCH_ROWS = MAX_ROWS + 1
+ZONE = ZoneInfo("Asia/Seoul")
+
+
+def check_limit(length: int):
+    if length > MAX_ROWS:
+        raise HTTPException(422, "검색 조건이나 기간을 좁혀 10,000건 이하로 내려받으세요.")
+
+
+def require(ctx: Admin):
+    ctx.contract.require("xlsx")
+    if ctx.role == "auditor":
+        raise HTTPException(403, "조회 전용 계정은 다운로드할 수 없습니다.")
+
+
+def local(value):
+    if value is None:
+        return None
+    if isinstance(value, str):
+        value = datetime.fromisoformat(value)
+    if not isinstance(value, datetime):
+        value = datetime.fromtimestamp(value, ZONE)
+    return value.astimezone(ZONE).replace(tzinfo=None, microsecond=0)
+
+
+def date_cell(key):
+    return lambda row: local(row.get(key))
+
+
+def label(key, names):
+    return lambda row: names.get(row.get(key), row.get(key))
+
+
+def width(value):
+    if isinstance(value, datetime):
+        return 22
+    return sum(2 if east_asian_width(c) in ("W", "F") else 1 for c in str(value or "")[:50]) + 3
+
+
+def spreadsheet(title: str, filename: str, columns: list[str], rows: list[list]):
+    import xlsxwriter
+
+    check_limit(len(rows))
+    out = BytesIO()
+    with xlsxwriter.Workbook(
+        out, {"in_memory": True, "strings_to_formulas": False, "strings_to_urls": False}
+    ) as book:
+        sheet = book.add_worksheet(title)
+        header = book.add_format(
+            {
+                "bold": True,
+                "font_color": "white",
+                "bg_color": "#124337",
+                "valign": "vcenter",
+                "indent": 1,
+            }
+        )
+        formats = {}
+        for stripe, color in enumerate(["#FFFFFF", "#F2F7F5"]):
+            for key, props in (
+                ("text", {}),
+                ("date", {"num_format": "yyyy-mm-dd hh:mm:ss"}),
+                ("number", {"num_format": "#,##0"}),
+            ):
+                formats[stripe, key] = book.add_format(
+                    {"bg_color": color, "valign": "vcenter", "font_color": "#142B2B", **props}
+                )
+        sheet.set_default_row(20)
+        sheet.set_row(0, 28)
+        sheet.write_row(0, 0, columns, header)
+        sheet.hide_gridlines(2)
+        sheet.freeze_panes(1, 0)
+        for col, name in enumerate(columns):
+            size = max([width(name) + 4] + [width(row[col]) for row in rows[:200]])
+            sheet.set_column(col, col, min(52, max(13, size)))
+        for i, row in enumerate(rows, 1):
+            for j, value in enumerate(row):
+                if value is None:
+                    sheet.write_blank(i, j, None, formats[i % 2, "text"])
+                elif isinstance(value, datetime):
+                    sheet.write_datetime(i, j, value, formats[i % 2, "date"])
+                elif isinstance(value, (float, int)) and not isinstance(value, bool):
+                    sheet.write_number(i, j, value, formats[i % 2, "number"])
+                else:
+                    # Preserve leading zeros and literal formula/URL prefixes.
+                    sheet.write_string(i, j, str(value), formats[i % 2, "text"])
+        sheet.autofilter(0, 0, len(rows), len(columns) - 1)
+    return Response(
+        out.getvalue(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+def table(name, records):
+    check_limit(len(records))
+    title, columns = TABLES[name]
+    values = [
+        [r.get(col) if isinstance(col, str) else col(r) for col in columns.values()]
+        for r in records
+    ]
+    return spreadsheet(title, "mvpass-" + name + ".xlsx", list(columns), values)
+
+
+def admin_file(ctx: Admin, name: str, site: UUID | None, records: list[dict]):
+    require(ctx)
+    response = table(name, records)
+    ctx.audit("excel." + name, site=ctx.allow_site(site))
+    return response
+
+
+def operator_file(ctx: Operator, name: str, records: list[dict], *, org_id: UUID | None = None):
+    response = table(name, records)
+    if org_id:
+        ctx.conn.execute(
+            """INSERT INTO control.changes(operator_id,action,org_id)
+              VALUES (%s,%s,%s)""",
+            (ctx.id, "excel." + name, org_id),
+        )
+    else:
+        ctx.audit("excel." + name)
+    return response
+
+
+def people(ctx, site, records):
+    for r in records:
+        permissions = [p for p in r["permissions"] if not site or p["site_id"] == str(site)]
+        r["sites"] = ", ".join(p["site_name"] for p in permissions)
+        r["active_sites"] = ", ".join(p["site_name"] for p in permissions if p["enabled"])
+    return admin_file(ctx, "people", site, records)
+
+
+FEATURE_NAMES = {f.key: f.name for f in FEATURES}
+KIND = label("kind", {"visitor": "행사", "room": "장소", "item": "물품"})
+STATUS = label("enabled", {True: "활성", False: "중지"})
+SITE = "site_name"
+PERIOD = {"시작 (한국 시간)": date_cell("starts"), "종료 (한국 시간)": date_cell("ends")}
+INTERESTS = {
+    "attendance": "출석·QR",
+    "face": "얼굴 인증",
+    "events": "행사 신청",
+    "rooms": "장소 대관",
+    "rentals": "물품 대여",
+    "booking": "서비스 예약",
+    "sites": "여러 지점 관리",
+    "visits": "방문 접수",
+    "waitlist": "대기 관리",
+    "reports": "보고서",
+    "clubs": "동아리",
+    "custom": "맞춤 개발",
+    "website": "홈페이지 제작",
+    "consultation": "상담 후 결정",
+}
+SYSTEM_NAMES = {"android": "Android", "ipados": "iPadOS", "ios": "iOS·iPadOS", "windows": "Windows"}
+OPERATOR_ACTIONS = {
+    "excel.organizations": "기관 목록 Excel 저장",
+    "excel.administrators": "관리자 계정 Excel 저장",
+    "excel.publications": "전체 발행 기록 Excel 저장",
+    "excel.approvals": "기기 승인 Excel 저장",
+    "excel.fleet": "업데이트 기기 Excel 저장",
+    "excel.features": "사용 기능 Excel 저장",
+    "excel.inquiries": "도입 문의 Excel 저장",
+    "excel.changes": "변경 이력 Excel 저장",
+    "workspace.opened": "기관 업무 열기",
+    "workspace.action": "기관 업무 처리",
+    "face.approved": "얼굴인식 기기 승인",
+    "face.reapproved": "얼굴인식 기기 재승인",
+    "face.extended": "기기 승인 연장",
+    "face.shortened": "기기 승인 기간 단축",
+    "face.stopped": "기기 승인 중지",
+    "ios.registration": "iOS 서명본 등록 요청",
+    "ota.published": "키오스크 업데이트 발행",
+    "ota.stopped": "키오스크 업데이트 중단",
+    "created": "기관 생성",
+    "updated": "설정 변경",
+    "resumed": "이용 재개",
+    "paused": "일시 중지",
+    "login": "운영자 로그인",
+    "logout": "운영자 로그아웃",
+    "operator.created": "운영자 등록",
+    "operator.password": "비밀번호 변경",
+    "operator.logout_others": "다른 접속 종료",
+    "branding": "로고·강조색 변경",
+    "settings": "이용 정책 변경",
+    "revoked": "기관 전체 로그아웃",
+    "address": "기관 주소 변경",
+    "admin.invite": "관리자 초대",
+    "admin.joined": "초대 수락",
+    "admin.recovery": "관리자 복구 코드 발급",
+    "admin.role": "담당 사업장·역할 변경",
+    "admin.revoke_code": "발급 코드 회수",
+    "admin.recovered": "관리자 계정 복구",
+    "operator.end_session": "운영자 접속 종료",
+    "operator.recovery_issued": "운영자 복구 코드 발급",
+    "operator.recovered": "운영자 계정 복구",
+    "admin.enable": "관리자 이용 재개",
+    "admin.disable": "관리자 이용 중지",
+    "admin.logout": "관리자 로그아웃",
+}
+
+
+def operator_action(row):
+    action = row["action"]
+    if action.startswith("oauth."):
+        return "간편 로그인 설정 변경"
+    return OPERATOR_ACTIONS.get(action, action)
+
+
+TABLES = {
+    "responses": (
+        "참가자 응답 집계",
+        {"항목": "question", "선택지": "option", "응답 인원": "count"},
+    ),
+    "publications": (
+        "전체 발행 기록",
+        {
+            "발행 번호": "revision",
+            "제목": "title",
+            "구분": label("kind", {"app": "앱 설치", "display": "환영 화면"}),
+            "기관 수": "organizations",
+            "운영체제": lambda r: ", ".join(
+                SYSTEM_NAMES.get(system, system) for system in r["platforms"]
+            ),
+            "발행 시각": date_cell("created_at"),
+            "중단 시각": date_cell("stopped_at"),
+        },
+    ),
+    "features": (
+        "사용 기능",
+        {
+            "분류": "group",
+            "기능명": "name",
+            "기본 제공 최저 등급": label("minimum", PLANS),
+            "이용 중인 기관": "active",
+            "전체 적용 기관": "total",
+        },
+    ),
+    "approvals": (
+        "기기 승인",
+        {
+            "기관명": "organization",
+            "기관 주소": "slug",
+            "사업장": "site",
+            "기기 이름": "device",
+            "키오스크 아이디": lambda r: r["slug"] + "." + r["login"] if r["login"] else None,
+            "앱": label("moveface", {True: "무브페이스", False: "무브패스"}),
+            "앱 버전": "app_version",
+            "승인 상태": label(
+                "status",
+                {
+                    "pending": "승인 대기",
+                    "changed": "재승인 필요",
+                    "active": "승인됨",
+                    "expired": "기간 만료",
+                    "stopped": "승인 중지",
+                    "unavailable": "승인 불가",
+                },
+            ),
+            "승인 시작": date_cell("starts"),
+            "만료": date_cell("expires"),
+            "승인 중지": date_cell("stopped_at"),
+            "마지막 통신": date_cell("last_seen"),
+        },
+    ),
+    "fleet": (
+        "업데이트 기기",
+        {
+            "기관명": "organization",
+            "기관 주소": "address",
+            "기기 이름": "name",
+            "운영체제": label(
+                "platform",
+                {"android": "Android", "ipados": "iPadOS", "ios": "iOS", "windows": "Windows"},
+            ),
+            "연결": label("online", {True: "온라인", False: "오프라인"}),
+            "최근 접속": date_cell("last_seen"),
+            "앱 버전": lambda r: r["version"] or r["app_version"],
+            "빌드": "build",
+            "환영 화면 번호": "display_revision",
+            "앱 발행 번호": "app_revision",
+            "마지막 보고 상태": label(
+                "status",
+                {
+                    "idle": "확인 중",
+                    "waiting": "대기 중",
+                    "approval": "설치 승인 필요",
+                    "downloading": "다운로드 중",
+                    "installing": "설치 중",
+                    "failed": "설치 확인 필요",
+                    "installed": "설치 완료",
+                    "newer": "최신 버전 사용 중",
+                    None: "확인 기록 없음",
+                },
+            ),
+            "마지막 보고": date_cell("reported"),
+        },
+    ),
+    "people": (
+        "사용자",
+        {
+            "사용자 번호": "employee_no",
+            "이름": "name",
+            "소속": "affiliation",
+            "계정 상태": STATUS,
+            "사업장": "sites",
+            "이용 권한 켜짐": "active_sites",
+        },
+    ),
+    "members": (
+        "회원 계정",
+        {
+            "신청 일시": date_cell("requested_at"),
+            "아이디": "login",
+            "이름": "name",
+            "사용자 번호": "employee_no",
+            "회원 번호": "member_number",
+            "상태": "display_state",
+        },
+    ),
+    "bookings": (
+        "예약 관리",
+        {
+            "사업장": SITE,
+            "서비스": "service",
+            "사용자": "user_name",
+            "소속": "affiliation",
+            **PERIOD,
+            "상태": "display_state",
+            "이용 시각": date_cell("used_at"),
+            "취소 시각": date_cell("canceled_at"),
+        },
+    ),
+    "sites": (
+        "사업장",
+        {
+            "사업장": "name",
+            "위치": "location",
+            "운영": STATUS,
+            "사용자 수": "people_count",
+            "키오스크 수": "device_count",
+        },
+    ),
+    "devices": (
+        "키오스크",
+        {
+            "사업장": SITE,
+            "기기 이름": "name",
+            "키오스크 아이디": "kiosk_login",
+            "운영체제": label(
+                "platform",
+                {"ios": "iOS", "ipados": "iPadOS", "windows": "Windows", "android": "Android"},
+            ),
+            "용도": label(
+                "purpose",
+                {"attendance": "출석 체크", "access": "출입 통제", "reservation": "예약 확인"},
+            ),
+            "상태": label(
+                "state",
+                {
+                    "new": "연결 대기",
+                    "paired": "연결됨",
+                    "blocked": "사용 중지",
+                    "wipe": "폐기 대기",
+                    "wiped": "폐기 완료",
+                },
+            ),
+            "네트워크": lambda r: (
+                ("온라인" if r["online"] else "오프라인") if r["state"] == "paired" else None
+            ),
+            "앱 버전": "app_version",
+            "마지막 연결": date_cell("last_seen"),
+        },
+    ),
+    "calls": (
+        "직원 호출",
+        {
+            "사업장": SITE,
+            "키오스크": "device_name",
+            "요청": date_cell("requested_at"),
+            "언어": label(
+                "language", {"ko": "한국어", "ja": "일본어", "zh": "중국어", "en": "영어"}
+            ),
+            "상태": label(
+                "state",
+                {
+                    "late": "미응답",
+                    "active": "응대 중",
+                    "waiting": "응대 대기",
+                    "done": "응대 완료",
+                },
+            ),
+            "확인 담당자": "handler",
+            "확인": date_cell("accepted_at"),
+            "응답 시간(초)": lambda r: (
+                r["accepted_at"] - r["requested_at"] if r["accepted_at"] else None
+            ),
+            "완료 담당자": "finisher",
+            "완료": date_cell("completed_at"),
+        },
+    ),
+    "applications": (
+        "이용 신청",
+        {
+            "접수 일시": date_cell("submitted_at"),
+            "사업장": SITE,
+            "구분": KIND,
+            "장소·물품·행사": lambda r: r.get("event_name") or r["resource_name"],
+            "접수 경로": label(
+                "source",
+                {
+                    "public": "온라인 신청",
+                    "admin": "관리자 접수",
+                    "kiosk": "키오스크 접수",
+                    "member": "회원 웹",
+                },
+            ),
+            "신청자": "name",
+            "소속": "affiliation",
+            "인원·수량": "quantity",
+            "대기 순번": "position",
+            "상태": label(
+                "state",
+                {
+                    "approved": "확정",
+                    "in_use": "이용 중",
+                    "completed": "완료",
+                    "declined": "반려",
+                    "canceled": "취소",
+                    "waiting": "대기",
+                    "pending": "승인 대기",
+                    "expired": "만료",
+                },
+            ),
+            **PERIOD,
+            "이용 시작": date_cell("started_at"),
+            "이용 종료": date_cell("finished_at"),
+        },
+    ),
+    "work": (
+        "처리할 신청",
+        {
+            "사업장": SITE,
+            "구분": KIND,
+            "대상": "resource_name",
+            "인원·수량": "quantity",
+            "업무": label(
+                "topic",
+                {
+                    "pending": "승인 대기",
+                    "due": "종료 임박",
+                    "late": "기한 초과",
+                    "pickup": "수령 대기",
+                    "entry": "입장 대기",
+                    "missed": "미수령 만료",
+                },
+            ),
+            **PERIOD,
+            "처리 기한": date_cell("deadline"),
+        },
+    ),
+    "resources": (
+        "장소·물품",
+        {
+            "사업장": SITE,
+            "구분": KIND,
+            "이름": "name",
+            "정원·보유 수량": "units",
+            "이용 중": "in_use",
+            "접수": lambda r: (
+                "보관" if r["archived"] else "접수 중" if r["enabled"] else "접수 중지"
+            ),
+        },
+    ),
+    "usage": (
+        "공간 이용 현황",
+        {
+            "공간": "room",
+            "분류": "category",
+            "프로그램": "program",
+            "대표자": "leader",
+            "상태": label(
+                "state",
+                {
+                    "approved": "확정",
+                    "in_use": "이용 중",
+                    "completed": "완료",
+                    "declined": "반려",
+                    "canceled": "취소",
+                    "waiting": "대기",
+                    "pending": "승인 대기",
+                    "expired": "만료",
+                    "voided": "취소 처리",
+                },
+            ),
+            **PERIOD,
+            "실제 시작": date_cell("started_at"),
+            "실제 종료": date_cell("finished_at"),
+            "예정 인원": "planned",
+            "이용 인원": "actual",
+            "정정 횟수": "corrections",
+        },
+    ),
+    "blocks": ("사용 제한 일정", {"공간": "name", **PERIOD, "사유": "reason"}),
+    "events": (
+        "행사",
+        {
+            "행사명": "name",
+            "장소": "location",
+            **PERIOD,
+            "정원": "units",
+            "신청": "registered",
+            "참석": "attended",
+            "대기": "waiting",
+            "대기 정원": "wait_limit",
+            "단체 참석": "group_total",
+            "설정": STATUS,
+        },
+    ),
+    "desk": (
+        "현장 접수",
+        {
+            "입장": date_cell("entered"),
+            "퇴장": date_cell("departed"),
+            "만료": date_cell("expires"),
+            "상태": "display_state",
+            "키오스크": "device",
+            "유형": label("member", {True: "회원", False: "비회원"}),
+            "행사": "event",
+            "인원": "headcount",
+        },
+    ),
+    "organizations": (
+        "기관 목록",
+        {
+            "기관명": "name",
+            "기관 주소": "slug",
+            "요금제": label("plan", PLANS),
+            "상태": STATUS,
+            "사용 기능": lambda r: ", ".join(
+                FEATURE_NAMES.get(name, name) for name in r["features"]
+            ),
+            "등록일": date_cell("created_at"),
+            "최근 변경": date_cell("updated_at"),
+        },
+    ),
+    "administrators": (
+        "기관 관리자",
+        {
+            "아이디": "login",
+            "역할": label(
+                "role", {"owner": "기관 관리자", "manager": "사업장 담당자", "auditor": "조회 전용"}
+            ),
+            "담당 범위": lambda r: r["site_name"] or "모든 사업장",
+            "상태": STATUS,
+            "접속 중인 세션": "sessions",
+        },
+    ),
+    "changes": (
+        "운영 변경 내역",
+        {
+            "처리 일시": date_cell("created_at"),
+            "담당자": "login",
+            "기관명": "name",
+            "기관 주소": "slug",
+            "작업": operator_action,
+            "작업 코드": "action",
+        },
+    ),
+    "inquiries": (
+        "도입 문의",
+        {
+            "접수번호": "receipt",
+            "접수 일시": date_cell("created_at"),
+            "기관명": "organization",
+            "기관 유형": label(
+                "category",
+                {
+                    "youth": "청소년 시설",
+                    "public": "공공기관",
+                    "education": "교육기관",
+                    "company": "기업",
+                    "nonprofit": "비영리단체",
+                    "other": "기타",
+                },
+            ),
+            "관심 기능": lambda r: ", ".join(INTERESTS.get(key, key) for key in r["interests"]),
+            "요금제": label("plan", PLANS),
+            "도입 시점": label(
+                "timeline",
+                {
+                    "soon": "1개월 이내",
+                    "quarter": "3개월 이내",
+                    "half": "6개월 이내",
+                    "later": "6개월 이후",
+                    "undecided": "미정",
+                },
+            ),
+            "상태": label("status", {"new": "신규", "active": "상담 중", "closed": "종료"}),
+            "담당자": "handler",
+            "변경 일시": date_cell("updated_at"),
+        },
+    ),
+}
