@@ -29,7 +29,7 @@ export function SiteFooter({ home = "", lang = "ko" }: { home?: string; lang?: L
       [n.cookies, base+"/policies/cookies"], [n.face, base+"/policies/face"],
     ]],
     [t("문의", "Contact", "联系", "お問い合わせ"), [
-      [n.contact, mail+"?subject="+encodeURIComponent("MovePass "+n.contact)],
+      [n.contact, base+"/contact"],
       [t("제휴 문의","Partnerships","商务合作","提携のご相談"), mail+"?subject=MovePass%20Partnership"],
       [t("이페이스 홈페이지","Visit efface","efface 官网","efface 公式サイト"), "https://efface.dev"],
     ]],

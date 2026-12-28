@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { contactDocument } from "@/components/public/Contact";
 import { Landing } from "@/components/home/Landing";
 import { isLanguage, words } from "@/lib/publicLocale";
 import { documentMetadata, policyDocument } from "@/components/public/Documents";
@@ -15,6 +16,7 @@ function resolveDocument({locale:lang,slug=[]}:Route) {
     return {metadata:documentMetadata(lang,"","Just show up.",text),content:<Landing lang={lang}/>};
   }
   if (slug[0]==="policies") return policyDocument(lang,slug.slice(1));
+  if (slug.length===1 && slug[0]==="contact") return contactDocument(lang);
   return resourceDocument(lang,slug);
 }
 export async function generateMetadata({params}:{params:Promise<Route>}) {

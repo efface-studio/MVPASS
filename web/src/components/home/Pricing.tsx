@@ -1,3 +1,4 @@
+import { contactLink, planCodes } from "./contactLink";
 import { Customization } from "./Customization";
 import { ArrowUpRight, Check, X } from "lucide-react";
 import { CostEstimate } from "./CostEstimate";
@@ -9,8 +10,7 @@ const costs = [
   ["split36","3년 분납",36],
 ] as const;
 
-const documentInquiry = "mailto:contact@efface.dev?subject="+encodeURIComponent("MovePass 제출 양식 맞춤 제작 문의")+
-  "&body="+encodeURIComponent("기관·단체·센터명\n필요한 자료 (예: 월별 출석부, 대관 현황, 행사 참가자 명단, 대여대장)\n출력 형식 (Excel 또는 PDF)\n\n개인정보를 지운 빈 양식을 첨부해 주세요.");
+const documentInquiry = contactLink("ko", {interests:["reports"]});
 
 const coverage = {
   basic: [true, true, true],
@@ -92,7 +92,7 @@ function Coverage({ value }: { value: Benefit }) {
 const won = new Intl.NumberFormat("ko-KR");
 
 function WebsiteOption() {
-  const inquiry = "mailto:contact@efface.dev?subject="+encodeURIComponent("MovePass 기관 홈페이지 제작 문의");
+  const inquiry = contactLink("ko", {interests:["website"]});
   return <aside className="mp-website" aria-label="기관 홈페이지 제작 선택 상품">
     <div className="mp-option">
       <header><h2>기관 홈페이지</h2><span>선택 상품</span></header>
@@ -169,8 +169,8 @@ export function Pricing() {
             {coverage[level].map((value, i) => <td key={plans[i]?.name}><Coverage value={value}/></td>)}
           </tr>)}
         </tbody>)}
-        <tfoot><tr><th scope="row">도입 문의</th>{plans.map(({name})=><td key={name}>
-          <a href={"mailto:contact@efface.dev?subject=" + encodeURIComponent("MovePass " + name + " 도입 문의")}
+        <tfoot><tr><th scope="row">도입 문의</th>{plans.map(({name},index)=><td key={name}>
+          <a href={contactLink("ko",{plan:planCodes[index]})}
             aria-label={name+" 문의"}><span>{name} </span>문의<ArrowUpRight size={16} aria-hidden/></a>
         </td>)}</tr></tfoot>
       </table>
@@ -180,7 +180,7 @@ export function Pricing() {
       <h2>사용하시던 제출 양식이 있나요?</h2>
       <div>
         <p>베이직은 PDF, 스탠다드와 기관·단체·센터는 Excel과 PDF 두 가지 형식으로 맞춤 제작해 드려요.</p>
-        <p>개인정보를 지운 빈 양식을 보내 주세요. 출석부나 행사 참가자 명단 등의 항목과 결재란 위치를 함께 확인한 뒤, 사용하시던 서식에 맞춰 출력 기능을 제작해 드려요.</p>
+        <p>문의에 필요한 양식의 이름과 항목을 적어 주세요. 상담할 때 개인정보를 지운 빈 양식으로 결재란과 출력 위치를 확인해요.</p>
         <a href={documentInquiry}>양식 맞춤 제작 문의 <ArrowUpRight size={17} aria-hidden/></a>
       </div>
     </div>

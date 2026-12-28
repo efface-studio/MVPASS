@@ -189,7 +189,7 @@ test("보고서는 Excel 시트만 보여주고 PDF 지원은 문구로 안내�
   await expect(section.locator(".mp-book-track .mp-intro-stage")).toHaveCSS("opacity","1");
   await expect(section).toContainText("행사 참가자 정보");
   await expect(section).toContainText("협의 후 추가");
-  await expect(section.getByRole("link",{name:"맞춤 기능 문의"})).toHaveAttribute("href",/^mailto:contact@efface.dev/);
+  await expect(section.getByRole("link",{name:"맞춤 기능 문의"})).toHaveAttribute("href","/contact?topic=custom");
   const report=section.locator(".mp-report");
   await expect(report).toHaveAttribute("data-format","Excel");
   await expect(report.locator("a, [download], iframe, object, embed")).toHaveCount(0);

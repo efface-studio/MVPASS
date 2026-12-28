@@ -1,7 +1,6 @@
 import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { notFound } from "next/navigation";
 import { navigation, prefix, words, type Language } from "@/lib/publicLocale";
-import { publisher } from "@/lib/publicSite";
 import { SiteFooter } from "../home/SiteFooter";
 import { SiteHeader } from "../home/SiteHeader";
 import { CostEstimate } from "../home/CostEstimate";
@@ -66,7 +65,7 @@ export function resourceDocument(lang:Locale,slug:string[]) {
           <aside id="check-in"><a href={base+"#tablets"}>{n.devices}<ChevronRight/></a>
             <span>iOS / iPadOS 16+ · Android 10+ (64-bit) · Windows 10 (2004)+ x64</span></aside>
         </>}
-        <aside><strong>{n.contact}</strong><a href={"mailto:"+publisher.email}>{publisher.email}<ArrowUpRight size={16}/></a></aside>
+        <aside><a href={base+"/contact"}>{n.contact}<ArrowUpRight size={16}/></a></aside>
       </main>
       <SiteFooter lang={lang} home={base}/>
     </div>};
