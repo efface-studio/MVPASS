@@ -1,3 +1,5 @@
+import "./account-access.css";
+import PasswordField from "./member/PasswordField";
 import { DirectoryImport } from "./DirectoryImport";
 import { ExcelButton } from "./ExcelButton";
 import { AccountFields, AccountSaved, readAccount, type KioskReceipt } from "./KioskAccount";
@@ -153,11 +155,39 @@ function TicketReadout({ info, linking, close }:{ info:TicketInfo; linking:boole
   </Modal>;
 }
 
+function MemberLoginFields() {
+  const [creating, setCreating] = useState(false);
+  return <section className="staff-fields" aria-label="회원 로그인 계정">
+    <label>회원 아이디 (선택)
+      <input name="member_login" autoComplete="off" autoCapitalize="none" spellCheck={false}
+        placeholder="영문, 숫자, 마침표, 밑줄, 하이픈" maxLength={64}
+        onChange={event => setCreating(event.target.value.trim().length > 0)} />
+    </label>
+    {creating ? <>
+      <PasswordField name="member_password" label="회원 비밀번호" create/>
+      <PasswordField name="member_confirmation" label="회원 비밀번호 확인" create/>
+    </> : <small>아이디를 입력하면 회원 웹과 키오스크에서 로그인할 수 있어요. 비워 두면 사용자 명부에만 등록됩니다.</small>}
+  </section>;
+}
+
+function newMember(form: FormData) {
+  const login = textField(form, "member_login");
+  if (!login) return undefined;
+  if (!code.safeParse(login).success) throw new Error("회원 아이디에는 영문, 숫자, 마침표, 밑줄, 하이픈만 사용할 수 있습니다.");
+  const password = String(form.get("member_password") ?? "");
+  if ([...password.trim()].length < 8 || password === login || password === login.toLowerCase()) {
+    throw new Error("회원 비밀번호는 아이디와 다르게 8자 이상 입력하세요.");
+  }
+  if (password !== form.get("member_confirmation")) throw new Error("회원 비밀번호가 일치하지 않습니다.");
+  return {login, password};
+}
+
 function PersonDialog({ action, person, ctx, close, saved }: { saved: () => void; action: PersonAction; person?: Person; ctx: Context; close: () => void }) {
   const [site, setSite] = useState(ctx.site || person?.permissions[0]?.site_id || ctx.sites[0]?.id || "");
   const [ticket, setTicket] = useState<TicketInfo>();
   const linking = action === "connect";
   const memberNumber=can(ctx.session,"member_profile")&&person&&/^\d{8}$/.test(person.employee_no)&&person.permissions.some(p=>p.service_only);
+  const issueMember = action === "add" && ctx.session.role === "owner" && can(ctx.session, "member");
   const custom = action==="add"&&can(ctx.session,"forms")&&!!site;
   const form = useResource<FormDefinition>(custom?"/forms/"+site+"/signup":null,ctx.revision);
   const member = person?.permissions.find(p => p.site_id === site);
@@ -174,7 +204,7 @@ function PersonDialog({ action, person, ctx, close, saved }: { saved: () => void
       if (!number || !code.safeParse(number).success) throw new Error("사용자 번호에는 영문과 숫자, 마침표, 밑줄, 하이픈을 사용할 수 있습니다.");
       const record = {name:checked(f,"name"),affiliation:checked(f,"affiliation"),employee_no:number,enabled:f.has("enabled")};
       if (custom&&!form.data)throw Error("가입 항목을 불러온 후 다시 시도해 주세요.");
-      if (action === "add") await request("/people","POST",{...record,site_id:site,permission:permission(f),form:readAnswers(f)},csrf);
+      if (action === "add") await request("/people","POST",{...record,site_id:site,permission:permission(f),form:readAnswers(f),member:issueMember ? newMember(f) : undefined},csrf);
       else await request(base,"PUT",record,csrf);
     } else if (action === "permission") {
       await request(path,"PUT",permission(f),csrf);
@@ -198,6 +228,7 @@ function PersonDialog({ action, person, ctx, close, saved }: { saved: () => void
       <label className="check"><input name="enabled" type="checkbox" defaultChecked={person?.enabled ?? true} />사용자 계정 활성화</label>
     </>}
     {action !== "edit" && action !== "remove" && <SiteInput ctx={ctx} initial={site} change={setSite}/>}
+    {issueMember && <MemberLoginFields/>}
     {custom && (form.data?<><FormNotice form={form.data}/><QuestionFields form={form.data} key={"form-"+site}/></>:<Loading shape="form" error={form.error}/>)}
     {["add","permission"].includes(action) && <Period key={site} start={member?.starts} end={member?.ends} enabled={member?.enabled}/>}
     {["add","permission"].includes(action) && ctx.session.role === "owner" && <>

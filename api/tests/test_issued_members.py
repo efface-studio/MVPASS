@@ -1,8 +1,10 @@
 """An assisted registration creates one person, permission and optional login."""
 
+import os
 import secrets
 from uuid import UUID
 
+import psycopg
 import pytest
 
 from facepass.manage import create_admin
@@ -109,6 +111,26 @@ def test_kiosk_links_only_its_new_user_and_consumes_grant(trial, platform):
     web.login()
     assert web.send("GET", "me")["name"] == "현장 회원"
     assert d.post("member-login", web.auth)["action"] == "attended"
+
+
+def test_disabled_members_cannot_be_provisioned_even_after_unlock(trial):
+    t = make_service(trial)
+    key = mint(t)
+    before = t.device.post("operator", {"key": key})
+    assert before["can_issue_member"]
+    web = Browser(t)
+    with psycopg.connect(os.environ["FP_ADMIN_URL"]) as db:
+        db.execute(
+            "UPDATE fp.organizations SET features=ARRAY['people','kiosk'] WHERE id=%s", (t.org,)
+        )
+    t.admin("POST", "/people", profile(t, web), 403)
+    data = {"grant": before["grant"], "name": "제한 회원", "affiliation": "안내"}
+    rejected = t.device.post("register", {**data, "member": web.auth})
+    assert rejected["action"] == "rejected" and rejected["reason"] == "member_unavailable"
+    assert t.admin("GET", "/people?q=제한")["total"] == 0
+    after = t.device.post("operator", {"key": key})
+    assert not after["can_issue_member"]
+    assert t.device.post("register", {**data, "grant": after["grant"]})["action"] == "registered"
 
 
 def test_site_manager_key_cannot_issue_member_login(trial):
