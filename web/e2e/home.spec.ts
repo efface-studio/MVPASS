@@ -882,6 +882,7 @@ test("푸터 물결은 화면 안에서만 움직이고 동작 줄이기와 키�
     await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
     await expect(footer.getByRole("link",{name:"서비스 소개",exact:true})).toBeFocused();
     await expect(footer.locator(".mp-efface")).toHaveAttribute("href","https://efface.dev");
+    await expect(footer.locator("address dt")).toHaveText(["상호:", "대표:", "주소:", "사업자등록번호:", "문의:"]);
     const lookup=footer.getByRole("link",{name:"사업자정보확인",exact:true});
     await expect(lookup).toHaveAttribute("href","https://moneypin.biz/bizno/detail/2450803396/");
     await expect(lookup).toHaveAttribute("target","_blank");

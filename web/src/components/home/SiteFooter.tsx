@@ -54,23 +54,23 @@ export function SiteFooter({ home = "", lang = "ko" }: { home?: string; lang?: L
       <div className="mp-foot-info">
         <address>
           <dl>
-            <div><dt>{t("상호","Operator","运营方","運営者")}</dt><dd>
+            <div><dt>{t("상호","Operator","运营方","運営者")}:</dt><dd>
               <a className="mp-efface" href="https://efface.dev">
                 <svg viewBox="5 5 22 22" width="18" height="18" aria-hidden="true">
                   <rect x="5.5" y="5.5" width="13" height="13" rx="3.6" fill="#0a0a0b"/>
                   <rect x="13.5" y="13.5" width="13" height="13" rx="3.6" fill="#3b62e5"/>
                 </svg>{publisher.name} ({publisher.alias})
               </a></dd></div>
-            <div><dt>{t("대표자","Representative","代表","代表者")}</dt><dd>{lang==="ko" ? publisher.representative : "Jiwan Seo"}</dd></div>
-            <div><dt>{t("주소","Address","地址","所在地")}</dt><dd>{lang==="ko" ? "서울특별시 구로구 디지털로32가길 96" : "96, Digital-ro 32ga-gil, Guro-gu, Seoul, Korea"}</dd></div>
-            <div><dt>{t("사업자등록번호","Business registration","营业登记号","事業者登録番号")}</dt>
+            <div><dt>{t("대표","Representative","代表","代表者")}:</dt><dd>{lang==="ko" ? publisher.representative : "Jiwan Seo"}</dd></div>
+            <div><dt>{t("주소","Address","地址","所在地")}:</dt><dd>{lang==="ko" ? "서울특별시 구로구 디지털로32가길 96" : "96, Digital-ro 32ga-gil, Guro-gu, Seoul, Korea"}</dd></div>
+            <div><dt>{t("사업자등록번호","Business registration","营业登记号","事業者登録番号")}:</dt>
               <dd className="mp-business">245-08-03396
                 <a href="https://moneypin.biz/bizno/detail/2450803396/" target="_blank" rel="noopener noreferrer">
                   {t("사업자정보확인","View business details","查看企业信息","事業者情報を確認")}
                 </a>
               </dd>
             </div>
-            <div><dt>{t("문의","Contact","邮箱","連絡先")}</dt><dd><a href={mail}>{publisher.email}</a></dd></div>
+            <div><dt>{t("문의","Contact","邮箱","連絡先")}:</dt><dd><a href={mail}>{publisher.email}</a></dd></div>
           </dl>
           <small>Copyright © efface. All rights reserved.</small>
         </address>
