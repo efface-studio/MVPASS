@@ -17,7 +17,7 @@ export function SiteFooter({ home = "", lang = "ko" }: { home?: string; lang?: L
   const mail = "mailto:" + publisher.email;
   const groups = [
     [t("서비스", "MovePass", "服务", "サービス"), [
-      [n.home, home+"#overview"], [n.devices, home+"#tablets"], [n.apply, home+"#applications"],
+      [n.home, home+"#overview"], [n.devices, home+"#tablets"],
       [n.admin, home+"#console"],
     ]],
     [t("이용 안내", "Resources", "使用帮助", "ご利用案内"), [

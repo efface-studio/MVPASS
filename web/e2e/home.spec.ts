@@ -23,7 +23,7 @@ test("홈페이지는 관리자 API를 호출하지 않고 출석 과정과 관�
   expect(gap).toBeLessThan(8);
   await expect(page.locator(".mp-lobby")).toHaveJSProperty("naturalWidth",1672);
   expect(await page.locator("main > section").evaluateAll(nodes=>nodes.map(n=>n.id)))
-    .toEqual(["start","overview","tablets","applications","console","desk","kiosk","faq"]);
+    .toEqual(["start","overview","tablets","console","desk","kiosk","faq"]);
   await page.locator("#check-in").evaluate(node => node.scrollIntoView({behavior:"instant"}));
   await expect(page.locator(".mp-stage")).toHaveAttribute("data-state","result");
   await expect(page.locator("#start .mp-verified")).toHaveCSS("opacity","1");
@@ -139,36 +139,6 @@ test("작은 화면에서 모의 얼굴 일치율과 측정 조건을 함께 표
     await expect(method).toBeHidden();
     await expect(stat).toBeInViewport({ratio:.99});
   }
-});
-
-test("대관·행사·대여는 키오스크 신청서와 처리 내역, 관리자 화면을 확대할 수 있다",async ({page})=>{
-  const calls:string[]=[];
-  page.on("request",r=>{if (new URL(r.url()).pathname.startsWith("/v1/")) calls.push(r.method());});
-  await page.setViewportSize({width:390,height:844});
-  await page.emulateMedia({reducedMotion:"reduce"});
-  await page.goto("/home#applications");
-  const section=page.locator("#applications");
-  await expect(section.locator(".mp-application-stage")).toHaveCSS("position","static");
-  await expect(section.locator(".mp-request-kiosk")).toBeInViewport();
-  for(const [label,done] of [["장소 대관","사용 완료"],["행사 신청","신청 완료"],["물품 대여","반납 완료"]] as const) {
-    await section.getByRole("button",{name:label,exact:true}).click();
-    const enlarge=section.getByRole("button",{name:label==="행사 신청"?"행사 신청서 크게 보기":label+" 신청서 크게 보기"});
-    await enlarge.press("Enter");
-    const modal=page.getByRole("dialog");
-    await expect(modal.getByRole("img")).toHaveJSProperty("naturalWidth",1488);
-    await page.keyboard.press("Escape");
-    await expect(enlarge).toBeFocused();
-    await section.getByRole("button",{name:done+" 화면 보기"}).click();
-    await expect(section.getByRole("button",{name:label==="행사 신청"?"행사 신청 완료 크게 보기":label+" 처리 결과 크게 보기"})).toBeVisible();
-    await section.locator(".mp-request-display").click();
-    await expect(modal.locator(".mp-receipt-summary strong")).toHaveText(done);
-    await page.keyboard.press("Escape");
-    await section.getByRole("button",{name:"관리자 화면 보기"}).click();
-    await expect(modal).toHaveAccessibleName(label+" 관리자 화면");
-    await expect(modal.getByRole("img")).toHaveJSProperty("naturalWidth",1995);
-    await modal.getByRole("button",{name:"닫기"}).click();
-  }
-  expect(calls).toHaveLength(0);
 });
 
 test("출석 외 서비스별 FAQ와 큰 푸터 로고·슬로건을 두 페이지에서 확인한다",async ({page})=>{
@@ -287,7 +257,7 @@ test("상단의 기능 메뉴는 키보드로 열고 닫을 수 있고 모바일
   await expect(features).toBeEnabled();
   await features.press("Enter");
   await expect(features).toHaveAttribute("aria-expanded","true");
-  await expect(nav.locator("#feature-links a")).toHaveText(["키오스크","대관·행사·대여","관리자 기능"]);
+  await expect(nav.locator("#feature-links a")).toHaveText(["키오스크","관리자 기능"]);
   await features.press("ArrowDown");
   await expect(nav.getByRole("link",{name:"키오스크"})).toBeFocused();
   await page.keyboard.press("ArrowUp");
@@ -550,40 +520,11 @@ test("분기 예시 합계는 보고서와 같고 권장 사양은 영상 하단
 });
 
 for (const [width,height] of [[1440,880],[390,844]] as const) {
-  test("보고서·기기·신청·등록은 스크롤에 맞춰 정방향과 역방향으로 움직인다 · "+width, async ({page})=>{
+  test("보고서·기기·등록은 스크롤에 맞춰 정방향과 역방향으로 움직인다 · "+width, async ({page})=>{
     await page.setViewportSize({width,height});
     await page.goto("/");
     const films = page.locator("[data-take] video");
     await expect(films).toHaveCount(2);
-    const applications = page.locator("#applications");
-    for (const step of [0,1,2,3,4,5,2,0]) {
-      const p=(Math.floor(step/2)+(step%2 ? .81 : .23))/3;
-      await applications.evaluate((el,progress)=>{
-        const stage=el.querySelector<HTMLElement>("[data-demo]")!;
-        const top=el.getBoundingClientRect().top-parseFloat(getComputedStyle(stage).top);
-        scrollBy({top:top+(el.getBoundingClientRect().height-stage.offsetHeight)*progress,behavior:"instant"});
-      },p);
-      const preview=applications.locator("#request-preview");
-      await expect(preview).toHaveAttribute("data-kind",["room","visitor","item"][Math.floor(step/2)]!);
-      await expect(preview).toHaveAttribute("data-finished",String(step%2===1));
-      if (step%2===0) {
-        const sheet=preview.locator(".mp-request-pages[aria-hidden=false]");
-        await expect(sheet.locator(".mp-demo-touch")).toHaveCSS("opacity","1");
-        await expect.poll(()=>sheet.evaluate(el=>{
-          const image=el.querySelector("img")!.getBoundingClientRect();
-          const tap=el.querySelector(".mp-demo-touch")!.getBoundingClientRect();
-          return (tap.top+tap.height/2-image.top)/image.height;
-        })).toBeCloseTo(step===4 ? .606 : .585, 2);
-        await expect(applications.locator(".mp-request-kinds")).toBeInViewport({ratio:.99});
-      } else {
-        await expect.poll(()=>preview.locator(".mp-receipt-summary").evaluate(el=>{
-          const content=el.getBoundingClientRect();
-          const glass=el.closest(".mp-request-glass")!.getBoundingClientRect();
-          return Math.max(Math.abs(content.left+content.right-glass.left-glass.right),
-            Math.abs(content.top+content.bottom-glass.top-glass.bottom))/2;
-        })).toBeLessThan(1);
-      }
-    }
     const chart = page.locator(".mp-chart-track");
     const bar = chart.locator(".mp-months i").last();
     for (const progress of [0,1,0]) {
@@ -842,10 +783,9 @@ for (const width of [390,1440]) {
     if (width===1440) expect(images.has("/product/reception-tall.webp")).toBeFalsy();
     for (const motion of ["no-preference","reduce"] as const) {
       await page.emulateMedia({reducedMotion:motion});
-      const row = page.locator("#applications .mp-requests");
+      const row = page.locator("#faq");
       await row.evaluate(el=>{
-        const section=el.closest("section")!;
-        scrollBy({top:section.getBoundingClientRect().bottom-el.getBoundingClientRect().height-25,behavior:"instant"});
+        scrollBy({top:el.getBoundingClientRect().top+25,behavior:"instant"});
       });
       await expect.poll(()=>row.evaluate(el=>{
         const rect = el.getBoundingClientRect();
@@ -867,7 +807,7 @@ test("모바일에서는 고정 시연의 스크롤 거리만 두 배로 늘린�
     await page.setViewportSize({width,height});
     const sections = [
       ["#start",110],[".mp-chart-track",155],[".mp-book-track",172],
-      ["#tablets [data-track]",270],["#applications",285],["#kiosk",390],
+      ["#tablets [data-track]",270],["#kiosk",390],
       ...(factor===2 ? [["#console",205] as const] : []),
     ] as const;
     for (const [selector,units] of sections) {

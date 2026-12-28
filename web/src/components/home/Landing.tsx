@@ -1,7 +1,6 @@
 import { headers } from "next/headers";
 import { connection, userAgent } from "next/server";
 import { Plus } from "lucide-react";
-import { ApplicationScene } from "@/components/home/ApplicationScene";
 import { EnrollmentScene } from "@/components/home/EnrollmentScene";
 import { DeskFilm } from "./DeskFilm";
 import { ConsoleTour } from "@/components/home/ConsoleTour";
@@ -68,7 +67,6 @@ export async function Landing({lang}: {lang: Language}) {
       <KioskScene lang={lang}><Slogan lang={lang}/></KioskScene>
       <ServiceIntro lang={lang}/>
       <TabletScene lang={lang}/>
-      <ApplicationScene lang={lang}/>
       <ConsoleTour lang={lang}/>
       <DeskFilm lang={lang}/>
       <EnrollmentScene lang={lang}/>

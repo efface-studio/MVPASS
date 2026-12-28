@@ -1,5 +1,14 @@
 import { expect, test } from "@playwright/test";
 
+test("기기 소개에서 신청 시연 없이 바로 관리자 기능으로 넘어간다", async ({ page }) => {
+  for (const prefix of ["", "/en", "/zh", "/ja"]) {
+    await page.goto(prefix + "/#tablets");
+    await expect(page.locator("#tablets + #console")).toHaveCount(1);
+    await expect(page.locator('.mp-rail a[href="#tablets"] + a[href="#console"]')).toHaveCount(1);
+    await expect(page.locator('#applications, #request-preview, a[href$="#applications"]')).toHaveCount(0);
+  }
+});
+
 test("기기 연동 영상 바로 다음에 얼굴 등록 안내가 이어진다", async ({ page }) => {
   for (const prefix of ["", "/en", "/zh", "/ja"]) {
     await page.goto(prefix + "/#desk");
