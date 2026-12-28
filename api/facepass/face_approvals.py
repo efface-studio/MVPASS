@@ -60,7 +60,9 @@ def devices(
           AND (%(device)s::uuid IS NULL OR device_id=%(device)s)
           AND (%(status)s::text IS NULL OR status=%(status)s)
           AND (%(term)s='' OR strpos(lower(concat_ws(' ',organization,site,device,
-                   slug,slug||'.'||login,app_version)),lower(%(term)s))>0)"""
+                   slug,slug||'.'||login,app_version,
+                   CASE platform WHEN 'ipados' THEN 'iPadOS 아이패드' ELSE 'iOS iPhone 아이폰' END)),
+                   lower(%(term)s))>0)"""
     dates = ctx.conn.execute("SELECT today,latest FROM control.face_dates").fetchone()
     total = ctx.conn.execute("SELECT count(*) AS n" + condition, params).fetchone()["n"]
     rows = ctx.conn.execute(

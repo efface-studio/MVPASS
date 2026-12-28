@@ -1301,9 +1301,19 @@ func withTrialFrame(_ image: CVPixelBuffer, enrollment: Bool,
 
 #if os(iOS)
 
-private func configureTrialFormats(_ camera: AVCaptureDevice) throws {
-    typealias Format = AVCaptureDevice.Format
-    var selected: (video: Format, depth: Format, resolution: TrialResolution)?
+private typealias TrialFormats = (video: AVCaptureDevice.Format, depth: AVCaptureDevice.Format,
+                                 resolution: TrialResolution)
+
+// Use the capture pipeline's exact requirements for the signed iPad sync.
+// Enumerating formats does not start a session, capture frames or prompt for access.
+func supportsTrialDepth() -> Bool {
+    guard let camera = AVCaptureDevice.default(.builtInTrueDepthCamera, for: .video, position: .front)
+    else { return false }
+    return trialFormats(camera) != nil
+}
+
+private func trialFormats(_ camera: AVCaptureDevice) -> TrialFormats? {
+    var selected: TrialFormats?
     let current = camera.activeFormat
     for image in camera.formats {
         let size = CMVideoFormatDescriptionGetDimensions(image.formatDescription)
@@ -1325,7 +1335,11 @@ private func configureTrialFormats(_ camera: AVCaptureDevice) throws {
             selected = (image,depth,pair)
         }
     }
-    guard let selected else { throw Retry("depth") }
+    return selected
+}
+
+private func configureTrialFormats(_ camera: AVCaptureDevice) throws {
+    guard let selected = trialFormats(camera) else { throw Retry("depth") }
     try camera.lockForConfiguration()
     defer { camera.unlockForConfiguration() }
     camera.activeFormat = selected.video
@@ -1334,7 +1348,7 @@ private func configureTrialFormats(_ camera: AVCaptureDevice) throws {
     FaceVideo.setRate(camera)
 }
 
-/// The iPhone pilot and standalone camera use the same synchronized TrueDepth
+/// The kiosk pilot and standalone camera use the same synchronized TrueDepth
 /// format and orientation. Neither accepts unsynchronized color-only frames.
 func trialSynchronizer(session: AVCaptureSession, video: AVCaptureVideoDataOutput,
                        depth: AVCaptureDepthDataOutput) throws -> AVCaptureDataOutputSynchronizer {

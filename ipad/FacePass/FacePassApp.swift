@@ -14,7 +14,7 @@ private let instructions = [
     "account_invalid":"키오스크 아이디와 비밀번호를 확인해 주세요.",
     "account_in_use":"연결되었거나 중지된 계정입니다. 새 기기는 관리자 페이지에서 교체해 주세요.",
     "account_disabled":"관리자에게 키오스크 사용 권한을 확인해 주세요.",
-    "account_platform":"관리자 페이지에서 이 계정의 운영체제가 현재 기기와 일치하는지 확인해 주세요.",
+    "account_platform":"관리자 페이지에서 키오스크 운영체제를 확인해 주세요. iPad는 iPadOS, iPhone은 iOS를 선택하세요.",
     "account_wait":"로그인 시도가 많습니다. 잠시 후 다시 시도해 주세요.",
     "account_network":"네트워크 연결을 확인하고 다시 시도해 주세요.",
     "blocked":"사용이 중지된 단말입니다", "pending":"얼굴 인증을 준비하고 있습니다",

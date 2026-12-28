@@ -9,6 +9,7 @@ import { ExcelButton } from "../ExcelButton";
 import { approvalStates, approvalReasons, approvalLabel, type FaceApproval } from "@/lib/faceApproval";
 
 type Device = FaceApproval & {
+  platform: "ios" | "ipados";
   org_id: string; organization: string; slug: string; site_id: string; site: string;
   device_id: string; device: string; login: string | null; app_version: string | null;
   last_seen: string | null; revision: string;
@@ -46,7 +47,8 @@ function appLabel(item: Device) {
   if (!item.moveface && item.reason === "connect") return "앱 연결 전";
   const name = item.moveface ? "무브페이스" : "무브패스";
   const version = item.app_version?.replace(/^moveface-/, "");
-  return version ? name + " " + version : name;
+  const platform = item.platform === "ipados" ? "iPadOS" : "iOS";
+  return platform + " · " + name + (version ? " " + version : "");
 }
 function action(item: Device) {
   if (item.status === "active") return "기간 변경";
@@ -142,7 +144,7 @@ export function FaceApprovals({ org, revision, user, onSaved, initialStatus, ini
   return <section className="face-approvals" aria-label="얼굴인식 기기 승인">
     {!org && <div className="op-title"><div>
       <h1>기기 승인</h1>
-      <p>무브패스와 무브페이스에서 얼굴인식을 사용할 iPhone과 승인 기간을 관리하세요.</p>
+      <p>얼굴 인증에 사용할 iPhone과 iPad의 승인 상태와 기간을 관리하세요.</p>
     </div><a className="op-link" href="#changes">변경 이력</a></div>}
     <form className="approval-filters" role="search" aria-label="기기 검색" onSubmit={event => {
       event.preventDefault();
@@ -196,7 +198,7 @@ export function FaceApprovals({ org, revision, user, onSaved, initialStatus, ini
             </div>
           </li>;
         })}</ul> : <Empty>{device || status || search ? "조건에 맞는 기기가 없습니다." :
-          "기관에서 iOS 출석 체크용 키오스크 계정을 만들고 무브패스 또는 무브페이스에 로그인하면 기기가 표시됩니다."}</Empty>}
+          "기관에서 출석 체크용 키오스크 계정을 만들고 iPhone 또는 iPad에서 무브패스에 로그인해 주세요. 무브페이스는 iPhone에서만 지원합니다."}</Empty>}
       </div>
       <Pager total={data.total} page={page} set={setPage} size={25}/>
     </>}

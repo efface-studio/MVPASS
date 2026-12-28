@@ -139,9 +139,14 @@ final class Station {
     }
 
     #if MVPASS_FACE_TRIAL
+    // This hardware capability only controls eligibility. A current server permit
+    // is still required for every operation, and capture validates depth again.
+    private lazy var ipadDepth = supportsTrialDepth()
+
     // Only execute on stationQueue. Never hand the operator token to the UI.
     func pilotContext(_ permit: PilotPermit, admin: Bool) throws -> PilotContext {
-        guard platform == "ios", status == "pending", online, purpose == "attendance",
+        guard platform == "ios" || (platform == "ipados" && ipadDepth),
+              status == "pending", online, purpose == "attendance",
               services.pilot == permit, permit.valid, let client else { throw Retry("offline") }
         guard !admin || (editing && grant != nil && uptime() < grantDeadline) else { throw Retry("key") }
         return PilotContext(permit:permit, client:client, grant:admin ? grant : nil)
@@ -471,6 +476,9 @@ final class Station {
             var request: JSON = ["app_version":version,"revision":previous,"health":health,
                                  "memory_mb":os_proc_available_memory()/1048576]
             request["model_version"] = gallery?.profile.version
+            #if MVPASS_FACE_TRIAL
+            if platform == "ipados" { request["ipad_depth"] = ipadDepth }
+            #endif
             let began = uptime()
             let res = try api.post("sync",request)
             guard let action = res["action"] as? String, let service = res["purpose"] as? String,
