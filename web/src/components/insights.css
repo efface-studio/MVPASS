@@ -1,16 +1,20 @@
 .dashboard-body { display:grid; min-width:0; grid-template-columns:minmax(0,1fr); gap:20px; }
 .op-main .dashboard-body > .op-title { margin:0; }
 .dashboard-views { display:flex; gap:26px; border-bottom:1px solid var(--color-line); }
-.dashboard-views button { display:flex; gap:8px; align-items:center; min-height:44px; color:#5a687c; font-size:15px; font-weight:590; border-bottom:2px solid transparent; margin-bottom:-1px; padding:0 2px 6px; }
+.dashboard-views button { display:flex; gap:8px; align-items:center; min-height:44px; color:#5a687c; font-size:15px; font-weight:640; border-bottom:2px solid transparent; margin-bottom:-1px; padding:0 2px 6px; }
 .dashboard-views button svg { width:17px; height:17px; }
 .dashboard-views button:hover { color:var(--color-ink); }
-.dashboard-views [aria-pressed=true] { color:var(--color-sea); font-weight:680; border-color:currentColor; }
-.period-insights { display:grid; grid-template-columns:minmax(0,1fr); gap:20px; font-variant-numeric:tabular-nums; }
+.dashboard-views [aria-pressed=true] { color:var(--color-sea); border-color:currentColor; }
+.period-insights { container: insights / inline-size; display:grid; grid-template-columns:minmax(0,1fr); gap:20px; font-variant-numeric:tabular-nums; }
 .period-insights > header, .insight-breakdown header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
 .period-insights > header h2 { font-size:20px; font-weight:690; }
 .period-insights > header p, .period-note, .insight-breakdown header span { color:var(--color-muted); font-size:13px; margin-top:3px; }
-.period-insights > header [role=group] { display:flex; padding:3px; border:1px solid #e7ebf1; background:#f3f5f8; border-radius:9px; gap:2px; }
-.period-insights > header button { min-height:32px; flex:1 1 0; padding-inline:15px; border-radius:6px; color:#56657a; font-size:14px; font-weight:560; white-space:nowrap; }
+.period-insights > header p { min-height:1.5em; }
+.period-insights > header [role=group], .trend-tools [role=group] {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); padding:3px; gap:2px; border-radius:9px;
+}
+.period-insights > header [role=group] { width:186px; border:1px solid #e7ebf1; background:#f3f5f8; }
+.period-insights > header button { min-height:32px; border-radius:6px; color:#56657a; font-size:14px; font-weight:560; white-space:nowrap; }
 .period-insights > header button:hover { color:var(--color-ink); }
 .period-insights > header [aria-pressed=true] { background:white; color:var(--color-ink); font-weight:680; box-shadow:0 1px 4px #10203a1f; }
 .insight-totals { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(138px,100%),1fr)); border-radius:12px; border:1px solid var(--color-line); }
@@ -40,18 +44,12 @@
 
 @media (max-width:800px) {
   .dashboard-body, .period-insights, .insight-body { gap:16px; }
-  .insight-totals { display:flex; flex-wrap:wrap; border:0; gap:6px; }
-  .insight-totals button { flex:1 1 130px; border-radius:11px; box-shadow:inset 0 0 0 1px var(--color-line); padding:12px 14px; gap:3px; }
-  .insight-totals button + button::before { display:none; }
 }
 @media (max-width:580px) {
   .dashboard-views { gap:18px; }
   .dashboard-views button { font-size:14px; gap:6px; }
-  .period-insights > header [role=group] { width:100%; }
   .period-insights > header button { min-height:36px; }
   .insight-breakdown { padding:16px; }
-  .insight-totals button { flex-basis:calc(50% - 3px); padding:12px; }
-  .insight-totals .change { font-size:12px; }
 }
 
 /* 최근 기록과 다음 작업을 한 줄에서 연결한다. */
@@ -66,15 +64,28 @@
 .today-brief svg { width:17px; height:17px; grid-area:1 / 3 / 3 / 4; align-self:center; color:#69778c; }
 .today-brief :is(button,a):hover { background:var(--row-hover); border-radius:8px 8px 0 0; }
 .today-brief :is(button,a):hover :is(strong,svg) { color:var(--color-sea); }
-.trend-tools, .trend-facts, .trend-tools [role=group] { display:flex; align-items:center; }
-.trend-tools { gap:16px 24px; justify-content:space-between; flex-wrap:wrap; }
-.trend-facts { flex-wrap:wrap; gap:12px clamp(22px,3.5vw,56px); margin:0; }
+/* 숫자와 시간의 길이가 달라져도 같은 너비에서는 같은 칸을 사용한다. */
+.trend-tools { display:grid; grid-template-columns:minmax(0,1fr) 228px; align-items:center; gap:16px 24px; }
+.trend-facts { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:0; max-width:680px; }
 .trend-facts dt { font-size:13px; font-weight:500; color:var(--color-muted); }
 .trend-facts dd { margin:5px 0 0; font-size:17px; line-height:1.4; font-weight:650; letter-spacing:-.02em; }
-.trend-tools [role=group] { border:1px solid var(--color-line); padding:3px; gap:2px; border-radius:9px; }
-.trend-tools button { flex:1 1 auto; color:#526075; min-height:34px; padding-inline:14px; font-weight:560; font-size:14px; border-radius:6px; }
+.trend-tools [role=group] { border:1px solid var(--color-line); }
+.trend-tools button { color:#526075; min-height:34px; font-weight:560; font-size:14px; border-radius:6px; }
 .trend-tools button:hover { background:#f1f4f7; }
 .trend-tools [aria-pressed=true] { background:var(--selection); color:var(--color-sea); font-weight:680; }
+@container insights (max-width: 760px) {
+  .insight-totals { display:flex; flex-wrap:wrap; border:0; gap:6px; }
+  .insight-totals button { min-width:0; flex:1 1 120px; border-radius:11px; box-shadow:inset 0 0 0 1px var(--color-line); padding:12px; gap:3px; }
+  .insight-totals button + button::before { display:none; }
+  .insight-totals .change { font-size:12px; }
+  .trend-tools { grid-template-columns:minmax(0,1fr); }
+  .trend-tools [role=group] { width:228px; justify-self:end; }
+}
+@container insights (max-width: 540px) {
+  .insight-totals button { flex-basis:calc(50% - 3px); }
+  .trend-facts { grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 12px; }
+  .trend-tools [role=group], .period-insights > header [role=group] { width:100%; }
+}
 .insight-body .period-note { margin-top:-10px; }
 .sites-comparison h2 { padding:20px 20px 14px; font-size:16px; font-weight:670; }
 .sites-comparison > div { overflow:auto; max-height:340px; }
@@ -93,9 +104,7 @@
   .sites-comparison td span { display:none; }
 }
 @media (max-width: 600px) {
-  .trend-facts { width:100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 12px; }
   .trend-facts dd { font-size:16px; margin-top:2px; }
-  .trend-tools [role=group] { width:100%; }
   .trend-tools button { min-height:40px; }
   .sites-comparison :is(th,td) { font-size:12px; padding:10px 6px; }
   .sites-comparison th:first-child { max-width:105px; }

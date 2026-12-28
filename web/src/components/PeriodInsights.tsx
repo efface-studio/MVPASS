@@ -198,7 +198,7 @@ export function PeriodInsights({ platform, site, revision, metrics, breakdowns }
     <header>
       <div>
         <h2>{platform ? "기관 등록과 도입 문의" : "이용 실적"}</h2>
-        {data && <p>{dateRange(data.start, localDate(data.as_of))} · {localDate(data.as_of).slice(11)} 기준</p>}
+        <p>{data && <>{dateRange(data.start, localDate(data.as_of))} · {localDate(data.as_of).slice(11)} 기준</>}</p>
       </div>
       <div role="group" aria-label="조회 기간">
         {[7, 14, 30].map(n => <button type="button" key={n} aria-pressed={days === n} onClick={() => select(n)}>{n}일</button>)}

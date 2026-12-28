@@ -72,6 +72,7 @@
 .shell .copy-value svg { width: 15px; height: 15px; }
 .shell :is(.op-directory,.surface) .pager { gap: 12px; color: var(--color-muted); font-variant-numeric: tabular-nums; }
 
+html:has(.shell) { scrollbar-gutter: stable; }
 html:has(.shell dialog[open]) { overflow: hidden; }
 .shell dialog:not(.drawer) { overscroll-behavior: contain; }
 .shell dialog::backdrop { background: rgb(20 30 48 / 32%); }
