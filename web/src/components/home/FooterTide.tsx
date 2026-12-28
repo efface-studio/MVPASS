@@ -3,7 +3,8 @@
 import { useEffect, useRef } from "react";
 import { wordmarkSrc } from "../Wordmark";
 
-type Tide = Awaited<ReturnType<typeof import("./footerTideMotion").prepareTide>>;
+type Module = typeof import("./tidePainter");
+type Tide = Awaited<ReturnType<Module["prepareTide"]>> & Pick<Module, "painter">;
 
 export function FooterTide() {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -22,14 +23,15 @@ export function FooterTide() {
     let width = 0,
       height = 0,
       disposed = false;
-    let draw: ReturnType<Tide["create"]> | undefined;
+    let renderer: ReturnType<Tide["painter"]> | undefined;
+    let animated = false;
 
     const update = (now: number) => {
-      if (!tide || !draw) return;
+      if (!tide || !renderer) return;
       const dt = last ? Math.max(0, Math.min((now - last) / 1000, 0.05)) : 0;
       phase += dt * 0.35;
       if (started) elapsed = (elapsed + dt) % tide.cycle;
-      draw(phase, reduce.matches ? tide.logoHold : elapsed);
+      renderer.draw(phase, reduce.matches ? tide.logoHold : elapsed);
       last = now;
       if (!reduce.matches) frame = requestAnimationFrame(update);
     };
@@ -37,15 +39,19 @@ export function FooterTide() {
     const sync = () => {
       cancelAnimationFrame(frame);
       last = 0;
-      if (!tide || !visible || document.hidden || !width || !height || disposed) return;
+      if (!tide || !visible || document.hidden || !width || !height || disposed) {
+        renderer?.pause();
+        return;
+      }
       const ratio = Math.min(3, Math.max(2, Math.ceil(devicePixelRatio)), 4096 / width);
       const w = Math.round(width * ratio),
         h = Math.round(height * ratio);
-      if (!draw || node.width !== w || node.height !== h) {
+      if (!renderer || node.width !== w || node.height !== h || animated === reduce.matches) {
+        renderer?.dispose();
+        animated = !reduce.matches;
         node.width = w;
         node.height = h;
-        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-        draw = tide.create(ctx, width, height);
+        renderer = tide.painter(ctx, tide.compose(width, height, ratio), animated);
       }
       update(performance.now());
     };
@@ -71,8 +77,8 @@ export function FooterTide() {
       ([entry]) => {
         if (!entry?.isIntersecting) return;
         preload.disconnect();
-        void import("./footerTideMotion")
-          .then(({ prepareTide }) => prepareTide(wordmarkSrc))
+        void import("./tidePainter")
+          .then(async ({ prepareTide, painter }) => ({ ...await prepareTide(wordmarkSrc), painter }))
           .then((motion) => {
             if (disposed) return;
             tide = motion;
@@ -91,6 +97,7 @@ export function FooterTide() {
     document.addEventListener("visibilitychange", sync);
     return () => {
       disposed = true;
+      renderer?.dispose();
       preload.disconnect();
       view.disconnect();
       size.disconnect();

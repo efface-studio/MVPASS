@@ -82,8 +82,9 @@ function artwork(maxWidth: number, pitch: number, count: number, density: number
   return { surface, xs, ys, width, height };
 }
 
-type Artwork = ReturnType<typeof artwork>;
-function drawArtwork(ctx: CanvasRenderingContext2D, art: Artwork, cx: number, cy: number) {
+type Artwork = Omit<ReturnType<typeof artwork>, "surface"> & { surface: HTMLCanvasElement | ImageBitmap };
+type Pen = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+function drawArtwork(ctx: Pen, art: Artwork, cx: number, cy: number) {
   ctx.drawImage(
     art.surface,
     Math.round(cx - art.width / 2),
@@ -94,7 +95,7 @@ function drawArtwork(ctx: CanvasRenderingContext2D, art: Artwork, cx: number, cy
 }
 
 // Apply the reflection only to lit pixels, never the sky between them.
-function illuminate(ctx: CanvasRenderingContext2D, art: Artwork, x: number, cy: number, strength: number) {
+function illuminate(ctx: Pen, art: Artwork, x: number, cy: number, strength: number) {
   if (strength <= 0) return;
   const r = art.width * 0.19;
   const beam = ctx.createLinearGradient(x - r, cy, x + r, cy + r * 0.6);
@@ -112,7 +113,7 @@ function illuminate(ctx: CanvasRenderingContext2D, art: Artwork, x: number, cy: 
 }
 
 function transfer(
-  ctx: CanvasRenderingContext2D,
+  ctx: Pen,
   from: Artwork,
   to: Artwork,
   cx: number,
@@ -183,15 +184,27 @@ function transfer(
   ctx.globalAlpha = 1;
 }
 
-function createTide(ctx: CanvasRenderingContext2D, w: number, h: number, logo?: HTMLImageElement) {
+function compose(w: number, h: number, ratio: number, logo?: HTMLImageElement) {
   const columns = clamp(Math.ceil(w / 5.2), 116, 376);
   const rows = clamp(Math.round(w * 0.022), 22, 42);
   const count = rows * columns;
   const width = Math.min(w * 0.64, h * 1.26);
   const pitch = clamp(Math.round(width / 155), 2, 4);
-  const density = Math.ceil(ctx.getTransform().a);
+  const density = Math.ceil(ratio);
   const brand = logo && artwork(width, pitch, count, density, logo);
   const text = logo && artwork(width * 1.12, pitch, count, density);
+  return { w, h, columns, rows, pitch, ratio, brand, text };
+}
+
+export type Scene = Omit<ReturnType<typeof compose>, "brand" | "text"> & {
+  brand?: Artwork;
+  text?: Artwork;
+};
+
+export function createTide(ctx: Pen, scene: Scene) {
+  const { w, h, columns, rows, pitch, ratio, brand, text } = scene;
+  const count = columns * rows;
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   const cx = w / 2,
     cy = h * (w < 760 ? 0.56 : 0.53);
   const wave = ctx.createLinearGradient(0, 0, w, 0);
@@ -218,7 +231,7 @@ function createTide(ctx: CanvasRenderingContext2D, w: number, h: number, logo?: 
   const crest = (u: number, center: number, spread: number) => Math.exp(-(((u - center) / spread) ** 2));
 
   return (phase: number, elapsed: number) => {
-    const form = logo
+    const form = brand
       ? smooth((elapsed - 0.28) / (logoHold - 0.28)) - smooth((elapsed - release) / disperse)
       : 0;
     const shape = elapsed < change ? brand : text;
@@ -295,6 +308,8 @@ function createTide(ctx: CanvasRenderingContext2D, w: number, h: number, logo?: 
         }
         const r = mix((w < 760 ? 0.82 : 0.98) * (1 - z * 0.31), pitch * 0.31, form);
         const alpha = (1 - solid) * mix((0.64 + 0.25 * light) * (1 - z * 0.64), 0.92, form);
+        // Keep the mesh continuous while skipping fully clipped dots.
+        if (x < -r || y < -r || x > w + r || y > h + r) continue;
         ctx.globalAlpha = alpha;
         ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
       }
@@ -329,6 +344,6 @@ export async function prepareTide(src: string) {
   return {
     cycle,
     logoHold,
-    create: (ctx: CanvasRenderingContext2D, w: number, h: number) => createTide(ctx, w, h, usable),
+    compose: (w: number, h: number, ratio: number) => compose(w, h, ratio, usable),
   };
 }

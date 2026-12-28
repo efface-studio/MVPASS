@@ -7,12 +7,12 @@ import { useRef, useState } from "react";
 import { QuarterGraph, ReportPreview } from "./ReportPreview";
 import { Customization } from "./Customization";
 
-// Limit the inherited scroll variable to the moving layers, outside the table.
+// Keep per-frame changes on the moving elements. The cursor is removed
+// when the visitor selects a month or a worksheet manually.
 function moveLayers(stage: HTMLElement, progress: number) {
-  const value=String(progress);
-  stage.querySelectorAll<HTMLElement>(".mp-ledger, .mp-demo-pointer").forEach(layer=>{
-    layer.style.setProperty("--lift",value);
-  });
+  const ledger = stage.querySelector<HTMLElement>(".mp-ledger");
+  if (ledger) ledger.style.transform = "translateY(" + (-14 - progress * 34) + "%)";
+  stage.querySelector<HTMLElement>(".mp-demo-pointer")?.style.setProperty("--lift", String(progress));
 }
 
 export function ServiceIntro({lang = "ko"}: {lang?: Language}) {
@@ -22,7 +22,8 @@ export function ServiceIntro({lang = "ko"}: {lang?: Language}) {
   const [sheet, setSheet] = useState(2);
   const {scene} = useScrollScene<HTMLDivElement>((stage, progress) => {
     moveLayers(stage,progress);
-    setMonth(progress < .26 || progress >= .9 ? -1 : progress < .46 ? 0 : progress < .66 ? 1 : 2);
+    const next = progress < .26 || progress >= .9 ? -1 : progress < .46 ? 0 : progress < .66 ? 1 : 2;
+    if (month !== next) setMonth(next);
     // The last of 12 staggered bars finishes before the first month is selected.
     if (barsComplete.current && progress >= .26) return;
     barsComplete.current = progress >= .26;
@@ -35,7 +36,8 @@ export function ServiceIntro({lang = "ko"}: {lang?: Language}) {
     moveLayers(stage,progress);
     const report=stage.querySelector<HTMLElement>(".mp-report");
     if (report) report.style.transform="translateY("+((1-progress)*18)+"px)";
-    setSheet(progress < .26 || progress >= .73 ? 2 : progress < .5 ? 0 : 1);
+    const next = progress < .26 || progress >= .73 ? 2 : progress < .5 ? 0 : 1;
+    if (sheet !== next) setSheet(next);
     stage.style.setProperty("--fill", String(ramp(progress, 0, .18)));
   });
   return <section className="mp-intro" id="overview" aria-labelledby="overview-title">
