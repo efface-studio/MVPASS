@@ -140,8 +140,9 @@ class Terminal(Scope):
 
     def ios_trial(self) -> dict | None:
         d, w = self.row, self.workplace_row
+        supported_ipad = d["platform"] == "ipados" and not d["moveface"] and d["ipad_depth"] is True
         if (
-            d["platform"] != "ios"
+            (d["platform"] != "ios" and not supported_ipad)
             or d["purpose"] != "attendance"
             or d["local_sync"]
             or d["state"] != "paired"
@@ -494,10 +495,12 @@ def roster(t: Terminal, rows: list[dict]):
 
 @router.post("/sync", response_model=SignedReply)
 def sync(data: Sync, t: Terminal = Depends(terminal)):
+    # Older builds must not inherit a previous sync's TrueDepth capability.
+    depth = data.ipad_depth if t.row["platform"] == "ipados" and not t.row["moveface"] else None
     t.conn.execute(
         """UPDATE devices SET last_seen=now(),app_version=%s,model_version=%s,
-        health=%s,memory_mb=%s WHERE org_id=%s AND id=%s""",
-        (data.app_version, data.model_version, data.health, data.memory_mb, t.org, t.actor),
+        health=%s,memory_mb=%s,ipad_depth=%s WHERE org_id=%s AND id=%s""",
+        (data.app_version, data.model_version, data.health, data.memory_mb, depth, t.org, t.actor),
     )
     t.conn.execute(
         """DELETE FROM request_nonces WHERE org_id=%s AND device_id=%s
@@ -512,7 +515,7 @@ def sync(data: Sync, t: Terminal = Depends(terminal)):
         )
         t.row["trusted_until"] = None
         t.audit("device.app_changed", t.actor)
-    t.row.update(app_version=data.app_version, health=data.health)
+    t.row.update(app_version=data.app_version, health=data.health, ipad_depth=depth)
     w = t.workplace_row
     now = epoch()
     revision = w["revision"]

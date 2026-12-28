@@ -259,15 +259,22 @@ def connect_kiosk(t, gateway, login="lobby", platform="ios", site=None):
 PHONE = {**SYNC, "app_version": "0.5.8", "health": "standby"}
 
 
-def test_movepass_login_approval_sync_enroll_attend_and_stop(trial, app):
+@pytest.mark.parametrize(
+    ("platform", "sync"),
+    [
+        ("ios", PHONE),
+        ("ipados", {**PHONE, "ipad_depth": True}),
+    ],
+)
+def test_movepass_login_approval_sync_enroll_attend_and_stop(trial, app, platform, sync):
     t = make_service(trial)
     web = Browser(t).active()
-    unit = connect_kiosk(t, app)
+    unit = connect_kiosk(t, app, platform=platform)
     t.device = unit
     csrf = staff(t)
     login = t.slug + ".lobby"
     assert listing(t, q=login)["items"][0]["reason"] == "connect"
-    assert "face_trial" not in unit.post("sync", PHONE)["services"]
+    assert "face_trial" not in unit.post("sync", sync)["services"]
     row = listing(t, q=login, status="pending")["items"][0]
     assert row["device_id"] == unit.id and not row["moveface"] and not row["reason"]
 
@@ -277,7 +284,7 @@ def test_movepass_login_approval_sync_enroll_attend_and_stop(trial, app):
 
     assert status() == dict(status="pending", moveface=False, expires=None, reason=None)
     assert change(t, unit, csrf, until=listing(t)["latest"]) == "face.approved"
-    services = unit.post("sync", PHONE)["services"]
+    services = unit.post("sync", sync)["services"]
     assert services["face_status"] == "trial" and not services["face"]
     assert status()["status"] == "active"
     assert status()["expires"] == services["face_trial"]["expires"]
@@ -294,11 +301,42 @@ def test_movepass_login_approval_sync_enroll_attend_and_stop(trial, app):
     assert t.admin("GET", "/visits")["total"] == 1
     assert change(t, unit, csrf) == "face.stopped"
     assert status()["status"] == "stopped"
-    assert "face_trial" not in unit.post("sync", PHONE)["services"]
+    assert "face_trial" not in unit.post("sync", sync)["services"]
     unit.post("trial-attend", match, 403)
     assert change(t, unit, csrf, until=listing(t)["today"]) == "face.reapproved"
-    assert unit.post("sync", PHONE)["services"]["face_trial"]["id"] != scope
+    assert unit.post("sync", sync)["services"]["face_trial"]["id"] != scope
     unit.post("trial-attend", match, 403)
+
+
+def test_ipad_capability_cannot_grant_approval_and_old_client_cannot_inherit_it(trial, app):
+    t = make_service(trial)
+    unit = connect_kiosk(t, app, platform="ipados")
+    csrf = staff(t)
+    until = listing(t)["latest"]
+    supported = {**PHONE, "ipad_depth": True}
+    unavailable = {**PHONE, "ipad_depth": False}
+    unit.post("sync", {**PHONE, "ipad_depth": "yes"}, 422)
+    for sync, reason in ((PHONE, "ipad_update"), (unavailable, "ipad_camera")):
+        assert "face_trial" not in unit.post("sync", sync)["services"]
+        row = listing(t, status="unavailable")["items"][0]
+        assert row["reason"] == reason and row["device_id"] == unit.id
+        change(t, unit, csrf, until=until, expect=409)
+    assert "face_trial" not in unit.post("sync", supported)["services"]
+    pending = listing(t, status="pending")["items"][0]
+    unit.post("sync", unavailable)
+    stale = dict(
+        action="approve", site_id=t.site, revision=pending["revision"], valid_through=until
+    )
+    assert t.http.put(url(t, unit), headers=csrf, json=stale).status_code == 409
+    unit.post("sync", supported)
+    assert change(t, unit, csrf, until=until) == "face.approved"
+    permit = unit.post("sync", supported)["services"]["face_trial"]
+    for sync in (PHONE, unavailable):
+        assert "face_trial" not in unit.post("sync", sync)["services"]
+        unit.post("trial-gallery", dict(trial=permit["id"], profile=face_trial.PROFILE), 403)
+        assert listing(t)["items"][0]["can_stop"]
+    assert change(t, unit, csrf) == "face.stopped"
+    assert "face_trial" not in unit.post("sync", supported)["services"]
 
 
 def test_movepass_approval_requires_supported_account_and_scoped_status(trial, app):
@@ -311,7 +349,9 @@ def test_movepass_approval_requires_supported_account_and_scoped_status(trial, a
     for terminal in (unit, second, tablet):
         terminal.post("sync", PHONE)
     page = listing(t)
-    assert {item["device_id"] for item in page["items"]} == {unit.id, second.id}
+    assert {item["device_id"] for item in page["items"]} == {unit.id, second.id, tablet.id}
+    assert listing(t, q="아이패드")["items"][0]["reason"] == "ipad_update"
+    assert listing(t, q="ipad")["items"][0]["platform"] == "ipados"
     pending = listing(t, q=t.slug + ".lobby")["items"][0]
     for version in ("0.6.4", HELLO["app_version"]):
         unit.post("sync", {**PHONE, "app_version": version})
@@ -327,7 +367,7 @@ def test_movepass_approval_requires_supported_account_and_scoped_status(trial, a
         bind(db, trial.org)
         assert not db.execute(query, (t.org,)).fetchall()
         bind(db, t.org, t.site)
-        assert db.execute(query, (t.org,)).fetchall() == [(unit.id,)]
+        assert set(db.execute(query, (t.org,)).fetchall()) == {(unit.id,), (tablet.id,)}
         bind(db, t.org, other_site)
         assert db.execute(query, (t.org,)).fetchall() == [(second.id,)]
     with psycopg.connect(os.environ["FP_ADMIN_URL"]) as db:

@@ -133,3 +133,33 @@ test("무브패스의 첫 승인에서 얼굴 출석 범위를 안내하고 지�
   await expect(regular.getByText("승인됨")).toBeVisible();
   await expect(page.getByText(/기기 동기화 후 관리자 메뉴/)).toBeVisible();
 });
+
+test("구버전과 카메라 미지원 iPad의 안내를 구분하고 호환 기기에만 승인 동작을 표시한다", async ({page}) => {
+  const org = randomUUID();
+  const site = randomUUID();
+  const items = ["ipad_update", "ipad_camera", null].map((reason, i) => ({
+    org_id:org, organization:"테스트 교육관", site_id:site, site:"안내 데스크", slug:"test-center",
+    device_id:randomUUID(), device:"안내 "+(i+1), login:"ipad"+(i+1), platform:"ipados", moveface:false,
+    app_version:"0.5.8", last_seen:null, status:reason?"unavailable":"pending", reason,
+    revision:"a".repeat(64), expires:null, can_stop:false,
+  }));
+  await page.route("**/v1/platform/me", route => route.fulfill({
+    json:{login:"operator", csrf:randomUUID(), expires_at:Math.floor(Date.now()/1000)+7200},
+  }));
+  await page.route("**/v1/platform/face-approvals**", route => route.fulfill({
+    json:{today:"2028-02-29",latest:"2038-02-28",total:items.length,items},
+  }));
+  await page.goto("/operator#approvals");
+  const rows=page.locator("li.approval-row");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText("앱 업데이트 필요");
+  await expect(rows.nth(1)).toContainText("카메라 미지원");
+  await expect(rows.nth(1)).toContainText("TrueDepth");
+  await expect(rows.nth(2)).toContainText("승인 대기");
+  await expect(rows.getByRole("button",{name:"승인",exact:true})).toHaveCount(1);
+  for (const width of [1360,820,390,320]) {
+    await page.setViewportSize({width,height:720});
+    await expect(rows.nth(2).getByRole("button",{name:"승인",exact:true})).toBeVisible();
+    expect(await rows.evaluateAll(list=>list.every(row=>row.scrollWidth<=row.clientWidth+1 && row.textContent?.includes("iPadOS")))).toBe(true);
+  }
+});
