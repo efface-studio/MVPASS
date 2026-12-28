@@ -102,10 +102,10 @@ struct Exercise {
         }
     }
 
-    func verify(frontAmplitude: (Double,Double) = (0.04,0.03)) {
+    func verify(frontAmplitude: (Double,Double) = (0.04,0.03), rechecks: Int = 0) {
         precondition(scan.status.step == .registered && scan.guide.percent == 100)
         precondition(scan.samples.count == 5 && LocalMatch.consistent(scan.samples))
-        precondition(calls == 15)
+        precondition(calls == 15 + rechecks)
         let axes = scan.samples.map { vector -> (Float,Float) in
             let bytes = Data(base64Encoded:vector.encoded)!
             return bytes.withUnsafeBytes {
@@ -248,6 +248,132 @@ private func gallerySweep() throws {
 #if ENROLLMENT_BASELINE
 try gallerySweep()
 #else
+// Each tile is a separately measured face. The smallest face, away from
+// the image centre, is closest. Changing detector order must not change it.
+#if !RANGE_BASELINE
+private func depthOrderChecks() {
+    // A padded 640×480 depth plane paired with a larger RGB frame. Vary
+    // both the number of observations and the nearest person's position.
+    let w = 640, h = 480, stride = w+16
+    let bytes = [UInt8](repeating:0,count:3*w*3*h*4)
+    var field = [Float](repeating:.nan,count:stride*h)
+    var trials = 0
+    bytes.withUnsafeBufferPointer { pixels in
+        let rgb = RgbFrame(width:3*w,height:3*h,stride:3*w*4,pixels:pixels)
+        for count in 2...32 {
+            let faces = (0..<count).map { i in
+                let center = Point(x:Double(3*(40+(i%8)*80)),y:Double(3*(60+(i/8)*120)))
+                return Face(center:center,width:Double(95+i%5*8),yaw:0,marks:[])
+            }
+            for front in faces.indices {
+                for (i,face) in faces.enumerated() {
+                    let origin = Int(face.center.x/3)+Int(face.center.y/3)*stride
+                    for v in -7...7 {
+                        for u in -7...7 {
+                            field[origin+v*stride+u] = i == front ? 0.46 : 0.80+Float(i)*0.02
+                        }
+                    }
+                    field[origin] = i == front ? .nan : 0.10
+                }
+                field.withUnsafeBufferPointer { depth in
+                    let surface = DepthSurface(width:w,height:h,stride:stride,pixels:depth,absolute:true)
+                    for order in [faces,Array(faces.reversed())] {
+                        let picked = ForegroundFace(order,rgb:rgb,surface:surface)
+                        precondition(picked?.face.center.x == faces[front].center.x)
+                        precondition(picked?.face.center.y == faces[front].center.y)
+                        trials += 1
+                    }
+                }
+            }
+        }
+    }
+    print("2~32명 위치 교대·깊이 이상값·역순 검출 \(trials)회 통과")
+}
+
+private func foregroundChecks() throws {
+    let side = sideLength, count = 5, w = side*count
+    var bytes: [UInt8] = []
+    for row in 0..<side {
+        let start = row*side*4
+        for _ in 0..<count { bytes.append(contentsOf:texture[start..<(start+side*4)]) }
+    }
+    let original = try Vector([1]+Array(repeating:0,count:dim-1))
+    let other = try Vector([0,1]+Array(repeating:0,count:dim-2))
+    var scan = AttendanceScan(gallery:[[original,original,original],[other,other,other]])
+    var enrollment = CircularEnrollment()
+    var now: Int64 = 0, calls = 0
+    func step(_ depths: [Float], closest: Int?, flat: Int? = nil, absolute: Bool = true,
+              x: Double = 0, y: Double = 0, id: Vector? = nil) throws -> LocalMatch? {
+        now += 180
+        var map = [Float](repeating:.nan,count:w*side)
+        var faces: [Face] = []
+        for (i,z) in depths.enumerated() {
+            let start = i*side
+            var marks = TrialAlignment().points.map { Point(x:$0.x+Double(start)+24,y:$0.y+24) }
+            marks[2] = Point(x:marks[2].x-7.7*x,y:marks[2].y+4.1*y)
+            faces.append(Face(center:Point(x:Double(start+80),y:80),width:i == 4 ? 90:105,
+                              yaw:-30*x,marks:marks,height:100,pitch:12*y))
+            for v in 0..<side {
+                for u in start..<(start+side) {
+                    let dx = Double(u)-marks[2].x, dy = Double(v)-marks[2].y
+                    let rise = flat == i ? 0.0 : 0.035*exp(-(dx*dx+dy*dy)/120)
+                    map[v*w+u] = z-Float(rise)
+                }
+            }
+        }
+        let shift = Int(now/180) % faces.count
+        let ordered = Array(faces[shift...])+Array(faces[..<shift])
+        return try bytes.withUnsafeBufferPointer { pixels in
+            try map.withUnsafeBufferPointer { field in
+                let rgb = RgbFrame(width:w,height:side,stride:w*4,pixels:pixels)
+                let depth = DepthSurface(width:w,height:side,stride:w,pixels:field,absolute:absolute)
+                let selected = ForegroundFace(ordered,rgb:rgb,surface:depth)
+                precondition(selected?.face.center.x == closest.map { faces[$0].center.x })
+                try enrollment.frame(ordered,rgb:rgb,surface:depth,now:now) { _ in
+                    calls += 1
+                    return id ?? original
+                }
+                return try scan.frame(ordered,rgb:rgb,surface:depth,now:now) { _ in
+                    calls += 1
+                    return id ?? original
+                }
+            }
+        }
+    }
+    let group: [Float] = [0.90,0.82,0.66,1.10,0.42]
+    for _ in 0..<5 {
+        _ = try step([0.50,0.52,0.86],closest:nil)
+        _ = try step([0.61,0.61],closest:nil)
+        _ = try step([0.61,.nan,0.40],closest:nil)
+        _ = try step(group,closest:nil,absolute:false)
+        // A flat photo in front must block, never fall through to a live face.
+        _ = try step(group,closest:4,flat:4)
+    }
+    precondition(calls == 0 && enrollment.guide.percent == 0 && scan.status.percent == 0)
+    for _ in 0..<2 { _ = try step(group,closest:4) }
+    let swapped: [Float] = [0.30,0.82,0.66,1.10,0.42]
+    let changed = try step(swapped,closest:0,id:other)
+    precondition(changed == nil && scan.status.percent == 0 && !enrollment.guide.ready)
+    enrollment.restart()
+    for _ in 0..<2 { _ = try step(group,closest:4) }
+    let identified = try step(group,closest:4)
+    precondition(identified?.index == 0 && enrollment.guide.ready)
+    for _ in 0..<3 { _ = try step(group,closest:4,x:1) }
+    let progress = enrollment.guide.percent
+    precondition(progress == 40)
+    for _ in 0..<3 { _ = try step(swapped,closest:0,id:other) }
+    precondition(enrollment.guide.percent == progress && enrollment.samples.isEmpty)
+    for _ in 0..<2 { _ = try step(group,closest:4) }
+    for (x,y) in [(-1.0,0.0),(0,-1),(0,1)] {
+        for _ in 0..<3 { _ = try step(group,closest:4,x:x,y:y) }
+    }
+    precondition(enrollment.samples.count == 5)
+    precondition(enrollment.samples.allSatisfy { $0.similarity(original) > 0.99 })
+    print("여러 사람의 거리순 선택·동거리 보류·앞사람 변경과 뒤쪽 대리 인증 차단 통과")
+}
+depthOrderChecks()
+try foregroundChecks()
+#endif
 if CommandLine.arguments.contains("--conflicts") {
     try gallerySweep()
     exit(0)
@@ -312,8 +438,50 @@ try stopped.show(1,0)
 try stopped.show(1,0,after:35)
 try stopped.show(1,0,after:40)
 precondition(stopped.scan.guide.counts[.right] == 1)
+#if RANGE_BASELINE
 try stopped.show(fault:.crowd)
 precondition(stopped.scan.guide.percent == 0 && stopped.scan.samples.isEmpty)
+#else
+// A second face must not cancel an established enrollment, nor can either
+// visitor simply continue filling the ring from a side view.
+let heldCalls = stopped.calls
+for _ in 0..<5 { try stopped.show(fault:.crowd) }
+precondition(stopped.calls == heldCalls && stopped.scan.status.interrupted)
+precondition(stopped.scan.guide.counts[.right] == 1 && stopped.scan.samples.isEmpty)
+for _ in 0..<4 { try stopped.show(after:180,fault:.otherPerson) }
+try stopped.show(after:180)
+try stopped.show(after:180,fault:.otherPerson)
+try stopped.show(after:180)
+try stopped.show(1,0,after:180)
+precondition(stopped.scan.guide.counts[.right] == 1 && stopped.scan.samples.isEmpty)
+try stopped.show(after:180,fault:.crowd)
+try stopped.show(after:180)
+try stopped.show(after:590)
+try stopped.show(after:80)
+precondition(stopped.scan.status.interrupted)
+try stopped.show(after:100)
+precondition(!stopped.scan.status.interrupted && stopped.scan.guide.counts[.right] == 1)
+for _ in 0..<2 { try stopped.show(1,0,after:180) }
+precondition(stopped.scan.guide.counts[.right] == 3)
+stopped.scan.cameraRotated()
+try stopped.show(-1,0,after:180)
+try stopped.show(after:180,fault:.otherPerson)
+precondition(stopped.scan.guide.percent == 40 && stopped.scan.samples.isEmpty)
+try stopped.show(after:180)
+let rechecks = stopped.calls - 6
+precondition(rechecks >= 8)
+try stopped.arc(degrees:45,duration:4000,interval:100,reverse:false)
+stopped.verify(rechecks:rechecks)
+for rotate in [false,true] {
+    var starting = Exercise()
+    try starting.show(after:180)
+    try starting.show(after:180)
+    precondition(starting.scan.guide.front == 2)
+    if rotate { starting.scan.cameraRotated() } else { try starting.show(fault:.crowd) }
+    precondition(starting.scan.guide.front == 0 && starting.scan.samples.isEmpty)
+}
+print("여러 얼굴 감지 직후 수집 중단·원래 회원 재확인·기기 회전 후 이어찍기 통과")
+#endif
 print("가림·저조도·단색·평면·누락 센서·다중 얼굴·같은 프레임과 너무 빠른 연속 표본 차단 통과")
 
 var identity = Exercise()

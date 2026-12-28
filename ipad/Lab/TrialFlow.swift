@@ -101,7 +101,7 @@ struct TrialStatus: Equatable {
 /// the raw y coordinate, does not change when the person walks or tilts.
 struct TrialPose {
     let yaw, pitch: Double?
-    let offset, vertical, mouth: Double
+    let offset, vertical, mouth, noseHeight: Double
     let noseFromMidline, lipOffset: Double
     let roll: Double
 
@@ -116,11 +116,15 @@ struct TrialPose {
         let ratio = distance(nose)/midLip
         guard (0.65...1.95).contains(midLip), (0.35...1.55).contains(breadth),
               (0.18...0.82).contains(ratio), abs(distance(l)-distance(r)) < 0.42,
-              abs(horizontal) <= 0.55, abs(atan2(dy,dx)) <= 0.61,
+              // A quarter-turn sensor orientation leaves 45° of roll.
+              // Projection at 17° yaw and 30° pitch can tilt the measured
+              // eye line a further atan(tan(17°) * sin(30°)) ≈ 9°.
+              abs(horizontal) <= 0.55, abs(atan2(dy,dx)) <= .pi*54/180,
               !face.yaw.isFinite || abs(face.yaw) <= 53,
               face.pitch.map({ $0.isFinite && abs($0) <= 36 }) ?? true else { throw Retry("landmarks") }
         offset = horizontal
         vertical = ratio
+        noseHeight = distance(nose)
         // Project the nose onto the eye-to-mouth midline as well as the
         // eye axis. A sideways shift of the whole face is not a turn.
         lipOffset = ((l.x+r.x-2*a.x)*dx+(l.y+r.y-2*a.y)*dy)/(2*norm)-0.5
@@ -193,10 +197,10 @@ enum TrialQuality {
             let i = (y*side+x)*3
             return (1 + 0.299*Double(rgb[i]) + 0.587*Double(rgb[i+1]) + 0.114*Double(rgb[i+2]))*127.5
         }
-        var contrast = 0.0, exposure = 0.0, detail = 0.0
+        var contrast = 0.0, exposure = 0.0, detail = 0.0, glare = 0.0
         var xx = 0.0, yy = 0.0, xy = 0.0
         for (cx,cy) in [(38,52),(74,52),(56,72),(56,92)] {
-            var sum = 0.0, squared = 0.0, energy = 0.0, clipped = 0
+            var sum = 0.0, squared = 0.0, energy = 0.0, clipped = 0, highlights = 0
             for y in (cy-8)...(cy+8) {
                 for x in (cx-10)...(cx+10) {
                     let l = light(x,y)
@@ -204,6 +208,9 @@ enum TrialQuality {
                     sum += l
                     squared += l*l
                     let left = light(x-1,y), right = light(x+1,y), up = light(x,y-1), down = light(x,y+1)
+                    // Prefer an already valid exposure without bright reflections
+                    // on the eyes. Small isolated glints are not a lens flare.
+                    if cy == 52, l >= 246, min(max(left,right),max(up,down)) >= 240 { highlights += 1 }
                     let d = left+right+up+down-4*l
                     energy += d*d
                     let dx = right-left, dy = down-up
@@ -217,6 +224,7 @@ enum TrialQuality {
             let variance = squared/count-mean*mean
             guard (18...241).contains(mean), Double(clipped) < 0.45*count else { throw Retry("light") }
             guard variance >= 9, energy/count >= 1.5 else { throw Retry("landmarks") }
+            glare = max(glare,Double(max(0,highlights-4))/count)
             contrast += min(1,sqrt(variance)/40)
             exposure += 1-abs(mean-128)/128
             detail += min(1,sqrt(energy/count)/28)
@@ -224,7 +232,10 @@ enum TrialQuality {
         // A single strong edge can survive motion blur. As in the native
         // range harness, require detail along both principal directions.
         let trace = xx+yy, spread = hypot(xx-yy,2*xy)
-        return ((contrast+exposure+2*detail)/16, trace > 0 && 6*(trace-spread) >= trace+spread)
+        // Only rank frames within the same take. Never change whether a
+        // sample can be used, or how it compares to another identity.
+        let score = max(0,(contrast+exposure+2*detail)/16-min(0.18,glare))
+        return (score, trace > 0 && 6*(trace-spread) >= trace+spread)
     }
 }
 
@@ -246,10 +257,10 @@ struct TrialTake {
         guard let last else { return true }
         guard time > last else { return false }
         if time-last >= 160 { return true }
-        // A full, directly measured depth surface and four distinct cheek
-        // patches allow an earlier second frame, even while looking straight
-        // ahead. Keep three exposures spanning at least 196 ms. Accumulated
-        // depth evidence and the older non-circular flow use the usual pace.
+        // A confirmed depth surface and four distinct cheek patches allow
+        // an earlier second frame. Weak depth must first pass the continuous
+        // 160 ms DepthTrack test. Keep three exposures spanning at least
+        // 196 ms. NarrowTrack and the earlier flow use the usual pace.
         if measuredDepth, time-last >= 80, let firstTime,
            count == 1 || time-firstTime >= 196 { return true }
         guard let pose, let lastPose else { return false }

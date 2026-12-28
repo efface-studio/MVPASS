@@ -145,6 +145,39 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(Face.recoveringLandmarks([partial],imageWidth:320) { [one] }.count,2)
     }
 
+    func testMirroredGroupUsesRawDepthCoordinatesAndRetainsMissingFaces() throws {
+        let points = [Point(x:20,y:25),Point(x:60,y:25),Point(x:45,y:40),
+                      Point(x:26,y:55),Point(x:54,y:55)]
+        let right = Face(center:Point(x:40,y:40),width:70,yaw:12,marks:points,originalEyeSpan:40)
+        let left = Face(center:Point(x:245,y:45),width:65,yaw:-5,marks:[],originalEyeSpan:24)
+        let original = Face(center:Point(x:281,y:40),width:71,yaw:.nan,marks:[],originalEyeSpan:36)
+        for first in [[],[original]] {
+            let found = Face.recoveringLandmarks(first,imageWidth:320) { [left,right] }
+            XCTAssertEqual(found.count,2)
+            let a = try XCTUnwrap(found.first { $0.center.x == 280 })
+            let b = try XCTUnwrap(found.first { $0.center.x == 75 })
+            XCTAssertEqual(a.marks.map(\.x),[260,300,275,266,294])
+            XCTAssertEqual(a.yaw,-12)
+            XCTAssertEqual(a.originalEyeSpan,first.isEmpty ? 40 : 36)
+            XCTAssertEqual(b.originalEyeSpan,24)
+            XCTAssertNil(b.noseOffset)
+        }
+        let missing = Face(center:Point(x:160,y:40),width:72,yaw:0,marks:[])
+        let all = Face.recoveringLandmarks([missing],imageWidth:320) { [right,left] }
+        XCTAssertEqual(all.map(\.center.x).sorted(),[75,160,280])
+    }
+
+    func testPoseRetryKeepsOriginalLandmarksAndDistinctBystanders() {
+        let primary = Face(center:Point(x:65,y:90),width:74,yaw:5,marks:[],confidence:0.9)
+        let same = Face(center:Point(x:66,y:89),width:74,yaw:4,marks:[],confidence:0.8)
+        let far = Face(center:Point(x:214,y:94),width:58,yaw:-3,marks:[])
+        let group = primary.addingOtherDetections([far,same])
+        XCTAssertEqual(group.map(\.center.x),[214,65])
+        XCTAssertEqual(group.last?.confidence,primary.confidence)
+        XCTAssertEqual(primary.addingOtherDetections([same,same]).count,3)
+        XCTAssertEqual(primary.addingOtherDetections([far]).count,2)
+    }
+
     func testNativeRecoveryRestoresEdgesWithoutChangingPoseOrDistance() throws {
         let rules = try fixture().model
         for x in [130.0,190.0] {

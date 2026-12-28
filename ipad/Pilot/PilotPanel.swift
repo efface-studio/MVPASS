@@ -411,7 +411,8 @@ private struct PilotPreview: View {
                     }
                     .overlay(alignment:.bottomTrailing) {
                         if task == .enrollment, let size = camera.captureSize {
-                            Text(verbatim:"TrueDepth  \(Int(size.width)) × \(Int(size.height))")
+                            let range = camera.guide.distanceCM.map { "≈ \($0) cm   ·   " } ?? ""
+                            Text(verbatim:"\(range)TrueDepth  \(Int(size.width)) × \(Int(size.height))")
                                 .font(.caption2.monospacedDigit()).foregroundStyle(.white)
                                 .lineLimit(1).minimumScaleFactor(0.72)
                                 .padding(.horizontal,9).padding(.vertical,5)
@@ -422,12 +423,10 @@ private struct PilotPreview: View {
                     .clipShape(RoundedRectangle(cornerRadius:22))
                     .frame(maxWidth:480,maxHeight:560)
                 VStack(spacing:8) {
-                    if task == .enrollment {
-                        Text(verbatim:"\(camera.guide.percent)%")
-                            .font(.title2.weight(.bold).monospacedDigit())
+                    if task == .enrollment && !camera.guide.ready {
+                        Text("\(t("정면 확인"))  \(camera.guide.front)/\(TrialTake.requiredSamples)")
+                            .font(.headline.monospacedDigit())
                             .foregroundStyle(brand.ink)
-                            .accessibilityLabel(t("얼굴 등록 진행률"))
-                            .accessibilityValue("\(camera.guide.percent)%")
                     }
                     Text(t(camera.status.instruction)).font(.title3.bold())
                         .accessibilityIdentifier("trial.instruction")
@@ -436,8 +435,8 @@ private struct PilotPreview: View {
                                 UIAccessibility.post(notification:.announcement,argument:t(message))
                             }
                         }
-                    if task == .enrollment && !camera.status.interrupted && camera.guide.cue == nil {
-                        Text(t(camera.guide.ready ? "멈추지 말고 천천히 한 바퀴 돌려 주세요" : "정면을 확인하면 바로 시작해요"))
+                    if task == .enrollment && camera.guide.ready && !camera.status.interrupted && camera.guide.cue == nil {
+                        Text(t("흰 눈금이 남은 쪽으로 살짝 움직여 주세요"))
                             .foregroundStyle(Palette.muted).font(.body)
                     }
                 }

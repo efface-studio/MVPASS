@@ -35,7 +35,9 @@ let variant = "after"
 @main
 struct BenchCLI {
     static func main() throws {
-        #if MVPASS_SEQUENCE_BENCH
+        #if MVPASS_FOREGROUND_BENCH
+        let result = try measureForeground()
+        #elseif MVPASS_SEQUENCE_BENCH
         let result = try measureSequences(CommandLine.arguments.last ?? "")
         #else
         let result = try measure()

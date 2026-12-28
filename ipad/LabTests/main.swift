@@ -482,6 +482,38 @@ for (dx,dy) in [(1,0),(0,1),(1,1),(1,-1)] {
 }
 print("고품질 실측 프레임 선별과 혼합·눈 가림·단방향 흐림·초점·과다 및 부족 노출 거부 통과")
 
+// The eyes can have detail along two axes despite a clipped reflection.
+// Keep all original quality gates and prefer the actual clear frame.
+do {
+    var clear = [Float](repeating:0,count:pixelCount)
+    for i in 0..<(side*side) {
+        let value: Float = ((i%side/2+i/side/2)%2 == 0) ? 0.45 : -0.45
+        for c in 0...2 { clear[3*i+c] = value }
+    }
+    let clearScore = try TrialQuality.score(clear)
+    let reflection = try sampleAt(0.996)
+    for eye in [38,74] {
+        var bright = clear
+        for y in 49...55 {
+            for x in (eye-3)...(eye+3) {
+                for c in 0...2 { bright[(y*side+x)*3+c] = 1 }
+            }
+        }
+        let brightScore = try TrialQuality.score(bright)
+        precondition(clearScore > brightScore)
+        var take = TrialTake()
+        for i in 0...2 {
+            let accepted = try take.consider([],quality:i == 1 ? clearScore : brightScore,
+                                             time:Int64(i*200),anchor:template) { _ in
+                i == 1 ? template : reflection
+            }
+            precondition(accepted)
+        }
+        precondition(take.selected()?.similarity(template) == 1)
+    }
+}
+print("양쪽 눈의 부분 반사와 선명한 실측 프레임 선별 통과")
+
 var departure = EmptyScene()
 for i in 0..<5 {
     precondition(!departure.observe(faces:0,at:Int64(i*110)))
@@ -580,7 +612,17 @@ func retryGeometryTest() {
         let restored = recover([good])
         precondition(restored.count == 1 && restored.first?.pitch == 2)
         precondition(abs(restored[0].noseOffset! - good.noseOffset!) < 1e-5)
-        precondition(recover([good,good]).count == 2)
+        // An ambiguous retry must keep the original detection too. Verify
+        // that no visitor is selected from overlapping observations.
+        let unresolved = recover([good,good])
+        precondition(unresolved.count == 3 && unresolved.first?.noseOffset == invalid.noseOffset)
+        bytes.withUnsafeBufferPointer { pixels in
+            let rgb = RgbFrame(width:120,height:120,stride:480,pixels:pixels)
+            [Float](repeating:0.6,count:120*120).withUnsafeBufferPointer { map in
+                let surface = DepthSurface(width:120,height:120,stride:120,pixels:map)
+                precondition(ForegroundFace(unresolved,rgb:rgb,surface:surface) == nil)
+            }
+        }
         precondition(recover([sideFace(-13*sign)]).first?.noseOffset == invalid.noseOffset)
         precondition(recover([sideFace(13*sign,x:79)]).first?.noseOffset == invalid.noseOffset)
         precondition(recover([sideFace(13*sign,width:105)]).first?.noseOffset == invalid.noseOffset)

@@ -55,7 +55,7 @@ enum FaceVideo {
 #endif
 
 extension VNFaceObservation {
-    func measurements(width: Int, height: Int) -> Face {
+    func measurements(width: Int, height: Int, alignToEyes: Bool = false) -> Face {
         let rect = VNImageRectForNormalizedRect(boundingBox, width, height)
         let size = CGSize(width: width,height: height)
         func points(_ region: VNFaceLandmarkRegion2D?) -> [Point] {
@@ -68,9 +68,18 @@ extension VNFaceObservation {
                          y: list.reduce(0) { $0+$1.y }/Double(list.count))
         }
         let eyes = [center(landmarks?.leftEye),center(landmarks?.rightEye)].compactMap { $0 }.sorted { $0.x < $1.x }
-        let lips = points(landmarks?.outerLips).sorted { $0.x < $1.x }
+        // At an angle the leftmost pixel of the mouth can belong to the
+        // upper lip. Pick corners and the end of the crest in face axes.
+        var axis = Point(x:1,y:0)
+        if alignToEyes, eyes.count == 2 {
+            let dx = eyes[1].x-eyes[0].x, dy = eyes[1].y-eyes[0].y
+            if dx > 0, abs(dy) > dx*0.10 { axis = Point(x:dx,y:dy) }
+        }
+        func along(_ p: Point) -> Double { p.x*axis.x+p.y*axis.y }
+        func below(_ p: Point) -> Double { p.y*axis.x-p.x*axis.y }
+        let lips = points(landmarks?.outerLips).sorted { along($0) < along($1) }
         var marks = eyes
-        if let nose = points(landmarks?.noseCrest).max(by: { $0.y < $1.y }) { marks.append(nose) }
+        if let nose = points(landmarks?.noseCrest).max(by: { below($0) < below($1) }) { marks.append(nose) }
         if let left = lips.first, let right = lips.last, left.x < right.x { marks += [left,right] }
         let span = eyes.count == 2 && marks.count < 5 ? hypot(eyes[1].x-eyes[0].x,eyes[1].y-eyes[0].y) : nil
         return Face(center: Point(x: rect.midX,y: Double(height)-rect.midY),width: rect.width,
@@ -81,14 +90,15 @@ extension VNFaceObservation {
 
 // Borrow pixels only while the underlying buffer is locked.
 func withVisionFrame(_ image: CVPixelBuffer, retryMirrored: Bool = false,
-                     enrollment: Bool = false, retryGeometry: (Face,Int) -> Bool = { _,_ in false },
+                     enrollment: Bool = false, alignToEyes: Bool = false,
+                     retryGeometry: (Face,Int) -> Bool = { _,_ in false },
                      rules: (any AlignmentRules)? = nil, detail: (DetailOutcome) -> Void = { _ in },
                      _ body: ([Face], RgbFrame) throws -> Void) throws {
     let w = CVPixelBufferGetWidth(image), h = CVPixelBufferGetHeight(image)
     func detect(_ handler: VNImageRequestHandler, _ w: Int, _ h: Int, pose: Bool) throws -> [Face] {
         let detection = VNDetectFaceLandmarksRequest()
         try handler.perform([detection])
-        let found = (detection.results ?? []).map { $0.measurements(width:w,height:h) }
+        let found = (detection.results ?? []).map { $0.measurements(width:w,height:h,alignToEyes:alignToEyes) }
         // Landmark geometry is the primary measurement. A continuous pose
         // request can fill the missing nod angle on enrollment only. It must
         // neither discard a second face nor replace the original landmarks.
@@ -101,7 +111,7 @@ func withVisionFrame(_ image: CVPixelBuffer, retryMirrored: Bool = false,
         guard let pose = extra.first else { return found }
         guard extra.count == 1,
               hypot(pose.center.x-face.center.x,pose.center.y-face.center.y) <= min(face.width,pose.width)*0.25
-        else { return found + extra }
+        else { return face.addingOtherDetections(extra) }
         face.pitch = pose.pitch
         if pose.yaw.isFinite { face.yaw = pose.yaw }
         return [face]
@@ -134,6 +144,46 @@ func withVisionFrame(_ image: CVPixelBuffer, retryMirrored: Bool = false,
 
 final class FeedView: UIView {
     override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
+
+    private var coordinator: AnyObject?
+    private var previewChange: NSKeyValueObservation?
+    private weak var previewDevice: AVCaptureDevice?
+
+    // Preview rotation also accounts for the orientation of the window.
+    // It must not overwrite the synchronized video and depth connections.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let preview = layer as? AVCaptureVideoPreviewLayer,
+              preview.videoGravity == .resizeAspect, let connection = preview.connection,
+              let input = connection.inputPorts.first?.input as? AVCaptureDeviceInput else { return }
+        if #available(iOS 17, *) {
+            if previewDevice !== input.device {
+                previewChange?.invalidate()
+                let source = AVCaptureDevice.RotationCoordinator(device:input.device,previewLayer:preview)
+                coordinator = source
+                previewDevice = input.device
+                previewChange = source.observe(\.videoRotationAngleForHorizonLevelPreview,options:[.new]) {
+                    [weak self] _,_ in
+                    DispatchQueue.main.async { self?.setNeedsLayout() }
+                }
+            }
+            guard let source = coordinator as? AVCaptureDevice.RotationCoordinator else { return }
+            let angle = source.videoRotationAngleForHorizonLevelPreview
+            if connection.isVideoRotationAngleSupported(angle), connection.videoRotationAngle != angle {
+                connection.videoRotationAngle = angle
+            }
+        } else if connection.isVideoOrientationSupported {
+            let orientation: AVCaptureVideoOrientation
+            switch window?.windowScene?.interfaceOrientation {
+            case .portrait: orientation = .portrait
+            case .portraitUpsideDown: orientation = .portraitUpsideDown
+            case .landscapeLeft: orientation = .landscapeLeft
+            case .landscapeRight: orientation = .landscapeRight
+            default: return
+            }
+            if connection.videoOrientation != orientation { connection.videoOrientation = orientation }
+        }
+    }
 }
 
 struct Feed: UIViewRepresentable {

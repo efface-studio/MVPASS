@@ -73,30 +73,57 @@ struct Face {
         guard direct.count <= 1 else { return direct }
         if let first = direct.first, first.noseOffset != nil, !retryGeometry(first,imageWidth) { return direct }
         let retry = try mirrored()
-        guard retry.count == 1, let face = retry.first else { return retry.isEmpty ? direct : retry }
-        // Vision points use normalized image edges, not zero-based pixel
-        // indices. Restore eye and mouth order before sampling the raw depth.
+        guard !retry.isEmpty else { return direct }
+        // Vision reports coordinates in the requested orientation. Map every
+        // detection back before looking up its depth in the original image.
         func restore(_ point: Point) -> Point {
             Point(x: Double(imageWidth)-point.x, y: point.y)
         }
-        let complete = face.noseOffset != nil
-        let marks = complete ? [1,0,2,4,3].map { restore(face.marks[$0]) } : face.marks.map(restore)
-        let recovered = Face(center: restore(face.center), width: face.width, yaw: -face.yaw,
-                             marks: marks, height: face.height, pitch: face.pitch, confidence: face.confidence,
-                             originalEyeSpan: direct.first?.originalEyeSpan ?? face.originalEyeSpan)
-        guard complete else { return direct.isEmpty ? [recovered] : direct }
-        if let first = direct.first {
-            let distance = hypot(first.center.x-recovered.center.x,first.center.y-recovered.center.y)
-            let scale = min(first.width,recovered.width)
-            guard distance <= scale*0.45 else { return [first,recovered] }
-            if let original = first.noseOffset {
-                guard let offset = recovered.noseOffset, distance <= scale*0.15,
-                      abs(first.width-recovered.width) <= scale*0.20, abs(offset-original) <= 0.12,
-                      original*offset >= 0, let height = first.height, let other = recovered.height,
-                      abs(height-other) <= min(height,other)*0.2 else { return direct }
-            }
+        var found = retry.map { face in
+            let marks = face.noseOffset != nil ? [1,0,2,4,3].map { restore(face.marks[$0]) } : face.marks.map(restore)
+            return Face(center:restore(face.center), width:face.width, yaw:-face.yaw,
+                        marks:marks, height:face.height, pitch:face.pitch, confidence:face.confidence,
+                        originalEyeSpan:face.originalEyeSpan)
         }
-        return [recovered]
+        guard let first = direct.first else { return found }
+        guard let index = first.correspondingIndex(in:found) else { return direct + found }
+        let recovered = found[index]
+        found[index] = first
+        guard let offset = recovered.noseOffset else { return found }
+        if let original = first.noseOffset {
+            let scale = min(first.width,recovered.width)
+            guard hypot(first.center.x-recovered.center.x,first.center.y-recovered.center.y) <= scale*0.15,
+                  abs(first.width-recovered.width) <= scale*0.20, abs(offset-original) <= 0.12,
+                  original*offset >= 0, let height = first.height, let other = recovered.height,
+                  abs(height-other) <= min(height,other)*0.2 else { return found }
+        }
+        found[index] = recovered
+        found[index].originalEyeSpan = first.originalEyeSpan ?? recovered.originalEyeSpan
+        return found
+    }
+
+    // A second detector can find the original face plus bystanders. Merge
+    // only a unique overlap. Never drop a detection when location is unclear.
+    private func correspondingIndex(in detections: [Face]) -> Int? {
+        var match: Int?
+        for (i,other) in detections.enumerated() {
+            let scale = min(width,other.width)
+            let distance = hypot(center.x-other.center.x,center.y-other.center.y)
+            guard scale > 0, distance <= scale*0.45 else { continue }
+            if detections.count > 1 && (distance > scale*0.15 || abs(width-other.width) > scale*0.20) {
+                return nil
+            }
+            guard match == nil else { return nil }
+            match = i
+        }
+        return match
+    }
+
+    func addingOtherDetections(_ more: [Face]) -> [Face] {
+        guard more.count > 1, let index = correspondingIndex(in:more) else { return [self] + more }
+        var combined = more
+        combined[index] = self
+        return combined
     }
 
     // The two eyes are sorted by raw image x. This projection is independent
@@ -186,7 +213,7 @@ struct FaceWindow {
               abs(first.width-other.width) <= 0.20*scale,
               abs(h1-h2) <= 0.20*min(h1,h2) else {
             report(.conflict)
-            return faces + found
+            return first.addingOtherDetections(found)
         }
         guard local[0].marks.allSatisfy({ (0..<Double(window.side)).contains($0.x) &&
                                           (0..<Double(window.side)).contains($0.y) }),

@@ -51,6 +51,12 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     #endif
     private var callback: ((Result<PilotCapture,Error>) -> Void)?
     private var observer: NSObjectProtocol?
+    #if MVPASS_FACE_TRIAL
+    private var rotationSource: AnyObject?
+    private var rotationObserver: NSKeyValueObservation?
+    private var deviceObserver: NSObjectProtocol?
+    private var pendingTurn: DispatchWorkItem?
+    #endif
 
     func start(templates: [[Vector]]?, existing: [[Vector]] = [],
                deadline: Int64? = nil, automatic: Bool = false,
@@ -82,6 +88,9 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                 }
                 self.session.startRunning()
                 guard self.session.isRunning else { throw Retry("camera") }
+                #if MVPASS_FACE_TRIAL
+                self.followDevice()
+                #endif
                 let initial = self.scan?.status ?? self.flow.status
                 DispatchQueue.main.async {
                     guard self.callback != nil else { return }
@@ -118,6 +127,76 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     }
 
     #if MVPASS_FACE_TRIAL
+    private func followDevice() {
+        guard let input = session.inputs.first as? AVCaptureDeviceInput else { return }
+        if #available(iOS 17, *) {
+            // Retain the coordinator. A one-time reading at launch misses
+            // every subsequent portrait/landscape transition.
+            let source = AVCaptureDevice.RotationCoordinator(device:input.device,previewLayer:nil)
+            rotationSource = source
+            rotationObserver = source.observe(\.videoRotationAngleForHorizonLevelCapture,
+                                                options:[.initial,.new]) { [weak self] value,_ in
+                let angle = value.videoRotationAngleForHorizonLevelCapture
+                self?.requestTurn {
+                    guard $0.isVideoRotationAngleSupported(angle), $1.isVideoRotationAngleSupported(angle),
+                          $0.videoRotationAngle != angle || $1.videoRotationAngle != angle else { return nil }
+                    return { $0.videoRotationAngle = angle; $1.videoRotationAngle = angle }
+                }
+            }
+        } else {
+            let changed: () -> Void = { [weak self] in
+                let orientation: AVCaptureVideoOrientation
+                switch UIDevice.current.orientation {
+                case .portrait: orientation = .portrait
+                case .portraitUpsideDown: orientation = .portraitUpsideDown
+                case .landscapeLeft: orientation = .landscapeRight
+                case .landscapeRight: orientation = .landscapeLeft
+                default: return
+                }
+                self?.requestTurn {
+                    guard $0.isVideoOrientationSupported, $1.isVideoOrientationSupported,
+                          $0.videoOrientation != orientation || $1.videoOrientation != orientation else { return nil }
+                    return { $0.videoOrientation = orientation; $1.videoOrientation = orientation }
+                }
+            }
+            deviceObserver = NotificationCenter.default.addObserver(
+                forName:UIDevice.orientationDidChangeNotification,object:nil,queue:.main
+            ) { _ in changed() }
+            DispatchQueue.main.async(execute:changed)
+        }
+    }
+
+    private typealias Turn = (AVCaptureConnection,AVCaptureConnection) -> Void
+    private func requestTurn(_ prepare: @escaping (AVCaptureConnection,AVCaptureConnection) -> Turn?) {
+        worker.async { [weak self] in
+            guard let self, self.running else { return }
+            self.pendingTurn?.cancel()
+            let work = DispatchWorkItem { [weak self] in
+                guard let self, self.running,
+                      let image = self.video.connection(with:.video),
+                      let depth = self.depth.connection(with:.depthData),
+                      let apply = prepare(image,depth) else { return }
+                self.link?.setDelegate(nil,queue:nil)
+                self.link = nil
+                self.session.stopRunning()
+                self.session.beginConfiguration()
+                apply(image,depth)
+                self.session.commitConfiguration()
+                self.previous = .invalid
+                self.previousDepth = .invalid
+                self.flow.cameraRotated()
+                self.scan?.reset("카메라를 바라봐 주세요")
+                let sync = AVCaptureDataOutputSynchronizer(dataOutputs:[self.video,self.depth])
+                self.link = sync
+                sync.setDelegate(self,queue:self.worker)
+                self.session.startRunning()
+                if !self.session.isRunning { self.finish(.failure(Retry("camera"))) }
+            }
+            self.pendingTurn = work
+            self.worker.asyncAfter(deadline:.now()+0.18,execute:work)
+        }
+    }
+
     // Keep the synchronized capture session warm. All mutable collector
     // state belongs to the same serial queue as the frame callbacks.
     func restartEnrollment() {
@@ -162,6 +241,15 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         running = false
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = nil
+        #if MVPASS_FACE_TRIAL
+        pendingTurn?.cancel()
+        pendingTurn = nil
+        rotationObserver?.invalidate()
+        rotationObserver = nil
+        rotationSource = nil
+        if let deviceObserver { NotificationCenter.default.removeObserver(deviceObserver) }
+        deviceObserver = nil
+        #endif
         link?.setDelegate(nil,queue:nil)
         link = nil
         engine = nil
@@ -227,6 +315,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
 
     func dataOutputSynchronizer(_ synchronizer: AVCaptureDataOutputSynchronizer,
                                 didOutput collection: AVCaptureSynchronizedDataCollection) {
+        guard synchronizer === link else { return }
         let now = uptime()
         #if MVPASS_FIELD_TEST
         if running && scan != nil {
@@ -275,12 +364,6 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         do {
             var result: LocalMatch?
             try analyze(image) { faces, rgb in
-                #if MVPASS_FACE_TRIAL
-                if scan == nil {
-                    presence.observe(faces:faces.count,at:now)
-                    timing.observe(faces:faces.count,at:now)
-                }
-                #endif
                 // Keep full speed when tracking. On an empty welcome screen
                 // avoid repeated full-resolution Vision work between visitors.
                 idle = automatic && faces.isEmpty
@@ -316,6 +399,9 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                         #else
                         try flow.frame(faces,rgb:rgb,surface:surface,now:captured,extract:engine.extract)
                         #if MVPASS_FACE_TRIAL
+                        let focused = flow.hasSubject ? 1 : 0
+                        presence.observe(faces:focused,at:now)
+                        timing.observe(faces:focused,at:now)
                         timing.progress(ready:flow.guide.ready,complete:flow.status.step == .registered,at:uptime())
                         #endif
                         #endif
