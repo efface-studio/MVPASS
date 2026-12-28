@@ -60,13 +60,15 @@ export function ApplicationWork({ctx}:{ctx:Context}) {
   const reset=()=>{turn(0);setTopic("");};
   return <section className="surface work-list" data-empty={!!data && !total && !topic && !page} aria-label="확인이 필요한 신청">
     <header className="section-head">
-      <h2>처리할 신청{data&&<span> {total}건</span>}</h2>
       <div className="actions wrap">
-        <ExcelButton ctx={ctx} name="처리할 신청" path={"/application-work"+query({site_id:ctx.site,topic,excel:"true"})}/>
+        <h2>처리할 신청{data&&<span> {total}건</span>}</h2>
         {approvals.map(c=><button type="button" key={c.kind} className="link"
           onClick={()=>ctx.go("applications",{kind:c.kind,requestState:"pending"})}>
           {approvals.length>1&&applicationKinds[c.kind].title+" "}승인 대기 {c.count}건
         </button>)}
+      </div>
+      <div className="export-actions">
+        <ExcelButton ctx={ctx} name="처리할 신청" path={"/application-work"+query({site_id:ctx.site,topic,excel:"true"})}/>
         <button type="button" className="link" onClick={()=>ctx.go("applications")}>신청 관리<ChevronRight/></button>
       </div>
     </header>

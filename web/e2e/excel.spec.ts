@@ -22,6 +22,15 @@ test("기관 관리자 목록의 Excel 로고와 저장 파일 "+width,async ({p
   for(const tab of ["people","sites","devices","bookings","visits","logs","audit"]){
     await page.goto("/admin#"+tab);
     await expectExcel(page,names[tab]!);
+    if(tab==="sites"||tab==="visits"||tab==="bookings"){
+      const excel=page.getByTitle(names[tab]+" Excel 다운로드",{exact:true});
+      const primary=button(tab==="sites"?"사업장 등록":tab==="visits"?"직접 출석 확인":"예약 등록");
+      await expect(primary).toBeVisible();
+      await expect.poll(async()=>{
+        const [a,b]=await Promise.all([excel.boundingBox(),primary.boundingBox()]);
+        return !!a&&!!b&&Math.abs(a.y-b.y)<2&&a.x+a.width<=b.x;
+      },{message:tab+" 작업 행"}).toBeTruthy();
+    }
     if(tab==="people"){
       await button("회원 웹 관리").click();
       await button("승인 대기").click();
@@ -56,6 +65,15 @@ test("운영자 기관·변경·문의·승인·기능·업데이트 목록의 E
   for(const tab of ["list","inquiries","changes","approvals","features","ota"]){
     await page.goto("/operator#"+tab);
     await expectExcel(page,names[tab]!);
+    if(tab==="approvals"){
+      const tools=page.getByRole("search",{name:"기기 검색"});
+      await tools.getByRole("searchbox").fill("lab");
+      await tools.getByRole("button",{name:"검색",exact:true}).click();
+      await expect(tools.getByRole("status")).toContainText("검색 결과");
+      await expectExcel(page,"기기 승인");
+      await tools.getByRole("button",{name:"초기화"}).click();
+      await expect(tools.getByRole("searchbox")).toHaveValue("");
+    }
     if(tab==="ota"){
       await page.getByRole("button",{name:"발행 기록"}).click();
       await expectExcel(page,"전체 발행 기록");

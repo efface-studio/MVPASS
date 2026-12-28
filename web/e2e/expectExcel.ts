@@ -10,7 +10,14 @@ export async function expectExcel(page:Page,name:string,dated=false){
   await excel.scrollIntoViewIfNeeded();
   await expect.poll(()=>excel.evaluate(node=>{
     const r=node.getBoundingClientRect();
-    return r.left>=-1 && r.right<=window.innerWidth+1;
+    if(r.left < -1 || r.right>document.documentElement.clientWidth+1 || node.scrollWidth>node.clientWidth+1)return false;
+    const group=node.closest(".toolbar,.approval-filters,.filters,.list-tools,.yc-controls,.export-row,.section-head")??node.parentElement;
+    return !Array.from(group?.querySelectorAll("button,a,input")??[]).some(other=>{
+      if(other===node || other.closest("dialog")!==node.closest("dialog"))return false;
+      const rect=other.getBoundingClientRect();
+      return Math.min(r.right,rect.right)-Math.max(r.left,rect.left)>1 &&
+        Math.min(r.bottom,rect.bottom)-Math.max(r.top,rect.top)>1;
+    });
   }),{message:name}).toBeTruthy();
   const mark=excel.locator(".excel-mark");
   await expect(mark).toBeVisible();

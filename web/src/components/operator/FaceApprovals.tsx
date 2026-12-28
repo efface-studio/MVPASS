@@ -155,10 +155,12 @@ export function FaceApprovals({ org, revision, user, onSaved, initialStatus, ini
       <input aria-label="기관, 기기명 또는 계정" name="q" type="search" placeholder="기관, 기기명 또는 계정" maxLength={100}
         onChange={event => { if (!event.target.value && search) { setSearch(""); setPage(0); } }}/>
       <button className="btn" type="submit"><Search aria-hidden/>검색</button>
-      {device && <button type="button" className="link" onClick={()=>focus("")}>전체 기기 보기</button>}
-      {(status || search) && <button type="reset" className="link">초기화</button>}
-      <ExcelButton area="platform" name="기기 승인" path={"/face-approvals"+query({...filters,excel:"true"})}/>
-      {data && <span className="list-count" role="status">{device || status || search ? "검색 결과" : "전체"} <b>{data.total.toLocaleString()}대</b></span>}
+      <div className="export-actions">
+        {device && <button type="button" className="link" onClick={()=>focus("")}>전체 기기 보기</button>}
+        {(status || search) && <button type="reset" className="link">초기화</button>}
+        {data && <span className="list-count" role="status">{device || status || search ? "검색 결과" : "전체"} <b>{data.total.toLocaleString()}대</b></span>}
+        <ExcelButton area="platform" name="기기 승인" path={"/face-approvals"+query({...filters,excel:"true"})}/>
+      </div>
     </form>
     {!data ? <Loading error={error}/> : <>
       <div className="op-directory">

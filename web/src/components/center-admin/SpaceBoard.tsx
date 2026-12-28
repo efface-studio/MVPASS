@@ -2,7 +2,6 @@
 
 import { ExcelButton } from "../ExcelButton";
 import { useState } from "react";
-import { CalendarOff, Plus } from "lucide-react";
 import { localDate, query, request, segment, useResource } from "@/lib/api";
 import type { Context } from "@/lib/types";
 import type { ManagedAsset, RequestState } from "@/lib/applications";
@@ -43,7 +42,6 @@ function Daily({ctx,site}:{ctx:Context;site:string}){
   const [day,pick]=useState(()=>localDate(Date.now()/1000).slice(0,10));
   const [resource,choose]=useState("");
   const [action,ask]=useState<Action>();
-  const [creating,create]=useState(false);
   const root="/center/"+segment(site);
   const usage=useResource<Visit[]>(root+"/usage"+query({day}),ctx.revision,15000);
   const rooms=useResource<ManagedAsset[]>("/resources"+query({site_id:site}),ctx.revision,30000);
@@ -60,8 +58,10 @@ function Daily({ctx,site}:{ctx:Context;site:string}){
         <label>이용일<CalendarField label="공간 이용일" name="day" defaultValue={day} onChange={pick} required/></label>
         <label>공간<Picker label="공간 선택" value={selected} onChange={choose}
           options={[{label:"전체 공간",value:""},...assets.map(r=>({label:r.name,value:r.id}))]}/></label>
-        <ExcelButton ctx={ctx} group="usage" site={site} day={day} name={"공간이용-"+day} rows={rows}/>
-        <span className="yc-count" aria-live="polite">{rows.length}건 · 이용 중 {rows.filter(row=>row.state==="in_use").length}건</span>
+        <div className="export-actions">
+          <span className="yc-count" aria-live="polite">{rows.length}건 · 이용 중 {rows.filter(row=>row.state==="in_use").length}건</span>
+          <ExcelButton ctx={ctx} group="usage" site={site} day={day} name={"공간이용-"+day} rows={rows}/>
+        </div>
       </div>
       <p className="yc-note">예약은 즉시 확정됩니다. 시작 후 {ctx.session.operations?.release_minutes}분 안에 키오스크에서 방문을 등록해 주세요.</p>
       {(usage.error||rooms.error)&&<p role="alert" className="notice error">{usage.error||rooms.error}</p>}
@@ -86,10 +86,7 @@ function Daily({ctx,site}:{ctx:Context;site:string}){
         </table></div>}
     </div>
     {ctx.session.features.includes("facility_blocks")&&<div className="surface yc-panel">
-      <div className="yc-controls"><h3><CalendarOff size={19} aria-hidden/>이용불가 일정</h3>
-      {write&&<button type="button" className="btn" disabled={!assets.length} onClick={()=>create(true)}><Plus/>일정 추가</button>}</div>
-      <p className="yc-note">현재 진행 중이거나 앞으로 예정된 일정입니다. 등록한 시간에는 온라인 예약과 키오스크 현장 이용이 모두 제한됩니다.</p>
-      <Blocks root={root} site={site} ctx={ctx} rooms={assets} selected={selected} creating={creating} close={()=>create(false)}/>
+      <Blocks root={root} site={site} ctx={ctx} rooms={assets} selected={selected}/>
     </div>}
     {action?.kind==="correct"?<Correction ctx={ctx} path={path} rooms={assets} close={close}/>:
       action&&<Modal title={action.kind==="finish"?"공간 이용을 종료할까요?":"확정된 예약을 취소할까요?"} close={close}

@@ -41,7 +41,7 @@ function SiteClubs({site,ctx,initial}:{site:string;ctx:Context;initial?:string})
   return <>
     <div className="club-line">
       <div><h2>동아리 목록</h2><p className="muted">동아리를 선택하면 가입 심사와 활동별 출석부를 관리할 수 있습니다.</p></div>
-      <div className="actions">
+      <div className="export-actions compact-actions">
         <button type="button" onClick={refresh} className="icon" aria-label="동아리 새로고침"><RefreshCw size={17}/></button>
         <ExcelButton ctx={ctx} name="동아리-목록" path={path+"?excel=true"} disabled={!result.data?.length}/>
         <button type="button" onClick={()=>creating(true)} className="btn primary"><Plus size={16}/>동아리 추가</button>

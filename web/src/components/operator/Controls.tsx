@@ -28,7 +28,7 @@ export function Administrators({user,org,revision,onSaved}:ControlProps) {
   return <div className="op-settings">
     <section className="op-block">
       <div className="staff-heading"><h2>관리자 계정 <span>{data.admins.length}개</span></h2>
-        <div className="actions wrap">
+        <div className="export-actions">
           <ExcelButton area="platform" name="관리자 계정" path={endpoint+"?excel=true"}/>
           <button className="btn primary" disabled={!org.enabled} aria-haspopup="dialog" onClick={()=>manage({action:"invite"})}>직원 초대</button>
         </div>
@@ -228,7 +228,12 @@ export function History({org,user,revision}:WorkspaceProps & {org?:Customer}) {
     <div className="op-tools"><div role="group" aria-label="기록 구분">
       {[["","전체"],["customer","기관 설정"],["workspace","기관 업무"],["account","계정 관리"],...(!org?[["session","운영자 접속"]]:[])].map(([key="",text])=>
         <button key={key} aria-pressed={key===type} onClick={()=>{choose(key);setPage(0);}}>{text}</button>)}
-    </div><ExcelButton area="platform" name="변경 이력" disabled={state.pending || !data} path={"/changes"+query({...params,excel:"true"})}/>{data && <span className="list-count" role="status">총 <b>{data.total.toLocaleString()}건</b></span>}</div>
+    </div>
+      <div className="export-actions">
+        {data && <span className="list-count" role="status">총 <b>{data.total.toLocaleString()}건</b></span>}
+        <ExcelButton area="platform" name="변경 이력" disabled={state.pending || !data} path={"/changes"+query({...params,excel:"true"})}/>
+      </div>
+    </div>
     <HistoryFilters state={state} platform/>
     {!data?<Loading error={error}/>:data.items.length?<>
       <div className="surface">

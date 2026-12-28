@@ -1,6 +1,8 @@
 .shell .request-list > .toolbar:has(.inventory-filters) { padding-inline: max(16px, var(--column-space)); }
 .shell .remove-site { margin-right: auto; }
-.shell .people-list .list-tools form { min-width: 0; }
+.shell .people-list .list-tools form { min-width:0; flex:1 1 232px; }
+.shell .people-list .list-tools .search { min-width:0; }
+.shell .people-list .search input[type=search] { width: min(200px,100%); }
 .shell .people-list .list-tools .btn { flex: none; }
 .shell .people-list .list-buttons .btn:not(.primary) { background: white; }
 .shell .people-list .list-buttons .btn:hover:not(.primary) { background: var(--row-hover); }

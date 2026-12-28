@@ -2,6 +2,7 @@
 
 import { ExcelButton } from "../ExcelButton";
 import {useState} from "react";
+import { CalendarOff, Plus } from "lucide-react";
 import { koreanTime, localDate, request, segment, textField, useResource } from "@/lib/api";
 import type { Context } from "@/lib/types";
 import type { ManagedAsset } from "@/lib/applications";
@@ -13,22 +14,30 @@ const reasons={club:"동아리",festival:"축제",rental:"대관",closed:"휴관
 interface Block {
   id:string; resource_id:string; name:string; starts:number; ends:number; reason:keyof typeof reasons; detail:string;
 }
-type Props={root:string;site:string;ctx:Context;rooms:ManagedAsset[];selected:string;creating:boolean;close:()=>void};
+type Props={root:string;site:string;ctx:Context;rooms:ManagedAsset[];selected:string};
 const stamp=(value:number)=>localDate(value).replace("T"," ");
 
-export function Blocks({root,site,ctx,rooms,selected,creating,close}:Props){
+export function Blocks({root,site,ctx,rooms,selected}:Props){
+  const [creating,create]=useState(false);
   const [remove,ask]=useState<Block>();
   const data=useResource<Block[]>(root+"/blocks",ctx.revision,30000);
   const blocks=data.data?.filter(b=>!selected||b.resource_id===selected);
   return <>
-    {Boolean(blocks?.length)&&<ExcelButton ctx={ctx} group="blocks" rows={blocks} name="이용불가일정" site={site}/>}
+    <div className="yc-controls">
+      <h3><CalendarOff size={19} aria-hidden/>이용불가 일정</h3>
+      <div className="export-actions">
+        {Boolean(blocks?.length)&&<ExcelButton ctx={ctx} group="blocks" rows={blocks} name="이용불가일정" site={site}/>}
+        {ctx.session.role!=="auditor"&&<button type="button" className="btn" disabled={!rooms.length} onClick={()=>create(true)}><Plus/>일정 추가</button>}
+      </div>
+    </div>
+    <p className="yc-note">현재 진행 중이거나 앞으로 예정된 일정입니다. 등록한 시간에는 온라인 예약과 키오스크 현장 이용이 모두 제한됩니다.</p>
     {!blocks?<Loading error={data.error}/>:!blocks.length?<Empty>등록된 이용불가 일정이 없습니다.</Empty>:
       <ul className="yc-blocks">{blocks.map(b=><li key={b.id}>
         <div><strong>{b.name} · {reasons[b.reason]}</strong>{b.detail&&<small>{b.detail}</small>}</div>
         <span>{stamp(b.starts)} ~ {stamp(b.ends)}</span>
         {ctx.session.role!=="auditor"&&<button type="button" className="link" onClick={()=>ask(b)}>해제</button>}
       </li>)}</ul>}
-    {creating&&<CreateBlock root={root} rooms={rooms} selected={selected} ctx={ctx} close={close}/>}
+    {creating&&<CreateBlock root={root} rooms={rooms} selected={selected} ctx={ctx} close={()=>create(false)}/>}
     {remove&&<Modal title="이용불가 일정을 해제할까요?" close={()=>ask(undefined)} save="해제" onSave={async()=>{
       await request(root+"/blocks/"+segment(remove.id),"DELETE",undefined,ctx.session.csrf);
       ask(undefined);ctx.refresh("이용불가 일정을 해제했습니다.");
@@ -40,7 +49,7 @@ export function Blocks({root,site,ctx,rooms,selected,creating,close}:Props){
   </>;
 }
 
-function CreateBlock({root,rooms,selected,ctx,close}:Omit<Props,"creating"|"site">){
+function CreateBlock({root,rooms,selected,ctx,close}:Omit<Props,"site"> & {close:()=>void}){
   const [id,choose]=useState(selected||rooms[0]?.id||"");
   const [reason,pick]=useState("club");
   const [start]=useState(()=>Math.floor(Date.now()/3600000)*3600+3600);

@@ -137,8 +137,10 @@ export function Memberships({ctx,close}:{ctx:Context;close:()=>void}){
         <strong>{sites.find(s=>s.id===site)?.name}</strong>
         <Pill tone={data.signup_open?"good":""}>{data.signup_open?"가입 접수 중":"가입 중지"}</Pill>
         {can(ctx.session,"kiosk_join")&&<button type="button" className="btn" disabled={busy} onClick={()=>show({kind:"portal"})}>키오스크 접수 설정</button>}
-        <ExcelButton ctx={ctx} name={pending?"가입대기":"회원계정"} path={path+query({pending:String(pending),excel:"true"})}/>
-        <button type="button" className="btn" disabled={busy} onClick={()=>show({kind:"settings",data})}><Settings/>회원 웹 설정</button>
+        <div className="export-actions">
+          <ExcelButton ctx={ctx} name={pending?"가입대기":"회원계정"} path={path+query({pending:String(pending),excel:"true"})}/>
+          <button type="button" className="btn" disabled={busy} onClick={()=>show({kind:"settings",data})}><Settings/>회원 웹 설정</button>
+        </div>
       </div>
       <div className="apply-kinds" role="group" aria-label="회원 계정 상태">
         {["승인 대기","승인된 회원"].map((label,i)=><button type="button" key={label} disabled={busy} aria-pressed={pending===(i===0)}

@@ -35,8 +35,10 @@ function DeviceList({data}:{data:Overview}) {
         options={[{value:"",label:"전체 상태"},{value:"online",label:"온라인"},{value:"offline",label:"오프라인"},{value:"unreported",label:"확인 기록 없음"}]}/>
       {(query || system || status) && <button type="button" className="link"
         onClick={()=>{search("");select("");narrow("");setPage(0);}}>초기화</button>}
-      <ExcelButton area="platform" name="업데이트 기기" path={"/ota/devices.xlsx"+filters({q:query,system,status})}/>
-      <span aria-live="polite" className="muted">{filtered.filter(x=>x.device.online).length}대 온라인 · 총 {filtered.length}대</span>
+      <div className="export-actions">
+        <span aria-live="polite" className="muted">{filtered.filter(x=>x.device.online).length}대 온라인 · 총 {filtered.length}대</span>
+        <ExcelButton area="platform" name="업데이트 기기" path={"/ota/devices.xlsx"+filters({q:query,system,status})}/>
+      </div>
     </div>
     {first>0&&<p className="notice">아직 업데이트 확인 기록이 없는 기기가 {first}대 있습니다. 기존 버전은 기관 관리자 페이지의 설치 링크에서 OTA 지원 앱을 한 번 설치해 주세요.</p>}
     {filtered.length===0?<Empty>{devices.length?"조건에 맞는 기기가 없습니다.":"연결된 키오스크가 없습니다."}</Empty>:
@@ -97,7 +99,7 @@ export function Updates({user,revision}:WorkspaceProps) {
         <button aria-pressed={!history} onClick={()=>choose(false)}>기기 현황</button>
         <button aria-pressed={history} onClick={()=>choose(true)}>발행 기록</button>
       </div>
-      <div className="actions wrap">
+      <div className="export-actions">
         {history&&<ExcelButton area="platform" name="전체 발행 기록" path="/ota/history.xlsx"/>}
         <button className="btn" onClick={()=>again(n=>n+1)}><RefreshCw aria-hidden/>새로 고침</button>
       </div>
