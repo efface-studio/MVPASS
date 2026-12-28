@@ -32,10 +32,19 @@ test("도입 문의는 연락처 두 가지와 상담 동의가 필요하며 실
   await expect(page.locator('[name="interests"]:checked')).toHaveCount(2);
   for (const key of ["email", "phone", "consent"]) await expect(field(key)).toHaveAttribute("required", "");
   await field("organization").fill("문화공간");
-  await field("category").selectOption("public");
+  const pick = async (label: string, value: string) => {
+    await page.getByRole("button", { name: label, exact: true }).click();
+    await page.getByRole("option", { name: value, exact: true }).click();
+  };
+  await expect(page.locator("#contact select")).toHaveCount(0);
+  await expect(page.locator("#contact .pick-trigger").first()).toHaveCSS("display", "flex");
+  await page.getByRole("button", { name: "도입 문의 보내기" }).click();
+  await expect(page.getByRole("button", {name: "기관 유형"})).toBeFocused();
+  await expect(page.locator("#contact [role=alert]")).toHaveText("선택해 주세요");
+  await pick("기관 유형", "공공기관");
   await field("name").fill("안내 담당자");
-  await field("scale").selectOption("100_499");
-  await field("timeline").selectOption("undecided");
+  await pick("예상 이용 인원", "100~499명");
+  await pick("도입 희망 시기", "아직 정하지 않았어요");
   await field("message").fill("장소 대관 규칙을 맞출 수 있는지 궁금합니다.");
   const send = page.getByRole("button", { name: "도입 문의 보내기" });
   await send.click();
@@ -59,6 +68,9 @@ test("도입 문의는 연락처 두 가지와 상담 동의가 필요하며 실
   expect(received).toHaveLength(2);
   expect(received[1]).toEqual(received[0]);
   expect(received[1]).toMatchObject({
+    category: "public",
+    scale: "100_499",
+    timeline: "undecided",
     interests: ["rooms", "website"],
     email: "sample@example.invalid",
     plan: "standard",
