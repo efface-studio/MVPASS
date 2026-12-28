@@ -67,6 +67,9 @@ def visit_seal(cfg: Settings, row: dict) -> bytes:
         "method",
         "mode",
     )
+    # Preserve the exact canonical form used by all previous records.
+    if row.get("platform_actor_id") is not None:
+        keys += ("platform_actor_id",)
     return cfg.mac("visit", canonical([str(row[k]) for k in keys]))
 
 
@@ -94,13 +97,15 @@ def record_visit(
         if len(bookings) != 1:
             return "no_reservation"
         reservation = bookings[0]["id"]
+    delegated = not event and isinstance(ctx, Admin) and ctx.platform
     row = dict(
         id=uuid4(),
         org_id=ctx.org,
         site_id=site,
         user_id=user,
         device_id=ctx.actor if event else None,
-        admin_id=None if event else ctx.actor,
+        admin_id=None if event or delegated else ctx.actor,
+        platform_actor_id=ctx.actor if delegated else None,
         event_id=event,
         reservation_id=reservation,
         day=datetime.fromtimestamp(moment, KST).date(),
@@ -111,9 +116,9 @@ def record_visit(
     )
     row["seal"] = visit_seal(ctx.cfg, row)
     added = ctx.conn.execute(
-        """INSERT INTO visits(id,org_id,site_id,user_id,device_id,admin_id,event_id,
+        """INSERT INTO visits(id,org_id,site_id,user_id,device_id,admin_id,platform_actor_id,event_id,
         reservation_id,day,moment,purpose,method,mode,seal) VALUES (
-        %(id)s,%(org_id)s,%(site_id)s,%(user_id)s,%(device_id)s,%(admin_id)s,%(event_id)s,
+        %(id)s,%(org_id)s,%(site_id)s,%(user_id)s,%(device_id)s,%(admin_id)s,%(platform_actor_id)s,%(event_id)s,
         %(reservation_id)s,%(day)s,%(moment)s,%(purpose)s,%(method)s,%(mode)s,%(seal)s)
         ON CONFLICT DO NOTHING RETURNING id""",
         row,
@@ -279,7 +284,7 @@ def list_visits(
     for row in rows:
         if row["seal"] != visit_seal(ctx.cfg, row):
             raise HTTPException(409, "이용 이력의 무결성을 확인할 수 없습니다")
-        for key in ("seal", "org_id", "admin_id", "event_id"):
+        for key in ("seal", "org_id", "admin_id", "platform_actor_id", "event_id"):
             row.pop(key)
     return page(rows)
 

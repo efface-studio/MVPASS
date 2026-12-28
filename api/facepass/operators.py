@@ -71,11 +71,21 @@ def issue(device_id: UUID, data: KeyRequest, ctx: Admin = Depends(admin)):
     code = data.key or f"{secrets.randbelow(10**6):06d}"
     digest = ctx.cfg.mac("operator", f"{ctx.org}/{site}/{device_id}/{code}".encode())
     ctx.conn.execute(
-        """INSERT INTO operator_keys(org_id,site_id,device_id,admin_id,key_hash,expires_at,valid_until)
-        VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(org_id,device_id) DO UPDATE SET
-        admin_id=excluded.admin_id,key_hash=excluded.key_hash,expires_at=excluded.expires_at,
+        """INSERT INTO operator_keys(org_id,site_id,device_id,admin_id,platform_actor_id,key_hash,expires_at,valid_until)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(org_id,device_id) DO UPDATE SET
+        admin_id=excluded.admin_id,platform_actor_id=excluded.platform_actor_id,
+        key_hash=excluded.key_hash,expires_at=excluded.expires_at,
         valid_until=excluded.valid_until,failures=0,grant_hash=NULL,grant_until=NULL""",
-        (ctx.org, site, device_id, ctx.actor, digest, valid, data.valid_until),
+        (
+            ctx.org,
+            site,
+            device_id,
+            None if ctx.platform else ctx.actor,
+            ctx.actor if ctx.platform else None,
+            digest,
+            valid,
+            data.valid_until,
+        ),
     )
     ctx.audit("operator.issued", device_id, site)
     return {"key": code, "expires_at": valid, "valid_until": data.valid_until}
@@ -99,9 +109,11 @@ def credential(t: Terminal):
     if not t.workplace_row["enabled"] or t.workplace_row["deleted_at"] or t.row["local_sync"]:
         return None
     return t.conn.execute(
-        """SELECT k.* FROM operator_keys k JOIN admins a
-        ON (a.org_id,a.id)=(k.org_id,k.admin_id) WHERE k.org_id=%s AND k.site_id=%s AND k.device_id=%s
-        AND a.enabled AND (a.role='owner' OR (a.role='manager' AND a.site_id=k.site_id))
+        """SELECT k.*,coalesce(k.admin_id,k.platform_actor_id) AS issuer_id FROM operator_keys k
+        LEFT JOIN admins a ON (a.org_id,a.id)=(k.org_id,k.admin_id)
+        LEFT JOIN workspace_issuers i ON (i.org_id,i.id)=(k.org_id,k.platform_actor_id)
+        WHERE k.org_id=%s AND k.site_id=%s AND k.device_id=%s
+        AND (i.enabled OR (a.enabled AND (a.role='owner' OR (a.role='manager' AND a.site_id=k.site_id))))
         AND k.expires_at>%s AND k.failures<5 FOR UPDATE OF k""",
         (t.org, t.site, t.actor, epoch()),
     ).fetchone()
@@ -133,7 +145,7 @@ def unlock(data: Unlock, t: Terminal = Depends(terminal)):
         WHERE org_id=%s AND device_id=%s""",
         (t.cfg.mac("registration", grant.encode()), expiry, t.org, t.actor),
     )
-    t.audit("operator.verified", row["admin_id"])
+    t.audit("operator.verified", row["issuer_id"])
     if t.row["moveface"]:
         return t.reply("unlocked", grant=grant, expires_at=expiry)
     return t.reply(
@@ -258,7 +270,7 @@ def register(data: Registration, t: Terminal = Depends(terminal)):
     t.conn.execute(
         """INSERT INTO audit_logs(org_id,site_id,actor_id,action,target_id)
         VALUES(%s,%s,%s,'operator.registered',%s)""",
-        (t.org, t.site, row["admin_id"], user),
+        (t.org, t.site, row["issuer_id"], user),
     )
     # No template exists yet. Do not invalidate other devices' leases until enrollment.
     if not data.consent_ref:

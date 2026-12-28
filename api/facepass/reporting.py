@@ -244,7 +244,9 @@ def audits(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
     ctx.contract.require("audit")
     site = ctx.allow_site(site_id)
     return ctx.conn.execute(
-        """SELECT id,actor_id,action,target_id,site_id,created_at FROM audit_logs
+        """SELECT id,actor_id,action,target_id,site_id,created_at,
+       EXISTS(SELECT FROM workspace_issuers i WHERE i.org_id=l.org_id AND i.id=l.actor_id)
+           AS platform_actor FROM audit_logs l
        WHERE org_id=%s AND (%s::uuid IS NULL OR site_id=%s) ORDER BY created_at DESC LIMIT 100""",
         (ctx.org, site, site),
     ).fetchall()

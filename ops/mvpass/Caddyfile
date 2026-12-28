@@ -54,7 +54,11 @@
 	}
 	@platformFiles {
 		method GET HEAD
-		path /favicon.ico /apple-icon.png /icon.svg /mvpass-operator.svg /mvpass.svg /_next/static/* /fonts/*
+		path /favicon.ico /apple-icon.png /icon.svg /mvpass-operator.svg /mvpass.svg /_next/static/* /fonts/* /catalog/*
+	}
+	@workspaceDelete {
+		method DELETE
+		path_regexp ^/v1/platform/organizations/[0-9a-f-]{36}/workspace/
 	}
 	@platformApi {
 		method GET POST PUT
@@ -182,6 +186,9 @@
 			header Cache-Control "no-store"
 			reverse_proxy @platformRoot web:3000 {
 				rewrite /operator
+				header_up X-Forwarded-Proto https
+			}
+			reverse_proxy @workspaceDelete api:8000 {
 				header_up X-Forwarded-Proto https
 			}
 			reverse_proxy @platformApi api:8000 {
