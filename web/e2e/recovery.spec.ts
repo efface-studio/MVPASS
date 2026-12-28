@@ -12,7 +12,9 @@ test("없는 페이지도 언어와 상태 코드를 유지하며 정상 경로�
     await expect(screen).toHaveAttribute("lang", locale);
     await expect(screen.getByRole("img", {name: "404"})).toHaveText("404");
     await expect(screen.getByRole("heading", {level: 1})).toHaveText(title);
-    await expect(screen.locator("main a").first()).toHaveAttribute("href", "https://mvpass.kr" + (prefix || "/"));
+    await expect(screen.locator("main a")).toHaveCount(1);
+    await expect(screen.locator("main a")).toHaveAttribute("href", "https://mvpass.kr" + (prefix || "/"));
+    await expect(screen.locator("nav a").first()).toHaveAttribute("href", "https://mvpass.kr" + prefix + "/guide");
     await expect(screen.locator("header a").last()).toHaveAttribute("href", "https://mvpass.kr" + (prefix || "/") + "#faq");
     for (const width of [320, 390, 768, 1024, 1440]) {
       await page.setViewportSize({width, height: 812});
@@ -36,7 +38,11 @@ test("스크립트 없이도 오류 내용과 복구 동작을 읽고 키보드�
     await page.keyboard.press(nextLink);
     await expect(page.locator(".mp-recovery header a").first()).toBeFocused();
     await page.keyboard.press(nextLink);
-    await expect(page.locator(".mp-recovery header a").last()).toBeFocused();
+    await expect(page.locator(".mp-recovery nav a").first()).toBeFocused();
+    await page.keyboard.press(nextLink);
+    await expect(page.locator(".mp-recovery nav a").last()).toBeFocused();
+    await page.keyboard.press(nextLink);
+    await expect(page.locator("main a")).toBeFocused();
     await expect(page.locator('meta[name="robots"][content*="noindex"]').first()).toBeAttached();
   } finally {
     await context.close();
