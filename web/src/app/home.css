@@ -9,10 +9,9 @@ body:has(.mp-site) {
   --font-sans: "MovePass Home", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   font-family: var(--font-sans);
 }
-html:has(.mp-site) { scroll-behavior: smooth; }
-/* An animated anchor jump can stop early when the browser measures the
-   long scenes during startup. Keep direct links exact across refreshes. */
-html:has(:is(.mp-console, .mp-desk, .mp-enrollment, .mp-tablets, .mp-footer):target) { scroll-behavior: auto !important; }
+/* Anchor navigation and browser restoration must skip the intervening films.
+   Wheel and touch scrolling still drive each scene directly. */
+html:has(.mp-site) { scroll-behavior: auto; }
 html:has(.mp-site dialog[open]) { overflow: hidden; }
 .mp-site {
   --blue: #1854ed;
@@ -410,7 +409,6 @@ html:has(.mp-site dialog[open]) { overflow: hidden; }
   .mp-copy > div { padding-bottom: 1%; }
 }
 @media (prefers-reduced-motion: reduce), (scripting: none) {
-  html:has(.mp-site) { scroll-behavior: auto !important; }
   .mp-scene, .mp-tablets { height: auto; }
   .mp-stage { position: relative; }
   .mp-scene .mp-anchor { top: calc(100% - var(--nav-h)); }
@@ -580,5 +578,4 @@ html:has(.mp-site dialog[open]) { overflow: hidden; }
 }
 @media(prefers-reduced-motion:reduce) {
   .mp-rail span,.mp-rail b { transition:none; }
-  html:has(.mp-site) { scroll-behavior:auto; }
 }

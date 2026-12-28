@@ -74,7 +74,7 @@
   .mp-film video { aspect-ratio:3/4; }
 }
 @media (scripting:enabled) and (prefers-reduced-motion:no-preference) {
-  .mp-desk[data-mac] { --desk-distance:2; }
+  .mp-flow > script[data-mac] ~ main .mp-desk { --desk-distance:2; }
   .mp-flow .mp-desk:not(:has(.mp-film[data-still])) {
     /* The desk film keeps a clear left margin until the camera moves into the log. */
     height:calc(100svh + 460svh * var(--scroll-distance) * var(--desk-distance,1));

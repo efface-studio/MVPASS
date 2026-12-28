@@ -93,23 +93,65 @@ export function SiteHeader({ page = "home", lang = "ko" }: { page?: PublicPage |
   }, [page]);
 
   useEffect(() => {
-    // WebKit can keep the fragment but restore the top while hydrating
-    // a deep link. Preserve history traversal and any nonzero reading position.
-    const hash = location.hash;
-    if (page !== "home" || !hash) return;
-    if (hash !== "#desk" && hash !== "#kiosk" && hash !== "#footer" && !menu.some(([href]) => href === hash)) return;
+    if (page !== "home") return;
+    // WebKit can change the height of a film while tearing down the page.
+    // Keep the last displayed offset in memory and write it just once on exit.
+    let top = scrollY;
+    function track() { top = scrollY; }
+    function remember() {
+      const reading = { width: innerWidth, height: innerHeight, top };
+      try {
+        history.replaceState({ ...history.state, mpHome: reading }, "");
+      } catch {
+        // Some browsers have already made the page inactive at pagehide.
+      }
+    }
+    window.addEventListener("scroll", track, { passive: true });
+    window.addEventListener("pagehide", remember);
+    return () => {
+      window.removeEventListener("scroll", track);
+      window.removeEventListener("pagehide", remember);
+    };
+  }, [page]);
+
+  useEffect(() => {
+    if (page !== "home") return;
     const navigation = performance.getEntriesByType("navigation")[0];
-    if (!(navigation instanceof PerformanceNavigationTiming) || navigation.type === "back_forward") return;
+    const type = navigation instanceof PerformanceNavigationTiming ? navigation.type : undefined;
+    const position = type === "reload" ? history.state?.mpHome : undefined;
+    const saved = document.querySelector<HTMLScriptElement>(".mp-flow > script[data-fragment]")?.dataset.fragment;
+    const hash = saved || location.hash;
+    if (!saved && !position) {
+      if (!hash.startsWith("#")) return;
+      // Only help fresh deep links. Native back/forward and reload positions
+      // (including the very top) take priority over any old menu selection.
+      if (hash !== "#desk" && hash !== "#kiosk" && hash !== "#footer" && !menu.some(([href]) => href === hash)) return;
+      if (type !== "navigate") return;
+    }
     let frame = 0;
+    const inputs = new AbortController();
+    const cancel = () => inputs.abort();
+    for (const event of ["wheel", "touchstart", "keydown", "pointerdown"]) {
+      window.addEventListener(event, cancel, { once: true, passive: true, signal: inputs.signal });
+    }
     const restore = () => {
       frame = requestAnimationFrame(() => {
-        if (scrollY === 0 && location.hash === hash)
-          document.getElementById(hash.slice(1))?.scrollIntoView({behavior:"instant"});
+        if (saved?.startsWith("#") && !location.hash) history.replaceState(history.state, "", saved);
+        if (inputs.signal.aborted || location.hash !== hash) return;
+        inputs.abort();
+        if (position) {
+          if (position.width === innerWidth && position.height === innerHeight && Number.isFinite(position.top)) {
+            window.scrollTo({ top: position.top, behavior: "instant" });
+          }
+        } else if (!saved && scrollY === 0) {
+          document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: "instant" });
+        }
       });
     };
     if (document.readyState === "complete") restore();
     else window.addEventListener("pageshow", restore, {once:true});
     return () => {
+      inputs.abort();
       cancelAnimationFrame(frame);
       window.removeEventListener("pageshow", restore);
     };

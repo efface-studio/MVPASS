@@ -820,7 +820,7 @@ test("모바일에서는 고정 시연의 스크롤 거리만 두 배로 늘린�
     }
     const film=page.locator("#desk");
     const distance=await film.evaluate(el=>el.getBoundingClientRect().height-el.firstElementChild!.getBoundingClientRect().height);
-    const multiplier = await film.getAttribute("data-mac") === null ? 1 : 2;
+    const multiplier = await page.evaluate(() => /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints < 2 ? 2 : 1);
     expect(distance).toBeCloseTo(height*4.6*factor*multiplier,0);
   }
 });

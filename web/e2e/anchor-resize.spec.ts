@@ -9,6 +9,56 @@ test("기기 소개에서 신청 시연 없이 바로 관리자 기능으로 넘
   }
 });
 
+for (const width of [390, 1440]) {
+  test(`메뉴와 로고는 중간 영상을 넘기고 새로고침은 읽던 위치를 유지한다 · ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.addInitScript(() => {
+      addEventListener("scroll", () => performance.mark("home-scroll-" + scrollY), { passive: true });
+    });
+    const ready = async () => {
+      await expect(page.locator(".mp-menu")).toBeEnabled();
+      await page.evaluate(() => new Promise<void>(resolve =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    };
+    const direct = async (selector: string, target: string) => {
+      await page.evaluate(() => performance.clearMarks());
+      await page.locator(selector).click();
+      await expect(page).toHaveURL(new RegExp(target + "$"));
+      await expect(page.locator(target)).toBeInViewport();
+      await ready();
+      const positions = await page.evaluate(() => performance.getEntriesByType("mark")
+        .filter(mark => mark.name.startsWith("home-scroll-"))
+        .map(mark => Math.abs(Number(mark.name.slice("home-scroll-".length)) - scrollY)));
+      expect(positions.every(offset => offset <= 2), "중간 위치로 스크롤됨").toBe(true);
+    };
+    const reloadHere = async () => {
+      await ready();
+      const previous = await page.evaluate(() => ({ url: location.href, top: scrollY }));
+      await page.reload();
+      await ready();
+      await expect(page).toHaveURL(previous.url);
+      await expect.poll(() => page.evaluate(y => Math.abs(scrollY - y), previous.top)).toBeLessThan(3);
+    };
+
+    await page.goto("/");
+    await ready();
+    await page.evaluate(() => window.scrollTo(0, document.body.offsetHeight * 0.65));
+    await reloadHere();
+    if (width < 1081) await page.locator(".mp-menu").click();
+    await direct('#site-menu a[href="#faq"]', "#faq");
+    await page.evaluate(() => window.scrollBy(0, -2180));
+    await reloadHere();
+    if (width < 1081) await page.locator(".mp-menu").click();
+    await direct('#site-menu a[href="#overview"]', "#overview");
+    if (width >= 1081) await direct('.mp-rail a[href="#kiosk"]', "#kiosk");
+    await direct(".mp-wordmark", "#start");
+    await page.evaluate(() => window.scrollTo(0, document.body.offsetHeight * 0.35));
+    await reloadHere();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await reloadHere();
+  });
+}
+
 test("기기 연동 영상 바로 다음에 얼굴 등록 안내가 이어진다", async ({ page }) => {
   for (const prefix of ["", "/en", "/zh", "/ja"]) {
     await page.goto(prefix + "/#desk");
