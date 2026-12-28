@@ -144,6 +144,18 @@ func withVisionFrame(_ image: CVPixelBuffer, retryMirrored: Bool = false,
 
 final class FeedView: UIView {
     override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
+    #if MVPASS_FACE_TRIAL
+    private var reticle: FaceReticle?
+    func showFace(_ rect: CGRect?) {
+        if rect != nil, reticle == nil {
+            let frame = FaceReticle()
+            addSubview(frame)
+            reticle = frame
+        }
+        guard let preview = layer as? AVCaptureVideoPreviewLayer else { return }
+        reticle?.display(rect,on:preview)
+    }
+    #endif
 
     private var coordinator: AnyObject?
     private var previewChange: NSKeyValueObservation?
@@ -153,6 +165,11 @@ final class FeedView: UIView {
     // It must not overwrite the synchronized video and depth connections.
     override func layoutSubviews() {
         super.layoutSubviews()
+        #if MVPASS_FACE_TRIAL
+        defer {
+            if let preview = layer as? AVCaptureVideoPreviewLayer { reticle?.place(on:preview) }
+        }
+        #endif
         guard let preview = layer as? AVCaptureVideoPreviewLayer,
               preview.videoGravity == .resizeAspect, let connection = preview.connection,
               let input = connection.inputPorts.first?.input as? AVCaptureDeviceInput else { return }
@@ -189,6 +206,9 @@ final class FeedView: UIView {
 struct Feed: UIViewRepresentable {
     let session: AVCaptureSession
     var fullFrame = false
+    #if MVPASS_FACE_TRIAL
+    var target: CGRect?
+    #endif
     func makeUIView(context: Context) -> FeedView {
         let view = FeedView()
         if let layer = view.layer as? AVCaptureVideoPreviewLayer {
@@ -203,6 +223,9 @@ struct Feed: UIViewRepresentable {
             let gravity: AVLayerVideoGravity = fullFrame ? .resizeAspect : .resizeAspectFill
             if layer.videoGravity != gravity { layer.videoGravity = gravity }
             mirrorPreview(layer)
+            #if MVPASS_FACE_TRIAL
+            view.showFace(target)
+            #endif
         }
     }
 

@@ -73,6 +73,7 @@ def make():
         "Pilot/EmptyScene.swift",
         "Pilot/PilotCamera.swift",
         "Pilot/RotationOverlay.swift",
+        "Pilot/FaceCaptureView.swift",
         "FaceCheck/FaceCheck.swift",
     ):
         ref, entry = [
@@ -107,7 +108,7 @@ def make():
             PRODUCT_BUNDLE_IDENTIFIER=APP_ID,
             SWIFT_ACTIVE_COMPILATION_CONDITIONS="$(inherited) MVPASS_FACE_TRIAL MVPASS_FACE_CHECK",
             MARKETING_VERSION="1.0",
-            CURRENT_PROJECT_VERSION="5",
+            CURRENT_PROJECT_VERSION="6",
             SKIP_INSTALL="YES",
             INFOPLIST_KEY_CFBundleDisplayName="얼굴인식 테스트",
             INFOPLIST_KEY_NSCameraUsageDescription="얼굴 등록과 비교를 시험할 때만 전면 카메라를 사용해요. 사진과 깊이 영상은 저장하지 않아요.",

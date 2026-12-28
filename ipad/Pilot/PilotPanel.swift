@@ -36,18 +36,15 @@ struct PilotPanel: View {
 
     var body: some View {
         VStack(spacing:16) {
-            HStack {
-                Text(t(task.rawValue)).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                    .lineLimit(2).minimumScaleFactor(0.8)
-                Spacer()
-                if task == .enrollment, stage == .scanning {
-                    Button(t("다시하기")) { camera?.restartEnrollment() }
-                        .font(.headline).frame(minHeight:44)
-                        .accessibilityIdentifier("trial.restart")
-                }
-                if stage != .loading {
-                    Button(t(task.admin ? "잠그고 나가기" : "이전"), action:close)
-                        .font(.headline).frame(minHeight:44)
+            if stage != .scanning {
+                HStack {
+                    Text(t(task.rawValue)).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                        .lineLimit(2).minimumScaleFactor(0.8)
+                    Spacer()
+                    if stage != .loading {
+                        Button(t(task.admin ? "잠그고 나가기" : "이전"), action:close)
+                            .font(.headline).frame(minHeight:44)
+                    }
                 }
             }
             switch stage {
@@ -73,7 +70,12 @@ struct PilotPanel: View {
             case .review:
                 if let member { review(member) }
             case .scanning:
-                if let camera { PilotPreview(camera:camera,task:task) }
+                if let camera {
+                    FaceCaptureView(camera:camera,enrolling:task == .enrollment,title:t(task.rawValue),
+                                    exitTitle:t(task.admin ? "잠그고 나가기":"이전"),close:close,
+                                    text:t.callAsFunction)
+                        .clipShape(RoundedRectangle(cornerRadius:task.admin ? 0:28,style:.continuous))
+                }
             case .loading:
                 KioskSkeleton(.result)
             case .finish:
@@ -90,6 +92,12 @@ struct PilotPanel: View {
             }
         }
         .frame(maxWidth:700,maxHeight:.infinity)
+        .padding(.horizontal,task.admin && stage != .scanning ? 20:0)
+        .padding(.vertical,task.admin && stage != .scanning ? 12:0)
+        .frame(maxWidth:task.admin && stage == .scanning ? .infinity : nil)
+        .background {
+            if stage == .scanning && task.admin { FaceCaptureView.background.ignoresSafeArea() }
+        }
         .privacySensitive()
         .onAppear {
             guard !active else { return }
@@ -389,60 +397,5 @@ struct PilotPanel: View {
         if task == .attendance { kiosk.touch() }
         guard task == .withdrawal else { return }
         DispatchQueue.main.asyncAfter(deadline:.now()+12) { if active { close() } }
-    }
-}
-
-private struct PilotPreview: View {
-    @ObservedObject var camera: PilotCamera
-    let task: PilotTask
-    @Environment(\.kioskBrand) private var brand
-    @Environment(\.visitor) private var t
-
-    var body: some View {
-        VStack(spacing:16) {
-            if camera.live {
-                CameraWindow(session:camera.session,active:true,
-                             highlight:task == .attendance && camera.status.holding,fullFrame:true)
-                    .aspectRatio(camera.captureSize.map { $0.width / $0.height } ?? 3.0/4.0,contentMode:.fit)
-                    .overlay {
-                        if task == .enrollment, camera.captureSize != nil {
-                            RotationOverlay(guide:camera.guide)
-                        }
-                    }
-                    .overlay(alignment:.bottomTrailing) {
-                        if task == .enrollment, let size = camera.captureSize {
-                            let range = camera.guide.distanceCM.map { "≈ \($0) cm   ·   " } ?? ""
-                            Text(verbatim:"\(range)TrueDepth  \(Int(size.width)) × \(Int(size.height))")
-                                .font(.caption2.monospacedDigit()).foregroundStyle(.white)
-                                .lineLimit(1).minimumScaleFactor(0.72)
-                                .padding(.horizontal,9).padding(.vertical,5)
-                                .background(.black.opacity(0.58),in:Capsule()).padding(12)
-                                .accessibilityHidden(true)
-                        }
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius:22))
-                    .frame(maxWidth:480,maxHeight:560)
-                VStack(spacing:8) {
-                    if task == .enrollment && !camera.guide.ready {
-                        Text("\(t("정면 확인"))  \(camera.guide.front)/\(TrialTake.requiredSamples)")
-                            .font(.headline.monospacedDigit())
-                            .foregroundStyle(brand.ink)
-                    }
-                    Text(t(camera.status.instruction)).font(.title3.bold())
-                        .accessibilityIdentifier("trial.instruction")
-                        .onChange(of:camera.status.instruction) { message in
-                            if task == .enrollment && UIAccessibility.isVoiceOverRunning {
-                                UIAccessibility.post(notification:.announcement,argument:t(message))
-                            }
-                        }
-                    if task == .enrollment && camera.guide.ready && !camera.status.interrupted && camera.guide.cue == nil {
-                        Text(t("흰 눈금이 남은 쪽으로 살짝 움직여 주세요"))
-                            .foregroundStyle(Palette.muted).font(.body)
-                    }
-                }
-                .multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true)
-                .frame(minHeight:task == .attendance ? 60 : 114,alignment:.top)
-            } else { KioskSkeleton(.startup) }
-        }.frame(maxWidth:.infinity,maxHeight:.infinity)
     }
 }

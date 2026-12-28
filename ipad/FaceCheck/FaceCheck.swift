@@ -8,6 +8,141 @@ enum Palette {
     static let blue = Color(red:0.35,green:0.25,blue:0.82)
 }
 
+// FaceCheck only. Keep aggregate measurements in memory for this run.
+// Never retain image buffers, coordinates, landmarks or embeddings here.
+struct CaptureReading: Equatable {
+    var count: Int
+    var width, distance, yaw, pitch, landmarks: Int?
+    var depth: DepthEvidence?
+    var score, fps: Double?
+    var issue: String?
+    var probes = 0
+
+    init(_ subject: ForegroundFace? = nil, count: Int = 0) {
+        self.count = count
+        guard let subject else { return }
+        func rounded(_ value: Double) -> Int? { Int(exactly:value.rounded()) }
+        width = rounded(subject.face.width)
+        distance = subject.distance.flatMap { rounded($0*100) }
+        yaw = rounded(subject.face.yaw)
+        pitch = subject.face.pitch.flatMap(rounded)
+        landmarks = subject.face.marks.count
+    }
+
+    var relief: String {
+        switch depth {
+        case .relief: return "입체 확인"
+        case .subtle: return "굴곡 약함"
+        case .uncertain: return "판정 보류"
+        case .tooSmall: return "영역 작음"
+        case .sparse: return "표본 부족"
+        case .flat: return "평면"
+        case .format: return "형식 오류"
+        case nil: return "—"
+        }
+    }
+
+    var reason: String? {
+        guard let issue else { return nil }
+        let descriptions = ["blur":"선명도 부족","landmarks":"특징점 부족","light":"밝기 부적합",
+                            "motion":"얼굴 위치 변화","multiple":"대상 선택 보류","absent":"얼굴 미검출",
+                            "closer":"얼굴 크기 부족","farther":"얼굴이 너무 가까움","plane":"평면 감지",
+                            "depth":"깊이 판정 보류","format":"깊이 형식 오류","clock":"프레임 순서 오류"]
+        return descriptions[issue] ?? issue
+    }
+}
+
+struct CaptureReadout: View {
+    @ObservedObject var camera: PilotCamera
+    let enrolling: Bool
+    private var sample: CaptureReading { camera.reading }
+    private func unit(_ value: Int?, _ suffix: String) -> String {
+        value.map { String($0)+suffix } ?? "—"
+    }
+    private var samples: String {
+        guard enrolling else { return "비교 표본  \(sample.probes)/3" }
+        let guide = camera.guide
+        let total = TrialTake.requiredSamples
+        let turns: [(HeadTurn,String)] = [(.left,"좌"),(.right,"우"),(.up,"상"),(.down,"하")]
+        return (["정면 \(guide.front)/\(total)"] + turns.map {
+            "\($1) \(guide.counts[$0,default:0])/\(total)"
+        }).joined(separator:"   ")
+    }
+
+    private func metric(_ label: String, _ value: String) -> some View {
+        VStack(alignment:.leading,spacing:2) {
+            Text(label).font(.caption2).foregroundStyle(.white.opacity(0.66))
+            Text(value).font(.subheadline.weight(.semibold))
+        }.frame(maxWidth:.infinity,alignment:.leading)
+        .accessibilityElement(children:.combine)
+    }
+
+    var body: some View {
+        let resolution = camera.captureSize.map { "\(Int($0.width))×\(Int($0.height))" } ?? "—"
+        let reason = sample.reason ?? camera.status.captureCheck
+        VStack(alignment:.leading,spacing:8) {
+            HStack {
+                Text("TrueDepth  " + resolution)
+                Spacer()
+                Text(sample.fps.map { String(format:"분석 %.1f fps",$0) } ?? "분석 — fps")
+            }.foregroundStyle(.white.opacity(0.78))
+            HStack(spacing:4) {
+                metric("얼굴 폭",unit(sample.width," px"))
+                metric("거리",unit(sample.distance," cm"))
+                metric("좌우",unit(sample.yaw,"°"))
+                metric("상하",unit(sample.pitch,"°"))
+            }
+            HStack(spacing:4) {
+                metric("검출","\(sample.count)명")
+                metric("특징점",unit(sample.landmarks,"/5"))
+                metric("깊이",sample.relief)
+                metric("화질 점수",sample.score.map { String(format:"%.3f",$0) } ?? "—")
+            }
+            Divider().overlay(Color.white.opacity(0.18))
+            Text(samples).foregroundStyle(RotationOverlay.accepted)
+            Text(reason ?? (sample.count == 0 ? "카메라 입력 대기" : "표본 확인 중"))
+                .foregroundStyle(reason == nil ? Color.white : .orange)
+                .lineLimit(2,reservesSpace:true)
+        }
+        .font(.caption.weight(.medium)).monospacedDigit()
+        .lineLimit(1).minimumScaleFactor(0.65)
+        .padding(12).background(.white.opacity(0.075),in:RoundedRectangle(cornerRadius:16))
+        .accessibilityElement(children:.contain)
+    }
+}
+
+struct CaptureSummary {
+    private var frames = 0, detected = 0, selected = 0, scored = 0
+    private var low = Int.max, high = 0
+    private var quality = 0.0
+    private var issues: [String:Int] = [:]
+
+    mutating func observe(_ reading: CaptureReading) {
+        frames += 1
+        if reading.count > 0 { detected += 1 }
+        if let width = reading.width {
+            selected += 1
+            low = min(low,width)
+            high = max(high,width)
+        }
+        if let score = reading.score { scored += 1; quality += score }
+        if let reason = reading.reason { issues[reason,default:0] += 1 }
+    }
+
+    var report: String? {
+        guard frames > 0 else { return nil }
+        var lines = ["분석 \(frames) · 얼굴 검출 \(detected) · 대상 선택 \(selected) 프레임"]
+        if selected > 0 { lines.append("얼굴 폭 \(low)–\(high) px") }
+        if scored > 0 {
+            lines.append(String(format:"화질 점수 평균 %.3f · %d회 측정",quality/Double(scored),scored))
+        }
+        for (message,count) in issues.sorted(by:{ $0.value > $1.value }).prefix(3) {
+            lines.append("\(message) · \(count) 프레임")
+        }
+        return lines.joined(separator:"\n")
+    }
+}
+
 @main
 struct FaceCheck: App {
     var body: some Scene {
@@ -21,6 +156,7 @@ private struct CheckView: View {
     @State private var reference: [Vector] = []
     @State private var result: String?
     @State private var timing: String?
+    @State private var diagnostics: String?
     @State private var started: Int64?
     @State private var frontAt: Int64?
     @State private var matched = false
@@ -31,31 +167,38 @@ private struct CheckView: View {
     @State private var recorded = UIScreen.main.isCaptured
 
     var body: some View {
-        VStack(spacing:12) {
-            HStack {
-                Image(systemName:"viewfinder").foregroundStyle(Palette.blue)
-                Text("얼굴인식 테스트").font(.headline)
-                Spacer()
-                if camera != nil || !reference.isEmpty || result != nil {
-                    Button("종료",action:clear).frame(minWidth:50,minHeight:44)
-                }
-            }.frame(minHeight:44)
-            if recorded {
-                Spacer()
-                Text("화면 녹화나 미러링을 종료한 뒤 다시 시도해 주세요.")
-                    .multilineTextAlignment(.center)
-                Spacer()
-            } else if let camera {
-                CheckCapture(camera:camera,enrolling:reference.isEmpty) { ready in
-                    frontAt = ready ? uptime() : nil
-                }
-                Button("촬영 중단") { stop(camera) }.frame(minWidth:130,minHeight:50)
+        Group {
+            if let camera, !recorded {
+                FaceCaptureView(camera:camera,enrolling:reference.isEmpty,
+                                title:reference.isEmpty ? "얼굴 등록 테스트":"얼굴 비교 테스트",
+                                exitTitle:"종료",close:clear,stop:{ stop(camera) })
+                    .onReceive(camera.$guide.map(\.ready).removeDuplicates()) { ready in
+                        if ready && frontAt == nil { frontAt = uptime() }
+                        if !ready && frontAt != nil { frontAt = nil }
+                    }
             } else {
-                startScreen
+                VStack(spacing:12) {
+                    HStack {
+                        Image(systemName:"viewfinder").foregroundStyle(Palette.blue)
+                        Text("얼굴인식 테스트").font(.headline)
+                        Spacer()
+                        if !reference.isEmpty || result != nil {
+                            Button("종료",action:clear).frame(minWidth:50,minHeight:44)
+                        }
+                    }.frame(minHeight:44)
+                    if recorded {
+                        Spacer()
+                        Text("화면 녹화나 미러링을 종료한 뒤 다시 시도해 주세요.")
+                            .multilineTextAlignment(.center)
+                        Spacer()
+                    } else {
+                        startScreen
+                    }
+                }
+                .padding(.horizontal,22).padding(.bottom,12)
+                .frame(maxWidth:720,maxHeight:.infinity)
             }
         }
-        .padding(.horizontal,22).padding(.bottom,12)
-        .frame(maxWidth:720,maxHeight:.infinity)
         .privacySensitive()
         .opacity(scene == .active ? 1 : 0)
         .onChange(of:scene) { phase in
@@ -84,8 +227,12 @@ private struct CheckView: View {
                         Text(timing).font(.headline.monospacedDigit()).foregroundStyle(Palette.blue)
                             .fixedSize(horizontal:false,vertical:true).lineSpacing(3)
                     }
+                    if let diagnostics {
+                        Text(diagnostics).font(.subheadline.monospacedDigit())
+                            .fixedSize(horizontal:false,vertical:true).lineSpacing(4)
+                    }
                     Text(reference.isEmpty
-                         ? "정면을 잠깐 보고 고개를 작게 돌리세요. 흰 눈금이 남은 방향만 다시 움직이면 돼요. 여러 명이면 카메라에 가장 가까운 분이 대상이에요."
+                         ? "정면을 잠깐 보고 고개를 작게 돌리세요. 흰 선이 남은 방향만 다시 움직이면 돼요. 여러 명이면 카메라에 가장 가까운 분이 대상이에요."
                          : "안경을 쓰거나 벗고, 거리를 바꿔서 비교해 보세요. 다음 비교에는 방금 촬영한 얼굴만 사용해요.")
                         .font(.body).foregroundStyle(.secondary).lineSpacing(4)
                     Spacer(minLength:20)
@@ -120,6 +267,7 @@ private struct CheckView: View {
         pendingCapture = nil
         result = nil
         timing = nil
+        diagnostics = nil
         started = nil
         frontAt = nil
         matched = false
@@ -140,6 +288,7 @@ private struct CheckView: View {
         if let started {
             timing = report(from:started,until:uptime(),guide:reference.isEmpty ? active.guide : nil)
         }
+        diagnostics = active.summary.report
         active.cancel()
         camera = nil
         expireWhenIdle()
@@ -197,6 +346,7 @@ private struct CheckView: View {
     private func capture(comparing: Bool, id: UUID) {
         let active = PilotCamera()
         camera = active
+        diagnostics = nil
         result = nil
         timing = nil
         matched = false
@@ -207,6 +357,7 @@ private struct CheckView: View {
             guard request == id, scene == .active, !recorded else { return }
             let ended = uptime()
             let elapsed = Double(ended-started)/1000
+            diagnostics = active?.summary.report
             camera = nil
             switch outcome {
             case .success(.enrollment(let views)) where !comparing && views.count == 5 && LocalMatch.consistent(views):
@@ -235,48 +386,5 @@ private struct CheckView: View {
             }
             expireWhenIdle()
         }
-    }
-}
-
-private struct CheckCapture: View {
-    @ObservedObject var camera: PilotCamera
-    let enrolling: Bool
-    let readyChanged: (Bool) -> Void
-
-    var body: some View {
-        GeometryReader { frame in
-            let wide = frame.size.width > frame.size.height
-            let layout = wide ? AnyLayout(HStackLayout(spacing:18)) : AnyLayout(VStackLayout(spacing:14))
-            layout {
-                if camera.live {
-                    Feed(session:camera.session,fullFrame:true)
-                        .aspectRatio(camera.captureSize.map { $0.width / $0.height } ?? (wide ? 4.0/3 : 3.0/4),contentMode:.fit)
-                        .background(.black)
-                        .overlay {
-                            if enrolling && camera.captureSize != nil { RotationOverlay(guide:camera.guide) }
-                        }
-                        .clipShape(RoundedRectangle(cornerRadius:22))
-                        .frame(maxWidth:.infinity,maxHeight:.infinity)
-                } else {
-                    RoundedRectangle(cornerRadius:22).fill(Color.secondary.opacity(0.1))
-                }
-                VStack(spacing:8) {
-                    if enrolling && !camera.guide.ready {
-                        Text("정면 확인  \(camera.guide.front)/\(TrialTake.requiredSamples)")
-                            .font(.headline.monospacedDigit()).foregroundStyle(Palette.blue)
-                    }
-                    Text(camera.live ? camera.status.instruction : "카메라 준비 중")
-                        .font(.title3.bold()).fixedSize(horizontal:false,vertical:true)
-                    if let cm = camera.guide.distanceCM {
-                        Text("카메라까지 약 \(cm) cm").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                    }
-                }
-                .multilineTextAlignment(.center)
-                .frame(width:wide ? max(170,frame.size.width*0.39) : nil)
-                .frame(minHeight:85)
-            }
-            .frame(width:frame.size.width,height:frame.size.height)
-        }
-        .onChange(of:camera.guide.ready,perform:readyChanged)
     }
 }

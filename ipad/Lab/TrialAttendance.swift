@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 
 /// Foreground-only diagnostics. No name, image, vector, similarity score or wall time.
@@ -941,6 +944,12 @@ struct AttendanceScan {
     private(set) var status = TrialStatus(step: .compare,instruction: "카메라를 바라봐 주세요")
     private(set) var issue: String?
     private(set) var depthCheck: DepthEvidence?
+    // Display only. Pixel bounds on the upright, unmirrored video output.
+    // Never use the preview to choose a visitor or decide a match.
+    private(set) var targetBounds: CGRect?
+    #if MVPASS_FACE_CHECK
+    private(set) var reading = CaptureReading()
+    #endif
     private var previousFace: ForegroundFace?
     private var firstProbe: Int64?
     private var lastProbe: Int64?
@@ -953,6 +962,7 @@ struct AttendanceScan {
     init(gallery: [[Vector]]) { self.gallery = gallery }
 
     mutating func reset(_ text: String) {
+        targetBounds = nil
         previousFace = nil
         firstProbe = nil
         narrow = NarrowTrack()
@@ -976,7 +986,17 @@ struct AttendanceScan {
                         now: Int64, extract: ([Float]) throws -> Vector) throws -> LocalMatch? {
         issue = nil
         depthCheck = nil
-        guard let subject = ForegroundFace(faces,rgb:rgb,surface:surface) else {
+        targetBounds = nil
+        let selected = ForegroundFace(faces,rgb:rgb,surface:surface)
+        #if MVPASS_FACE_CHECK
+        reading = CaptureReading(selected, count:faces.count)
+        defer {
+            reading.issue = issue
+            reading.depth = depthCheck
+            reading.probes = max(reading.probes, probes.count)
+        }
+        #endif
+        guard let subject = selected else {
             if faces.isEmpty { reject("absent","카메라를 바라봐 주세요") }
             else { reject("multiple","인증할 분만 한 걸음 앞으로 와 주세요") }
             return nil
@@ -994,6 +1014,19 @@ struct AttendanceScan {
         if let previousFace, subject.changed(from:previousFace,singleMotion:0.28) {
             reject("motion","잠시 움직이지 말아 주세요")
             return nil
+        }
+        // A quality retry resets the matching history, but should not blink
+        // the frame for a person who is still in view.
+        var visible: CGRect?
+        defer { targetBounds = visible }
+        let height = face.height ?? face.width
+        if face.width.isFinite, height.isFinite, face.width > 0, height > 0,
+           face.center.x.isFinite, face.center.y.isFinite {
+            let x = face.center.x - face.width * 0.5
+            let y = face.center.y - height * 0.5
+            let detected = CGRect(x:x,y:y,width:face.width,height:height)
+            let rect = detected.intersection(CGRect(x:0,y:0,width:rgb.width,height:rgb.height))
+            if !rect.isEmpty { visible = rect }
         }
         if let problem = quality.distance(face, width: rgb.width) {
             if problem == "closer", narrow.skipJitter(surface,face:face,rgb:rgb,now:now) {
@@ -1046,7 +1079,13 @@ struct AttendanceScan {
             return nil
         }
         defer { _ = aligned.withUnsafeMutableBytes { $0.initializeMemory(as: UInt8.self,repeating: 0) } }
-        do { _ = try TrialQuality.score(aligned) }
+        do {
+            #if MVPASS_FACE_CHECK
+            reading.score = try TrialQuality.score(aligned)
+            #else
+            _ = try TrialQuality.score(aligned)
+            #endif
+        }
         catch let issue as Retry {
             reject(issue.reason,quality.hint(issue.reason))
             return nil
@@ -1055,6 +1094,9 @@ struct AttendanceScan {
         if firstProbe == nil { firstProbe = now }
         lastProbe = now
         probes.append(sample)
+        #if MVPASS_FACE_CHECK
+        reading.probes = probes.count
+        #endif
         status.holding = true
         status.percent = probes.count * 100 / 3
         status.instruction = "얼굴을 확인하고 있습니다"
