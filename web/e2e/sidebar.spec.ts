@@ -1,4 +1,58 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+async function checkResize(page: Page, rail: Locator) {
+  const grip = rail.getByRole("separator", {name:"사이드바 너비 조절"});
+  const defaultWidth = (await rail.boundingBox())!.width;
+  const start = async (delta: number) => {
+    const box = (await grip.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + delta, y, {steps:4});
+  };
+  await expect(rail).toHaveCSS("border-top-right-radius","10px");
+  await expect(rail).toHaveCSS("border-bottom-right-radius","10px");
+  await start(50);
+  await expect(rail).toHaveCSS("width", (defaultWidth + 50) + "px");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(rail).toHaveCSS("width", defaultWidth + "px");
+  await start(-40);
+  await page.mouse.up();
+  const preferred = defaultWidth - 40;
+  await expect(grip).toHaveAttribute("aria-valuenow", String(preferred));
+  await page.reload();
+  await expect(rail).toHaveCSS("width", preferred + "px");
+  await page.getByRole("button",{name:"사이드바 접기"}).click();
+  await page.getByRole("button",{name:"사이드바 펼치기"}).click();
+  await expect(rail).toHaveCSS("width", preferred + "px");
+  await page.setViewportSize({width:1024,height:640});
+  await expect(rail).toHaveAttribute("data-compact", "true");
+  await page.setViewportSize({width:1360,height:860});
+  await expect(rail).toHaveCSS("width", preferred + "px");
+  await grip.press("ArrowRight");
+  await expect(rail).toHaveCSS("width", (preferred + 10) + "px");
+  await grip.press("Home");
+  await expect(rail).toHaveCSS("width", "88px");
+  await grip.press("End");
+  await expect(rail).toHaveCSS("width", "420px");
+  expect(await page.locator(".workarea").evaluate(el=>el.getBoundingClientRect().left)).toBe(420);
+  await grip.press("Enter");
+  await expect(rail).toHaveCSS("width", defaultWidth + "px");
+}
+
+async function checkSelection(container: Locator) {
+  const link = container.locator("a[aria-current]");
+  await link.hover();
+  await expect(link).toHaveCSS("color","rgb(255, 255, 255)");
+  expect(await link.evaluate(el => {
+    const rgb = getComputedStyle(el).backgroundColor.match(/\d+/g)?.slice(0,3).map(Number) ?? [];
+    const luma = rgb.reduce((s, n, i) => s + [.2126,.7152,.0722][i]! *
+      (n < 11 ? n/3294.6 : ((n/255+.055)/1.055)**2.4), 0);
+    return 1.05 / (luma + .05);
+  })).toBeGreaterThanOrEqual(4.5);
+}
 
 for (const operator of [false, true]) {
   test((operator ? "운영자" : "기관 관리자") + " 사이드바를 넓히고 줄여도 메뉴와 본문이 겹치지 않는다", async ({ page }) => {
@@ -19,6 +73,8 @@ for (const operator of [false, true]) {
     const top = page.getByRole("button",{name:"상단 메뉴",exact:true});
     const side = page.getByRole("button",{name:"사이드 메뉴",exact:true});
     await expect(side).toHaveAttribute("aria-pressed","true");
+    await checkResize(page,rail);
+    await checkSelection(rail);
     const identity = page.locator(operator ? ".topbar .op-badge" : ".topbar .workspace-organization");
     await expect(identity).toBeVisible();
     await page.evaluate(()=>document.fonts.ready);
@@ -39,6 +95,8 @@ for (const operator of [false, true]) {
     const target = operator ? "등급·기능" : "사업장";
     await bar.getByRole("link",{name:target,exact:true}).click();
     await expect(bar.locator('[aria-current=page]')).toHaveAccessibleName(target);
+    await checkSelection(groups);
+    await checkSelection(bar);
     const address = page.url();
     const longName = "중구청소년센터 청소년문화활동 지원본부";
     const longSite = "중구청소년센터 신관 청소년 문화활동 지원실";
