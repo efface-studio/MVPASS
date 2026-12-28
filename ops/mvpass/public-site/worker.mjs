@@ -1,0 +1,66 @@
+import pages from "./build/pages.json";
+
+const hosts = new Set(["mvpass.kr", "www.mvpass.kr"]);
+const safety = {
+  "X-MovePass-Source": "cloudflare",
+  "Strict-Transport-Security": "max-age=86400",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "no-referrer",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+};
+
+function documentResponse(request, page, live) {
+  const nonce = btoa(crypto.randomUUID());
+  const fill = text => text.replaceAll("__MVPASS_REQUEST_NONCE__", nonce);
+  const windows = /Windows NT/i.test(request.headers.get("User-Agent") || "");
+  const html = windows && page.windows ? page.windows : page.html;
+  return new Response(request.method === "HEAD" ? null : fill(html), {
+    headers: {
+      ...safety,
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "private, no-store, no-transform",
+      "Content-Security-Policy": fill(page.policy),
+      ...(!live && {"X-Robots-Tag": "noindex, nofollow"}),
+    },
+  });
+}
+
+// The product images are already compressed WebP files. Never fetch arbitrary URLs.
+async function image(request, url, assets) {
+  const source = url.searchParams.get("url") || "";
+  const match = /^(\/product\/[a-zA-Z0-9_-]+\.webp)(?:\?v=[a-zA-Z0-9_-]+)?$/.exec(source);
+  if (!match) return new Response(null, {status: 400});
+  const file = await assets.fetch(new URL(match[1], url.origin).href);
+  if (!file.ok) return new Response(null, {status: 404});
+  return new Response(request.method === "HEAD" ? null : file.body, {
+    headers: {...safety, "Content-Type": "image/webp", "Cache-Control": "public, max-age=86400"},
+  });
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const live = hosts.has(url.hostname);
+    if (url.protocol === "http:" && live) {
+      url.protocol = "https:";
+      return Response.redirect(url.href, 308);
+    }
+    const path = url.pathname;
+    const read = request.method === "GET" || request.method === "HEAD";
+    if (read && Object.hasOwn(pages, path)) return documentResponse(request, pages[path], live);
+    if (read && path.endsWith("/") && Object.hasOwn(pages, path.slice(0, -1))) {
+      url.pathname = path.slice(0, -1);
+      return Response.redirect(url.href, 308);
+    }
+    if (read && path === "/_next/image") return image(request, url, env.ASSETS);
+
+    // Only the existing dynamic endpoints and future hashed chunks may use the tunnel.
+    // Preview deployments never contact an origin.
+    if (live && (/^\/(admin|apply|v1)(\/|$)/.test(path)
+        || path.startsWith("/_next/static/") || /^\/[0-9a-f]{32}\.txt$/.test(path))) {
+      return fetch(request);
+    }
+    return new Response(null, {status: 404, headers: safety});
+  },
+};

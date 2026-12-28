@@ -50,6 +50,10 @@ python3 ops/mvpass/tunnel.py
 python3 ops/mvpass/check.py --www
 ```
 
+## 공개 홈페이지
+
+공개 웹 변경은 맥에 배포한 후 [Cloudflare 독립 배포 절차](public-site/README.md)를 실행해야 운영 도메인에 반영된다.
+
 ## 업데이트와 복구
 
 먼저 실행 중인 이미지 태그를 기록한다. 기존 운영 키를 유지한다. 서비스가 정상일 때 운영 DB의 백업을 만들고 목차를 확인한다. 실제 복원 검증은 동일한 역할을 갖춘 격리 환경의 빈 DB에서 `pg_restore --exit-on-error`로 수행한다.
