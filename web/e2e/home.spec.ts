@@ -156,6 +156,9 @@ test("대관·행사·대여는 키오스크 신청서와 처리 내역, 관리�
     await expect(enlarge).toBeFocused();
     await section.getByRole("button",{name:done+" 화면 보기"}).click();
     await expect(section.getByRole("button",{name:label==="행사 신청"?"행사 신청 완료 크게 보기":label+" 처리 결과 크게 보기"})).toBeVisible();
+    await section.locator(".mp-request-display").click();
+    await expect(modal.locator(".mp-receipt-summary strong")).toHaveText(done);
+    await page.keyboard.press("Escape");
     await section.getByRole("button",{name:"관리자 화면 보기"}).click();
     await expect(modal).toHaveAccessibleName(label+" 관리자 화면");
     await expect(modal.getByRole("img")).toHaveJSProperty("naturalWidth",1995);
@@ -501,6 +504,18 @@ test("구간 탐색과 관리자 예시가 세로 스크롤과 역방향 이동�
   }
   await page.setViewportSize({width:390,height:844});
   await expect(section.locator(".mp-console-demo")).toBeHidden();
+  for (const index of [0,1,2,1,0]) {
+    await section.evaluate((el,i)=>{
+      const stage=el.querySelector<HTMLElement>("[data-demo]")!;
+      const top=el.getBoundingClientRect().top-parseFloat(getComputedStyle(stage).top);
+      scrollBy({top:top+(el.getBoundingClientRect().height-stage.offsetHeight)*(i+.5)/3,behavior:"instant"});
+    },index);
+    await expect(section).toHaveAttribute("data-index",String(index));
+    await expect(section.locator("article").nth(index)).toHaveCSS("opacity","1");
+    await expect(section.locator("figure").nth(index)).toBeInViewport({ratio:.99});
+    await expect(section.locator("h2")).toBeInViewport({ratio:.99});
+  }
+  await page.emulateMedia({reducedMotion:"reduce"});
   for (const figure of await section.locator("figure").all()) {
     await expect(figure).toContainText("이페이스 · 예시 데이터");
     await expect(figure).toBeVisible();
@@ -521,6 +536,9 @@ for (const [width,height] of [[1440,880],[390,844]] as const) {
       await page.locator("#desk").evaluate((el,step)=>{
         scrollBy({top:el.getBoundingClientRect().top + (el.clientHeight-innerHeight)*step,behavior:"instant"});
       },position);
+      await expect(page.locator(".mp-header")).toHaveCSS("background-color","rgba(0, 0, 0, 0)");
+      await expect.poll(()=>clip.evaluate(el=>el.getBoundingClientRect().top)).toBeCloseTo(0,0);
+      await expect(page.locator("#desk")).toHaveAttribute("data-full","");
       await expect.poll(()=>clip.evaluate(el=>(el as HTMLVideoElement).currentTime))
         .toBeCloseTo(position===.48 ? 3.12 : position===.84 ? 7.71 : .02,1);
     }
@@ -618,6 +636,13 @@ for (const [width,height] of [[1440,880],[390,844]] as const) {
           return (tap.top+tap.height/2-image.top)/image.height;
         })).toBeCloseTo(step===4 ? .606 : .585, 2);
         await expect(applications.locator(".mp-request-kinds")).toBeInViewport({ratio:.99});
+      } else {
+        await expect.poll(()=>preview.locator(".mp-receipt-summary").evaluate(el=>{
+          const content=el.getBoundingClientRect();
+          const glass=el.closest(".mp-request-glass")!.getBoundingClientRect();
+          return Math.max(Math.abs(content.left+content.right-glass.left-glass.right),
+            Math.abs(content.top+content.bottom-glass.top-glass.bottom))/2;
+        })).toBeLessThan(1);
       }
     }
     const attendance = page.locator("#attendance");

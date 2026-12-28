@@ -14,17 +14,47 @@ export function SectionRail({lang = "ko"}: {lang?: Language}) {
   ];
   useEffect(() => {
     const nav = rail.current;
-    if (!nav) return;
+    const site = nav?.closest(".mp-flow");
+    const header = site?.querySelector<HTMLElement>(".mp-header");
+    if (!nav || !site || !header) return;
+    // Clip foreground content only. Photos and film stay behind the transparent masthead.
+    const content = site.querySelectorAll<HTMLElement>("main .mp-frame, .mp-footer > .mp-frame, .mp-tablet-stage, #desk-title");
+    const crossing = new Set<HTMLElement>();
+    let boundary: IntersectionObserver;
+    let edge = 0;
+    const watchEdge = () => {
+      boundary?.disconnect();
+      edge = header.offsetHeight;
+      boundary = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+          const block = entry.target as HTMLElement;
+          if (entry.isIntersecting) crossing.add(block);
+          else {
+            crossing.delete(block);
+            block.style.removeProperty("clip-path");
+          }
+        }
+        schedule();
+      }, {rootMargin:"100px 0px " + (edge + 120 - innerHeight) + "px 0px"});
+      content.forEach(block => boundary.observe(block));
+    };
     const anchors = Array.from(nav.querySelectorAll("a"));
     const targets = anchors.map(a => document.getElementById(a.hash.slice(1))!);
     let points: number[] = [];
     let current = -1, frame = 0;
     function paint() {
       frame = 0;
-      nav?.toggleAttribute("data-scrolled", scrollY > 30);
+      const cuts = Array.from(crossing, block => {
+        const {top,height} = block.getBoundingClientRect();
+        return {block,cut:Math.min(height,edge-top)};
+      });
       if (!points.length) points = targets.map(el => el.getBoundingClientRect().top + scrollY -
         (parseFloat(getComputedStyle(el).scrollMarginTop) || 0));
       const index = points.reduce((last, y, i) => y <= scrollY + innerHeight * .35 ? i : last, 0);
+      for (const {block,cut} of cuts) {
+        const clip = cut > .5 ? "inset(" + Math.round(cut) + "px -100vw -100vh)" : "";
+        if (block.style.clipPath !== clip) block.style.clipPath = clip;
+      }
       if (current !== index) {
         anchors[current]?.removeAttribute("aria-current");
         anchors[index]?.setAttribute("aria-current", "location");
@@ -36,14 +66,18 @@ export function SectionRail({lang = "ko"}: {lang?: Language}) {
     const observer = new ResizeObserver(measure);
     targets.forEach(target=>observer.observe(target));
     addEventListener("scroll",schedule,{passive:true});
-    addEventListener("resize",measure);
+    const resize = () => { watchEdge(); measure(); };
+    watchEdge();
+    addEventListener("resize",resize);
     addEventListener("pageshow",measure);
     paint();
     return () => {
       observer.disconnect();
       cancelAnimationFrame(frame);
       removeEventListener("scroll",schedule);
-      removeEventListener("resize",measure);
+      boundary.disconnect();
+      crossing.forEach(block => block.style.removeProperty("clip-path"));
+      removeEventListener("resize",resize);
       removeEventListener("pageshow",measure);
     };
   }, []);

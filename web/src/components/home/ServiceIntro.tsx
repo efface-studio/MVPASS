@@ -7,12 +7,20 @@ import { useState } from "react";
 import { QuarterGraph, ReportPreview } from "./ReportPreview";
 import { Customization } from "./Customization";
 
+// Limit the inherited scroll variable to the moving layers, outside the table.
+function moveLayers(stage: HTMLElement, progress: number) {
+  const value=String(progress);
+  stage.querySelectorAll<HTMLElement>(".mp-ledger, .mp-demo-pointer").forEach(layer=>{
+    layer.style.setProperty("--lift",value);
+  });
+}
+
 export function ServiceIntro({lang = "ko"}: {lang?: Language}) {
   const t = words(lang);
   const [month, setMonth] = useState(-1);
   const [sheet, setSheet] = useState(2);
   const {scene} = useScrollScene<HTMLDivElement>((stage, progress) => {
-    stage.style.setProperty("--lift", String(progress));
+    moveLayers(stage,progress);
     setMonth(progress < .26 || progress >= .9 ? -1 : progress < .46 ? 0 : progress < .66 ? 1 : 2);
     stage.querySelectorAll<HTMLElement>(".mp-months i").forEach((bar, index) => {
       const start = index * .005;
@@ -20,7 +28,9 @@ export function ServiceIntro({lang = "ko"}: {lang?: Language}) {
     });
   });
   const {scene: workbook} = useScrollScene<HTMLDivElement>((stage, progress) => {
-    stage.style.setProperty("--lift", String(progress));
+    moveLayers(stage,progress);
+    const report=stage.querySelector<HTMLElement>(".mp-report");
+    if (report) report.style.transform="translateY("+((1-progress)*18)+"px)";
     setSheet(progress < .26 || progress >= .73 ? 2 : progress < .5 ? 0 : 1);
     stage.style.setProperty("--fill", String(ramp(progress, 0, .18)));
   });

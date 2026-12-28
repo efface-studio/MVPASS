@@ -16,7 +16,9 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
     let raf=0, visible=false, target=0;
     function seek(){
       if (!movie || movie.seeking || movie.readyState<1 || !Number.isFinite(movie.duration)) return;
-      const time=(movie.duration-1/30)*target;
+      // Seek once per encoded frame, including during slow touch drags.
+      const fps=30;
+      const time=Math.round((movie.duration*fps-1)*target)/fps;
       if (Math.abs(movie.currentTime-time)>.012) movie.currentTime=time;
     }
     const draw=()=>{
@@ -39,6 +41,7 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
       const p=Math.max(0,Math.min(1,-rect.top/Math.max(1,distance)));
       const reveal=ramp(p,0,.18)*(1-ramp(p,.91,1));
       target=ramp(p,.145,.93);
+      root.toggleAttribute("data-full",reveal > .89);
       root.style.setProperty("--open",reveal.toFixed(4));
       root.style.setProperty("--front",String(ramp(p,.13,.19)*(1-ramp(target,.32,.46))));
       root.style.setProperty("--back",String(ramp(target,.70,.80)*(1-ramp(p,.92,1))));
@@ -72,6 +75,7 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
         const data = await response.blob();
         if (signal.aborted) return;
         url = URL.createObjectURL(data);
+        movie.preload = "auto";
         movie.src = url;
         movie.load();
       } catch {
@@ -84,11 +88,14 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
     };
     const check=()=>{
       const poster = name !== "desk" ? `/product/${name}.webp` : portrait.matches ? "/product/portrait.webp" : "/product/desk.webp";
-      if ((visible || reduce.matches) && movie.getAttribute("poster") !== poster) movie.poster = poster;
+      if (visible && movie.getAttribute("poster") !== poster) movie.poster = poster;
       if (reduce.matches || !movie.canPlayType("video/mp4")) {
         stage?.setAttribute("data-still", "");
         release();
-        if (!stage) root.removeAttribute("style");
+        if (!stage) {
+          root.removeAttribute("style");
+          root.removeAttribute("data-full");
+        }
         return;
       }
       stage?.removeAttribute("data-still");

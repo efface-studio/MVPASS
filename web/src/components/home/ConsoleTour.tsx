@@ -5,9 +5,11 @@ import { Expand, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { words, type Language } from "@/lib/publicLocale";
 
+import { useScrollScene } from "./useScrollScene";
+
 export function ConsoleTour({lang="ko"}:{lang?: Language}) {
   const t = words(lang);
-  const root = useRef<HTMLElement>(null);
+
   const dialog = useRef<HTMLDialogElement>(null);
   const [zoom, setZoom] = useState<number>();
   const screens = [
@@ -21,18 +23,27 @@ export function ConsoleTour({lang="ko"}:{lang?: Language}) {
       t("예약 시간과 승인 상태를 함께 살펴보세요.","Review times and approvals together.","同时查看预约时间和审批状态。","予約時間と承認状況を一覧で。"),
       t("세미나실 A에 6명 예약이 들어왔어요. 담당자가 장소와 인원을 확인하고 승인할 수 있어요.","A group of six requested Seminar Room A. Staff can check the details before approving.","有 6 人申请使用 A 研讨室。工作人员核对场地和人数后即可批准。","セミナー室Aに6名の申請。担当者が場所と人数を確認し、承認できます。")],
   ] as const;
+  const {scene:root}=useScrollScene((stage,progress)=>{
+    if (dialog.current?.open || !window.matchMedia("(max-width:850px)").matches) return;
+    const section=stage.parentElement;
+    const index=String(Math.min(screens.length-1, Math.floor(progress*screens.length)));
+    if (section && section.dataset.index!==index) section.dataset.index=index;
+  });
+
   useEffect(()=>{
     const section=root.current;
     if (!section) return;
     const cards=Array.from(section.querySelectorAll<HTMLElement>("article"));
+    const mobile=window.matchMedia("(max-width:850px)");
     const observer=new IntersectionObserver(entries=>{
+      if (mobile.matches) return;
       for (const e of entries) if (e.isIntersecting) {
         section.dataset.index=String(cards.indexOf(e.target as HTMLElement));
       }
     },{rootMargin:"-45% 0px -45%"});
     cards.forEach(card=>observer.observe(card));
     return ()=>observer.disconnect();
-  },[]);
+  },[root]);
   const expand=t("크게 보기","Zoom","放大","拡大");
   const sample=t("이페이스 · 예시 데이터","efface · Sample data","efface · 示例数据","efface · サンプルデータ");
   function open(i:number) {
@@ -40,9 +51,9 @@ export function ConsoleTour({lang="ko"}:{lang?: Language}) {
     dialog.current?.showModal();
   }
   return <section className="mp-console" ref={root} id="console" aria-labelledby="tour-title">
-    <div className="mp-frame">
+    <div className="mp-frame" data-pin data-demo>
       <header><span>MovePass Admin</span>
-        <h2 id="tour-title">{t("여러 지점의 출석과 예약을","Every location,","多个分店的签到和预约","各拠点の出席と予約を")}<br/>{t("한 화면에서 관리하세요.","one dashboard.","一屏管理。","ひとつの画面で。")}</h2>
+        <h2 id="tour-title">{t("여러 지점의 출석과 예약을","Every location,","多个分店的签到和预约","各拠点の出席と予約を")}<br/>{" "}{t("한 화면에서 관리하세요.","one dashboard.","一屏管理。","ひとつの画面で。")}</h2>
       </header>
       <div className="mp-console-story">
         <div>{screens.map(([label,title,body],i)=><article key={label}>

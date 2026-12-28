@@ -15,7 +15,7 @@ export function EnrollmentScene({lang = "ko"}: {lang?: Language}) {
     <div className="mp-register" data-take>
       <div className="mp-frame mp-kiosk grid items-center">
         <div className="mp-enroll-film" aria-hidden="true">
-          <video muted playsInline preload="auto" poster="/product/enroll.webp"/>
+          <video muted playsInline preload="none"/>
           <div className="mp-scan-caption">
             <span>{t("눈·코·입 위치 확인","Locating facial landmarks","定位五官","目・鼻・口の位置を確認")}</span>
             <span>{t("얼굴 깊이 확인","Checking facial depth","检测面部深度","顔の奥行きを確認")}</span>
