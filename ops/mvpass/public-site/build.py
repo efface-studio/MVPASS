@@ -10,7 +10,7 @@ import tempfile
 from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parent
-PAGES = ("/", "/home", "/pricing", "/guide", "/guide/entry-exit",
+PAGES = ("/", "/home", "/pricing", "/contact", "/guide", "/guide/entry-exit",
          "/guide/reports", "/guide/qr-attendance", "/guide/youth-center",
          "/policies", "/policies/privacy", "/policies/terms", "/policies/cookies", "/policies/face")
 LOCALES = ("/en", "/zh", "/ja")

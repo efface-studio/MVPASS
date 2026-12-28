@@ -1,3 +1,4 @@
+import { contactLink } from "@/components/home/contactLink";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { connection } from "next/server";
 import { kioskSystems } from "@/lib/install";
@@ -111,7 +112,7 @@ export default async function Guide() {
             <p id="representative">운영사는 {publisher.name}({publisher.alias})이며 대표자는 {publisher.representative}입니다.
               서비스 이름은 Move와 Pass를 이어 쓴 MovePass(무브패스)입니다. 로고에는 Move를 MV로 줄여 MVPASS로 표시합니다.</p>
             <a href={pricingPath}>등급별 기능과 비용 비교<ArrowRight aria-hidden/></a>
-            <a href={"mailto:contact@efface.dev?subject=" + encodeURIComponent("무브패스 도입 문의")}>도입 문의<ArrowUpRight aria-hidden/></a>
+            <a href={contactLink("ko")}>도입 문의<ArrowUpRight aria-hidden/></a>
           </section>
         </article>
       </div>

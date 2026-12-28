@@ -18,9 +18,9 @@ const links = [
   ["#faq", "자주 묻는 질문"],
 ] as const;
 const menu = [overview, ...features, ...links];
-const contact = "mailto:contact@efface.dev?subject=MovePass%20도입%20문의";
 
-export function SiteHeader({ page = "home", lang = "ko" }: { page?: PublicPage | "policies"; lang?: Language }) {
+
+export function SiteHeader({ page = "home", lang = "ko" }: { page?: PublicPage | "policies" | "contact"; lang?: Language }) {
   // A second hint during hydration makes WebKit fetch the CSS font twice.
   // Text pages use the server hint, while the home page prioritizes its photo.
   if (page !== "home" && typeof window === "undefined") {
@@ -182,14 +182,14 @@ export function SiteHeader({ page = "home", lang = "ko" }: { page?: PublicPage |
           <div id="feature-links" hidden={!showFeatures}>{features.map(link)}</div>
         </div>
         {links.map(link)}
-        <a className="mp-mobile-contact" href={lang==="ko"?contact:"mailto:contact@efface.dev?subject=MovePass"} onClick={close}>{n.contact}<ArrowUpRight size={18} aria-hidden/></a>
+        <a className="mp-mobile-contact" href={base + "/contact"} onClick={close}>{n.contact}<ArrowUpRight size={18} aria-hidden/></a>
       </nav>
       <div className="mp-actions">
         <a className="mp-static-link" href={base + (page === "guide" ? "/pricing" : guidePath)}>
           {page === "guide" ? n.prices : n.guide}
         </a>
         <a className="mp-login" href={adminPath}>{n.login}</a>
-        <a className="mp-contact" href={lang==="ko"?contact:"mailto:contact@efface.dev?subject=MovePass"}>{n.contact}<ArrowUpRight size={17} strokeWidth={2} aria-hidden/></a>
+        <a className="mp-contact" href={base + "/contact"}>{n.contact}<ArrowUpRight size={17} strokeWidth={2} aria-hidden/></a>
       </div>
     </div>
   </header>;

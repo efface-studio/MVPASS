@@ -50,7 +50,7 @@ test("구매 비용과 유지보수비를 구분하고 화면 크기가 바뀌�
   await expect(option).toContainText("월 150,000원");
   await expect(option).toContainText("연 180만 원");
   await expect(option).toContainText("프로그램 안내·신청");
-  await expect(option.getByRole("link",{name:"홈페이지 제작 문의"})).toHaveAttribute("href",/^mailto:contact@efface\.dev/);
+  await expect(option.getByRole("link",{name:"홈페이지 제작 문의"})).toHaveAttribute("href","/contact?topic=website");
   for (const n of [12,36]) {
     const cells=matrix.getByRole("row").filter({hasText:n===12?"1년 분납":"3년 분납"}).getByRole("cell");
     await expect(cells).toHaveCount(3);
@@ -82,11 +82,11 @@ test("구매 비용과 유지보수비를 구분하고 화면 크기가 바뀌�
   }
   await expect(page.locator("#pricing")).toContainText("서버 관리와 정기 점검");
   await expect(page.locator("#pricing")).toContainText("예시 금액");
-  await expect(page.locator("#pricing")).toContainText("개인정보를 지운 빈 양식을 보내 주세요");
+  await expect(page.locator("#pricing")).toContainText("개인정보를 지운 빈 양식");
   await expect(page.locator("#pricing")).toContainText("베이직은 PDF, 스탠다드와 기관·단체·센터는 Excel과 PDF");
   const inquiry=await page.getByRole("link",{name:"양식 맞춤 제작 문의"}).getAttribute("href");
-  expect(decodeURIComponent(inquiry??"")).toContain("개인정보를 지운 빈 양식");
-  await expect(page.locator("#pricing tfoot a").first()).toHaveAttribute("href",/^mailto:contact@efface\.dev/);
+  expect(inquiry).toEqual("/contact?topic=reports");
+  await expect(page.locator("#pricing tfoot a").first()).toHaveAttribute("href","/contact?plan=basic");
 });
 
 test("가격 안내는 모바일에서도 별도 주소로 열리고 홈의 지정한 메뉴로 돌아간다",async ({page})=>{
@@ -126,11 +126,8 @@ test("필요 기능과 유지보수 기간을 바꾸면 추천 등급과 일시 
   await expect(result.getByRole("heading")).toHaveText("기관·단체·센터");
   await expect(totals).toHaveText(["19,000,000원","19,800,000원"]);
   await expect(result).toContainText("부가세(VAT)와 서버비는 별도");
-  const mail=await result.getByRole("link",{name:"선택한 조건으로 문의"}).getAttribute("href");
-  const body=new URL(mail!).searchParams.get("body");
-  expect(body).toContain("기관·단체·센터");
-  expect(body).toContain("장소 대관, 얼굴 등록·인증");
-  expect(body).toContain("19,800,000원");
+  const href=await result.getByRole("link",{name:"선택한 조건으로 문의"}).getAttribute("href");
+  expect(href).toEqual("/contact?plan=institution&months=36&topic=rooms&topic=face&topic=website");
   for(const input of await estimate.getByRole("checkbox").all())await input.check();
   for(const width of [320,375,390,680,768,1101,1280,1640]){
     await page.setViewportSize({width,height:820});

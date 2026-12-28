@@ -28,6 +28,14 @@ def check(url, encoding='identity'):
                 raise RuntimeError("Unexpected HTML encoding or transformation policy on " + url)
             if compressed:
                 body = gzip.decompress(body)
+            path = urlparse(url).path
+            locale = next((lang for lang in LOCALES if path == lang or path.startswith(lang + "/")), "")
+            if (landing or path.endswith("/pricing")) and f'href="{locale}/contact"'.encode() not in body:
+                raise RuntimeError("Missing inquiry link on " + url)
+            if path.endswith("/contact") and not all(
+                f'name="{name}"'.encode() in body for name in ("phone", "email", "consent")
+            ):
+                raise RuntimeError("Incomplete inquiry form on " + url)
             styles = re.findall(rb'<link rel="stylesheet" href="(/_next/static/css/[^"]+)"', body)
             if not styles or any(f"<{path.decode()}>; rel=preload; as=style" not in hints for path in styles):
                 raise RuntimeError("Missing stylesheet preload on " + url)
