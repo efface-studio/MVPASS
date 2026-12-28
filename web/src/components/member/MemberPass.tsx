@@ -26,7 +26,10 @@ function CurrentTicket({ticket,renew}:{ticket:Ticket;renew:()=>void}){
       !seconds||paused?<p role="status">{warning?"키오스크에서 처리 결과를 확인해 주세요.":"QR 상태를 확인하고 있어요."}</p>:<>
         <p>화면을 밝게 하고 QR 하나만 보여 주세요.</p>
         <MemberCode matrix={ticket.matrix} label="키오스크에 보여 줄 회원 QR 코드"/>
-        <strong>남은 시간 {seconds}초</strong>
+        <div className="ticket-validity">
+          <strong>남은 시간 {seconds}초</strong>
+          <progress max={ticket.seconds} value={seconds} aria-label="QR 남은 시간" aria-valuetext={seconds+"초"}/>
+        </div>
       </>}
     {warning&&<p role="alert" className="notice error">{warning}</p>}
     {!seconds&&warning&&<button className="link" type="button" onClick={retry}>출석 결과 다시 확인</button>}
@@ -74,8 +77,8 @@ export function MemberPass({member}:{member:Member}){
   return <>
     <aside className="member-pass">
       {!open&&error&&<p className="notice error" role="alert">{error}</p>}
-      <button type="button" className="btn primary" onClick={issue} disabled={busy}>
-        <QrCode/>{busy&&!open?"QR 정리 중":"QR 생성"}
+      <button type="button" className="btn ticket-launch" aria-haspopup="dialog" onClick={issue} disabled={busy}>
+        <QrCode aria-hidden/>{busy&&!open?"QR 정리 중":"QR 생성"}
       </button>
     </aside>
     {open&&<Modal title="회원 QR" close={close}>

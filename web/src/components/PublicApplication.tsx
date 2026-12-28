@@ -90,8 +90,8 @@ function ReceiptView({siteKey,site,nonce,initial}: {siteKey:string;site:string;n
     <header>
       <h2 id="receipt-title">{type.title} · {status}</h2>
       <button type="button" className="icon" aria-label="신청 상태 새로고침" disabled={busy} aria-busy={busy} onClick={retry}><RefreshCw/></button>
+      {busy&&<span className="receipt-sync" role="status"><span className="sr-only">신청 상태를 확인하고 있어요.</span></span>}
     </header>
-    {busy&&<p role="status" className="muted">신청 상태를 확인하고 있어요.</p>}
     {issue&&<div role="alert" className="receipt-update">
       <p><strong>마지막으로 확인한 내역입니다.</strong>{issue}</p>
       <button type="button" className="btn" onClick={retry}>다시 시도</button>

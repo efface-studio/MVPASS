@@ -149,7 +149,7 @@ export default function Signup({organization,branch,step,advance,back,edit,compl
     <h2 ref={heading} tabIndex={-1}>{rules?steps[step]:sites.data?"회원가입 신청":"회원가입"}</h2>
     {link&&step===0&&<p className="social-info">{providers[link.provider].name} 계정을 이 기관의 새 회원 정보에 연결합니다.</p>}
     {!!sites.data?.length&&!rules&&<p className="access-intro">가입 신청 후 담당자가 승인하면 로그인할 수 있어요.</p>}
-    {!sites.data?<PortalLoading error={sites.error} retry={sites.retry}/>:!sites.data.length?<p className="member-missing">현재 가입 신청을 받는 사업장이 없습니다. 기관에 문의해 주세요.</p>:
+    {!sites.data?<PortalLoading shape="form" error={sites.error} retry={sites.retry}/>:!sites.data.length?<p className="member-missing">현재 가입 신청을 받는 사업장이 없습니다. 기관에 문의해 주세요.</p>:
       <form className="member-form" onSubmit={submit} noValidate onInput={edit} onChange={()=>{edit();if(error)fail("");}}>
         <fieldset data-step="0" disabled={busy} hidden={step!==0}>
           {sites.data.length>1&&selected?<label>{siteTitle}<Picker label={siteTitle+" · "+siteName(selected)} value={id} required
@@ -159,7 +159,7 @@ export default function Signup({organization,branch,step,advance,back,edit,compl
           <Credentials signup/>
           {rules&&<PasswordField create name="repeat" label="비밀번호 확인"/>}
         </fieldset>
-        {!form.data?<PortalLoading error={form.error} retry={form.retry}/>:<>
+        {!form.data?<PortalLoading shape="form" error={form.error} retry={form.retry}/>:<>
           <fieldset key={id} data-step="1" hidden={!!rules&&step!==1} disabled={busy||!!rules&&step===0}>
             {!rules&&<h3 className="form-part">이용자 정보</h3>}
             <label>{rules?"실제 이용자 이름":"이름"}<input name="name" autoComplete={rules?"off":"name"} maxLength={80} required placeholder="이름 입력"/></label>

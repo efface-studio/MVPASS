@@ -34,7 +34,7 @@ function useDirectoryScreens(enabled:boolean){
 
 function GuestSites({home}:{home:Home}) {
   if(!home.sites.length)return <EmptyResults icon="history" title="현재 온라인으로 신청할 수 있는 서비스가 없어요" description="신청 방법은 지점에 문의해 주세요."/>;
-  return <section aria-labelledby="member-sites">
+  return <section className="guest-sites" aria-labelledby="member-sites">
     <h2 id="member-sites">{home.member?"비회원 이용 신청":"이용 지점 선택"}</h2>
     <ul className="member-list">{home.sites.map(site=>
       <li key={site.key}><a href={"/apply#"+site.key}>
@@ -85,11 +85,11 @@ function MemberArea({home,user,set}:{home:Home;user:Member|null;set:(person:Memb
     void finishRedirect();
     return ()=>{active=false;};
   },[home.slug,starting,user,set]);
-  if(starting)return <><PortalHeader/><PortalLoading/></>;
+  if(starting)return <><PortalHeader/><PortalLoading shape="home"/></>;
   if(!home.member){
     return <>
       <PortalHeader home={home}/>
-      {center?(screens?<screens.CenterHome home={home}/>:<PortalLoading/>):<>
+      {center?(screens?<screens.CenterHome home={home}/>:<PortalLoading shape="home"/>):<>
         <PortalWelcome home={home}/><GuestSites home={home}/>
       </>}
     </>;
@@ -104,7 +104,7 @@ function MemberArea({home,user,set}:{home:Home;user:Member|null;set:(person:Memb
       signup={home.signup} enter={person=>enter(person,selection)}/>
   </AccessLayout>;
   const Work=center?screens?.CenterWorkspace:Workspace;
-  const directory=screens?<screens.CenterHome home={home} login={enter}/>:<PortalLoading/>;
+  const directory=screens?<screens.CenterHome home={home} login={enter}/>:<PortalLoading shape="home"/>;
   return <>
     <PortalHeader home={home} member={user??undefined}/>
     {message&&<p className="notice member-message" role="status" data-success={message.success}>
@@ -112,7 +112,7 @@ function MemberArea({home,user,set}:{home:Home;user:Member|null;set:(person:Memb
     </p>}
     {user?<SessionBoundary area="member" session={user} update={person=>{if(!person)connect(undefined);if(person?.csrf!==user.csrf)resumeAt(undefined);set(person);}}>
       {linking||<section key={user.csrf}>
-      {Work?<Work member={user} organization={home.name} selection={selection} exit={()=>{resumeAt(undefined);set(null);}}/>:<PortalLoading/>}
+      {Work?<Work member={user} organization={home.name} selection={selection} exit={()=>{resumeAt(undefined);set(null);}}/>:<PortalLoading shape="home"/>}
       <LoginSettings member={user} refresh={enter} changed={()=>{
         resumeAt(undefined);connect(undefined);set(null);
         notice({text:"비밀번호를 변경했습니다. 새 비밀번호로 다시 로그인해 주세요.",success:true});
@@ -120,8 +120,8 @@ function MemberArea({home,user,set}:{home:Home;user:Member|null;set:(person:Memb
       }}/>
     </section>}
     </SessionBoundary>:linking?linking:center?directory:<AccessLayout home={home}>
-      <Account slug={home.slug} organization={home.name} signup={home.signup} enter={enter}/>
-      {home.sites.length>0&&<GuestSites home={home}/>}
+      <Account slug={home.slug} organization={home.name} signup={home.signup} enter={enter}
+        guestSites={home.sites.length>0&&<GuestSites home={home}/>}/>
     </AccessLayout>}
   </>;
 }
@@ -171,6 +171,6 @@ export function MemberHome() {
     };
   },[revision]);
   return <OrganizationBrand name={home?.name??""} branding={home?.branding}><main className="member-shell">
-    {home?<MemberArea home={home} user={user} set={set}/>:<><PortalHeader/><PortalLoading error={error}/></>}
+    {home?<MemberArea home={home} user={user} set={set}/>:<><PortalHeader/><PortalLoading shape="home" error={error}/></>}
   </main></OrganizationBrand>;
 }

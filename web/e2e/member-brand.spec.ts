@@ -56,6 +56,20 @@ test("밝은 기관색을 보존하면서 표시 문구와 배경의 명도 대�
   expect(ratio).toBeGreaterThanOrEqual(4.5);
 });
 
+test("밝은 회원증과 긴 기관명에도 QR 버튼과 소속을 함께 표시한다",async({page})=>{
+  const org="서울특별시 어린이 청소년 생활문화 지원센터";
+  await page.setViewportSize({width:320,height:680});
+  await open(page,"member",true,{org,member:"예약 회원"});
+  const pass=page.locator(".portal-person");
+  await expect(pass).toHaveCSS("background-color","rgb(255, 222, 24)");
+  await expect(pass.locator("h1")).toHaveCSS("color","rgb(0, 0, 0)");
+  const start=page.getByRole("button",{name:"QR 생성"});
+  await expect(start).toBeVisible();
+  const bottom=await pass.locator(".portal-person-info").evaluate(el=>el.getBoundingClientRect().bottom);
+  expect(await start.evaluate(el=>el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(bottom);
+  expect(await pass.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+});
+
 for(const mode of ["guest","member","basic"] as const){
   test("긴 서비스 이름을 줄이지 않고 작은 화면에서도 메뉴를 선택한다 · "+mode,async({page})=>{
     const menu=await open(page,mode);

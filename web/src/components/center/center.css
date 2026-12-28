@@ -13,7 +13,7 @@
   margin-bottom:-1px; font-size:16px; font-weight:660;
   color:#526277; border-bottom:3px solid transparent; max-width:100%;
 }
-.yc-tabs .portal-symbol { width:38px; }
+.yc-tabs .portal-symbol { width:23px; }
 .yc-tabs:has(>button:nth-child(3)) button { flex-direction:column; justify-content:start; }
 .yc-tabs button[aria-pressed=true] { border-color:currentColor; color:var(--color-sea); }
 .yc-tabs button:hover,.yc-row:hover strong { color:var(--color-sea); }
@@ -23,11 +23,11 @@
 .yc-facilities>p,.yc-detail>p,.yc-approval>p { margin-bottom:14px; }
 .yc-detail .asset-photo { margin:5px 0 14px; border-radius:14px; }
 .yc-row { width:100%; min-width:0; padding:18px 2px; text-align:left; gap:16px; border-bottom:1px solid var(--color-line); }
-.yc-row .portal-symbol { width:56px; margin:0 6px; }
+.yc-row .portal-symbol { width:50px; height:50px; padding:12px; border-radius:13px; background:#f1f4f7; color:#384860; }
 .yc-row small.yc-availability { color:var(--color-sea); font-size:13px; font-weight:610; margin:0 0 2px; }
 .yc-row small.yc-availability[data-closed=true] { color:var(--color-muted); }
 .yc-row>span:first-of-type { flex:1; min-width:0; }
-.yc-row>svg { width:18px; flex:none; color:var(--color-muted); }
+.yc-row>svg:last-child { width:18px; flex:none; color:var(--color-muted); }
 .yc-row strong { display:block; font-size:18px; }
 .yc-row small { display:block; margin-top:5px; font-size:14px; color:var(--color-muted); }
 .yc-row .asset-thumb { width:87px; height:73px; flex:none; border-radius:12px; object-fit:cover; }
@@ -109,12 +109,12 @@
   .yc-selection h2 { font-size:21px; }
   .yc-entry { gap:6px; }
   .yc-tabs { margin-bottom:18px; }
-  .yc-tabs .portal-symbol { width:36px; }
+  .yc-tabs .portal-symbol { width:22px; }
   .yc-tabs:has(>button:nth-child(3)) button { font-size:15px; }
   .yc-tabs:has(>button:nth-child(5)) button { font-size:14px; }
   .yc-row { gap:12px; padding:16px 0; }
   .yc-row strong { font-size:17px; }
-  .yc-row .portal-symbol { width:48px; margin:0; }
+  .yc-row .portal-symbol { width:46px; height:46px; padding:11px; }
   .yc-row .asset-thumb { width:72px; height:68px; }
   .yc-days button { min-height:44px; border-radius:11px; }
   .yc-person { gap:6px; }

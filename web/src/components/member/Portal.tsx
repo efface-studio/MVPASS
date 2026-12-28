@@ -1,13 +1,12 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, CircleHelp, MapPin, Search, X } from "lucide-react";
+import { Building2, CalendarDays, ChevronDown, CircleHelp, ClipboardList, DoorOpen, MapPin, Package, QrCode, Search, UserRound, UsersRound, X } from "lucide-react";
 import { applicationKinds, type Kind } from "@/lib/applications";
 import { type PortalOptions, directoryTabs, hasModule, usesDirectory } from "@/lib/servicePolicy";
 import type { Member } from "./Account";
 import type { Branding } from "@/lib/branding";
-import { Brand, Modal } from "../Shared";
+import { Brand, Loading, Modal } from "../Shared";
 import { useOrganization } from "../OrganizationBrand";
 import { Campus } from "./Campus";
 
@@ -24,9 +23,14 @@ export type PortalHome = PortalOptions & {
 
 const krDate=new Intl.DateTimeFormat("ko-KR",{month:"long",day:"numeric",weekday:"long",timeZone:"Asia/Seoul"});
 
-export function ServiceIcon({service,size=52}:{service:Service|"history"|"login";size?:number}){
-  return <Image src={"/catalog/menu/"+(service==="visitor"?"event":service)+".png"} unoptimized
-    width={size} height={size} alt="" loading="eager" aria-hidden className="portal-symbol"/>;
+const serviceIcons = {
+  room:DoorOpen, visitor:CalendarDays, item:Package, clubs:UsersRound,
+  qr:QrCode, history:ClipboardList, login:UserRound,
+};
+
+export function ServiceIcon({service,size=26}:{service:Service|"history"|"login";size?:number}){
+  const Icon=serviceIcons[service];
+  return <Icon className="portal-symbol" size={size} strokeWidth={1.8} aria-hidden/>;
 }
 
 // Optional breaks between words preserve the exact name when read or copied.
@@ -40,7 +44,7 @@ export function ServiceButton({service,title,pressed,open}:{
   service:Service|"history"|"login";title:string;pressed?:boolean;open:()=>void;
 }){
   return <button type="button" data-long-title={title.length>7||undefined} aria-pressed={pressed} onClick={open}>
-    <ServiceIcon service={service} size={pressed===undefined?58:44}/><PortalName text={title}/>
+    <ServiceIcon service={service} size={pressed===undefined?27:23}/><PortalName text={title}/>
   </button>;
 }
 
@@ -138,13 +142,11 @@ export function PortalHeader({home,member}:{home?:PortalHome;member?:Member}){
   </header>;
 }
 
-export function PortalWelcome({home,children,login=false}:{home:PortalHome;children?:ReactNode;login?:boolean}){
-  const labels=home.services?.map(key=>serviceName(key,home));
-  return <div className={"portal-welcome"+(login?" signin-intro":"")}>
+export function PortalWelcome({home,children}:{home:PortalHome;children?:ReactNode}){
+  return <div className="portal-welcome">
     <div className="portal-caption">
-      <p>{login?"회원 서비스":krDate.format(new Date())}</p>
+      <p>{krDate.format(new Date())}</p>
       <h1><PortalName text={home.name}/></h1>
-      {login&&!!labels?.length&&<span>{labels.slice(0,3).join(" · ")}</span>}
       {children}
     </div>
     <Campus/>
@@ -153,7 +155,10 @@ export function PortalWelcome({home,children,login=false}:{home:PortalHome;child
 
 export function AccessLayout({home,children}:{home:PortalHome;children:ReactNode}){
   return <div className="portal-access">
-    <PortalWelcome home={home} login/>
+    <div className="signin-intro">
+      <Building2 size={18} aria-hidden/>
+      <h1><PortalName text={home.name}/></h1>
+    </div>
     <div className="portal-forms">{children}</div>
   </div>;
 }
@@ -165,18 +170,23 @@ export function BranchLabel({site,location}:{site:string;location?:string}){
   </div>;
 }
 
-export function PortalLoading({error,retry}:{error?:string;retry?:()=>void}){
+export function PortalLoading({error,retry,shape="list"}:{
+  error?:string; retry?:()=>void; shape?:"home"|"list"|"form"|"detail";
+}){
   if(error)return <div className="portal-error" role="alert"><p>{error}</p>
     <button type="button" className="btn" onClick={retry??(()=>location.reload())}>다시 시도</button>
   </div>;
-  return <div className="portal-placeholder" role="status" aria-label="불러오는 중">
-    <i/><i/><i/><i/>
+  return <div className="portal-placeholder">
+    {shape==="home"&&<div aria-hidden className="portal-shell-preview">
+      <i/><i/><i/><i/><i/>
+    </div>}
+    <Loading shape={shape==="home"?"list":shape}/>
   </div>;
 }
 
 export function EmptyResults({title,description,children,icon}:{title:string;description?:string;children?:ReactNode;icon:Service|"history"|"login"}){
   return <div className="portal-empty">
-    <ServiceIcon service={icon} size={62}/>
+    <ServiceIcon service={icon} size={33}/>
     <strong>{title}</strong>
     {description&&<p>{description}</p>}
     {children}
@@ -207,7 +217,7 @@ export function useDirectorySearch(){
 export function Guide({title,children,service}:{title:string;children:ReactNode;service?:Service|"history"|"login"}){
   return <details className="portal-guide">
     <summary>
-      {service?<ServiceIcon service={service} size={26}/>:<CircleHelp aria-hidden size={17}/>}
+      {service?<ServiceIcon service={service} size={20}/>:<CircleHelp aria-hidden size={17}/>}
       {title}<ChevronDown aria-hidden size={17}/>
     </summary>
     <div>{children}</div>

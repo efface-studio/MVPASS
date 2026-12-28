@@ -54,6 +54,20 @@ test("가입 중단 기관은 로그인과 계정 찾기만 제공하고 이용 
   await fits(page,[page.locator(".signin-intro"),page.locator(".portal-forms")]);
 });
 
+test("비회원 지점 링크는 로그인 화면에서 제공하고 계정 찾기에 들어가면 감춘다",async({page})=>{
+  const home={slug:"sample",member:true,signup:true,name:"문화센터",sites:[{name:"별관",location:"1층",key:"branch"}]};
+  await install(page,null,home);
+  await page.goto("/member");
+  const branch=page.getByRole("link",{name:/별관/});
+  await expect(branch).toHaveAttribute("href","/apply#branch");
+  await fits(page,[page.locator(".signin-intro"),page.locator(".portal-forms")],[button(page,"회원가입"),branch]);
+  await button(page,"아이디 찾기").click();
+  await expect(page.getByRole("heading",{name:"아이디 찾기"})).toBeVisible();
+  await expect(branch).toHaveCount(0);
+  await button(page,"로그인으로").click();
+  await expect(branch).toBeVisible();
+});
+
 test("지점 신청 링크는 PC에서도 신청자 이름과 연락처를 한 열에 표시한다",async({page})=>{
   const site=["a".repeat(32),"b".repeat(32),"c".repeat(64)].join(".");
   const catalog={
@@ -113,6 +127,8 @@ test("신규 접수가 닫혀도 기존 내역을 검색하고 확정된 이용 
   await page.goto("/member");
   const summary=page.locator(".member-history summary");
   await expect(summary).toContainText(entry.resource_name);
+  await expect(summary.locator("time")).toHaveAttribute("datetime","2027-01-15T17:00+09:00");
+  await expect(summary).toContainText("17:00");
   await expect(page.locator(".portal-shortcuts,.member-pass")).toHaveCount(0);
   await button(page,"검색·필터").click();
   await button(page,"취소·반려").click();

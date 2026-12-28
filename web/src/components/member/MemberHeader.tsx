@@ -6,22 +6,26 @@ import {request} from "@/lib/api";
 import {Modal} from "../Shared";
 import type {Member} from "./Account";
 import {MemberPass} from "./MemberPass";
-import {PortalName,ServiceIcon} from "./Portal";
+import {PortalName} from "./Portal";
 
 export function MemberHeader({member,organization,exit,children}:{
   member:Member;organization:string;exit:()=>void;children?:ReactNode;
 }){
   const [logout,ask]=useState(false);
   return <>
-    <div className="portal-person" data-full-name={member.name.length>9||organization.length>15}>
+    <div className="portal-person" data-qr={member.qr||undefined} data-full-name={member.name.length>9||organization.length>15}>
+      {member.qr&&<svg className="pass-lines" viewBox="0 0 360 152" preserveAspectRatio="none" aria-hidden>
+        {Array.from({length:9},(_,i)=><path key={i} d={`M -12 ${184-i*4} C 195 ${182-i*6} 208 ${98+i*8} 272 ${85-i*8} S 340 ${6-i*4} 402 -6`}/>)}
+      </svg>}
       <div className="portal-person-info">
         <p><PortalName text={organization}/></p>
         <h1><strong><PortalName text={member.name+"님"}/></strong></h1>
         {member.site!==organization&&<span><MapPin size={16} aria-hidden/><PortalName text={member.site}/></span>}
       </div>
-      {member.qr?<MemberPass member={member}/>:<ServiceIcon service="login" size={78}/>}
+      {member.qr&&<MemberPass member={member}/>}
     </div>
     <div className="portal-controls">
+      {!!(member.kinds.length||member.clubs)&&<h2>회원 서비스</h2>}
       {children}
       <button className="link" type="button" onClick={()=>ask(true)}><LogOut size={16} aria-hidden/>로그아웃</button>
     </div>

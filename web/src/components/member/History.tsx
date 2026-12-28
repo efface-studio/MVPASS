@@ -13,6 +13,17 @@ import { Picker } from "../Picker";
 import type { Member } from "./Account";
 import { EmptyResults, PortalLoading, SearchBox, serviceName, useDirectorySearch } from "./Portal";
 
+const weekday=new Intl.DateTimeFormat("ko-KR",{weekday:"long",timeZone:"Asia/Seoul"});
+
+function VisitDate({start,now}:{start:number;now:number}){
+  const iso=localDate(start);
+  const year=iso.slice(0,4);
+  return <time dateTime={iso+"+09:00"} className="visit-date">
+    <b>{iso.slice(5,10).replace("-",".")}</b>
+    <small>{year===localDate(now).slice(0,4)?weekday.format(start*1000):year+"년"}</small>
+  </time>;
+}
+
 const periods=[
   {value:"all",label:"전체"},
   {value:"open",label:"진행 중"},
@@ -81,8 +92,10 @@ export function History({member,revision,refresh}:{member:Member;revision:number
       visible.map(({entry,status,eventEnded,canCancel,cancelClosed,reason})=>{
         return <details key={entry.id} className="history-entry">
           <summary>
-            <span><small>{serviceName(entry.kind,member)} · {localDate(entry.starts).replace("T"," ")}</small>
-              <strong>{entry.resource_name||entry.event_name||"행사 신청"}</strong></span>
+            <VisitDate start={entry.starts} now={now}/>
+            <span className="visit-info"><strong>{entry.resource_name||entry.event_name||"행사 신청"}</strong>
+              <small>{serviceName(entry.kind,member)} · {localDate(entry.starts).slice(11)}</small>
+            </span>
             <Pill tone={!eventEnded&&(entry.state==="approved"||entry.state==="in_use")?"good":""}>{status}</Pill>
             <ChevronDown size={16} aria-hidden/>
           </summary>

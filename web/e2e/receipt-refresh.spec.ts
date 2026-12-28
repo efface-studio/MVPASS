@@ -19,6 +19,37 @@ const announced={...catalog,events:[{id:event.event_id,name:event.event_name,loc
 const btn=(page:Page,name:string)=>page.getByRole("button",{name,exact:true});
 const area=(page:Page)=>page.getByRole("main");
 
+test("신청 상태 재확인 중에도 취소 버튼의 터치 위치를 유지한다", async ({page}) => {
+  await page.setViewportSize({width:360,height:764});
+  await page.clock.install({time:new Date(at*1000)});
+  const gate = Promise.withResolvers<void>();
+  let reads = 0;
+  await page.route("**/v1/apply/catalog", r => r.fulfill({json:catalog, headers:{date:date()}}));
+  await page.route("**/v1/apply/receipt", async r => {
+    if (++reads === 2) await gate.promise;
+    await r.fulfill({json:event, headers:{date:date()}});
+  });
+  await page.goto(link);
+  const cancel = btn(page,"신청 취소");
+  const refresh = btn(page,"신청 상태 새로고침");
+  await expect(cancel).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const top = () => cancel.evaluate(el => el.getBoundingClientRect().top + window.scrollY);
+  const position = await top();
+  await refresh.click();
+  try {
+    await expect(refresh).toBeDisabled();
+    await expect(page.locator(".receipt").getByRole("status")).toContainText("확인하고");
+    expect(Math.abs(await top() - position)).toBeLessThan(1);
+  } finally {
+    gate.resolve();
+  }
+  await expect(refresh).toBeEnabled();
+  expect(Math.abs(await top() - position)).toBeLessThan(1);
+  await cancel.click();
+  await expect(page.getByRole("dialog", {name:"신청을 취소할까요?"})).toBeVisible();
+});
+
 for(const action of ["catalog","receipt","refresh"]){
   test("비회원 "+action+" 지연 후 주소와 조회 대상을 유지한 채 한 번만 재시도한다",async({page})=>{
     const held:Route[]=[],seen:string[]=[];

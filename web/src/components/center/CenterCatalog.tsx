@@ -23,7 +23,7 @@ export type CenterTab=DirectoryTab;
 
 function ReservationForm({member,asset,info,done}:Pick<Props,"info"|"done">&{member:Member;asset:Intake["resources"][number]}){
   const profile=useResource<{state?:"pending"|"incomplete";area?:string}>("/profile",0,0,"member");
-  if(!profile.data)return <PortalLoading error={profile.error} retry={profile.retry}/>;
+  if(!profile.data)return <PortalLoading shape="form" error={profile.error} retry={profile.retry}/>;
   if(profile.data.state==="pending")return <p>법정대리인 동의 확인이 끝나면 공간을 예약할 수 있습니다.</p>;
   if(profile.data.state==="incomplete")return <p>내 정보에서 실제 이용자 정보를 등록한 뒤 예약해 주세요.</p>;
   if(profile.data.area!==info.operations?.area)return <p>지점의 거주지 기준이 변경되었습니다. 내 정보에서 거주 여부를 다시 확인해 주세요.</p>;
