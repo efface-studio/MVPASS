@@ -23,7 +23,11 @@ const menu = [overview, ...features, ...links];
 const contact = "mailto:contact@efface.dev?subject=MovePass%20도입%20문의";
 
 export function SiteHeader({ page = "home", lang = "ko" }: { page?: PublicPage | "policies"; lang?: Language }) {
-  preload("/fonts/MovePassHome.woff2?v=177", {as: "font", type: "font/woff2", crossOrigin: "anonymous"});
+  // A second hint during hydration makes WebKit fetch the CSS font twice.
+  // Text pages use the server hint, while the home page prioritizes its photo.
+  if (page !== "home" && typeof window === "undefined") {
+    preload("/fonts/MovePassHome.woff2?v=177", {as: "font", type: "font/woff2", crossOrigin: "anonymous"});
+  }
   const base = prefix(lang);
   const home = page === "home" ? "" : base || "/home";
   const n = navigation(lang);

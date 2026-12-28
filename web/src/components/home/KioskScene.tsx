@@ -33,7 +33,7 @@ export function KioskScene({ children,lang="ko" }: { children: ReactNode;lang?: 
                 alt="청소년센터에서 얼굴 인증, QR 출석, 회원 로그인과 대관·행사·대여·동아리 서비스를 선택하는 화면"
                 loading="eager" unoptimized/>
               <i className="mp-face-touch" aria-hidden/>
-              <Image src="/product/hero-checked.webp?v=174" className="mp-verified" width={1380} height={2116}
+              <Image src="/product/hero-checked.webp?v=174" className="mp-verified" fetchPriority="low" width={1380} height={2116}
                 alt="인증 완료. 환영합니다, 홍길동님 (정기 회원). 12월 23일 13:10:41" loading="eager" unoptimized/>
             </div>
           </div>

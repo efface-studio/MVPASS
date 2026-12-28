@@ -1,5 +1,6 @@
 "use client";
 
+import { cancelScroll, scheduleScroll } from "./scrollFrame";
 import { useEffect, useRef } from "react";
 import { navigation, words, type Language } from "@/lib/publicLocale";
 
@@ -50,9 +51,8 @@ export function SectionRail({lang = "ko"}: {lang?: Language}) {
     const anchors = Array.from(nav.querySelectorAll("a"));
     const targets = anchors.map(a => document.getElementById(a.hash.slice(1))!);
     let points: number[] = [];
-    let current = -1, frame = 0;
-    function paint() {
-      frame = 0;
+    let current = -1;
+    function read() {
       const cuts = Array.from(crossing, block => {
         const {top,height} = block.getBoundingClientRect();
         return {block,cut:Math.min(height,edge-top)};
@@ -60,17 +60,20 @@ export function SectionRail({lang = "ko"}: {lang?: Language}) {
       if (!points.length) points = targets.map(el => el.getBoundingClientRect().top + scrollY -
         (parseFloat(getComputedStyle(el).scrollMarginTop) || 0));
       const index = points.reduce((last, y, i) => y <= scrollY + innerHeight * .35 ? i : last, 0);
-      for (const {block,cut} of cuts) {
-        const clip = cut > .5 ? "inset(" + Math.round(cut) + "px -100vw -100vh)" : "";
-        if (block.style.clipPath !== clip) block.style.clipPath = clip;
-      }
-      if (current !== index) {
-        anchors[current]?.removeAttribute("aria-current");
-        anchors[index]?.setAttribute("aria-current", "location");
-        current = index;
-      }
+      if (!cuts.length && current === index) return;
+      return () => {
+        for (const {block,cut} of cuts) {
+          const clip = cut > .5 ? "inset(" + Math.round(cut) + "px -100vw -100vh)" : "";
+          if (block.style.clipPath !== clip) block.style.clipPath = clip;
+        }
+        if (current !== index) {
+          anchors[current]?.removeAttribute("aria-current");
+          anchors[index]?.setAttribute("aria-current", "location");
+          current = index;
+        }
+      };
     }
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(paint); };
+    const schedule = () => scheduleScroll(read);
     const measure = () => { points = []; schedule(); };
     const observer = new ResizeObserver(measure);
     targets.forEach(target=>observer.observe(target));
@@ -80,10 +83,10 @@ export function SectionRail({lang = "ko"}: {lang?: Language}) {
     reduced.addEventListener("change",resize);
     addEventListener("resize",resize);
     addEventListener("pageshow",measure);
-    paint();
+    read()?.();
     return () => {
       observer.disconnect();
-      cancelAnimationFrame(frame);
+      cancelScroll(read);
       removeEventListener("scroll",schedule);
       boundary.disconnect();
       crossing.forEach(block => block.style.removeProperty("clip-path"));

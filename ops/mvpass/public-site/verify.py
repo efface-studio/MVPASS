@@ -5,7 +5,7 @@ import gzip
 import re
 import urllib.request
 from urllib.parse import urlparse
-from build import FILES, PAGES
+from build import FILES, LOCALES, PAGES
 
 
 def check(url, encoding='identity'):
@@ -17,11 +17,20 @@ def check(url, encoding='identity'):
         if headers.get("X-MovePass-Source") != "cloudflare" or not body:
             raise RuntimeError("Missing Worker response for " + url)
         if headers.get_content_type() == "text/html":
+            hints = ", ".join(headers.get_all("Link", []))
+            landing = urlparse(url).path in ("/", "/home", *LOCALES)
+            font = re.search(r'</fonts/MovePassHome\.woff2(?:\?v=[\w-]+)?>; rel=preload; as=font; type="font/woff2"; crossorigin',
+                             hints)
+            if bool(font) != (not landing):
+                raise RuntimeError("Unexpected font priority on " + url)
             compressed = headers.get("Content-Encoding") == "gzip"
             if compressed != (encoding == "gzip") or "no-transform" not in headers["Cache-Control"]:
                 raise RuntimeError("Unexpected HTML encoding or transformation policy on " + url)
             if compressed:
                 body = gzip.decompress(body)
+            styles = re.findall(rb'<link rel="stylesheet" href="(/_next/static/css/[^"]+)"', body)
+            if not styles or any(f"<{path.decode()}>; rel=preload; as=style" not in hints for path in styles):
+                raise RuntimeError("Missing stylesheet preload on " + url)
             match = re.search(r"'nonce-([^']+)'", headers["Content-Security-Policy"])
             if (not match or b'__MVPASS_REQUEST_NONCE__' in body or
                     b'nonce="' + match[1].encode() + b'"' not in body or
@@ -29,7 +38,15 @@ def check(url, encoding='identity'):
                 raise RuntimeError("Invalid HTML or CSP on " + url)
             if urlparse(url).hostname in ("mvpass.kr", "www.mvpass.kr") and "noindex" in headers.get("X-Robots-Tag", ""):
                 raise RuntimeError("Unexpected noindex on " + url)
-            return match[1]
+            chunks = re.findall(rb'(?:href|src)="(/_next/static/[^"?]+)', body)
+            return match[1], {chunk.decode() for chunk in chunks}
+        if urlparse(url).path.startswith("/_next/static/"):
+            if "immutable" not in headers.get("Cache-Control", ""):
+                raise RuntimeError("Missing immutable cache policy on " + url)
+        if urlparse(url).path.startswith(("/product/", "/fonts/", "/mvpass.svg")):
+            ttl = re.search(r"max-age=(\d+)", headers.get("Cache-Control", ""))
+            if not ttl or int(ttl[1]) < 3600:
+                raise RuntimeError("Missing static cache lifetime on " + url)
         if urlparse(url).path in PAGES:
             raise RuntimeError("Expected HTML for " + url)
 
@@ -39,12 +56,17 @@ if __name__ == "__main__":
     parser.add_argument("origin")
     origin = parser.parse_args().origin.rstrip("/")
     urls = [origin + p for p in PAGES] + [origin + "/" + f for f in FILES]
-    urls += [origin + "/product/reception.webp", origin + "/mvpass.svg",
+    urls += [origin + "/product/reception.webp", origin + "/mvpass.svg", origin + "/fonts/MovePassHome.woff2",
              origin + "/_next/image?url=%2Fproduct%2Fcheck-in.webp&w=640&q=75", origin + "/"]
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         results = list(pool.map(check, urls))
     results.append(check(origin + "/", "gzip"))
     results.append(check(origin + "/", "gzip;q=0"))
-    if len({results[0], *results[-3:]}) != 4:
+    if len({result[0] for result in (results[0], *results[-3:])}) != 4:
         raise RuntimeError("Reused document nonce")
-    print(origin, len(results), "checks passed")
+    # During edge propagation HTML and its hashed dependencies may reach
+    # different releases. Verify the files referenced by the served HTML.
+    chunks = {path for result in results if result for path in result[1]}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(check, sorted(origin + path for path in chunks)))
+    print(origin, len(results) + len(chunks), "checks passed")

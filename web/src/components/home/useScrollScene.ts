@@ -1,5 +1,6 @@
 "use client";
 
+import { cancelScroll, scheduleScroll } from "./scrollFrame";
 import { useEffectEvent, useLayoutEffect, useRef } from "react";
 
 
@@ -19,20 +20,19 @@ export function useScrollScene<T extends HTMLElement = HTMLElement>(
     if (!root || !stage) return;
     const demo = stage.hasAttribute("data-demo");
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
-    let frame = 0, visible = false, last = -1;
+    let visible = false, last = -1;
     let inset: number | undefined;
-    const draw = () => {
-      frame = 0;
+    const read = () => {
       const {top, height} = root.getBoundingClientRect();
       const distance = Math.max(1, height - stage.offsetHeight);
       inset ??= demo ? parseFloat(getComputedStyle(stage).top) || 0 : 0;
       const p = motion.matches ? 0 : Math.min(1, Math.max(0, (inset - top) / distance));
       if (p === last) return;
       last = p;
-      render(stage, p);
+      return () => render(stage, p);
     };
     const schedule = () => {
-      if (visible && !frame) frame = requestAnimationFrame(draw);
+      if (visible) scheduleScroll(read);
     };
     const measure = () => {
       inset = undefined;
@@ -55,7 +55,7 @@ export function useScrollScene<T extends HTMLElement = HTMLElement>(
     window.addEventListener("scroll",schedule,{passive:true});
     window.addEventListener("resize",measure);
     window.addEventListener("pageshow",schedule);
-    draw();
+    read()?.();
     return () => {
       observer.disconnect();
       size.disconnect();
@@ -63,7 +63,7 @@ export function useScrollScene<T extends HTMLElement = HTMLElement>(
       window.removeEventListener("scroll",schedule);
       window.removeEventListener("resize",measure);
       window.removeEventListener("pageshow",schedule);
-      cancelAnimationFrame(frame);
+      cancelScroll(read);
     };
   }, []);
   // Keep manual selections in sync with the scroll position. The pinned
