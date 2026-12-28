@@ -42,6 +42,7 @@ struct RegistrationGrant: Equatable {
     let site: String
     let expires, validUntil: Int64
     var biometric: Bool
+    let canIssueMember: Bool
     let form: SignupForm
     var panel: OperatorState?
     let purpose: String
@@ -172,7 +173,8 @@ final class Station {
         grant = token
         grantDeadline = uptime()+min(expires-epoch(),180)*1000
         return RegistrationGrant(site: site,expires: expires,validUntil: validUntil,
-                                 biometric: answer["can_enroll"] as? Bool == true && gallery != nil, form:form,
+                                 biometric: answer["can_enroll"] as? Bool == true && gallery != nil,
+                                 canIssueMember:answer["can_issue_member"] as? Bool == true, form:form,
                                  panel:OperatorState(answer["panel"]),purpose:purpose)
     }
 
@@ -190,14 +192,17 @@ final class Station {
         return current
     }
 
-    func createProfile(name: String, affiliation: String, consent: String?, form: JSON) throws -> Bool {
+    func createProfile(name: String, affiliation: String, consent: String?, form: JSON, member: [String:String]?) throws -> Bool {
         guard online, editing, purpose != "access", let client, let token = grant, uptime() < grantDeadline else { throw Retry("key") }
         defer { closeOperator() }
         var fields: JSON = ["name":name,"affiliation":affiliation,"grant":token,"form":form]
         fields["consent_ref"] = consent
+        if let member { fields["member"] = member }
         let reply = try client.post("register",fields)
         guard let action = reply["action"] as? String, action == "registered" else {
-            if reply["action"] as? String == "rejected", reply["reason"] != nil { throw Retry("form") }
+            if reply["action"] as? String == "rejected", let reason = reply["reason"] as? String {
+                throw Retry(["member_login_taken","member_unavailable"].contains(reason) ? reason : "form")
+            }
             throw Retry(reply["action"] as? String == "exists" ? "exists" : "register")
         }
         if let ticket = reply["ticket"] as? String {

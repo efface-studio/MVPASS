@@ -2,6 +2,23 @@ import XCTest
 @testable import FacePassCore
 
 final class MemberPadTests: XCTestCase {
+    func testAssistedLoginIsOptionalAndDoesNotSubmitConfirmation() {
+        var data = AssistedMember()
+        XCTAssertNil(data.problem)
+        XCTAssertNil(data.credentials)
+        data.login = "bad login"
+        XCTAssertNotNil(data.problem)
+        data.login = "DeskMember9"
+        data.password = data.login.lowercased()
+        data.confirmation = data.password
+        XCTAssertNil(data.credentials)
+        data.password = UUID().uuidString
+        XCTAssertNil(data.credentials)
+        data.confirmation = data.password
+        XCTAssertEqual(Set(data.credentials?.keys.map { $0 } ?? []),Set(["login","password"]))
+        XCTAssertFalse(MemberPad(field:"password",initial:"",korean:true).allowsKeyPreview)
+    }
+
     func testExplicitLoginRevealDoesNotChangeInputOrPublishPassword() {
         for connecting in [false,true] {
             var pad = MemberPad(connecting:connecting)

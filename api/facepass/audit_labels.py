@@ -56,6 +56,7 @@ ACTIONS = {
     "membership.settings": "회원 웹 설정 변경",
     "membership.review": "가입 신청 조회",
     "membership.approved": "회원 가입 승인",
+    "membership.issued": "사용자 등록 시 회원 계정 발급",
     "membership.issue_login": "아이디 찾기 코드 발급",
     "membership.issue_password": "비밀번호 재설정 코드 발급",
     "membership.follow_up": "회원가입 보완 안내",

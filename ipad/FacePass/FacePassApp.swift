@@ -232,6 +232,7 @@ private struct OperatorPanel: View {
     @State private var focus: String?
     @State private var answers = [String:String]()
     @State private var enroll = false
+    @State private var account = AssistedMember()
     #if MVPASS_FACE_TRIAL
     @State private var pilotTask: PilotTask?
     #endif
@@ -246,6 +247,7 @@ private struct OperatorPanel: View {
         affiliation = ""
         answers.removeAll()
         consent = ""
+        account = AssistedMember()
         enroll = false
         page = .dashboard
     }
@@ -255,8 +257,22 @@ private struct OperatorPanel: View {
                   hint:"",initial:"",options:[],required:true),value:$raw)
     }
 
+    private var accountInputs: [FormEntry] {
+        func field(_ key: String, _ label: String, _ value: Binding<String>, password: Bool) -> FormEntry {
+            FormEntry(field:DeskPage.Field(key:key,label:label,type:password ? "password" : "login",
+                                          hint:"",initial:"",options:[],required:password),value:value)
+        }
+        var items = [field("@memberLogin","회원 아이디",$account.login,password:false)]
+        if !account.login.isEmpty {
+            items.append(field("@memberPassword","회원 비밀번호",$account.password,password:true))
+            items.append(field("@memberRepeat","회원 비밀번호 확인",$account.confirmation,password:true))
+        }
+        return items
+    }
+
     private func inputs(_ grant: RegistrationGrant) -> [FormEntry] {
         var items: [FormEntry] = [.text("@name","이름",$name),.text("@affiliation","소속",$affiliation)]
+        if grant.canIssueMember { items += accountInputs }
         for field in grant.form.fields {
             items.append(FormEntry(field:field,value:Binding(get:{ answers[field.key,default:""] },
                                                          set:{ answers[field.key] = $0 })))
@@ -278,10 +294,28 @@ private struct OperatorPanel: View {
                 DeskControl(field:item.field,value:item.value,focus:$focus).id(item.id)
             }
         } header: { Text("사용자 정보") }
+        if grant.canIssueMember {
+            Section {
+                ForEach(accountInputs) { item in
+                    DeskControl(field:item.field,value:item.value,focus:$focus).id(item.id)
+                }
+            } header: { Text("회원 로그인 계정") }
+            footer: {
+                if let message = account.problem {
+                    Text(message).foregroundStyle(Palette.warning)
+                } else if account.login.isEmpty {
+                    Text("아이디를 비워 두면 사용자 명부에만 등록됩니다.")
+                }
+            }
+            .privacySensitive()
+            .onChange(of:account.login) { login in
+                if login.isEmpty { account = AssistedMember() }
+            }
+        }
         if !grant.form.fields.isEmpty || !grant.form.instructions.isEmpty {
             Section {
                 if !grant.form.instructions.isEmpty { Text(grant.form.instructions) }
-                ForEach(items.dropFirst(2).prefix(grant.form.fields.count)) { item in
+                ForEach(items.dropFirst(2 + (grant.canIssueMember ? accountInputs.count : 0)).prefix(grant.form.fields.count)) { item in
                     DeskControl(field:item.field,value:item.value,focus:$focus).id(item.id)
                 }
             } header: { Text("기관 가입 항목") }
@@ -302,8 +336,11 @@ private struct OperatorPanel: View {
             Section { Text("사용자 정보만 등록합니다. 기기와 모델 검증이 끝나면 얼굴을 등록할 수 있습니다.") }
         }
         Button(enroll ? "정보 저장 후 촬영" : "사용자 등록") {
-            kiosk.register(name: name.clean,affiliation: affiliation.clean,consent: enroll ? consent.clean : nil,answers:answers)
-        }.disabled(grant.form.problem(answers) != nil || !name.validRegistrationField || !affiliation.validRegistrationField ||
+            kiosk.register(name: name.clean,affiliation: affiliation.clean,consent: enroll ? consent.clean : nil,
+                           answers:answers,member:account)
+            focus = nil
+            account = AssistedMember()
+        }.disabled(account.problem != nil || grant.form.problem(answers) != nil || !name.validRegistrationField || !affiliation.validRegistrationField ||
                    (enroll && (!grant.biometric || !consent.validRegistrationField)) || kiosk.submitting)
     }
 

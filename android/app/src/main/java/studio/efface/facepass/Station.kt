@@ -106,7 +106,7 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
         check(seconds in 1..180L+30)
         val details = RegistrationGrant(answer.getString("site_name"),expires,answer.getLong("valid_until"),
             answer.getBoolean("can_enroll") && gallery != null, SignupForm.read(answer.optJSONObject("form")),
-            answer.optJSONObject("panel")?.let(OperatorState::read),purpose)
+            answer.optJSONObject("panel")?.let(OperatorState::read),purpose,answer.optBoolean("can_issue_member",false))
         grant = answer.getString("grant")
         grantDeadline = uptime()+minOf(180L,seconds)*1000L
         return details
@@ -125,16 +125,20 @@ class Station(private val context: Context, private val render: (Screen) -> Unit
         return session.copy(panel=state,biometric=session.biometric && gallery != null && state.face)
     }
 
-    fun createProfile(name: String, affiliation: String, evidence: String?, form:JSONObject): Boolean {
+    fun createProfile(name: String, affiliation: String, evidence: String?, form:JSONObject, member:JSONObject? = null): Boolean {
         require(validField(name) && validField(affiliation) && (evidence == null || validField(evidence)))
         check(online && editing && uptime() < grantDeadline && purpose != Purpose.ACCESS)
         val payload = JSONObject().put("grant",checkNotNull(grant))
             .put("name",name).put("affiliation",affiliation).put("consent_ref",evidence).put("form",form)
+        if (member != null) payload.put("member",member)
         try {
             val result = checkNotNull(client).post("register",payload)
             check(result.getString("purpose") == purpose.code)
             if (result.getString("action") == "exists") throw Retry("exists")
-            if (result.getString("action") == "rejected" && result.has("reason")) throw Retry("form")
+            if (result.getString("action") == "rejected" && result.has("reason")) {
+                val reason = result.optString("reason")
+                throw Retry(if (reason == "member_login_taken" || reason == "member_unavailable") reason else "form")
+            }
             check(result.getString("action") == "registered")
             if (result.has("ticket")) {
                 check(evidence != null)

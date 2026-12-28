@@ -313,6 +313,6 @@ public sealed class Station(DeviceClient client)
     }
 
     public Task<JsonElement> RegisterAsync(Registration auth, string name, string affiliation,
-        Dictionary<string, string> values, CancellationToken cancel) =>
-        client.SendAsync("register", auth.Values(name, affiliation, values), cancel);
+        Dictionary<string, string> values, CancellationToken cancel, AssistedMember? member = null) =>
+        client.SendAsync("register", auth.Values(name, affiliation, values, member), cancel);
 }
