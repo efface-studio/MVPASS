@@ -119,11 +119,12 @@ test("작은 화면에서 얼굴 특징 추출률과 측정 조건을 함께 표
     await page.setViewportSize({width,height});
     await page.goto("/home#kiosk");
     await expect(page.locator("html")).toHaveCSS("scroll-behavior","auto");
+    await expect(page.locator("#kiosk")).toContainText("깊이 센서를 지원하는 기기");
     const stat = page.locator(".mp-extraction");
     await stat.evaluate(el => el.scrollIntoView({behavior:"instant", block:"center"}));
     await expect(stat).toBeInViewport({ratio:.99});
     await expect(stat.locator("small")).toBeInViewport({ratio:.99});
-    await expect(stat.locator("strong")).toHaveCSS("color","rgb(21, 78, 214)");
+    await expect(stat.locator("strong")).toHaveCSS("color","rgb(132, 181, 255)");
     expect(await stat.evaluate(node=>parseFloat(getComputedStyle(node.querySelector("strong")!).fontSize) >
       parseFloat(getComputedStyle(node).fontSize))).toBe(true);
     await stat.getByRole("button",{name:"얼굴 특징 추출률 측정 방법"}).click();
@@ -627,6 +628,9 @@ for (const [width,height] of [[1440,880],[390,844]] as const) {
         },progress);
         await expect(stage).toHaveAttribute("data-loaded","");
         await expect(clip).toBeInViewport({ratio:.8});
+        if (await stage.evaluate(el=>el.classList.contains("mp-register"))) {
+          await expect(stage).toHaveAttribute("data-phase", progress===1 ? "complete" : progress===.54 ? "depth" : "landmarks");
+        }
         const expected = Math.min(1,progress/.96);
         await expect.poll(()=>clip.evaluate(el=>{
           const movie = el as HTMLVideoElement;

@@ -16,15 +16,17 @@ export function EnrollmentScene({lang = "ko"}: {lang?: Language}) {
       <div className="mp-frame mp-kiosk grid items-center">
         <div className="mp-enroll-film" aria-hidden="true">
           <video muted playsInline preload="auto" poster="/product/enroll.webp"/>
-          <div className="mp-angles">
-            <span>{t("정면","Front","正面","正面")}</span>
-            <span>{t("왼쪽","Left","左侧","左")}</span>
-            <span>{t("오른쪽","Right","右侧","右")}</span>
+          <div className="mp-scan-caption">
+            <span>{t("눈·코·입 위치 확인","Locating facial landmarks","定位五官","目・鼻・口の位置を確認")}</span>
+            <span>{t("얼굴 깊이 확인","Checking facial depth","检测面部深度","顔の奥行きを確認")}</span>
+            <span>{t("여러 각도에서 특징 추출","Capturing multiple angles","提取多角度特征","複数の角度から特徴を抽出")}</span>
+            <span>{t("얼굴 등록 완료","Face enrolled","面部注册完成","顔登録完了")}</span>
           </div>
         </div>
         <div className="mp-in-person">
           <h2 id="kiosk-title">{lang==="ko" ? <>처음 한 번만 <br/>등록해 두세요.</> : t("", "Enroll once.", "仅需注册一次。", "初回だけ顔を登録。")}</h2>
-          <p>{lang==="ko" ? <>안내에 따라 정면과 양옆을 차례로 보여 주세요.<br className="mp-break"/> 다음 방문부터는 얼굴인식으로 출석할 수 있어요.</> : t("", "Follow the prompts to face forward and turn to each side. Use face check-in on your next visit.", "按提示展示正面及两侧，下次即可刷脸签到。", "案内に沿って正面と左右を向きます。次回から顔認証でチェックインできます。")}</p>
+          <p>{t("고개를 천천히 돌려 주세요. 눈·코·입의 위치를 여러 각도에서 확인해 얼굴 특징을 추출해요.", "Turn slowly as the device maps your eyes, nose and mouth from different angles.", "缓慢转动头部，设备会从多个角度定位眼、鼻和嘴，提取面部特征。", "ゆっくり顔を動かすと、さまざまな角度から目・鼻・口の位置を確認して顔の特徴を抽出します。")}</p>
+          <p>{t("깊이 센서를 지원하는 기기에서는 얼굴의 입체감도 확인해요.", "Devices with a supported depth sensor also check facial depth.", "支持深度传感器的设备还会检测面部的立体结构。", "対応する深度センサーを搭載した端末では、顔の奥行きも確認します。")}</p>
           <div className="mp-extraction">
             <span>{t("얼굴 특징 추출률","Feature extraction rate","人脸特征提取率","顔特徴抽出率")} <strong>98.3%</strong></span>
             <button type="button" aria-label={methodTitle} aria-haspopup="dialog"
