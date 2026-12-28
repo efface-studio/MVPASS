@@ -25,6 +25,7 @@ export function calendarFile(entry:Receipt,site:string){
   return [
     "BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//MovePass//Member schedule//KO","CALSCALE:GREGORIAN",
     "BEGIN:VEVENT","UID:"+escapeText(entry.id)+"@mvpass.kr","DTSTAMP:"+utc(entry.updated_at),
+    "SEQUENCE:"+String(entry.calendar_revision??0),"LAST-MODIFIED:"+utc(entry.updated_at),
     "DTSTART:"+utc(entry.starts),"DTEND:"+utc(entry.ends),"SUMMARY:"+escapeText(title),
     "LOCATION:"+escapeText([site,entry.event_location].filter(Boolean).join(" · ")),
     "END:VEVENT","END:VCALENDAR","",

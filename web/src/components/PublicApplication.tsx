@@ -151,6 +151,7 @@ function PublishedPortal({siteKey,code,initial,showReceipt}:PublishedProps) {
       <Campus/>
     </div>
     {code ? <ReceiptView key={code} site={info.name} siteKey={siteKey} nonce={code} initial={initial}/> :
+      info.paused?<div role="status" className="notice"><strong>신규 신청을 잠시 쉬고 있어요.</strong><p>이전에 접수한 신청은 접수할 때 받은 확인 주소에서 조회하고 취소할 수 있어요.</p></div>:
       usesDirectory(info)?<CenterCatalog siteKey={siteKey} site={info.name} info={info} organization={info.organization} done={showReceipt}/>:
       <ApplyForm info={info} organization={info.organization} loadSlots={loadSlots} send={body=>post<Receipt>("submit",{...body,key:siteKey})} done={showReceipt}/>}
   </OrganizationBrand>;

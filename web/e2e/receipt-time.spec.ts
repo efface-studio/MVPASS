@@ -24,7 +24,7 @@ async function load(page:Page,rows:Receipt[],guest:boolean,skew:number){
   const home={slug:"sample",name:"청소년센터",signup:false,member:true,sites:[]};
   const member={name:"이용자",site:"본점",csrf:randomUUID(),qr:false,clubs:false,kinds:[],history_kinds:["visitor","room"]};
   const data:Record<string,unknown>={
-    "member/home":{home,session:member},"member/me":member,"member/oauth":{enabled:[],linked:[]},
+    "member/home":{home,session:member},"member/me":member,"member/promotions":{items:[]},"member/oauth":{enabled:[],linked:[]},
     "member/applications":{items:rows,total:rows.length},
     "apply/catalog":{name:member.site,organization:home.name,consent:consentVersion,retention_days:30},
     "apply/receipt":rows[0],

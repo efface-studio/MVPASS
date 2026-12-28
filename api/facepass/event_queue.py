@@ -58,10 +58,10 @@ def promote(ctx: Scope, site: UUID, ref: UUID, now: int):
              SELECT id FROM applications WHERE org_id=%s AND site_id=%s AND event_id=%s AND state='pending'
              ORDER BY queued_at,id LIMIT %s FOR UPDATE
            )
-           UPDATE applications a SET state='approved',updated_at=%s,version=version+1
+           UPDATE applications a SET state='approved',updated_at=%s,promoted_at=%s,version=version+1
            FROM next_up q WHERE a.org_id=%s AND a.site_id=%s AND a.event_id=%s AND a.id=q.id
              AND a.state='pending' RETURNING a.id""",
-        (ctx.org, site, ref, take, now, ctx.org, site, ref),
+        (ctx.org, site, ref, take, now, now, ctx.org, site, ref),
     ).fetchall()
     for row in rows:
         ctx.audit("event.promoted", row["id"], site)

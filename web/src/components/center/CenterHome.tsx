@@ -11,6 +11,7 @@ import {memberRead} from "@/lib/memberLoad";
 import {selectForLogin,type MemberSelection} from "@/lib/memberSelection";
 import {Account,type Member} from "../member/Account";
 import {History} from "../member/History";
+import {Promotions} from "../member/Promotions";
 import {MemberHeader} from "../member/MemberHeader";
 import {AccessLayout, BranchLabel, EmptyResults, PortalLoading, PortalWelcome, ServiceButton, useView, type PortalHome} from "../member/Portal";
 import {ReceiptFacts} from "../ApplicationForm";
@@ -130,6 +131,7 @@ export function CenterWorkspace({member,organization,exit,selection}:{
     <MemberHeader member={member} organization={organization} exit={exit}>
       {profile&&<button className="link" type="button" aria-pressed={tab==="info"} onClick={()=>navigate("info")}><UserRound size={16} aria-hidden/>내 정보</button>}
     </MemberHeader>
+    {member.history_kinds?.includes("visitor")&&<Promotions member={member} revision={revision} refresh={refresh}/>}
     {services.length>0&&<nav className="yc-tabs" aria-label="회원 서비스">{services.map(({key,title})=>
       <ServiceButton key={key} title={title} pressed={key===tab} open={()=>navigate(key)}
         service={key==="facilities"?"room":key==="programs"?"visitor":key==="info"?"login":key}/>)}</nav>}

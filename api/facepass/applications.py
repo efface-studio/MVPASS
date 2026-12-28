@@ -153,7 +153,26 @@ class Receipt(Portal):
     nonce: Digest
 
 
+DeclineReason = Literal["schedule", "capacity", "eligibility", "incomplete", "policy", "contact"]
+DECLINE_REASONS = {
+    "schedule": "선택한 시간에 이용할 수 없습니다. 다른 시간으로 다시 신청해 주세요.",
+    "capacity": "가능한 인원이나 수량을 초과했습니다. 수량 또는 시간을 조정해 주세요.",
+    "eligibility": "신청 대상에 해당하지 않습니다. 이용 자격을 확인해 주세요.",
+    "incomplete": "신청 정보가 부족합니다. 안내된 항목을 보완해 다시 신청해 주세요.",
+    "policy": "이용 조건에 맞지 않습니다. 해당 기관의 운영 기준을 확인해 주세요.",
+    "contact": "자세한 사유와 재신청 방법은 해당 기관에 문의해 주세요.",
+}
+
+
 class Change(Data):
+    reason: DeclineReason | None = None
+
+    @model_validator(mode="after")
+    def check_reason(self):
+        if self.reason and self.action != "decline":
+            raise ValueError("반려할 때만 사유를 지정할 수 있습니다.")
+        return self
+
     version: int | None = Field(default=None, ge=1, strict=True)
     action: Literal["approve", "decline", "cancel", "start", "finish", "attend"]
 
@@ -163,7 +182,9 @@ def site_key(cfg: Settings, org: UUID, site: UUID, key_id: UUID) -> str:
     return f"{org.hex}.{site.hex}.{proof}"
 
 
-def open_portal(request: Request, conn: Connection, link: Portal) -> tuple[Scope, dict]:
+def open_portal(
+    request: Request, conn: Connection, link: Portal, *, new_request: bool = False
+) -> tuple[Scope, dict]:
     check_origin(request)
     cfg = request.app.state.settings
     org, site, _ = link.key.split(".")
@@ -173,7 +194,7 @@ def open_portal(request: Request, conn: Connection, link: Portal) -> tuple[Scope
     if (slug := tenant(request, allow_main=True)) and resolve(conn, slug) != org:
         raise HTTPException(404, "이 기관의 신청 링크가 아닙니다.")
     row = conn.execute(
-        """SELECT w.name, w.location, o.name AS organization, p.key_id
+        """SELECT w.name, w.location, o.name AS organization, p.key_id,p.accepting
         FROM workplaces w JOIN application_portals p ON (w.org_id,w.id)=(p.org_id,p.site_id)
         JOIN organizations o ON o.id=w.org_id
         WHERE w.org_id=%s AND w.id=%s AND w.enabled AND w.deleted_at IS NULL AND p.enabled
@@ -186,6 +207,13 @@ def open_portal(request: Request, conn: Connection, link: Portal) -> tuple[Scope
         or not hmac.compare_digest(link.key, site_key(cfg, org, site, row["key_id"]))
     ):
         raise HTTPException(404, "이 신청 링크는 사용할 수 없습니다. 사업장에 문의해 주세요.")
+    if not row.pop("accepting"):
+        if new_request:
+            raise HTTPException(
+                409,
+                "이 링크의 신규 접수가 중지됐습니다. 기존 신청은 확인 주소에서 조회할 수 있습니다.",
+            )
+        row["paused"] = True
     return Scope(conn, cfg, org, row.pop("key_id"), site, contract=policy), row
 
 
@@ -245,7 +273,7 @@ def read_portal(site_id: UUID, ctx: Admin = Depends(admin)):
     ctx.allow_site(site_id)
     site = ctx.workplace(site_id)
     row = ctx.conn.execute(
-        "SELECT enabled,kiosk_enabled,key_id,listed FROM application_portals WHERE org_id=%s AND site_id=%s",
+        "SELECT enabled,kiosk_enabled,key_id,listed,accepting FROM application_portals WHERE org_id=%s AND site_id=%s",
         (ctx.org, site_id),
     ).fetchone()
     active = bool(ctx.contract.has("online") and row and row["enabled"] and site["enabled"])
@@ -258,6 +286,7 @@ def read_portal(site_id: UUID, ctx: Admin = Depends(admin)):
         "enabled": active,
         "key": key,
         "listed": bool(active and row["listed"]),
+        **({"paused": True} if active and not row["accepting"] else {}),
         "kiosk_enabled": bool(
             ctx.contract.has("onsite") and row and row["kiosk_enabled"] and site["enabled"]
         ),
@@ -273,10 +302,27 @@ def change_portal(site_id: UUID, data: PortalChange, ctx: Admin = Depends(admin)
     ctx.conn.execute(
         """INSERT INTO application_portals(org_id,site_id,enabled) VALUES (%s,%s,%s)
            ON CONFLICT(org_id,site_id) DO UPDATE SET enabled=EXCLUDED.enabled,
-           key_id=EXCLUDED.key_id,listed=false,changed_at=now()""",
+           key_id=EXCLUDED.key_id,listed=false,accepting=true,changed_at=now()""",
         (ctx.org, site_id, data.enabled),
     )
     ctx.audit("portal.issued" if data.enabled else "portal.closed", site_id, site_id)
+    return read_portal(site_id, ctx)
+
+
+@router.put("/v1/admin/portals/{site_id}/accepting")
+def change_accepting(site_id: UUID, data: PortalChange, ctx: Admin = Depends(admin)):
+    ctx.contract.require("online")
+    ctx.allow_site(site_id)
+    if not ctx.workplace(site_id, lock=True)["enabled"]:
+        raise HTTPException(409, "비활성 사업장입니다.")
+    row = ctx.conn.execute(
+        """UPDATE application_portals SET accepting=%s,changed_at=now()
+        WHERE org_id=%s AND site_id=%s AND enabled AND accepting<>%s RETURNING key_id""",
+        (data.enabled, ctx.org, site_id, data.enabled),
+    ).fetchone()
+    if not row:
+        raise HTTPException(409, "접수 상태가 바뀌었습니다. 신청 링크를 다시 확인해 주세요.")
+    ctx.audit("portal.resumed" if data.enabled else "portal.paused", site_id, site_id)
     return read_portal(site_id, ctx)
 
 
@@ -588,7 +634,7 @@ class PublicSchedule(Portal, booking_rules.Schedule):
 def public_slots(
     data: PublicSchedule, request: Request, conn: Connection = Depends(connection, scope="function")
 ):
-    ctx, _ = open_portal(request, conn, data)
+    ctx, _ = open_portal(request, conn, data, new_request=True)
     return booking_rules.schedule(ctx, ctx.site, data)
 
 
@@ -666,6 +712,12 @@ def summary(row: dict, now: int, ctx: Scope | None = None) -> dict:
         "updated_at",
     )
     result = {**{key: row[key] for key in fields}, "state": status(row, now)}
+    if result["state"] == "declined":
+        result["decision"] = DECLINE_REASONS[row.get("decline_reason") or "contact"]
+    if row.get("promoted_at") and result["state"] == "approved":
+        result["promoted_at"] = row["promoted_at"]
+    if row.get("changes") or row.get("extensions"):
+        result["calendar_revision"] = max(1, row.get("version", 1) - 1)
     if result["state"] == "waiting" and ctx:
         result["position"] = event_queue.position(ctx, row)
     if row.get("resource_id"):
@@ -924,7 +976,7 @@ def external_request(
     request: Request,
     conn: Connection = Depends(connection, scope="function"),
 ):
-    ctx, _ = open_portal(request, conn, data)
+    ctx, _ = open_portal(request, conn, data, new_request=True)
     return submit(ctx, ctx.site, data, "public")
 
 
@@ -994,7 +1046,9 @@ TRANSITIONS = {
 }
 
 
-def transition(ctx: Scope, row: dict, action: str, *, public=False):
+def transition(
+    ctx: Scope, row: dict, action: str, *, public=False, reason: DeclineReason | None = None
+):
     ctx.contract.require(row["kind"])
     site = row["site_id"]
     if row["kind"] == "room" and ((row.get("conditions") or {}).get("center")):
@@ -1115,6 +1169,7 @@ def transition(ctx: Scope, row: dict, action: str, *, public=False):
         )
     updated = ctx.conn.execute(
         """UPDATE applications SET state=%s,updated_at=%s,ends=%s,starts=%s,pickup_until=%s,deadline=%s,version=version+1,
+           decline_reason=%s,
            started_at=CASE WHEN %s THEN %s ELSE started_at END,
            finished_at=CASE WHEN %s THEN %s ELSE finished_at END,
            contact_box=CASE WHEN %s THEN NULL ELSE contact_box END
@@ -1126,6 +1181,7 @@ def transition(ctx: Scope, row: dict, action: str, *, public=False):
             starts,
             pickup,
             deadline,
+            (reason or "contact") if action == "decline" else None,
             action in ("start", "attend"),
             now,
             action in ("finish", "attend"),
@@ -1160,7 +1216,7 @@ def handle(site_id: UUID, ref: UUID, data: Change, ctx: Admin = Depends(admin)):
         raise HTTPException(
             409, "이 신청을 다른 사람이 변경했습니다. 현재 내역을 다시 확인해 주세요."
         )
-    return transition(ctx, row, data.action)
+    return transition(ctx, row, data.action, reason=data.reason)
 
 
 @router.post("/v1/admin/applications/{site_id}/{ref}/contact")
@@ -1196,6 +1252,7 @@ def list_requests(
     offset: int = Query(0, ge=0, le=1000000),
     ctx: Admin = Depends(admin),
     excel: bool = False,
+    reminders: bool = False,
 ):
     if excel:
         sheets.require(ctx)
@@ -1209,6 +1266,11 @@ def list_requests(
     now = epoch()
     filters = ["a.org_id=%s", "w.deleted_at IS NULL", "a.kind=ANY(%s)"]
     args = [ctx.org, ctx.contract.kinds]
+    if reminders:
+        ctx.contract.require("visitor")
+        filters.append("""a.event_id IS NOT NULL AND a.state='approved' AND a.promoted_at IS NOT NULL
+            AND a.promotion_seen_at IS NULL AND a.promotion_checked_at IS NULL AND a.ends>%s""")
+        args.append(now)
     if legacy:
         ctx.contract.require("facility_visit")
         filters.append("a.kind='room' AND (a.conditions->>'center') IS DISTINCT FROM 'true'")
@@ -1265,6 +1327,19 @@ def list_requests(
                 "site_name": row["site_name"],
                 "resource_id": row["resource_id"],
                 "source": row["source"],
+                **(
+                    {
+                        "notification": "seen"
+                        if row["promotion_seen_at"]
+                        else "checked"
+                        if row["promotion_checked_at"]
+                        else "member"
+                        if row["member_user"]
+                        else "desk"
+                    }
+                    if row["promoted_at"] and row["state"] == "approved" and row["ends"] > now
+                    else {}
+                ),
                 "name": contact.get("name", "") if contact is not None else None,
                 "affiliation": contact["affiliation"] if contact else None,
                 "total": row["total"],
