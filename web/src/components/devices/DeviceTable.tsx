@@ -33,7 +33,10 @@ function FaceState({device}: {device: Device}) {
   if (approval) {
     const tone = approval.status === "active" ? "good" : approval.status === "pending" ? "info" :
       ["expired","changed","stopped"].includes(approval.status) ? "warn" : "";
-    return <Pill tone={tone}>{approval.reason === "connect" ? "연결 후 확인" : approvalLabel(approval)}</Pill>;
+    return <>
+      <Pill tone={tone}>{approval.reason === "connect" ? "연결 후 확인" : approvalLabel(approval)}</Pill>
+      {approval.camera === "rgb_challenge_v1" && <small>동작 확인 시험</small>}
+    </>;
   }
   if (device.local_sync) return <>기기 내 인식</>;
   if (device.platform === "windows") return <>지원 안 함</>;

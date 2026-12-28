@@ -29,6 +29,8 @@ function FaceAccess({approval}: {approval: FaceApproval}) {
     {active && approval.expires && <strong>{localDate(approval.expires - 1).replace("T", " ")}까지 · 한국 시간</strong>}
     {approval.camera && approval.camera !== "unavailable" && <p>{cameraLabels[approval.camera]}</p>}
     <p>{faceGuide(approval)}</p>
+    {!approval.reason && approval.camera === "rgb_challenge_v1" &&
+      <p>고개 방향과 표정을 확인합니다. 앱 버전이나 인증 방식이 바뀌면 운영자의 재승인이 필요합니다.</p>}
   </section>;
 }
 

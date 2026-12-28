@@ -324,7 +324,7 @@ TABLES = {
             "사업장": "site",
             "기기 이름": "device",
             "키오스크 아이디": lambda r: r["slug"] + "." + r["login"] if r["login"] else None,
-            "운영체제": label("platform", {"ios": "iOS", "ipados": "iPadOS"}),
+            "운영체제": label("platform", {"ios": "iOS", "ipados": "iPadOS", "android": "Android"}),
             "앱": label("moveface", {True: "무브페이스", False: "무브패스"}),
             "앱 버전": "app_version",
             "인증 방식": label(

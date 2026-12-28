@@ -1,4 +1,4 @@
-"""Paired iPhone pilot. Device reports attendance only, never grants access or a model lease."""
+"""Paired face pilot. Device reports attendance only, never grants access or a model lease."""
 
 import hmac
 import os
@@ -16,7 +16,7 @@ from .schema import Code, Data, Digest, SignedReply, Stamp
 from .security import b64, canonical, epoch, validate_vector
 from .visits import record_visit
 
-router = APIRouter(prefix="/v1/device", tags=["iPhone 기기 내 시험 출석"])
+router = APIRouter(prefix="/v1/device", tags=["기기 내 얼굴 시험 출석"])
 CAPACITY = 32
 PROFILE = "sface-2021dec-int8-v1"
 
@@ -63,7 +63,7 @@ class Match(Scope):
 
 
 def permission(t: Terminal, data: Scope):
-    permit = t.ios_trial()
+    permit = t.trial_permit()
     if not permit or permit["id"] != data.trial:
         raise HTTPException(403, "이 기기의 시험 사용 기간 또는 권한을 확인하세요.")
     return permit
@@ -236,7 +236,7 @@ def moveface_ready(data: MoveFaceBuild, t: Terminal = Depends(terminal)):
         app_version=data.app_version,
         client="moveface",
     )
-    permit = t.ios_trial()
+    permit = t.trial_permit()
     if not permit:
         return t.reply("pending", **details)
     return t.reply(

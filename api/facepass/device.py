@@ -46,6 +46,7 @@ router = APIRouter(
     prefix="/v1/device", tags=["단말 서명 요청"], responses={401: {"description": "단말 인증 실패"}}
 )
 unauthorized = "단말을 확인할 수 없습니다"
+RGB_TRIALS = {("ios", "0.5.8"), ("ipados", "0.5.8"), ("android", "0.6.5")}
 
 
 @dataclass
@@ -139,18 +140,23 @@ class Terminal(Scope):
             return "idle"
         return "accepted" if self.row["help_accepted"] else "requested"
 
-    def ios_trial(self) -> dict | None:
+    def trial_permit(self) -> dict | None:
         d, w = self.row, self.workplace_row
         camera = d["face_camera"]
-        supported_ipad = (
-            d["platform"] == "ipados"
-            and not d["moveface"]
-            and (camera is not None or d["ipad_depth"] is True)
-        )
+        if camera == "rgb_challenge_v1":
+            supported = not d["moveface"] and (d["platform"], d["app_version"]) in RGB_TRIALS
+        else:
+            # The legacy implicit depth mode is exclusive to Apple devices.
+            supported = camera in (None, "depth") and (
+                d["platform"] == "ios"
+                or (
+                    d["platform"] == "ipados"
+                    and not d["moveface"]
+                    and (camera == "depth" or d["ipad_depth"] is True)
+                )
+            )
         if (
-            (d["platform"] != "ios" and not supported_ipad)
-            or camera == "unavailable"
-            or (camera == "rgb_challenge_v1" and (d["moveface"] or d["app_version"] != "0.5.8"))
+            not supported
             or d["purpose"] != "attendance"
             or d["local_sync"]
             or d["state"] != "paired"
@@ -199,7 +205,7 @@ class Terminal(Scope):
 
     def services(self):
         attendance = self.row["purpose"] == "attendance"
-        trial = self.ios_trial()
+        trial = self.trial_permit()
         face_status = "trial" if trial else self.face_status()
         info = self.conn.execute(
             """SELECT o.name,p.kiosk_enabled FROM organizations o LEFT JOIN application_portals p
@@ -566,8 +572,14 @@ def sync(data: Sync, t: Terminal = Depends(terminal)):
         return t.reply("wipe")
     camera = depth = None
     camera_revision = d["camera_revision"]
-    if d["platform"] in ("ios", "ipados") and d["purpose"] == "attendance" and not d["moveface"]:
+    if (
+        d["platform"] in ("ios", "ipados", "android")
+        and d["purpose"] == "attendance"
+        and not d["moveface"]
+    ):
         camera = data.face_camera
+        if d["platform"] == "android" and camera == "depth":
+            camera = "unavailable"
         if camera is None and (
             d["face_camera"] is not None or "face_camera" in data.model_fields_set
         ):

@@ -1,6 +1,7 @@
 """Platform authorization through to the signed app, with synthetic identities only."""
 
 import os
+import secrets
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time, timedelta
 from threading import Barrier
@@ -13,7 +14,7 @@ from facepass import face_trial
 from facepass.db import bind
 from facepass.security import canonical, epoch
 from tests.support import SYNC
-from tests.test_face_trial import BUILD, approval, credentials, enable
+from tests.test_face_trial import BUILD, approval, credentials, enable, set_sharing
 from tests.test_kiosk_accounts import app as app
 from tests.test_kiosk_accounts import device, issue, new, sign_in
 from tests.test_moveface import HELLO, VERSION, connect, registration, unlock
@@ -261,6 +262,8 @@ def connect_kiosk(t, gateway, login="lobby", platform="ios", site=None):
 
 
 PHONE = {**SYNC, "app_version": "0.5.8", "health": "standby"}
+RGB = "rgb_challenge_v1"
+ANDROID = {**SYNC, "app_version": "0.6.5", "health": "standby", "face_camera": RGB}
 
 
 @pytest.mark.parametrize(
@@ -272,6 +275,7 @@ PHONE = {**SYNC, "app_version": "0.5.8", "health": "standby"}
         ("ipados", {**PHONE, "face_camera": "depth"}),
         ("ios", {**PHONE, "face_camera": "rgb_challenge_v1"}),
         ("ipados", {**PHONE, "face_camera": "rgb_challenge_v1"}),
+        ("android", ANDROID),
     ],
 )
 def test_movepass_login_approval_sync_enroll_attend_and_stop(trial, app, platform, sync):
@@ -281,7 +285,10 @@ def test_movepass_login_approval_sync_enroll_attend_and_stop(trial, app, platfor
     t.device = unit
     csrf = staff(t)
     login = t.slug + ".lobby"
-    assert listing(t, q=login)["items"][0]["reason"] == "connect"
+    if platform == "android":
+        assert not listing(t, q=login)["total"]
+    else:
+        assert listing(t, q=login)["items"][0]["reason"] == "connect"
     assert "face_trial" not in unit.post("sync", sync)["services"]
     row = listing(t, q=login, status="pending")["items"][0]
     assert row["device_id"] == unit.id and not row["moveface"] and not row["reason"]
@@ -331,9 +338,12 @@ def test_movepass_login_approval_sync_enroll_attend_and_stop(trial, app, platfor
 @pytest.mark.parametrize(
     ("first", "second", "concurrent"),
     [
-        ("depth", "rgb_challenge_v1", False),
-        ("rgb_challenge_v1", "depth", True),
-        ("rgb_challenge_v1", "rgb_challenge_v1", True),
+        (("ipados", "depth"), ("ipados", RGB), False),
+        (("ipados", RGB), ("ipados", "depth"), True),
+        (("ipados", RGB), ("ipados", RGB), True),
+        (("ios", "depth"), ("android", RGB), True),
+        (("android", RGB), ("ipados", RGB), True),
+        (("android", RGB), ("android", RGB), False),
     ],
 )
 def test_two_approved_kiosks_share_registration_and_one_daily_visit(
@@ -341,12 +351,12 @@ def test_two_approved_kiosks_share_registration_and_one_daily_visit(
 ):
     t = make_service(trial)
     member = Browser(t).active()
-    units = [connect_kiosk(t, app, login, "ipados") for login in ("east", "west")]
+    units = [connect_kiosk(t, app, "east", first[0]), connect_kiosk(t, app, "west", second[0])]
     t.device = units[0]
     csrf = staff(t)
     requests = []
-    for unit, camera in zip(units, (first, second), strict=True):
-        sync = {**PHONE, "face_camera": camera}
+    for unit, (platform, camera) in zip(units, (first, second), strict=True):
+        sync = ANDROID if platform == "android" else {**PHONE, "face_camera": camera}
         assert "face_trial" not in unit.post("sync", sync)["services"]
         change(t, unit, csrf, until=listing(t)["latest"], camera=camera)
         permit = unit.post("sync", sync)["services"]["face_trial"]
@@ -358,6 +368,10 @@ def test_two_approved_kiosks_share_registration_and_one_daily_visit(
     consent = approval(t, member, requests[0]["trial"])
     assert units[0].post("trial-enroll", consent)["action"] == "registered"
     ref = consent["ref"]
+    t.device = units[1]
+    duplicate = approval(t, member, requests[1]["trial"])
+    assert units[1].post("trial-enroll", duplicate)["action"] == "exists"
+    t.device = units[0]
     reports = []
     for unit, request in zip(units, requests, strict=True):
         roster = unit.post("trial-gallery", request)
@@ -524,17 +538,22 @@ def test_camera_changes_never_reuse_a_permit_or_an_open_approval(trial, app, pla
     assert "face_trial" not in unit.post("sync", rgb)["services"]
 
 
-def test_rgb_requires_current_version_key_account_and_unexpired_permission(trial, app):
+@pytest.mark.parametrize(
+    ("platform", "rgb", "reason"),
+    [("ios", {**PHONE, "face_camera": RGB}, "unsupported"), ("android", ANDROID, "android_update")],
+)
+def test_rgb_requires_current_version_key_account_and_unexpired_permission(
+    trial, app, platform, rgb, reason
+):
     t = make_service(trial)
-    unit = connect_kiosk(t, app)
+    unit = connect_kiosk(t, app, platform=platform)
     csrf = staff(t)
-    camera = "rgb_challenge_v1"
-    rgb = {**PHONE, "face_camera": camera}
+    camera = rgb["face_camera"]
     until = listing(t)["latest"]
     unit.post("sync", rgb)
     assert change(t, unit, csrf, camera=camera, until=until) == "face.approved"
     assert "face_trial" not in unit.post("sync", {**rgb, "app_version": "0.5.9"})["services"]
-    assert listing(t)["items"][0]["reason"] == "unsupported"
+    assert listing(t)["items"][0]["reason"] == reason
     change(t, unit, csrf, camera=camera, until=until, expect=409)
     assert "face_trial" not in unit.post("sync", rgb)["services"]
     assert change(t, unit, csrf, camera=camera, until=until) == "face.reapproved"
@@ -607,3 +626,130 @@ def test_rgb_reports_are_signed_and_limited_to_attendance_kiosks(trial, app):
         ).fetchone()
         assert operation == ("camera",)
     assert "face_trial" not in unit.post("sync", rgb)["services"]
+
+
+def test_android_rgb_requires_the_exact_report_and_a_fresh_approval(trial, app):
+    t = make_service(trial)
+    unit = connect_kiosk(t, app, platform="android")
+    csrf = staff(t)
+    for sync in (SYNC, {**PHONE, "face_camera": RGB}, {**ANDROID, "app_version": "0.6.4"}):
+        assert "face_trial" not in unit.post("sync", sync)["services"]
+        assert not listing(t)["total"]
+    assert "face_trial" not in unit.post("sync", ANDROID)["services"]
+    page = listing(t, q="안드로이드", status="pending")
+    assert page["total"] == 1 and page["items"][0]["platform"] == "android"
+    assert not listing(t, q="아이폰")["total"]
+    labels, count = opened(
+        t.http.get(PATH, params={"org_id": t.org, "q": "Android", "excel": True})
+    )
+    assert count == 1 and "Android" in labels and "일반 카메라 · 동작 확인 시험" in labels
+    until = page["latest"]
+    change(t, unit, csrf, until=until, expect=409)
+    change(t, unit, csrf, until=until, camera="depth", expect=409)
+    for bad in ({"face_camera": "depth"}, {"face_camera": "unavailable"}, {"ipad_depth": True}):
+        change(t, unit, csrf, until=until, camera=RGB)
+        grant = unit.post("sync", ANDROID)
+        assert "lease_until" not in grant and "people" not in grant
+        scope = dict(trial=grant["services"]["face_trial"]["id"], profile=face_trial.PROFILE)
+        unit.post("trial-gallery", {**scope, "profile": "another-model"}, 422)
+        assert (
+            "face_trial"
+            not in unit.post("sync", {**SYNC, "app_version": "0.6.5", **bad})["services"]
+        )
+        assert listing(t)["items"][0]["reason"] == "camera"
+        change(t, unit, csrf, until=until, camera=RGB, expect=409)
+        unit.post("trial-gallery", scope, 403)
+        assert "face_trial" not in unit.post("sync", ANDROID)["services"]
+        assert listing(t, status="changed")["total"] == 1
+        unit.post("trial-gallery", scope, 403)
+    for purpose in ("access", "reservation"):
+        other, _ = t.pair(t.site, "android", purpose)
+        assert "face_trial" not in other.post("sync", ANDROID)["services"]
+        assert not listing(t, device_id=other.id)["total"]
+        other.post("trial-gallery", scope, 403)
+
+
+def test_android_approval_does_not_transfer_to_a_replacement_or_a_different_org(trial, app):
+    t = make_service(trial)
+    old = connect_kiosk(t, app, platform="android")
+    csrf = staff(t)
+    old.post("sync", ANDROID)
+    until = listing(t)["latest"]
+    change(t, old, csrf, until=until, camera=RGB)
+    grant = old.post("sync", ANDROID)["services"]["face_trial"]
+    scope = dict(trial=grant["id"], profile=face_trial.PROFILE)
+    form = dict(login="lobby", platform="android", password=secrets.token_urlsafe(22))
+    replacement = t.admin("POST", f"/devices/{old.id}/replace", form, 201)
+    assert old.post("sync", ANDROID)["action"] == "wipe"
+    old.post("trial-gallery", scope, 403)
+    invitation = sign_in(app, dict(form, login=replacement["kiosk_login"]))
+    new_unit, proof = device(app, t, invitation)
+    new_unit.post("pair", proof)
+    assert "face_trial" not in new_unit.post("sync", ANDROID)["services"]
+    assert listing(t, status="pending")["items"][0]["device_id"] == new_unit.id
+    change(t, new_unit, csrf, until=until, camera=RGB)
+    new_unit.post("trial-gallery", scope, 403)
+    current = {**scope, "trial": new_unit.post("sync", ANDROID)["services"]["face_trial"]["id"]}
+    with psycopg.connect(os.environ["FP_ADMIN_URL"]) as db:
+        db.execute(
+            "UPDATE fp.organizations SET features=array_remove(features,'face') WHERE id=%s",
+            (t.org,),
+        )
+    new_unit.post("trial-gallery", current, 403)
+    assert "face_trial" not in new_unit.post("sync", ANDROID)["services"]
+    assert listing(t)["items"][0]["reason"] == "features"
+    change(t, new_unit, csrf, until=until, camera=RGB, expect=409)
+    other = make_service(trial)
+    foreign = connect_kiosk(other, app, platform="android")
+    foreign.post("sync", ANDROID)
+    change(other, foreign, csrf, until=until, camera=RGB)
+    foreign.post("trial-gallery", scope, 403)
+    foreign.post("trial-gallery", current, 403)
+
+
+def test_android_only_receives_shared_sface_templates_with_site_rights_and_consent(trial, app):
+    t = make_service(trial)
+    member = Browser(t).active()
+    site = t.admin("POST", "/sites", {"name": "별관"}, 201)["id"]
+    phone = connect_kiosk(t, app, platform="ios")
+    tablet = connect_kiosk(t, app, "annex", "android", site)
+    t.device = phone
+    csrf = staff(t)
+    apple = {**PHONE, "face_camera": "depth"}
+    for unit, sync in ((phone, apple), (tablet, ANDROID)):
+        unit.post("sync", sync)
+        change(t, unit, csrf, until=listing(t)["latest"], camera=sync["face_camera"])
+    source = phone.post("sync", apple)["services"]["face_trial"]["id"]
+    dest = tablet.post("sync", ANDROID)["services"]["face_trial"]["id"]
+    scope = dict(trial=dest, profile=face_trial.PROFILE)
+    t.admin("PUT", f"/people/{member.person}/sites/{site}", t.permission, 204)
+    site_only = approval(t, member, source)
+    assert phone.post("trial-enroll", site_only)["action"] == "registered"
+    set_sharing(t, True)
+    assert not tablet.post("trial-gallery", scope)["vectors"]
+    phone.post("trial-withdraw", credentials(t, member, source))
+    shared = {**approval(t, member, source), "sharing": "organization"}
+    assert phone.post("trial-enroll", shared)["action"] == "registered"
+    roster = tablet.post("trial-gallery", scope)
+    ref = shared["ref"]
+    assert roster["vectors"] == {ref: shared["vectors"]}
+    set_sharing(t, False)
+    assert not tablet.post("trial-gallery", scope)["vectors"]
+    set_sharing(t, True)
+    t.admin("DELETE", f"/people/{member.person}/sites/{site}", status=204)
+    assert not tablet.post("trial-gallery", scope)["vectors"]
+    match = dict(trial=dest, ref=ref, checked=roster["checked"], ticket=roster["tickets"][ref])
+    assert tablet.post("trial-attend", match)["action"] == "disabled"
+    assert t.admin("GET", "/visits")["total"] == 0
+
+    # Even a second organization with sharing enabled and its own active
+    # Android permit cannot see the consented source roster or reuse its ticket.
+    other = make_service(trial)
+    set_sharing(other, True)
+    foreign = connect_kiosk(other, app, platform="android")
+    foreign.post("sync", ANDROID)
+    change(other, foreign, csrf, until=listing(other)["latest"], camera=RGB)
+    foreign_id = foreign.post("sync", ANDROID)["services"]["face_trial"]["id"]
+    foreign_scope = dict(trial=foreign_id, profile=face_trial.PROFILE)
+    assert not foreign.post("trial-gallery", foreign_scope)["vectors"]
+    foreign.post("trial-attend", {**match, "trial": foreign_id}, 403)

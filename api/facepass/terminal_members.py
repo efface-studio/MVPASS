@@ -135,7 +135,7 @@ def login(data: Login, t: Terminal = Depends(terminal)):
     valid_device(t)
     if data.intent == "service":
         require_intake(t)
-    if data.intent == "trial-face" and not t.ios_trial():
+    if data.intent == "trial-face" and not t.trial_permit():
         raise HTTPException(403, "얼굴 등록을 사용할 수 없습니다.")
     forget(t)
     now = epoch()
