@@ -6,6 +6,33 @@ import { ramp } from "./useScrollScene";
 
 type Film = "desk" | "hardware" | "enroll";
 
+// Cue boundaries follow the edits of the 20 s desk film (both cuts use the same clock).
+const lengthSeconds = 20;
+const captions = [
+  ["checkin", 0, 5.2],
+  ["transfer", 5.2, 9.35],
+  ["total", 9.35, 12.2],
+  ["search", 12.2, 16.6],
+  ["export", 16.6, lengthSeconds],
+] as const;
+
+function deskFrame(host: HTMLElement, progress: number, loaded: boolean) {
+  const reveal = ramp(progress, 0, .1) * (1 - ramp(progress, .95, 1));
+  // Keep constant travel per second, including the hand-off between the two screens.
+  const position = Math.max(0, Math.min(1, (progress - .085) / .86));
+  // A slow connection may still be showing the kiosk poster.
+  const time = loaded ? position * lengthSeconds : 0;
+  const [cue, start, end] = captions.find(([, , until]) => time <= until) ?? captions[0];
+  const opacity = loaded ? ramp(time, start, start + .36) * (1 - ramp(time, end - .36, end)) : reveal;
+  if (host.dataset.cue !== cue) host.dataset.cue = cue;
+  host.toggleAttribute("data-full", reveal > .89);
+  host.style.setProperty("--open", reveal.toFixed(4));
+  host.style.setProperty("--caption", opacity.toFixed(3));
+  host.style.setProperty("--together", (ramp(time, 4.7, 6.2) - ramp(time, 7.8, 9.3)).toFixed(3));
+  host.style.setProperty("--detail", (ramp(time, 11.9, 13) - ramp(time, 19, 20)).toFixed(3));
+  return position;
+}
+
 export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
   useEffect(()=>{
     const root=host.current;
@@ -14,7 +41,8 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
     const stage = root.querySelector<HTMLElement>("[data-take]");
     const reduce=matchMedia("(prefers-reduced-motion: reduce)");
     const portrait=matchMedia("(max-aspect-ratio:1/1)");
-    let visible=false, target=0;
+    const small=matchMedia("(max-width:960px)");
+    let visible=false, target=0, loaded=false;
     let inset: number | undefined;
     function seek(){
       if (!movie || movie.seeking || movie.readyState<1 || !Number.isFinite(movie.duration)) return;
@@ -25,7 +53,7 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
     }
     const film = movie.closest(".mp-film");
     const read=()=>{
-      if (!visible || reduce.matches) return;
+      if (!visible || reduce.matches || film?.hasAttribute("data-still")) return;
       const rect=root.getBoundingClientRect();
       if (stage) {
         inset ??= parseFloat(getComputedStyle(stage).top) || 0;
@@ -44,14 +72,7 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
       const distance=rect.height-(film?.clientHeight ?? innerHeight);
       const p=Math.max(0,Math.min(1,-rect.top/Math.max(1,distance)));
       return () => {
-        const reveal=ramp(p,0,.18)*(1-ramp(p,.91,1));
-        target=ramp(p,.145,.93);
-        root.toggleAttribute("data-full",reveal > .89);
-        root.style.setProperty("--open",reveal.toFixed(4));
-        root.style.setProperty("--front",String(ramp(p,.13,.19)*(1-ramp(target,.32,.46))));
-        root.style.setProperty("--back",String(ramp(target,.70,.80)*(1-ramp(p,.92,1))));
-        root.style.setProperty("--sync",String(ramp(target,.42,.47)*(1-ramp(target,.58,.65))));
-        root.style.setProperty("--aim",String(Math.sin(Math.PI*ramp(target,.31,.79))));
+        target = deskFrame(root, p, loaded);
         seek();
       };
     };
@@ -60,11 +81,22 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
     // random access in both directions after a single request for the chosen cut.
     let active = "", url = "";
     let request: AbortController | undefined;
+    const fallback = () => {
+      stage?.setAttribute("data-still", "");
+      if (film) {
+        film.setAttribute("data-still", "");
+        for (const key of ["--open","--caption","--together","--detail"]) root.style.removeProperty(key);
+        root.removeAttribute("data-full");
+        delete root.dataset.cue;
+      }
+    };
     const ready = () => {
+      loaded = true;
       stage?.setAttribute("data-loaded", "");
       schedule();
     };
     const release = () => {
+      loaded = false;
       stage?.removeAttribute("data-loaded");
       request?.abort();
       if (url) {
@@ -85,33 +117,30 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
         movie.src = url;
         movie.load();
       } catch {
-        // Keep the poster and let a subsequent visit retry the download.
+        // Do not collapse and re-pin the same section on every observer event after an error.
         if (!signal.aborted) {
-          active = "";
-          stage?.setAttribute("data-still", "");
+          if (!film) active = "";
+          fallback();
         }
       }
     };
     const check=()=>{
-      const poster = name !== "desk" ? `/product/${name}.webp` : portrait.matches ? "/product/portrait.webp" : "/product/desk.webp";
+      const poster = name !== "desk" ? `/product/${name}.webp` : portrait.matches ? "/product/portrait.webp?v=314" : "/product/desk.webp?v=314";
       if (visible && movie.getAttribute("poster") !== poster) movie.poster = poster;
       if (reduce.matches || !movie.canPlayType("video/mp4")) {
-        stage?.setAttribute("data-still", "");
+        fallback();
         release();
-        if (!stage) {
-          root.removeAttribute("style");
-          root.removeAttribute("data-full");
-        }
         return;
       }
       stage?.removeAttribute("data-still");
       const src = name !== "desk" ? `/product/${name}.mp4` : portrait.matches ? "/product/portrait-960.mp4" :
-        innerWidth<=960 ? "/product/desk-960.mp4" : "/product/desk-1920.mp4";
+        small.matches ? "/product/desk-960.mp4" : "/product/desk-1920.mp4";
+      if (active !== src) film?.removeAttribute("data-still");
       if (visible && active !== src) {
         release();
         active = src;
         request = new AbortController();
-        void load(src, request.signal);
+        void load(name === "desk" ? src + "?v=314" : src, request.signal);
       }
       schedule();
     };
@@ -119,7 +148,7 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
       visible=entries.some(entry=>entry.isIntersecting);
       if (visible) stage?.setAttribute("data-near", "");
       check();
-    },{rootMargin:stage ? "230px 0px" : "650px 0px"});
+    },{rootMargin:stage ? "230px 0px" : "1250px 0px"});
     // On short screens let the top of the section scroll away before pinning.
     const measure = () => { inset=undefined; schedule(); };
     const size = new ResizeObserver(() => {
@@ -130,9 +159,11 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
     size.observe(root);
     observer.observe(root);
     movie.addEventListener("loadeddata",ready);
+    if (film) movie.addEventListener("error",fallback);
     movie.addEventListener("loadedmetadata",schedule);
     movie.addEventListener("seeked",seek);
     portrait.addEventListener("change",check);
+    if (film) small.addEventListener("change",check);
     reduce.addEventListener("change",check);
     window.addEventListener("scroll",schedule,{passive:true});
     window.addEventListener("resize",measure);
@@ -142,8 +173,10 @@ export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
       window.removeEventListener("scroll",schedule);
       window.removeEventListener("resize",measure);
       portrait.removeEventListener("change",check);
+      if (film) small.removeEventListener("change",check);
       reduce.removeEventListener("change",check);
       movie.removeEventListener("loadeddata",ready);
+      if (film) movie.removeEventListener("error",fallback);
       movie.removeEventListener("loadedmetadata",schedule);
       movie.removeEventListener("seeked",seek);
       cancelScroll(read);

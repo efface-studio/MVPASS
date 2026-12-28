@@ -61,7 +61,7 @@ export function SiteHeader({ page = "home", lang = "ko" }: { page?: PublicPage |
         }
         bar.current?.toggleAttribute("data-dark", dark.size > 0);
       }, {rootMargin: "-" + line + "px 0px -" + (innerHeight-line-2) + "px 0px"});
-      document.querySelectorAll("#tablets, #kiosk").forEach(section=>contrast.observe(section));
+      document.querySelectorAll("#tablets, #desk .mp-film, #kiosk").forEach(section=>contrast.observe(section));
       const visible = new Set<string>();
       const marker = Math.floor(innerHeight * .4);
       observer = new IntersectionObserver(entries => {
@@ -100,7 +100,7 @@ export function SiteHeader({ page = "home", lang = "ko" }: { page?: PublicPage |
     const hash = location.hash;
     if (page !== "home" || !hash) return;
     const attendance=document.getElementById(hash.slice(1))?.classList.contains("mp-auth-anchor");
-    if (!attendance && hash !== "#kiosk" && !menu.some(([href]) => href === hash)) return;
+    if (!attendance && hash !== "#desk" && hash !== "#kiosk" && !menu.some(([href]) => href === hash)) return;
     const navigation = performance.getEntriesByType("navigation")[0];
     if (!(navigation instanceof PerformanceNavigationTiming) || navigation.type === "back_forward") return;
     let frame = 0;

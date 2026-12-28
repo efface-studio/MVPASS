@@ -12,7 +12,7 @@ body:has(.mp-site) {
 html:has(.mp-site) { scroll-behavior: smooth; }
 /* An animated anchor jump can stop early when the browser measures the
    long scenes during startup. Keep direct links exact across refreshes. */
-html:has(:is(.mp-attendance, .mp-auth-anchor, .mp-console, .mp-enrollment):target) { scroll-behavior: auto !important; }
+html:has(:is(.mp-attendance, .mp-auth-anchor, .mp-console, .mp-desk, .mp-enrollment):target) { scroll-behavior: auto !important; }
 html:has(.mp-site dialog[open]) { overflow: hidden; }
 .mp-site {
   --blue: #1854ed;

@@ -4,9 +4,9 @@ import { useRef } from "react";
 import { words, type Language } from "@/lib/publicLocale";
 import { useScrollFilm } from "./useScrollFilm";
 
-export function DeskFilm({lang}: {lang:Language}) {
-  const t=words(lang);
-  const host=useRef<HTMLElement>(null);
+export function DeskFilm({ lang }: { lang: Language }) {
+  const t = words(lang);
+  const host = useRef<HTMLElement>(null);
   useScrollFilm(host, "desk");
   return <section id="desk" ref={host} className="mp-desk" aria-labelledby="desk-title">
     <div>
@@ -14,17 +14,28 @@ export function DeskFilm({lang}: {lang:Language}) {
       <div className="mp-film">
         <video muted playsInline preload="none" aria-hidden="true"/>
         <div className="mp-frame">
-          <div><span>{t("현장 키오스크","Kiosk","自助终端","キオスク")}</span>
-            <h3>{t("로비에서 출석하면","Check in at the door","在大厅签到","ロビーで受付")}</h3>
-            <p>{t("얼굴인식, QR, 회원 로그인 중 편한 방법을 고르세요.","Use your face, a QR code or your member ID.","可选择人脸识别、二维码或会员账号。","顔認証、QR、会員ログインから選べます。")}</p></div>
-          <div className="mp-sync-caption">
-            <span>{t("예시 기록","Sample record","示例记录","記録例")}</span>
-            <h3>{t("홍길동 · 13:10:41","Hong · 13:10:41","洪吉童 · 13:10:41","洪吉童 · 13:10:41")}</h3>
-            <p>{t("1층 로비에서 확인한 출석이 관리자 화면에 반영돼요.","The lobby check-in appears in the attendance log.","大厅签到同步至管理页面。","ロビーでの受付が管理画面に反映されます。")}</p>
+          <div data-cue="checkin">
+            <span>{t("이페이스 · 키오스크 예시","efface · Kiosk demo","efface · 终端示例","efface · 端末の例")}</span>
+            <h3>{t("로비에서 출석하면","Check in at the door","在大厅签到","ロビーで出席登録")}</h3>
+            <p>{t("등록한 얼굴을 확인하고 이름과 출석 시각을 표시해요.","The kiosk recognizes your face and shows your name and check-in time.","终端识别人脸后，显示姓名和签到时间。","端末が顔を認証し、名前と出席時刻を表示します。")}</p>
           </div>
-          <div><span>{t("이페이스 · 관리자 화면 예시","efface · Admin example","efface · 管理示例","efface · 管理画面例")}</span>
-            <h3>{t("기록은 한곳에","One shared record","统一管理记录","記録をひとつに")}</h3>
-            <p>{t("오늘 출석이 86건으로 늘었어요. 전체 보기를 누르면 홍길동님의 출석 시각을 확인할 수 있어요.","Today’s total reaches 86. Select View all to see when Hong checked in.","今日签到增至86次。点击查看全部，即可确认洪吉童的签到时间。","今日の出席が86件に。すべて表示を押すと洪吉童さんの出席時刻を確認できます。")}</p></div>
+          <div data-cue="transfer">
+            <h3>{t("홍길동 · 13:10:41","Hong · 13:10:41","洪吉童 · 13:10:41","洪吉童 · 13:10:41")}</h3>
+            <p>{t("본점 로비의 출석 기록이 관리자 화면에 바로 반영돼요.","The lobby check-in reaches the admin dashboard.","大厅的签到记录同步到管理页面。","1階ロビーの出席記録が管理画面に届きます。")}</p>
+          </div>
+          <div data-cue="total">
+            <span>{t("이페이스 · 운영 현황 예시","efface · Dashboard demo","efface · 管理示例","efface · 管理画面の例")}</span>
+            <h3>{t("출석 85건에서 86건으로","One more check-in","今日签到增加一人","今日の出席が1件増加")}</h3>
+            <p>{t("홍길동님의 출석 기록이 목록 상단에 추가돼요.","Today’s count goes from 85 to 86. Hong appears at the top of the list.","今日签到从85次增至86次，洪吉童出现在首行。","今日の出席が85件から86件に変わり、洪吉童さんが先頭に表示されます。")}</p>
+          </div>
+          <div data-cue="search">
+            <h3>{t("이름으로 기록을 찾고","Search by name","按姓名查询","名前で記録を検索")}</h3>
+            <p>{t("홍길동님의 출석 시각과 지점을 확인해요.","See when and where Hong checked in.","查看洪吉童的签到时间和地点。","洪吉童さんの出席時刻と拠点を確認できます。")}</p>
+          </div>
+          <div data-cue="export">
+            <h3>{t("필요한 내역만 엑셀로","Save the results in Excel","导出 Excel 表格","必要な記録をExcelに")}</h3>
+            <p>{t("조회한 기록을 엑셀 파일로 내려받아요.","Download just the records that match your search.","只需下载符合查询条件的签到记录。","検索条件に合う出席記録だけをダウンロードできます。")}</p>
+          </div>
         </div>
       </div>
     </div>
