@@ -29,7 +29,13 @@ import java.time.format.DateTimeFormatter
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-private fun com.google.mlkit.vision.face.Face.toFace(): Face {
+// Tracking stays disabled so only the detector weights are shared across visits.
+internal fun kioskDetectorOptions(): FaceDetectorOptions = FaceDetectorOptions.Builder()
+    .setMinFaceSize(0.02f)
+    .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
+    .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST).build()
+
+internal fun com.google.mlkit.vision.face.Face.toFace(): Face {
     fun landmark(type: Int) = getLandmark(type)?.position?.let { Point(it.x.toDouble(),it.y.toDouble()) }
     val eyes = listOfNotNull(landmark(FaceLandmark.LEFT_EYE),landmark(FaceLandmark.RIGHT_EYE)).sortedBy { it.x }
     val mouth = listOfNotNull(landmark(FaceLandmark.MOUTH_LEFT),landmark(FaceLandmark.MOUTH_RIGHT)).sortedBy { it.x }
@@ -42,10 +48,7 @@ private fun com.google.mlkit.vision.face.Face.toFace(): Face {
 @androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
 class MainActivity: ComponentActivity() {
     private val worker = Executors.newSingleThreadScheduledExecutor()
-    private val detector = FaceDetection.getClient(FaceDetectorOptions.Builder()
-        .setMinFaceSize(0.02f)
-        .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
-        .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST).build())
+    private val detector = FaceDetection.getClient(kioskDetectorOptions())
     private val scanner = MemberScanner()
     private lateinit var home: TerminalHome
     private var wantsCamera = false

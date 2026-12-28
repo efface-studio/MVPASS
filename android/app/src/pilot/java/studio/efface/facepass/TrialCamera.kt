@@ -1,0 +1,139 @@
+package studio.efface.facepass
+
+import android.content.Context
+import android.graphics.ImageFormat
+import android.os.PowerManager
+import android.os.SystemClock
+import androidx.camera.core.ImageProxy
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.face.FaceDetector
+import kotlin.math.max
+import kotlin.math.min
+
+internal data class TrialDetection(val face: Face, val pitch: Double)
+
+/** The detector is synchronously awaited before either the ImageProxy or scratch space is reused. */
+internal fun FaceDetector.locate(input: InputImage, source: TrialPixels, locator: TrialLocator?): List<TrialDetection> {
+    if (source !is TrialYuv || locator == null || !locator.reduced)
+        return Tasks.await(process(input)).map { TrialDetection(it.toFace(), -it.headEulerAngleX.toDouble()) }
+    return try {
+        val image = InputImage.fromByteArray(locator.prepare(source), locator.width, locator.height,
+            source.rotation, InputImage.IMAGE_FORMAT_NV21)
+        Tasks.await(process(image)).map {
+            TrialDetection(locator.restore(it.toFace(), source.rotation), -it.headEulerAngleX.toDouble())
+        }
+    } finally {
+        locator.clear()
+    }
+}
+
+internal class TrialPacer {
+    private var empty = 0
+    private var cost = 0.0
+    private var loaded = 0
+    private var limited = false
+
+    fun observe(elapsedMs: Long, seen: Boolean) {
+        empty = if (seen) 0 else min(3, empty + 1)
+        cost = 0.75 * cost + 0.25 * elapsedMs.coerceIn(0, 120)
+        loaded = if (elapsedMs > 26) min(2, loaded + 1) else 0
+        if (cost > 26 && loaded == 2) limited = true
+        if (cost < 18) limited = false
+    }
+
+    fun delay(conserving: Boolean): Long {
+        if (empty >= 3) return 120
+        val floor = if (conserving) 48L else 30L
+        return if (limited) max(floor, min(78L, Math.round(cost * 1.4))) else floor
+    }
+}
+
+/** Synchronous on the kiosk's serial worker. The caller owns and closes the ImageProxy. */
+@androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
+internal class TrialCamera(context: Context, private val enrolling: Boolean,
+                           gallery: List<List<Vector>>, private val detector: FaceDetector) : AutoCloseable {
+    private val power = context.getSystemService(PowerManager::class.java)
+    private val session = TrialSession(enrolling, gallery)
+    private val inputs = TrialInputs()
+    private val models = TrialModels(context)
+    private val mesh = try { TrialLandmarks(context) } catch (e: Throwable) {
+        models.close()
+        throw e
+    }
+    private var pacing = TrialPacer()
+    private var lastCapture: Long? = null
+    private var lastWork: Long? = null
+    private var geometry: Triple<Int, Int, Int>? = null
+    private var locator: TrialLocator? = null
+    private var lastUpdate = TrialUpdate("카메라를 바라봐 주세요")
+
+    fun analyze(proxy: ImageProxy, nowMs: Long): TrialUpdate {
+        val rotation = proxy.imageInfo.rotationDegrees
+        val w = if (rotation % 180 == 0) proxy.width else proxy.height
+        val h = if (rotation % 180 == 0) proxy.height else proxy.width
+        val shape = Triple(w, h, rotation)
+        if (shape != geometry) {
+            interrupted()
+            geometry = shape
+        }
+        val image = proxy.image ?: throw Retry("camera")
+        if (proxy.format != ImageFormat.YUV_420_888 || proxy.planes.size != 3 ||
+            !TrialFormat.supports(w,h)) throw Retry("camera")
+        val captured = proxy.imageInfo.timestamp / 1_000_000L
+        if (captured < 0) throw Retry("camera")
+        val elapsed = lastCapture?.let { captured - it }
+        val real = lastWork?.let { nowMs - it }
+        if (elapsed != null && real != null) {
+            if (elapsed <= 0 || real < 0 || kotlin.math.abs(elapsed - real) > 520) {
+                interrupted()
+                return lastUpdate
+            }
+            val constrained = power.isPowerSaveMode || power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
+            if (elapsed < pacing.delay(constrained)) return lastUpdate
+        }
+        lastCapture = captured
+        lastWork = nowMs
+        fun plane(i: Int) = proxy.planes[i].let { TrialYuv.Plane(it.buffer, it.rowStride, it.pixelStride) }
+        val source = TrialYuv(proxy.width, proxy.height, rotation, plane(0), plane(1), plane(2))
+        val input = InputImage.fromMediaImage(image, rotation)
+        val observation = process(input, source, w, h, captured)
+        pacing.observe(SystemClock.elapsedRealtime() - nowMs, observation.boxes.isNotEmpty())
+        lastUpdate = observation
+        return observation
+    }
+
+    internal fun process(input: InputImage, source: TrialYuv, w: Int, h: Int, captured: Long): TrialUpdate {
+        if (locator?.w != source.w || locator?.h != source.h)
+            locator = TrialLocator(source.w, source.h, 960)
+        val detections = detector.locate(input, source, locator)
+        val faces = detections.map { it.face }
+        return try {
+            session.frame(faces, w, h, captured) { selected ->
+                val face = faces[selected]
+                val detail = mesh.measure(source, w, h, face, detections[selected].pitch)
+                val quality = inputs.aligned(source, w, h, detail.face, enrolling)
+                TrialObservation(detail.pose, quality, inputs.signature(), { models.embed(inputs.rgb) }) {
+                    inputs.presentation(source, w, h, face)
+                    models.assess(inputs.bgr)
+                }
+            }
+        } finally {
+            if (faces.isNotEmpty()) inputs.clear()
+        }
+    }
+
+    fun interrupted() {
+        session.interrupted()
+        lastCapture = null
+        lastWork = null
+        lastUpdate = TrialUpdate("정면을 한 번 더 확인할게요")
+        pacing = TrialPacer()
+    }
+
+    override fun close() {
+        inputs.clear()
+        // The kiosk worker owns the stateless ML Kit detector, not this visit.
+        try { mesh.close() } finally { models.close() }
+    }
+}
