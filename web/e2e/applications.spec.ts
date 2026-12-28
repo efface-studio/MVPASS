@@ -667,7 +667,7 @@ test("수집 항목 미리보기와 미수집 연락처가 실제 모바일 대�
   await expect(page.getByRole("dialog")).not.toContainText("preview@example.org");
 });
 
-async function approvedMember(page:Page,browser:Browser|BrowserContext,login="reader"+Date.now(),password=crypto.randomUUID()){
+async function approvedMember(page:Page,browser:Browser|BrowserContext,login="reader"+Date.now(),password=crypto.randomUUID(),track=false){
   await page.getByRole("link",{name:"사용자",exact:true}).click();
   // Also exercise the required field when running this test without the editor suite.
   await button(page,"회원가입 항목 설정").click();
@@ -682,6 +682,7 @@ async function approvedMember(page:Page,browser:Browser|BrowserContext,login="re
   await button(page,"회원 웹 관리").click();
   await button(page,"회원 웹 설정").click();
   await page.getByLabel("회원가입 신청 받기").check();
+  if(track) await page.getByLabel("방문 안내 (선택)").fill("2층 회원 안내 데스크");
   await button(page,"설정 저장").click();
   await expect(page.getByText("가입 접수 중",{exact:true})).toBeVisible();
   await page.keyboard.press("Escape");
@@ -703,6 +704,21 @@ async function approvedMember(page:Page,browser:Browser|BrowserContext,login="re
   await button(web,"가입 신청").click();
   await expect(web.getByRole("status").filter({hasText:"가입 신청을 받았습니다"})).toBeVisible();
   await button(page,"회원 웹 관리").click();
+  if(track){
+    const code=await web.locator(".receipt-proof .copy-value span").innerText();
+    await button(page,"보완 안내").click();
+    await button(page,"보완 항목").click();
+    await page.getByRole("option",{name:"가입자 본인 확인",exact:true}).click();
+    await button(page,"안내 저장").click();
+    await expect(button(page,"보완 요청 중")).toBeVisible();
+    await web.reload();
+    await button(web,"가입 신청 확인").click();
+    await web.getByLabel("가입 확인 코드",{exact:true}).fill(code);
+    await button(web,"상태 확인").click();
+    await expect(web.getByText("보완 요청 · 가입자 본인 확인")).toBeVisible();
+    await expect(web.getByText("2층 회원 안내 데스크",{exact:true})).toBeVisible();
+    await button(web,"로그인으로").click();
+  }
   await button(page,"검토").click();
   const approve=dialog(page,"회원가입 승인");
   await expect(approve.getByText(login,{exact:true})).toBeVisible();
@@ -723,7 +739,10 @@ test("회원 웹 신청 승인과 QR 발급, 대여 신청·취소 및 로그아
   test.setTimeout(55000);
   const item="회원용 미러리스";
   await asset(page,"물품",item);
-  const web=await approvedMember(page,browser);
+  const web=await approvedMember(page,browser,undefined,undefined,true);
+  await button(web,"출석 내역").click();
+  await expect(dialog(web,"출석·이용 내역")).toBeVisible();
+  await web.keyboard.press("Escape");
   await button(web,"QR 생성").click();
   const qr=dialog(web,"회원 QR");
   const image=qr.getByRole("img",{name:"키오스크에 보여 줄 회원 QR 코드"});

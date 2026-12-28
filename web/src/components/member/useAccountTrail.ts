@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { RecoveryMode } from "./Recovery";
 
-type Menu = "login" | "signup" | RecoveryMode;
+type Menu = "login" | "signup" | "status" | RecoveryMode;
 export type SignupStep = 0 | 1 | 2;
 type Panel = {mode:Menu | "sent" | "changed"; step:SignupStep};
 type Entry = {id:string; panel:Panel};

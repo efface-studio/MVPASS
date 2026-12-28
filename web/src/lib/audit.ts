@@ -11,6 +11,7 @@ const actions: Record<string,string> = {
   "member.login":"회원 로그인","member.logout":"회원 로그아웃","application.member":"회원 신청 접수",
   "membership.settings":"회원 웹 설정 변경","membership.review":"가입 신청 조회","membership.approved":"회원 가입 승인",
   "membership.issue_login":"아이디 찾기 코드 발급","membership.issue_password":"비밀번호 재설정 코드 발급",
+  "membership.follow_up":"회원가입 보완 안내","membership.resumed":"회원가입 보완 요청 해제",
   "member.login_lookup":"회원 아이디 확인","member.password_reset":"회원 비밀번호 재설정",
   "member.password_changed":"회원 비밀번호 직접 변경",
   "membership.revoked":"웹 계정 해제","membership.declined":"회원 가입 반려",

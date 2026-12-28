@@ -18,6 +18,7 @@ def expire(pool, control):
     with control.connection() as conn:
         conn.execute("DELETE FROM control.inquiries WHERE expires_at<=now()")
         conn.execute("DELETE FROM control.attempts WHERE reset_at<=now()")
+        conn.execute("DELETE FROM control.operator_codes WHERE expires_at<=now()")
         orgs = conn.execute("SELECT id FROM fp.organizations").fetchall()
     removed = 0
     for row in orgs:
@@ -25,6 +26,9 @@ def expire(pool, control):
             bind(conn, row["id"])
             now = epoch()
             close_elapsed(conn, row["id"], now)
+            conn.execute(
+                "DELETE FROM signup_receipts WHERE org_id=%s AND expires_at<=%s", (row["id"], now)
+            )
             conn.execute(
                 "DELETE FROM trial_face_templates WHERE org_id=%s AND expires<=%s",
                 (row["id"], now),

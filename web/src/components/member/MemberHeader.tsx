@@ -1,7 +1,8 @@
 "use client";
 
 import {useState,type ReactNode} from "react";
-import {LogOut, MapPin} from "lucide-react";
+import {MyVisits} from "./MyVisits";
+import {CalendarCheck, LogOut, MapPin} from "lucide-react";
 import {request} from "@/lib/api";
 import {Modal} from "../Shared";
 import type {Member} from "./Account";
@@ -11,6 +12,7 @@ import {PortalName} from "./Portal";
 export function MemberHeader({member,organization,exit,children}:{
   member:Member;organization:string;exit:()=>void;children?:ReactNode;
 }){
+  const [records,view]=useState(false);
   const [logout,ask]=useState(false);
   return <>
     <div className="portal-person" data-qr={member.qr||undefined} data-full-name={member.name.length>9||organization.length>15}>
@@ -26,9 +28,13 @@ export function MemberHeader({member,organization,exit,children}:{
     </div>
     <div className="portal-controls">
       {!!(member.kinds.length||member.clubs)&&<h2>회원 서비스</h2>}
+      {!!member.visit_purposes?.length&&<button type="button" className="link" aria-haspopup="dialog" onClick={()=>view(true)}>
+        <CalendarCheck size={16} aria-hidden/>출석 내역
+      </button>}
       {children}
       <button className="link" type="button" onClick={()=>ask(true)}><LogOut size={16} aria-hidden/>로그아웃</button>
     </div>
+    {records&&<MyVisits close={()=>view(false)}/>}
     {logout&&<Modal title="로그아웃할까요?" close={()=>ask(false)} save="로그아웃" onSave={async()=>{
       await request("/logout","POST",{},member.csrf,undefined,"member");exit();
     }}><p>{member.qr?"이 브라우저에서 발급한 QR도 함께 만료됩니다.":"이 기기에서 회원 서비스 이용을 종료합니다."}</p></Modal>}

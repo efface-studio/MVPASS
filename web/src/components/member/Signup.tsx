@@ -127,11 +127,11 @@ export default function Signup({organization,branch,step,advance,back,edit,compl
     }
     wait(true);fail("");
     try {
-      const signup={site_id:id,login:textField(data,"login"),password:data.get("password"),
+      const signup={track_status:true,site_id:id,login:textField(data,"login"),password:data.get("password"),
         name:textField(data,"name"),form:readAnswers(data),consent:"web-members-v1",center:rules?enrollment(data,rules.today,rules):undefined};
       const result=await request<EnrollmentResult>(link?"/oauth/register":"/signup","POST",
         link?{ticket:link.ticket,signup,consent:"member-social-v1"}:signup,undefined,undefined,"member");
-      if(root.isConnected)complete(rules?{...result,pending_days:rules.pending_days}:undefined);
+      if(root.isConnected)complete(rules?{...result,pending_days:rules.pending_days}:result);
     } catch(err){fail(errorText(err));}finally{wait(false);}
   }
   return <section className="member-access member-signup" data-guided={!!rules}>

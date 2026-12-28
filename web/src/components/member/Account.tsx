@@ -9,6 +9,7 @@ import { SignInChoices } from "./SocialSignIn";
 import { LoginPreferences } from "../LoginPreferences";
 import PasswordField from "./PasswordField";
 import {Credentials,LinkConsent} from "./AccountFields";
+import { ReceiptProof, SignupStatus } from "./SignupStatus";
 import { useAccountTrail } from "./useAccountTrail";
 import { errorText, request, textField } from "@/lib/api";
 import type {PortalOptions} from "@/lib/servicePolicy";
@@ -27,6 +28,7 @@ export interface Member extends PortalOptions {
   clubs?:boolean;
   kinds:Kind[];
   history_kinds?:Kind[];
+  visit_purposes?:("attendance"|"reservation")[];
   expires_at:number;
   site_id?:string;
 }
@@ -80,6 +82,7 @@ export function Account({guestSites,organization,slug,enter,branch,selection,sta
   if(mode==="signup")return <Signup link={link} organization={organization} branch={branch} step={step}
     advance={next=>open("signup",next)} back={back} edit={edit}
     complete={res=>{if(link)completed(true);received(res);finish("sent");}}/>;
+  if(mode==="status")return <SignupStatus back={()=>back()}/>;
   if(mode==="lookup"||mode==="reset")return <Recovery mode={mode} organization={organization} back={()=>back()}
     complete={found=>{
       if(found){prefill(found);toggle(found===savedId(key));}
@@ -92,10 +95,11 @@ export function Account({guestSites,organization,slug,enter,branch,selection,sta
       로그인 후 선택한 {selection.kind==="room"?"공간 예약을":"물품 대여를"} 이어갈 수 있어요.
     </p>}
     {link&&<p className="social-info">{link.signed_in?"현재 로그인한 회원의 비밀번호를 입력해 주세요.":organization+" 회원이라면 기존 아이디로 한 번만 로그인해 주세요."+(signup?" 처음이라면 아래에서 회원가입을 진행해 주세요.":"")}</p>}
-    {mode==="sent"&&result&&<div className="yc-enrolled" role="status">
+    {mode==="sent"&&result&&(result.pending_days||result.state==="active")&&<div className="yc-enrolled" role="status">
       {result.state==="active"?<><strong>가입이 완료됐습니다.</strong><p>회원번호 <b>{result.number}</b></p><p>회원번호는 로그인 후 내 정보에서도 확인할 수 있습니다.</p></>:<><strong>법정대리인 동의 확인을 기다리고 있어요.</strong><p>{result.pending_days}일 이내에 지점 담당자에게 동의 증빙을 제출해 주세요. 승인 후 로그인하면 회원번호를 확인할 수 있습니다.</p></>}
     </div>}
-    {mode==="sent"&&!result&&<p className="notice" role="status"><Check aria-hidden size={16}/> 가입 신청을 받았습니다. 관리자가 승인하면 로그인할 수 있습니다.</p>}
+    {mode==="sent"&&!result?.pending_days&&result?.state!=="active"&&<p className="notice" role="status"><Check aria-hidden size={16}/> 가입 신청을 받았습니다. 관리자가 승인하면 로그인할 수 있습니다.</p>}
+    {mode==="sent"&&result?.receipt&&result.expires_at&&<ReceiptProof code={result.receipt} expires={result.expires_at}/>}
     {mode==="changed"&&<p className="notice" role="status"><Check aria-hidden size={16}/> 비밀번호가 변경되었습니다. 새 비밀번호로 로그인하세요.</p>}
     <form className="member-form" onSubmit={login}>
       <fieldset disabled={busy}>
@@ -116,6 +120,7 @@ export function Account({guestSites,organization,slug,enter,branch,selection,sta
     {!link?.signed_in&&<><div className="member-recovery">
       <button type="button" disabled={busy} onClick={()=>open("lookup")}>아이디 찾기</button>
       <button type="button" disabled={busy} onClick={()=>open("reset")}>비밀번호 재설정</button>
+      {!link&&!(mode==="sent"&&result?.state==="active")&&<button type="button" disabled={busy} onClick={()=>open("status")}>가입 신청 확인</button>}
     </div>
     {!link&&<SignInChoices autoLogin={autoLogin} beforeRedirect={()=>saveBeforeRedirect(slug,selection)}/>}
     {signup?<div className="member-join">

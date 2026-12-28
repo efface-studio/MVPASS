@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Check, RefreshCw, Settings } from "lucide-react";
 import { errorText, koreanTime, localDate, query, request, stamp, textField, useResource } from "@/lib/api";
+import {followUps, type FollowUp} from "@/lib/signupStatus";
 import { can } from "@/lib/features";
 import type { Answer } from "@/lib/forms";
 import type { Context, Page } from "@/lib/types";
@@ -13,11 +14,11 @@ import { Empty, Loading, Modal, Pager, Pill } from "./Shared";
 import { MembershipRecovery } from "./MembershipRecovery";
 import {Picker} from "./Picker";
 
-type Account={id:string;name:string;login:string;requested_at:number;employee_no?:string;member_number?:string;guardian?:boolean;linked?:boolean};
+type Account={id:string;name:string;login:string;requested_at:number;employee_no?:string;member_number?:string;guardian?:boolean;linked?:boolean;receipt_expires?:number;follow_up?:FollowUp|null};
 type Review={login:string;name:string;answers:Answer[];agreed_at?:number;channel?:"web"|"kiosk"|"existing";
   center?:{birth:string;gender:string;resident:boolean;area:string;pending_days:number;guardian:{name:string;relationship:string}}};
-type Config={signup_open:boolean;member_intake:boolean};
-type Action={kind:"portal"}|{kind:"recovery";account:Account}|{kind:"review";account:Account;details:Review}|{kind:"remove";account:Account}|{kind:"settings";data:Config};
+type Config={signup_open:boolean;member_intake:boolean;help_phone?:string;help_desk?:string};
+type Action={kind:"follow";account:Account}|{kind:"portal"}|{kind:"recovery";account:Account}|{kind:"review";account:Account;details:Review}|{kind:"remove";account:Account}|{kind:"settings";data:Config};
 
 export function Memberships({ctx,close}:{ctx:Context;close:()=>void}){
   const sites=enabledSites(ctx);
@@ -41,10 +42,21 @@ export function Memberships({ctx,close}:{ctx:Context;close:()=>void}){
   function done(msg:string){back();move(0);ctx.refresh(msg);}
   if(action?.kind==="portal")return <PortalManager ctx={ctx} close={back} initialSite={site}/>;
   if(action?.kind==="recovery")return <MembershipRecovery path={path} account={action.account} csrf={csrf} close={back}/>;
+  if(action?.kind==="follow")return <Modal key="follow" title="가입 보완 안내" close={back} save="안내 저장" onSave={async form=>{
+    await request(path+"/"+action.account.id+"/follow-up","PUT",{reason:textField(form,"reason")||null},csrf);
+    done("가입 확인 화면에 안내를 반영했습니다.");
+  }}>
+    <strong>{action.account.name} · {action.account.login}</strong>
+    <p>신청자가 가입 확인 코드로 조회하면 선택한 항목과 지점 연락처가 표시됩니다.</p>
+    <Picker label="보완 항목" name="reason" defaultValue={action.account.follow_up??""}
+      options={[{value:"",label:"보완 요청 해제 · 승인 대기"},...Object.entries(followUps).map(([value,label])=>({value,label}))]}/>
+  </Modal>;
   if(action?.kind==="settings"){
     const {data:settings}=action;
     return <Modal key="settings" title="회원 웹 설정" close={back} save="설정 저장" onSave={async form=>{
-      await request(path,"PUT",{signup_open:form.has("signup"),
+      const phone=textField(form,"phone");
+      if(phone&&(!/^\+?[0-9][0-9 ()-]{5,22}[0-9]$/.test(phone)||phone.replace(/\D/g,"").length<7))throw new Error("전화번호는 숫자 7자리 이상으로 입력하세요.");
+      await request(path,"PUT",{signup_open:form.has("signup"),help_phone:phone,help_desk:textField(form,"desk"),
         member_intake:can(ctx.session,"online")?form.has("intake"):settings.member_intake},csrf);
       done("회원 웹 설정을 저장했습니다.");
     }}>
@@ -52,6 +64,10 @@ export function Memberships({ctx,close}:{ctx:Context;close:()=>void}){
       <label className="check"><input type="checkbox" name="signup" defaultChecked={settings.signup_open}/>회원가입 신청 받기</label>
       {can(ctx.session,"kiosk_join")&&<p className="muted">현장 회원가입은 이 설정과 키오스크 접수를 모두 켜면 사용할 수 있습니다.</p>}
       <p>{center?`만 ${rules?.guardian_age}세 이상은 본인이 동의한 뒤 바로 가입합니다. 그 미만은 법정대리인 동의 증빙을 확인한 뒤 승인하세요.`:"이 사업장 이름과 가입 양식을 기관 웹에 공개합니다. 관리자가 승인한 회원만 로그인할 수 있습니다."}</p>
+      <label>회원 문의 전화 (선택)<input name="phone" type="tel" inputMode="tel" defaultValue={settings.help_phone}
+        maxLength={24} placeholder="지점 대표번호"/></label>
+      <label>방문 안내 (선택)<input name="desk" defaultValue={settings.help_desk} maxLength={100} placeholder="예시 1층 안내 데스크"/></label>
+      <p className="muted">입력한 정보는 가입 접수를 중지해도 회원 웹에 공개됩니다. 개인 연락처는 입력하지 마세요. 방문 안내가 비어 있으면 가입 접수 중에만 사업장 위치를 표시합니다.</p>
       {can(ctx.session,"online")&&<>
         <label className="check"><input type="checkbox" name="intake" defaultChecked={settings.member_intake}/>로그인한 회원의 이용 신청 받기</label>
         <p>대관·행사·대여 중 사용 중인 기능을 회원에게 표시합니다. 비회원용 신청 링크는 신청 관리에서 따로 설정합니다.</p>
@@ -132,6 +148,8 @@ export function Memberships({ctx,close}:{ctx:Context;close:()=>void}){
       {data.items.length===0?<Empty>{pending?"승인을 기다리는 신청이 없습니다.":"연결된 웹 계정이 없습니다."}</Empty>:
         <ul className="member-requests">{data.items.map(a=><li key={a.id}>
           <strong>{a.name} · {a.login}<small>{pending?stamp(a.requested_at)+" 신청":a.member_number?"회원번호 "+a.member_number:"사용자 번호 "+a.employee_no}</small></strong>
+          {pending&&a.receipt_expires&&<button type="button" className="link" disabled={busy} aria-haspopup="dialog"
+            onClick={()=>show({kind:"follow",account:a})}>{a.follow_up?"보완 요청 중":"보완 안내"}</button>}
           {!pending&&<button type="button" className="btn" disabled={busy} onClick={()=>show({kind:"recovery",account:a})}>계정 찾기</button>}
           <button type="button" className="link" disabled={busy} onClick={()=>show({kind:"remove",account:a})}>{pending?"반려":a.member_number?"탈퇴 처리":"연결 해제"}</button>
           {pending&&<button type="button" className="btn" disabled={busy} onClick={async()=>{

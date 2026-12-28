@@ -1,0 +1,24 @@
+.member-access .branch-help { margin:14px 0; font-size:14px; border-block:1px solid var(--color-line); }
+.member-access .branch-help summary { padding:13px 0; font-weight:620; }
+.member-access .branch-help>p:last-child { color:#57647a; font-size:13px; margin-block:12px; }
+.branch-contact { display:grid; gap:4px; padding-block:14px; border-top:1px solid var(--color-line); }
+.branch-contact strong { font-size:15px; }
+.branch-contact p,.branch-contact a { display:flex; align-items:center; gap:6px; font-size:14px; line-height:1.6; }
+.branch-contact p svg { flex-shrink:0; }
+.branch-contact a { color:var(--color-sea); min-height:40px; font-weight:580; }
+.receipt-proof { border-left:3px solid var(--color-sea); padding:3px 0 3px 16px; margin:20px 0; }
+.receipt-proof .copy-value { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:4px; }
+.receipt-proof .copy-value span { font-size:clamp(15px,4.4vw,19px); font-variant-numeric:tabular-nums; letter-spacing:.02em; font-weight:630; }
+.receipt-proof p,.my-visits>p { font-size:14px; line-height:1.65; color:#536179; margin:6px 0; }
+.my-visits .visit-day { display:flex; gap:10px; align-items:center; }
+.my-visits .visit-day>:first-child { flex:1; min-width:0; }
+.my-visits>ol { list-style:none; margin:8px 0; }
+.my-visits li { display:flex; align-items:flex-start; gap:11px; border-top:1px solid var(--color-line); padding:15px 0; }
+.my-visits li>svg { margin-top:2px; color:var(--color-muted); flex-shrink:0; }
+.my-visits li>div { flex:1; min-width:0; display:grid; gap:4px; }
+.my-visits li>b { font-size:13px; line-height:22px; color:#087054; }
+.my-visits time,.my-visits small { font-size:13px; color:#50607a; font-variant-numeric:tabular-nums; }
+@media(max-width:400px) {
+  .member-access .member-recovery button { font-size:13px; padding-inline:7px; }
+  .portal-controls:has(.link:nth-child(4)) h2 { width:100%; }
+}
