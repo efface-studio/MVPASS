@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { ChevronRight, KeyRound, LogOut, Settings2 } from "lucide-react";
 import { errorText, localDate, query, request, textField, useResource } from "@/lib/api";
-import { customerAddress } from "@/lib/tenantAddress";
+import { customerAddress, tenantLabel } from "@/lib/tenantAddress";
 import { OrganizationAddress } from "../OrganizationAddress";
 import { Empty, Loading, Modal, Pager, Pill } from "../Shared";
 import { CopyValue } from "../CopyValue";
@@ -110,13 +110,13 @@ export function AccessSettings({org,user,onSaved}:ControlProps) {
     {dialog==="address"&&<Modal title="기관 주소 변경" save="주소 변경" danger close={()=>open(undefined)}
       onSave={async values=>{
         if(!url||url.slug===org.slug)throw Error("새 기관 주소를 입력해 주세요.");
-        if(textField(values,"previous")!==org.slug)throw Error("현재 기관 코드를 정확히 입력해 주세요.");
+        if(customerAddress(textField(values,"previous"))?.slug!==org.slug)throw Error("현재 기관 코드를 정확히 입력해 주세요.");
         await request(path+"/address","PUT",{revision:org.revision,slug:url.slug,previous:org.slug},user.csrf,undefined,"platform");
         open(undefined);onSaved("새 기관 주소를 적용했습니다.");
       }}>
-      <p>기존 주소와 이 주소에서 공유한 신청 링크가 중단됩니다. 기관 관리자와 회원은 새 주소에서 다시 로그인해야 합니다.</p>
-      <label>현재 기관 코드 확인<input required name="previous" placeholder={org.slug} autoComplete="off" spellCheck={false}/></label>
-      <p className="muted">현재 코드 {org.slug}</p>
+      <p>기관 관리자와 회원은 새 주소에서 다시 로그인해야 합니다. 이전 주소의 연결을 따로 설정하지 않으면 기존 신청 링크가 중단됩니다.</p>
+      <label>현재 기관 코드 확인<input required name="previous" placeholder={tenantLabel(org.slug)} autoComplete="off" spellCheck={false}/></label>
+      <p className="muted">현재 코드 {tenantLabel(org.slug)}</p>
       <OrganizationAddress label="새 기관 주소" value={slug} onChange={change} invalid={!!slug&&(!url||url.slug===org.slug)}/>
       {url&&<CustomerLinks slug={slug} preview/>}
     </Modal>}
@@ -163,9 +163,9 @@ function ChangeDetails({entry, user, close}: {entry: Change; user: Operator; clo
         <h3>변경 당시 기관 설정</h3>
         <dl className="details">
           {record.subject && <><dt>{action==="address"?"이전 주소":action==="branding"?"표시 설정":"대상 계정"}</dt>
-            <dd>{record.subject}{action==="address" && ".mvpass.kr"}</dd></>}
+            <dd>{action==="address" ? tenantLabel(record.subject)+".mvpass.kr" : record.subject}</dd></>}
           <dt>기관명</dt><dd>{record.name}</dd>
-          {record.slug && <><dt>기관 주소</dt><dd>{record.slug}.mvpass.kr</dd></>}
+          {record.slug && <><dt>기관 주소</dt><dd>{tenantLabel(record.slug)}.mvpass.kr</dd></>}
           <dt>이용 등급</dt><dd>{user.plans[record.plan]}</dd>
           <dt>상태</dt><dd>{record.enabled?"이용 중":"일시 중지"}</dd>
           {record.admin_hours && <>
@@ -209,7 +209,7 @@ export function History({org,user,revision}:WorkspaceProps & {org?:Customer}) {
           const title=actions[action]??action;
           const target = s && "device_id" in s ? s.site+" · "+s.device :
             s && "publication" in s ? (s.kind==="app"?"앱":"환영 화면")+" #"+s.publication :
-            s?.subject ?? "";
+            action==="address" && s?.subject ? tenantLabel(s.subject) : s?.subject ?? "";
           return <li key={id}>
             <button type="button" className="journal-row" aria-haspopup="dialog" onClick={()=>inspect(entry)}>
               <strong>{title}</strong>

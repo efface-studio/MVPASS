@@ -1,3 +1,4 @@
+import { tenantLabel } from "@/lib/tenantAddress";
 import { useEffect, useRef, useState } from "react";
 import { FileCheck2 } from "lucide-react";
 import { errorText } from "@/lib/api";
@@ -83,7 +84,7 @@ export function IosRegistration({organizations, csrf, close, done}: Props) {
           <div><strong>서명 확인 완료</strong><small>{file?.name}</small></div>
         </div>
         <dl>
-          <dt>대상 기관</dt><dd>{org.name}<small>{org.slug}.mvpass.kr</small></dd>
+          <dt>대상 기관</dt><dd>{org.name}<small>{tenantLabel(org.slug)}.mvpass.kr</small></dd>
           <dt>새 버전</dt><dd>{preview.version} · 빌드 {preview.build}</dd>
           <dt>프로파일 등록 기기</dt><dd>{preview.devices}대</dd>
           <dt>만료일</dt><dd>{expiry(preview.valid_until)} (한국 시간)</dd>
@@ -97,7 +98,7 @@ export function IosRegistration({organizations, csrf, close, done}: Props) {
           <select value={orgId} disabled={checking} onChange={e => { select(e.target.value); report(""); }}>
             <option value="">기관 선택</option>
             {organizations.filter(o => o.active).map(o =>
-              <option key={o.id} value={o.id}>{o.name} · {o.slug}.mvpass.kr</option>)}
+              <option key={o.id} value={o.id}>{o.name} · {tenantLabel(o.slug)}.mvpass.kr</option>)}
           </select>
         </label>
         {org && <small>{current ? "현재 " + current.version + " · 빌드 " + current.build : "아직 등록한 iOS 설치 파일이 없습니다."}</small>}

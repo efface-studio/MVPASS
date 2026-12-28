@@ -1,5 +1,25 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createHash, randomBytes } from "node:crypto";
+import { customerAddress, tenantLabel, tenantLink } from "../src/lib/tenantAddress";
+
+test("기관 주소는 한글로 표시하고 인증에 쓰는 코드와 신청 링크는 보존한다",()=>{
+  const label="서울교육관";
+  const host=new URL("https://"+label+".mvpass.kr").hostname;
+  const slug=host.split(".")[0]!;
+  const root="https://"+label+".mvpass.kr";
+  for (const input of [label,label.normalize("NFD"),slug]) {
+    expect(customerAddress(input)).toEqual({slug,root,admin:root+"/admin"});
+  }
+  expect(tenantLabel("efface")).toBe("efface");
+  const suffix="/apply?type=event#event%2F1-xyZ";
+  expect(tenantLink("https://"+host+suffix)).toBe(root+suffix);
+  for (const url of ["https://"+host+".example.org/","https://"+host+"@example.org/", "http://"+host, "/apply"]) {
+    expect(tenantLink(url)).toBe(url);
+  }
+  for (const invalid of ["xn--a","xn--bcher-kva","admin","user.mvpass.kr","user/another"]) {
+    expect(customerAddress(invalid)).toBeNull();
+  }
+});
 
 const button=(page:Page,name:string)=>page.getByRole("button",{name,exact:true});
 const option=(page:Page,name:string)=>page.getByRole("checkbox",{name,exact:true});
@@ -203,23 +223,33 @@ test("운영자가 기관을 개설하고 사용 중인 기관의 기능과 이�
   await button(page,"기관 주소 변경").click();
   const dialog=page.getByRole("dialog",{name:"기관 주소 변경"});
   await dialog.getByLabel("현재 기관 코드 확인").fill(code);
-  await dialog.getByLabel("새 기관 주소",{exact:true}).fill(code+"-new");
+  const renamed="교육관-"+code;
+  const dnsLabel=new URL("https://"+renamed+".mvpass.kr").hostname.split(".")[0]!;
+  const newAddress=dialog.getByLabel("새 기관 주소",{exact:true});
+  await newAddress.fill("https://"+dnsLabel+".mvpass.kr/admin");
+  await expect(newAddress).toHaveValue(renamed);
+  await expect(dialog.getByText("https://"+renamed+".mvpass.kr/admin",{exact:true})).toBeVisible();
   await dialog.getByRole("button",{name:"주소 변경",exact:true}).click();
   await expect(page.getByText("새 기관 주소를 적용했습니다.")).toBeVisible();
-  await expect(page.getByRole("link",{name:"https://"+code+"-new.mvpass.kr/admin"})).toBeVisible();
+  const adminLink=page.getByRole("link",{name:"https://"+renamed+".mvpass.kr/admin"});
+  await expect(adminLink).toBeVisible();
+  await expect(adminLink).toHaveAttribute("href","/admin?org="+dnsLabel);
+  await button(page,"기관 주소 변경").click();
+  await expect(dialog.getByLabel("현재 기관 코드 확인")).toHaveAttribute("placeholder",renamed);
+  await dialog.getByRole("button",{name:"닫기",exact:true}).first().click();
   await button(page,"메뉴 열기").click();
   await page.getByRole("dialog").getByRole("link",{name:"등급·기능"}).click();
   await expect(heading(page,"등급·기능")).toBeVisible();
   await page.locator(".op-matrix").getByRole("link",{name:/수동 출석/}).click();
   await expect(page.getByLabel("사용 기능 필터")).toHaveValue("manual");
   await button(page,"통합 검색 열기").click();
-  await page.getByLabel("통합 기관 검색").fill(code+"-new");
+  await page.getByLabel("통합 기관 검색").fill(renamed);
   await page.getByLabel("통합 기관 검색").press("Enter");
   await expect(page.locator("a.op-row")).toHaveCount(1);
-  await expect(page.locator("a.op-row")).toContainText(code+"-new");
+  await expect(page.locator("a.op-row")).toContainText(renamed);
   await button(page,"메뉴 열기").click();
   await page.getByRole("dialog").getByRole("link",{name:"키오스크 업데이트"}).click();
-  await checkIosRegistration(page, code+"-new");
+  await checkIosRegistration(page, renamed);
   await button(page,"업데이트 발행").click();
   await page.getByLabel("발행 제목").fill("여름 운영 안내");
   await expect(button(page,"발행 전 확인")).toBeDisabled();
@@ -243,7 +273,7 @@ test("운영자가 기관을 개설하고 사용 중인 기관의 기능과 이�
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   }
   await button(page,"발행 전 확인").click();
-  await expect(page.getByRole("dialog")).toContainText(code+"-new.mvpass.kr");
+  await expect(page.getByRole("dialog")).toContainText(renamed+".mvpass.kr");
   await button(page,"발행하기").click();
   await expect(page.locator(".ota-records>li").first()).toContainText("여름 운영 안내");
   await button(page,"설정 불러오기").first().click();

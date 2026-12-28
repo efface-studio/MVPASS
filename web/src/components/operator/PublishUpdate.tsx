@@ -1,3 +1,4 @@
+import { tenantLabel } from "@/lib/tenantAddress";
 import { useState } from "react";
 import { ChevronLeft } from "lucide-react";
 import { request } from "@/lib/api";
@@ -66,7 +67,7 @@ export function PublishUpdate({data,csrf,initial,cancel,done}:Props) {
   const [query,search]=useState("");
   const [confirm,review]=useState(false);
   const active=base.organizations.filter(o=>o.active);
-  const filtered=active.filter(org=>(org.name+" "+org.slug).toLowerCase().includes(query.trim().toLowerCase()));
+  const filtered=active.filter(org=>(org.name+" "+org.slug+" "+tenantLabel(org.slug)).toLowerCase().includes(query.trim().toLowerCase()));
   const selected=active.filter(o=>ids.includes(o.id));
   const targets=selected.flatMap(org=>platforms.map(platform=>({org,platform,file:org.packages[platform]})));
   const count=selected.reduce((n,o)=>n+o.devices.filter(d=>platforms.includes(d.system)).length,0);
@@ -113,8 +114,8 @@ export function PublishUpdate({data,csrf,initial,cancel,done}:Props) {
           <div className="ota-orgs">
             {filtered.length===0&&<p className="muted">선택할 수 있는 기관이 없습니다.</p>}
             {filtered.map(org=><label className="check" key={org.id}>
-              <input type="checkbox" checked={ids.includes(org.id)} onChange={()=>setIds(toggle(ids,org.id))} aria-label={org.name+" ("+org.slug+")"}/>
-              <span>{org.name}<small>{org.slug}.mvpass.kr</small></span><span>{org.devices.length}대</span>
+              <input type="checkbox" checked={ids.includes(org.id)} onChange={()=>setIds(toggle(ids,org.id))} aria-label={org.name+" ("+tenantLabel(org.slug)+")"}/>
+              <span>{org.name}<small>{tenantLabel(org.slug)}.mvpass.kr</small></span><span>{org.devices.length}대</span>
             </label>)}
           </div>
           <p className="op-hint">전체 선택은 검색 조건과 관계없이 이용 중인 모든 기관에 적용됩니다. 추후 연결되는 기기도 이 설정을 받습니다.</p>
@@ -125,7 +126,7 @@ export function PublishUpdate({data,csrf,initial,cancel,done}:Props) {
           <p>Android는 기기 권한에 따라 설치 승인이 필요합니다. iPhone과 iPad는 관리자 메뉴에서 설치를 승인하거나 기기 관리 서비스로 배포하세요. Windows는 앱 폴더에 쓰기 권한이 필요합니다.</p>
           {targets.length===0?<p className="op-hint">기관과 운영체제를 선택하면 해당 설치 파일이 표시됩니다.</p>:
             <ul className="ota-files">{targets.map(({org,platform,file})=><li key={org.id+platform}>
-              <div>{org.name} · {systemNames[platform]}<small>{org.slug}.mvpass.kr</small></div>
+              <div>{org.name} · {systemNames[platform]}<small>{tenantLabel(org.slug)}.mvpass.kr</small></div>
               {file?<details><summary>{file.version} · 빌드 {file.build}</summary>
                 <small>{(file.size/1048576).toFixed(1)} MB · SHA-256 {file.sha256}</small>
                 {file.valid_until&&<small>유효 기간 {new Date(file.valid_until*1000).toLocaleDateString("ko-KR")}까지</small>}
@@ -147,7 +148,7 @@ export function PublishUpdate({data,csrf,initial,cancel,done}:Props) {
     {confirm&&<Modal title="업데이트를 발행할까요?" close={()=>review(false)} save="발행하기" onSave={publish}>
       <strong>{title}</strong>
       <p>{selected.length}개 기관 · {platforms.map(p=>systemNames[p]).join(", ")} · 현재 {count}대</p>
-      <ul className="ota-scope">{selected.map(o=><li key={o.id}>{o.name} ({o.slug}.mvpass.kr)</li>)}</ul>
+      <ul className="ota-scope">{selected.map(o=><li key={o.id}>{o.name} ({tenantLabel(o.slug)}.mvpass.kr)</li>)}</ul>
       <p>{screen?"이용 중인 기기는 첫 화면에서 적용합니다. 오프라인 기기는 다시 연결하면 적용합니다.":"기기 설정에 따라 자동으로 앱을 다시 시작하거나 관리자 승인을 기다립니다. 버전이 변경되면 얼굴인식 기기를 다시 승인해야 합니다."}</p>
     </Modal>}
   </section>;

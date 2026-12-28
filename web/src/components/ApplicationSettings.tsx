@@ -1,5 +1,6 @@
 "use client";
 
+import { tenantLink } from "@/lib/tenantAddress";
 import { can } from "@/lib/features";
 import { useState } from "react";
 import { Check, ChevronDown, Copy, ExternalLink, Link2, Plus } from "lucide-react";
@@ -29,7 +30,7 @@ export function SiteChoice({sites,value,choose}: {sites:Site[]; value:string; ch
 function PublicLink({value}: {value:string}) {
   const [copied,copy] = useState(false);
   const [fallback,show] = useState(false);
-  const href = window.location.origin+"/apply#"+value;
+  const href = tenantLink(window.location.origin+"/apply#"+value);
   return <>
     <p>신청자는 공개된 항목을 보고 신청할 수 있습니다. 신청 내역 확인 주소는 개인별로 발급합니다.</p>
     <div className="actions wrap">

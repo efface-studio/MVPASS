@@ -1,3 +1,4 @@
+import { tenantLabel } from "@/lib/tenantAddress";
 import { ChannelLabels } from "./FeatureChannels";
 import { useState } from "react";
 import { ArrowRight, Building2, ChevronRight, Plus, Search, SlidersHorizontal, X } from "lucide-react";
@@ -34,7 +35,7 @@ export function OrganizationRows({rows,user,mode="list",compact=false}:{
       return <li key={row.id}>
         <a className="op-row" href={"#"+row.id+(mode==="list"?"":"/"+mode)}>
           <span className="op-name"><Building2 aria-hidden/><span><strong>{row.name}</strong>
-            <small>{row.slug}.mvpass.kr</small></span></span>
+            <small>{tenantLabel(row.slug)}.mvpass.kr</small></span></span>
           <span>{user.plans[row.plan]}</span><span>{row.features.length}개 기능{n>0&&<small className="op-added">등급 외 {n}개</small>}</span>
           <span><Pill tone={row.enabled?"good":"warn"}>{row.enabled?"이용 중":"일시 중지"}</Pill></span>
           <time dateTime={row.updated_at}>{updated(row.updated_at)}</time><ChevronRight aria-hidden size={18}/>

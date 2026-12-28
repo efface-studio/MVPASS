@@ -1,5 +1,6 @@
 "use client";
 
+import { tenantLink } from "@/lib/tenantAddress";
 import { OrganizationBrand } from "./OrganizationBrand";
 import Link from "next/link";
 import type { LoadSlots, Slots } from "@/lib/booking";
@@ -108,7 +109,7 @@ function ReceiptView({siteKey,site,nonce,initial}: {siteKey:string;site:string;n
     {current && <>
       <p>이 주소로 신청 상태를 확인할 수 있습니다. 다른 사람과 공유하지 마세요.</p>
       <button type="button" className="btn primary" onClick={async()=>{
-        try { await navigator.clipboard.writeText(location.href); warn(""); copy(true); }
+        try { await navigator.clipboard.writeText(tenantLink(location.href)); warn(""); copy(true); }
         catch { copy(false); warn("브라우저 주소창에서 현재 주소를 복사해 주세요."); }
       }}>{copied?<><Check/>복사했습니다</>:<><Copy/>신청 확인 주소 복사</>}</button>
       {cancelClosed&&<p>{reason}</p>}

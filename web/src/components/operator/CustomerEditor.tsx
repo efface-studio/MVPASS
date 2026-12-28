@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { Check, Eye, EyeOff, RefreshCw } from "lucide-react";
 import { errorText, request, textField } from "@/lib/api";
 import type { Feature, Plan } from "@/lib/features";
-import { customerAddress } from "@/lib/tenantAddress";
+import { customerAddress, tenantLabel } from "@/lib/tenantAddress";
 import { OrganizationAddress } from "../OrganizationAddress";
 import { modules } from "@/lib/servicePolicy";
 import { ServiceRules } from "./ServiceRules";
@@ -84,7 +84,7 @@ export function CustomerEditor({user,details,saved,reload}:Props){
   const [note,announce]=useState("");
   const active=org?.enabled??true;
   const [name,rename]=useState(org?.name??"");
-  const [slug,identify]=useState(org?.slug??"");
+  const [slug,identify]=useState(tenantLabel(org?.slug??""));
   const address=customerAddress(slug);
   const enabled = org ? features.filter(key => !org.features.includes(key)) : [];
   const disabled = org ? org.features.filter(key => !features.includes(key)) : [];
@@ -180,7 +180,7 @@ export function CustomerEditor({user,details,saved,reload}:Props){
       <aside ref={review} tabIndex={-1} className="op-review">
         <h2>{org?"설정 요약":"생성할 기관"}</h2>
         <strong>{name||"기업·기관명"}</strong>
-        <span>{address?slug+".mvpass.kr":"기관 주소"}</span>
+        <span>{address?tenantLabel(slug)+".mvpass.kr":"기관 주소"}</span>
         <dl><div><dt>이용 등급</dt><dd>{user.plans[plan]}</dd></div>
           <div><dt>사용 기능</dt><dd>{features.length}개</dd></div>
           {additions.length>0&&<div className="op-added"><dt>등급 외 추가</dt><dd>{additions.length}개</dd></div>}</dl>
@@ -232,7 +232,7 @@ export function CustomerEditor({user,details,saved,reload}:Props){
       danger={active} save={active?"일시 중지":"이용 재개"} onSave={async()=>{
         saved(await request<Customer>("/organizations/"+org.id,"PUT",{name:org.name,features:org.features,plan:org.plan,confirmed_extras:extras(options,org.plan,org.features),revision:org.revision,enabled:!active},user.csrf,undefined,"platform"));
       }}>
-      <p>{org.name} ({org.slug})</p>
+      <p>{org.name} ({tenantLabel(org.slug)})</p>
       <p>{active?"기존 데이터를 보관하고 이 기관의 접속을 중지합니다.":"저장된 기능 설정으로 서비스를 재개합니다. 다시 로그인해야 이용할 수 있습니다."}</p>
     </Modal>}
   </>;
