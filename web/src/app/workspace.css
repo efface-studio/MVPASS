@@ -352,6 +352,7 @@ dialog.drawer header { border: none; padding: 0 0 20px 8px; }
     grid-template: var(--menu-top) 51px 1fr / minmax(0, 1fr);
   }
   .shell.managed-shell[data-placement=top] { --menu-top: 108px; }
+  .shell[data-placement=top] .brand-link { flex-shrink: 0; }
   .shell[data-placement=top] > .rail,
   .shell[data-placement=top] .topbar :is(.op-badge,.workspace-organization,.workspace-operator) { display: none; }
   .workspace-groups, .workspace-subnav { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
