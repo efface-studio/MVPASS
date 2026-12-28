@@ -261,7 +261,7 @@ html:has(.mp-site dialog[open]) { overflow: hidden; }
 .mp-foot-tide {
   display:block; width:100%; height:clamp(232px,27vw,480px);
   pointer-events:none;
-  mask-image:linear-gradient(transparent 8%,black 34%,black 70%,transparent);
+  mask-image:linear-gradient(transparent 5%,black 25%,black 79%,transparent);
 }
 @media (scripting:none) { .mp-foot-tide { display:none; } }
 .mp-foot-grid { display:grid; grid-template-columns:1.9fr repeat(4,1fr); gap:28px; }
@@ -277,6 +277,8 @@ html:has(.mp-site dialog[open]) { overflow: hidden; }
 .mp-footer dl>div:nth-child(-n+2) { display:inline-flex; vertical-align:top; align-items:center; margin-right:18px; }
 .mp-efface { display:flex; align-items:center; gap:5px; }
 .mp-footer dt { flex:none; }
+.mp-business { display:flex; align-items:baseline; gap:0 10px; flex-wrap:wrap; }
+.mp-business a { text-decoration:underline; text-underline-offset:4px; white-space:nowrap; font-weight:560; }
 .mp-footer small { display:block; font-size:inherit; margin-top:12px; }
 .mp-footer a:hover { color:#051e5c; text-decoration:underline; text-underline-offset:4px; }
 .mp-language { display:inline-flex; position:relative; align-items:center; flex-shrink:0; border-radius:10px; color:#091b32; }
