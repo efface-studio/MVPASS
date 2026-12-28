@@ -1113,3 +1113,68 @@ test("회원 비밀번호 직접 변경은 본인 확인 후 모든 탭을 로�
   await expect(web.getByText("홍길동님",{exact:true})).toBeVisible();
   await context.close();
 });
+
+test("모바일 부분 반납과 점검·분실 복구를 처리하고 반납 이력을 Excel로 저장한다",async({page})=>{
+  const name="휴대용 빔프로젝터";
+  await asset(page,"물품",name);
+  await button(page,"물품 대여").click();
+  await button(page,"물품 대여 등록").click();
+  const form=dialog(page,"물품 대여 신청 등록");
+  await button(form,"대여 물품").click();
+  await page.getByRole("option",{name:new RegExp(name)}).click();
+  await form.locator('[name="quantity"]').fill("4");
+  await fill(form,"반납 테스트",false);
+  await form.getByRole("checkbox").check();
+  await button(form,"신청 접수").click();
+  const row=page.getByRole("row").filter({hasText:"반납 테스트"});
+  await button(row,"승인").click();
+  await button(dialog(page,"신청 승인"),"신청 승인").click();
+  await button(row,"대여 처리").click();
+  await button(dialog(page,"대여 처리"),"대여 처리").click();
+  await page.setViewportSize({width:360,height:780});
+  async function fits(d:Locator){
+    for(const width of [320,390,768,1280,360]){
+      await page.setViewportSize({width,height:780});
+      await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+      await expect.poll(()=>d.evaluate(root=>Math.max(...[root,...root.querySelectorAll(".fields,fieldset")].map(e=>e.scrollWidth-e.clientWidth)))).toBeLessThanOrEqual(1);
+    }
+  }
+  const receive=dialog(page,"반납 처리");
+  await button(row,"반납 처리").click();
+  await button(receive,"수량·상태별 반납").click();
+  await receive.getByLabel("정상 반납").fill("2");
+  await receive.getByLabel("파손·점검").fill("1");
+  await receive.getByLabel("분실").fill("2");
+  await expect(receive.getByRole("status")).toContainText("1개 초과");
+  await button(receive,"반납 처리").click();
+  await expect(receive.getByRole("alert")).toContainText("수량");
+  await receive.getByLabel("분실").fill("0");
+  await expect(receive.getByRole("status")).toContainText("미반납 1개");
+  await fits(receive);
+  await button(receive,"반납 처리").click();
+  await expect(row).toContainText("부분 반납");
+  await expect(row).toContainText("미반납 1개");
+  await button(row,"반납 처리").click();
+  await expect(receive.locator(".return-all")).toContainText("1개");
+  await button(receive,"수량·상태별 반납").click();
+  await receive.getByLabel("분실").fill("1");
+  await button(receive,"반납 처리").click();
+  await expect(row).toContainText("점검·분실 2개");
+  await button(page,"점검·분실만").click();
+  await button(row,"수리·회수").click();
+  const restore=dialog(page,"수리·회수 처리");
+  await restore.getByLabel("수리 완료").fill("1");
+  await restore.getByLabel("회수",{exact:true}).fill("1");
+  await fits(restore);
+  await button(restore,"수리·회수 처리").click();
+  await expect(row).toHaveCount(0);
+  await expect(page.getByText("현재 조건에 맞는 점검·분실 물품이 없습니다.")).toBeVisible();
+  await button(page,"반납 이력").click();
+  const history=dialog(page,"반납 이력");
+  await expect(history.getByRole("listitem").filter({hasText:name})).toHaveCount(3);
+  await expect(history).toContainText("수리 완료 1개 · 회수 1개");
+  await fits(history);
+  const [file]=await Promise.all([page.waitForEvent("download"),button(history,"Excel").click()]);
+  expect(file.suggestedFilename().normalize("NFC")).toBe("MovePass-물품 반납 이력.xlsx");
+  expect(await file.failure()).toBeNull();
+});

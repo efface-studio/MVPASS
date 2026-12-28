@@ -119,6 +119,16 @@ def spreadsheet(title: str, filename: str, columns: list[str], rows: list[list])
 def table(name, records):
     check_limit(len(records))
     title, columns = TABLES[name]
+    if name == "applications" and records:
+        kinds = {row["kind"] for row in records}
+        omit = set()
+        if "item" not in kinds:
+            omit.update(("미반납", "정상 반납", "점검 중", "분실"))
+        if not any((row.get("rental") or {}).get("linked_name") for row in records):
+            omit.update(key for key in columns if key.startswith("연계 "))
+        if "visitor" not in kinds:
+            omit.update(("대기 순번", "대기 확정"))
+        columns = {k: v for k, v in columns.items() if k not in omit}
     values = [
         [r.get(col) if isinstance(col, str) else col(r) for col in columns.values()]
         for r in records
@@ -441,6 +451,16 @@ TABLES = {
             "신청자": "name",
             "소속": "affiliation",
             "인원·수량": "quantity",
+            "미반납": lambda r: r.get("returns", {}).get("main", {}).get("remaining"),
+            "정상 반납": lambda r: r.get("returns", {}).get("main", {}).get("normal"),
+            "점검 중": lambda r: r.get("returns", {}).get("main", {}).get("damaged"),
+            "분실": lambda r: r.get("returns", {}).get("main", {}).get("missing"),
+            "연계 물품": lambda r: (r.get("rental") or {}).get("linked_name"),
+            "연계 수량": lambda r: (r.get("rental") or {}).get("linked_count"),
+            "연계 미반납": lambda r: r.get("returns", {}).get("linked", {}).get("remaining"),
+            "연계 정상 반납": lambda r: r.get("returns", {}).get("linked", {}).get("normal"),
+            "연계 점검 중": lambda r: r.get("returns", {}).get("linked", {}).get("damaged"),
+            "연계 분실": lambda r: r.get("returns", {}).get("linked", {}).get("missing"),
             "대기 순번": "position",
             "대기 확정": date_cell("promoted_at"),
             "반려 안내": "decision",
@@ -462,6 +482,28 @@ TABLES = {
             "이용 종료": date_cell("finished_at"),
         },
     ),
+    "returns": (
+        "물품 반납 이력",
+        {
+            "처리 일시": date_cell("changed_at"),
+            "사업장": SITE,
+            "물품": "item",
+            "구분": lambda r: "연계 물품" if r["companion"] else "주 물품",
+            "처리": label(
+                "operation", {"return": "담당자 반납", "self": "직접 반납", "restore": "재고 복구"}
+            ),
+            "정상 반납": "normal",
+            "점검": lambda r: r["damaged"] if r["operation"] != "restore" else 0,
+            "분실": lambda r: r["missing"] if r["operation"] != "restore" else 0,
+            "수리 완료": lambda r: r["damaged"] if r["operation"] == "restore" else 0,
+            "분실 회수": lambda r: r["missing"] if r["operation"] == "restore" else 0,
+            "정리 완료 시각": lambda r: (
+                local(r["ready_at"]) if r["normal"] or r["operation"] == "restore" else None
+            ),
+            "대여 시작": date_cell("starts"),
+            "신청 ID": lambda r: str(r["application_id"]),
+        },
+    ),
     "work": (
         "처리할 신청",
         {
@@ -469,6 +511,8 @@ TABLES = {
             "구분": KIND,
             "대상": "resource_name",
             "인원·수량": "quantity",
+            "미반납": "remaining",
+            "연계 미반납": "companion_remaining",
             "업무": label(
                 "topic",
                 {
@@ -492,6 +536,8 @@ TABLES = {
             "이름": "name",
             "정원·보유 수량": "units",
             "이용 중": "in_use",
+            "점검 중": "damaged",
+            "분실": "missing",
             "접수": lambda r: (
                 "보관" if r["archived"] else "접수 중" if r["enabled"] else "접수 중지"
             ),

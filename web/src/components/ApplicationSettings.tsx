@@ -236,7 +236,9 @@ export function ResourceList({ctx,initialId,initialName}: {ctx:Context;initialId
           return <tr key={asset.id}>
             <td data-label="이름"><div className="asset-name"><CatalogPhoto photo={asset.photo} small/><strong>{asset.name}</strong></div></td>
             <td data-label="사업장">{asset.site_name}</td><td data-label="구분">{asset.center?<>{asset.center.category}<small>최대 {asset.center.max_hours}시간</small></>:type.object}</td>
-            <td data-label={center?"권장 인원·수량":"정원·수량"}>{asset.units.toLocaleString()}{type.unit}</td><td data-label="현재 이용">{asset.in_use}{type.unit}</td>
+            <td data-label={center?"권장 인원·수량":"정원·수량"}>{asset.units.toLocaleString()}{type.unit}</td><td data-label="현재 이용">{asset.in_use}{type.unit}
+              {!!(asset.damaged||asset.missing)&&<small className="negative">점검 {asset.damaged??0}개 · 분실 {asset.missing??0}개</small>}
+            </td>
             <td data-label="상태"><Pill tone={asset.enabled?"good":""}>{asset.archived?"보관":asset.enabled?"접수 중":"중지"}</Pill></td>
             {canEdit && <td data-label="관리"><div className="actions">
               {!editable ? "비활성 사업장" : asset.archived

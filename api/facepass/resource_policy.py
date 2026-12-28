@@ -243,7 +243,7 @@ def quota_history(
     exclude: UUID | None = None,
 ):
     return ctx.conn.execute(
-        """SELECT kind,resource_id,linked_id,starts,ends,state,quantity,finished_at,conditions,rental
+        """SELECT kind,resource_id,linked_id,starts,ends,state,quantity,finished_at,conditions,rental,settled,linked_settled
            FROM applications WHERE org_id=%s AND site_id=%s AND member_user=%s
            AND kind IN ('room','item') AND state NOT IN ('declined','canceled')
            AND id IS DISTINCT FROM %s::uuid AND
@@ -310,21 +310,22 @@ def check_quota(
             continue
         if policy.scope == "kind" and row["kind"] != asset["kind"]:
             continue
+        main = row["quantity"] - row.get("settled", 0)
+        linked = (
+            row["rental"]["linked_count"] - row.get("linked_settled", 0) if row["linked_id"] else 0
+        )
+        count = (
+            main + linked
+            if policy.scope != "resource"
+            else (linked if row["linked_id"] == asset["id"] else main)
+        )
         active = row["state"] != "completed"
-        if active:
+        if active and count:
             used["concurrent"] += 1
-            linked_count = (
-                (row["conditions"] or {}).get("linked_count", 1) if row["linked_id"] else 0
-            )
-            if policy.scope != "resource":
-                used["active_units"] += row["quantity"] + linked_count
-            elif row["linked_id"] == asset["id"]:
-                used["active_units"] += linked_count
-            else:
-                used["active_units"] += row["quantity"]
+            used["active_units"] += count
             if policy.no_overlap and row["starts"] < (reserved_end or end) and row["ends"] > start:
                 raise HTTPException(409, "회원의 다른 신청과 이용 시간이 겹칩니다.")
-        elif policy.cooldown and start < row["finished_at"] + policy.cooldown * 60:
+        elif not active and policy.cooldown and start < row["finished_at"] + policy.cooldown * 60:
             raise HTTPException(409, "이전 이용이 끝난 뒤 대기 시간이 지나야 신청할 수 있습니다.")
         when = datetime.fromtimestamp(row["starts"], KST)
         if day <= when < day + timedelta(days=1):

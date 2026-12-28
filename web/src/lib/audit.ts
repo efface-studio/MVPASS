@@ -3,6 +3,8 @@ const actions: Record<string,string> = {
   "excel.people":"사용자 Excel 저장","excel.members":"회원 Excel 저장","excel.bookings":"예약 Excel 저장",
   "excel.sites":"사업장 Excel 저장","excel.devices":"키오스크 Excel 저장","excel.calls":"직원 호출 Excel 저장",
   "excel.applications":"이용 신청 Excel 저장","excel.work":"처리할 신청 Excel 저장","excel.resources":"장소·물품 Excel 저장",
+  "rental.restored":"물품 수리·회수","rental.partial":"물품 부분 반납","rental.unavailable":"물품 점검·분실 등록",
+  "excel.returns":"물품 반납 이력 Excel 저장",
   "excel.responses":"참가자 응답 집계 Excel 저장",
   "excel.events":"행사 Excel 저장","excel.desk":"입퇴장 Excel 저장","excel.facility":"시설 실적 Excel 저장",
   "excel.usage":"공간 이용 Excel 저장","excel.blocks":"이용불가 일정 Excel 저장",

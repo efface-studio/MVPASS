@@ -1,5 +1,6 @@
 "use client";
 
+import { ReturnDialog, ReturnHistory, held } from "./RentalReturns";
 import { ExcelButton } from "./ExcelButton";
 import type { LoadSlots } from "@/lib/booking";
 import { SpaceBoard } from "./center-admin/SpaceBoard";
@@ -155,6 +156,7 @@ interface Action { row:Application; action:RequestAction }
 export function ConfirmAction({ctx,row,action,close}:ManagementProps & Action) {
   const type=applicationKinds[row.kind];
   const title={approve:"신청 승인",decline:"신청 반려",cancel:"신청 취소",start:type.start,finish:type.finish,attend:"참석 확인"}[action];
+  if(action==="finish"&&row.kind==="item"&&row.returns)return <ReturnDialog ctx={ctx} row={row} close={close}/>;
   const danger=action==="decline" || action==="cancel";
   return <Modal title={title} close={close} save={title} danger={danger} onSave={async form=>{
     const reason=action==="decline"?textField(form,"reason"):undefined;
@@ -175,6 +177,7 @@ export function ConfirmAction({ctx,row,action,close}:ManagementProps & Action) {
 function RequestRows({ctx,rows,now}: {ctx:Context; rows:Application[]; now:number}) {
   const [view,open] = useState<Application>();
   const [change,act] = useState<Action>();
+  const [restore,repair]=useState<Application>();
   const canEdit=ctx.session.role!=="auditor";
   const [selection,select]=useState<Application[]>([]);
   const [review,confirm]=useState(false);
@@ -226,6 +229,8 @@ function RequestRows({ctx,rows,now}: {ctx:Context; rows:Application[]; now:numbe
           <td data-label="신청 내역">{row.event_name??row.resource_name??type.title}{row.kind!=="visitor" && <small>{row.quantity}{type.unit}{row.rental?.linked_name&&" + "+row.rental.linked_name+" "+(row.rental.linked_count??1)+"개"}</small>}</td>
           <td data-label="사업장">{row.site_name}<small>{intakeSource[row.source]}</small></td>
           <td data-label="상태"><Pill tone={late?"bad":tone[row.state]}>{applicationStatus(row)}</Pill>
+            {row.returns&&row.state==="in_use"&&<small>미반납 {row.returns.main.remaining}개{row.returns.linked&&" · 연계 "+row.returns.linked.remaining+"개"}</small>}
+            {held(row)>0&&<small className="negative">점검·분실 {held(row)}개</small>}
             {row.notification&&<small>{noticeLabel[row.notification]}</small>}
             {late && <small className="negative">{row.kind==="item"?"반납 지연":"시간 초과"}</small>}</td>
           <td data-label={canEdit?"처리":"확인"}><div className="actions">
@@ -240,12 +245,14 @@ function RequestRows({ctx,rows,now}: {ctx:Context; rows:Application[]; now:numbe
               {(!row.event_id||now<row.ends)&&<button className="link negative" onClick={()=>act({row,action:"cancel"})}>취소</button>}
             </>}
             {canEdit && row.state==="in_use" && <button className="link" onClick={()=>act({row,action:"finish"})}>{type.finish}</button>}
+            {canEdit&&held(row)>0&&<button type="button" aria-haspopup="dialog" className="link" onClick={()=>repair(row)}>수리·회수</button>}
             <button className="link request-more" onClick={()=>open(row)}>상세</button>
           </div></td>
         </tr>;
       })}</tbody></table>
     </div>
     {view && <RequestDetails ctx={ctx} row={view} close={()=>open(undefined)}/>}
+    {restore&&<ReturnDialog ctx={ctx} row={restore} restore close={()=>repair(undefined)}/>}
     {change && <ConfirmAction ctx={ctx} {...change} close={()=>act(undefined)}/>}
   </>;
 }
@@ -256,8 +263,11 @@ function RequestList({ctx,kind,filter,add,event,clearEvent}: {ctx:Context; kind:
   const start=criteria.day?koreanTime(criteria.day+"T00:00"):undefined;
   const options=useResource<ManagedAsset[]>(kind==="visitor"?null:"/resources"+query({site_id:ctx.site}),ctx.revision);
   const [reminders,follow]=useState(false);
+  const [unavailable,heldOnly]=useState(false);
+  const [ledger,ledgerOpen]=useState(false);
   const criteriaForList={
     reminders:reminders?"true":undefined,
+    unavailable:unavailable?"true":undefined,
     kind,site_id:ctx.site,event_id:event?.id,state:criteria.state,resource_id:criteria.resource_id,
     legacy:kind==="room"&&can(ctx.session,"facility_visit")?"true":undefined,
     starts:start,ends:start!==undefined ? start+86400 : undefined,
@@ -282,17 +292,23 @@ function RequestList({ctx,kind,filter,add,event,clearEvent}: {ctx:Context; kind:
           options={[{value:"",label:"전체 상태"},...states.filter(state=>kind!=="visitor"?state!=="waiting":["waiting","approved","completed","canceled","expired"].includes(state)).map(state=>({value:state,label:requestStatus(kind,state)}))]}/>
         <button type="submit" className="btn">조회</button>
         {(criteria.state || criteria.day || criteria.resource_id) && <button type="button" className="link"
-          onClick={()=>{set({state:"",day:"",resource_id:""});turn(0);clear(n=>n+1);}}>초기화</button>}
+          onClick={()=>{set({state:"",day:"",resource_id:""});heldOnly(false);turn(0);clear(n=>n+1);}}>초기화</button>}
       </form>
       {kind==="visitor"&&<button type="button" className={"btn"+(reminders?" primary":"")} aria-pressed={reminders}
         onClick={()=>{set({state:"",day:"",resource_id:""});turn(0);clear(n=>n+1);follow(!reminders);}}>대기 확정 미확인</button>}
+      {kind==="item"&&<>
+        <button type="button" className={"btn"+(unavailable?" primary":"")} aria-pressed={unavailable}
+          onClick={()=>{heldOnly(!unavailable);turn(0);}}>점검·분실만</button>
+        <button type="button" className="btn" aria-haspopup="dialog" onClick={()=>ledgerOpen(true)}>반납 이력</button>
+        {ledger&&<ReturnHistory ctx={ctx} close={()=>ledgerOpen(false)} resource={criteria.resource_id}/>}
+      </>}
       <ExcelButton ctx={ctx} name={kind==="visitor"?"행사신청자":type.title} path={"/applications"+query({...criteriaForList,excel:"true"})}/>
       {!(kind==="room"&&can(ctx.session,"facility_visit"))&&ctx.session.role!=="auditor" && enabledSites(ctx).length>0 && <button className="btn primary" onClick={add}><Plus/>{kind==="visitor"?"참가자":type.title} 등록</button>}
     </div>
     {options.error && <Loading error={options.error}/>}
     {!data.data ? <Loading error={data.error}/> : data.data.items.length ?
       <RequestRows key={query(criteriaForList)+"/"+page} ctx={ctx} rows={data.data.items} now={Math.floor((data.updated??0)/1000)}/> :
-      <Empty>{reminders?"확정을 알릴 신청이 없습니다.":page || criteria.state || criteria.day || criteria.resource_id?"조건에 맞는 신청이 없습니다.":type.title+" 내역이 없습니다."}</Empty>}
+      <Empty>{unavailable?"현재 조건에 맞는 점검·분실 물품이 없습니다.":reminders?"확정을 알릴 신청이 없습니다.":page || criteria.state || criteria.day || criteria.resource_id?"조건에 맞는 신청이 없습니다.":type.title+" 내역이 없습니다."}</Empty>}
     {data.data && <Pager page={page} size={size} total={data.data.total} set={turn}/>}
   </section>;
 }

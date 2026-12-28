@@ -15,7 +15,7 @@ const topics = {
 type Topic = keyof typeof topics;
 type Job = {
   id:string; site_id:string; site_name:string; resource_name:string|null; kind:Kind;
-  quantity:number; version:number; topic:Topic; starts:number; ends:number; deadline:number;
+  quantity:number; remaining?:number|null; companion_remaining?:number|null; version:number; topic:Topic; starts:number; ends:number; deadline:number;
 };
 type Work = {
   now:number; window_minutes:number; history_hours:number; items:Job[]; total:number;
@@ -85,7 +85,7 @@ export function ApplicationWork({ctx}:{ctx:Context}) {
         return <li key={job.id}>
           <Pill tone={job.topic==="late"?"bad":job.topic==="missed"?"":job.deadline-data.now<=1800?"warn":"info"}>{labelFor(job)}</Pill>
           <div className="work-name">
-            <strong>{job.resource_name??type.title} · {job.quantity}{type.unit}</strong>
+            <strong>{job.resource_name??type.title} · {job.remaining!=null?"미반납 "+job.remaining+"개"+(job.companion_remaining!=null?" · 연계 "+job.companion_remaining+"개":""):job.quantity+type.unit}</strong>
             <small>{job.site_name} · {type.title}</small>
           </div>
           <div className="work-time"><strong>{displayTime(job,data.now)}</strong>

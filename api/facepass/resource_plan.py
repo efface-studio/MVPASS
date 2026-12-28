@@ -244,7 +244,7 @@ def evaluate(
             summary["review_changes"] = rules.review_changes or linked_rules.review_changes
             summary["hold_pending"] = rules.hold_pending or linked_rules.hold_pending
             summary["overdue_grace"] = min(rules.overdue_grace, linked_rules.overdue_grace)
-        # A combined loan is returned as a unit. Extensions require a single item.
+        # Extensions require a single item, even if the companion has been returned.
         summary["extension_count"] = 0
         summary["extension_minutes"] = 0
     if item:

@@ -18,6 +18,7 @@ from . import (
     branding,
     center_spaces,
     event_queue,
+    rental_returns,
     rentals,
     resource_plan,
     resource_policy,
@@ -478,9 +479,15 @@ def resources(
     rows = ctx.conn.execute(
         """SELECT r.id,r.name,r.kind,r.units,r.enabled,r.archived,r.photo,r.site_id,w.name AS site_name,
            r.center_category,r.center_max_hours,r.center_program,
-             coalesce((SELECT sum(CASE WHEN a.kind='room' AND a.conditions->>'center'='true' THEN (SELECT count(*) FROM center_participants p WHERE (p.org_id,p.site_id,p.application_id)=(a.org_id,a.site_id,a.id) AND p.actual) WHEN a.linked_id=r.id THEN coalesce((a.conditions->>'linked_count')::int,1) ELSE a.quantity END) FROM applications a
+             coalesce((SELECT sum(CASE WHEN a.kind='room' AND a.conditions->>'center'='true' THEN (SELECT count(*) FROM center_participants p WHERE (p.org_id,p.site_id,p.application_id)=(a.org_id,a.site_id,a.id) AND p.actual) WHEN a.linked_id=r.id THEN coalesce((a.rental->>'linked_count')::int,1)-a.linked_settled ELSE a.quantity-a.settled END) FROM applications a
                  WHERE (a.org_id,a.site_id)=(r.org_id,r.site_id) AND r.id IN(a.resource_id,a.linked_id)
-                 AND a.state='in_use'),0) AS in_use
+                 AND a.state='in_use'),0) AS in_use,
+             coalesce((SELECT sum(CASE WHEN a.linked_id=r.id THEN a.linked_damaged ELSE a.damaged END)
+                FROM applications a WHERE (a.org_id,a.site_id)=(r.org_id,r.site_id) AND r.id IN(a.resource_id,a.linked_id)
+                  AND a.damaged+a.missing+a.linked_damaged+a.linked_missing>0),0) AS damaged,
+             coalesce((SELECT sum(CASE WHEN a.linked_id=r.id THEN a.linked_missing ELSE a.missing END)
+                FROM applications a WHERE (a.org_id,a.site_id)=(r.org_id,r.site_id) AND r.id IN(a.resource_id,a.linked_id)
+                  AND a.damaged+a.missing+a.linked_damaged+a.linked_missing>0),0) AS missing
              FROM resources r JOIN workplaces w ON (w.org_id,w.id)=(r.org_id,r.site_id)
              WHERE r.org_id=%s AND (%s::uuid IS NULL OR r.site_id=%s) AND w.deleted_at IS NULL
              AND r.kind=ANY(%s) AND (%s OR NOT r.archived) ORDER BY w.name,r.kind,r.name,r.id""",
@@ -527,6 +534,13 @@ def create_resource(data: Resource, ctx: Admin = Depends(admin)):
 
 
 def ensure_idle(ctx: Scope, site: UUID, resource: UUID):
+    if ctx.conn.execute(
+        """SELECT 1 FROM applications WHERE org_id=%s AND site_id=%s
+           AND damaged+missing+linked_damaged+linked_missing>0
+           AND ((resource_id=%s AND damaged+missing>0) OR (linked_id=%s AND linked_damaged+linked_missing>0)) LIMIT 1""",
+        (ctx.org, site, resource, resource),
+    ).fetchone():
+        raise HTTPException(409, "점검·분실 수량을 먼저 확인해 주세요.")
     if ctx.conn.execute(
         """SELECT 1 FROM applications WHERE org_id=%s AND site_id=%s AND %s IN(resource_id,linked_id)
              AND (state='in_use' OR (state IN ('pending','approved') AND coalesce(deadline,pickup_until,ends)>%s)) LIMIT 1""",
@@ -712,6 +726,8 @@ def summary(row: dict, now: int, ctx: Scope | None = None) -> dict:
         "updated_at",
     )
     result = {**{key: row[key] for key in fields}, "state": status(row, now)}
+    if row["kind"] == "item" and result["state"] in ("in_use", "completed"):
+        result["returns"] = rental_returns.snapshot(row)
     if result["state"] == "declined":
         result["decision"] = DECLINE_REASONS[row.get("decline_reason") or "contact"]
     if row.get("promoted_at") and result["state"] == "approved":
@@ -1090,6 +1106,8 @@ def transition(
         or (action == "finish" and not rules.self_finish)
     ):
         raise HTTPException(409, "담당자에게 처리를 요청해 주세요.")
+    if action == "finish" and row["kind"] == "item":
+        return summary(rental_returns.record(ctx, row, now, public=public), now)
     if action == "start" and row["starts"] - rules.arrive_before * 60 > now:
         raise HTTPException(409, "이용 시작 시각이 되지 않았습니다")
     starts, ends = row["starts"], row["ends"]
@@ -1253,6 +1271,7 @@ def list_requests(
     ctx: Admin = Depends(admin),
     excel: bool = False,
     reminders: bool = False,
+    unavailable: bool = False,
 ):
     if excel:
         sheets.require(ctx)
@@ -1266,6 +1285,9 @@ def list_requests(
     now = epoch()
     filters = ["a.org_id=%s", "w.deleted_at IS NULL", "a.kind=ANY(%s)"]
     args = [ctx.org, ctx.contract.kinds]
+    if unavailable:
+        ctx.contract.require("item")
+        filters.append("a.kind='item' AND a.damaged+a.missing+a.linked_damaged+a.linked_missing>0")
     if reminders:
         ctx.contract.require("visitor")
         filters.append("""a.event_id IS NOT NULL AND a.state='approved' AND a.promoted_at IS NOT NULL
