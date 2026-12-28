@@ -546,7 +546,7 @@ test("분기 예시 합계는 보고서와 같고 권장 사양은 영상 하단
 });
 
 for (const [width,height] of [[1440,880],[390,844]] as const) {
-  test("보고서·기기·출석·등록은 스크롤에 맞춰 정방향과 역방향으로 움직인다 · "+width, async ({page})=>{
+  test("보고서·기기·신청·등록은 스크롤에 맞춰 정방향과 역방향으로 움직인다 · "+width, async ({page})=>{
     await page.setViewportSize({width,height});
     await page.goto("/");
     const films = page.locator("[data-take] video");
@@ -614,6 +614,14 @@ for (const [width,height] of [[1440,880],[390,844]] as const) {
         await expect(clip).toBeInViewport({ratio:.8});
         if (await stage.evaluate(el=>el.classList.contains("mp-register"))) {
           await expect(stage).toHaveAttribute("data-phase", progress===1 ? "complete" : progress===.54 ? "depth" : "landmarks");
+        } else {
+          const cue = progress === 1 ? "kiosk" : progress === .54 ? "phone" : "tablet";
+          const title = {tablet:"쓰던 태블릿을",phone:"행사장에선",kiosk:"로비에선"}[cue];
+          await expect(stage).toHaveAttribute("data-device",cue);
+          await expect(stage.locator("h2")).toHaveAccessibleName(new RegExp(title));
+          await expect(stage.locator("h2 span:visible")).toHaveCount(1);
+          await expect(stage.locator("h2 span:visible")).toHaveCSS("color","rgb(255, 255, 255)");
+          await expect(clip).toHaveJSProperty("videoWidth", width <= 960 ? 1000 : 1800);
         }
         const expected = Math.min(1,progress/.96);
         await expect.poll(()=>clip.evaluate(el=>{
@@ -637,6 +645,27 @@ test("동작 줄이기는 추가 영상 없이 문서와 기기 사양, 출석 �
     await expect(stage.locator("video")).not.toHaveAttribute("src",/.+/);
   }
   expect(sources).toEqual([]);
+  await expect(page.locator("#tablets video")).toHaveAttribute("poster",/hardware\.webp/);
+  await expect(page.locator("#tablets h2")).toHaveAccessibleName(/쓰던 기기를/);
+});
+
+test("기기 영상이 실패하면 세 기기의 정지 화면을 유지하고 추가 요청을 멈춘다", async ({page})=>{
+  let attempts = 0;
+  await page.route(/hardware(-small)?\.mp4/,route=>{
+    attempts++;
+    return route.fulfill({status:503});
+  });
+  await page.goto("/#tablets");
+  const stage=page.locator("#tablets [data-take]");
+  await expect(stage).toHaveAttribute("data-still","");
+  await expect(stage.locator("video")).toHaveAttribute("poster",/hardware\.webp/);
+  await expect(stage.locator("h2")).toHaveAccessibleName(/쓰던 기기를/);
+  await page.evaluate(()=>scrollTo({top:0,behavior:"instant"}));
+  await expect(stage).not.toBeInViewport();
+  await stage.evaluate(el=>el.scrollIntoView({behavior:"instant"}));
+  await expect(stage).toBeInViewport();
+  await expect(stage.locator("video")).toHaveAttribute("poster",/hardware\.webp/);
+  expect(attempts).toBe(1);
 });
 
 test("월별 집계와 Excel 시연은 직접 선택한 항목을 유지한다",async ({page})=>{
@@ -675,6 +704,7 @@ for (const width of [390,1440]) {
     await page.goto("/");
     await expect(page.locator("#start [data-pin]")).toHaveAttribute("data-state","start");
     expect(images.has("/product/foyer.webp")).toBeFalsy();
+    expect([...images].some(path=>/\/product\/(tide|hardware)/.test(path))).toBeFalsy();
     if (width===1440) expect(images.has("/product/reception-tall.webp")).toBeFalsy();
     for (const motion of ["no-preference","reduce"] as const) {
       await page.emulateMedia({reducedMotion:motion});
@@ -712,7 +742,8 @@ test("모바일에서는 고정 시연의 스크롤 거리만 두 배로 늘린�
     }
     const film=page.locator("#desk");
     const distance=await film.evaluate(el=>el.getBoundingClientRect().height-el.firstElementChild!.getBoundingClientRect().height);
-    expect(distance).toBeCloseTo(height*4.6*factor,0);
+    const multiplier = await film.getAttribute("data-mac") === null ? 1 : 2;
+    expect(distance).toBeCloseTo(height*4.6*factor*multiplier,0);
   }
 });
 
@@ -727,4 +758,68 @@ test("홈페이지가 활성화된 뒤에도 본문 글꼴은 한 번만 요청�
   await page.evaluate(() => document.fonts.ready);
   expect(fonts).toEqual(["/fonts/MovePassHome.woff2"]);
   await expect(page.locator('link[rel="preload"][as="font"][href*="MovePassHome"]')).toHaveCount(0);
+});
+
+for (const [device, platform, touches, multiplier] of [
+  ["Mac","Macintosh; Intel Mac OS X 10_15_7",0,2],
+  ["Windows","Windows NT 10.0; Win64; x64",0,1],
+  ["iPad 데스크톱 모드","Macintosh; Intel Mac OS X 10_15",5,1],
+] as const) {
+  test.describe(device+" 스크롤",()=>{
+    test.use({userAgent:"Mozilla/5.0 ("+platform+") AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15"});
+    test("맥에서만 기기 연동 영상의 스크롤 거리를 두 배로 늘린다",async ({page})=>{
+      await page.addInitScript(value=>Object.defineProperty(navigator,"maxTouchPoints",{value}),touches);
+      await page.setViewportSize({width:1440,height:880});
+      await page.goto("/");
+      await expect(page.locator("#start [data-pin]")).toHaveAttribute("data-state","start");
+      const film=page.locator("#desk");
+      const travel=await film.evaluate(el=>el.getBoundingClientRect().height-el.firstElementChild!.clientHeight);
+      expect(travel).toBe(4048*multiplier);
+      expect(await page.locator("#tablets [data-track]").evaluate(el=>getComputedStyle(el,"::after").height)).toBe("1408px");
+    });
+  });
+}
+
+test("푸터 물결은 화면 안에서만 움직이고 동작 줄이기와 키보드 탐색을 지원한다",async ({page,browserName})=>{
+  await page.goto("/#footer");
+  const footer = page.getByRole("contentinfo");
+  const tide = footer.locator("canvas");
+  const sample = () => tide.evaluate(el=>{
+    if (!(el instanceof HTMLCanvasElement)) throw Error("Canvas missing");
+    const ctx = el.getContext("2d")!;
+    const strip = ctx.getImageData(0, Math.floor(el.height / 2), el.width, 12);
+    return strip.data.reduce((sum, value, index) => sum + (index % 4 === 3 ? value : 0), 0);
+  });
+  for (const width of [1440,390]) {
+    await page.setViewportSize({width,height:780});
+    await footer.evaluate(el=>el.scrollIntoView({behavior:"instant"}));
+    await expect(page.getByRole("banner")).not.toHaveAttribute("data-dark","");
+    await expect.poll(sample).toBeGreaterThan(0);
+    const before = await sample();
+    await expect.poll(sample).not.toBe(before);
+    await expect(footer.getByRole("navigation")).toHaveCount(4);
+    const brand=footer.locator(".mp-footer-brand");
+    await brand.focus();
+    // On macOS WebKit, Option+Tab includes links in the keyboard rotation.
+    await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+    await expect(footer.getByRole("link",{name:"서비스 소개",exact:true})).toBeFocused();
+    await expect(footer.locator(".mp-efface")).toHaveAttribute("href","https://efface.dev");
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+  }
+  const expectRest = async () => {
+    const waitFrames = () => page.evaluate(()=>new Promise<void>(resolve=>{
+      requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
+    }));
+    await waitFrames();
+    const frozen = await sample();
+    await waitFrames();
+    expect(await sample()).toBe(frozen);
+  };
+  await page.evaluate(()=>scrollTo({top:0,behavior:"instant"}));
+  await expect(tide).not.toBeInViewport();
+  await expectRest();
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await footer.evaluate(el=>el.scrollIntoView({behavior:"instant"}));
+  await expect(tide).toBeInViewport();
+  await expectRest();
 });
