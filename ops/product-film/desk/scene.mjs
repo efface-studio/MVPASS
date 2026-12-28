@@ -12,9 +12,11 @@ const environment = new T.PMREMGenerator(renderer);
 scene.environment = environment.fromScene(new RoomEnvironment(), 0.035).texture;
 const mat = (color, metalness = 0.6, roughness = 0.33, more = {}) =>
   new T.MeshStandardMaterial({ color, roughness, metalness, ...more });
-const steel = mat(0x878d94, 0.89, 0.29),
-  rim = mat(0xeff3f9, 0.93, 0.16),
-  black = mat(0x17181b, 0.42, 0.24),
+// Satin surfaces keep the display legible as the camera passes the window.
+const steel = mat(0x7f858a, 0.61, 0.65, { envMapIntensity: 0.64 }),
+  rim = mat(0xa5aab3, 0.55, 0.61, { envMapIntensity: 0.50 }),
+  black = mat(0x17181b, 0.25, 0.62),
+  bezel = mat(0x080a0c, 0.45, 0.79, { envMapIntensity: 0.045 }),
   rubber = mat(0x161618, 0.01, 0.7);
 const basic = (color, more = {}) => new T.MeshBasicMaterial({ color, ...more });
 const make = (parent, geo, m, x, y, z) => {
@@ -199,6 +201,12 @@ const gleam = canvasTexture(512, 512, (c, w, h) => {
   c.fillRect(0, 0, w, h);
 });
 const reflections = [];
+const etchedMark = canvasTexture(640, 181, (c, w, h) => {
+  c.drawImage(logo.image, 0, 0, w, h);
+  c.globalCompositeOperation = "source-in";
+  c.fillStyle = "#c0c6ca";
+  c.fillRect(0, 0, w, h);
+});
 // Both devices share the glass, chassis and stand. Place each live canvas behind the glass.
 function device(x, z, isKiosk) {
   const g = group(scene, x, 0, z);
@@ -210,20 +218,31 @@ function device(x, z, isKiosk) {
     y = isKiosk ? 1.735 : 1.793;
   const a = group(g, 0, y, 0.14);
   a.rotation.x = isKiosk ? -0.16 : -0.08;
-  const m = isKiosk ? steel : mat(0x787c80, 0.9, 0.25);
+  const m = isKiosk ? steel : mat(0x787c80, 0.53, 0.66, { envMapIntensity: 0.6 });
   const fw = isKiosk ? 1.46 : 1.75;
   shade(g, fw * 2.3, 2.22, -0.26, 0.02, 0.26, 0.002);
   shade(g, fw * 1.57, 1.74, 0, 0, 0.67, 0.004);
   box(g, fw - 0.05, 0.05, 1.04, 0.018, rubber, 0, 0.029, 0);
   box(g, fw, 0.065, 1.09, 0.029, m, 0, 0.07, 0);
   shade(g, fw * 1.77, 1.54, 0.02, -0.03, 0.4, 0.009);
-  let neck = box(g, isKiosk ? 0.705 : 0.545, 1.67, 0.107, 0.04, m, 0, 0.9, -0.154);
+  // The back of the display shades the top of the post even on a matte finish.
+  const post = m.clone();
+  post.map = canvasTexture(4, 128, (c, w, h) => {
+    const penumbra = c.createLinearGradient(0, h, 0, h * (isKiosk ? .36 : .44));
+    penumbra.addColorStop(0, "#bababa");
+    penumbra.addColorStop(.18, "#f4f4f4");
+    penumbra.addColorStop(.55, "#dfdfdf");
+    penumbra.addColorStop(1, "#717171");
+    c.fillStyle = penumbra;
+    c.fillRect(0, 0, w, h);
+  });
+  const neck = box(g, isKiosk ? 0.705 : 0.545, 1.67, 0.107, 0.04, post, 0, 0.9, -0.154);
   neck.rotation.x = -0.105;
   shade(g, 1.2, 0.62, 0, -0.12, 0.49, 0.105);
   box(g, 0.48, 0.58, 0.38, 0.068, m, 0, 1.635, -0.11);
   box(a, bw, bh, 0.124, 0.06, m, 0, 0, 0);
   box(a, bw - 0.008, bh - 0.01, 0.075, 0.036, rim, 0, 0, 0.04);
-  screen(a, bw - 0.011, bh - 0.009, 0.079, 0.064, mat(0x08090c, 0.44, 0.28, { envMapIntensity: 0.072 }));
+  screen(a, bw - 0.011, bh - 0.009, 0.079, 0.064, bezel);
   let display = screen(a, sw, sh, 0.082, 0.037, basic(0xfdfdfd, { map: isKiosk ? ready : overview }));
   const reflection = gleam.clone();
   reflection.wrapS = T.MirroredRepeatWrapping;
@@ -234,7 +253,7 @@ function device(x, z, isKiosk) {
     bh - 0.009,
     0.083,
     0.066,
-    basic(0xffffff, { map: reflection, transparent: true, opacity: 0.14 }),
+    basic(0xffffff, { map: reflection, transparent: true, opacity: 0.026 }),
   );
   for (let [r, color, dx, dy, z] of [
     [0.033, 0x37373a, 0, 0, 0.082],
@@ -284,7 +303,7 @@ function device(x, z, isKiosk) {
   make(
     a,
     new T.PlaneGeometry(0.21, 0.059),
-    basic(0xbec2cb, { map: logo, transparent: true, opacity: 0.46 }),
+    basic(0xffffff, { map: etchedMark, transparent: true, opacity: 0.55 }),
     0,
     -sh / 2 - (isKiosk ? 0.065 : 0.043),
     0.083,
