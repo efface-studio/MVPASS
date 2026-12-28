@@ -109,3 +109,15 @@
   .unified-search .search-info { padding: 10px 18px; }
   .unified-search .search-info span + span { display: none; }
 }
+
+.unified-search .search-note p { max-width: 340px; margin: 8px auto 0; font-size: 13px; color: var(--color-muted); }
+.unified-search .search-info > span:first-child { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.unified-search .search-info:has(.search-pages) { padding-block: 4px; }
+.unified-search .search-pages { display: flex; align-items: center; flex: none; gap: 4px; font-variant-numeric: tabular-nums; }
+.unified-search .search-pages button {
+  min-height: 40px; padding-inline: 6px; display: flex; align-items: center; gap: 2px;
+  color: var(--color-sea); border-radius: 6px; font-weight: 600;
+}
+.unified-search .search-pages button:enabled:hover { background: var(--selection); }
+.unified-search .search-pages button:disabled { color: var(--color-muted); }
+.unified-search .search-info .search-pages svg { margin-left: 0; }

@@ -3,10 +3,10 @@
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { localDate, query, useResource } from "@/lib/api";
-import { applicationKinds, type Application, type Kind, type RequestAction } from "@/lib/applications";
-import type { Context, Page } from "@/lib/types";
-import { ConfirmAction, RequestDetails } from "./Applications";
-import { Loading, Modal, Pager, Pill } from "./Shared";
+import { applicationKinds, type Kind, type RequestAction } from "@/lib/applications";
+import type { Context } from "@/lib/types";
+import { LinkedApplication } from "./Applications";
+import { Loading, Pager, Pill } from "./Shared";
 
 const topics = {
   late:"기한 초과", pickup:"수령 대기", pending:"승인 대기", due:"종료 임박", entry:"입장 대기", missed:"미수령 만료",
@@ -22,23 +22,6 @@ type Work = {
 };
 type Open = {job:Job;action?:RequestAction};
 const pageSize=5;
-
-function JobDialog({ctx,selection,close}:{ctx:Context;selection:Open;close:()=>void}){
-  const {job,action}=selection;
-  const {data,error}=useResource<Page<Application>>("/applications"+query({
-    site_id:job.site_id,kind:job.kind,ref:job.id,limit:1,
-  }),ctx.revision);
-  if(!data)return <Modal title="신청 확인" close={close}><Loading shape="detail" error={error}/></Modal>;
-  const row=data.items[0];
-  if(!row||row.id!==job.id||row.version!==job.version||
-     (action&&row.state!==(action==="finish"?"in_use":action==="start"?"approved":"pending"))){
-    return <Modal title="신청 내역이 바뀌었습니다" close={close}>
-      <p>기한이 지났거나 다른 담당자가 처리했을 수 있습니다. 최신 내역을 확인해 주세요.</p>
-    </Modal>;
-  }
-  if(action&&ctx.session.role!=="auditor")return <ConfirmAction ctx={ctx} row={row} action={action} close={close}/>;
-  return <RequestDetails ctx={ctx} row={row} close={close}/>;
-}
 
 function displayTime(job:Job,now:number){
   const minutes=Math.ceil(Math.abs(job.deadline-now)/60);
@@ -118,6 +101,6 @@ export function ApplicationWork({ctx}:{ctx:Context}) {
       {(topic||page>0)&&<button className="link" type="button" onClick={reset}>전체 보기</button>}</p>}
     {data&&<Pager total={data.total} size={pageSize} page={page} set={turn}/>}
     {data&&total>0&&<p className="work-note">종료·반납 임박은 기한 {data.window_minutes}분 전부터 표시합니다. 미수령 만료는 최근 {data.history_hours}시간 내역입니다.</p>}
-    {selection&&<JobDialog ctx={ctx} selection={selection} close={()=>{select(undefined);refresh(n=>n+1);}}/>}
+    {selection&&<LinkedApplication ctx={ctx} job={selection.job} action={selection.action} close={()=>{select(undefined);refresh(n=>n+1);}}/>}
   </section>;
 }

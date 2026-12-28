@@ -97,3 +97,85 @@ test("운영자 통합 검색에서는 기관 자료와 기능별 기관 목록�
   await expect(page).toHaveURL(/#dashboard\?view=trends/);
   await expect(button(page,"기간별 통계")).toHaveAttribute("aria-pressed","true");
 });
+
+test("띄어쓰기와 초성으로 하위 업무를 찾고 사용자 및 대여 설정을 직접 연다", async ({page}) => {
+  const {trigger,input,panel}=await signIn(page,"organization");
+  await trigger.click();
+  await input.fill("ㅅㅇㅈ");
+  await expect(panel.getByRole("group",{name:"메뉴",exact:true}).getByRole("option",{name:/사용자/})).toBeVisible();
+  await input.fill("검증 연동");
+  await panel.getByRole("group",{name:"사용자",exact:true}).getByRole("option",{name:/연동 검증/}).click();
+  await expect(page.getByRole("dialog",{name:"연동 검증",exact:true})).toBeVisible();
+  await page.keyboard.press("Escape");
+  await trigger.click();
+  await input.fill("물품대여");
+  await input.press("Enter");
+  await expect(button(page,"물품 대여")).toHaveAttribute("aria-pressed","true");
+  await trigger.click();
+  await input.fill("대여 규칙");
+  await panel.getByRole("option",{name:/물품별 대여·수령 설정/}).click();
+  await expect(page.getByRole("dialog",{name:"물품별 대여·수령 설정"})).toBeVisible();
+});
+
+test("기관에 설정된 회원 아이디와 새 이름을 일반 기능명으로도 검색한다", async ({page})=>{
+  const {trigger,input,panel}=await signIn(page,"center");
+  await trigger.click();
+  await input.fill("PARTNER");
+  await expect(panel.getByRole("group",{name:"사용자",exact:true}).getByRole("option",{name:/윤동행/})).toBeVisible();
+  await input.fill("행사 관리");
+  await panel.getByRole("group",{name:"업무 바로가기"}).getByRole("option",{name:/관리/}).first().click();
+  await expect(page.getByRole("group",{name:"신청 관리 구분"}).getByRole("button",{name:/관리/}).first())
+    .toHaveAttribute("aria-pressed","true");
+});
+
+test("첫 다섯 건 다음의 결과를 확인하고 새 검색은 첫 페이지에서 시작한다",async ({page})=>{
+  await page.setViewportSize({width:320,height:620});
+  const {trigger,input,panel}=await signIn(page,"organization");
+  await page.route(/\/admin\/search\?/,route=>{
+    const params=new URL(route.request().url()).searchParams;
+    if(params.get("q")!=="가상회원")return route.continue();
+    const start=Number(params.get("offset"));
+    const people=Array.from({length:7},(_,index)=>({
+      id:"sample-"+index,name:"가상회원 "+(index+1),employee_no:"QA"+index,affiliation:"연습반",
+    }));
+    return route.fulfill({json:{people:people.slice(start,start+5),has_more:start+5<people.length}});
+  });
+  await trigger.click();
+  await input.fill("가상회원");
+  const matches=panel.getByRole("group",{name:"사용자",exact:true}).getByRole("option");
+  await expect(matches).toHaveCount(5);
+  await button(page,"다음 결과").click();
+  await expect(matches).toHaveCount(2);
+  await expect(matches.first()).toContainText("가상회원 6");
+  await expect(input).toBeFocused();
+  await expect(button(page,"다음 결과")).toBeDisabled();
+  expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+  await button(page,"이전 결과").click();
+  await expect(matches.first()).toContainText("가상회원 1");
+  await button(page,"다음 결과").click();
+  await expect(matches).toHaveCount(2);
+  await input.fill("연동검증");
+  await expect(matches.first()).toContainText("연동 검증");
+  await expect(button(page,"이전 결과")).toHaveCount(0);
+});
+
+test("운영자 검색에서 기관 등록, 문의 상태, 기관 내부 검색을 연다",async ({page})=>{
+  const {trigger,input,panel}=await signIn(page,"operator");
+  await trigger.click();
+  await input.fill("기관등록");
+  await input.press("Enter");
+  await expect(page).toHaveURL(/#new$/);
+  await trigger.click();
+  await input.fill("신규 문의");
+  await input.press("Enter");
+  await expect(page).toHaveURL(/#inquiries\?status=new$/);
+  await trigger.click();
+  await input.fill("얼굴 인식");
+  await expect(panel.getByRole("group",{name:"사용 기능"}).getByRole("option").first()).toBeVisible();
+  await input.fill("https://"+process.env.FP_TEST_ORGANIZATION+".mvpass.kr/admin");
+  await panel.getByRole("option",{name:/안에서 검색/}).click();
+  await expect(page).toHaveURL(/\?workspace=[\da-f-]+#dashboard$/);
+  await expect(input).toBeFocused();
+  await input.fill("연동검증");
+  await expect(panel.getByRole("group",{name:"사용자",exact:true}).getByRole("option",{name:/연동 검증/})).toBeVisible();
+});

@@ -132,8 +132,8 @@ export default function Workspace({ session, demo, signOut, operatorCsrf }: { se
           {tab === "applications" && <Applications ctx={ctx} filter={filter} />}
           {tab === "clubs" && <ClubAdmin ctx={ctx} initialSite={filter.site_id} initialClub={filter.club_id} />}
           {tab === "forms" && <IntakeSettings ctx={ctx} />}
-          {tab === "sites" && <Sites ctx={ctx} focus={filter.site_id} />}
-          {tab === "people" && <People ctx={ctx} initial={filter.query} add={filter.add} />}
+          {tab === "sites" && <Sites ctx={ctx} focus={filter.site_id} panel={filter.sitePanel} />}
+          {tab === "people" && <People ctx={ctx} initial={filter.query} add={filter.add} panel={filter.peoplePanel} focus={filter.user_id} />}
           {tab === "devices" && <Devices ctx={ctx} focus={filter.device_id} add={filter.add} />}
           {tab === "logs" && <HistoryPage ctx={ctx} filter={filter} />}
           {tab === "performance" && <Performance ctx={ctx} />}

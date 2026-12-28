@@ -12,7 +12,7 @@ import { useEffect, useState } from "react";
 import { ChevronRight, Plus, Search } from "lucide-react";
 import { z } from "zod";
 import { koreanTime, localDate, query, request, segment, stamp, textField, useResource } from "@/lib/api";
-import type { Context, Device, Model, Page, Person, Site } from "@/lib/types";
+import type { Context, Device, Filter, Model, Page, Person, Site } from "@/lib/types";
 import { deviceStatus } from "@/lib/deviceStatus";
 import { commands, devicePlatforms, purposes, type Command } from "./devices/options";
 import { DeviceTable } from "./devices/DeviceTable";
@@ -45,19 +45,22 @@ function SiteInput({ ctx, initial, change }: { ctx: Context; initial?: string; c
 
 function State({ current }: { current: boolean }) { return <Pill tone={current ? "good" : ""}>{current ? "활성" : "중지"}</Pill>; }
 
-export function Sites({ ctx, focus }: { ctx: Context; focus?: string }) {
-  const [edit, setEdit] = useState<Site | "new" | "approve" | null>(null);
+export function Sites({ ctx, focus, panel }: { ctx: Context; focus?: string; panel?: Filter["sitePanel"] }) {
+  const owner = ctx.session.role === "owner";
+  const canAdd = owner && (!ctx.sites.length || can(ctx.session,"multi"));
+  const canApprove = owner && can(ctx.session,"face");
+  const [edit, setEdit] = useState<Site | "new" | "approve" | null>(
+    panel==="new" && canAdd ? "new" : panel==="approve" && canApprove ? "approve" : null);
   const [remove, setRemove] = useState<Site>();
   const models = useResource<Model[]>(can(ctx.session,"face")?"/models":null,ctx.revision);
   const rows = ctx.sites.filter(x => (!ctx.site || x.id === ctx.site) && (!focus || x.id === focus));
   const current = edit && typeof edit === "object" ? edit : undefined;
-  const owner = ctx.session.role === "owner";
   const csrf = ctx.session.csrf;
   return <section className="surface">
     <div className="toolbar"><span>사업장 {rows.length}곳</span>
       {focus && <button className="link" onClick={()=>ctx.go("sites")}>목록으로</button>}
-      {owner && <div className="actions">{can(ctx.session,"face") && <button className="btn" onClick={() => setEdit("approve")}>모델 등록</button>}
-        {(!ctx.sites.length||can(ctx.session,"multi")) && <button className="btn primary" onClick={() => setEdit("new")}><Plus/>사업장 등록</button>}</div>}</div>
+      {owner && <div className="actions">{canApprove && <button className="btn" onClick={() => setEdit("approve")}>모델 등록</button>}
+        {canAdd && <button className="btn primary" onClick={() => setEdit("new")}><Plus/>사업장 등록</button>}</div>}</div>
     {rows.length > 0 ? <div className="table-scroll" role="region" tabIndex={0} aria-label="사업장 표"><table className="record-list">
       <thead><tr><th>사업장</th>{can(ctx.session,"people") && <th>사용자</th>}{can(ctx.session,"kiosk") && <th>단말</th>}{can(ctx.session,"offline") && <th>오프라인 허용</th>}{can(ctx.session,"face") && <th>적용 모델</th>}<th>상태</th><th>관리</th></tr></thead>
       <tbody>{rows.map(s => <tr key={s.id}><td data-label="사업장"><b>{s.name}</b><small>{s.location || "위치 미입력"}</small></td>
@@ -218,25 +221,30 @@ function PersonDialog({ action, person, ctx, close, saved }: { saved: () => void
   </Modal>;
 }
 
-export function People({ ctx, initial = "", add }: { ctx: Context; initial?:string; add?:boolean }) {
+export function People({ ctx, initial = "", add, panel, focus }: {
+  ctx: Context; initial?:string; add?:boolean; panel?:Filter["peoplePanel"]; focus?:string;
+}) {
   const [q,setSearch] = useState(initial);
-  const [webAccounts,showAccounts]=useState(false);
-  const [config,editForm]=useState(false);
+  const [webAccounts,showAccounts]=useState(panel==="members");
+  const [config,editForm]=useState(panel==="signup");
   const [answers,viewAnswers]=useState<Person>();
-  const [selected,select]=useState<string>();
+  const [selected,select]=useState(focus);
   const [page,setPage] = useState(0);
   const [dialog,open] = useState<{action:PersonAction;person?:Person} | undefined>(add && ctx.session.role === "owner" ? {action:"add"} : undefined);
   const size = 20;
   const data = useResource<Page<Person>>("/people"+query({q,site_id:ctx.site,limit:size,offset:page*size}),ctx.revision,10000);
   const details = data.data?.items.find(p=>p.id===selected);
   const owner = ctx.session.role === "owner", writer = ctx.session.role !== "auditor";
+  const active = enabledSites(ctx).length>0;
+  const accounts = owner && can(ctx.session,"member") && active;
+  const settings = writer && can(ctx.session,"forms") && active;
   return <section className="people-list"><div className="list-tools">
     <form className="actions" onSubmit={e => { e.preventDefault(); setSearch(textField(new FormData(e.currentTarget),"q")); setPage(0); }}>
       <label className="search"><Search size={16}/><input type="search" name="q" placeholder="이름, 소속, 사용자 번호" aria-label="사용자 검색" defaultValue={initial} maxLength={80}/></label><button className="btn">검색</button>
     </form>
     <div className="list-buttons">
-      {owner&&can(ctx.session,"member")&&enabledSites(ctx).length>0&&<button className="btn" onClick={()=>showAccounts(true)}>회원 웹 관리</button>}
-      {writer&&can(ctx.session,"forms")&&enabledSites(ctx).length>0&&<button className="btn" onClick={()=>editForm(true)}>회원가입 항목 설정</button>}
+      {accounts&&<button className="btn" onClick={()=>showAccounts(true)}>회원 웹 관리</button>}
+      {settings&&<button className="btn" onClick={()=>editForm(true)}>회원가입 항목 설정</button>}
       {owner && <button className="btn primary" onClick={() => ctx.sites.length ? open({action:"add"}) : ctx.go("sites")}><Plus/>{ctx.sites.length ? "사용자 등록" : "사업장 먼저 등록"}</button>}
     </div>
   </div>
@@ -259,8 +267,8 @@ export function People({ ctx, initial = "", add }: { ctx: Context; initial?:stri
       })}</tbody></table></div>}
     <Pager total={data.data?.total ?? 0} size={size} page={page} set={setPage}/>
     </div>
-    {webAccounts&&<Memberships ctx={ctx} close={()=>showAccounts(false)}/>}
-    {config&&<FormEditor ctx={ctx} kind="signup" close={()=>editForm(false)}/>}
+    {accounts&&webAccounts&&<Memberships ctx={ctx} close={()=>showAccounts(false)}/>}
+    {settings&&config&&<FormEditor ctx={ctx} kind="signup" close={()=>editForm(false)}/>}
     {details && <PersonDetails ctx={ctx} person={details} close={()=>select(undefined)}
       command={action=>open({action,person:details})} answers={()=>viewAnswers(details)}/>}
     {answers&&<SignupAnswers ctx={ctx} person={answers} close={()=>viewAnswers(undefined)}/>}

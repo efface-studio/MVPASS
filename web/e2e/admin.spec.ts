@@ -50,7 +50,7 @@ test("카메라 대기와 장애를 구별하고 오프라인과 호출은 알�
 });
 
 test("서명된 단말 출석과 기기별 이력, 엑셀 및 명단 수정",async ({page})=>{
-  await expect(page.getByRole("cell",{name:"단말 얼굴인식",exact:true})).toBeVisible();
+  await expect(page.getByRole("row").filter({hasText:"연동 검증"}).getByRole("cell",{name:/단말 얼굴인식$/})).toBeVisible();
   await expect(page.getByText("연동 검증",{exact:true})).toBeVisible();
   await page.getByRole("link",{name:/^키오스크/}).click();
   const row = page.getByRole("row").filter({hasText:"연동 단말"});
@@ -173,6 +173,10 @@ test("상단 검색, 새 등록 창 재열기와 기기 알림, 메뉴 전환", 
   await expect(search).toBeFocused();
   await search.fill("TEST-LINK");
   await search.press("Enter");
+  const details = page.getByRole("dialog",{name:"연결 대상",exact:true});
+  await expect(details).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(details).toBeHidden();
   await expect(page.getByLabel("사용자 검색", {exact:true})).toHaveValue("TEST-LINK");
   await expect(page.getByRole("table").getByText("연결 대상")).toBeVisible();
   await expect(page.getByRole("table").getByText("연동 검증")).toHaveCount(0);
@@ -194,6 +198,8 @@ test("상단 검색, 새 등록 창 재열기와 기기 알림, 메뉴 전환", 
   await button(page,"통합 검색 열기").click();
   await search.fill("연동 검증");
   await search.press("Enter");
+  await expect(page.getByRole("dialog",{name:"연동 검증",exact:true})).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("table").getByText("연동 검증")).toBeVisible();
   await expect(page.getByRole("table").getByText("연결 대상")).toHaveCount(0);
 });
