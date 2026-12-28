@@ -5,6 +5,7 @@ import json
 import plistlib
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -12,6 +13,45 @@ PROJECT = ROOT / "FacePass.xcodeproj"
 OUT = ROOT / "FacePassPilot.xcodeproj"
 ASSETS = "../.local/lab"
 MODEL = "face_recognition_sface_2021dec_int8.onnx"
+MOTION_ASSETS = "../.local/motion"
+MOTION_SOURCE = (
+    "https://huggingface.co/garciafido/minifasnet-v2-anti-spoofing-onnx/resolve/"
+    "d29c87568ca9b5662da803b10f217c4db20b142b/"
+)
+MOTION_FILES = {
+    "minifasnet_v2.onnx": (
+        "minifasnet_v2.onnx",
+        "d7b3cd9ba8a7ceb13baa8c4720902e27ca3112eff52f926c08804af6b6eecc7b",
+    ),
+    "MiniFASNet-LICENSE.txt": (
+        "LICENSE",
+        "daf94bf1dc9cc5700fe5af2c7c0cbd1836e70d509ed78fd0bebef7432edee6fb",
+    ),
+}
+
+
+def prepare_motion():
+    folder = ROOT / MOTION_ASSETS
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, (source, digest) in MOTION_FILES.items():
+        destination = folder / name
+        if destination.exists():
+            if hashlib.sha256(destination.read_bytes()).hexdigest() != digest:
+                raise ValueError(f"{name} 검증 실패. 캐시를 확인하세요.")
+            continue
+        with tempfile.TemporaryDirectory(dir=folder) as tmp:
+            path = Path(tmp) / name
+            subprocess.run(
+                [
+                    "curl", "-q", "-fsSL", "--proto", "=https", "--retry", "2",
+                    "--max-time", "90", "--max-filesize", "2500000",
+                    "-o", str(path), MOTION_SOURCE + source,
+                ],
+                check=True,
+            )
+            if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+                raise ValueError(f"{name} 다운로드 검증 실패")
+            path.replace(destination)
 
 
 def project(path):
@@ -61,6 +101,11 @@ def make():
     for source in sorted((ROOT / "Pilot").glob("*.swift")):
         add("Pilot/" + source.name, "sourcecode.swift")
     add("Lab/SFace.cpp", "sourcecode.cpp.cpp")
+    add("Pilot/Presentation.cpp", "sourcecode.cpp.cpp")
+    prepare_motion()
+    for name in MOTION_FILES:
+        add(MOTION_ASSETS + "/" + name, "file", "PBXResourcesBuildPhase")
+    add("Pilot/MiniFASNet-Notice.txt", "text", "PBXResourcesBuildPhase")
     add("PrivacyInfo.xcprivacy", "text.xml", "PBXResourcesBuildPhase")
     for sound in sorted((ROOT / "Pilot/Sounds").glob("*.wav")):
         add("Pilot/Sounds/" + sound.name, "audio.wav", "PBXResourcesBuildPhase")
@@ -87,6 +132,7 @@ def make():
             ):
                 target[key] = value
         target.update(
+            SWIFT_OBJC_BRIDGING_HEADER="Pilot/FaceModels.h",
             SWIFT_ACTIVE_COMPILATION_CONDITIONS="$(inherited) MVPASS_FACE_TRIAL",
             MARKETING_VERSION="0.5.8",
             CURRENT_PROJECT_VERSION="41",

@@ -1,0 +1,9 @@
+MiniFASNetV2 (2.7_80x80), Silent-Face-Anti-Spoofing
+Minivision AI
+https://github.com/minivision-ai/Silent-Face-Anti-Spoofing
+
+ONNX conversion by garciafido, bundled without changes
+https://huggingface.co/garciafido/minifasnet-v2-anti-spoofing-onnx/tree/d29c87568ca9b5662da803b10f217c4db20b142b
+
+Distributed under the Apache License, Version 2.0.
+See the accompanying MiniFASNet-LICENSE.txt.

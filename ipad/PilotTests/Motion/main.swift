@@ -23,13 +23,16 @@ func face(_ cue: RGBPresence.Cue? = nil, pitch: Double = 0,
     let eyes = cue == .blink ? 0.045 : 0.28
     return Face(center:Point(x:80+shift,y:80),width:width,yaw:offset*4,marks:marks,height:98,
                 pitch:pitch*12,expression:expression ? .init(smallerEye:eyes,largerEye:eyes+0.01,
-                                                             innerLipGap:cue == .mouth ? 0.21 : 0.025) : nil)
+                                                             innerLipGap:cue == .mouth ? 0.21 : 0.025,
+                                                             bridge:Point(x:0.5+offset*0.014,y:0.27)) : nil)
 }
 
 struct MockFeed {
     var scan: RGBSession
     var now: Int64 = 0
     var calls = 0
+    var checks = 0
+    var score: Float = 0.98
     var result: LocalMatch?
     var seed: UInt32 = 17
     var texture = [UInt8](repeating:128,count:fixtureSize*fixtureSize*4)
@@ -49,7 +52,10 @@ struct MockFeed {
         }
         let response = try texture.withUnsafeBufferPointer { p in
             let image = RgbFrame(width:fixtureSize,height:fixtureSize,stride:fixtureSize*4,pixels:p)
-            return try scan.frame(Array(repeating:f,count:count),rgb:image,now:now) { pixels in
+            return try scan.frame(Array(repeating:f,count:count),rgb:image,now:now,assess:{ _,_ in
+                checks += 1
+                return score
+            }) { pixels in
                 precondition(pixels.count == pixelCount)
                 calls += 1
                 return identity
@@ -69,17 +75,25 @@ struct MockFeed {
         precondition(scan.challenge?.cue != nil && scan.progress == 20 && scan.checkingPresence)
     }
 
+    mutating func respond(at index: Int) throws {
+        guard let next = scan.challenge?.cue else { fatalError("missing challenge") }
+        try show(face(next),after:230)
+        if next.isTurn {
+            precondition(scan.challenge?.holdingTurn == true)
+            for _ in 0..<8 where scan.challenge?.holdingTurn == true { try show(face(next)) }
+            precondition(scan.challenge?.relief != nil)
+        } else {
+            try show(face(next))
+        }
+        precondition(scan.progress == 40+index*40)
+        try show(after:200)
+        try show()
+        precondition(scan.progress == 60+index*40)
+    }
+
     mutating func answer() throws {
         try prepare()
-        for index in 0..<2 {
-            guard let next = scan.challenge?.cue else { fatalError("missing challenge") }
-            try show(face(next),after:230)
-            try show(face(next))
-            precondition(scan.progress == 40+index*40)
-            try show()
-            try show()
-            precondition(scan.progress == 60+index*40)
-        }
+        for index in 0..<2 { try respond(at:index) }
         precondition(!scan.checkingPresence && result == nil && scan.samples.isEmpty)
         if scan.enrolling { precondition(scan.preparation?.prompting == false) }
         else { precondition(scan.preparation == nil) }
@@ -98,10 +112,10 @@ for angle in [-0.69,0,0.58] {
     let line = short + [tilted(0,19),tilted(1,34),tilted(1,42)]
     for crest in [short,short+[line[3],tilted(-7,27.3),tilted(7,26.8)],
                   short+[line[3],tilted(-7,26.8),tilted(7,27.3)]] {
-        let chosen = RGBPresence.noseTip(crest:crest,midline:line,eyes:eyes)
+        let chosen = RGBPresence.ridge(crest:crest,midline:line,eyes:eyes)?.tip
         precondition(chosen?.x == tip.x && chosen?.y == tip.y)
-        precondition(RGBPresence.noseTip(crest:crest,midline:[],eyes:eyes) == nil)
-        precondition(RGBPresence.noseTip(crest:crest,midline:line,eyes:[]) == nil)
+        precondition(RGBPresence.ridge(crest:crest,midline:[],eyes:eyes) == nil)
+        precondition(RGBPresence.ridge(crest:crest,midline:line,eyes:[]) == nil)
     }
 }
 
@@ -141,6 +155,53 @@ for angle in -10...10 {
     precondition(abs(value-original)<1e-8)
 }
 precondition(RGBPresence.projectedNose(Array(repeating:points[0],count:5)) == nil)
+
+// A calibrated pinhole fixture. The plane, nose and bridge are rotated in
+// 3D *before* projection. The estimator never sees the source depths.
+func projected(_ angle: Double, distance: Double, roll: Double,
+               tip: Double = 0.024, bridge: Double = 0.013, reported: Double? = nil) -> RGBPresence.Reading {
+    let theta = angle * .pi/180
+    func project(_ x: Double, _ y: Double, _ z: Double) -> Point {
+        let u = x*cos(theta)+z*sin(theta)
+        let scale = 1050/(distance+x*sin(theta)-z*cos(theta))
+        return Point(x:405+angle+scale*(u*cos(roll)-y*sin(roll)),
+                     y:520-angle+scale*(u*sin(roll)+y*cos(roll)))
+    }
+    let points = [project(-0.0315,-0.033,0),project(0.0315,-0.033,0),project(0,0,tip),
+                  project(-0.025,0.036,0),project(0.025,0.036,0)]
+    let ridge = RGBPresence.projectedFeature(points,landmark:project(0,-0.012,bridge))
+    let face = Face(center:Point(x:405,y:520),width:145/distance,yaw:reported ?? angle,
+                    marks:points,expression:.init(smallerEye:0.28,largerEye:0.29,innerLipGap:0.01,bridge:ridge))
+    return RGBPresence.Reading(face)!
+}
+var pairs = 0
+for distance in [0.30,0.50,1.0,1.5,2.0] {
+    for roll in [-0.63,0.0,0.42] {
+        let base = projected(0,distance:distance,roll:roll)
+        for yaw in [-34.0,-26,-19,19,26,34] {
+            let side: RGBPresence.Cue = yaw > 0 ? .left : .right
+            let turned = projected(yaw,distance:distance+0.02,roll:roll+0.03)
+            let estimate = RelativeDepth(front:base,turned:turned,side:side)!
+            precondition(abs(estimate.tip-0.024/0.063) < 0.055)
+            precondition(abs(estimate.bridge-0.013/0.063) < 0.05)
+            for bad in [projected(yaw,distance:distance,roll:roll,tip:0,bridge:0),
+                        projected(yaw,distance:distance,roll:roll,bridge:0),
+                        projected(yaw,distance:distance,roll:roll,bridge:0.029),
+                        projected(yaw,distance:distance,roll:roll,reported:0),
+                        projected(yaw,distance:distance,roll:roll,reported:.nan)] {
+                precondition(RelativeDepth(front:base,turned:bad,side:side) == nil)
+            }
+            precondition(RelativeDepth(front:base,turned:turned,side:yaw > 0 ? .right:.left) == nil)
+            pairs += 1
+        }
+    }
+}
+print("Relative depth: \(pairs) projected pairs, \(pairs*6) negative controls")
+let turn = face(.left)
+let reflected = Face.recoveringLandmarks([],imageWidth:160) { [turn] }[0]
+precondition(abs(turn.expression!.bridge!.x+reflected.expression!.bridge!.x-1) < 1e-8)
+precondition(RelativeDepth(front:RGBPresence.Reading(face())!,
+                           turned:RGBPresence.Reading(reflected)!,side:.right) != nil)
 precondition(RGBSession.foreground([face(),face()]) == nil)
 precondition(RGBSession.foreground([face(shift:89,width:52),face()]) == 1)
 precondition(RGBSession.foreground([face(),face(shift:22,width:34)]) == nil)
@@ -148,7 +209,7 @@ precondition(RGBSession.foreground([face(),face(shift:22,width:34)]) == nil)
 var frozen = MockFeed()
 try frozen.show()
 for _ in 0..<5 { try frozen.show(same:true) }
-precondition(frozen.calls == 1 && frozen.scan.challenge == nil)
+precondition(frozen.calls == 1 && frozen.checks == 1 && frozen.scan.challenge == nil)
 var hidden = MockFeed()
 for _ in 0..<9 { try hidden.show(face(expression:false)) }
 precondition(hidden.scan.challenge == nil)
@@ -165,6 +226,62 @@ var early = MockFeed()
 try early.prepare()
 try early.show(face(early.scan.challenge!.cue),after:90)
 precondition(early.scan.challenge == nil)
+// Even with a perfect identity, correct gesture and strong passive score, a
+// recording that returns immediately cannot satisfy the unpredictable cue.
+for enroll in [true,false] {
+    for beforePrompt in [true,false] {
+        var video = MockFeed(enroll ? []:[views],enrolling:enroll)
+        try video.prepare()
+        if !video.scan.challenge!.cue!.isTurn { try video.respond(at:0) }
+        let side = video.scan.challenge!.cue!
+        try video.show(face(side),after:240)
+        if !beforePrompt {
+            for _ in 0..<8 where video.scan.challenge?.holdingTurn == true { try video.show(face(side)) }
+            precondition(video.scan.challenge?.relief != nil)
+        }
+        try video.show(after:60)
+        precondition(video.scan.challenge == nil && video.result == nil && video.scan.samples.isEmpty)
+    }
+    for bad: Float in [0.03,0.369,0.57,Float.nan,Float.infinity,-1,1.1] {
+        var screen = MockFeed(enroll ? []:[views],enrolling:enroll)
+        screen.score = bad
+        do {
+            try screen.answer()
+            fatalError("untrusted presentation accepted")
+        } catch let issue as Retry {
+            precondition(issue.reason == ((0...1).contains(bad) ? "presentation" : "model"))
+            precondition(screen.result == nil && screen.scan.samples.isEmpty && screen.scan.guide.front == 0)
+        }
+    }
+    // Lots of strong scores before and after a turn cannot replace the
+    // observations at the actual depth measurements.
+    var cut = MockFeed(enroll ? []:[views],enrolling:enroll)
+    try cut.prepare()
+    do {
+        for index in 0..<2 {
+            guard let cue = cut.scan.challenge?.cue else { fatalError("missing challenge") }
+            if !cue.isTurn { try cut.respond(at:index); continue }
+            try cut.show(face(cue),after:240)
+            cut.score = 0.52
+            for _ in 0..<8 where cut.scan.challenge?.holdingTurn == true { try cut.show(face(cue)) }
+            cut.score = 0.98
+            try cut.show(after:180)
+            try cut.show()
+        }
+        fatalError("unverified turn accepted")
+    } catch let issue as Retry {
+        precondition(issue.reason == "presentation" && cut.result == nil && cut.scan.samples.isEmpty)
+    }
+    var replaced = MockFeed(enroll ? []:[views],enrolling:enroll)
+    try replaced.answer()
+    replaced.score = 0.02
+    do {
+        for _ in 0..<3 { try replaced.show(after:190) }
+        fatalError("presentation changed after challenge")
+    } catch let issue as Retry {
+        precondition(issue.reason == "presentation" && replaced.result == nil && replaced.scan.samples.isEmpty)
+    }
+}
 var time = MockFeed()
 try time.prepare()
 try time.show(after:0)

@@ -415,6 +415,8 @@ struct PilotPanel: View {
         case "credentials": message = "아이디 또는 비밀번호를 확인해 주세요."
         case "permission": message = "설정에서 무브패스의 카메라 접근을 허용해 주세요."
         case "full": message = "시험 등록 인원을 모두 채웠어요."
+        case "presentation": message = "실제 얼굴인지 확인하지 못했어요. 밝은 곳에서 카메라를 직접 바라봐 주세요."
+        case "model": message = "얼굴 확인 기능을 불러오지 못했어요. 관리자에게 알려 주세요."
         case "similar": message = "얼굴을 다시 확인해야 해요. 정면을 보고 다시 시도해 주세요."
         case "heat": message = "기기가 뜨겁습니다. 잠시 후 다시 시도해 주세요."
         case "depth","camera":

@@ -82,10 +82,9 @@ extension VNFaceObservation {
         var marks = eyes
         let crest = points(landmarks?.noseCrest)
         #if MVPASS_FACE_TRIAL && !MVPASS_FACE_CHECK
+        let ridge = motionCheck ? RGBPresence.ridge(crest:crest,midline:points(landmarks?.medianLine),eyes:eyes) : nil
         if motionCheck {
-            if let nose = RGBPresence.noseTip(crest:crest,midline:points(landmarks?.medianLine),eyes:eyes) {
-                marks.append(nose)
-            }
+            if let ridge { marks.append(ridge.tip) }
         } else if let nose = crest.max(by: { below($0) < below($1) }) { marks.append(nose) }
         #else
         if let nose = crest.max(by: { below($0) < below($1) }) { marks.append(nose) }
@@ -113,6 +112,9 @@ extension VNFaceObservation {
                let b = aperture(landmarks?.rightEye,eye:true),
                let lips = aperture(landmarks?.innerLips,eye:false) {
                 expression = .init(smallerEye:min(a,b),largerEye:max(a,b),innerLipGap:lips)
+                if let ridge {
+                    expression?.bridge = RGBPresence.projectedFeature(marks,landmark:ridge.bridge)
+                }
             }
         }
         #endif
@@ -137,9 +139,11 @@ func withVisionFrame(_ image: CVPixelBuffer, retryMirrored: Bool = false,
             $0.measurements(width:w,height:h,alignToEyes:alignToEyes,motionCheck:motionCheck)
         }
         // Landmark geometry is the primary measurement. A continuous pose
-        // request can fill the missing nod angle on enrollment only. It must
+        // request can fill a missing nod for enrollment, or an absent yaw
+        // for the ordinary-camera challenge. It must
         // neither discard a second face nor replace the original landmarks.
-        guard pose, found.count == 1, var face = found.first, face.pitch == nil,
+        guard found.count == 1, var face = found.first,
+              (pose && face.pitch == nil) || (motionCheck && !face.yaw.isFinite),
               face.noseOffset != nil else { return found }
         let rectangles = VNDetectFaceRectanglesRequest()
         rectangles.revision = VNDetectFaceRectanglesRequestRevision3

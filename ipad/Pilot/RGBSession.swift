@@ -19,6 +19,7 @@ struct RGBSession {
     private var lastGood: Int64?
     private var priorFace: Face?
     private var reference: Vector?
+    private var presentation = PresentationCheck()
     private var recent: [Int] = []
     private var probes: [Vector] = []
     private var previousProbe: Int64?
@@ -71,6 +72,7 @@ struct RGBSession {
     }
 
     mutating func frame(_ faces: [Face], rgb: RgbFrame, now: Int64,
+                        assess: (Face,RgbFrame) throws -> Float,
                         extract: ([Float]) throws -> Vector) throws -> LocalMatch? {
         guard !complete else { return nil }
         if let previous, now <= previous { reset(); return nil }
@@ -143,16 +145,23 @@ struct RGBSession {
             if challenge == nil {
                 if let hint = reading.restHint {
                     front.removeAll(); firstReading = nil; reference = nil
+                    presentation = PresentationCheck()
                     status.instruction = hint
                     return nil
                 }
                 if let first = front.first, !reading.pose.stable(since:first.pose) {
                     front.removeAll(); firstReading = nil; reference = nil
+                    presentation = PresentationCheck()
                 }
+                _ = try presentation.observe(at:now,phase:.front) { try assess(face,rgb) }
                 if reference == nil { reference = vector; firstReading = now }
                 if front.count < 3 { front.append(reading) }
                 status.instruction = "정면을 바라봐 주세요"
                 guard front.count == 3, let firstReading, now-firstReading >= 110 else { return nil }
+                guard front[1].expression.bridge != nil, front[1].pose.yaw != nil else {
+                    reset("눈과 입이 보이도록 해 주세요")
+                    return nil
+                }
                 challenge = RGBPresence(front:front[1],now:now)
                 status.instruction = challenge?.message ?? "정면을 바라봐 주세요"
                 return nil
@@ -160,14 +169,30 @@ struct RGBSession {
             guard let response = challenge?.observe(reading,at:now) else { return nil }
             switch response {
             case .restart: reset("정면을 한 번 더 확인할게요"); return nil
-            case .waiting: status.instruction = challenge?.message ?? "정면을 바라봐 주세요"; return nil
+            case .waiting:
+                let phase: PresentationCheck.Phase = challenge?.measuredTurn == true ? .turn : .action
+                do { _ = try presentation.observe(at:now,phase:phase) { try assess(face,rgb) } }
+                catch { tint = .rejected; throw error }
+                status.instruction = challenge?.message ?? "정면을 바라봐 주세요"
+                return nil
             case .passed:
-                validated = now
-                baseline = TrialPose.reference(in:front.map(\.pose))
-                front.removeAll()
+                break
             }
         }
-        guard validated != nil, challenge?.complete == true, let reference else { return nil }
+        guard challenge?.complete == true, challenge?.relief != nil, let reference else { return nil }
+        do {
+            let live = try presentation.observe(at:now,phase:.capture) { try assess(face,rgb) }
+            guard presentation.supported, validated != nil || live else { throw Retry("presentation") }
+            guard live else {
+                status.instruction = "카메라를 직접 바라봐 주세요"
+                return nil
+            }
+        } catch { tint = .rejected; throw error }
+        if validated == nil {
+            validated = now
+            baseline = TrialPose.reference(in:front.map(\.pose))
+            front.removeAll()
+        }
         lastGood = now
         if enrolling {
             do { try collect(vector,score:score,pose:pose,now:now,anchor:reference) }

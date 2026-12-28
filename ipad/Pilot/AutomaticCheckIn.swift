@@ -102,11 +102,13 @@ struct AutomaticCheckIn: View {
                 case .failure(let error) where (error as? Retry)?.reason == "timeout":
                     // Refresh membership and get new short-lived tickets.
                     prepare()
-                case .failure(let error) where ["ambiguous","unknown"].contains((error as? Retry)?.reason ?? ""):
+                case .failure(let error) where ["ambiguous","unknown","presentation"].contains((error as? Retry)?.reason ?? ""):
                     FaceSound.retry.play()
                     kiosk.needsClearCamera = true
                     canRetry = true
-                    prompt = "얼굴 인증을 마치지 못했어요"
+                    prompt = (error as? Retry)?.reason == "presentation"
+                        ? "실제 얼굴인지 확인하지 못했어요. 밝은 곳에서 카메라를 직접 바라봐 주세요."
+                        : "얼굴 인증을 마치지 못했어요"
                     DispatchQueue.main.asyncAfter(deadline:.now()+3) {
                         if allowed, current == generation { prepare() }
                     }

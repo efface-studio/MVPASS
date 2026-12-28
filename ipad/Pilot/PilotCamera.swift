@@ -30,6 +30,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     #if !MVPASS_FACE_CHECK
     private let approvedCamera: KioskFaceCamera
     private var rgbSession: RGBSession?
+    private var presentation: PresentationModel?
     @Published private(set) var motionProgress: RGBSession.Preparation?
     var motionPrompt: ((String) -> Void)?
 
@@ -124,6 +125,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                 guard self.approvedCamera == KioskFaceCamera.current else { throw Retry("camera") }
                 switch self.approvedCamera {
                 case .motion:
+                    self.presentation = try PresentationModel()
                     self.rgbSession = RGBSession(enrolling:templates == nil,gallery:templates ?? existing)
                     try KioskFaceCamera.configureMotion(self.session,video:self.video)
                     self.video.setSampleBufferDelegate(self,queue:self.worker)
@@ -403,6 +405,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         let recorded = (rgbSession?.status.step ?? flow.status.step) == .registered ? timing : nil
         let motionBoxes = rgbSession?.boxes
         rgbSession = nil
+        presentation = nil
         #endif
         #if MVPASS_FACE_CHECK
         // The service tab must recheck the roster before showing success.
@@ -710,6 +713,7 @@ extension PilotCamera: AVCaptureVideoDataOutputSampleBufferDelegate {
             return
         }
         guard running, let engine, rgbSession != nil else { return }
+        guard let presentation else { finish(.failure(Retry("model"))); return }
         if let expiresAt, epoch() >= expiresAt { finish(.failure(Retry("timeout"))); return }
         let thermal = ProcessInfo.processInfo.thermalState
         guard thermal != .serious && thermal != .critical else { finish(.failure(Retry("heat"))); return }
@@ -739,7 +743,8 @@ extension PilotCamera: AVCaptureVideoDataOutputSampleBufferDelegate {
                     }
                     return
                 }
-                result = try rgbSession?.frame(faces,rgb:rgb,now:captured,extract:engine.extract)
+                result = try rgbSession?.frame(faces,rgb:rgb,now:captured,
+                                               assess:presentation.score,extract:engine.extract)
                 guard let current = rgbSession else { return }
                 if current.enrolling {
                     let count = current.subjectIndex == nil ? 0 : 1
@@ -765,7 +770,7 @@ extension PilotCamera: AVCaptureVideoDataOutputSampleBufferDelegate {
                 update()
                 finish(.success(.enrollment(current.samples)))
             } else if clearScene == nil { update(frameSize:size) }
-        } catch let issue as Retry where ["enrolled","similar","inconsistent"].contains(issue.reason) {
+        } catch let issue as Retry where ["enrolled","similar","inconsistent","presentation"].contains(issue.reason) {
             finish(.failure(issue),decisionSize:size)
         } catch { finish(.failure(error)) }
     }
