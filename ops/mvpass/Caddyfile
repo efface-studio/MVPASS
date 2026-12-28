@@ -71,6 +71,10 @@
 	@pages {
 		method GET HEAD
 		path / /home /home/ /pricing /pricing/ /contact /contact/ /guide /guide/ /guide/qr-attendance /guide/entry-exit /guide/youth-center /guide/reports /admin /apply /sitemap.xml /robots.txt /llms.txt /favicon.ico /apple-icon.png /icon.svg /mvpass.svg /_next/static/* /_next/image /fonts/* /product/* /catalog/*
+		path /policies /policies/privacy /policies/terms /policies/cookies /policies/face
+		path /en /en/pricing /en/contact /en/guide /en/guide/qr-attendance /en/guide/entry-exit /en/guide/youth-center /en/guide/reports /en/policies /en/policies/privacy /en/policies/terms /en/policies/cookies /en/policies/face
+		path /zh /zh/pricing /zh/contact /zh/guide /zh/guide/qr-attendance /zh/guide/entry-exit /zh/guide/youth-center /zh/guide/reports /zh/policies /zh/policies/privacy /zh/policies/terms /zh/policies/cookies /zh/policies/face
+		path /ja /ja/pricing /ja/contact /ja/guide /ja/guide/qr-attendance /ja/guide/entry-exit /ja/guide/youth-center /ja/guide/reports /ja/policies /ja/policies/privacy /ja/policies/terms /ja/policies/cookies /ja/policies/face
 	}
 	@oauthCallback {
 		host mvpass.kr

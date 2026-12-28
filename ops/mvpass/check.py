@@ -16,6 +16,13 @@ GUIDES = (
     "/guide/reports",
 )
 
+PUBLIC_DOCS = ("/", "/home", "/pricing", "/contact", "/guide", *GUIDES, "/policies")
+LOCALIZED_DOCS = tuple(
+    "/" + lang + path
+    for lang in ("en", "zh", "ja")
+    for path in ("", "/contact", "/policies/privacy")
+)
+
 
 def tenant_host(value: str) -> str:
     """Restrict optional checks to a single organization label on our own domain."""
@@ -73,11 +80,8 @@ def inspect(
         if plain and response.getheader("Location") != f"https://{host}{path}":
             raise RuntimeError("HTTPS 전환 주소를 확인하세요.")
         page = expected == 200 and path in (
-            "/",
-            "/home",
-            "/pricing",
-            "/guide",
-            *GUIDES,
+            *PUBLIC_DOCS,
+            *LOCALIZED_DOCS,
             "/admin",
             "/apply",
             "/install",
@@ -88,7 +92,7 @@ def inspect(
             raise RuntimeError(f"{host}{path} 문서와 콘텐츠 보안 정책을 확인하세요.")
         primary = host in {"mvpass.kr", "www.mvpass.kr"}
         public_doc = (
-            page and primary and path in ("/", "/home", "/pricing", "/guide", *GUIDES)
+            page and primary and path in (*PUBLIC_DOCS, *LOCALIZED_DOCS)
         )
         if page:
             directives = {
@@ -105,6 +109,12 @@ def inspect(
                     f"{host}{path} 비공개 문서의 캐시 방지를 확인하세요."
                 )
         if public_doc:
+            if path in ("/", "/home", "/pricing") and b'href="/contact"' not in content:
+                raise RuntimeError(f"{host}{path} 도입 문의 링크 누락")
+            if path.endswith("/contact") and not all(
+                f'name="{name}"'.encode() in content for name in ("phone", "email", "consent")
+            ):
+                raise RuntimeError(f"{host}{path} 문의 양식의 필수 입력란 누락")
             canonical = "" if path in ("/", "/home") else path
             link = f'<link rel="canonical" href="https://mvpass.kr{canonical}"'
             if link.encode() not in content or b"application/ld+json" not in content:
@@ -182,13 +192,10 @@ def main():
         if options.www:
             inspect("www.mvpass.kr", path, 404, local=options.local)
     for path in (
-        "/",
-        "/home",
-        "/pricing",
+        *PUBLIC_DOCS,
+        *LOCALIZED_DOCS,
         "/admin",
         "/apply",
-        "/guide",
-        *GUIDES,
         "/robots.txt",
         "/sitemap.xml",
         "/llms.txt",
@@ -199,6 +206,7 @@ def main():
     ):
         inspect(host, path, 200, local=options.local)
     inspect(host, "/pricing", 308, local=options.local, plain=True)
+    inspect(host, "/v1/inquiries", 422, local=options.local, post=True)
     inspect(host, "/v1/admin/me", 404, local=options.local)
     inspect(host, "/v1/platform/me", 404, local=options.local)
     inspect(host, "/operator", 404, local=options.local)
@@ -207,6 +215,11 @@ def main():
     inspect(PLATFORM, "/", 200, local=options.local)
     inspect(PLATFORM, "/", 308, local=options.local, plain=True)
     inspect(PLATFORM, "/v1/platform/me", 401, local=options.local)
+    inspect(PLATFORM, "/v1/platform/inquiries", 401, local=options.local)
+    for private in (PLATFORM, DEVICES, *dict.fromkeys(options.tenant)):
+        inspect(private, "/contact", 404, local=options.local)
+        inspect(private, "/en/contact", 404, local=options.local)
+        inspect(private, "/v1/inquiries", 404, local=options.local, post=True)
     for path in (
         "/admin",
         "/home",
