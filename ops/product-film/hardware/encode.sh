@@ -6,9 +6,16 @@ frames="${1:?Usage: bash encode.sh <frame directory>}"
 out="$frames/encoded"
 test -s "$frames/450.jpg"
 mkdir -p "$out"
-for width in 1800 1152 1000; do
+for width in 1800 seek 1152 1000; do
   suffix=""
   filter="scale=1800:1128"
+  settings=(-g 50 -keyint_min 15 -bf 2 -crf 18)
+  # Same source, dimensions, shot boundaries and frame rate. Shorter GOPs reduce
+  # random-access decoding while scrubbing on Windows desktops.
+  if [ "$width" = seek ]; then
+    suffix="-seek"
+    settings=(-g 30 -keyint_min 5 -bf 0 -crf 16)
+  fi
   if [ "$width" = 1152 ]; then
     suffix="-compact"
     filter="scale=1152:722"
@@ -21,8 +28,8 @@ for width in 1800 1152 1000; do
     -framerate 30 -i "$frames/%03d.jpg" -frames:v 451 -an \
     -vf "$filter:flags=lanczos:out_color_matrix=bt709,format=yuv420p,setsar=1" \
     -colorspace bt709 -color_trc bt709 -color_primaries bt709 \
-    -c:v libx264 -threads 5 -preset slow -g 50 -keyint_min 15 -force_key_frames 5,10 \
-    -bf 2 -crf 18 -x264-params aq-mode=2 -movflags +faststart "$out/hardware$suffix.mp4"
+    -c:v libx264 -threads 5 -preset slow "${settings[@]}" -force_key_frames 5,10 \
+    -x264-params aq-mode=2 -movflags +faststart "$out/hardware$suffix.mp4"
 done
 # Show the same photographic scenes when a visitor opts out of animation.
 poster() {

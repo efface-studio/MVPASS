@@ -61,6 +61,7 @@ export function EnrollmentScene({lang = "ko"}: {lang?: Language}) {
   const method = useRef<HTMLDialogElement>(null);
   return <section className="mp-enrollment" id="kiosk" aria-labelledby="kiosk-title" ref={scene} data-track>
     <div className="mp-register" data-take>
+      <div className="mp-scan-light" aria-hidden="true"/>
       <div className="mp-frame mp-kiosk grid items-center">
         <div className="mp-enroll-film" aria-hidden="true">
           <video muted playsInline preload="none"/>
@@ -72,6 +73,7 @@ export function EnrollmentScene({lang = "ko"}: {lang?: Language}) {
             <span data-shot="depth">{t("얼굴 깊이 확인","Checking facial depth","检测面部深度","顔の奥行きを確認")}</span>
             <span data-shot="angles">{t("여러 각도에서 특징 추출","Capturing multiple angles","提取多角度特征","複数の角度から特徴を抽出")}</span>
             <span data-shot="complete">{t("얼굴 등록 완료","Face enrolled","面部注册完成","顔登録完了")}</span>
+            <div className="mp-scan-progress"><i/></div>
           </div>
         </div>
         <div className="mp-in-person">

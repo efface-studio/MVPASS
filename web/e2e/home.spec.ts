@@ -594,6 +594,15 @@ for (const [width,height] of [[1440,880],[390,844]] as const) {
           const movie = el as HTMLVideoElement;
           return movie.seeking || !movie.paused ? -1 : movie.currentTime / movie.duration;
         })).toBeCloseTo(expected,1);
+        if (registration) {
+          await expect.poll(()=>stage.evaluate(node=>{
+            const movie = node.querySelector("video")!;
+            const meter = node.querySelector(".mp-scan-progress i")!;
+            const shown = new DOMMatrix(getComputedStyle(meter).transform).m11;
+            const target = Math.min(1, Math.round(movie.currentTime * 30) / 366);
+            return Math.abs(shown - target);
+          })).toBeLessThan(.001);
+        }
       }
     }
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
@@ -859,6 +868,38 @@ for (const [device, platform, touches, multiplier] of [
   });
 }
 
+test.describe("Windows 기기 소개 영상", () => {
+  test.use({ userAgent:"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/143.0.0.0 Safari/537.36" });
+  for (const [label, effectiveType, saveData, filename] of [
+    ["일반 연결", "4g", false, "hardware-seek.mp4"],
+    ["데이터 절약", "4g", true, "hardware.mp4"],
+    ["느린 연결", "3g", false, "hardware.mp4"],
+  ] as const) {
+    test(label+"에서 해당 영상만 한 번 요청한다", async ({page})=>{
+      await page.setViewportSize({width:1440,height:870});
+      await page.addInitScript(value=>Object.defineProperty(navigator,"connection",{value}), {effectiveType, saveData});
+      const films:string[] = [];
+      page.on("request",req=>{
+        const path = new URL(req.url()).pathname;
+        if (/\/hardware.*\.mp4$/.test(path)) films.push(path);
+      });
+      await page.goto("/");
+      await expect(page.locator("#start [data-pin]")).toHaveAttribute("data-state","start");
+      const stage = page.locator("#tablets [data-take]");
+      const movie = stage.locator("video");
+      test.skip(!await movie.evaluate(el=>(el as HTMLVideoElement).canPlayType("video/mp4")), "H.264 미지원");
+      expect(films).toEqual([]);
+      await stage.evaluate(el=>el.scrollIntoView({behavior:"instant"}));
+      await expect(stage).toHaveAttribute("data-loaded","");
+      await expect(movie).toHaveJSProperty("videoWidth",1800);
+      await expect(movie).toHaveJSProperty("videoHeight",1128);
+      await stage.locator('[data-jump="phone"]').click();
+      await expect(stage).toHaveAttribute("data-device","phone");
+      expect(films).toEqual(["/product/"+filename]);
+    });
+  }
+});
+
 test("푸터 물결은 화면 안에서만 움직이고 동작 줄이기와 키보드 탐색을 지원한다",async ({page,browserName})=>{
   await page.goto("/#footer");
   const footer = page.getByRole("contentinfo");
@@ -906,6 +947,26 @@ test("푸터 물결은 화면 안에서만 움직이고 동작 줄이기와 키�
   await footer.evaluate(el=>el.scrollIntoView({behavior:"instant"}));
   await expect(tide).toBeInViewport();
   await expectRest();
+});
+
+test("브라우저가 워커를 차단해도 푸터가 같은 해상도로 움직인다", async ({page}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "Worker", { value: class {
+      constructor() { throw new DOMException("Worker disabled", "SecurityError"); }
+    } });
+  });
+  await page.setViewportSize({width:1280,height:820});
+  await page.goto("/#footer");
+  const tide = page.locator(".mp-foot-tide");
+  await tide.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+  const sample = () => tide.evaluate((node:HTMLCanvasElement)=>{
+    if (node.width < node.clientWidth * 2) return 0;
+    const pixels = node.getContext("2d")!.getImageData(0, node.height / 2, node.width, 6);
+    return pixels.data.reduce((sum,value,i)=>sum + (i % 4 === 3 ? value : 0),0);
+  });
+  await expect.poll(sample).toBeGreaterThan(0);
+  const first = await sample();
+  await expect.poll(sample).not.toBe(first);
 });
 
 test("푸터가 마우스 조작 없이 가로형 MVPASS와 슬로건을 차례로 만들고 다시 반복한다", async ({page}) => {
