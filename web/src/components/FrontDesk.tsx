@@ -112,7 +112,7 @@ function Ledger({site,ctx}:{site:string;ctx:Context}){
       </div>:<Empty>{active?"현재 이용 중인 입장 기록이 없습니다.":"현장 접수 내역이 없습니다."}</Empty>}
       {(offset>0||data.more)&&<div className="actions"><button type="button" className="btn" disabled={!offset} onClick={()=>skip(offset-30)}>이전</button>
         <button type="button" className="btn" disabled={!data.more} onClick={()=>skip(offset+30)}>다음</button></div>}
-    </div>:<Loading error={error}/>}
+    </div>:<Loading shape="list" error={error}/>}
     {editing&&config.data&&<SettingsForm ctx={ctx} site={site} config={config.data} close={()=>edit(false)}/>}
     {leaving&&<Modal title="퇴장 확인" close={()=>leave(undefined)} save="퇴장 처리" onSave={async()=>{
       await request("/desk-visits/"+site+"/"+leaving.id+"/leave","POST",{},ctx.session.csrf);

@@ -1,5 +1,5 @@
 import { auditTitle } from "@/lib/audit";
-import { allowed, can } from "@/lib/features";
+import { allowed, can, hasAttendance } from "@/lib/features";
 import { Picker } from "./Picker";
 import { ApplicationWork } from "./ApplicationWork";
 import { CalendarField } from "./CalendarField";
@@ -11,7 +11,10 @@ import type { Audit, Context, Filter, Log, Page, Summary, Visit } from "@/lib/ty
 import { ListSearch } from "./ListSearch";
 import { CopyValue } from "./CopyValue";
 import { Empty, Loading, Modal, Pager, Pill } from "./Shared";
-import { VisitRows } from "./Services";
+import { HourlyActivity } from "./ActivityChart";
+import { DashboardViews, PeriodInsights } from "./PeriodInsights";
+import { applicationKinds, type Kind, type RequestState } from "@/lib/applications";
+import { confirmationMethod, VisitRows } from "./Services";
 
 const result = {
   approved: ["승인", "good"], denied: ["거부", "bad"], reported: ["오프라인 승인 보고", "info"], unconfirmed: ["미확인", "warn"],
@@ -32,48 +35,41 @@ function LogRows({ data, concise = false }: { data: Log[]; concise?: boolean }) 
   </div>;
 }
 
-function Chart({ data }: { data: Summary }) {
-  const hours = Array.from({ length:24 }, (_, i) =>
-    data.visit_hours.find(h => h.hour === i) ?? {hour:i,attendance:0,redeemed:0});
-  const max = Math.max(4,...hours.map(h=>h.attendance+h.redeemed));
-  const step = Math.ceil(max/4);
-  const [hover, point] = useState<number>();
-  const active = hover === undefined ? undefined : hours[hover];
-  return <div className="chart">
-    <div className="chart-label" aria-live="polite">
-      {active ? String(active.hour).padStart(2,"0")+"시 · 출석 "+active.attendance+"건 · 예약 이용 "+active.redeemed+"건"
-        : "한국 시간 기준 · 단위 건"}
-    </div>
-    <svg viewBox="0 0 600 200" role="img" aria-label="시간대별 출석 및 예약 이용 건수" onPointerLeave={()=>point(undefined)}>
-      {[0,1,2,3,4].map(i => <g key={i}>
-        <line x1="36" x2="596" y1={172 - i*38} y2={172 - i*38} stroke="#e6e9ef" strokeDasharray={i ? "3 4" : "0"}/>
-        <text x="28" textAnchor="end" y={176 - i*38}>{i*step}</text>
-      </g>)}
-      {hours.map(({hour,attendance,redeemed})=>{
-        const a=attendance*38/step, b=redeemed*38/step;
-        return <g key={hour} transform={"translate("+(40+hour*23.2)+" 0)"} onPointerEnter={()=>point(hour)}>
-          <rect x="-3" width="23" y="16" height="156" fill={hover===hour ? "#eef3ff" : "transparent"}/>
-          <rect width="16" y={172-a} height={a} fill="#2554db" rx="2"/>
-          <rect width="16" y={172-a-b} height={b} fill="#50b9b0" rx="2"/>
-          {hour%3===0 && <text x="8" y="193" textAnchor="middle">{String(hour).padStart(2,"0")}시</text>}
-        </g>;
-      })}
-    </svg>
-    <details><summary>시간별 수치 보기</summary>
-      <ul>{hours.map(h=><li key={h.hour}>{h.hour}시 · 출석 {h.attendance}, 예약 {h.redeemed}</li>)}</ul>
-    </details>
+const requestLabels: Record<RequestState, string> = {
+  waiting: "순번 대기", pending: "승인 대기", approved: "승인·신청 완료", declined: "반려",
+  canceled: "취소", in_use: "이용 중", completed: "이용 완료", expired: "기한 만료",
+};
+
+export function Dashboard({ ctx }: { ctx: Context }) {
+  const [showStats, select] = useState(false);
+  const { session } = ctx;
+  const usage = allowed(session, "visits");
+  const requests = allowed(session, "applications");
+  if (!ctx.sites.length || (!usage && !requests)) return <Today ctx={ctx}/>;
+  const kinds: Kind[] = ["room", "visitor", "item"];
+  const unit = "건" as const;
+  return <div className="dashboard-body">
+    <DashboardViews active={showStats} onChange={select}/>
+    {showStats ? <PeriodInsights revision={ctx.revision} site={ctx.site} metrics={[
+      ...(hasAttendance(session) ? [{ key: "attendance", label: "출석", unit }] : []),
+      ...(can(session, "reservation") ? [{ key: "reservation", label: "예약 이용", unit }] : []),
+      ...kinds.filter(key => can(session, key)).map(key => ({ key, label: applicationKinds[key].title, unit })),
+    ]} breakdowns={[
+      ...(usage ? [{ key: "methods", label: "출석·이용 확인 방법", names: confirmationMethod, unit }] : []),
+      ...(requests ? [{ key: "applications", label: "신청 처리 상태", names: requestLabels, unit }] : []),
+    ]}/> : <Today ctx={ctx}/>}
   </div>;
 }
 
-export function Dashboard({ ctx }: { ctx: Context }) {
+function Today({ ctx }: { ctx: Context }) {
   const summary = useResource<Summary>("/dashboard"+query({site_id:ctx.site}),ctx.revision,5000);
-  const attendance = can(ctx.session,"manual","qr","face","kiosk_login");
+  const attendance = hasAttendance(ctx.session);
   const usage = allowed(ctx.session,"visits");
   const reservations = can(ctx.session,"reservation");
   const kiosk = can(ctx.session,"kiosk");
   const visits = useResource<Page<Visit>>(usage&&summary.data?.date ? "/visits"+query({site_id:ctx.site,limit:7,day:summary.data.date}) : null,ctx.revision,5000);
   const d = summary.data;
-  if (!d) return <Loading error={summary.error}/>;
+  if (!d) return <Loading shape="dashboard" error={summary.error}/>;
   if (!d.sites) return <section className="surface start">
     <h2>첫 사업장을 등록하세요</h2>
     <p>사업장에서 사용할 기능을 설정하세요.</p>
@@ -97,6 +93,7 @@ export function Dashboard({ ctx }: { ctx: Context }) {
     {allowed(ctx.session,"applications") && <ApplicationWork ctx={ctx}/>}
     <div className={usage?"overview":"stack"}>
       {usage && <div className="desk">
+        <HourlyActivity data={d} attendance={attendance} reservations={reservations}/>
         <section className="surface recent">
           <div className="section-head"><h2>최근 출석·이용</h2><button className="link" onClick={()=>ctx.go("visits",{day:d.date})}>전체 보기 <ChevronRight/></button></div>
           {!visits.data ? <Loading error={visits.error}/> : visits.data.items.length ?
@@ -108,10 +105,6 @@ export function Dashboard({ ctx }: { ctx: Context }) {
             </div>}
           <p className="caption">{can(ctx.session,"manual")&&<span>담당자 확인 {d.manual}건</span>}5초마다 갱신</p>
         </section>
-        {attendance && reservations && d.attendance + d.redeemed > 0 && <section className="surface activity">
-          <div className="section-head"><h2>시간대별 이용 현황</h2><div className="legend"><span>출석</span><span>예약 이용</span></div></div>
-          <Chart data={d}/>
-        </section>}
       </div>}
       <aside className="desk side" aria-label="운영 정보">
         {kiosk && <section className="issues"><div className="section-head"><h2>키오스크</h2>

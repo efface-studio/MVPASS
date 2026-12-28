@@ -49,7 +49,7 @@ export default function OrganizationWorkspace({ org, user }: { org: string; user
     <p role="alert">{error}</p>
     <a className="btn" href={location.pathname + "#list"}><ArrowLeft/>기관 목록</a>
   </main>;
-  if (!session) return <Loading/>;
+  if (!session) return <Loading shape="shell"/>;
   return <SessionBoundary area="admin" listenAs="platform" session={session} update={next=>{
     if (!next?.platform || next.org_id !== org) { leave(); return; }
     if (next.revision !== session.revision) setSession(next);

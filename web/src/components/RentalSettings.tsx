@@ -54,7 +54,7 @@ export function RentalSettings({ctx,close}:ManagementProps) {
       <label>물품 선택<Picker label="물품 선택" value={item} onChange={target}
         options={[{value:"",label:"사업장 기본값"},...items.map(r=>({value:r.id,label:r.name+" · 보유 "+r.units+"개"}))]}/></label>
     </div>
-    {!editorReady?<Loading error={assets.error||error}/>:<section key={path} className="policy-editor">
+    {!editorReady?<Loading shape="form" error={assets.error||error}/>:<section key={path} className="policy-editor">
       <Toggle value={enabled} change={enable}>{item?"이 물품에 별도 대여 규칙 적용":"사업장 기본 대여 규칙 적용"}</Toggle>
       {!enabled?<p>{data.inherited?"사업장 기본값을 따릅니다.":"시작·종료 일시를 신청자가 선택하고 담당자가 승인합니다."} 기존 신청은 접수 당시 조건을 따릅니다.</p>:<>
         <p>{item?"이 물품에서만 사업장 기본값보다 우선 적용합니다.":"별도 규칙이 없는 모든 물품에 적용합니다. 보유 수량보다 많은 수량은 대여할 수 없습니다."}</p>

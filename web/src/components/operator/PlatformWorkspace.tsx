@@ -113,7 +113,7 @@ export default function Workspace({user,exit}:{user:Operator;exit:()=>void}) {
         {org||creating?<>
           <a className="op-back" href={"#"+(tab==="changes"?"list":tab)}><ArrowLeft aria-hidden size={17}/>{tab==="approvals" ? "전체 기기 승인" : "기관 목록"}</a>
           {creating?<CustomerEditor key="new" user={user} saved={saved} reload={()=>reload("")}/>:
-          !record||!detail.data?<Loading error={detail.error}/>:<>
+          !record||!detail.data?<Loading shape="form" error={detail.error}/>:<>
             <div className="op-title op-organization"><div><div className="op-org-heading"><h1>{record.name}</h1>
               <Pill tone={record.enabled?"good":"warn"}>{record.enabled?"이용 중":"일시 중지"}</Pill></div>
               <p>{tenantLabel(record.slug)}.mvpass.kr · {user.plans[record.plan]}</p></div>

@@ -1,0 +1,83 @@
+/* All geometry is static. A single opacity animation avoids one paint per line. */
+.loading.mp-skeleton {
+  --sk-fill: #e9edf3;
+  --sk-edge: #ecf0f5;
+  display: block;
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  text-align: start;
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+}
+.sk-error { display: block; }
+.sk-body, .sk-body span { min-width: 0; }
+.sk-body, .sk-content { display: grid; gap: 21px; }
+.sk-body { animation: sk-breathe 1.55s ease-in-out alternate infinite; }
+.sk-body i { display: block; width: 100%; height: 13px; border-radius: 5px; background: var(--sk-fill); }
+.sk-shell { display: grid; grid-template: 64px 1fr / clamp(200px, 15.4vw, 232px) minmax(0, 1fr); min-height: 100dvh; }
+.sk-bar, .sk-title, .sk-tabs { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.sk-bar { grid-column: 1/-1; padding: 0 25px; border-bottom: 1px solid var(--sk-edge); }
+.sk-bar i:first-child { width: 110px; height: 28px; }
+.sk-bar i:nth-child(2) { width: min(26%, 290px); height: 34px; margin-left: auto; }
+.sk-bar i:last-child { height: 36px; width: 36px; border-radius: 50%; }
+.sk-nav { background: #f9fafd; border-right: 1px solid var(--sk-edge); padding: 28px 24px; }
+.sk-nav i { width: 68%; margin: 0 0 31px; }
+.sk-nav i:nth-child(3n) { width: 48%; margin-top: 44px; }
+.sk-nav i:nth-child(4n) { width: 82%; }
+.sk-content { align-content: start; width: min(1480px,100%); margin: 0 auto; padding: 38px clamp(24px,3vw,48px); }
+.sk-heading { display: grid; gap: 14px; }
+.sk-heading i:first-child { width: min(32%, 134px); height: 28px; }
+.sk-heading i:last-child { width: min(46%, 166px); }
+.sk-tabs { justify-content: flex-start; border-bottom: 1px solid var(--sk-edge); padding: 16px 0; }
+.sk-tabs i { width: 68px; height: 15px; }
+.sk-summary { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); border: 1px solid var(--sk-edge); border-radius: 12px; }
+.sk-summary > span { display: grid; padding: 21px clamp(15px,2vw,26px); gap: 12px; }
+.sk-summary i:first-child { width: min(70%, 84px); }
+.sk-summary i:nth-child(2) { width: min(88%, 63px); height: 29px; }
+.sk-summary i:last-child { width: min(95%, 125px); height: 11px; }
+.sk-split { display: grid; grid-template-columns: minmax(0,2fr) minmax(215px,1fr); gap: 22px; }
+.sk-panel { display: grid; align-content: start; gap: 20px; padding: 22px; border: 1px solid var(--sk-edge); border-radius: 12px; }
+.sk-title i:first-child { width: min(56%,140px); height: 20px; }
+.sk-title i + i { width: min(25%,85px); }
+.sk-panel .sk-plot { height: 239px; background: #f3f5f8; }
+.sk-split .sk-preview { height: 380px; border-radius: 14px; background: #f3f5f8; }
+.sk-lines { display: block; }
+.sk-lines > span { display: flex; align-items: center; gap: 8%; padding: 0 clamp(14px,2vw,25px); min-height: 60px; }
+.sk-lines > span + span { border-top: 1px solid var(--sk-edge); }
+.sk-lines i { width: 18%; }
+.sk-lines i:first-child { width: 30%; }
+.sk-lines i:last-child { width: 12%; min-width: 32px; margin-left: auto; }
+.sk-lines > span:nth-child(2n) i:first-child { width: 22%; margin-right: 8%; }
+.sk-panel .sk-lines > span { padding: 0; }
+.sk-panel .sk-lines i:first-child { width: 45%; }
+.sk-fields { display: grid; padding: 22px; gap: 25px; }
+.sk-fields > span { display: grid; gap: 10px; }
+.sk-fields i:first-child { width: 84px; }
+.sk-fields i + i { height: 42px; border-radius: 8px; background-color: #f2f5f9; }
+.loading.mp-skeleton[data-shape="line"] { display: inline-block; width: min(135px, 100%); vertical-align: middle; }
+@keyframes sk-breathe { from { opacity: 1; } to { opacity: .52; } }
+@media (prefers-reduced-motion: reduce) { .sk-body { animation: none; } }
+@media (max-width: 1159px) {
+  .sk-shell { grid-template-columns: 80px minmax(0,1fr); }
+  .sk-nav i:nth-child(n) { width: 23px; height: 23px; margin: 0 auto 32px; }
+}
+@media (max-width: 940px) {
+  .sk-shell { grid-template: 61px 1fr / 100%; }
+  .sk-nav { display: none; }
+  .sk-bar { padding-inline: 14px; }
+  .sk-content { padding: 25px 18px; }
+}
+@media (max-width: 760px) {
+  .sk-split { grid-template-columns: minmax(0,1fr); }
+  .sk-body, .sk-content, .sk-split { gap: 16px; }
+}
+@media (max-width: 620px) {
+  .sk-summary { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .sk-summary > span { padding: 16px; gap: 10px; }
+  .sk-panel { padding: 17px; }
+  .sk-lines i:nth-child(3):not(:last-child) { display: none; }
+  .sk-panel .sk-plot { height: 192px; }
+}
+@media (max-width: 360px) { .sk-content { padding-inline: 12px; } }

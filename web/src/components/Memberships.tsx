@@ -115,7 +115,7 @@ export function Memberships({ctx,close}:{ctx:Context;close:()=>void}){
   </Modal>;
   return <Modal key="list" title="회원 웹 관리" inspector close={close}>
     {sites.length>1&&<SiteChoice sites={sites} value={site??""} choose={id=>{choose(id);move(0);fail("");}}/>}
-    {!data?<Loading error={loadError}/>:<>
+    {!data?<Loading shape="list" error={loadError}/>:<>
       <div className="member-tools">
         <strong>{sites.find(s=>s.id===site)?.name}</strong>
         <Pill tone={data.signup_open?"good":""}>{data.signup_open?"가입 접수 중":"가입 중지"}</Pill>

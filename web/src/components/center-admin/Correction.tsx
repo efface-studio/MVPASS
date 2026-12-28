@@ -48,7 +48,7 @@ export function Correction(props:Props){
   // Read only when opened. A concurrent change is checked against the original
   // version at save time, never silently rebased onto a newer roster.
   const detail=useResource<Review>(props.path,0);
-  if(!detail.data)return <Modal title="실적 수정" close={props.close}><Loading error={detail.error}/></Modal>;
+  if(!detail.data)return <Modal title="실적 수정" close={props.close}><Loading shape="detail" error={detail.error}/></Modal>;
   return <Editor {...props} data={detail.data}/>;
 }
 

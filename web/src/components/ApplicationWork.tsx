@@ -28,7 +28,7 @@ function JobDialog({ctx,selection,close}:{ctx:Context;selection:Open;close:()=>v
   const {data,error}=useResource<Page<Application>>("/applications"+query({
     site_id:job.site_id,kind:job.kind,ref:job.id,limit:1,
   }),ctx.revision);
-  if(!data)return <Modal title="신청 확인" close={close}><Loading error={error}/></Modal>;
+  if(!data)return <Modal title="신청 확인" close={close}><Loading shape="detail" error={error}/></Modal>;
   const row=data.items[0];
   if(!row||row.id!==job.id||row.version!==job.version||
      (action&&row.state!==(action==="finish"?"in_use":action==="start"?"approved":"pending"))){
@@ -74,7 +74,7 @@ export function ApplicationWork({ctx}:{ctx:Context}) {
   const approvals=data?.counts.filter(c=>c.topic==="pending")??[];
   const edit=ctx.session.role!=="auditor";
   const reset=()=>{turn(0);setTopic("");};
-  return <section className="surface work-list" aria-label="확인이 필요한 신청">
+  return <section className="surface work-list" data-empty={!!data && !total && !topic && !page} aria-label="확인이 필요한 신청">
     <header className="section-head">
       <h2>처리할 신청{data&&<span> {total}건</span>}</h2>
       <div className="actions wrap">
@@ -93,7 +93,7 @@ export function ApplicationWork({ctx}:{ctx:Context}) {
           onClick={()=>{turn(0);setTopic(key);}}>{name} {n}</button>:null;
       })}
     </div>}
-    {!data?<Loading error={error}/>:data.items.length?<ul>
+    {!data?<Loading shape="list" error={error}/>:data.items.length?<ul>
       {data.items.map(job=>{
         const type=applicationKinds[job.kind];
         const action=actionFor(job);

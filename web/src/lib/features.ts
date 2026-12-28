@@ -18,11 +18,15 @@ export function can(session: Entitlements, ...keys: Feature[]) {
   return keys.some(key=>session.features.includes(key));
 }
 
+export function hasAttendance(session: Entitlements) {
+  return can(session,"manual","face","kiosk_login","qr","facility_visit","kiosk_join");
+}
+
 export function allowed(session: Session, tab: Tab) {
   switch (tab) {
     case "dashboard":
     case "sites": return true;
-    case "visits": return can(session,"manual","face","kiosk_login","qr","reservation");
+    case "visits": return hasAttendance(session) || can(session, "reservation");
     case "bookings": return can(session,"reservation");
     case "applications": return can(session,"room","visitor","item");
     case "clubs": return session.role!=="auditor" && can(session,"clubs");

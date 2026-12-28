@@ -11,7 +11,7 @@ import { Brand, Loading } from "./Shared";
 import { OrganizationBrand } from "./OrganizationBrand";
 import { SessionBoundary } from "./SessionBoundary";
 
-const Workspace = dynamic(()=>import("./AdminWorkspace"), {loading:()=> <Loading/>});
+const Workspace = dynamic(()=>import("./AdminWorkspace"), {loading:()=> <Loading shape="shell"/>});
 const identifier=/^[a-zA-Z0-9._-]{1,64}$/;
 
 type Institution = { name: string; slug: string; branding?: Branding };
@@ -69,7 +69,7 @@ export function Console({ demo, tenant=false }: { demo: boolean; tenant?: boolea
       .catch(()=>{if(!abort.signal.aborted)setSession(null);});
     return ()=>abort.abort();
   },[]);
-  if(session===undefined||(tenant&&!organization))return <Loading error={error}/>;
+  if(session===undefined||(tenant&&!organization))return <Loading shape="shell" error={error}/>;
   function refresh(value:Session|null){
     setSession(old=>old&&value&&old.csrf===value.csrf&&old.revision===value.revision&&old.site_id===value.site_id&&
       old.role===value.role&&old.expires_at===value.expires_at?old:value);

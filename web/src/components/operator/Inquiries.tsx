@@ -3,9 +3,8 @@ import { ChevronRight, Mail, Phone, Search, X } from "lucide-react";
 import { query, request, useResource } from "@/lib/api";
 import type { Plan } from "@/lib/features";
 import { Empty, Loading, Modal, Pager, Pill } from "../Shared";
-import { updated, type WorkspaceProps } from "./options";
+import { inquiryStatuses as statuses, updated, type WorkspaceProps } from "./options";
 
-const statuses = { new: "신규", active: "상담 중", closed: "종료" };
 const categories = {
   youth: "청소년 시설",
   public: "공공기관",
@@ -99,7 +98,7 @@ function InquiryDetails({
   if (!record)
     return (
       <Modal title="도입 문의" close={dismiss}>
-        <Loading error={error} />
+        <Loading shape="detail" error={error} />
       </Modal>
     );
   const { receipt, status, handler, created_at, updated_at, expires_at } = record;

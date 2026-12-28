@@ -44,7 +44,7 @@ export function Performance({ctx}:{ctx:Context}) {
       </div>}
     </div>
     {error&&<p className="notice error" role="alert">{error}</p>}
-    {!data?<Loading error={problem}/>:<article>
+    {!data?<Loading shape="report" error={problem}/>:<article>
       <h2>{data.period} 운영 실적</h2>
       <p className="caption">{data.organization} · {data.site}</p>
       <div className="table-scroll" role="region" tabIndex={0} aria-label="월별 운영 실적"><table>

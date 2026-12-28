@@ -9,8 +9,8 @@ import {Brand,Loading} from "../Shared";
 import {SessionBoundary} from "../SessionBoundary";
 import type {Operator} from "./options";
 
-const OrganizationWorkspace = dynamic(() => import("./OrganizationWorkspace"), { loading: () => <Loading/> });
-const Workspace=dynamic(()=>import("./PlatformWorkspace"),{loading:()=> <Loading/>});
+const OrganizationWorkspace = dynamic(() => import("./OrganizationWorkspace"), { loading: () => <Loading shape="shell"/> });
+const Workspace=dynamic(()=>import("./PlatformWorkspace"),{loading:()=> <Loading shape="shell"/>});
 
 function Login({done}:{done:(user:Operator)=>void}) {
   const base = typeof location!=="undefined" && location.hostname==="admin.mvpass.kr" ? origin : "";
@@ -47,7 +47,7 @@ export function Platform() {
       .catch(()=>{ if(!ctrl.signal.aborted)set(null); });
     return ()=>ctrl.abort();
   },[]);
-  if(user===undefined)return <Loading/>;
+  if(user===undefined)return <Loading shape="shell"/>;
   const org = new URLSearchParams(location.search).get("workspace");
   if (user && org && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(org)) {
     return <OrganizationWorkspace key={org} org={org} user={user} />;

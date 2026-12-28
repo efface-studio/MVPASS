@@ -7,7 +7,8 @@ import { query, textField, useResource } from "@/lib/api";
 import type { Plan } from "@/lib/features";
 import { ListSearch } from "../ListSearch";
 import { Empty, Loading, Pager, Pill } from "../Shared";
-import { extras, tiers, updated, type Customer, type Operator, type WorkspaceProps } from "./options";
+import { DashboardViews, PeriodInsights } from "../PeriodInsights";
+import { extras, inquiryStatuses, tiers, updated, type Customer, type Operator, type WorkspaceProps } from "./options";
 
 interface Directory {
   items:Customer[];
@@ -94,12 +95,32 @@ export function OrganizationList({user,revision,mode,filters}:WorkspaceProps & {
 type Counts={total:number;active:number};
 type Overview=Counts & {recent:number;plans:(Counts & {plan:Plan})[];features:(Counts & {key:string})[];latest:Customer[]};
 
-export function OverviewPage({user,revision,features=false}:WorkspaceProps & {features?:boolean}) {
+type OverviewProps = Pick<WorkspaceProps, "user" | "revision"> & { features?: boolean };
+
+export function OverviewPage({ user, revision, features }: OverviewProps) {
+  const [showStats, selectView] = useState(false);
+  if (features) return <CurrentOverview user={user} revision={revision} features/>;
+  return <div className="dashboard-body">
+    <div className="op-title"><div><h1>서비스 운영 현황</h1><p>{new Intl.DateTimeFormat("ko-KR",{dateStyle:"full",timeZone:"Asia/Seoul"}).format(new Date())}</p></div>
+      <div className="quick"><a className="btn" href="#changes">변경 이력</a><AddCustomer/></div>
+    </div>
+    <DashboardViews active={showStats} onChange={selectView} platform/>
+    {showStats ? <PeriodInsights platform revision={revision} metrics={[
+      { key: "organizations", label: "신규 기관", unit: "곳" },
+      { key: "inquiries", label: "도입 문의", unit: "건" },
+    ]} breakdowns={[
+      { key: "plans", label: "신규 기관 이용 등급", names: user.plans, unit: "곳" },
+      { key: "inquiries", label: "도입 문의 상태", names: inquiryStatuses, unit: "건" },
+    ]}/> : <CurrentOverview user={user} revision={revision}/>}
+  </div>;
+}
+
+function CurrentOverview({ user, revision, features }: OverviewProps) {
   const {data,error}=useResource<Overview>("/overview",revision,60000,"platform");
   const pending=useResource<{total:number}>(features ? null : "/face-approvals?status=pending",revision,60000,"platform");
   const [term,filter]=useState("");
   const [category, selectCategory]=useState("");
-  if(!data)return <Loading error={error}/>;
+  if(!data)return <Loading shape={features ? "table" : "dashboard"} error={error}/>;
   const groups=[...new Set(user.options.map(o=>o.group))];
   const matching=user.options.filter(o=>(!category || o.group===category) && (o.name+o.group).toLowerCase().includes(term.trim().toLowerCase()));
   const plans=<section className="op-plans">
@@ -142,9 +163,6 @@ export function OverviewPage({user,revision,features=false}:WorkspaceProps & {fe
     </section>
   </div>;
   return <div className="stack">
-    <div className="op-title"><div><h1>서비스 운영 현황</h1><p>{new Intl.DateTimeFormat("ko-KR",{dateStyle:"full",timeZone:"Asia/Seoul"}).format(new Date())}</p></div>
-      <div className="quick"><a className="btn" href="#changes">변경 이력</a><AddCustomer/></div>
-    </div>
     <section className="metrics" aria-label="기관 현황">
       {([["전체 기관",data.total,"list"],["이용 중",data.active,"list?enabled=true"],["일시 중지",data.total-data.active,"list?enabled=false"]] as const).map(([label,n,link])=>
         <button key={label} onClick={()=>{location.hash=String(link);}}><span>{label}</span><strong>{n.toLocaleString()}<small>곳</small></strong></button>)}

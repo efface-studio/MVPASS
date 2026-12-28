@@ -79,7 +79,7 @@ export function Updates({user,revision}:WorkspaceProps) {
     notify(message);
     window.scrollTo(0,0);
   }
-  if(!data||data.revision<minimum)return <Loading error={error}/>;
+  if(!data||data.revision<minimum)return <Loading shape="list" error={error}/>;
   if(form!==undefined)return <PublishUpdate key={form?.revision??0} data={data} initial={form?.display??defaults}
     csrf={user.csrf} cancel={()=>write(undefined)} done={(message,committed)=>{choose(true);done(message,committed);}}/>;
   return <section className="ota">

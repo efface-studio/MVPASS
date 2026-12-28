@@ -2,6 +2,8 @@ import {providers} from "@/lib/social";
 import type {Operations} from "@/lib/servicePolicy";
 import type { Entitlements, Feature, Plan } from "@/lib/features";
 
+export const inquiryStatuses = { new: "신규", active: "상담 중", closed: "종료" };
+
 export interface Option {
   key: Feature;
   name: string;
