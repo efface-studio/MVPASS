@@ -59,7 +59,7 @@ export function SocialSettings({user,revision}:WorkspaceProps) {
       <p>서비스 전체에서 사용할 키를 한 번 등록한 뒤 <a href="#list" className="op-link">기업·기관 관리</a>에서 기관별 로그인 방법을 선택하세요.</p>
     </div></div>
     {notice&&<p className="notice" role="status"><Check size={16}/>{notice}</p>}
-    {!data?<Loading error={error}/>:data.map(client=>{
+    {!data?<Loading shape="form" error={error}/>:data.map(client=>{
       const provider=providers[client.provider];
       return <section className="op-block op-client" key={client.provider}>
         <div className="op-setting-title"><h2>{provider.name} 로그인</h2>

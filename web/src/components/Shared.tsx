@@ -2,7 +2,7 @@ import { Wordmark } from "./Wordmark";
 import { useOrganization } from "./OrganizationBrand";
 import Image from "next/image";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
-import { Check, ChevronLeft, ChevronRight, Copy, LoaderCircle, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Copy, X } from "lucide-react";
 import { errorText } from "@/lib/api";
 import { focusInvalidControl, invalidControl } from "@/lib/forms";
 
@@ -12,10 +12,7 @@ export function Brand({operator=false}:{operator?:boolean}={}) {
   return <span className="brand"><Wordmark width={125} alt="MovePass" eager operator={operator}/></span>;
 }
 
-export function Loading({ error }: { error?: string }) {
-  return error ? <p className="notice error" role="alert">{error}</p> :
-    <p className="loading" role="status"><LoaderCircle size={18} aria-hidden="true" /> 불러오는 중</p>;
-}
+export { Loading } from "./Skeleton";
 
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="empty">{children}</div>;

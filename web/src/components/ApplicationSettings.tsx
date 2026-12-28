@@ -95,7 +95,7 @@ export function PortalManager({ctx,close,initialSite}:ManagementProps & {initial
     <div className="inspector-section">
       <SiteChoice sites={sites} value={site} choose={id=>{choose(id);set(undefined);}}/>
     </div>
-    {!portal ? <Loading error={link.error}/> : <>
+    {!portal ? <Loading shape="detail" error={link.error}/> : <>
       {can(ctx.session,"onsite") && <section className="inspector-section intake-setting">
         <h3>키오스크<Pill tone={portal.kiosk_enabled?"good":""}>{portal.kiosk_enabled?"접수 중":"중지"}</Pill></h3>
         <button className="btn" type="button" onClick={()=>ask("kiosk")}>키오스크 접수 {portal.kiosk_enabled?"중지":"시작"}</button>

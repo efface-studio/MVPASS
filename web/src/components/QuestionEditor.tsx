@@ -136,7 +136,7 @@ export function FormEditor({ctx,kind,close}:ManagementProps & {kind:FormKind}) {
     close();ctx.refresh(formLabels[kind]+" 항목을 저장했습니다.");
   }}>
     <SiteChoice sites={sites} value={site} choose={value=>{if(value!==site){choose(value);edit(undefined);}}}/>
-    {!form.data?<Loading error={form.error}/>:<QuestionEditor key={site} kind={kind} form={draft??form.data} edit={edit}/>}
+    {!form.data?<Loading shape="form" error={form.error}/>:<QuestionEditor key={site} kind={kind} form={draft??form.data} edit={edit}/>}
   </Modal>;
 }
 

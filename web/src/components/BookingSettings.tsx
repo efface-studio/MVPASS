@@ -55,6 +55,6 @@ export function BookingSettings({ctx,close}:ManagementProps) {
         <ConditionsEditor ctx={ctx} site={site} kind="room" automatic={draft.automatic} rules={conditions}
           update={patch=>modify({...draft,conditions:{...conditions,...patch}})}/>
       </>}
-    </section>:<Loading error={error}/>}
+    </section>:<Loading shape="form" error={error}/>}
   </Modal>;
 }

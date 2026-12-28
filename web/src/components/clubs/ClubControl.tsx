@@ -22,7 +22,7 @@ export default function ClubControl({path,area,csrf,back}:Access&{back:()=>void}
   const {data,error}=useResource<ClubManagement>(path+"/manage"+query,revision,0,area);
   if(!data)return <>
     <button type="button" className="link" onClick={back}>돌아가기</button>
-    <Loading error={error}/>
+    <Loading shape="form" error={error}/>
   </>;
   const panel={path,area,csrf,refresh,data};
   return <>

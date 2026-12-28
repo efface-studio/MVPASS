@@ -184,7 +184,7 @@ function PersonDialog({ action, person, ctx, close, saved }: { saved: () => void
       <label className="check"><input name="enabled" type="checkbox" defaultChecked={person?.enabled ?? true} />사용자 계정 활성화</label>
     </>}
     {action !== "edit" && action !== "remove" && <SiteInput ctx={ctx} initial={site} change={setSite}/>}
-    {custom && (form.data?<><FormNotice form={form.data}/><QuestionFields form={form.data} key={"form-"+site}/></>:<Loading error={form.error}/>)}
+    {custom && (form.data?<><FormNotice form={form.data}/><QuestionFields form={form.data} key={"form-"+site}/></>:<Loading shape="form" error={form.error}/>)}
     {["add","permission"].includes(action) && <Period key={site} start={member?.starts} end={member?.ends} enabled={member?.enabled}/>}
     {["add","permission"].includes(action) && ctx.session.role === "owner" && <>
       <input type="hidden" name="purpose_control" value="1"/>

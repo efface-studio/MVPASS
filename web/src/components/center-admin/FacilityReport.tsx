@@ -73,7 +73,7 @@ export function FacilityReport({ctx}:{ctx:Context}){
       <p className="yc-note">실인원은 중복을 뺀 회원 수, 연인원은 이용할 때마다 합산한 인원입니다. CSV에는 날짜·공간별 연인원과 지역별 인원이 포함됩니다.</p>
       {(error||result.error)&&<p role="alert" className="notice error">{error||result.error}</p>}
       {!valid?<p role="alert" className="notice">시작일부터 종료일까지 366일 이내로 선택하세요.</p>:
-        !result.data?result.error?null:<Loading/>:!focus?.total?<Empty>이 기간에 실제 이용을 시작한 기록이 없습니다.</Empty>:<>
+        !result.data?result.error?null:<Loading shape="report"/>:!focus?.total?<Empty>이 기간에 실제 이용을 시작한 기록이 없습니다.</Empty>:<>
           <div className="table-scroll" tabIndex={0} role="region" aria-label="시설별 실제 이용 통계">
             <table className="yc-rollup">
               <thead><tr><th>지점 · 분류 · 공간</th><th>이용 건수</th><th>실인원</th><th>연인원</th><th>{result.data.area}</th><th>타 지역</th></tr></thead>

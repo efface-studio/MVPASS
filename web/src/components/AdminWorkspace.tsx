@@ -21,7 +21,7 @@ import { IntakeSettings } from "./IntakeSettings";
 import { Applications } from "./Applications";
 import { Bookings, Visits } from "./Services";
 
-const ClubAdmin = dynamic(()=>import("./clubs/ClubAdmin"), {loading:()=> <Loading/>});
+const ClubAdmin = dynamic(()=>import("./clubs/ClubAdmin"), {loading:()=> <Loading shape="table"/>});
 
 const nav = [
   ["dashboard", "운영 현황", House, "홈", "업무"],
@@ -136,7 +136,7 @@ export default function Workspace({ session, demo, signOut, operatorCsrf }: { se
           {tab === "performance" && <Performance ctx={ctx} />}
           {tab === "audit" && <AuditPage ctx={ctx} />}
         </div>}
-        {(!sites.data || !ready) && !sites.error && !devices.error && <Loading />}
+        {(!sites.data || !ready) && !sites.error && !devices.error && <Loading shape={tab==="dashboard" ? "dashboard" : tab==="forms" ? "list" : tab==="performance" ? "report" : "table"} />}
       </main>
     </div>
     {notice && <div className="toast" role="status">{notice}</div>}

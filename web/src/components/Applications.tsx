@@ -47,7 +47,7 @@ function StaffMember({ctx,site,select}:{ctx:Context;site:string;select:(person?:
   return <div className="person-picker">
     <label>확인한 회원 찾기 (선택)<input type="search" value={input} maxLength={80} placeholder="이름, 소속, 사용자 번호" autoComplete="off"
       onChange={e=>{edit(e.target.value);select();choose("");}}/></label>
-    {term&&(!result.data?<Loading error={result.error}/>:<label>신청 회원<Picker label="신청 회원" value={value}
+    {term&&(!result.data?<Loading shape="line" error={result.error}/>:<label>신청 회원<Picker label="신청 회원" value={value}
        onChange={v=>{choose(v);select(eligible.find(p=>p.id===v));}}
        options={[{value:"",label:"비회원 접수"},...eligible.map(p=>({value:p.id,label:[p.name,p.affiliation,p.employee_no].filter(Boolean).join(" · ")}))]}/></label>)}
     <small>회원으로 접수하면 해당 회원의 이용 한도와 소속별 조건이 적용됩니다.</small>
@@ -71,7 +71,7 @@ function StaffForm({ctx,kind,close,manage}:ManagementProps & {kind:Kind;manage:(
     <SiteChoice sites={sites} value={site} choose={s=>{choose(s);select(undefined);}}/>
     {ready&&kind!=="visitor"&&can(ctx.session,"member")&&<StaffMember key={"person-"+site} ctx={ctx} site={site} select={select}/>}
     {ready && catalog.data ? <ApplicationFields loadSlots={loadSlots} key={site+(person?.id??"")} member={!!person} applicant={person} kind={kind} intake={catalog.data} staff organization={ctx.session.organization}/> :
-      !catalog.data ? <Loading error={catalog.error}/> : kind==="visitor"?<>
+      !catalog.data ? <Loading shape="form" error={catalog.error}/> : kind==="visitor"?<>
         <p>신청을 받는 행사가 없습니다. 행사를 등록하고 접수를 시작하세요.</p>
         <button type="button" className="btn" onClick={manage}>행사 관리</button>
       </>:<>

@@ -23,7 +23,7 @@ function SiteForm({ctx,kind}:{ctx:Context;kind:FormKind}) {
   return <>
     <button className="intake-row" disabled={!form.data} onClick={()=>show(true)}>
       <strong>{formLabels[kind]}</strong>
-      {form.data?<Summary form={form.data} signup={kind==="signup"}/>:<span>{form.error??"불러오는 중…"}</span>}
+      {form.data?<Summary form={form.data} signup={kind==="signup"}/>:<Loading shape="line" error={form.error}/>}
       <span className="intake-edit">설정<ChevronRight size={16}/></span>
     </button>
     {open&&<FormEditor ctx={ctx} kind={kind} close={()=>show(false)}/>}

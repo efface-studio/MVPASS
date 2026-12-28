@@ -65,7 +65,7 @@ function Manager({csrf,close}:{csrf:string; close:()=>void}) {
   </Modal>;
   return <Modal key="manager" title="키오스크 앱 다운로드" close={close}
     onSave={app&&!working ? issue : undefined} save="설치 링크 발급">
-    {!data ? <Loading error={error}/> : <div className="app-downloads">
+    {!data ? <Loading shape="list" error={error}/> : <div className="app-downloads">
       <div className="app-targets" role="group" aria-label="운영체제">
         {platforms.map(key=>{
           const Icon=devices[key];
