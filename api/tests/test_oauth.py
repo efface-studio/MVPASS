@@ -123,6 +123,9 @@ class Flow:
         response = self.http.get(url, params=params, follow_redirects=False)
         assert response.status_code == status
         if status != 303:
+            assert response.headers["content-type"].startswith("application/json")
+            assert self.code not in response.text and self.state not in response.text
+            assert "no-store" in response.headers["cache-control"]
             return
         target = response.headers["location"]
         assert target.startswith(str(self.http.base_url).rstrip("/") + "/#oauth=")

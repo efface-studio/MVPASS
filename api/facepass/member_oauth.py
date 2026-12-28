@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import RedirectResponse
 from psycopg import Connection
 from pydantic import Field
 
@@ -194,9 +194,9 @@ def callback(provider: Provider, request: Request):
     state = query.get("state", "")
     slug = destination(cfg, provider, state)
     if not slug or len(query.getlist("state")) != 1:
-        return HTMLResponse(
-            '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>로그인 요청 확인</title><p>로그인 요청을 확인할 수 없습니다. 기관 페이지에서 다시 시도해 주세요.</p></html>',
-            status_code=400,
+        # The public callback has a dedicated sign-in recovery page at the gateway.
+        raise HTTPException(
+            400, "로그인 요청을 확인할 수 없습니다. 기관 페이지에서 다시 시도해 주세요."
         )
     target = f"https://{slug}.{cfg.tenant_domain}/#oauth="
     pool = request.app.state.pool
