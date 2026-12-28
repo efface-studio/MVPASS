@@ -252,10 +252,12 @@ test("운영자가 기관을 개설하고 사용 중인 기관의 기능과 이�
   await page.locator(".op-matrix").getByRole("link",{name:/수동 출석/}).click();
   await expect(page.getByLabel("사용 기능 필터")).toHaveValue("manual");
   await button(page,"통합 검색 열기").click();
-  await page.getByLabel("통합 기관 검색").fill(renamed);
-  await page.getByLabel("통합 기관 검색").press("Enter");
-  await expect(page.locator("a.op-row")).toHaveCount(1);
-  await expect(page.locator("a.op-row")).toContainText(renamed);
+  const unified=page.getByLabel("통합 검색어");
+  await unified.fill("https://"+renamed+".mvpass.kr/admin");
+  await expect(page.getByRole("option",{name:new RegExp(renamed)}).first()).toBeVisible();
+  await unified.press("Enter");
+  await expect(page.locator(".op-organization")).toContainText(renamed+".mvpass.kr");
+  await expect(page.locator(".op-sections")).toBeVisible();
   await button(page,"메뉴 열기").click();
   await page.getByRole("dialog").getByRole("link",{name:"키오스크 업데이트"}).click();
   await checkIosRegistration(page, renamed);

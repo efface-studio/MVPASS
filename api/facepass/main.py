@@ -52,6 +52,7 @@ from . import (
     resource_preview,
     tenants,
     terminal_members,
+    unified_search,
     visits,
     workspace,
 )
@@ -188,6 +189,7 @@ def create_app(settings: Settings | None = None, *, devices_only=False) -> FastA
         platform_console,
         tenants,
         terminal_members,
+        unified_search,
         visits,
         application_work,
         applications,

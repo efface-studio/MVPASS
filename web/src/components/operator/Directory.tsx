@@ -99,8 +99,8 @@ type Overview=Counts & {
 
 type OverviewProps = Pick<WorkspaceProps, "user" | "revision"> & { features?: boolean };
 
-export function OverviewPage({ user, revision, features }: OverviewProps) {
-  const [showStats, selectView] = useState(false);
+export function OverviewPage({ user, revision, features, initialTrends=false }: OverviewProps & { initialTrends?: boolean }) {
+  const [showStats, selectView] = useState(initialTrends);
   if (features) return <CurrentOverview user={user} revision={revision} features/>;
   return <div className="dashboard-body">
     <div className="op-title"><div><h1>서비스 운영 현황</h1><p>{new Intl.DateTimeFormat("ko-KR",{dateStyle:"full",timeZone:"Asia/Seoul"}).format(new Date())}</p></div>

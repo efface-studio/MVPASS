@@ -180,6 +180,7 @@ def cancel(reservation_id: UUID, ctx: Admin = Depends(admin)):
 def list_bookings(
     site_id: UUID | None = None,
     user_id: UUID | None = None,
+    booking_id: UUID | None = None,
     q: str = Query("", max_length=80),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0, le=1000000),
@@ -197,11 +198,19 @@ def list_bookings(
         LEFT JOIN visits v ON (v.org_id,v.site_id,v.reservation_id)=(b.org_id,b.site_id,b.id)
         WHERE b.org_id=%(org)s AND (%(site)s::uuid IS NULL OR b.site_id=%(site)s)
         AND (%(user)s::uuid IS NULL OR b.user_id=%(user)s)
+        AND (%(booking)s::uuid IS NULL OR b.id=%(booking)s)
         AND (%(q)s='' OR strpos(lower(u.name),lower(%(q)s))>0 OR strpos(lower(b.service),lower(%(q)s))>0)
         ORDER BY (b.canceled_at IS NULL AND v.id IS NULL AND b.ends>%(now)s) DESC,
         abs(b.starts-%(now)s),b.id LIMIT %(limit)s OFFSET %(offset)s""",
             dict(
-                org=ctx.org, site=site, user=user_id, q=q, now=epoch(), limit=limit, offset=offset
+                org=ctx.org,
+                site=site,
+                user=user_id,
+                booking=booking_id,
+                q=q,
+                now=epoch(),
+                limit=limit,
+                offset=offset,
             ),
         ).fetchall()
     )

@@ -168,18 +168,19 @@ const resourceChanges = {
 };
 type InventoryChange = { asset:ManagedAsset; action:keyof typeof resourceChanges };
 
-export function ResourceList({ctx}: {ctx:Context}) {
+export function ResourceList({ctx,initialId,initialName}: {ctx:Context;initialId?:string;initialName?:string}) {
   const rows=useResource<ManagedAsset[]>("/resources"+query({site_id:ctx.site,include_archived:"true"}),ctx.revision,15000);
   const [editor,edit]=useState<{kind:AssetKind; asset?:ManagedAsset}>();
   const [change,confirm]=useState<InventoryChange>();
-  const [search,find]=useState("");
+  const [focus,showOne]=useState(initialId);
+  const [search,find]=useState(initialId?initialName??"":"");
   const [kind,select]=useState("");
   const [state,browse]=useState("current");
   const sites=enabledSites(ctx);
   const canEdit=ctx.session.role!=="auditor" && sites.length>0;
   const term=search.trim().toLocaleLowerCase();
   const filtered=(rows.data??[]).filter(row=>
-    row.archived===(state==="archived") && (!kind || row.kind===kind) &&
+    (!focus || row.id===focus) && row.archived===(state==="archived") && (!kind || row.kind===kind) &&
     (state!=="open" || row.enabled) && (state!=="paused" || !row.enabled) &&
     (row.name+" "+row.site_name).toLocaleLowerCase().includes(term)
   );
@@ -196,7 +197,7 @@ export function ResourceList({ctx}: {ctx:Context}) {
         {can(ctx.session,"item")&&<button className="btn" onClick={()=>edit({kind:"item"})}><Plus/>물품 등록</button>}
       </div>}
       <div className="inventory-filters">
-        <input type="search" aria-label="장소·물품 검색" placeholder="이름 또는 사업장 검색" value={search} onChange={e=>find(e.target.value)}/>
+        <input type="search" aria-label="장소·물품 검색" placeholder="이름 또는 사업장 검색" value={search} onChange={e=>{showOne(undefined);find(e.target.value);}}/>
         <Picker label="장소·물품 종류" value={kind} onChange={select} options={[
           {value:"",label:"전체 종류"},...(can(ctx.session,"room")?[{value:"room",label:"장소"}]:[]),...(can(ctx.session,"item")?[{value:"item",label:"물품"}]:[])]}/>
         <Picker label="접수 상태" value={state} onChange={browse} options={[

@@ -169,7 +169,7 @@ test("관리자가 등록한 예약의 1회 이용 및 중복 이용 차단",asy
 
 test("상단 검색, 새 등록 창 재열기와 기기 알림, 메뉴 전환", async ({page}) => {
   await page.keyboard.press("/");
-  const search = page.getByLabel("통합 사용자 검색");
+  const search = page.getByLabel("통합 검색어");
   await expect(search).toBeFocused();
   await search.fill("TEST-LINK");
   await search.press("Enter");

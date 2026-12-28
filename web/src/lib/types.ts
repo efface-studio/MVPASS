@@ -146,7 +146,10 @@ export interface Visit extends ServiceEntry {
 }
 
 export type Tab = "dashboard" | "visits" | "bookings" | "applications" | "clubs" | "forms" | "sites" | "people" | "devices" | "logs" | "audit" | "performance";
-export interface Filter { kind?:Kind; requestState?: RequestState; query?:string; add?: boolean; day?:string; purpose?:VisitPurpose; user_id?: string; device_id?: string; label?: string; result?: Outcome }
+export interface Filter {
+  trends?: boolean;
+  site_id?: string; club_id?: string; booking_id?: string; resource_id?: string; event_id?: string;
+  kind?:Kind; requestState?: RequestState; query?:string; add?: boolean; day?:string; purpose?:VisitPurpose; user_id?: string; device_id?: string; label?: string; result?: Outcome }
 export interface Context {
   session: Session;
   sites: Site[];

@@ -241,7 +241,11 @@ export function Applications({ctx,filter}: {ctx:Context;filter:Filter}) {
   const center=can(ctx.session,"facility_visit");
   const rules=ctx.session.operations;
   const calendar=can(ctx.session,"program_calendar");
-  const [tab,change]=useState<Kind|"resources"|"events"|"desk"|"facilities">(filter.kind&&kinds.includes(filter.kind)?filter.kind:kinds[0]??"visitor");
+  const [tab,change]=useState<Kind|"resources"|"events"|"desk"|"facilities">(
+    filter.resource_id&&can(ctx.session,"room","item")?"resources":
+    filter.event_id&&can(ctx.session,"visitor")?"events":
+    filter.kind&&kinds.includes(filter.kind)?filter.kind:kinds[0]??"visitor"
+  );
   const [event,focus]=useState<ManagedEvent>();
   const enabled=ctx.session.role!=="auditor" && enabledSites(ctx).length>0;
   const [modal,show] = useState<"links"|"new"|"form"|"booking"|"rental"|undefined>(enabled && filter.add?"new":undefined);
@@ -269,7 +273,7 @@ export function Applications({ctx,filter}: {ctx:Context;filter:Filter}) {
     {center&&tab==="room"?<>
       <SpaceBoard key={ctx.site} ctx={ctx}/>
       <LegacyRooms key={"old-"+ctx.site} ctx={ctx}/>
-    </>:tab==="facilities"?<FacilityReport key={ctx.site} ctx={ctx}/>:tab==="desk"?<FrontDesk ctx={ctx} key={ctx.site}/>:tab==="events"?<Events ctx={ctx} select={row=>{change("visitor");focus(row);}}/>:tab==="resources" ? <ResourceList ctx={ctx}/> : <>
+    </>:tab==="facilities"?<FacilityReport key={ctx.site} ctx={ctx}/>:tab==="desk"?<FrontDesk ctx={ctx} key={ctx.site}/>:tab==="events"?<Events ctx={ctx} initialSite={filter.site_id} initialEvent={filter.event_id} select={row=>{change("visitor");focus(row);}}/>:tab==="resources" ? <ResourceList ctx={ctx} initialId={filter.resource_id} initialName={filter.query}/> : <>
       <RequestList ctx={ctx} kind={tab} key={event?.id??tab} filter={filter.kind===tab?filter:{}} event={event} clearEvent={()=>focus(undefined)} add={()=>show("new")}/>
       {modal==="new" && <StaffForm ctx={ctx} kind={tab} close={close} manage={()=>{select(tab==="visitor"?"events":"resources");close();}}/>}
     </>}

@@ -72,21 +72,26 @@ export function EventEditor({ctx,close,site,initial}:ManagementProps&{site:strin
   </Modal>;
 }
 
-export function Events({ctx,select}:{ctx:Context;select:(event:ManagedEvent)=>void}) {
+export function Events({ctx,select,initialSite,initialEvent}:{
+  ctx:Context;select:(event:ManagedEvent)=>void;initialSite?:string;initialEvent?:string;
+}) {
   const sites=enabledSites(ctx);
-  const [site,choose]=useState(sites[0]?.id??"");
+  const [site,choose]=useState(sites.find(s=>s.id===initialSite)?.id??sites[0]?.id??"");
+  const [focus,setFocus]=useState(initialEvent);
   const [editing,edit]=useState<ManagedEvent|"new">();
   const [results,show]=useState<ManagedEvent>();
   const events=useResource<ManagedEvent[]>(site?"/events"+query({site_id:site}):null,ctx.revision,15000);
   const writer=ctx.session.role!=="auditor";
+  const rows=focus?events.data?.filter(e=>e.id===focus):events.data;
   if(!sites.length)return <Empty>행사를 열 사업장을 먼저 활성화하세요.</Empty>;
   return <section className="surface event-list">
-    <div className="toolbar"><SiteChoice value={site} sites={sites} choose={choose}/>
+    <div className="toolbar"><SiteChoice value={site} sites={sites} choose={s=>{setFocus(undefined);choose(s);}}/>
+      {focus&&<button className="link" onClick={()=>setFocus(undefined)}>전체 행사 보기</button>}
       {writer&&<button className="btn primary" onClick={()=>edit("new")}><Plus/>행사 등록</button>}</div>
-    {!events.data?<Loading error={events.error}/>:!events.data.length?<Empty>등록한 행사가 없습니다.</Empty>:
+    {!rows?<Loading error={events.error}/>:!rows.length?<Empty>등록한 행사가 없습니다.</Empty>:
       <div className="table-scroll" role="region" aria-label="행사 목록" tabIndex={0}><table className="record-list">
         <thead><tr><th>행사</th><th>일정과 장소</th><th>신청 / 정원</th><th>참석</th><th>접수</th><th>관리</th></tr></thead>
-        <tbody>{events.data.map(event=>{
+        <tbody>{rows.map(event=>{
           const ended=event.ends*1000<=(events.updated??0);
           return <tr key={event.id}>
             <td data-label="행사"><div className="event-identity"><CatalogPhoto photo={event.photo} small/><strong>{event.name}</strong></div></td>

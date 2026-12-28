@@ -45,16 +45,17 @@ function SiteInput({ ctx, initial, change }: { ctx: Context; initial?: string; c
 
 function State({ current }: { current: boolean }) { return <Pill tone={current ? "good" : ""}>{current ? "활성" : "중지"}</Pill>; }
 
-export function Sites({ ctx }: { ctx: Context }) {
+export function Sites({ ctx, focus }: { ctx: Context; focus?: string }) {
   const [edit, setEdit] = useState<Site | "new" | "approve" | null>(null);
   const [remove, setRemove] = useState<Site>();
   const models = useResource<Model[]>(can(ctx.session,"face")?"/models":null,ctx.revision);
-  const rows = ctx.sites.filter(x => !ctx.site || x.id === ctx.site);
+  const rows = ctx.sites.filter(x => (!ctx.site || x.id === ctx.site) && (!focus || x.id === focus));
   const current = edit && typeof edit === "object" ? edit : undefined;
   const owner = ctx.session.role === "owner";
   const csrf = ctx.session.csrf;
   return <section className="surface">
     <div className="toolbar"><span>사업장 {rows.length}곳</span>
+      {focus && <button className="link" onClick={()=>ctx.go("sites")}>목록으로</button>}
       {owner && <div className="actions">{can(ctx.session,"face") && <button className="btn" onClick={() => setEdit("approve")}>모델 등록</button>}
         {(!ctx.sites.length||can(ctx.session,"multi")) && <button className="btn primary" onClick={() => setEdit("new")}><Plus/>사업장 등록</button>}</div>}</div>
     {rows.length > 0 ? <div className="table-scroll" role="region" tabIndex={0} aria-label="사업장 표"><table className="record-list">
