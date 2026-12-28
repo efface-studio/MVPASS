@@ -10,16 +10,21 @@ const { chromium } = createRequire(join(web, "package.json"))("@playwright/test"
 const assets = join(web, "public");
 const three = join(dirname(createRequire(import.meta.url).resolve("three")), "..");
 const [folder, cut, width, ...samples] = process.argv.slice(2);
-const hardware = cut === "hardware";
-const lastFrame = hardware ? 240 : 600;
+const registration = cut === "enroll" || cut === "finish";
+const lastFrame = cut === "hardware" ? 240 : cut === "finish" ? 89 : cut === "enroll" ? 149 : 600;
+const directory = registration
+  ? join(base, "../enroll")
+  : cut === "hardware"
+    ? join(base, "../hardware")
+    : base;
 if (
   !folder ||
-  !["portrait", "wide", "hardware"].includes(cut) ||
+  !["portrait", "wide", "hardware", "enroll", "finish"].includes(cut) ||
   !Number.isInteger(+width) ||
   +width <= 0 ||
   samples.some((n) => !Number.isInteger(+n) || +n < 0 || +n > lastFrame)
 ) {
-  throw Error("render.mjs <output directory> <wide|portrait|hardware> <width> [frame numbers]");
+  throw Error("render.mjs <output directory> <wide|portrait|hardware|enroll|finish> <width> [frame numbers]");
 }
 const out = resolve(folder);
 mkdirSync(out, { recursive: true });
@@ -38,11 +43,12 @@ try {
         contentType: "text/html; charset=utf-8",
         body: '<!doctype html><script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script><script type="module" src="/scene.mjs"></script>',
       });
+    if (registration && pathname === "/opening.png") return route.fulfill({ path: join(out, "opening.png") });
     const path = pathname.startsWith("/three/")
       ? join(three, pathname.slice(7))
       : /^\/(fonts\/|product\/|mvpass\.svg)/.test(pathname)
         ? join(assets, pathname)
-        : join(hardware ? join(base, "../hardware") : base, pathname);
+        : join(directory, pathname);
     return route.fulfill({ path });
   });
   await page.goto("https://studio.invalid/?" + cut + "#" + width);
