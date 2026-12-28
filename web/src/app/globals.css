@@ -87,6 +87,9 @@ label { display: flex; flex-direction: column; gap: 7px; font-size: 14px; font-w
 .picker-layer button { outline-offset: -2px; }
 .listbox button { width: 100%; min-height: 39px; padding: 9px 11px; display: flex; align-items: center; text-align: left; justify-content: space-between; gap: 10px; border-radius: 8px; }
 .listbox button svg { flex-shrink: 0; }
+.listbox button > span { min-width:0; overflow-wrap:anywhere; white-space:normal; word-break:keep-all; }
+.listbox button:focus-visible { outline: 2px solid var(--color-sea); }
+@media (pointer:coarse) { .listbox button { min-height:44px; } }
 .listbox button[aria-selected=true] { color: var(--color-sea); background: #edf3ff; font-weight: 650; }
 .listbox button:hover:not(:disabled),.calendar-days button:hover,.calendar-months button:hover { background: #f0f3f8; }
 .calendar { padding: 8px; }

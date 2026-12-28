@@ -1,3 +1,4 @@
+import { Picker } from "../Picker";
 import { ExcelButton } from "../ExcelButton";
 import { tenantLabel } from "@/lib/tenantAddress";
 import { WorkspaceLinks } from "./WorkspaceLinks";
@@ -77,12 +78,10 @@ export function OrganizationList({user,revision,mode,filters}:WorkspaceProps & {
     </div>
     <div className="op-filter-row">
       <SlidersHorizontal size={16} aria-hidden/>
-      <select aria-label="이용 등급 필터" value={plan} onChange={e=>{tier(e.target.value);setPage(0);}}>
-        <option value="">전체 등급</option>{tiers.map(t=><option value={t} key={t}>{user.plans[t]}</option>)}
-      </select>
-      <select aria-label="사용 기능 필터" value={feature} onChange={e=>{select(e.target.value);setPage(0);}}>
-        <option value="">전체 기능</option>{user.options.map(o=><option value={o.key} key={o.key}>{o.name}</option>)}
-      </select>
+      <Picker label="이용 등급 필터" value={plan} onChange={value=>{tier(value);setPage(0);}}
+          options={[{value:"",label:"전체 등급"},...tiers.map(value=>({value,label:user.plans[value]}))]}/>
+      <Picker label="사용 기능 필터" value={feature} onChange={value=>{select(value);setPage(0);}}
+          options={[{value:"",label:"전체 기능"},...user.options.map(o=>({value:o.key,label:o.name}))]}/>
       {filtered&&<button className="link" onClick={()=>{tier("");select("");filter("");search("");setPage(0);}}><X/>초기화</button>}
       <span className="muted" aria-live="polite">{list.data&&"총 "+list.data.total.toLocaleString()+"곳"}</span>
     </div>
@@ -147,10 +146,8 @@ function CurrentOverview({ user, revision, features }: OverviewProps) {
           <ExcelButton area="platform" name="사용 기능" path={"/feature-usage.xlsx"+query({q:term,category})}/></div>
         <div role="search" aria-label="등급별 기능 찾기" className="matrix-filters">
           <ListSearch label="기능명 검색" placeholder="기능명 검색" value={term} onChange={filter}/>
-          <select aria-label="기능 분류" value={category} onChange={e=>selectCategory(e.target.value)}>
-            <option value="">전체 분류</option>
-            {groups.map(group=><option key={group}>{group}</option>)}
-          </select>
+          <Picker label="기능 분류" value={category} onChange={selectCategory}
+        options={[{value:"",label:"전체 분류"},...groups.map(value=>({value,label:value}))]}/>
         </div>
       </div>
       <div className="op-gridrow head"><span>기능명</span><span>기본 제공 등급</span><span>이용 중 / 전체</span><span/></div>

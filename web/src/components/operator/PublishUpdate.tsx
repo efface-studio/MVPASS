@@ -1,3 +1,4 @@
+import { Picker } from "../Picker";
 import { tenantLabel } from "@/lib/tenantAddress";
 import { useState } from "react";
 import { ChevronLeft } from "lucide-react";
@@ -34,14 +35,13 @@ function GreetingFields({value,change}:{value:Display;change:(d:Display)=>void})
           placeholder={greetings[lang]} onChange={e=>change({...value,[lang]:e.target.value})}/>
         {invalid(value[lang])&&<small className="ota-invalid">기관명 표기와 줄 수를 확인하세요. 꺾쇠와 추가 중괄호는 쓸 수 없습니다.</small>}
       </label>)}
-      <label>첫 화면 언어<select value={value.language} onChange={e=>{
-        const language=languages.find(l=>l===e.target.value);
+      <label>첫 화면 언어<Picker label="첫 화면 언어" value={value.language} onChange={choice=>{
+        const language=languages.find(l=>l===choice);
         if(language)change({...value,language});
-      }}>{languages.map(l=><option key={l} value={l}>{langNames[l]}</option>)}</select></label>
-      <label>배경<select value={value.background} onChange={e=>{
-        const background=e.target.value;
+      }} options={languages.map(value=>({value,label:langNames[value]}))}/></label>
+      <label>배경<Picker label="배경" value={value.background} onChange={background=>{
         if(background==="lobby"||background==="light"||background==="white")change({...value,background});
-      }}><option value="lobby">로비 사진</option><option value="light">밝은 로비 사진</option><option value="white">흰색</option></select></label>
+      }} options={[{value:"lobby",label:"로비 사진"},{value:"light",label:"밝은 로비 사진"},{value:"white",label:"흰색"}]}/></label>
     </div>
     <label className="check"><input type="checkbox" checked={value.large} onChange={e=>change({...value,large:e.target.checked})}/>큰 글씨로 시작</label>
     <p className="op-hint">방문자가 고른 언어와 글자 크기는 이용을 마칠 때까지 유지됩니다.</p>

@@ -75,10 +75,12 @@ test("운영자가 기관을 개설하고 사용 중인 기관의 기능과 이�
   await expect(option(page,"QR 출석")).toHaveAccessibleDescription(/키오스크.*사용자 웹/);
   await screens.getByRole("button",{name:"기관 관리자",exact:true}).click();
   await expect(option(page,"실적 보고서 PDF")).toBeChecked();
-  await page.getByLabel("기능 선택 상태").selectOption("off");
+  await button(page,"기능 선택 상태").click();
+  await page.getByRole("option",{name:"미선택 기능",exact:true}).click();
   await expect(option(page,"QR 출석")).toHaveCount(0);
   await screens.getByRole("button",{name:"전체 화면"}).click();
-  await page.getByLabel("기능 선택 상태").selectOption("all");
+  await button(page,"기능 선택 상태").click();
+  await page.getByRole("option",{name:"전체 상태",exact:true}).click();
   await expect(option(page,"QR 출석")).toBeChecked();
   await option(page,"얼굴 등록·인증").click();
   const extra=page.getByRole("dialog",{name:"등급 외 기능을 추가할까요?"});
@@ -170,7 +172,7 @@ test("운영자가 기관을 개설하고 사용 중인 기관의 기능과 이�
   await expect(viewer.locator(".organization-brand")).toHaveAttribute("data-accent","#087553");
   await customer.reload();
   await expect(customer.locator(".topbar .tenant-mark")).toBeVisible();
-  await expect(customer.locator(".rail [aria-current] .rail-icon")).toHaveCSS("background-color","rgb(8, 117, 83)");
+  await expect(customer.locator(".rail a[aria-current=page]")).toHaveCSS("background-color","rgb(8, 117, 83)");
   await expect(customer.getByRole("link",{name:"로고·강조색"})).toHaveCount(0);
   await page.bringToFront();
   for(const width of [1366,820,390,320]){
@@ -191,7 +193,8 @@ test("운영자가 기관을 개설하고 사용 중인 기관의 기능과 이�
   await option(page,"키오스크 연결·관리").check();
   const changes=page.getByRole("region",{name:"저장 전 변경 사항"});
   await expect(changes).toContainText("서비스 예약·이용 확인");
-  await page.getByLabel("기능 선택 상태").selectOption("changed");
+  await button(page,"기능 선택 상태").click();
+  await page.getByRole("option",{name:"변경한 기능",exact:true}).click();
   await expect(option(page,"서비스 예약·이용 확인")).toBeVisible();
   await expect(option(page,"실적 보고서 PDF")).toHaveCount(0);
   await button(page,"변경 사항 저장").click();
@@ -250,7 +253,7 @@ test("운영자가 기관을 개설하고 사용 중인 기관의 기능과 이�
   await page.getByRole("dialog").getByRole("link",{name:"등급·기능"}).click();
   await expect(heading(page,"등급·기능")).toBeVisible();
   await page.locator(".op-matrix").getByRole("link",{name:/수동 출석/}).click();
-  await expect(page.getByLabel("사용 기능 필터")).toHaveValue("manual");
+  await expect(button(page,"사용 기능 필터")).toContainText("수동 출석");
   await button(page,"통합 검색 열기").click();
   const unified=page.getByLabel("통합 검색어");
   await unified.fill("https://"+renamed+".mvpass.kr/admin");
@@ -333,9 +336,8 @@ async function checkIosRegistration(page:Page, slug:string) {
   await button(page,"iOS 서명본 등록").click();
   const modal = page.getByRole("dialog");
   await expect(button(page,"서명 검사")).toBeDisabled();
-  const target = modal.getByLabel("대상 기관");
-  const label = await target.getByRole("option",{name:new RegExp(slug)}).textContent();
-  await target.selectOption({label:label!});
+  await modal.getByRole("button",{name:"대상 기관",exact:true}).click();
+  await modal.getByRole("option",{name:new RegExp(slug)}).click();
   const file = modal.getByLabel("Ad Hoc 서명본");
   await file.setInputFiles({name:"other.zip",mimeType:"application/zip",buffer:sample});
   await button(page,"서명 검사").click();
@@ -384,7 +386,8 @@ test("운영자는 임의 기관에 시설 운영 예시를 적용하고 개별 
   await page.getByLabel(/미승인 정보 보관/).fill("5");
   await page.getByText("공간 예약 요일과 시간",{exact:true}).click();
   await page.locator(".op-rules").getByLabel("화요일",{exact:true}).uncheck();
-  await page.getByLabel("예약 단위",{exact:true}).selectOption("30");
+  await button(page,"예약 단위").click();
+  await page.getByRole("option",{name:"30분",exact:true}).click();
   await button(page,"기관·단체·센터").click();
   await expect(registration).toBeChecked();
   await expect(option(page,"시설 실적 CSV")).not.toBeChecked();
@@ -400,7 +403,7 @@ test("운영자는 임의 기관에 시설 운영 예시를 적용하고 개별 
   await expect(option(page,"시설 실적 CSV")).not.toBeChecked();
   await page.getByText("공간 예약 요일과 시간",{exact:true}).click();
   await expect(page.locator(".op-rules").getByLabel("화요일",{exact:true})).not.toBeChecked();
-  await expect(page.getByLabel("예약 단위",{exact:true})).toHaveValue("30");
+  await expect(button(page,"예약 단위")).toHaveText("30분");
   await page.getByLabel("거주지 기준 지역").fill("연수구");
   await button(page,"변경 사항 저장").click();
   await expect(heading(page,"기업·기관 관리")).toBeVisible();

@@ -31,7 +31,7 @@ export function Layer({trigger, label, id, role, close, children}: LayerProps) {
       const edge = 12, gap = 7;
       const below = top + height - r.bottom - edge - gap;
       const above = r.top - top - edge - gap;
-      const desired = role === "dialog" ? 328 : Math.max(160,r.width);
+      const desired = role === "dialog" ? 328 : Math.max(190,r.width);
       layer.style.width = Math.min(width-2*edge, desired) + "px";
       const full = layer.scrollHeight+2;
       const up = below < full && above > below;
@@ -40,13 +40,13 @@ export function Layer({trigger, label, id, role, close, children}: LayerProps) {
       const pos = up ? r.top-layer.offsetHeight-gap : r.bottom+gap;
       layer.style.top = Math.max(top+edge, Math.min(pos,top+height-layer.offsetHeight-edge))+"px";
     };
-    // WebKit can focus the parent dialog between a button's pointerdown and
-    // click. Keep the popup mounted for the duration of an inside pointer press.
+    // On touch WebKit sends a compatibility mousedown after pointerup. Both
+    // presses can focus the containing dialog before the option receives its click.
     let pressedInside = false;
     const outside = (e: Event) => {
       if (!(e.target instanceof Node)) return;
       const inside = layer.contains(e.target) || trigger.contains(e.target);
-      if (e.type === "pointerdown") pressedInside = inside;
+      if (e.type === "pointerdown" || e.type === "mousedown") pressedInside = inside;
       if (!inside && !pressedInside) dismiss.current();
     };
     const release = () => { pressedInside = false; };
@@ -70,6 +70,8 @@ export function Layer({trigger, label, id, role, close, children}: LayerProps) {
     window.visualViewport?.addEventListener("resize",reposition);
     document.addEventListener("pointerdown",outside,true);
     document.addEventListener("pointerup",release,true);
+    document.addEventListener("mousedown",outside,true);
+    document.addEventListener("mouseup",release,true);
     document.addEventListener("pointercancel",release,true);
     window.addEventListener("blur",release);
     document.addEventListener("focusin",outside,true);
@@ -78,6 +80,8 @@ export function Layer({trigger, label, id, role, close, children}: LayerProps) {
       observer.disconnect();
       document.removeEventListener("pointerdown",outside,true);
       document.removeEventListener("pointerup",release,true);
+      document.removeEventListener("mousedown",outside,true);
+      document.removeEventListener("mouseup",release,true);
       document.removeEventListener("pointercancel",release,true);
       window.removeEventListener("blur",release);
       document.removeEventListener("focusin",outside,true);
@@ -98,6 +102,8 @@ type PickerProps = {
   label:string;
   value?:string;
   defaultValue?:string;
+  disabled?:boolean;
+  triggerId?:string;
   name?:string;
   required?:boolean;
   errorId?:string;
@@ -107,7 +113,7 @@ type PickerProps = {
   prefix?:ReactNode;
 };
 
-export function Picker({name, options, label, value, defaultValue, required, errorId, placeholder, onChange, className="", prefix}:PickerProps) {
+export function Picker({name, disabled, triggerId, options, label, value, defaultValue, required, errorId, placeholder, onChange, className="", prefix}:PickerProps) {
   const id = useId();
   const [trigger, open] = useState<HTMLButtonElement|null>(null);
   const [picked, choose] = useState(defaultValue);
@@ -115,9 +121,10 @@ export function Picker({name, options, label, value, defaultValue, required, err
   const item = options.find(o=>o.value === selected && !o.disabled);
   const buffer = useRef({at:0, term:""});
   function keys(event:KeyboardEvent<HTMLButtonElement>) {
-    if(!trigger) return;
+    if(!trigger || disabled) return;
     const list = Array.from(document.getElementById(id)?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []);
     const index = list.indexOf(event.currentTarget);
+    if (!list.length) return;
     const key = event.key;
     let next = -1;
     if (key === "ArrowUp") next = (index+list.length-1)%list.length;
@@ -134,8 +141,8 @@ export function Picker({name, options, label, value, defaultValue, required, err
     if(next >= 0){ event.preventDefault(); list[next]?.focus(); }
   }
   return <>
-    {name && <input type="hidden" name={name} value={item?.value ?? ""}/>}
-    <button type="button" className={"pick-trigger "+className} aria-label={item?.icon || item?.lang ? label + " · " + item.label : label}
+    {name && <input type="hidden" name={name} disabled={disabled} value={item?.value ?? ""}/>}
+    <button type="button" id={triggerId} disabled={disabled} className={"pick-trigger "+className} aria-label={item?.icon || item?.lang ? label + " · " + item.label : label}
       aria-haspopup="listbox" aria-expanded={!!trigger} aria-controls={trigger ? id : undefined}
       aria-describedby={errorId} data-empty={required && !item?.value || undefined}
       onKeyDown={e=>{ if(["ArrowDown","ArrowUp"].includes(e.key)){e.preventDefault();open(e.currentTarget);} }}
@@ -143,7 +150,7 @@ export function Picker({name, options, label, value, defaultValue, required, err
       {prefix}<span className={item ? "" : "placeholder"}>{item?.label ?? placeholder ?? "선택"}</span>
       <ChevronDown size={16} aria-hidden="true"/>
     </button>
-    {trigger && <Layer id={id} label={label} trigger={trigger} role="listbox" close={()=>open(null)}>
+    {trigger && !disabled && <Layer id={id} label={label} trigger={trigger} role="listbox" close={()=>open(null)}>
       {options.map(o=><button key={o.value} type="button" role="option" lang={o.lang} aria-selected={o.value===selected}
         data-focus={o===item || undefined} disabled={o.disabled} onKeyDown={keys} onClick={()=>{
           open(null); trigger.focus({preventScroll:true}); choose(o.value); onChange?.(o.value);

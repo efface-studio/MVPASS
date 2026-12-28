@@ -1,6 +1,7 @@
+import { Picker } from "../Picker";
 import { tenantLabel } from "@/lib/tenantAddress";
 import { useRef, useState } from "react";
-import { ChevronDown, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { localDate, query, request, textField, useResource } from "@/lib/api";
 import { Empty, Loading, Modal, Pager, Pill } from "../Shared";
 import { updated, type Customer, type WorkspaceProps } from "./options";
@@ -149,10 +150,8 @@ export function FaceApprovals({ org, revision, user, onSaved, initialStatus, ini
     }} onReset={() => { focus(""); setStatus(""); setSearch(""); setPage(0); }}>
       <button type="button" className="pending-filter" aria-pressed={status === "pending"}
         onClick={() => { setStatus(status === "pending" ? "" : "pending"); setPage(0); }}>승인 대기만 보기</button>
-      <div className="approval-select"><select aria-label="승인 상태" value={status} onChange={event => { setStatus(event.target.value); setPage(0); }}>
-        <option value="">전체 상태</option>
-        {Object.entries(approvalStates).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
-      </select><ChevronDown aria-hidden size={16}/></div>
+      <div className="approval-select"><Picker label="승인 상태" value={status} onChange={value => {setStatus(value);setPage(0);}}
+        options={[{value:"",label:"전체 상태"},...Object.entries(approvalStates).map(([value,label])=>({value,label}))]}/></div>
       <input aria-label="기관, 기기명 또는 계정" name="q" type="search" placeholder="기관, 기기명 또는 계정" maxLength={100}
         onChange={event => { if (!event.target.value && search) { setSearch(""); setPage(0); } }}/>
       <button className="btn" type="submit"><Search aria-hidden/>검색</button>

@@ -58,12 +58,12 @@ export function RentalSettings({ctx,close}:ManagementProps) {
       <Toggle value={enabled} change={enable}>{item?"이 물품에 별도 대여 규칙 적용":"사업장 기본 대여 규칙 적용"}</Toggle>
       {!enabled?<p>{data.inherited?"사업장 기본값을 따릅니다.":"시작·종료 일시를 신청자가 선택하고 담당자가 승인합니다."} 기존 신청은 접수 당시 조건을 따릅니다.</p>:<>
         <p>{item?"이 물품에서만 사업장 기본값보다 우선 적용합니다.":"별도 규칙이 없는 모든 물품에 적용합니다. 보유 수량보다 많은 수량은 대여할 수 없습니다."}</p>
-        <label>대여 방식<select value={scheduled?"scheduled":"instant"} onChange={e=>{
-          const timed=e.target.value==="scheduled";
+        <label>대여 방식<Picker label="대여 방식" value={scheduled?"scheduled":"instant"} onChange={value=>{
+          const timed=value==="scheduled";
           update({mode:timed?"scheduled":"instant",review:false,return_in_hours:false,
             calendar:timed?(rule.calendar??exampleRules(limit)):null,
             conditions:{...controls,arrive_before:0,change_count:0,self_start:false}});
-        }}><option value="instant">즉시 대여</option><option value="scheduled">시간 예약 대여</option></select></label>
+        }} options={[{value:"instant",label:"즉시 대여"},{value:"scheduled",label:"시간 예약 대여"}]}/></label>
         <p>{scheduled?"신청자가 가능한 시간을 선택합니다. 늦게 수령해도 예약 종료 시각은 유지됩니다.":
           "실제로 수령한 시점부터 대여 시간이 시작됩니다. 수령 기한 내에 받지 않으면 자동으로 만료됩니다."}</p>
         <h3>수량과 대여 시간</h3>

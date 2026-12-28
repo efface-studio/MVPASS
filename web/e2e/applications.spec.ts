@@ -524,7 +524,8 @@ test("예약 대여의 시간표, 요금, 동의와 인원 변경을 모바일�
   await button(editor,"물품 선택").click();
   await page.getByRole("option",{name:new RegExp(item)}).click();
   await editor.getByLabel("이 물품에 별도 대여 규칙 적용").check();
-  await editor.getByLabel("대여 방식").selectOption("scheduled");
+  await button(editor,"대여 방식").click();
+  await page.getByRole("option",{name:"시간 예약 대여",exact:true}).click();
   await editor.getByLabel("1회 대여 한도 (개)").fill("3");
   await editor.getByLabel("수령 장소").fill("자료실");
   await editor.getByLabel("반납 장소").fill("안내실");
@@ -534,7 +535,8 @@ test("예약 대여의 시간표, 요금, 동의와 인원 변경을 모바일�
   const expand=async(title:string)=>editor.locator("summary").filter({hasText:title}).click();
   await expand("매주 반복");
   await button(editor,"휴게 시간 추가").click();
-  await editor.getByLabel("휴게 시간 1 요일").selectOption("4");
+  await button(editor,"휴게 시간 1 요일").click();
+  await page.getByRole("option",{name:"금요일",exact:true}).click();
   await expand("취소와 변경");
   await editor.getByLabel("변경 가능 횟수").fill("1");
   await editor.getByLabel("변경 시 담당자 재승인 필요").uncheck();
@@ -625,8 +627,10 @@ test("수집 항목 미리보기와 미수집 연락처가 실제 모바일 대�
   await page.getByRole("link",{name:"수집 항목 설정",exact:true}).click();
   await page.locator(".intake-row").filter({hasText:"장소 대관"}).click();
   const settings=dialog(page,"장소 대관 항목 설정");
-  await settings.getByLabel("연락처",{exact:true}).selectOption("hidden");
-  await settings.getByLabel("신청자 이름",{exact:true}).selectOption("optional");
+  await button(settings,"연락처").click();
+  await page.getByRole("option",{name:"미수집",exact:true}).click();
+  await button(settings,"신청자 이름").click();
+  await page.getByRole("option",{name:"선택",exact:true}).click();
   await settings.getByLabel("작성 안내 (선택)").fill("안내 데스크에서 열쇠를 받아 주세요.");
   await addTemplate(settings,"이메일");
   await settings.getByLabel("도움말 (선택)").last().fill("회신용 주소를 적어 주세요.");

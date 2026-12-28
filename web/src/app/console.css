@@ -25,16 +25,9 @@
 .shell .empty > .link { margin: 8px auto 0; }
 .shell :is(.workarea, dialog) :where(.btn, .pick-trigger, .calendar-trigger) { min-height: var(--control); }
 .shell :is(.btn,.pick-trigger,.calendar-trigger,textarea,select,input:not([type=checkbox],[type=radio])) { border-radius: 8px; }
-.shell select:not([multiple]) {
-  appearance: none; min-height: var(--control); padding-right: 32px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%2356677d' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat; background-position: right 10px center;
-}
-.shell .approval-select select { background-image: none; }
-.shell select:not([multiple]):enabled:hover { border-color: #97a4b7; }
+.shell .pick-trigger:disabled { cursor: not-allowed; color:var(--color-muted); background:#f5f7fa; }
 @media (forced-colors: active) {
-  .shell select:not([multiple]) { appearance: auto; background-image: none; }
-  .shell .approval-select svg { display: none; }
+  .pick-trigger[aria-expanded=true],.listbox button[aria-selected=true] { outline:2px solid Highlight; }
 }
 .shell .btn, .shell .tool-choice, .shell .link { letter-spacing: -.015em; }
 .shell .btn:disabled { cursor: not-allowed; }

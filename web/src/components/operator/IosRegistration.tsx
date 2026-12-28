@@ -1,3 +1,4 @@
+import { Picker } from "../Picker";
 import { tenantLabel } from "@/lib/tenantAddress";
 import { useEffect, useRef, useState } from "react";
 import { FileCheck2 } from "lucide-react";
@@ -95,11 +96,9 @@ export function IosRegistration({organizations, csrf, close, done}: Props) {
           "등록 후 기관 관리자가 새 설치 링크를 만들 수 있습니다. 연결된 기기에 적용하려면 업데이트를 별도로 발행해 주세요."}</p>
       </> : <>
         <label>대상 기관
-          <select value={orgId} disabled={checking} onChange={e => { select(e.target.value); report(""); }}>
-            <option value="">기관 선택</option>
-            {organizations.filter(o => o.active).map(o =>
-              <option key={o.id} value={o.id}>{o.name} · {tenantLabel(o.slug)}.mvpass.kr</option>)}
-          </select>
+          <Picker label="대상 기관" value={orgId} disabled={checking} onChange={value=>{select(value);report("");}}
+        options={[{value:"",label:"기관 선택"},...organizations.filter(o=>o.active)
+          .map(o=>({value:o.id,label:o.name+" · "+tenantLabel(o.slug)+".mvpass.kr"}))]}/>
         </label>
         {org && <small>{current ? "현재 " + current.version + " · 빌드 " + current.build : "아직 등록한 iOS 설치 파일이 없습니다."}</small>}
         <label>Ad Hoc 서명본

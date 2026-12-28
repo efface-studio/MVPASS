@@ -1,3 +1,4 @@
+import { Picker } from "../Picker";
 import { tenantLabel } from "@/lib/tenantAddress";
 import { useState } from "react";
 import { CloudUpload, FileUp, RefreshCw } from "lucide-react";
@@ -28,14 +29,10 @@ function DeviceList({data}:{data:Overview}) {
     <div className="op-filter-row" role="search" aria-label="업데이트 대상 찾기">
       <ListSearch label="기관명 또는 기기명" placeholder="기관명 또는 기기명" value={query}
         onChange={value=>{search(value);setPage(0);}}/>
-      <select aria-label="운영체제 필터" value={system} onChange={e=>{select(e.target.value);setPage(0);}}>
-        <option value="">모든 운영체제</option>
-        {Object.entries(systemNames).map(([code,title])=><option key={code} value={code}>{title}</option>)}
-      </select>
-      <select aria-label="기기 연결 및 업데이트 확인" value={status} onChange={e=>{narrow(e.target.value);setPage(0);}}>
-        <option value="">전체 상태</option><option value="online">온라인</option>
-        <option value="offline">오프라인</option><option value="unreported">확인 기록 없음</option>
-      </select>
+      <Picker label="운영체제 필터" value={system} onChange={value=>{select(value);setPage(0);}}
+        options={[{value:"",label:"모든 운영체제"},...Object.entries(systemNames).map(([value,label])=>({value,label}))]}/>
+      <Picker label="기기 연결 및 업데이트 확인" value={status} onChange={value=>{narrow(value);setPage(0);}}
+        options={[{value:"",label:"전체 상태"},{value:"online",label:"온라인"},{value:"offline",label:"오프라인"},{value:"unreported",label:"확인 기록 없음"}]}/>
       {(query || system || status) && <button type="button" className="link"
         onClick={()=>{search("");select("");narrow("");setPage(0);}}>초기화</button>}
       <ExcelButton area="platform" name="업데이트 기기" path={"/ota/devices.xlsx"+filters({q:query,system,status})}/>

@@ -8,8 +8,7 @@
 .pending-filter:is(:hover,[aria-pressed=true]) { background: var(--op-light); color: var(--color-sea); border-color: var(--color-sea); }
 .face-approvals .approval-filters .list-count { margin-left: auto; }
 .approval-select { position:relative; min-width:140px; }
-.approval-select select { width:100%; height:44px; appearance:none; padding-right:34px; }
-.approval-select svg { position:absolute; top:14px; right:12px; pointer-events:none; color:var(--color-muted); }
+.approval-select .pick-trigger { width:100%; min-width:0; min-height:44px; }
 .approval-filters input[type=search] { width:min(320px,100%); }
 .approval-filters .link { padding-inline:12px; }
 .approval-filters .btn,.approval-filters .link { min-height:42px; }
@@ -66,7 +65,7 @@
   .approval-filters .btn { grid-column:2; grid-row:2; }
   .approval-filters .list-count { grid-column:1; grid-row:3; justify-self:start; }
   .face-approvals .approval-filters .list-count { margin-left:0; }
-  .approval-select select { font-size:16px; }
+  .approval-select .pick-trigger { font-size:16px; }
   .approval-filters input[type=search] { width:100%; font-size:16px; grid-column:1; }
   .approval-filters .link { grid-column:2; grid-row:3; }
   .approval-row {

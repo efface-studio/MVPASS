@@ -9,6 +9,10 @@ import { AnswerRows, ContactFields, FormNotice, QuestionFields } from "./Questio
 import { Picker } from "./Picker";
 import { Loading, Modal } from "./Shared";
 
+function isInputKind(value:string):value is Question["kind"] {
+  return Object.hasOwn(inputKinds,value);
+}
+
 const templates:Pick<Question,"label"|"kind"|"options">[]=[
   {label:"거주지",kind:"text",options:[]},
   {label:"연령",kind:"select",options:["7세 이하","초등","중등","고등","20~24","25세 이상"]},
@@ -42,12 +46,9 @@ function Preview({kind,form,close}:{kind:EditorKind;form:FormDefinition;close:()
 function RuleSelect({label,rule="required",update}:{label:string;rule?:FormDefinition["name_rule"];update:(v:keyof typeof rules)=>void}){
   const id=useId();
   return <div><label htmlFor={id}>{label}</label>
-    <select id={id} value={rule} onChange={e=>{
-      const value=e.target.value;
+    <Picker triggerId={id} label={label} value={rule} onChange={value=>{
       if(value==="required"||value==="optional"||value==="hidden")update(value);
-    }}>
-      {Object.entries(rules).map(([key,title])=><option value={key} key={key}>{title}</option>)}
-    </select>
+    }} options={Object.entries(rules).map(([value,label])=>({value,label}))}/>
   </div>;
 }
 
@@ -90,10 +91,9 @@ export function QuestionEditor({kind,form,edit}:{kind:EditorKind;form:FormDefini
         <legend>{i+1}번 항목</legend>
         <div className="q-inputs">
           <label>항목 이름<input value={field.label} maxLength={80} required onChange={e=>update({label:e.target.value})}/></label>
-          <label>응답 형식<select value={field.kind} onChange={e=>{
-            const kind=Object.keys(inputKinds).find(v=>v===e.target.value);
-            if(kind && kind in inputKinds)update({kind:kind as Question["kind"]});
-          }}>{Object.entries(inputKinds).map(([key,text])=><option key={key} value={key}>{text}</option>)}</select></label>
+          <label>응답 형식<Picker label="응답 형식" value={field.kind} onChange={value=>{
+            if(isInputKind(value))update({kind:value});
+          }} options={Object.entries(inputKinds).map(([value,label])=>({value,label}))}/></label>
         </div>
         <label>도움말 (선택)<input value={field.hint??""} maxLength={120} placeholder="예시 또는 입력 방법" onChange={e=>update({hint:e.target.value})}/></label>
         {field.kind==="select"&&<label>선택지 (한 줄에 하나씩)<textarea required rows={3} value={field.options.join("\n")} maxLength={528}
@@ -148,9 +148,9 @@ export function SignupAnswers({ctx,person,close}:{ctx:Context;person:Person;clos
   const [busy,pending]=useState(false);
   return <Modal title="가입 응답" inspector close={close}>
     <p>{person.name} · {person.employee_no}</p>
-    <label>사업장<select value={site} disabled={busy} onChange={e=>{choose(e.target.value);view(undefined);fail("");}}>
-      {sites.map(p=><option key={p.site_id} value={p.site_id}>{p.site_name}</option>)}
-    </select></label>
+    <label>사업장<Picker label="사업장" value={site} disabled={busy}
+      onChange={value=>{choose(value);view(undefined);fail("");}}
+      options={sites.map(p=>({value:p.site_id,label:p.site_name}))}/></label>
     <p>개인정보 조회 이력이 감사 기록에 남습니다.</p>
     <button type="button" className="btn" disabled={!site||busy} onClick={async()=>{
       pending(true);fail("");

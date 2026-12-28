@@ -1,3 +1,4 @@
+import { Picker } from "../Picker";
 import { useId, useState } from "react";
 import { ListSearch } from "../ListSearch";
 import { ChevronDown, LayoutDashboard, MonitorSmartphone, Tablet } from "lucide-react";
@@ -113,10 +114,9 @@ export function FeatureChannels({user,plan,selected,previous,toggle}:Props) {
       </div>
       <div className="channel-search">
         <ListSearch label="기관 기능 검색" value={query} placeholder="기능명 또는 설명 검색" onChange={q => {search(q); fold([]);}}/>
-        <select aria-label="기능 선택 상태" value={status} onChange={e=>{narrow(e.target.value); fold([]);}}>
-          <option value="all">전체 상태</option><option value="on">선택한 기능</option><option value="off">미선택 기능</option>
-          {previous && <option value="changed">변경한 기능</option>}
-        </select>
+        <Picker label="기능 선택 상태" value={status} onChange={value=>{narrow(value);fold([]);}}
+        options={[{value:"all",label:"전체 상태"},{value:"on",label:"선택한 기능"},{value:"off",label:"미선택 기능"},
+          ...(previous?[{value:"changed",label:"변경한 기능"}]:[])]}/>
       </div>
     </div>
     <div className="channel-result">

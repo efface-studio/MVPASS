@@ -1,3 +1,4 @@
+import { Picker } from "../Picker";
 import type {Feature} from "@/lib/features";
 import type {Hours, Operations} from "@/lib/servicePolicy";
 
@@ -72,10 +73,10 @@ export function ServiceRules({selected,rules,update,advanceDays}:Props){
         </div>)}</div>
         {hoursProblem&&<p role="alert" className="notice error">운영일을 하나 이상 선택하고 운영 시간을 예약 단위 이상으로 지정해 주세요.</p>}
         <div className="op-fields">
-          <label>예약 단위<select aria-label="예약 단위" value={rules.interval} onChange={e=>{
-            const value=Number(e.target.value);
+          <label>예약 단위<Picker label="예약 단위" value={String(rules.interval)} onChange={choice=>{
+            const value=Number(choice);
             if(value===15||value===30||value===60)merge({interval:value});
-          }}>{[15,30,60].map(n=><option key={n} value={n}>{n}분</option>)}</select></label>
+          }} options={[15,30,60].map(n=>({value:String(n),label:n+"분"}))}/></label>
           {number("advance_days","며칠 전부터 예약할 수 있나요?",rules.same_day?0:1,365)}
           {number("notice","시작 몇 분 전까지 예약할 수 있나요?",0,1440)}
           {number("cancel_notice","시작 몇 분 전까지 취소할 수 있나요?",0,1440)}
@@ -106,13 +107,10 @@ export function ServiceRules({selected,rules,update,advanceDays}:Props){
       </details>
       <details>
         <summary>연령 구간과 실적 양식</summary>
-        <label>{has("facility_csv")?"CSV 양식":"실적 집계 기준"}<select value={rules.report_format} onChange={e=>{
-          if(e.target.value==="center")merge({report_format:"center",age_limits:[7,13,16,19,24]});
+        <label>{has("facility_csv")?"CSV 양식":"실적 집계 기준"}<Picker label={has("facility_csv")?"CSV 양식":"실적 집계 기준"} value={rules.report_format} onChange={value=>{
+          if(value==="center")merge({report_format:"center",age_limits:[7,13,16,19,24]});
           else merge({report_format:"general"});
-        }}>
-          <option value="general">일반 양식 · 지점 및 공간별 상세 실적</option>
-          <option value="center">청소년센터 지정 양식 · 22열</option>
-        </select></label>
+        }} options={[{value:"general",label:"일반 양식 · 지점 및 공간별 상세 실적"},{value:"center",label:"청소년센터 지정 양식 · 22열"}]}/></label>
         <p className="op-hint">방문일의 만 나이로 분류합니다. 각 구간의 마지막 나이를 입력하세요. 변경 전에 집계한 실적은 당시 기준으로 보관합니다.</p>
         <div className="op-limits">{rules.age_limits.map((limit,i)=>
           <label key={i}>{i+1}구간 상한<input required type="number" min={0} max={149}
