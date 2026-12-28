@@ -16,6 +16,8 @@ logger = logging.getLogger(__name__)
 def expire(pool, control):
     # Control may enumerate contracts, but has no access to member records.
     with control.connection() as conn:
+        conn.execute("DELETE FROM control.inquiries WHERE expires_at<=now()")
+        conn.execute("DELETE FROM control.attempts WHERE reset_at<=now()")
         orgs = conn.execute("SELECT id FROM fp.organizations").fetchall()
     removed = 0
     for row in orgs:

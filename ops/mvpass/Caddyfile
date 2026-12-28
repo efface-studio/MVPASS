@@ -70,12 +70,17 @@
 	}
 	@pages {
 		method GET HEAD
-		path / /home /home/ /pricing /pricing/ /guide /guide/ /guide/qr-attendance /guide/entry-exit /guide/youth-center /guide/reports /admin /apply /sitemap.xml /robots.txt /llms.txt /favicon.ico /apple-icon.png /icon.svg /mvpass.svg /_next/static/* /_next/image /fonts/* /product/* /catalog/*
+		path / /home /home/ /pricing /pricing/ /contact /contact/ /guide /guide/ /guide/qr-attendance /guide/entry-exit /guide/youth-center /guide/reports /admin /apply /sitemap.xml /robots.txt /llms.txt /favicon.ico /apple-icon.png /icon.svg /mvpass.svg /_next/static/* /_next/image /fonts/* /product/* /catalog/*
 	}
 	@oauthCallback {
 		host mvpass.kr
 		method GET
 		path /v1/member/oauth/naver/callback /v1/member/oauth/kakao/callback /v1/member/oauth/google/callback
+	}
+	@inquiries {
+		host mvpass.kr www.mvpass.kr
+		method POST
+		path /v1/inquiries
 	}
 	@api {
 		method GET POST PUT PATCH DELETE
@@ -93,6 +98,18 @@
 		}
 		respond @wrongHost 404
 		redir @plain https://{host}{uri} 308
+		route @inquiries {
+			request_body {
+				max_size 24KiB
+			}
+			header Cache-Control "no-store"
+			header X-Robots-Tag "noindex, nofollow, nosnippet"
+			reverse_proxy api:8000 {
+				header_up X-Forwarded-Proto https
+				header_up -Authorization
+				header_up -Cookie
+			}
+		}
 		redir @secondaryApp https://mvpass.kr{uri} 308
 		route @indexNowProof {
 			header Content-Type "text/plain; charset=utf-8"

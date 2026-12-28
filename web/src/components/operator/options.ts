@@ -60,7 +60,7 @@ export const actions:Record<string,string> = {
 };
 export type WorkspaceProps = {user:Operator; revision:number};
 export const tabs=[
-  ["dashboard","운영 현황","홈"],["list","기업·기관 관리","기관"],["features","등급·기능","기능"],
+  ["dashboard","운영 현황","홈"],["inquiries","도입 문의","문의"],["list","기업·기관 관리","기관"],["features","등급·기능","기능"],
   ["access","주소·이용 정책","정책"],["staff","기관 관리자","관리자"],["ota","키오스크 업데이트","OTA"],
   ["oauth","간편 로그인","로그인"],["changes","변경 이력","이력"],["account","내 계정","계정"],
 ] as const;
