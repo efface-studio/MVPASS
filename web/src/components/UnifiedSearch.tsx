@@ -1,12 +1,15 @@
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
-import { ArrowUpRight, CornerDownLeft, Search, X } from "lucide-react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { ArrowUpRight, ChevronLeft, ChevronRight, CornerDownLeft, Search, X } from "lucide-react";
 import { query, useResource } from "@/lib/api";
-import { groups, type Match, type Matches, type SearchScope } from "./consoleResults";
+import { groups, pageSize, type Match, type Matches, type SearchScope } from "./consoleResults";
 import { Loading } from "./Skeleton";
 import "./unified-search.css";
 
 export function UnifiedSearch(scope: SearchScope) {
-  const [open, show] = useState(false);
+  const [open, show] = useState(()=>scope.area==="admin" && !!scope.ctx.session.platform && location.hash==="#search");
+  useEffect(()=>{
+    if (open && location.hash==="#search") history.replaceState(history.state,"","#dashboard");
+  },[open]);
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
       if (e.key !== "/" || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey ||
@@ -35,18 +38,21 @@ function SearchDialog({scope, close}: { scope: SearchScope; close: () => void })
   const [raw, type] = useState("");
   const [composing, compose] = useState(false);
   const [selected, highlight] = useState("");
+  const [page, turn] = useState(0);
   const [version, retry] = useState(0);
   const submitted = useRef(false);
   const [ready, setReady] = useState("");
+  const text = raw.trim().normalize("NFC");
   const term = scope.area === "platform" ?
-    raw.trim().replace(/^https?:\/\//i, "").replace(/\.mvpass\.kr(?:\/.*)?$/i, "") : raw.trim();
+    text.replace(/^https?:\/\//i, "").replace(/\.mvpass\.kr(?:[/?#].*)?$/i, "") : text;
   const site = scope.area === "admin" ? scope.ctx.site : undefined;
   const label = scope.area === "admin" ?
     scope.ctx.sites.find(s=>s.id === site)?.name || scope.ctx.session.organization : "서비스 운영";
-  const path = term && term === ready && !composing ? "/search" + query({ q: term, site_id: site }) : null;
+  const path = term && term === ready && !composing ?
+    "/search" + query({ q:term, site_id:site, offset:page ? page * pageSize : undefined }) : null;
   const { data, error } = useResource<Matches>(path, version, 0, scope.area);
   const pending = !!term && !data && !error;
-  const results = groups(scope, term, data);
+  const {results,more} = groups(scope,term,data,page);
   const rows = results.flatMap(g => g.rows);
   const active = rows.find(row => row.key === selected) ?? rows[0];
   const optionId = (key: string) => listId + "-" + key;
@@ -63,6 +69,10 @@ function SearchDialog({scope, close}: { scope: SearchScope; close: () => void })
     return () => clearTimeout(timer);
   }, [term, composing, raw]);
   function visit(row: Match) {
+    if (row.href !== undefined) {
+      document.getElementById(optionId(row.key))?.click();
+      return;
+    }
     dialog.current?.close();
     close();
     row.visit();
@@ -77,10 +87,18 @@ function SearchDialog({scope, close}: { scope: SearchScope; close: () => void })
   }, [pending]);
   function change(value: string) {
     type(value);
+    turn(0);
     highlight("");
     submitted.current = false;
     setReady("");
     list.current?.scrollTo(0, 0);
+  }
+  function changePage(next: number) {
+    turn(next);
+    highlight("");
+    submitted.current = false;
+    list.current?.scrollTo(0,0);
+    input.current?.focus({preventScroll:true});
   }
   function move(direction: number) {
     if (!active) return;
@@ -97,7 +115,7 @@ function SearchDialog({scope, close}: { scope: SearchScope; close: () => void })
         <Search size={21} aria-hidden/>
         <input ref={input} aria-label="통합 검색어" role="combobox" aria-autocomplete="list"
           aria-controls={listId} aria-expanded aria-activedescendant={active ? optionId(active.key) : undefined}
-          placeholder={scope.area === "admin" ? "메뉴 또는 업무 데이터 검색" : "기관, 기기, 기능, 문의 접수번호 검색"}
+          placeholder={scope.area === "admin" ? "메뉴, 사용자, 예약, 신청 내역 검색" : "기관, 기기, 기능, 문의 접수번호 검색"}
           maxLength={80} autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="search" value={raw}
           onChange={e=>change(e.target.value)} onCompositionStart={()=>compose(true)}
           onCompositionEnd={()=>compose(false)}
@@ -119,22 +137,42 @@ function SearchDialog({scope, close}: { scope: SearchScope; close: () => void })
         <div id={listId} role="listbox" aria-label="통합 검색 결과" aria-busy={pending}>
           {results.map(group => <div key={group.label} role="group" aria-label={group.label}>
             <div className="result-heading" aria-hidden>{group.label}</div>
-            {group.rows.map(row => <button type="button" key={row.key} id={optionId(row.key)}
-              role="option" aria-selected={active === row} tabIndex={-1}
-              onMouseDown={e=>e.preventDefault()} onClick={()=>visit(row)}>
-              <row.icon size={19} aria-hidden/>
-              <span><strong>{row.title}</strong><small>{row.hint}</small></span>
-              <ArrowUpRight size={16} aria-hidden/>
-            </button>)}
+            {group.rows.map(row => {
+              const option = {
+                id: optionId(row.key), role:"option", "aria-selected":active === row,
+                tabIndex:-1, onMouseDown:(e: MouseEvent)=>e.preventDefault(),
+              };
+              const label = <>
+                <row.icon size={19} aria-hidden/>
+                <span><strong>{row.title}</strong><small>{row.hint}</small></span>
+                <ArrowUpRight size={16} aria-hidden/>
+              </>;
+              return row.href !== undefined
+                ? <a key={row.key} {...option} href={row.href}>{label}</a>
+                : <button key={row.key} {...option} type="button" onClick={()=>visit(row)}>{label}</button>;
+            })}
           </div>)}
         </div>
         {pending ? <Loading shape="list" label="통합 검색 중"/>
           : error ? <div className="search-note" role="alert">{error}
             <button type="button" className="link" onClick={()=>{retry(n=>n+1); input.current?.focus();}}>다시 검색</button>
           </div>
-          : rows.length === 0 && <div className="search-note" role="status">검색 결과가 없습니다.</div>}
+          : rows.length === 0 && <div className="search-note">
+            <span role="status">검색 결과가 없습니다.</span>
+            {scope.area==="platform" && <p>사용자와 신청 내역은 기관명을 검색한 뒤 해당 기관에서 찾을 수 있습니다.</p>}
+          </div>}
       </div>
-      <div className="search-info"><span>{label}</span><span>↑ ↓ 이동 <CornerDownLeft size={13}/> 열기</span></div>
+      <div className="search-info"><span title={label}>{label}</span>
+        {page || more ? <div className="search-pages" role="group" aria-label="검색 결과 페이지">
+          <button type="button" aria-label="이전 결과" disabled={!page || pending} onClick={()=>changePage(page-1)}>
+            <ChevronLeft aria-hidden size={16}/>이전
+          </button>
+          <span aria-live="polite">{page+1}쪽</span>
+          <button type="button" aria-label="다음 결과" disabled={!more || pending} onClick={()=>changePage(page+1)}>
+            다음<ChevronRight aria-hidden size={16}/>
+          </button>
+        </div> : <span>↑ ↓ 이동 <CornerDownLeft size={13}/> 열기</span>}
+      </div>
     </div>
   </dialog>;
 }

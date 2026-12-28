@@ -12,6 +12,7 @@ import { RentalDetails } from "./RentalFields";
 import { BookingSettings } from "./BookingSettings";
 import { useEffect, useCallback, useRef, useState, type FormEvent } from "react";
 import { can } from "@/lib/features";
+import { applicationActions, applicationTabs, type ApplicationSetup, type ApplicationTab } from "@/lib/applicationNavigation";
 import type { ManagedEvent } from "@/lib/forms";
 import { AnswerRows } from "./QuestionFields";
 import { FormEditor } from "./QuestionEditor";
@@ -19,7 +20,7 @@ import { Events } from "./Events";
 import { Link2, Plus } from "lucide-react";
 import { errorText, koreanTime, localDate, query, request, segment, textField, useResource } from "@/lib/api";
 import {
-  applicationKinds, applicationStatus, available, intakeSource, kindOrder, newReceipt, readSubmission, requestStatus, requestTimes,
+  applicationKinds, applicationStatus, available, intakeSource, newReceipt, readSubmission, requestStatus, requestTimes,
   type Applicant, type Application, type Kind, type Intake, type ManagedAsset, type RequestAction, type RequestState,
 } from "@/lib/applications";
 import type { Context, Filter, Page, Person } from "@/lib/types";
@@ -236,39 +237,50 @@ function LegacyRooms({ctx}:{ctx:Context}){
   </details>:records.error?<p role="alert">{records.error}</p>:null;
 }
 
+export function LinkedApplication({ctx,job,action,close}: ManagementProps & {
+  job: NonNullable<Filter["application"]>; action?: RequestAction;
+}) {
+  const {data,error}=useResource<Page<Application>>("/applications"+query({
+    site_id:job.site_id,kind:job.kind,ref:job.id,limit:1,
+  }),ctx.revision);
+  if(!data)return <Modal title="신청 확인" close={close}><Loading shape="detail" error={error}/></Modal>;
+  const row=data.items[0];
+  if(!row||row.id!==job.id||row.site_id!==job.site_id||row.kind!==job.kind||row.version!==job.version||
+     (action&&row.state!==(action==="finish"?"in_use":action==="start"?"approved":"pending"))){
+    return <Modal title="신청 내역이 바뀌었습니다" close={close}>
+      <p>기한이 지났거나 다른 담당자가 처리했을 수 있습니다. 최신 내역을 확인해 주세요.</p>
+    </Modal>;
+  }
+  if(action&&ctx.session.role!=="auditor")return <ConfirmAction ctx={ctx} row={row} action={action} close={close}/>;
+  return <RequestDetails ctx={ctx} row={row} close={close}/>;
+}
+
 export function Applications({ctx,filter}: {ctx:Context;filter:Filter}) {
-  const kinds=kindOrder.filter(k=>can(ctx.session,k));
-  const center=can(ctx.session,"facility_visit");
-  const rules=ctx.session.operations;
-  const calendar=can(ctx.session,"program_calendar");
-  const [tab,change]=useState<Kind|"resources"|"events"|"desk"|"facilities">(
-    filter.resource_id&&can(ctx.session,"room","item")?"resources":
-    filter.event_id&&can(ctx.session,"visitor")?"events":
-    filter.kind&&kinds.includes(filter.kind)?filter.kind:kinds[0]??"visitor"
-  );
-  const [event,focus]=useState<ManagedEvent>();
-  const enabled=ctx.session.role!=="auditor" && enabledSites(ctx).length>0;
-  const [modal,show] = useState<"links"|"new"|"form"|"booking"|"rental"|undefined>(enabled && filter.add?"new":undefined);
+  const tabs = applicationTabs(ctx.session);
+  const center = can(ctx.session,"facility_visit");
+  const initial = filter.resource_id ? "resources" : filter.event_id ? "events" :
+    filter.application?.kind ?? filter.applicationTab ?? filter.kind;
+  const [tab,change] = useState<ApplicationTab>(tabs.find(t=>t.id===initial)?.id ?? tabs[0]?.id ?? "visitor");
+  const [linked,inspect] = useState(filter.application);
+  const [event,focus] = useState<ManagedEvent>();
+  const enabled = ctx.session.role!=="auditor" && enabledSites(ctx).length>0;
+  const actions = enabled ? applicationActions(ctx.session, tab) : [];
+  const [modal,show] = useState<"new"|ApplicationSetup|undefined>(()=>
+    enabled && filter.add ? "new" : actions.find(item=>item.id===filter.setup)?.id);
   const close=()=>show(undefined);
-  const inventory=can(ctx.session,"room","item");
-  const resources=center?"시설 관리":can(ctx.session,"room")&&can(ctx.session,"item")?"장소·물품 관리":can(ctx.session,"room")?"장소 관리":"물품 관리";
   const select=(next:typeof tab)=>{change(next);focus(undefined);};
   return <div className={center?"applications yc-apps":"applications"}>
     <div className="application-nav">
       <div className="apply-kinds" role="group" aria-label="신청 관리 구분">
-        {kinds.map(k=><button key={k} aria-pressed={k===tab} onClick={()=>select(k)}>{center&&k==="room"?rules?.room_title:calendar&&k==="visitor"?rules?.program_title+" 신청":k==="item"&&rules?rules.equipment_title:applicationKinds[k].title}</button>)}
-        {can(ctx.session,"facility_report")&&<button aria-pressed={tab==="facilities"} onClick={()=>select("facilities")}>시설 실적</button>}
-        {can(ctx.session,"visitor")&&<button aria-pressed={tab==="events"} onClick={()=>select("events")}>{calendar?rules?.program_title+" 관리":"행사 관리"}</button>}
-        {can(ctx.session,"frontdesk")&&<button aria-pressed={tab==="desk"} onClick={()=>select("desk")}>현장 입퇴장</button>}
-        {inventory&&<button aria-pressed={tab==="resources"} onClick={()=>select("resources")}>{resources}</button>}
+        {tabs.map(({id,label})=><button key={id} aria-pressed={id===tab} onClick={()=>select(id)}>{label}</button>)}
       </div>
-      {enabled&&<div className="actions" role="group" aria-label="신청 설정">
-        {tab==="item"&&can(ctx.session,"item_rules")&&<button className="btn" onClick={()=>show("rental")}>물품별 대여·수령 설정</button>}
-        {tab==="room"&&!center&&can(ctx.session,"room_rules")&&<button className="btn" onClick={()=>show("booking")}>예약 시간·제한 설정</button>}
-        {(tab==="room"||tab==="item")&&can(ctx.session,"forms")&&<button className="btn" onClick={()=>show("form")}>신청 항목 설정</button>}
-        {can(ctx.session,"online","onsite")&&<button className="btn" onClick={()=>show("links")}><Link2/>접수 설정</button>}
+      {actions.length>0&&<div className="actions" role="group" aria-label="신청 설정">
+        {actions.map(({id,label})=><button key={id} className="btn" onClick={()=>show(id)}>
+          {id==="links"&&<Link2/>}{label}
+        </button>)}
       </div>}
     </div>
+    {linked && <LinkedApplication ctx={ctx} job={linked} close={()=>inspect(undefined)}/>}
     {ctx.session.role!=="auditor" && !enabled && <p className="notice">활성 사업장을 선택하거나 등록하면 신청을 접수할 수 있습니다.</p>}
     {center&&tab==="room"?<>
       <SpaceBoard key={ctx.site} ctx={ctx}/>

@@ -195,8 +195,8 @@ def people(
         FROM users u WHERE u.org_id=%s AND (%s::uuid IS NULL OR EXISTS (
           SELECT 1 FROM access_permissions a WHERE a.org_id=u.org_id AND a.user_id=u.id AND a.site_id=%s))
         AND (strpos(lower(u.name),lower(%s))>0 OR strpos(lower(u.employee_no),lower(%s))>0 OR strpos(lower(u.affiliation),lower(%s))>0)
-        ORDER BY u.name,u.id LIMIT %s OFFSET %s""",
-        (ctx.org, site, site, q, q, q, limit, offset),
+        ORDER BY (u.employee_no=%s) DESC,u.name,u.id LIMIT %s OFFSET %s""",
+        (ctx.org, site, site, q, q, q, q, limit, offset),
     ).fetchall()
     if not ctx.contract.has("face"):
         for row in rows:

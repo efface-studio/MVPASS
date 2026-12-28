@@ -1,5 +1,6 @@
 import type { FaceApproval } from "./faceApproval";
 import type { Entitlements } from "./features";
+import type { ApplicationSetup, ApplicationTab } from "./applicationNavigation";
 import type { Kind, RequestState } from "./applications";
 
 export interface Session extends Entitlements {
@@ -148,6 +149,11 @@ export interface Visit extends ServiceEntry {
 export type Tab = "dashboard" | "visits" | "bookings" | "applications" | "clubs" | "forms" | "sites" | "people" | "devices" | "logs" | "audit" | "performance";
 export interface Filter {
   trends?: boolean;
+  applicationTab?: ApplicationTab;
+  setup?: ApplicationSetup;
+  application?: { id: string; site_id: string; kind: Kind; version: number };
+  peoplePanel?: "members" | "signup";
+  sitePanel?: "new" | "approve";
   site_id?: string; club_id?: string; booking_id?: string; resource_id?: string; event_id?: string;
   kind?:Kind; requestState?: RequestState; query?:string; add?: boolean; day?:string; purpose?:VisitPurpose; user_id?: string; device_id?: string; label?: string; result?: Outcome }
 export interface Context {
