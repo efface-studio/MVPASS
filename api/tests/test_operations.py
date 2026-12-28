@@ -1,5 +1,6 @@
 import os
 import secrets
+from dataclasses import replace
 from uuid import UUID
 
 import psycopg
@@ -99,6 +100,53 @@ def test_address_change_reserves_previous_label(trial):
         ).status_code
         == 200
     )
+
+
+def test_previous_web_label_only_redirects_pages_to_its_current_owner(trial):
+    client = trial.http
+    staff_headers = staff(trial)
+    old = new_customer("people")
+    org = client.post(ORG, json=old, headers=staff_headers).json()
+    target = "교육관" + secrets.token_hex(4)
+    renamed = client.put(
+        ORG + "/" + org["id"] + "/address",
+        json=dict(previous=old["slug"], slug=target, revision=org["revision"]),
+        headers=staff_headers,
+    )
+    assert renamed.status_code == 200
+    domain = "mvpass.kr"
+    actual = target.encode("idna").decode()
+    cfg = replace(trial.cfg, origin="https://" + domain, tenant_domain=domain)
+    client.app.state.settings = cfg
+    client.base_url = f"https://{old['slug']}.{domain}"
+    check = "/v1/tenant/check"
+
+    def get(uri="/", method="GET"):
+        return client.get(
+            check,
+            headers={"X-Forwarded-Uri": uri, "X-Forwarded-Method": method},
+            follow_redirects=False,
+        )
+
+    assert get().status_code == 404
+    client.app.state.settings = replace(cfg, previous_web_labels=frozenset([old["slug"]]))
+    for path in ("/", "/apply", "/install", "/admin?mode=1&key=2"):
+        for method in ("GET", "HEAD"):
+            response = get(path, method)
+            assert response.status_code == 302
+            assert response.headers["location"] == f"https://{actual}.{domain}{path}"
+            assert response.headers["cache-control"] == "no-store"
+    for denied in ("/v1/admin/me", "//example.com/", "/admin/../", "/admin#target"):
+        assert get(denied).status_code == 404
+    assert get("/", "POST").status_code == 404
+    assert client.get("/v1/tenant/info").status_code == 404
+    client.base_url = f"https://{actual}.{domain}"
+    assert get().status_code == 204
+    assert client.get("/v1/tenant/info").json()["name"] == old["name"]
+    with psycopg.connect(os.environ["FP_ADMIN_URL"]) as db:
+        db.execute("UPDATE fp.organizations SET enabled=false WHERE id=%s", (org["id"],))
+    client.base_url = f"https://{old['slug']}.{domain}"
+    assert get().status_code == 404
 
 
 def test_platform_can_suspend_an_admin_but_cannot_read_credentials(trial):
