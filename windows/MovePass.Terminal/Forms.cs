@@ -162,6 +162,29 @@ public sealed record OperatorState(string Name, int? Checks, int? Requests, bool
     }
 }
 
+// Keep transient secrets out of the custom form and generated record formatting.
+public sealed class AssistedMember(string login, string password, string confirmation)
+{
+    public string? Problem
+    {
+        get
+        {
+            if (login.Length == 0 && password.Length == 0 && confirmation.Length == 0) return null;
+            if (!MemberReader.IsAccount(login)) return "아이디는 영문, 숫자, 마침표, 밑줄, 하이픈으로 입력해 주세요.";
+            if (!MemberReader.IsLogin(login, password) || password.Trim().EnumerateRunes().Count() < 8 ||
+                password == login || password == login.ToLowerInvariant())
+                return "비밀번호는 아이디와 다르게 8자 이상 입력해 주세요.";
+            return password == confirmation ? null : "비밀번호가 일치하지 않습니다.";
+        }
+    }
+
+    internal object? Credentials()
+    {
+        if (Problem != null) throw new InvalidDataException();
+        return login.Length == 0 ? null : new { login, password };
+    }
+}
+
 public sealed class Registration(JsonElement reply)
 {
     public string Site { get; } = reply.Text("site_name");
@@ -170,12 +193,14 @@ public sealed class Registration(JsonElement reply)
     public int Revision { get; } = reply.GetProperty("form").GetProperty("revision").GetInt32();
     public string Instructions { get; } = reply.GetProperty("form").Optional("instructions") ?? "";
     public Question[] Fields { get; } = Question.Parse(reply.GetProperty("form"), true);
+    public bool CanIssueMember { get; } = reply.TryGetProperty("can_issue_member", out var allowed)
+        && allowed.ValueKind == JsonValueKind.True;
     private readonly string grant = reply.Text("grant");
     public OperatorState? Panel { get; } = reply.TryGetProperty("panel", out var p) ? OperatorState.Parse(p) : null;
     internal object PanelRequest(string action) => action is "inspect" or "pause" or "resume"
         ? new { grant, action } : throw new InvalidDataException();
 
-    public object Values(string name, string affiliation, Dictionary<string, string> values)
+    public object Values(string name, string affiliation, Dictionary<string, string> values, AssistedMember? account = null)
     {
         var answers = new Dictionary<string, string>();
         foreach (var field in Fields)
@@ -184,6 +209,9 @@ public sealed class Registration(JsonElement reply)
             if (!field.Valid(v)) throw new InvalidDataException();
             if (v.Length != 0) answers.Add(field.Key, v);
         }
-        return new { name, affiliation, grant, form = new { revision = Revision, answers } };
+        var form = new { revision = Revision, answers };
+        if (account?.Credentials() is not { } member) return new { name, affiliation, grant, form };
+        if (!CanIssueMember) throw new InvalidDataException();
+        return new { name, affiliation, grant, form, member };
     }
 }

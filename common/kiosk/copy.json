@@ -1,4 +1,13 @@
 {
+  "회원 아이디": ["Member ID","会员账号","会員ID"],
+  "회원 아이디 (선택)": ["Member ID (optional)","会员账号（选填）","会員ID（任意）"],
+  "회원 비밀번호": ["Member password","会员密码","会員パスワード"],
+  "회원 비밀번호 확인": ["Confirm member password","确认会员密码","会員パスワードの確認"],
+  "아이디를 비워 두면 사용자 명부에만 등록됩니다.": ["Leave the ID blank to add the person to the roster only.","不填写账号则仅添加到名单。","IDが空欄の場合は名簿にのみ登録されます。"],
+  "회원 로그인 계정": ["Member sign-in","会员登录账号","会員ログインアカウント"],
+  "비밀번호는 아이디와 다르게 8자 이상 입력해 주세요.": ["Use at least 8 characters and a password different from your ID.","密码至少须有8个字符，并且不能与账号相同。","IDと異なる8文字以上のパスワードを入力してください。"],
+  "아이디는 영문, 숫자, 마침표, 밑줄, 하이픈으로 입력해 주세요.": ["Use letters, digits, periods, underscores or hyphens for the ID.","账号可用英文字母、数字、点、下划线和连字符。","IDは英数字、ピリオド、アンダースコア、ハイフンで入力してください。"],
+  "비밀번호가 일치하지 않습니다.": ["Passwords do not match.","两次输入的密码不一致。","パスワードが一致しません。"],
   "눈을 떠 주세요": ["Open your eyes.","请睁开眼睛。","目を開けてください"],
   "입을 다물어 주세요": ["Close your mouth.","请闭上嘴。","口を閉じてください"],
   "동작 확인": ["Movement check","动作确认","動作の確認"],

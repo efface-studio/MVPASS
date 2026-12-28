@@ -4,6 +4,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MemberPadTest {
+    @Test fun assistedRegistrationRequiresMatchingCredentialsOnlyWhenIssuingAnAccount() {
+        assertNull(AssistedMember("","","").credentials())
+        val value = java.util.UUID.randomUUID().toString()
+        assertNotNull(AssistedMember("bad id",value,value).problem)
+        assertNotNull(AssistedMember("account1","account1","account1").problem)
+        assertNotNull(AssistedMember("account1",value,"").problem)
+        val form = AssistedMember("account1",value,value)
+        assertNull(form.problem)
+        assertFalse(form.toString().contains(value))
+    }
+
     @Test fun applicationFieldsAreSeparateFromLogin() {
         val name = MemberPad("text")
         assertEquals(MemberPad.Layout.HANGUL,name.layout)

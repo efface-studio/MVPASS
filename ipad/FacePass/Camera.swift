@@ -573,13 +573,15 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         }
     }
 
-    func register(name: String, affiliation: String, consent: String?, answers: [String:String]) {
-        guard let form = authorization?.form.submission(answers), !submitting else { return }
+    func register(name: String, affiliation: String, consent: String?, answers: [String:String], member: AssistedMember) {
+        guard let grant = authorization, let form = grant.form.submission(answers), !submitting,
+              member.problem == nil, member.login.isEmpty || grant.canIssueMember else { return }
+        let credentials = member.credentials
         let id = operationID
         submitting = true
         operatorError = nil
         queue.async {
-            let response = Result { try self.station.createProfile(name: name, affiliation: affiliation, consent: consent, form:form) }
+            let response = Result { try self.station.createProfile(name: name, affiliation: affiliation, consent: consent, form:form, member:credentials) }
             if case .failure = response { self.station.editing = true }
             DispatchQueue.main.async {
                 guard id == self.operationID else { return }
@@ -587,6 +589,10 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
                 self.authorization = nil
                 switch response {
                 case .success: self.registered = true
+                case .failure(let error) where (error as? Retry)?.reason == "member_login_taken":
+                    self.operatorError = "이미 사용 중인 회원 아이디입니다. 새로 인증하고 다른 아이디를 입력해 주세요."
+                case .failure(let error) where (error as? Retry)?.reason == "member_unavailable":
+                    self.operatorError = "회원 계정을 발급할 권한이 없습니다. 기관 관리자에게 문의해 주세요."
                 case .failure(let error) where (error as? Retry)?.reason == "form":
                     self.operatorError = "가입 양식이 변경됐거나 응답을 확인할 수 없습니다. 새로 인증해 주세요."
                 case .failure(let error): self.operatorError = (error as? Retry)?.reason == "exists"

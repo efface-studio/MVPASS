@@ -387,6 +387,18 @@ public partial class MainWindow
         var name = Input("이름");
         Line("소속 (필수)", 18, true);
         var affiliation = Input("소속");
+        FieldButton? login = null, password = null, confirmation = null;
+        if (registration.CanIssueMember)
+        {
+            Line("회원 로그인 계정", 22, true);
+            Line("로그인 계정을 만들지 않으려면 세 칸 모두 비워 두세요.", 17);
+            Line("회원 아이디 (선택)", 18, true);
+            login = Input("회원 아이디", kind: "login");
+            Line("회원 비밀번호", 18, true);
+            password = Input("회원 비밀번호", kind: "password");
+            Line("회원 비밀번호 확인", 18, true);
+            confirmation = Input("회원 비밀번호 확인", kind: "password");
+        }
         var fields = registration.Fields.Select(Editor).ToList();
         Choice("등록하기", () =>
         {
@@ -396,17 +408,30 @@ public partial class MainWindow
                 ShowError("이름과 소속을 확인해 주세요.");
                 return;
             }
+            var account = login != null && password != null && confirmation != null
+                ? new AssistedMember(login.Text.Trim(), password.Text, confirmation.Text) : null;
+            if (account?.Problem is string problem) { ShowError(problem); return; }
             var answers = Answers(fields);
             if (answers == null) return;
+            if (password != null && confirmation != null) password.Text = confirmation.Text = "";
+            DismissPad();
             _ = Run(async ct =>
             {
-                var reply = await station!.RegisterAsync(registration, user, group, answers, ct);
+                var reply = await station!.RegisterAsync(registration, user, group, answers, ct, account);
                 ct.ThrowIfCancellationRequested();
                 switch (reply.Text("action"))
                 {
                     case "registered": Receipt("사용자 등록 완료", "사용자 번호 " + reply.Text("employee_no"), seconds: 8); break;
                     case "exists": Receipt("이미 등록된 사용자입니다", "이름과 소속을 확인해 주세요.", success:false); break;
-                    default: Receipt("등록하지 못했습니다", reply.Optional("reason") ?? "담당자 키와 등록 항목을 확인해 주세요.", success:false); break;
+                    default:
+                        string reason = reply.Optional("reason") switch
+                        {
+                            "member_login_taken" => "이미 사용 중인 회원 아이디입니다. 새로 인증하고 다른 아이디를 입력해 주세요.",
+                            "member_unavailable" => "회원 계정을 발급할 권한이 없습니다. 기관 관리자에게 문의해 주세요.",
+                            string detail => detail,
+                            _ => "담당자 키와 등록 항목을 확인해 주세요."
+                        };
+                        Receipt("등록하지 못했습니다", reason, success:false); break;
                 }
             });
         }, true);

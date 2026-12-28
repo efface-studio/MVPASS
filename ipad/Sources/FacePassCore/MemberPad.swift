@@ -1,5 +1,30 @@
 import Foundation
 
+/// The account belongs only to this assisted registration. It is never
+/// encoded as part of the organization's configurable form responses.
+struct AssistedMember {
+    var login = ""
+    var password = ""
+    var confirmation = ""
+
+    var problem: String? {
+        if login.isEmpty { return nil }
+        guard login.range(of:"^[a-zA-Z0-9._-]{1,64}$",options:.regularExpression) != nil else {
+            return "아이디는 영문, 숫자, 마침표, 밑줄, 하이픈으로 입력해 주세요."
+        }
+        guard password.trimmingCharacters(in:.whitespacesAndNewlines).unicodeScalars.count >= 8,
+              password.unicodeScalars.count <= 256, password != login, password != login.lowercased() else {
+            return "비밀번호는 아이디와 다르게 8자 이상 입력해 주세요."
+        }
+        return password == confirmation ? nil : "비밀번호가 일치하지 않습니다."
+    }
+
+    var credentials: [String:String]? {
+        guard !login.isEmpty, problem == nil else { return nil }
+        return ["login":login,"password":password]
+    }
+}
+
 /// A per-visit keyboard. Only the login display can opt in to showing its password.
 struct MemberPad {
     enum Layout { case letters, digits, symbols, hangul }

@@ -59,7 +59,25 @@ data class OperatorState(
 data class RegistrationGrant(
     val site: String, val expires: Long, val validUntil: Long, val biometric: Boolean,
     val form: SignupForm, val panel: OperatorState?, val purpose: Purpose,
+    val canIssueMember: Boolean = false,
 )
+
+// Keep credentials out of the organization's custom answers and diagnostic strings.
+internal class AssistedMember(private val login: String, private val password: String, confirmation: String) {
+    val problem = when {
+        login.isEmpty() && password.isEmpty() && confirmation.isEmpty() -> null
+        !AttendanceOptions.validLogin(login) -> "아이디는 영문, 숫자, 마침표, 밑줄, 하이픈으로 입력해 주세요."
+        password.trim().length < 8 || password.length > 256 || password == login || password == login.lowercase() ->
+            "비밀번호는 아이디와 다르게 8자 이상 입력해 주세요."
+        password != confirmation -> "비밀번호가 일치하지 않습니다."
+        else -> null
+    }
+
+    fun credentials(): JSONObject? {
+        check(problem == null)
+        return if (login.isEmpty()) null else JSONObject().put("login",login).put("password",password)
+    }
+}
 
 fun enrollmentProgress(completed: Int,current: Int): List<Int> {
     require(completed in 0..3 && current in 0..99)

@@ -353,6 +353,42 @@ class OperatorPanel(
         link("잠그고 나가기",true,::close)
     }
 
+    private fun passwordField(label: String, kind: Int): EditText {
+        val edit = field(label,kind or InputType.TYPE_TEXT_VARIATION_PASSWORD,256)
+        body.removeView(edit)
+        val row = FrameLayout(owner)
+        edit.setPadding(dp(14),dp(6),dp(76),dp(6))
+        edit.isLongClickable = false
+        edit.setTextIsSelectable(false)
+        row.addView(edit,-1,-2)
+        val mask = android.text.method.PasswordTransformationMethod.getInstance()
+        val eye = android.widget.ImageButton(owner).apply {
+            setImageResource(android.R.drawable.ic_menu_view)
+            background = RippleDrawable(ColorStateList.valueOf(0x241B2B40),null,null)
+            isSaveEnabled = false
+        }
+        fun reveal(visible: Boolean) {
+            edit.transformationMethod = if (visible) null else mask
+            edit.setSelection(edit.text.length)
+            eye.contentDescription = label + if (visible) " 숨기기" else " 보기"
+            eye.setColorFilter(if (visible) blue else muted)
+        }
+        row.addView(eye,FrameLayout.LayoutParams(dp(64),dp(60),Gravity.END or Gravity.CENTER_VERTICAL))
+        body.addView(row,align())
+        dock.attach(edit,label,"password")
+        val activate = edit.onFocusChangeListener
+        edit.setOnFocusChangeListener { view, active ->
+            if (!active) reveal(false)
+            activate?.onFocusChange(view,active)
+        }
+        eye.setOnClickListener {
+            edit.requestFocus()
+            reveal(edit.transformationMethod != null)
+        }
+        reveal(false)
+        return edit
+    }
+
     private fun register(grant: RegistrationGrant) {
         section("사용자 등록",grant.expires-epoch())
         val end=DateTimeFormatter.ofPattern("yyyy.MM.dd HH:mm").withZone(ZoneId.of("Asia/Seoul"))
@@ -363,6 +399,16 @@ class OperatorPanel(
         val affiliation=field("소속",kind,80)
         dock.attach(name,"이름")
         dock.attach(affiliation,"소속")
+        val member = if (grant.canIssueMember) {
+            text("회원 로그인 계정",22,ink).setTypeface(null,Typeface.BOLD)
+            text("로그인 계정을 만들지 않으려면 세 칸 모두 비워 두세요.",16)
+            val login = field("회원 아이디 (선택)",kind,64)
+            dock.attach(login,"회원 아이디","login")
+            val password = passwordField("회원 비밀번호",kind)
+            val confirmation = passwordField("회원 비밀번호 확인",kind)
+            val read = { AssistedMember(login.text.toString().trim(),password.text.toString(),confirmation.text.toString()) }
+            read
+        } else null
         if(grant.form.instructions.isNotEmpty()) text(grant.form.instructions)
         val controls=QuestionInputs(owner,dock=dock,add={ body.addView(it,align()) },
             titleFor={ text(it,18,ink) },makeEditor={ label,_ -> field(label,kind,80) },hint={ text(it,16) })
@@ -385,17 +431,20 @@ class OperatorPanel(
             val team=affiliation.text.toString().trim()
             val evidence=consent?.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
             val answers=inputs.mapValues { it.value() }
-            val problem=grant.form.problem(answers)
+            val account = member?.invoke()
+            val problem = account?.problem ?: grant.form.problem(answers)
             if (!personal.isChecked || !validField(who) || !validField(team) ||
                 evidence!=null && !validField(evidence)) {
                 note.text="이름, 소속과 동의 내용을 확인하세요."
             } else if (problem != null) {
                 note.text=problem
             } else {
+                val credentials = account?.credentials()
+                dock.reset()
                 skeleton.display(LoadingLayout.RESULT)
                 busy=true
                 worker.execute {
-                    val result=runCatching { station.createProfile(who,team,evidence,grant.form.submission(answers)) }
+                    val result=runCatching { station.createProfile(who,team,evidence,grant.form.submission(answers),credentials) }
                     owner.runOnUiThread {
                         if (!dialog.isShowing || expected!=generation) return@runOnUiThread
                         if(result.isSuccess) close()
@@ -404,6 +453,8 @@ class OperatorPanel(
                             unlock()
                             errorLabel().text=when((result.exceptionOrNull() as? Retry)?.reason) {
                                 "exists" -> "같은 이름과 소속으로 등록된 사용자가 있습니다."
+                                "member_login_taken" -> "이미 사용 중인 회원 아이디입니다. 새로 인증하고 다른 아이디를 입력해 주세요."
+                                "member_unavailable" -> "회원 계정을 발급할 권한이 없습니다. 기관 관리자에게 문의해 주세요."
                                 "form" -> "가입 양식이 변경됐거나 응답을 확인할 수 없습니다. 새로 인증해 주세요."
                                 else -> "등록 결과를 관리자에서 확인한 뒤 다시 시도하세요."
                             }

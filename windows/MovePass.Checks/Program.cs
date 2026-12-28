@@ -32,6 +32,26 @@ bool Refuses(Action action)
 
 await UpdateChecks.Run(Check);
 
+{
+    var secretValue = Guid.NewGuid().ToString();
+    var entry = new AssistedMember("member-qa", secretValue, secretValue);
+    Registration Grant(bool allowed) => new(JsonSerializer.SerializeToElement(new
+    {
+        site_name = "시험", grant = Guid.NewGuid().ToString(), expires_at = 20, valid_until = 200,
+        form = new { revision = 1, fields = Array.Empty<string>() }, can_issue_member = allowed
+    }));
+    Check(Refuses(() => Grant(false).Values("회원", "그룹", new(), entry)), "발급 권한 없는 담당자의 계정 발급 거부");
+    var submission = JsonSerializer.SerializeToElement(Grant(true).Values("회원", "그룹", new(), entry));
+    var account = submission.GetProperty("member");
+    Check(account.GetProperty("login").GetString() == "member-qa" && account.EnumerateObject().Count() == 2 &&
+        !submission.GetProperty("form").ToString().Contains(secretValue), "가입 양식과 로그인 계정 분리");
+    Check(new AssistedMember("bad id", secretValue, secretValue).Problem != null &&
+        new AssistedMember("example9", "example9", "example9").Problem != null &&
+        new AssistedMember("member", secretValue, "").Problem != null &&
+        !JsonSerializer.SerializeToElement(Grant(true).Values("회원", "그룹", new(), new AssistedMember("", "", "")))
+            .TryGetProperty("member", out _), "잘못된 계정 검증 및 명부만 등록");
+}
+
 var applicant = new MemberPad("text", "", true);
 foreach (var key in "ㅎㅗㅇㄱㅣㄹㄷㅗㅇ") applicant.Press(key.ToString());
 Check(applicant.Mode == MemberPad.Layout.Hangul && applicant.Response == "홍길동" && !applicant.Ready, "신청자 이름 조합");
