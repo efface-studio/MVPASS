@@ -113,17 +113,22 @@ struct FaceCaptureView: View {
                         }
                         #else
                         if scanning && camera.feedback == nil {
-                            if let percent = camera.motionProgress {
+                            if enrolling {
+                                progress
+                            } else if let motion = camera.motionProgress {
                                 HStack(spacing:12) {
-                                    Text(text("동작 확인")).fixedSize()
-                                    ProgressView(value:Double(percent),total:100)
+                                    Text(text(motion.prompting ? "동작 확인" : "정면 확인 중"))
+                                        .lineLimit(1).minimumScaleFactor(0.7)
+                                    ProgressView(value:Double(motion.percent),total:100)
                                         .tint(.mint).frame(maxWidth:240)
-                                        .accessibilityLabel(text("동작 확인"))
+                                        .accessibilityHidden(true)
+                                    Text("\(motion.percent)%").monospacedDigit()
                                 }
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.white.opacity(0.85))
+                                .accessibilityElement(children:.combine)
                                 .accessibilityIdentifier("trial.motion")
-                            } else if enrolling { progress }
+                            }
                         }
                         #endif
                     }
@@ -224,8 +229,10 @@ struct FaceCaptureView: View {
                 .accessibilityIdentifier("trial.instruction")
             #if !MVPASS_FACE_CHECK
             if !compact && scanning && !camera.status.interrupted {
-                if camera.motionProgress != nil {
+                if camera.motionProgress?.prompting == true {
                     hint("화면의 안내에 따라 본인 확인 동작을 해 주세요.")
+                } else if camera.motionProgress != nil && !guide.ready {
+                    hint("눈과 코, 입이 보이게 해 주세요")
                 } else if rotating && guide.cue == nil {
                     hint("흰 선이 남은 방향으로 가볍게 움직여 주세요")
                 } else if enrolling && !guide.ready {
@@ -243,13 +250,27 @@ struct FaceCaptureView: View {
             .font(.subheadline).multilineTextAlignment(.center)
     }
 
+    private var frontTarget: Int {
+        #if !MVPASS_FACE_CHECK
+        if let motion = camera.motionProgress { return motion.percent }
+        #endif
+        return guide.frontPercent
+    }
+
+    private var progressLabel: String {
+        #if !MVPASS_FACE_CHECK
+        if camera.motionProgress?.prompting == true { return text("동작 확인") }
+        #endif
+        return text(displayedFront == 100 ? "정면 확인 완료" : "정면 확인 중")
+    }
+
     @ViewBuilder private var progress: some View {
         Group {
             if rotating && showDirections {
                 directions
             } else {
                 HStack(spacing:12) {
-                    Text(text(displayedFront == 100 ? "정면 확인 완료" : "정면 확인 중"))
+                    Text(progressLabel)
                         .lineLimit(1).minimumScaleFactor(0.7)
                     ProgressView(value:Double(displayedFront),total:100)
                         .tint(RotationOverlay.accepted)
@@ -264,9 +285,9 @@ struct FaceCaptureView: View {
             }
         }
         .frame(maxWidth:420,minHeight:26)
-        .task(id:guide.frontPercent) {
+        .task(id:frontTarget) {
             // Interpolate accepted frames only. Never advance on a timer while waiting for a frame.
-            let target = guide.frontPercent
+            let target = frontTarget
             if target < displayedFront || target == 0 {
                 displayedFront = target
                 showDirections = false

@@ -3,6 +3,23 @@ import Foundation
 /// Short-lived challenge for cameras without a depth sensor. These observations
 /// are never accepted as a depth map and never leave the camera queue.
 struct RGBPresence {
+    // Vision's 76 point constellation also includes two lateral points in
+    // noseCrest. The lowest of those can change sides on a stationary face.
+    // Both 65 and 76 point observations share the midline of the bridge.
+    // Use an observed point only, including on mirrored and cropped requests.
+    static func noseTip(crest: [Point], midline: [Point], eyes: [Point]) -> Point? {
+        guard eyes.count == 2 else { return nil }
+        let a = eyes[0], b = eyes[1]
+        let dx = b.x-a.x, dy = b.y-a.y
+        guard dx > 0, dx.isFinite, dy.isFinite else { return nil }
+        let bridge = crest.filter { point in
+            midline.contains { $0.x == point.x && $0.y == point.y }
+        }
+        guard bridge.count >= 3 else { return nil }
+        func height(_ p: Point) -> Double { (p.y-a.y)*dx - (p.x-a.x)*dy }
+        return bridge.max { height($0) < height($1) }
+    }
+
     enum Cue: Equatable {
         case left, right, blink, mouth
 
@@ -32,9 +49,29 @@ struct RGBPresence {
             self.nose = nose
         }
 
-        var atRest: Bool {
-            pose.isFrontal && expression.smallerEye >= 0.12 && expression.innerLipGap < 0.095
+        var restHint: String? {
+            if let hint = RGBPresence.frontHint(pose) { return hint }
+            if expression.smallerEye < 0.12 { return "눈을 떠 주세요" }
+            if expression.innerLipGap >= 0.095 { return "입을 다물어 주세요" }
+            return nil
         }
+        var atRest: Bool { restHint == nil }
+    }
+
+    // A centred nose can sit close to the mouth in a front-facing view.
+    // Accept that proportion only when the measured yaw, nose and lip axes
+    // independently agree. Keep the original horizontal and pitch limits.
+    static func frontHint(_ pose: TrialPose) -> String? {
+        if pose.isFrontal { return nil }
+        guard abs(pose.offset) < 0.08, abs(pose.yaw ?? 0) <= 12 else {
+            return "카메라 렌즈를 정면으로 바라봐 주세요"
+        }
+        guard pose.yaw != nil, abs(pose.pitch ?? 0) <= 13,
+              (0.28...0.72).contains(pose.vertical),
+              abs(pose.noseFromMidline) <= 0.07, abs(pose.lipOffset) <= 0.10 else {
+            return "카메라와 눈높이를 맞춰 주세요"
+        }
+        return nil
     }
 
     // Map the two eyes and mouth corners to a unit square. Under a planar
@@ -105,7 +142,8 @@ struct RGBPresence {
         let horizontal = face.offset-origin.offset
         let tip = sample.nose-baseline.nose
         let center = abs(horizontal) < 0.075 && abs(tip) < 0.065 && abs(face.roll-origin.roll) < 0.24
-        let neutral = center && face.isFrontal && eyes.smallerEye >= rest.smallerEye*0.74
+        let neutral = center && Self.frontHint(face) == nil
+            && abs(face.vertical-origin.vertical) <= 0.075 && eyes.smallerEye >= rest.smallerEye*0.74
             && eyes.innerLipGap <= rest.innerLipGap+0.042
         // Reject an out-of-order expression or a different deliberate turn.
         // Ignore involuntary blinks outside the blink challenge.

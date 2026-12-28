@@ -1291,10 +1291,10 @@ struct TrialResolution: Equatable {
 #if os(iOS) || MVPASS_DEVICE_BENCH
 import AVFoundation
 
-func withTrialFrame(_ image: CVPixelBuffer, enrollment: Bool,
+func withTrialFrame(_ image: CVPixelBuffer, enrollment: Bool, motionCheck: Bool = false,
                     detail: (DetailOutcome) -> Void = { _ in },
                     _ body: ([Face],RgbFrame) throws -> Void) throws {
-    try withVisionFrame(image,retryMirrored:true,enrollment:enrollment,alignToEyes:true,
+    try withVisionFrame(image,retryMirrored:true,enrollment:enrollment,alignToEyes:true,motionCheck:motionCheck,
                         retryGeometry:TrialAlignment().retryGeometry,rules:TrialAlignment(),detail:detail,body)
 }
 #endif

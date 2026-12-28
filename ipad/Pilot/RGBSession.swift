@@ -30,6 +30,20 @@ struct RGBSession {
     var checkingPresence: Bool { validated == nil }
     var progress: Int { challenge?.progress ?? min(18,front.count*6) }
 
+    // One continuous meter through the initial pose, the two live prompts
+    // and the three independent frontal captures. Only accepted frames count.
+    struct Preparation: Equatable {
+        let percent: Int
+        let prompting: Bool
+    }
+    var preparation: Preparation? {
+        if checkingPresence {
+            return Preparation(percent:enrolling ? progress*4/5 : progress, prompting:challenge != nil)
+        }
+        guard enrolling, !guide.ready else { return nil }
+        return Preparation(percent:80 + guide.frontPercent/5,prompting:false)
+    }
+
     init(enrolling: Bool, gallery: [[Vector]]) {
         self.enrolling = enrolling
         self.gallery = gallery
@@ -119,15 +133,17 @@ struct RGBSession {
         }
         priorFace = face
         if checkingPresence {
-            guard let reading = RGBPresence.Reading(face) else {
+            // Use the detector's original angles. The fallback yaw above is
+            // for pixel alignment only and is not independent pose evidence.
+            guard let reading = RGBPresence.Reading(faces[i]) else {
                 status.instruction = "눈과 입이 보이도록 해 주세요"
                 return nil
             }
             lastGood = now
             if challenge == nil {
-                guard reading.atRest else {
+                if let hint = reading.restHint {
                     front.removeAll(); firstReading = nil; reference = nil
-                    status.instruction = "입을 다물고 정면을 바라봐 주세요"
+                    status.instruction = hint
                     return nil
                 }
                 if let first = front.first, !reading.pose.stable(since:first.pose) {
@@ -135,6 +151,7 @@ struct RGBSession {
                 }
                 if reference == nil { reference = vector; firstReading = now }
                 if front.count < 3 { front.append(reading) }
+                status.instruction = "정면을 바라봐 주세요"
                 guard front.count == 3, let firstReading, now-firstReading >= 110 else { return nil }
                 challenge = RGBPresence(front:front[1],now:now)
                 status.instruction = challenge?.message ?? "정면을 바라봐 주세요"
@@ -189,7 +206,7 @@ struct RGBSession {
             turn = choices.first { ($0 == .up || $0 == .down) == (abs(y)>abs(x)) } ?? choices.first
             guard turn != nil else { guideVisitor(); return }
         } else {
-            guard pose.isFrontal else { status.instruction = "정면을 바라봐 주세요"; return }
+            if let hint = RGBPresence.frontHint(pose) { status.instruction = hint; return }
             turn = nil
         }
         var take = turn.map { takes[$0] ?? TrialTake() } ?? frontal
