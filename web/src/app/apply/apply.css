@@ -9,7 +9,13 @@
 .application-page fieldset label { min-width: 0; }
 .application-page fieldset .pick-trigger, .application-page fieldset .calendar-trigger, .application-page fieldset input:not([type="checkbox"]) { min-height: 47px; font-size: 16px; }
 .application-page > form > .btn, .receipt > .btn { padding: 15px 22px; min-height: 54px; font-size: 16px; border-radius: 11px; width: 100%; margin: 8px auto; }
-.application-page .receipt > header { display: flex; align-items: center; justify-content: space-between; }
+.application-page .receipt > header { position: relative; display: flex; align-items: center; justify-content: space-between; }
+/* A background revalidation must never move the receipt's action buttons. */
+.receipt-sync { position: absolute; inset: auto 0 0; height: 3px; background: var(--color-sea); border-radius: 2px; opacity: .32; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .receipt-sync { animation: receipt-wait 900ms ease-in-out infinite alternate; }
+  @keyframes receipt-wait { to { opacity: .78; } }
+}
 .application-page .receipt h2 { font-size: 21px; overflow-wrap: anywhere; }
 .application-page .receipt > header .icon { min-width: 44px; min-height: 44px; }
 .receipt-update { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 6px 0 16px; padding: 14px; border-radius: 10px; background: #fff6e6; color: #703c0c; }
