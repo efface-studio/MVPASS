@@ -114,21 +114,25 @@ test("세로 전용 사진, 모바일 메뉴, 동작 줄이기와 가로 영역�
   }
 });
 
-test("작은 화면에서 얼굴 특징 추출률과 측정 조건을 함께 표시한다", async ({page}) => {
+test("작은 화면에서 모의 얼굴 일치율과 측정 조건을 함께 표시한다", async ({page}) => {
   for (const [width,height] of [[320,568],[390,844],[844,390]] as const) {
     await page.setViewportSize({width,height});
     await page.goto("/home#kiosk");
     await expect(page.locator("html")).toHaveCSS("scroll-behavior","auto");
     await expect(page.locator("#kiosk")).toContainText("깊이 센서를 지원하는 기기");
-    const stat = page.locator(".mp-extraction");
+    const stat = page.locator(".mp-match-rate");
+    await expect(stat.locator("strong")).toHaveText("99.8%");
+    await expect(stat.locator("small")).toHaveText("합성 깊이 사용 · 2초 내 419/420회 일치");
     await stat.evaluate(el => el.scrollIntoView({behavior:"instant", block:"center"}));
     await expect(stat).toBeInViewport({ratio:.99});
     await expect(stat.locator("small")).toBeInViewport({ratio:.99});
     await expect(stat.locator("strong")).toHaveCSS("color","rgb(132, 181, 255)");
     expect(await stat.evaluate(node=>parseFloat(getComputedStyle(node.querySelector("strong")!).fontSize) >
       parseFloat(getComputedStyle(node).fontSize))).toBe(true);
-    await stat.getByRole("button",{name:"얼굴 특징 추출률 측정 방법"}).click();
-    const method = page.getByRole("dialog",{name:"얼굴 특징 추출률 측정 방법"});
+    await stat.getByRole("button",{name:"모의 얼굴 일치율 측정 방법"}).click();
+    const method = page.getByRole("dialog",{name:"모의 얼굴 일치율 측정 방법"});
+    await expect(method).toContainText("같은 얼굴");
+    await expect(method).toContainText("실제 이용자의 인증 성공률");
     const close = method.getByRole("button",{name:"닫기"});
     await expect(close).toBeInViewport({ratio:.99});
     await close.click();

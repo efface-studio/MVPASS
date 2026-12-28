@@ -5,6 +5,9 @@ test("기기 연동 영상 바로 다음에 얼굴 등록 안내가 이어진다
     await page.goto(prefix + "/#desk");
     const enrollment = page.locator("#desk + #kiosk");
     await expect(enrollment.locator("#kiosk-title")).toBeAttached();
+    await expect(enrollment.locator(".mp-match-rate strong")).toHaveText("99.8%");
+    await expect(enrollment.locator(".mp-match-rate small")).toContainText(/419.*420|420.*419/);
+    await expect(enrollment).not.toContainText("98.3%");
     await expect(page.locator('#attendance, a[href$="#attendance"], a[href$="#member-login"], .mp-auth-anchor')).toHaveCount(0);
     await expect(page.locator('.mp-rail a[href="#desk"] + a[href="#kiosk"]')).toHaveCount(1);
     await expect(page.locator("#start .mp-verified")).toHaveCount(1);
@@ -18,7 +21,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     await page.goto("/home#kiosk");
     const enrollment = page.locator("#kiosk");
     await expect(enrollment).toBeInViewport();
-    for (const [width, height] of [[844, 390], [390, 844], [1440, 880]]) {
+    for (const [width, height] of [[844, 390], [390, 844], [1440, 880]] as const) {
       await page.setViewportSize({ width, height });
       await expect.poll(() => enrollment.evaluate(el => {
         const previous = el.previousElementSibling!;

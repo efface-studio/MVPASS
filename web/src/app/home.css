@@ -339,24 +339,25 @@ html:has(.mp-site dialog[open]) { overflow: hidden; }
 }
 .mp-kiosk { grid-template-columns: 1.21fr 1fr; gap: clamp(42px,8vw,134px); }
 .mp-in-person h2 { margin-bottom: 30px; }
-.mp-extraction { margin-top: clamp(14px,2.7svh,28px); font-size: clamp(18px,1.45vw,22px); font-weight: 650; }
-.mp-extraction strong { color: #154ed6; font-size: 1.26em; font-weight: 750; letter-spacing: -.035em; }
-.mp-extraction button {
+.mp-match-rate, .mp-match-rate-method { font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+.mp-match-rate { margin-top: clamp(14px,2.7svh,28px); font-size: clamp(18px,1.45vw,22px); font-weight: 650; }
+.mp-match-rate strong { font-family: var(--font-sans); color: #154ed6; font-size: 1.26em; font-weight: 750; letter-spacing: -.035em; }
+.mp-match-rate button {
   display: inline-grid; place-items: center; vertical-align: middle;
   width: 36px; height: 36px; color: #556373; border-radius: 50%;
 }
-.mp-extraction button:hover { color: #154ed6; background: #fff9; }
-.mp-extraction small { display: block; color: #495669; font-size: clamp(12px,1vw,14px); font-weight: 500; line-height: 1.55; margin-top: 3px; }
-.mp-site .mp-extraction-method { width: min(92vw, 460px); padding: 0 clamp(18px, 5vw, 26px) 24px; margin: auto; border-radius: 20px; }
-.mp-extraction-method::backdrop { background: #0b122474; }
-.mp-extraction-method header {
+.mp-match-rate button:hover { color: #154ed6; background: #fff9; }
+.mp-match-rate small { display: block; color: #495669; font-size: clamp(12px,1vw,14px); font-weight: 500; line-height: 1.55; margin-top: 3px; }
+.mp-site .mp-match-rate-method { width: min(92vw, 460px); padding: 0 clamp(18px, 5vw, 26px) 24px; margin: auto; border-radius: 20px; }
+.mp-match-rate-method::backdrop { background: #0b122474; }
+.mp-match-rate-method header {
   position: sticky; top: 0; background: white; padding: 12px 0 10px;
   display: flex; align-items: center; justify-content: space-between; gap: 6px;
 }
-.mp-extraction-method h3 { font-size: clamp(17px, 5vw, 19px); font-weight: 700; line-height: 1.4; }
-.mp-extraction-method button { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-right: -10px; border-radius: 9px; }
-.mp-extraction-method button:hover { background: #f0f4fa; }
-.mp-site .mp-extraction-method p { color: #3c4758; margin-top: 12px; font-size: 16px; line-height: 1.65; }
+.mp-match-rate-method h3 { font-size: clamp(17px, 5vw, 19px); font-weight: 700; line-height: 1.4; }
+.mp-match-rate-method button { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-right: -10px; border-radius: 9px; }
+.mp-match-rate-method button:hover { background: #f0f4fa; }
+.mp-site .mp-match-rate-method p { color: #3c4758; margin-top: 12px; font-size: 16px; line-height: 1.65; }
 .mp-in-person a { display: inline-block; color: #194dce; font-size: 16px; font-weight: 590; border-bottom: 1px solid #bdcff9; padding-block: 3px; margin-top: 31px; }
 .mp-in-person a:hover { border-bottom-color: currentColor; }
 .mp-site .mp-zoom { width: min(96vw,1580px); max-height: 94dvh; text-align: left; }
@@ -451,7 +452,7 @@ html:has(.mp-site dialog[open]) { overflow: hidden; }
   .mp-in-person { text-align: center; }
   .mp-in-person p { text-wrap: balance; margin-inline: auto; max-width: 22em; font-size: 16px; }
   .mp-in-person h2 { margin-bottom: 20px; }
-  .mp-extraction { font-size: 18px; margin-top: 12px; }
+  .mp-match-rate { font-size: 18px; margin-top: 12px; }
   .mp-in-person a { margin-top: 20px; }
 
   .mp-faq { grid-template-columns: 1fr; gap: 15px; }
