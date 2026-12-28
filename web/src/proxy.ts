@@ -3,7 +3,9 @@ import { NextRequest, NextResponse } from "next/server";
 export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const dev = process.env.NODE_ENV === "development";
+  const landing = /^\/(?:home|en|zh|ja)?$/.test(request.nextUrl.pathname) && process.env.FP_ADMIN_ROOT !== "1";
   const policy = [
+    ...(landing ? ["media-src 'self' blob:"] : []),
     "default-src 'self'",
     "script-src 'self' 'nonce-" + nonce + "' 'strict-dynamic'" + (dev ? " 'unsafe-eval'" : ""),
     "style-src 'self' 'unsafe-inline'",
@@ -19,6 +21,7 @@ export function proxy(request: NextRequest) {
   headers.set("x-nonce", nonce);
   // Existing dedicated console installations retain their root URL and hash links.
   const { pathname } = request.nextUrl;
+  headers.set("x-mp-lang", pathname.match(/^\/(en|zh|ja)(?:\/|$)/)?.[1] ?? "ko");
   const adminRoot = pathname === "/" && process.env.FP_ADMIN_ROOT === "1";
   const options = { request: { headers } };
   const response = adminRoot
@@ -28,4 +31,4 @@ export function proxy(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: ["/", "/home", "/guide", "/guide/:topic", "/pricing", "/admin", "/operator", "/member", "/apply", "/install"] };
+export const config = { matcher: ["/policies/:path*", "/en/:path*", "/zh/:path*", "/ja/:path*", "/", "/home", "/guide", "/guide/:topic", "/pricing", "/admin", "/operator", "/member", "/apply", "/install"] };

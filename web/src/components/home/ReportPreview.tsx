@@ -1,5 +1,6 @@
 "use client";
 
+import { words, type Language } from "@/lib/publicLocale";
 import { useState } from "react";
 import {
   AlignCenter, AlignLeft, Bold, ChevronDown, FileSpreadsheet, FileText, Funnel,
@@ -72,13 +73,14 @@ function Ribbon({title}:{title:string}) {
   </div>;
 }
 
-export function ReportPreview() {
+export function ReportPreview({lang = "ko"}: {lang?: Language}) {
+  const t = words(lang);
   const [format,select]=useState<"Excel"|"PDF">("Excel");
   const [index,show]=useState(0);
   const sheet=sheets[index]??sheets[0];
   const excel=format==="Excel";
   return <div className="mp-report" data-format={format}>
-    <div className="mp-report-controls" role="group" aria-label="실적 보고서 예시 형식">
+    <div className="mp-report-controls" role="group" aria-label={t("실적 보고서 예시 형식","Report format","报表格式","報告書形式")}>
       {formats.map(([label,Icon])=><button type="button" key={label} aria-pressed={label===format}
         aria-controls="performance-example" onClick={()=>select(label)}><Icon aria-hidden size={18}/>{label}</button>)}
     </div>
@@ -105,10 +107,10 @@ export function ReportPreview() {
             <span>{index===0?"개인정보 가림 처리":"청소년센터"}</span>
           </div>
         </div>
-        <div className="mp-sheet-tabs" role="group" aria-label={excel?"워크시트 선택":"PDF 페이지 선택"}>
+        <div className="mp-sheet-tabs" role="group" aria-label={t(excel?"워크시트 선택":"PDF 페이지 선택","Select sheet","选择页面","ページ選択")}>
           {sheets.map(({name},i)=><button key={name} type="button" aria-pressed={index===i}
-            onClick={()=>show(i)}>{name}</button>)}
-          <small>예시</small>
+            onClick={()=>show(i)}>{[t(name,"Participants","参加者","名簿"),t(name,"Age & sex","年龄与性别","年齢・性別"),t(name,"Quarter","季度","四半期")][i]}</button>)}
+          <small>{t("예시","Sample","示例","例")}</small>
         </div>
       </div>
     </div>

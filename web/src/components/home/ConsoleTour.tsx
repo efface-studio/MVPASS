@@ -2,116 +2,70 @@
 
 import Image from "next/image";
 import { Expand, X } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { sceneSteps, useScrollScene } from "./useScrollScene";
+import { useEffect, useRef, useState } from "react";
+import { words, type Language } from "@/lib/publicLocale";
 
-// The zoom dialog below still opens the original, full-width capture.
-const previewSize = "(max-width: 800px) 90vw, (max-width: 1360px) 82vw, 1030px";
-const screens = [
-  {
-    label: "운영 현황",
-    src: "/product/admin-overview.webp?v=174",
-    alt: "운영 현황의 출석과 예약 건수, 온라인 키오스크 수, 승인과 수령을 기다리는 신청 목록",
-    copy: "지점별 출석과 예약, 지금 처리할 신청을 확인하세요.",
-  },
-  {
-    label: "출석·이용 기록",
-    src: "/product/admin-visits.webp?v=174",
-    alt: "청소년센터 출석·이용 기록 첫 줄에 이서윤, 정기 회원, 13:10:41, 단말 얼굴인식이 표시됩니다.",
-    copy: "이서윤님(정기 회원)의 오후 1:10:41 출석이 첫 줄에 기록됐어요.",
-  },
-  {
-    label: "예약 관리",
-    src: "/product/admin-bookings.webp?v=174",
-    alt: "서비스 이름과 예약 시간, 이용 상태를 보여 주는 예약 관리 목록",
-    copy: "지점별 예약을 등록하고 이용을 마친 내역과 남은 예약을 구분하세요.",
-  },
-] as const;
-
-const timing = sceneSteps(.38, .69);
-
-export function ConsoleTour() {
-  const [selected, select] = useState(0);
-  const current = useRef(0);
-  const screen = screens[selected] ?? screens[0];
+export function ConsoleTour({lang="ko"}:{lang?: Language}) {
+  const t = words(lang);
+  const root = useRef<HTMLElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
-  const tabs = useRef<HTMLDivElement>(null);
-
-  function change(index: number) {
-    if (index === current.current || dialog.current?.open) return;
-    current.current = index;
-    select(index);
+  const [zoom, setZoom] = useState<number>();
+  const screens = [
+    [t("운영 현황","Overview","运营概况","運営状況"),
+      t("오늘 몇 명이 왔는지, 어떤 일이 남았는지","See today’s numbers and pending tasks","查看今日签到与待办事项","今日の来館者と残りの業務"),
+      t("이페이스 본점과 마포점의 출석 인원, 남은 예약, 연결된 키오스크를 한눈에 확인해요.","Check attendance, upcoming bookings and connected kiosks across both efface locations.","同时查看 efface 总店和麻浦店的签到、剩余预约与终端状态。","イフェイスの本店と麻浦店の出席、残りの予約、端末の接続状況を確認できます。")],
+    [t("출석·이용 기록","Attendance log","签到记录","出席・利用記録"),
+      t("어디서 어떻게 출석했는지 바로 확인해요.","See where and how people checked in.","快速了解签到地点和方式。","場所も認証方法もすぐ確認。"),
+      t("오후 1시 10분, 홍길동님이 1층 로비에서 얼굴인식으로 출석했어요. 이름과 날짜로 지난 기록도 찾을 수 있어요.","Hong checked in by face at 1:10 pm in the lobby. Find past visits by name and date.","洪吉童于下午 1:10 在一楼大厅刷脸签到。您也可以按姓名和日期查找记录。","午後1時10分に洪吉童さんが1階ロビーで顔認証。名前や日付からも検索できます。")],
+    [t("예약 관리","Bookings","预约管理","予約管理"),
+      t("예약 시간과 승인 상태를 함께 살펴보세요.","Review times and approvals together.","同时查看预约时间和审批状态。","予約時間と承認状況を一覧で。"),
+      t("세미나실 A에 6명 예약이 들어왔어요. 담당자가 장소와 인원을 확인하고 승인할 수 있어요.","A group of six requested Seminar Room A. Staff can check the details before approving.","有 6 人申请使用 A 研讨室。工作人员核对场地和人数后即可批准。","セミナー室Aに6名の申請。担当者が場所と人数を確認し、承認できます。")],
+  ] as const;
+  useEffect(()=>{
+    const section=root.current;
+    if (!section) return;
+    const cards=Array.from(section.querySelectorAll<HTMLElement>("article"));
+    const observer=new IntersectionObserver(entries=>{
+      for (const e of entries) if (e.isIntersecting) {
+        section.dataset.index=String(cards.indexOf(e.target as HTMLElement));
+      }
+    },{rootMargin:"-45% 0px -45%"});
+    cards.forEach(card=>observer.observe(card));
+    return ()=>observer.disconnect();
+  },[]);
+  const expand=t("크게 보기","Zoom","放大","拡大");
+  const sample=t("이페이스 · 예시 데이터","efface · Sample data","efface · 示例数据","efface · サンプルデータ");
+  function open(i:number) {
+    setZoom(i);
+    dialog.current?.showModal();
   }
-  // Snap the preview, tab, and caption to one index without moving the page.
-  const { scene, seek } = useScrollScene(() => {}, p => change(timing.index(p)), timing);
-  // Prepare all three tabs while the preceding scene is fading. Native lazy
-  // loading alone can miss the two offscreen slides on narrow viewports.
-  const [near, setNear] = useState(false);
-  useEffect(() => {
-    const root = scene.current;
-    if (!root) return;
-    const observer = new IntersectionObserver(entries => {
-      if (!entries.some(entry => entry.isIntersecting)) return;
-      setNear(true);
-      observer.disconnect();
-    });
-    observer.observe(root);
-    return () => observer.disconnect();
-  }, [scene]);
-
-  function goTo(index: number) {
-    change(index);
-    seek([0.21, 0.535, 0.87][index] ?? 0);
-  }
-  function arrows(event: KeyboardEvent) {
-    const n = screens.length;
-    const position = { ArrowRight:(selected+1)%n, ArrowLeft:(selected+n-1)%n, Home:0, End:n-1 };
-    if (!Object.hasOwn(position, event.key)) return;
-    const next = position[event.key as keyof typeof position];
-    event.preventDefault();
-    goTo(next);
-    tabs.current?.querySelectorAll("button")[next]?.focus({preventScroll:true});
-  }
-  return <section ref={scene} className="mp-tour" id="console" aria-labelledby="tour-title">
-    <div className="mp-tour-stage" data-pin>
-      <div className="mp-frame mp-theater" data-index={selected}>
-        <h2 id="tour-title">여러 지점의 출석과 예약을 <br/>한 화면에서 관리하세요.</h2>
-        <div ref={tabs} role="tablist" aria-label="관리자 화면 선택" className="mp-tabs" onKeyDown={arrows}>
-          {screens.map(({label}, i) => <button key={label} role="tab" id={"tour-tab-"+i}
-            type="button" aria-selected={selected === i} aria-controls="tour-panel" tabIndex={selected === i ? 0 : -1}
-            onClick={() => goTo(i)}>{label}</button>)}
-        </div>
-        <div role="tabpanel" id="tour-panel" aria-labelledby={"tour-tab-"+selected}>
-          <div className="mp-caption">
-            {screens.map(({label,copy}, i) => <p key={label} aria-hidden={selected !== i}>{copy}</p>)}
-          </div>
-          <button className="mp-preview-zoom" type="button" aria-label={screen.label+" 화면 크게 보기"}
-            onClick={() => dialog.current?.showModal()}>
-            <span className="mp-monitor-fit">
-              <span className="mp-workstation">
-                <span className="mp-window">
-                  <span className="mp-view">
-                    <span className="mp-slides">
-                      {screens.map(({label,src,alt}, i) =>
-                        <span key={label} aria-hidden={selected !== i} className="mp-slide">
-                          <Image src={src} alt={alt} width={1995} height={1275} sizes={previewSize} loading={near ? "eager" : "lazy"} />
-                          {i===1 && <span className="mp-latest-visit" aria-hidden/>}
-                        </span>)}
-                    </span>
-                  </span>
-                </span>
-              </span>
-            </span>
-            <small>관리자 화면 예시 <span className="mp-expand"><Expand size={15} aria-hidden/>크게 보기</span></small>
+  return <section className="mp-console" ref={root} id="console" aria-labelledby="tour-title">
+    <div className="mp-frame">
+      <header><span>MovePass Admin</span>
+        <h2 id="tour-title">{t("여러 지점의 출석과 예약을","Every location,","多个分店的签到和预约","各拠点の出席と予約を")}<br/>{t("한 화면에서 관리하세요.","one dashboard.","一屏管理。","ひとつの画面で。")}</h2>
+      </header>
+      <div className="mp-console-story">
+        <div>{screens.map(([label,title,body],i)=><article key={label}>
+          <span>{label}</span><h3>{title}</h3><p>{body}</p>
+          <button type="button" onClick={()=>open(i)} aria-label={label+" "+expand}>
+            {expand}<Expand size={15} aria-hidden/>
           </button>
+          <figure><Image width={1995} height={1275} src={"/product/efface-"+i+".webp"} alt={label} unoptimized/>
+            <figcaption>{sample}</figcaption></figure>
+        </article>)}</div>
+        <div className="mp-console-demo" aria-hidden>
+          {screens.map(([label],i)=><Image key={label} width={1995} height={1275}
+            src={"/product/efface-"+i+".webp"} alt="" unoptimized/>)}
+          <span>{sample}</span>
         </div>
       </div>
     </div>
-    <dialog className="mp-zoom" ref={dialog} aria-label={screen.label+" 화면 크게 보기"}>
-      <header><h3>{screen.label}</h3><button type="button" aria-label="닫기" onClick={() => dialog.current?.close()}><X /></button></header>
-      <div tabIndex={0} role="region" aria-label="관리자 화면 확대">
-        <Image src={screen.src} alt={screen.alt} width={1995} height={1275} unoptimized />
-      </div>
+    <dialog className="mp-zoom" ref={dialog} aria-labelledby="console-preview">
+      <header><h3 id="console-preview">{screens[zoom??0]?.[0]} · {sample}</h3>
+        <button type="button" aria-label={t("닫기","Close","关闭","閉じる")} onClick={()=>dialog.current?.close()}><X/></button></header>
+      {zoom!==undefined && <div tabIndex={0} role="region" aria-label={expand}>
+        <Image src={"/product/efface-"+zoom+".webp"} width={1995} height={1275} alt={screens[zoom]?.[0]??sample} unoptimized/>
+      </div>}
     </dialog>
   </section>;
 }
