@@ -8,10 +8,10 @@ export function ramp(t: number, from: number, to: number) {
   return x * x * (3 - 2 * x);
 }
 
-export function useScrollScene(
+export function useScrollScene<T extends HTMLElement = HTMLElement>(
   paint: (stage: HTMLElement, progress: number) => void,
 ) {
-  const scene = useRef<HTMLElement>(null);
+  const scene = useRef<T>(null);
   const render = useEffectEvent(paint);
   useLayoutEffect(() => {
     const root = scene.current;

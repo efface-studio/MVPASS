@@ -335,12 +335,13 @@ test("출석 외 서비스별 FAQ와 큰 푸터 로고·슬로건을 두 페이�
   }
 });
 
-test("첫 화면 다음에 실적 보고서 예시가 나오고 같은 합계를 PDF와 Excel로 볼 수 있다",async ({page})=>{
+test("보고서는 Excel 시트만 보여주고 PDF 지원은 문구로 안내한다",async ({page})=>{
   await page.goto("/home");
   await page.locator("#site-menu").getByRole("link",{name:"서비스 소개"}).click();
   await expect(page).toHaveURL(/#overview$/);
   const section=page.locator("#overview");
-  await expect(section.locator(".mp-intro-stage")).toHaveCSS("opacity","1");
+  await expect(section.locator(".mp-chart-track .mp-intro-stage")).toHaveCSS("opacity","1");
+  await expect(section.locator(".mp-book-track .mp-intro-stage")).toHaveCSS("opacity","1");
   await expect(section).toContainText("행사 참가자 정보");
   await expect(section).toContainText("협의 후 추가");
   await expect(section.getByRole("link",{name:"맞춤 기능 문의"})).toHaveAttribute("href",/^mailto:contact@efface.dev/);
@@ -349,23 +350,23 @@ test("첫 화면 다음에 실적 보고서 예시가 나오고 같은 합계를
   await expect(report.locator("a, [download], iframe, object, embed")).toHaveCount(0);
   await expect(report.locator(".mp-tools")).toHaveCSS("display","flex");
   await expect(report.locator(".mp-workbook")).toContainText("청소년센터 ·");
-  for(const format of ["Excel","PDF"]) {
-    const choose=section.getByRole("button",{name:format,exact:true});
-    await choose.click();
-    await expect(choose).toHaveAttribute("aria-pressed","true");
-    await expect(section.getByRole("group",{name:format+" 실적 보고서 예시"})).toBeVisible();
-    await report.getByRole("button",{name:"참가자 명단"}).click();
-    await expect(report.locator("tbody tr")).toHaveCount(12);
-    await expect(report.locator(".mp-redaction")).toHaveCount(48);
-    await expect(report).not.toContainText(/010-?\d{4}-?\d{4}/);
-    await expect(report.locator(".mp-column-names th")).toHaveText(["번호","이름","연락처","거주지","연령","성별"]);
-    await report.getByRole("button",{name:"연령·성별"}).click();
-    await expect(report.locator("tbody td:not([aria-hidden]):first-of-type,tbody td[aria-hidden] + td"))
-      .toHaveText(["7세 이하","초등","중등","고등","20~24","25세 이상","합계"]);
-    await expect(report.locator("tbody tr:last-child td:not([aria-hidden])")).toHaveText(["합계","6","6","12"]);
-    await report.getByRole("button",{name:"분기 실적"}).click();
-    await expect(report.locator("tbody td:last-child")).toHaveText(["3,408","439","126","214"]);
-  }
+  await expect(section.locator("video")).toHaveCount(0);
+  await expect(section.getByRole("button",{name:"PDF"})).toHaveCount(0);
+  await expect(section.locator("#report-sample .mp-story-words > span")).toHaveText("Excel & PDF");
+  await expect(report.getByRole("button",{name:"분기 실적"})).toHaveAttribute("aria-pressed","true");
+  await expect(report.locator(".mp-formula")).toContainText("=SUM(B3:D3)");
+  await report.getByRole("button",{name:"참가자 명단"}).click();
+  await expect(report.locator("tbody tr")).toHaveCount(12);
+  await expect(report.locator(".mp-redaction")).toHaveCount(48);
+  await expect(report).not.toContainText(/010-?\d{4}-?\d{4}/);
+  await expect(report.locator(".mp-column-names th")).toHaveText(["번호","이름","연락처","거주지","연령","성별"]);
+  await report.getByRole("button",{name:"연령·성별"}).click();
+  await expect(report.locator("tbody td:not([aria-hidden]):first-of-type,tbody td[aria-hidden] + td"))
+    .toHaveText(["7세 이하","초등","중등","고등","20~24","25세 이상","합계"]);
+  await expect(report.locator("tbody tr:last-child td:not([aria-hidden])")).toHaveText(["합계","6","6","12"]);
+  await report.getByRole("button",{name:"분기 실적"}).click();
+  await expect(report.locator("tbody tr")).toHaveCount(12);
+  await expect(report.locator("tbody [data-subtotal] td:last-child")).toHaveText(["3,408","439","126","214"]);
 });
 
 test("가로형 보고서의 리본, 셀과 시트가 화면 크기와 관계없이 겹치지 않는다",async ({page})=>{
@@ -375,22 +376,30 @@ test("가로형 보고서의 리본, 셀과 시트가 화면 크기와 관계없
   const section=page.locator("#overview");
   for(const [width,height] of [[1440,900],[1366,768],[844,390],[768,1024],[390,844],[320,568]] as const) {
     await page.setViewportSize({width,height});
-    for(const format of ["Excel","PDF"]) {
-      await section.getByRole("button",{name:format,exact:true}).click();
+    let tabHeight: number | undefined;
+    for(const name of ["분기 실적","참가자 명단","연령·성별"]) {
+      await section.getByRole("button",{name,exact:true}).click();
+      const heightFromTop=await section.locator(".mp-sheet-tabs").evaluate(el=>el.getBoundingClientRect().top-el.parentElement!.getBoundingClientRect().top);
+      tabHeight ??= heightFromTop;
+      expect(heightFromTop).toBeCloseTo(tabHeight, 0);
       const layout=await section.evaluate(root=>{
         const el=(name:string)=>root.querySelector<HTMLElement>(name)!;
         const sheet=el(".mp-paper");
         const rect=(name:string)=>el(name).getBoundingClientRect();
         return {
-          stacked:rect("#overview-title").bottom<=rect(".mp-report-controls").top,
+          mirrored:innerWidth<=800
+            ? rect(".mp-dossier").bottom<=rect("#report-sample h3").top && rect("#overview-title").bottom<=rect(".mp-totals").top
+            : rect("#report-sample h3").right<=rect(".mp-dossier").left && rect(".mp-totals").right<=rect("#overview-title").left,
+          landscape:rect(".mp-dossier").width>rect(".mp-dossier").height,
           titleRow:!root.querySelector(".mp-workbook") || rect(".mp-workbook").height<rect(".mp-dossier").height/8,
-          visible:rect(".mp-sheet-note").bottom<=rect(".mp-sheet-tabs").top+1
+          visible:rect(".mp-paper table").bottom<=rect(".mp-sheet-note").top+1
+            &&rect(".mp-sheet-note").bottom<=rect(".mp-sheet-tabs").top+1
             &&rect(".mp-sheet-tabs").bottom<=rect(".mp-dossier").bottom+1,
           fits:sheet.scrollHeight<=sheet.clientHeight+2 && document.documentElement.scrollWidth<=innerWidth
             &&[...sheet.querySelectorAll("td,th")].every(cell=>cell.scrollWidth<=cell.clientWidth+1),
         };
       });
-      expect(layout,[width,height,format].join(" ")).toEqual({stacked:true,titleRow:true,visible:true,fits:true});
+      expect(layout,[width,height,name].join(" ")).toEqual({mirrored:true,landscape:true,titleRow:true,visible:true,fits:true});
     }
   }
 });
@@ -564,7 +573,7 @@ test("분기 예시 합계는 보고서와 같고 모든 기기 선택에서 해
   const values = await page.locator(".mp-totals dd").allTextContents();
   expect(values).toEqual(["3,408","439","126","214"]);
   await page.getByRole("button",{name:"분기 실적"}).click();
-  await expect(page.locator(".mp-paper tbody td:last-child")).toHaveText(values);
+  await expect(page.locator(".mp-paper tbody [data-subtotal] td:last-child")).toHaveText(values);
   const section = page.locator("#tablets");
   for (const width of [1440,390,320]) {
     await page.setViewportSize({width,height:820});
@@ -585,27 +594,38 @@ for (const [width,height] of [[1440,880],[390,844]] as const) {
     await page.setViewportSize({width,height});
     await page.goto("/");
     const films = page.locator("[data-take] video");
-    await expect(films).toHaveCount(4);
+    await expect(films).toHaveCount(3);
+    const chart = page.locator(".mp-chart-track");
+    const bar = chart.locator(".mp-months i").last();
+    for (const progress of [0,1,0]) {
+      await chart.evaluate((el,p)=>{
+        const travel = el.getBoundingClientRect().height - el.firstElementChild!.getBoundingClientRect().height;
+        scrollBy({top:el.getBoundingClientRect().top + travel*p, behavior:"instant"});
+      },progress);
+      await expect.poll(()=>bar.evaluate(el=>new DOMMatrix(getComputedStyle(el).transform).m22))
+        .toBeCloseTo(progress ? 1 : .12, 2);
+    }
+    const book = page.locator("#report-sample");
+    for (const progress of [0,1,0]) {
+      await book.evaluate((el,p)=>{
+        const travel = el.getBoundingClientRect().height - el.firstElementChild!.getBoundingClientRect().height;
+        scrollBy({top:el.getBoundingClientRect().top + travel*p, behavior:"instant"});
+      },progress);
+      await expect.poll(()=>book.locator(".mp-intro-stage").evaluate(el=>parseFloat(getComputedStyle(el).getPropertyValue("--fill"))))
+        .toBeCloseTo(progress, 2);
+    }
     test.skip(!await films.first().evaluate(el=>(el as HTMLVideoElement).canPlayType("video/mp4")), "H.264 미지원");
     for (const stage of await page.locator("[data-take]").all()) {
       const clip = stage.locator("video");
-      const report = await stage.evaluate(el=>el.classList.contains("mp-intro-stage"));
-      for (const progress of (report ? [.12,.72,1,.22] : [.1,.54,1,.23])) {
+      for (const progress of [.1,.54,1,.23]) {
         await stage.evaluate((el,p)=>{
           const track = el.parentElement!;
           const top = track.getBoundingClientRect().top - parseFloat(getComputedStyle(el).top);
           scrollBy({top:top + (track.offsetHeight - el.getBoundingClientRect().height)*p,behavior:"instant"});
         },progress);
         await expect(stage).toHaveAttribute("data-loaded","");
-        if (report && progress < .3) {
-          await expect(stage.locator(".mp-totals")).toBeInViewport({ratio:.9});
-          if (progress === .22) {
-            await expect(stage.locator(".mp-months i").last()).toHaveCSS("transform","matrix(1, 0, 0, 1, 0, 0)");
-          }
-        } else {
-          await expect(clip).toBeInViewport({ratio:.8});
-        }
-        const expected = report ? (progress < .3 ? 0 : progress === 1 ? 1 : .58) : Math.min(1,progress/.96);
+        await expect(clip).toBeInViewport({ratio:.8});
+        const expected = Math.min(1,progress/.96);
         await expect.poll(()=>clip.evaluate(el=>{
           const movie = el as HTMLVideoElement;
           return movie.seeking || !movie.paused ? -1 : movie.currentTime / movie.duration;
@@ -627,4 +647,32 @@ test("동작 줄이기는 추가 영상 없이 문서와 기기 사양, 출석 �
     await expect(stage.locator("video")).not.toHaveAttribute("src",/.+/);
   }
   expect(sources).toEqual([]);
+});
+
+test("월별 집계와 Excel 시연은 직접 선택한 항목을 유지한다",async ({page})=>{
+  await page.goto("/");
+  const chart=page.locator(".mp-chart-track");
+  const book=page.locator("#report-sample");
+  const seek=async (selector:string, progress:number)=>{
+    await page.locator(selector).evaluate((track,p)=>{
+      const travel=track.getBoundingClientRect().height-track.firstElementChild!.getBoundingClientRect().height;
+      scrollBy({top:track.getBoundingClientRect().top+travel*p, behavior:"instant"});
+    },progress);
+  };
+  await seek(".mp-chart-track",.36);
+  await expect(chart.locator("dd")).toHaveText(["1,032","126","36","58"]);
+  await seek(".mp-chart-track",.52);
+  await expect(chart.locator("dd")).toHaveText(["1,128","145","42","74"]);
+  await chart.getByRole("button",{name:"12월"}).click();
+  await seek(".mp-chart-track",.97);
+  await expect(chart.locator("dd")).toHaveText(["1,248","168","48","82"]);
+  await seek("#report-sample",.34);
+  await expect(book.locator("table")).toHaveAccessibleName("행사 참가자 명단");
+  await seek("#report-sample",.56);
+  await expect(book.locator("table")).toHaveAccessibleName("연령 및 성별 참가 현황");
+  await seek("#report-sample",.8);
+  await expect(book.locator("table")).toHaveAccessibleName("운영 실적 보고서");
+  await book.getByRole("button",{name:"참가자 명단"}).click();
+  await seek("#report-sample",.6);
+  await expect(book.locator("table")).toHaveAccessibleName("행사 참가자 명단");
 });
