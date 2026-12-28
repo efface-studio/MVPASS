@@ -49,6 +49,7 @@ export function CustomerEditor({user,details,saved,reload}:Props){
   const tierBlock=useRef<HTMLElement>(null);
   const optionsBlock=useRef<HTMLElement>(null);
   const review=useRef<HTMLElement>(null);
+  const policies=useRef<HTMLDivElement>(null);
   const options=user.options;
   const initial={...user.operation_defaults,...org?.operations};
   const [rules,setRules]=useState(initial);
@@ -85,7 +86,17 @@ export function CustomerEditor({user,details,saved,reload}:Props){
   const [name,rename]=useState(org?.name??"");
   const [slug,identify]=useState(org?.slug??"");
   const address=customerAddress(slug);
-  const changed=org&&(policyChanged||features.length!==org.features.length||features.some(f=>!org.features.includes(f))||name!==org.name||plan!==org.plan);
+  const enabled = org ? features.filter(key => !org.features.includes(key)) : [];
+  const disabled = org ? org.features.filter(key => !features.includes(key)) : [];
+  const changed = org && (policyChanged || !!enabled.length || !!disabled.length || name !== org.name || plan !== org.plan);
+  const shortcuts = [
+    {label:"기본 정보", ref:basics}, {label:"등급", ref:tierBlock}, {label:"기능", ref:optionsBlock},
+    ...(hasRules ? [{label:"운영 규칙", ref:policies}] : []),
+  ];
+  function jump(section: HTMLElement | null) {
+    section?.focus({preventScroll:true});
+    section?.scrollIntoView({block:"start"});
+  }
   async function submit(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
     if(busy||!features.length||(!org&&!address))return;
@@ -112,11 +123,8 @@ export function CustomerEditor({user,details,saved,reload}:Props){
     </div></div>}
     <form className="op-edit" method="post" onSubmit={submit}>
       <nav className="op-jump" aria-label="기관 설정 바로가기">
-        {([["기본 정보",basics],["등급",tierBlock],["기능",optionsBlock],["저장 검토",review]] as const).map(([label,ref])=>
-          <button type="button" key={label} onClick={()=>{
-            ref.current?.focus({preventScroll:true});
-            ref.current?.scrollIntoView({block:"start"});
-          }}>{label}</button>)}
+        {[...shortcuts, {label:"저장 검토", ref:review}].map(({label,ref}) =>
+          <button type="button" key={label} onClick={() => jump(ref.current)}>{label}</button>)}
       </nav>
       <div>
         <section ref={basics} tabIndex={-1} className="op-block"><h2>기본 정보</h2>
@@ -128,9 +136,9 @@ export function CustomerEditor({user,details,saved,reload}:Props){
           </div>
           <p className={"op-hint"+(slug&&!address?" negative":"")} id="slug-help">{slug&&!address
             ?"이 주소는 사용할 수 없습니다. 예약된 이름, 맨 앞이나 끝의 하이픈, 공백과 특수문자는 제외하세요."
-            :"한글, 영문 소문자, 숫자, 하이픈을 사용할 수 있습니다."}</p>
+            :org ? "전용 주소는 주소·이용 정책에서 변경할 수 있습니다." : "한글, 영문 소문자, 숫자, 하이픈을 사용할 수 있습니다."}</p>
           <CustomerLinks slug={slug} preview={!org||!active}/>
-          {org&&<a className="op-link" href={"#"+org.id+"/access"}>주소·이용 정책 변경</a>}
+
         </section>
         {!org&&<OwnerFields/>}
         <section ref={tierBlock} tabIndex={-1} className="op-block"><h2>이용 등급</h2>
@@ -141,7 +149,7 @@ export function CustomerEditor({user,details,saved,reload}:Props){
             }}>{t===plan&&<Check aria-hidden size={16}/>}{user.plans[t]}</button>)}
           </div>
         </section>
-        <section ref={optionsBlock} tabIndex={-1} className="op-block">
+        <section ref={optionsBlock} tabIndex={-1} className="op-block feature-block">
           <div className="op-setting-title">
             <h2>사용 기능 <span>{features.length}개</span></h2>
             <div className="actions"><button type="button" className="link" onClick={()=>apply(defaults(plan))}>기본값</button>
@@ -149,9 +157,10 @@ export function CustomerEditor({user,details,saved,reload}:Props){
           </div>
           <p>연결이 필요한 기능은 함께 선택되거나 해제됩니다.</p>
           <button type="button" className="link op-example" onClick={()=>showExample(true)}>청소년센터 설정 예시 불러오기</button>
-          <FeatureChannels user={user} plan={plan} selected={features} toggle={toggle}/>
+          <FeatureChannels user={user} plan={plan} previous={org?.features} selected={features} toggle={toggle}/>
           <p role="status" className="op-feedback">{features.length?note:"사용할 기능을 하나 이상 선택하세요."}</p>
         </section>
+        {hasRules && <div ref={policies} tabIndex={-1} className="op-policy-block">
         {features.includes("face")&&<section className="op-block">
           <h2>얼굴 등록 공유 범위</h2>
           <p>같은 지점의 승인된 키오스크에서 등록 정보를 함께 사용합니다.</p>
@@ -160,20 +169,29 @@ export function CustomerEditor({user,details,saved,reload}:Props){
           <p>지점 간 공유에 동의한 회원만 이용 권한이 있는 지점에서 인증할 수 있습니다. 같은 얼굴 인식 모델을 사용하는 키오스크에 적용됩니다.</p>
         </section>}
         {hasModules&&<ServiceRules selected={features} rules={rules} update={setRules} advanceDays={org?.advance_days}/>}
-        {org&&<section className="op-block">
-          <h2>이용 상태</h2>
+        </div>}
+        {org&&<section className="op-block op-state-block">
+          <h2>기관 이용 상태</h2>
           <p>일시 중지하면 기관의 관리자와 회원이 로그아웃되고 온라인 접수가 중단됩니다. 오프라인 단말에서는 기존 사용 기한이 끝나거나 다시 연결되면 반영됩니다. 기존 기록은 보존됩니다.</p>
           <button disabled={busy||!!changed} type="button" className={"btn "+(active?"negative":"")} onClick={()=>confirm(true)}>{active?"기관 이용 일시 중지":"기관 이용 재개"}</button>
           {changed&&<p className="op-hint">설정을 먼저 저장한 뒤 이용 상태를 변경하세요.</p>}
         </section>}
       </div>
       <aside ref={review} tabIndex={-1} className="op-review">
-        <h2>{org?"기관 설정":"생성할 기관"}</h2>
+        <h2>{org?"설정 요약":"생성할 기관"}</h2>
         <strong>{name||"기업·기관명"}</strong>
         <span>{address?slug+".mvpass.kr":"기관 주소"}</span>
         <dl><div><dt>이용 등급</dt><dd>{user.plans[plan]}</dd></div>
           <div><dt>사용 기능</dt><dd>{features.length}개</dd></div>
           {additions.length>0&&<div className="op-added"><dt>등급 외 추가</dt><dd>{additions.length}개</dd></div>}</dl>
+        {org && changed && <section className="op-diff" aria-label="저장 전 변경 사항">
+          <h3>저장 전 변경 사항</h3>
+          {name !== org.name && <p>기관명 변경</p>}
+          {plan !== org.plan && <p>등급 변경 · {user.plans[org.plan]} → {user.plans[plan]}</p>}
+          {!!enabled.length && <p><b>추가 {enabled.length}개</b>{labels(options,enabled)}</p>}
+          {!!disabled.length && <p><b className="negative">해제 {disabled.length}개</b>{labels(options,disabled)}</p>}
+          {policyChanged && <p>운영 규칙 변경</p>}
+        </section>}
         {additions.length>0&&<p className="op-added">{labels(options,additions)}</p>}
         {features.length>0&&<details><summary>선택한 기능 확인</summary><p>{labels(options,features)}</p></details>}
         {error&&<div role="alert" className="notice error">{error}
@@ -181,6 +199,10 @@ export function CustomerEditor({user,details,saved,reload}:Props){
         </div>}
         <button type="submit" className="btn primary" disabled={busy||!features.length||(!org&&!address)||changed===false}>{busy?"저장 중":org?"변경 사항 저장":"기관 생성"}</button>
         <a className="btn" href="#list">취소</a>
+        <nav aria-label="설정 항목으로 이동" className="review-links">
+          {shortcuts.map(({label,ref}) =>
+            <button type="button" key={label} onClick={() => jump(ref.current)}>{label}</button>)}
+        </nav>
       </aside>
     </form>
     {example&&<Modal title="청소년센터 운영 설정을 불러올까요?" save="설정에 적용" close={()=>showExample(false)} onSave={async()=>{

@@ -9,6 +9,10 @@ export function needsAttention(d: Device) {
   return d.state === "paired" && Boolean(d.assistance || !d.online || failure || d.operator_locked);
 }
 
+export function needsApproval(d: Device) {
+  return d.face_approval != null && ["pending", "changed", "expired", "stopped"].includes(d.face_approval.status);
+}
+
 export function deviceStatus(d: Device) {
   if (d.state === "new") return "연결 대기";
   if (d.state === "wipe") return "폐기 대기";
@@ -16,7 +20,7 @@ export function deviceStatus(d: Device) {
   if (d.state === "blocked") return "사용 중지";
   if (!d.online) return "오프라인";
   if (d.health && d.health !== "ok") return healthText[d.health];
-  if (d.local_sync || d.platform === "windows") return "연결됨";
+  if (d.local_sync || d.platform === "windows" || d.face_approval) return "연결됨";
   if (!d.trusted_until || d.trusted_until <= Date.now() / 1000) return "검증 대기";
   return "정상";
 }

@@ -80,7 +80,7 @@ export function Events({ctx,select}:{ctx:Context;select:(event:ManagedEvent)=>vo
   const events=useResource<ManagedEvent[]>(site?"/events"+query({site_id:site}):null,ctx.revision,15000);
   const writer=ctx.session.role!=="auditor";
   if(!sites.length)return <Empty>행사를 열 사업장을 먼저 활성화하세요.</Empty>;
-  return <section className="surface">
+  return <section className="surface event-list">
     <div className="toolbar"><SiteChoice value={site} sites={sites} choose={choose}/>
       {writer&&<button className="btn primary" onClick={()=>edit("new")}><Plus/>행사 등록</button>}</div>
     {!events.data?<Loading error={events.error}/>:!events.data.length?<Empty>등록한 행사가 없습니다.</Empty>:
@@ -89,7 +89,7 @@ export function Events({ctx,select}:{ctx:Context;select:(event:ManagedEvent)=>vo
         <tbody>{events.data.map(event=>{
           const ended=event.ends*1000<=(events.updated??0);
           return <tr key={event.id}>
-            <td data-label="행사"><div className="actions"><CatalogPhoto photo={event.photo} small/><strong>{event.name}</strong></div></td>
+            <td data-label="행사"><div className="event-identity"><CatalogPhoto photo={event.photo} small/><strong>{event.name}</strong></div></td>
             <td data-label="일정과 장소">{requestTimes(event)}<small>{event.location}</small></td>
             <td data-label="신청 / 정원">{event.registered} / {event.units}명{event.waiting>0&&<small>대기 {event.waiting}명</small>}</td>
             <td data-label="참석">{event.attended}명{event.group_total>0&&<small>인원 접수 {event.group_total}명 포함</small>}</td>

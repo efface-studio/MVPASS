@@ -1,34 +1,48 @@
 import { useState } from "react";
 import { CloudUpload, FileUp, RefreshCw } from "lucide-react";
 import { request, useResource } from "@/lib/api";
-import { Empty, Loading, Modal, Pill } from "../Shared";
+import { ListSearch } from "../ListSearch";
+import { Empty, Loading, Modal, Pager, Pill } from "../Shared";
 import { updated, type WorkspaceProps } from "./options";
 import { defaults, delivery, systemNames, type Overview, type Publication } from "./ota";
 import { IosRegistration } from "./IosRegistration";
 import { PublishUpdate } from "./PublishUpdate";
 
+const pageSize = 20;
+
 function DeviceList({data}:{data:Overview}) {
   const [query,search]=useState("");
   const [system,select]=useState("");
+  const [status, narrow] = useState("");
+  const [page, setPage] = useState(0);
   const active=new Map(data.current.filter(c=>!c.stopped_at).map(c=>[c.org_id+c.platform+c.kind,c]));
   const devices=data.organizations.flatMap(org=>org.devices.map(device=>({org,device})));
   const filtered=devices.filter(({org,device})=>
+    (!status || (status==="unreported" ? !device.reported : device.online===(status==="online"))) &&
     (!system||device.system===system)&&[org.name,org.slug,device.name].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
-  const first=devices.filter(({device})=>!device.reported).length;
+  const first=filtered.filter(({device})=>!device.reported).length;
+  const current=Math.min(page,Math.max(0,Math.ceil(filtered.length/pageSize)-1));
   return <>
-    <div className="op-filter-row">
-      <input aria-label="기관명 또는 기기명" type="search" placeholder="기관명 또는 기기명" value={query} onChange={e=>search(e.target.value)}/>
-      <select aria-label="운영체제 필터" value={system} onChange={e=>select(e.target.value)}>
+    <div className="op-filter-row" role="search" aria-label="업데이트 대상 찾기">
+      <ListSearch label="기관명 또는 기기명" placeholder="기관명 또는 기기명" value={query}
+        onChange={value=>{search(value);setPage(0);}}/>
+      <select aria-label="운영체제 필터" value={system} onChange={e=>{select(e.target.value);setPage(0);}}>
         <option value="">모든 운영체제</option>
         {Object.entries(systemNames).map(([code,title])=><option key={code} value={code}>{title}</option>)}
       </select>
-      <span className="muted">{filtered.filter(x=>x.device.online).length}대 온라인 · 총 {filtered.length}대</span>
+      <select aria-label="기기 연결 및 업데이트 확인" value={status} onChange={e=>{narrow(e.target.value);setPage(0);}}>
+        <option value="">전체 상태</option><option value="online">온라인</option>
+        <option value="offline">오프라인</option><option value="unreported">확인 기록 없음</option>
+      </select>
+      {(query || system || status) && <button type="button" className="link"
+        onClick={()=>{search("");select("");narrow("");setPage(0);}}>초기화</button>}
+      <span aria-live="polite" className="muted">{filtered.filter(x=>x.device.online).length}대 온라인 · 총 {filtered.length}대</span>
     </div>
     {first>0&&<p className="notice">아직 업데이트 확인 기록이 없는 기기가 {first}대 있습니다. 기존 버전은 기관 관리자 페이지의 설치 링크에서 OTA 지원 앱을 한 번 설치해 주세요.</p>}
     {filtered.length===0?<Empty>{devices.length?"조건에 맞는 기기가 없습니다.":"연결된 키오스크가 없습니다."}</Empty>:
     <div className="surface ota-table">
       <div aria-hidden className="ota-row ota-labels"><span>기관 · 기기</span><span>설치 버전</span><span>환영 화면</span><span>앱 업데이트</span><span>마지막 접속</span></div>
-      <ul>{filtered.map(({org,device:d})=>{
+      <ul>{filtered.slice(current*pageSize,(current+1)*pageSize).map(({org,device:d})=>{
         const display=active.get(org.id+d.system+"display"), app=active.get(org.id+d.system+"app");
         return <li className="ota-row" key={org.id+d.id}>
           <div><a className="op-link" href={"#"+org.id}>{org.name}</a><small>{d.name}</small></div>
@@ -41,6 +55,7 @@ function DeviceList({data}:{data:Overview}) {
           <div><Pill tone={d.online?"good":""}>{d.online?"온라인":"오프라인"}</Pill><small>{d.last_seen?updated(d.last_seen):"접속 기록 없음"}</small></div>
         </li>;
       })}</ul>
+      <Pager total={filtered.length} size={pageSize} page={current} set={setPage}/>
     </div>}
   </>;
 }

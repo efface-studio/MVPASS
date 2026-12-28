@@ -5,9 +5,11 @@ import { CalendarField } from "./CalendarField";
 import { useState, type FormEvent } from "react";
 import { ArrowRight, ChevronRight, Download, Search, Tablet, UserRoundCheck, WifiOff, X } from "lucide-react";
 import { errorText, exportSheet, koreanTime, query, stamp, textField, useResource } from "@/lib/api";
-import { deviceStatus, deviceTone } from "@/lib/deviceStatus";
+import { deviceStatus, deviceTone, needsApproval, needsAttention } from "@/lib/deviceStatus";
 import type { Audit, Context, Filter, Log, Page, Summary, Visit } from "@/lib/types";
-import { Empty, Loading, Pager, Pill } from "./Shared";
+import { ListSearch } from "./ListSearch";
+import { CopyValue } from "./CopyValue";
+import { Empty, Loading, Modal, Pager, Pill } from "./Shared";
 import { VisitRows } from "./Services";
 
 const result = {
@@ -76,7 +78,10 @@ export function Dashboard({ ctx }: { ctx: Context }) {
     <p>사업장에서 사용할 기능을 설정하세요.</p>
     {ctx.session.role === "owner" && <button className="btn primary" onClick={() => ctx.go("sites")}>사업장 관리 <ArrowRight /></button>}
   </section>;
-  const terminals = ctx.devices.filter(x => x.state !== "wiped");
+  const face = can(ctx.session, "face");
+  const priority = (device: Context["devices"][number]) =>
+    needsAttention(device) ? 0 : face && needsApproval(device) ? 1 : 2;
+  const terminals = ctx.devices.filter(x => x.state !== "wiped").sort((a, b) => priority(a) - priority(b));
   return <div className="stack">
     {(usage||kiosk) && <section className="metrics" aria-label="운영 요약">
       {attendance && <button onClick={()=>ctx.go("visits",{purpose:"attendance",day:d.date})}><span>오늘 출석</span>
@@ -112,7 +117,7 @@ export function Dashboard({ ctx }: { ctx: Context }) {
           <button className="link" onClick={() => ctx.go("devices")}>관리 <ChevronRight /></button></div>
           {terminals.length ? <ul>{terminals.slice(0,5).map(d=><li key={d.id}><button onClick={()=>ctx.go("devices",{device_id:d.id})}>
             {d.online || d.state === "new" ? <Tablet/> : <WifiOff/>}
-            <span>{d.name}<small>{d.site_name}{d.last_seen && " · "+stamp(Date.parse(d.last_seen)/1000,false)}</small></span>
+            <span>{d.name}<small>{d.site_name}{d.last_seen && " · "+stamp(Date.parse(d.last_seen)/1000,false)}{face && needsApproval(d) && " · 얼굴 승인 필요"}</small></span>
             <Pill tone={deviceTone(d)}>{deviceStatus(d)}</Pill></button></li>)}</ul>
             : <Empty>연결할 키오스크를 등록해 주세요.</Empty>}
         </section>}
@@ -192,7 +197,7 @@ const actions: Record<string,string> = {
   "application.in_use":"이용 시작","application.completed":"이용 완료","application.canceled":"관리자 신청 취소","application.expired":"신청 정보 삭제",
   "local.expired":"보관 기한 만료 처리", "local.ticket":"기기 연결 코드 발급", "local.linked":"기존 사용자 연결", "local.ticket_rejected":"기기 연결 거부",
   "local.registered":"단말 사용자 연동", "local.retired":"단말 등록 해제", "local.attended":"단말 출석 동기화",
-  "device.local_sync":"출석 동기화 설정",
+  "device.local_sync":"출석 동기화 설정", "device.moveface":"무브페이스 연결",
   "install.issued":"앱 설치 링크 발급", "install.shared":"앱 설치 링크 다시 보기", "install.revoked":"앱 설치 링크 회수",
   "operator.issued":"관리자 키 발급", "operator.revoked":"관리자 키 회수","operator.failed":"관리자 키 확인 실패",
   "club.created":"동아리 등록","club.updated":"동아리 정보 수정","club.applied":"동아리 가입 신청",
@@ -216,20 +221,77 @@ const actions: Record<string,string> = {
   "logs.exported":"인증 기록 내보내기", "model.approved":"모델 승인", "model.disabled":"모델 중지", "templates.synced":"등록 정보 동기화", "model.downloaded":"모델 다운로드",
 };
 
+const auditPageSize = 15;
+
 export function AuditPage({ ctx }: { ctx: Context }) {
-  const devices = new Map(ctx.devices.map(d=>[d.id,d]));
-  function source(id?: string | null) {
-    const device = id ? devices.get(id) : undefined;
-    return <>{device && <><b>{device.site_name} · {device.name}</b>
-      {device.kiosk_login && <small>{device.kiosk_login}</small>}</>}<code>{id ?? "—"}</code></>;
-  }
+  const [term, search] = useState("");
+  const [action, select] = useState("");
+  const [page, setPage] = useState(0);
+  const [detail, inspect] = useState<Audit>();
   const data = useResource<Audit[]>("/audit" + query({site_id:ctx.site}),ctx.revision);
   if (!data.data) return <Loading error={data.error}/>;
-  return <section className="surface"><div className="section-head"><h2>최근 관리 작업</h2><span className="muted">최대 100건</span></div>
-    <div className="table-scroll" role="region" tabIndex={0} aria-label="감사 기록 표"><table className="record-list">
-      <thead><tr><th>작업 시각</th><th>작업</th><th>실행자 ID</th><th>대상 ID</th></tr></thead>
-      <tbody>{data.data.map(a => <tr key={a.id}><td data-label="작업 시각">{stamp(Date.parse(a.created_at)/1000)}</td><td data-label="작업">{actions[a.action] ?? a.action}</td>
-        <td data-label="실행자 ID">{source(a.actor_id)}</td><td data-label="대상 ID">{source(a.target_id)}</td></tr>)}</tbody>
-    </table></div>
+  const devices = new Map(ctx.devices.map(d => [d.id, d]));
+  const sites = new Map(ctx.sites.map(site => [site.id, site.name]));
+  const actionsHere = Array.from(new Set(data.data.map(row => row.action)));
+  const title = (action: string) => actions[action] ?? action;
+
+  function identify(id: string) {
+    const device = devices.get(id);
+    return device ? device.site_name + " · " + device.name : sites.get(id);
+  }
+  function source(id: string | null, full = false) {
+    if (!id) return "—";
+    const name = identify(id);
+    const login = devices.get(id)?.kiosk_login;
+    return <>
+      {name && <b>{name}</b>}{login && <small>{login}</small>}
+      {full ? <CopyValue label="ID" value={id}/> :
+        !name && <code title={id}>{id.length > 15 ? id.slice(0,8) + "…" + id.slice(-4) : id}</code>}
+    </>;
+  }
+
+  const needle = term.trim().toLowerCase();
+  const matching = data.data.filter(row => {
+    if (action && row.action !== action) return false;
+    if (!needle || title(row.action).toLowerCase().includes(needle)) return true;
+    return [row.actor_id, row.target_id].some(id => id && [id, identify(id), devices.get(id)?.kiosk_login]
+      .some(value => value?.toLowerCase().includes(needle)));
+  });
+  const current = Math.min(page, Math.max(0, Math.ceil(matching.length / auditPageSize) - 1));
+  return <section aria-label="최근 관리 작업">
+    <div className="list-tools audit-tools">
+      <div className="list-filters" role="search" aria-label="감사 기록 검색">
+        <ListSearch label="감사 기록 필터" value={term} placeholder="작업, 기기명, 아이디, ID"
+          onChange={q => {search(q); setPage(0);}}/>
+        <Picker label="작업 종류" value={action} onChange={value => {select(value); setPage(0);}}
+          options={[{label:"전체 작업",value:""}, ...actionsHere.map(value => ({label:title(value), value}))]}/>
+      </div>
+      <span className="list-count" role="status">최근 {data.data.length}건 중 <b>{matching.length}건</b></span>
+    </div>
+    <div className="surface">
+      {!matching.length ? <Empty>{data.data.length ? "조건에 맞는 작업이 없습니다." : "아직 기록된 관리 작업이 없습니다."}</Empty> :
+        <div className="table-scroll audit-region" role="region" aria-label="감사 기록 표">
+          <table className="audit-table">
+            <thead><tr><th>작업</th><th>작업 시각</th><th>실행자</th><th>대상</th><th><span className="sr-only">상세</span></th></tr></thead>
+            <tbody>{matching.slice(current * auditPageSize, (current + 1) * auditPageSize).map(a =>
+              <tr key={a.id}>
+                <td><strong>{title(a.action)}</strong></td>
+                <td><time dateTime={a.created_at}>{stamp(Date.parse(a.created_at)/1000)}</time></td>
+                <td>{source(a.actor_id)}</td><td>{source(a.target_id)}</td>
+                <td><button type="button" aria-label={title(a.action) + " 상세 보기"} className="icon" aria-haspopup="dialog"
+                  onClick={() => inspect(a)}><ChevronRight aria-hidden/></button></td>
+              </tr>)}</tbody>
+          </table>
+        </div>}
+      <Pager total={matching.length} page={current} set={setPage} size={auditPageSize}/>
+    </div>
+    {detail && <Modal inspector title="감사 기록 상세" close={() => inspect(undefined)}>
+      <section className="inspector-section">
+        <h3>{title(detail.action)}</h3>
+        <p>{new Intl.DateTimeFormat("ko-KR",{dateStyle:"long", timeStyle:"medium",timeZone:"Asia/Seoul"}).format(new Date(detail.created_at))} · 한국 시간</p>
+      </section>
+      <section className="inspector-section audit-id"><h3>실행자</h3>{source(detail.actor_id, true)}</section>
+      <section className="inspector-section audit-id"><h3>대상</h3>{source(detail.target_id, true)}</section>
+    </Modal>}
   </section>;
 }

@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
-import { LayoutDashboard, MonitorSmartphone, Tablet } from "lucide-react";
+import { ListSearch } from "../ListSearch";
+import { ChevronDown, LayoutDashboard, MonitorSmartphone, Tablet } from "lucide-react";
 import type { Feature, Plan } from "@/lib/features";
 import { rankAllows, type Operator, type Option } from "./options";
 
@@ -66,10 +67,10 @@ function requirement(key:Feature,screen:Screen,selected:Feature[]) {
 export function ChannelLabels({feature,selected}:{feature:Feature;selected?:Feature[]}) {
   if(!usage[feature])return null;
   return <span className="channel-labels">{usage[feature].on.map(channel=>{
-    const {Icon,label}=screens[channel];
+    const {label}=screens[channel];
     const needs=selected&&requirement(feature,channel,selected);
     return <span className={"channel-"+channel+(needs?" channel-inactive":"")} key={channel}>
-      <Icon size={13} aria-hidden/>{label}{needs&&" · "+needs}
+      {label}{needs&&" · "+needs}
     </span>;
   })}</span>;
 }
@@ -78,55 +79,88 @@ interface Props {
   user: Operator;
   plan: Plan;
   selected: Feature[];
+  previous?: Feature[];
   toggle:(option:Option)=>void;
 }
 
-export function FeatureChannels({user,plan,selected,toggle}:Props) {
+export function FeatureChannels({user,plan,selected,previous,toggle}:Props) {
   const [screen,filter]=useState<Screen|"all">("all");
   const [status,narrow]=useState("all");
+  const [query, search] = useState("");
+  const [expanded, explain] = useState(false);
+  const [folded, fold] = useState<string[]>([]);
+  const term = query.trim().toLowerCase();
   const id=useId();
   const options=user.options.filter(option=>usage[option.key]);
   const matching=options.filter(o=>(screen==="all"||usage[o.key].on.includes(screen))&&
-    (status==="all"||selected.includes(o.key)===(status==="on")));
+    (!term || (o.name + " " + o.group + " " + usage[o.key].text).toLowerCase().includes(term)) &&
+    (status==="all" || (status==="changed" ? previous?.includes(o.key)!==selected.includes(o.key) :
+      selected.includes(o.key)===(status==="on"))));
   const groups=[...new Set(matching.map(o=>o.group))];
+  const filtered = !!term || screen !== "all" || status !== "all";
+  const open = groups.some(group => !folded.includes(group));
   return <>
     <div className="channel-filter">
       <div role="group" aria-label="적용 화면">
-        <button type="button" aria-pressed={screen==="all"} onClick={()=>filter("all")}>전체 화면</button>
+        <button type="button" aria-pressed={screen==="all"} onClick={()=>{filter("all"); fold([]);}}>전체 화면</button>
         {channels.map(key=>{
           const {Icon,label}=screens[key];
           const count=options.filter(o=>usage[o.key].on.includes(key)&&selected.includes(o.key)&&!requirement(o.key,key,selected)).length;
-          return <button type="button" key={key} aria-pressed={screen===key} aria-label={label} onClick={()=>filter(key)}>
+          return <button type="button" key={key} aria-pressed={screen===key} aria-label={label} onClick={()=>{filter(key); fold([]);}}>
             <Icon size={16} aria-hidden/>{label}<span>{count}</span>
           </button>;
         })}
       </div>
-      <select aria-label="기능 선택 상태" value={status} onChange={e=>narrow(e.target.value)}>
-        <option value="all">전체 상태</option><option value="on">선택한 기능</option><option value="off">선택하지 않은 기능</option>
-      </select>
+      <div className="channel-search">
+        <ListSearch label="기관 기능 검색" value={query} placeholder="기능명 또는 설명 검색" onChange={q => {search(q); fold([]);}}/>
+        <select aria-label="기능 선택 상태" value={status} onChange={e=>{narrow(e.target.value); fold([]);}}>
+          <option value="all">전체 상태</option><option value="on">선택한 기능</option><option value="off">미선택 기능</option>
+          {previous && <option value="changed">변경한 기능</option>}
+        </select>
+      </div>
     </div>
-    <p className="channel-result" role="status">{matching.length}개 표시 · 화면별 숫자는 선택한 기능 중 해당 화면에 적용되는 개수입니다.</p>
-    {groups.map(group=><fieldset key={group} className="op-options">
-      <legend>{group}</legend>
-      {matching.filter(o=>o.group===group).map(o=>{
+    <div className="channel-result">
+      <span role="status">{filtered ? "검색 결과" : "전체"} {matching.length}개</span>
+      <button type="button" className="link" aria-pressed={expanded} onClick={() => explain(!expanded)}>
+        {expanded ? "설명 숨기기" : "설명 보기"}
+      </button>
+      {!!groups.length && <button type="button" className="link" onClick={() => fold(open ? groups : [])}>
+        {open ? "모두 접기" : "모두 펼치기"}
+      </button>}
+    </div>
+    {groups.map((group,index) => {
+      const items = matching.filter(o => o.group === group);
+      const visible = !folded.includes(group);
+      const regionId = id + "options-" + index;
+      return <section className="channel-group" key={group}>
+        <h3><button type="button" aria-expanded={visible} aria-controls={regionId}
+          onClick={() => fold(groups => visible ? [...groups, group] : groups.filter(g => g !== group))}>
+          {group}<small>{items.filter(o => selected.includes(o.key)).length} / {items.length}</small><ChevronDown size={15}/>
+        </button></h3>
+        <div className="op-options" id={regionId} hidden={!visible}>
+      {items.map(o=>{
         const checked=selected.includes(o.key);
         const missing=o.any_of.length>0&&!o.any_of.some(k=>selected.includes(k));
         const extra=!rankAllows(plan,o);
         const note=o.opt_in&&!checked?(extra?"별도 선택 · 등급 외 추가 가능":"별도 선택"):extra?(checked?"등급 외 추가 기능":user.plans[o.minimum]+" 기본 · 추가 가능"):missing?"연결할 기능 선택 필요":"";
+        const changed = previous && previous.includes(o.key) !== checked;
         return <label key={o.key} className="check channel-option">
           <input type="checkbox" aria-label={o.name} aria-describedby={id+o.key} checked={checked} onChange={()=>toggle(o)}/>
-          <span><strong>{o.name}</strong>
+          <span className="channel-content">
+            <strong>{o.name}{changed && <span className="channel-changed">{checked ? "추가" : "해제"}</span>}</strong>
             <span id={id+o.key}>
               <ChannelLabels feature={o.key} selected={selected}/>
-              <small className="channel-description">{usage[o.key].text}</small>
+              <small className={expanded ? "channel-description" : "sr-only"}>{usage[o.key].text}</small>
               {note&&<small className={extra&&checked?"op-added":"channel-note"}>{note}</small>}
             </span>
           </span>
         </label>;
       })}
-    </fieldset>)}
+        </div>
+      </section>;
+    })}
     {!matching.length&&<div className="channel-empty">조건에 맞는 기능이 없습니다.
-      <button type="button" className="link" onClick={()=>{filter("all");narrow("all");}}>필터 초기화</button>
+      <button type="button" className="link" onClick={()=>{filter("all");narrow("all");search("");fold([]);}}>필터 초기화</button>
     </div>}
   </>;
 }

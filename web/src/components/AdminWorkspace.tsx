@@ -4,13 +4,14 @@ import dynamic from "next/dynamic";
 import { StaffCalls } from "./StaffCalls";
 import { SitePicker, WorkspaceBar } from "./WorkspaceBar";
 import { useEffect, useRef, useState } from "react";
-import { ListChecks, ChartColumn, Building2, CalendarDays, ClipboardList, Inbox, House, History, UserRoundCheck, Grip,
-  Tablet, Users, UsersRound, X } from "lucide-react";
+import { ListChecks, ChartColumn, Building2, CalendarDays, ClipboardList, Inbox, House, History, UserRoundCheck,
+  Tablet, Users, UsersRound } from "lucide-react";
 import { errorText, query, request, useResource } from "@/lib/api";
 import { allowed, can } from "@/lib/features";
 import { origin } from "@/lib/publicSite";
 import type { Context, Device, Filter, Session, Site, Tab } from "@/lib/types";
-import { Brand, Loading } from "./Shared";
+import { focusDialogTrigger, Loading } from "./Shared";
+import { WorkspaceNavigation } from "./WorkspaceNavigation";
 import { Performance } from "./Performance";
 import { Dashboard, HistoryPage, AuditPage } from "./Reports";
 import { Devices, People, Sites } from "./Management";
@@ -23,18 +24,18 @@ import { Bookings, Visits } from "./Services";
 const ClubAdmin = dynamic(()=>import("./clubs/ClubAdmin"), {loading:()=> <Loading/>});
 
 const nav = [
-  ["dashboard", "운영 현황", House, "홈"],
-  ["visits", "출석·이용 기록", UserRoundCheck, "출석"],
-  ["bookings", "예약 관리", CalendarDays, "예약"],
-  ["applications", "신청 관리", Inbox, "신청"],
-  ["clubs", "동아리 관리", UsersRound, "동아리"],
-  ["people", "사용자", Users, "사용자"],
-  ["forms", "수집 항목 설정", ListChecks, "양식"],
-  ["sites", "사업장", Building2, "사업장"],
-  ["devices", "키오스크", Tablet, "키오스크"],
-  ["logs", "인증 기록", History, "인증"],
-  ["performance", "실적 보고서", ChartColumn, "실적"],
-  ["audit", "감사 기록", ClipboardList, "감사"],
+  ["dashboard", "운영 현황", House, "홈", "업무"],
+  ["visits", "출석·이용 기록", UserRoundCheck, "출석", "업무"],
+  ["bookings", "예약 관리", CalendarDays, "예약", "업무"],
+  ["applications", "신청 관리", Inbox, "신청", "업무"],
+  ["clubs", "동아리 관리", UsersRound, "동아리", "업무"],
+  ["people", "사용자", Users, "사용자", "기관 관리"],
+  ["forms", "수집 항목 설정", ListChecks, "양식", "기관 관리"],
+  ["sites", "사업장", Building2, "사업장", "기관 관리"],
+  ["devices", "키오스크", Tablet, "키오스크", "기관 관리"],
+  ["logs", "인증 기록", History, "인증", "기록 및 보고서"],
+  ["performance", "실적 보고서", ChartColumn, "실적", "기록 및 보고서"],
+  ["audit", "감사 기록", ClipboardList, "감사", "기록 및 보고서"],
 ] as const;
 
 function currentTab(session: Session): Tab {
@@ -85,16 +86,8 @@ export default function Workspace({ session, demo, signOut }: { session: Session
   const refresh = (message?: string) => { setRevision(x => x + 1); setNotice(message ?? "새로고침했습니다."); };
   const changeSite = (id: string) => { setSite(id); setFilter({}); };
   const ctx: Context = { session, sites: locations, site, devices: devices.data ?? [], revision, demo, refresh, go, changeSite };
-  const links = <nav aria-label="관리 메뉴">{nav.filter(([id])=>allowed(session,id)).map(([id, label, Icon, short]) => (
-    <a key={id} href={"#" + id} aria-current={tab === id ? "page" : undefined}
-      aria-label={label} onClick={e => {
-        if (!e.metaKey && !e.ctrlKey && e.button === 0) { e.preventDefault(); go(id); }
-      }}>
-      <span className="rail-icon"><Icon aria-hidden="true" /></span>
-      <span className="nav-short" aria-hidden="true">{short}</span>
-      <span className="nav-full">{label}</span>
-    </a>
-  ))}</nav>;
+  const items = nav.filter(([id]) => allowed(session, id))
+    .map(([id, label, icon, short, group]) => ({id, label, icon, short, group}));
   const name = nav.find(([id]) => id === tab)?.[1];
   const logout = async () => {
     try { await request("/logout", "POST", {}, session.csrf); signOut(); }
@@ -102,21 +95,15 @@ export default function Workspace({ session, demo, signOut }: { session: Session
   };
   const showMenu = () => drawer.current?.showModal();
   return <OrganizationBrand name={session.organization} branding={brand.data}>
-    <div className="shell">
+    <div className="shell" onClickCapture={focusDialogTrigger}>
     <a href="#content" className="skip">본문으로 이동</a>
     <WorkspaceBar ctx={ctx} showMenu={showMenu} logout={logout} ready={ready} />
-    <aside className="rail">
-      <button className="rail-toggle" aria-label="전체 메뉴" aria-haspopup="dialog" onClick={showMenu}><Grip /></button>
-      {links}
-    </aside>
-    <dialog className="drawer" aria-label="전체 관리 메뉴" ref={drawer}>
-      <header><Brand /><button className="icon" aria-label="메뉴 닫기" onClick={() => drawer.current?.close()}><X /></button></header>
-      <SitePicker ctx={ctx} />
-      {links}
+    <WorkspaceNavigation drawer={drawer} items={items} current={tab} navigate={go}
+      context={<><p className="drawer-organization">{session.organization}</p><SitePicker ctx={ctx}/></>}>
       <button className="btn" onClick={() => { drawer.current?.close(); ctx.refresh(); }}>새로고침</button>
       <a href={origin+"/#faq"} className="guide-link" target="_blank" rel="noopener noreferrer">이용 안내</a>
       <button className="btn" onClick={() => { drawer.current?.close(); void logout(); }}>로그아웃</button>
-    </dialog>
+    </WorkspaceNavigation>
     <div className="workarea">
       <main id="content" tabIndex={-1} ref={main}>
         <div className="page-title"><div><h1>{name}</h1>

@@ -1,3 +1,4 @@
+import type { FaceApproval } from "./faceApproval";
 import type { Entitlements } from "./features";
 import type { Kind, RequestState } from "./applications";
 
@@ -46,6 +47,7 @@ export interface Person {
 }
 
 export interface Device {
+  face_approval?: FaceApproval | null;
   kiosk_login: string | null;
   assistance?: {
     id: string;

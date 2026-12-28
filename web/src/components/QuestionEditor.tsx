@@ -6,6 +6,7 @@ import { errorText, request, useResource } from "@/lib/api";
 import type { Context, Person } from "@/lib/types";
 import { enabledSites, SiteChoice, type ManagementProps } from "./ApplicationSettings";
 import { AnswerRows, ContactFields, FormNotice, QuestionFields } from "./QuestionFields";
+import { Picker } from "./Picker";
 import { Loading, Modal } from "./Shared";
 
 const templates:Pick<Question,"label"|"kind"|"options">[]=[
@@ -106,12 +107,17 @@ export function QuestionEditor({kind,form,edit}:{kind:EditorKind;form:FormDefini
         </div>
       </fieldset>;
     })}
-    <div className="actions wrap">
-      <button className="btn" type="button" disabled={fields.length>=12} onClick={()=>add()}><Plus/>항목 추가</button>
-      {templates.filter(t=>kind==="signup"||t.label!=="연락처").map(t=><button className="link" key={t.label} type="button"
-        disabled={fields.length>=12||fields.some(f=>f.label===t.label)} onClick={()=>add(t.label,t.options,t.kind)}><Plus/>{t.label}</button>)}
-    </div>
-    {fields.length>0&&<button type="button" className="btn" onClick={openPreview}><Eye/>수집 항목 미리보기</button>}
+    {fields.length<12 ? <div className="question-add">
+      <button className="btn" type="button" onClick={()=>add()}><Plus/>항목 추가</button>
+      <Picker value="" label="자주 쓰는 항목" placeholder="자주 쓰는 항목"
+        options={templates.filter(t=>kind==="signup"||t.label!=="연락처")
+          .map(t=>({value:t.label,label:t.label,disabled:fields.some(f=>f.label.trim()===t.label)}))}
+        onChange={name=>{
+          const item=templates.find(t=>t.label===name);
+          if(item)add(item.label,item.options,item.kind);
+        }}/>
+    </div> : <p>추가 항목은 최대 12개까지 설정할 수 있습니다.</p>}
+    {fields.length>1&&<button type="button" className="btn" onClick={openPreview}><Eye/>수집 항목 미리보기</button>}
     {error&&<p role="alert" className="notice error">{error}</p>}
     {preview&&<Preview form={formPayload(form)} kind={kind} close={()=>show(false)}/>}
   </div>;
@@ -140,7 +146,7 @@ export function SignupAnswers({ctx,person,close}:{ctx:Context;person:Person;clos
   const [responses,view]=useState<Answer[]>();
   const [error,fail]=useState("");
   const [busy,pending]=useState(false);
-  return <Modal title="가입 응답" close={close}>
+  return <Modal title="가입 응답" inspector close={close}>
     <p>{person.name} · {person.employee_no}</p>
     <label>사업장<select value={site} disabled={busy} onChange={e=>{choose(e.target.value);view(undefined);fail("");}}>
       {sites.map(p=><option key={p.site_id} value={p.site_id}>{p.site_name}</option>)}

@@ -28,6 +28,7 @@ export function WorkspaceBar({ ctx, showMenu, logout, ready }: {
     <button className="menu icon" aria-label="메뉴 열기" onClick={showMenu}><Menu /></button>
     <a href="#dashboard" className="brand-link" aria-label="MovePass 운영 현황"
       onClick={event => { if (!event.metaKey && !event.ctrlKey) { event.preventDefault(); go("dashboard"); } }}><Brand /></a>
+    <span className="workspace-organization" title={session.organization}>{session.organization}</span>
     {ctx.demo && <span className="demo">테스트 환경</span>}
     <div className="tools">
       {can(session,"people")&&<DirectorySearch onSearch={query=>ctx.go("people",{query})} />}

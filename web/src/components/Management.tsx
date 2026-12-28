@@ -13,7 +13,11 @@ import { ChevronRight, Plus, Search } from "lucide-react";
 import { z } from "zod";
 import { koreanTime, localDate, query, request, segment, stamp, textField, useResource } from "@/lib/api";
 import type { Context, Device, Model, Page, Person, Site } from "@/lib/types";
-import { deviceStatus, deviceTone, healthText } from "@/lib/deviceStatus";
+import { deviceStatus } from "@/lib/deviceStatus";
+import { commands, devicePlatforms, purposes, type Command } from "./devices/options";
+import { DeviceTable } from "./devices/DeviceTable";
+import { FaceRegistration, PersonDetails, type PersonAction } from "./PersonDetails";
+import { DeviceDetails } from "./devices/DeviceDetails";
 import { Empty, Loading, Modal, Pager, Pill, Secret } from "./Shared";
 
 const label = z.string().trim().min(1).max(80).regex(/^[^\p{Cc}]+$/u);
@@ -60,12 +64,14 @@ export function Sites({ ctx }: { ctx: Context }) {
         {can(ctx.session,"kiosk") && <td data-label="단말"><button className="link" onClick={() => { ctx.changeSite(s.id); ctx.go("devices"); }}>{s.device_count}대</button></td>}
         {can(ctx.session,"offline") && <td data-label="오프라인 허용">{s.offline_seconds ? s.offline_seconds / 60 + "분" : "차단"}</td>}{can(ctx.session,"face") && <td data-label="적용 모델">{s.model_version ?? "미지정"}</td>}
         <td data-label="상태"><State current={s.enabled} /></td><td data-label="관리"><div className="actions">{owner ? <>
-          <button className="link" onClick={() => setEdit(s)}>수정</button><button className="link negative" onClick={() => setRemove(s)}>삭제</button></> :
+          <button className="link" onClick={() => setEdit(s)}>수정</button></> :
           can(ctx.session,"kiosk") && <button className="link" onClick={() => ctx.go("devices")}>단말 보기</button>}</div></td></tr>)}</tbody>
     </table></div> : <Empty>등록된 사업장이 없습니다.</Empty>}
     {edit === "approve" ? <Modal title="인증 모델 등록" close={() => setEdit(null)} save="서명 검증 후 등록" onSave={async f => {
       await request("/models","POST",signed(f),csrf); setEdit(null); ctx.refresh("검증된 모델을 등록했습니다.");
-    }}><ApprovalInput /></Modal> : edit && <Modal title={current ? "사업장 설정" : "사업장 등록"} close={() => setEdit(null)} onSave={async f => {
+    }}><ApprovalInput /></Modal> : edit && <Modal title={current ? "사업장 설정" : "사업장 등록"} close={() => setEdit(null)}
+      extra={current && <button type="button" className="link negative remove-site" onClick={() => setRemove(current)}>사업장 삭제</button>}
+      onSave={async f => {
       const data = { name:checked(f,"name"), location:textField(f,"location"), enabled:f.has("enabled"),
         offline_seconds:Number(f.get("minutes"))*60, model_version:textField(f,"version") || null };
       await request(current ? "/sites/"+segment(current.id) : "/sites", current ? "PUT" : "POST",data,csrf);
@@ -80,7 +86,7 @@ export function Sites({ ctx }: { ctx: Context }) {
       <label className="check"><input name="enabled" type="checkbox" defaultChecked={current?.enabled ?? true} />사업장 활성화</label>
     </Modal>}
     {remove && <Modal title="사업장 삭제" danger save="삭제" close={() => setRemove(undefined)} onSave={async () => {
-      await request("/sites/"+segment(remove.id),"DELETE",undefined,csrf); setRemove(undefined); ctx.changeSite(""); ctx.refresh("사업장을 삭제했습니다.");
+      await request("/sites/"+segment(remove.id),"DELETE",undefined,csrf); setRemove(undefined); setEdit(null); ctx.changeSite(""); ctx.refresh("사업장을 삭제했습니다.");
     }}><p>{remove.name}의 소속 관계와 등록 생체정보가 삭제됩니다. 단말 폐기를 먼저 확인해야 합니다.</p></Modal>}
   </section>;
 }
@@ -99,8 +105,6 @@ function permission(f: FormData) {
   if (!(starts < ends)) throw new Error("종료 시각은 시작 시각보다 늦어야 합니다.");
   return { starts, ends, enabled:f.has("access"), ...(f.has("physical") ? { service_only:false } : f.has("purpose_control") ? {service_only:true} : {}) };
 }
-
-type PersonAction = "add" | "edit" | "permission" | "detach" | "ticket" | "connect" | "erase" | "remove";
 
 interface TicketInfo { code:string; device:string; valid:number; issued:number }
 async function issueTicket(path:string, device:Device, form:FormData, linking:boolean, csrf:string):Promise<TicketInfo> {
@@ -135,7 +139,7 @@ function TicketReadout({ info, linking, close }:{ info:TicketInfo; linking:boole
   </Modal>;
 }
 
-function PersonDialog({ action, person, ctx, close }: { action: PersonAction; person?: Person; ctx: Context; close: () => void }) {
+function PersonDialog({ action, person, ctx, close, saved }: { saved: () => void; action: PersonAction; person?: Person; ctx: Context; close: () => void }) {
   const [site, setSite] = useState(ctx.site || person?.permissions[0]?.site_id || ctx.sites[0]?.id || "");
   const [ticket, setTicket] = useState<TicketInfo>();
   const linking = action === "connect";
@@ -170,7 +174,7 @@ function PersonDialog({ action, person, ctx, close }: { action: PersonAction; pe
     } else {
       await request(action === "remove" ? base : path + (action === "erase" ? "/face" : ""),"DELETE",undefined,csrf);
     }
-    close(); ctx.refresh("사용자 정보를 반영했습니다.");
+    saved(); ctx.refresh("사용자 정보를 반영했습니다.");
   }}>
     {person && <p><b>{person.name}</b> · {person.employee_no}</p>}
     {(action === "add" || action === "edit") && <>
@@ -218,63 +222,51 @@ export function People({ ctx, initial = "", add }: { ctx: Context; initial?:stri
   const [webAccounts,showAccounts]=useState(false);
   const [config,editForm]=useState(false);
   const [answers,viewAnswers]=useState<Person>();
+  const [selected,select]=useState<string>();
   const [page,setPage] = useState(0);
   const [dialog,open] = useState<{action:PersonAction;person?:Person} | undefined>(add && ctx.session.role === "owner" ? {action:"add"} : undefined);
   const size = 20;
   const data = useResource<Page<Person>>("/people"+query({q,site_id:ctx.site,limit:size,offset:page*size}),ctx.revision,10000);
+  const details = data.data?.items.find(p=>p.id===selected);
   const owner = ctx.session.role === "owner", writer = ctx.session.role !== "auditor";
-  return <section className="surface"><div className="toolbar">
+  return <section className="people-list"><div className="list-tools">
     <form className="actions" onSubmit={e => { e.preventDefault(); setSearch(textField(new FormData(e.currentTarget),"q")); setPage(0); }}>
       <label className="search"><Search size={16}/><input type="search" name="q" placeholder="이름, 소속, 사용자 번호" aria-label="사용자 검색" defaultValue={initial} maxLength={80}/></label><button className="btn">검색</button>
     </form>
-    {owner&&can(ctx.session,"member")&&enabledSites(ctx).length>0&&<button className="btn" onClick={()=>showAccounts(true)}>회원 웹 관리</button>}
-    {writer&&can(ctx.session,"forms")&&enabledSites(ctx).length>0&&<button className="btn" onClick={()=>editForm(true)}>회원가입 항목 설정</button>}
-    {owner && <button className="btn primary" onClick={() => ctx.sites.length ? open({action:"add"}) : ctx.go("sites")}><Plus/>{ctx.sites.length ? "사용자 등록" : "사업장 먼저 등록"}</button>}
+    <div className="list-buttons">
+      {owner&&can(ctx.session,"member")&&enabledSites(ctx).length>0&&<button className="btn" onClick={()=>showAccounts(true)}>회원 웹 관리</button>}
+      {writer&&can(ctx.session,"forms")&&enabledSites(ctx).length>0&&<button className="btn" onClick={()=>editForm(true)}>회원가입 항목 설정</button>}
+      {owner && <button className="btn primary" onClick={() => ctx.sites.length ? open({action:"add"}) : ctx.go("sites")}><Plus/>{ctx.sites.length ? "사용자 등록" : "사업장 먼저 등록"}</button>}
+    </div>
   </div>
+    <div className="surface">
     {!data.data ? <Loading error={data.error}/> : !data.data.items.length ? <Empty>조건에 맞는 사용자가 없습니다.</Empty> :
       <div className="table-scroll" role="region" tabIndex={0} aria-label="사용자 표"><table className="record-list"><thead><tr>
         <th>사용자</th><th>소속</th><th>사업장</th>{can(ctx.session,"face") && <th>얼굴 등록</th>}<th>상태</th><th>관리</th>
       </tr></thead><tbody>{data.data.items.map(person => {
         const memberships = person.permissions.filter(p => !ctx.site || p.site_id === ctx.site);
-        const enrolled = memberships.filter(p => p.enrolled || p.local_enrolled);
-        const localOnly = enrolled.length > 0 && enrolled.every(p => p.local_enrolled && !p.enrolled);
         return <tr key={person.id}><td data-label="사용자"><b>{person.name}</b><small>{person.employee_no}</small></td><td data-label="소속">{person.affiliation || "—"}</td>
           <td data-label="사업장">{memberships.length ? memberships.map(p => <span className="member" key={p.site_id}>{p.site_name}{!p.enabled && " · 이용 중지"}</span>) : "소속 없음"}</td>
-          {can(ctx.session,"face") && <td data-label="얼굴 등록">{enrolled.length ? <Pill tone="good">{localOnly ? "기기 내 등록" : "등록 "+enrolled.length+"곳"}</Pill> : <Pill>미등록</Pill>}</td>}
+          {can(ctx.session,"face") && <td data-label="얼굴 등록"><FaceRegistration memberships={memberships}/></td>}
           <td data-label="상태"><State current={person.enabled}/></td>
-          <td data-label="관리"><div className="actions">{allowed(ctx.session,"visits") && <button className="link" onClick={() => ctx.go("visits",{user_id:person.id,label:person.name})}>이력</button>}
-            {writer && <button className="link" onClick={() => open({action:"permission",person})}>권한</button>}
-            {writer && <Picker label={person.name+" 관리"} className="mini" value="" placeholder="관리" onChange={action => {
-              if (action === "answers"){viewAnswers(person);return;}
-              if (action === "bookings" || action === "logs") { ctx.go(action,{user_id:person.id,label:person.name}); return; }
-              if (action === "edit" || action === "remove" || action === "detach" || action === "ticket" || action === "connect" || action === "erase") open({action,person});
-            }} options={[
-              ...(can(ctx.session,"reservation")?[{value:"bookings",label:"예약 내역"}]:[]),
-              ...(can(ctx.session,"face")?[{value:"logs",label:"인증 기록"}]:[]),
-              ...(can(ctx.session,"forms")&&memberships.length?[{value:"answers",label:"가입 응답"}]:[]),
-              ...(owner?[{value:"edit",label:"정보 수정"}]:[]),
-              ...(can(ctx.session,"face")&&ctx.devices.some(d => !d.local_sync && d.state === "paired") ? [{value:"ticket",label:"얼굴 등록·재등록"}] : []),
-              ...(can(ctx.session,"face")&&person.enabled && person.affiliation && memberships.some(p => p.enabled && p.service_only && !p.local_enrolled &&
-                ctx.devices.some(d => d.local_sync && d.site_id === p.site_id && d.state === "paired")) ? [{value:"connect",label:"기기 연결"}] : []),
-              ...(can(ctx.session,"face")?[{value:"erase",label:"생체정보 삭제"}]:[]),
-              ...(owner?[{value:"detach",label:"소속 해제"},{value:"remove",label:"사용자 삭제"}]:[])]}/>}</div></td>
+          <td data-label="관리"><div className="actions">
+            {allowed(ctx.session,"visits") && <button type="button" className="link" onClick={()=>ctx.go("visits",{user_id:person.id,label:person.name})}>이력</button>}
+            <button type="button" className="btn mini" aria-label={person.name+" 관리"} aria-haspopup="dialog"
+              onClick={()=>select(person.id)}>관리<ChevronRight aria-hidden/></button>
+          </div></td>
         </tr>;
       })}</tbody></table></div>}
     <Pager total={data.data?.total ?? 0} size={size} page={page} set={setPage}/>
+    </div>
     {webAccounts&&<Memberships ctx={ctx} close={()=>showAccounts(false)}/>}
     {config&&<FormEditor ctx={ctx} kind="signup" close={()=>editForm(false)}/>}
+    {details && <PersonDetails ctx={ctx} person={details} close={()=>select(undefined)}
+      command={action=>open({action,person:details})} answers={()=>viewAnswers(details)}/>}
     {answers&&<SignupAnswers ctx={ctx} person={answers} close={()=>viewAnswers(undefined)}/>}
-    {dialog && <PersonDialog {...dialog} ctx={ctx} close={() => open(undefined)}/>}
+    {dialog && <PersonDialog {...dialog} ctx={ctx} close={()=>open(undefined)}
+      saved={()=>{open(undefined);select(undefined);}}/>}
   </section>;
 }
-
-type Command = "issue" | "revoke" | "block" | "resume" | "wipe" | "reissue" | "integrity" | "account" | "replace";
-const purposes: Record<Device["purpose"], string> = { attendance:"출석 체크",reservation:"예약 확인",access:"출입 통제" };
-const commands: Record<Command,string> = {account:"키오스크 계정 설정",replace:"기기 교체",issue:"관리자 키 발급",revoke:"관리자 키 회수",block:"사용 중지",resume:"사용 재개",wipe:"원격 데이터 폐기",reissue:"연결 정보 재발급",integrity:"무결성 승인"};
-
-const devicePlatforms: Record<Device["platform"],string> = {
-  android:"Android", ipados:"iPadOS", ios:"iOS", windows:"Windows",
-};
 
 function DeviceOptions({ctx}:{ctx:Context}) {
   const [platform,choose]=useState("android");
@@ -301,7 +293,6 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
   const [saved, setSaved] = useState<{login:string;connected:boolean}>();
   const [connection,show] = useState("");
   const [issued, showKey] = useState<{key:string;expires_at:number;valid_until:number}>();
-  const [now] = useState(()=> Date.now()/1000);
   const writer = ctx.session.role !== "auditor";
   function close() { set(undefined); command(undefined); show(""); showKey(undefined); setSaved(undefined); setLegacy(false); }
   function accountSaved(receipt: KioskReceipt, connected = false) {
@@ -309,21 +300,13 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
     ctx.refresh("키오스크 계정을 저장했습니다.");
   }
   function present(data: unknown) { show(JSON.stringify(data)); ctx.refresh("연결 정보를 발급했습니다."); }
-  return <section className="surface">
-    <div className="toolbar"><span>키오스크 {ctx.devices.length}대</span>{writer &&
-      <div className="actions wrap">
+  return <section aria-label="키오스크 관리">
+    <DeviceTable ctx={ctx} inspect={set}>
+      {writer && <>
         <AppDownloads csrf={ctx.session.csrf}/>
         <button className="btn primary" onClick={() => ctx.sites.length ? set("add") : ctx.go("sites")}><Plus/>{ctx.sites.length ? "계정 만들기" : "사업장 먼저 등록"}</button>
-      </div>}</div>
-    {ctx.devices.length === 0 ? <Empty>연결할 키오스크마다 계정을 한 개씩 만들어 주세요.</Empty> :
-      <div className="table-scroll" role="region" tabIndex={0} aria-label="키오스크 표"><table className="record-list"><thead><tr><th>단말</th><th>용도</th><th>사업장</th>
-        <th>상태</th><th>마지막 통신</th>{can(ctx.session,"face") && <th>모델</th>}<th>앱 버전</th><th>관리</th>
-      </tr></thead><tbody>{ctx.devices.map(d => <tr key={d.id}>
-        <td data-label="단말"><b>{d.name}</b>{d.kiosk_login && <small className="kiosk-device-login">{d.kiosk_login}</small>}<small>{devicePlatforms[d.platform]}</small></td><td data-label="용도">{purposes[d.purpose]}{can(ctx.session,"face")&&d.local_sync && <small>기기 내 인식</small>}</td><td data-label="사업장">{d.site_name}</td>
-        <td data-label="상태"><Pill tone={deviceTone(d)}>{deviceStatus(d)}</Pill>{d.intake_paused && <small>현장 접수 일시 정지</small>}</td>
-        <td data-label="마지막 통신" className="nums">{d.last_seen ? stamp(Date.parse(d.last_seen)/1000) : "—"}</td>{can(ctx.session,"face") && <td data-label="모델">{d.platform==="windows"?"해당 없음":d.model_version ?? "미지정"}</td>}<td data-label="앱 버전">{d.app_version ?? "—"}</td>
-        <td data-label="관리"><button className="link" onClick={() => set(d)}>상세 <ChevronRight size={14}/></button></td>
-      </tr>)}</tbody></table></div>}
+      </>}
+    </DeviceTable>
     {saved ? <AccountSaved login={saved.login} connected={saved.connected} close={close}/> :
     issued ? <Modal key="issued" title="관리자 키 발급 완료" close={close}>
       <p>지정한 키오스크에서만 쓸 수 있습니다. 키를 전달한 뒤 이 창을 닫아 주세요.</p>
@@ -350,8 +333,11 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
         </button>
       </div>
     </Modal> :
-    dialog && <Modal key={cmd ?? "detail"} title={cmd ? commands[cmd] : dialog.name} close={close} save={cmd && commands[cmd]} danger={cmd === "wipe" || cmd === "block" || cmd === "revoke" || cmd === "replace"}
-      onSave={!cmd ? undefined : async f => {
+    dialog && <>
+      <DeviceDetails device={dialog} ctx={ctx} close={close} command={command}/>
+      {cmd && <Modal key={cmd} title={commands[cmd]} close={() => command(undefined)} save={commands[cmd]}
+        danger={cmd === "wipe" || cmd === "block" || cmd === "revoke" || cmd === "replace"}
+        onSave={async f => {
         const base = "/devices/"+segment(dialog.id);
         if (cmd === "account" || cmd === "replace") {
           const account = readAccount(f,ctx.session.slug,dialog.kiosk_login);
@@ -379,37 +365,7 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
         if (cmd === "reissue") present(data); else { close(); ctx.refresh("단말 설정을 반영했습니다."); }
       }}>
       <p>{dialog.site_name} · {dialog.name} · {deviceStatus(dialog)}</p>
-      {!cmd ? <>
-        <dl className="details">
-          {dialog.kiosk_login && <><dt>키오스크 아이디</dt><dd>{dialog.kiosk_login}</dd></>}
-          <dt>운영체제</dt><dd>{devicePlatforms[dialog.platform]}</dd>
-          <dt>용도</dt><dd>{purposes[dialog.purpose]}</dd>
-          {can(ctx.session,"face")&&dialog.local_sync && <><dt>인식 위치</dt><dd>기기 내 얼굴인식</dd><dt>관리자 키</dt><dd>기기에서 관리</dd></>}
-          {can(ctx.session,"people")&&!dialog.local_sync && <><dt>관리자 키</dt><dd>{dialog.operator_locked ? "잠김" :
-            !dialog.operator_expires ? "미발급" : dialog.operator_expires <= now ? "만료" : stamp(dialog.operator_expires)+" 만료"}</dd></>}
-          <dt>단말 ID</dt><dd>{dialog.id}</dd><dt>공개 키 지문</dt><dd>{dialog.public_key_hash ?? "연결 전"}</dd>
-          {can(ctx.session,"face")&&dialog.platform!=="windows"&&!dialog.local_sync && <><dt>무결성 승인 만료</dt><dd>{dialog.trusted_until ? stamp(dialog.trusted_until) : "미승인"}</dd></>}
-          <dt>기기 상태</dt><dd>{dialog.health ? healthText[dialog.health] : "미수신"}</dd>
-          <dt>가용 메모리</dt><dd>{dialog.memory_mb != null ? dialog.memory_mb+" MB" : "미수신"}</dd></dl>
-        {can(ctx.session,"face")&&dialog.local_sync && <p>이 단말은 동의한 사용자의 명단과 출석 이력을 동기화합니다. 사진과 얼굴 특징값은 기기에만 보관됩니다.</p>}
-        <div className="actions wrap">
-          {allowed(ctx.session,"visits")&&dialog.purpose !== "access" && <button type="button" className="btn" onClick={() => ctx.go("visits",{device_id:dialog.id,label:dialog.name})}>출석·이용 기록</button>}
-          {can(ctx.session,"face")&&dialog.platform!=="windows"&&!dialog.local_sync && <button type="button" className="btn" onClick={() => ctx.go("logs",{device_id:dialog.id,label:dialog.name})}>인증 기록</button>}
-          {writer && !dialog.local_sync && !["wipe","wiped"].includes(dialog.state) && <>
-            <button type="button" className="btn" onClick={()=>command("account")}>
-              {dialog.kiosk_login ? "비밀번호 재설정" : "계정 만들기"}
-            </button>
-            {dialog.kiosk_login && dialog.state !== "new" && <button type="button" className="btn" onClick={()=>command("replace")}>기기 교체</button>}
-          </>}
-          {writer && can(ctx.session,"people") && !dialog.local_sync && dialog.state === "paired" && dialog.public_key_hash && <>
-            <button type="button" className="btn primary" onClick={()=>command("issue")}>{commands.issue}</button>
-            {dialog.operator_expires && <button type="button" className="btn negative" onClick={()=>command("revoke")}>{commands.revoke}</button>}
-          </>}
-          {writer && (["block","resume","reissue","integrity","wipe"] as const).filter(c =>
-            c === "integrity" ? can(ctx.session,"face")&&dialog.platform!=="windows"&&!dialog.local_sync && dialog.state === "paired" : c === "block" ? dialog.state === "paired" : c === "resume" ? dialog.state === "blocked" :
-            c === "reissue" ? dialog.state === "new" && !dialog.kiosk_login : !["wipe","wiped"].includes(dialog.state)
-          ).map(c => <button key={c} type="button" className={"btn " + (c === "wipe" ? "negative" : "")} onClick={() => command(c)}>{commands[c]}</button>)}</div>
-      </> : cmd === "account" || cmd === "replace" ? <>
+      {cmd === "account" || cmd === "replace" ? <>
         {cmd === "replace" && <label>새 기기 운영체제<Picker label="새 기기 운영체제" name="platform" required defaultValue={dialog.platform}
           options={Object.entries(devicePlatforms).filter(([value])=>value!=="windows"||dialog.purpose==="attendance").map(([value,label])=>({value,label}))}/></label>}
         <AccountFields slug={ctx.session.slug} current={dialog.kiosk_login}/>
@@ -428,6 +384,7 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
       </> : cmd === "revoke" ? <p>발급한 키와 대기 중인 신규 사용자 등록 승인이 무효가 됩니다.</p> : cmd === "integrity" ? <ApprovalInput /> : cmd === "wipe" ? <><p>{dialog.local_sync ? "다음 통신에서 이 사업장과 연동된 사용자와 얼굴 정보, 미전송 출석 기록을 단말에서 삭제합니다. 기기 전용으로 등록한 사용자와 서버의 기존 기록은 유지됩니다." : "이 작업은 되돌릴 수 없습니다. 연결된 단말은 다음 통신에서 로컬 명단과 미전송 기록, 키를 폐기합니다."}</p>
         <label className="check"><input type="checkbox" required/>대상과 미전송 기록 유실 가능성을 확인했습니다.</label></> :
         <p>{cmd === "reissue" ? "기존 연결 정보는 무효가 됩니다." : dialog.local_sync ? "다음 통신 시 단말에 반영됩니다." : "상태 변경 후에는 단말 무결성을 다시 검증해야 합니다."}</p>}
-    </Modal>}
+      </Modal>}
+    </>}
   </section>;
 }

@@ -1,7 +1,7 @@
 import { Wordmark } from "./Wordmark";
 import { useOrganization } from "./OrganizationBrand";
 import Image from "next/image";
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { Check, ChevronLeft, ChevronRight, Copy, LoaderCircle, X } from "lucide-react";
 import { errorText } from "@/lib/api";
 import { focusInvalidControl, invalidControl } from "@/lib/forms";
@@ -33,14 +33,24 @@ interface ModalProps {
   save?: string;
   danger?: boolean;
   extra?:ReactNode;
+  inspector?: boolean;
 }
 
-export function Modal({ title, children, close, onSave, save = "저장", danger = false, extra }: ModalProps) {
+// WebKit does not always focus a button on pointer activation. Give native
+// dialogs the same return target for pointer and keyboard users.
+export function focusDialogTrigger(event: MouseEvent<HTMLElement>) {
+  if (event.target instanceof Element) {
+    event.target.closest<HTMLButtonElement>('button[aria-haspopup="dialog"]')?.focus({preventScroll: true});
+  }
+}
+
+export function Modal({ title, children, close, onSave, save = "저장", danger = false, extra, inspector }: ModalProps) {
   const headingId=useId();
   const ref = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => {
+  // Close while the dialog is still mounted so the browser can restore opener focus.
+  useLayoutEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
     return () => dialog?.close();
@@ -66,15 +76,15 @@ export function Modal({ title, children, close, onSave, save = "저장", danger 
     try { await onSave(values); } catch (err) { setError(errorText(err)); }
     finally { setBusy(false); }
   }
-  return <dialog ref={ref} aria-labelledby={headingId} onCancel={(event) => {
+  return <dialog ref={ref} className={inspector ? "inspector" : undefined} aria-labelledby={headingId} onCancel={(event) => {
     event.preventDefault(); event.stopPropagation(); if (!busy) close();
   }}>
     <form noValidate onSubmit={submit}>
       <header><h2 id={headingId}>{title}</h2><button type="button" className="icon" aria-label="닫기" onClick={close} disabled={busy}><X size={20} /></button></header>
       <div className="fields">{children}{error && <p className="notice error" role="alert">{error}</p>}</div>
-      <footer>{!busy&&extra}<button className="btn" type="button" onClick={close} disabled={busy}>{onSave ? "취소" : "닫기"}</button>
+      {(!inspector || onSave || extra) && <footer>{!busy&&extra}<button className="btn" type="button" onClick={close} disabled={busy}>{onSave ? "취소" : "닫기"}</button>
         {onSave && <button className={"btn " + (danger ? "danger" : "primary")} type="submit" disabled={busy}>{busy ? "처리 중" : save}</button>}
-      </footer>
+      </footer>}
     </form>
   </dialog>;
 }
