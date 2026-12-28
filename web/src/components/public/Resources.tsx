@@ -3,8 +3,8 @@ import { notFound } from "next/navigation";
 import { navigation, prefix, words, type Language } from "@/lib/publicLocale";
 import { SiteFooter } from "../home/SiteFooter";
 import { SiteHeader } from "../home/SiteHeader";
-import { CostEstimate } from "../home/CostEstimate";
-import { monthlyCare, planNames, plans, websiteFees } from "../home/plans";
+import { PlanOverview } from "../home/PlanOverview";
+import { planNames, websiteFees } from "../home/plans";
 import { documentMetadata, DocumentData } from "./Documents";
 
 type Locale = Exclude<Language, "ko">;
@@ -40,25 +40,39 @@ export function resourceDocument(lang:Locale,slug:string[]) {
     t("","Standard plus facial enrollment, face check-in, booking verification and offline attendance sync.","含标准版以及人脸注册、刷脸签到、预约验证与离线签到同步。","スタンダードに加え、顔登録、顔認証での出席と予約確認、オフライン記録の同期。"),
   ];
   const money=(value:number)=>value.toLocaleString("en-US")+" KRW";
+  if(pricing) return {metadata:documentMetadata(lang,path,title,intro),content:
+    <div className="mp-site" lang={lang}>
+      <a className="skip" href="#pricing">{n.skip}</a>
+      <DocumentData lang={lang} path={path} name={title}/>
+      <SiteHeader lang={lang} page="pricing"/>
+      <div className="mp-reading-edge" aria-hidden="true"/>
+      <main id="pricing" className="mp-pricing mp-frame" aria-labelledby="pricing-title">
+        <PlanOverview lang={lang}/>
+        <section className="mp-documents mp-plan-overview">
+          <h2>{t("","Features by plan","套餐功能","プラン別の機能")}</h2>
+          <div>{details.map((description,index)=><section key={description}>
+            <h3>{planNames(lang)[index]}</h3><p>{description}</p>
+          </section>)}</div>
+        </section>
+        <section className="mp-documents">
+          <h2>{t("","Optional website","可选网站","ウェブサイト追加")}</h2>
+          <div>
+            <p>{money(websiteFees[12])} × 12　/　{money(websiteFees[36])} × 36</p>
+            <a href={base+"/contact?topic=website"}>{n.contact}<ArrowUpRight size={16} aria-hidden/></a>
+          </div>
+        </section>
+      </main>
+      <SiteFooter lang={lang} home={base}/>
+    </div>};
   return {metadata:documentMetadata(lang,path,title,intro),content:
     <div className="mp-site mp-docs">
       <a className="skip" href="#document">{n.skip}</a>
       <DocumentData lang={lang} path={path} name={title}/>
-      <SiteHeader lang={lang} page={pricing?"pricing":"guide"}/>
+      <SiteHeader lang={lang} page="guide"/>
       <main id="document" className="mp-document mp-frame">
         <header><a href={topic?guide:base}>{topic?"← "+n.guide:"MovePass"}</a>
           <h1>{title}</h1><p>{intro}</p></header>
-        {pricing ? <>
-          <CostEstimate lang={lang}/>
-          <div className="mp-rates">
-            {plans.map((plan,i)=><section key={plan.name}>
-              <h2>{planNames(lang)[i]} · {money(plan.purchase)}</h2>
-              <p>{money(plan.split12)} × 12　/　{money(plan.split36)} × 36</p><p>{details[i]}</p>
-            </section>)}
-            <section><h2>{t("","Monthly maintenance","每月维护费","月額保守費")} · {money(monthlyCare)}</h2>
-              <p>{t("","Optional website","可选网站","ウェブサイト追加")} · {money(websiteFees[12])} × 12　/　{money(websiteFees[36])} × 36</p></section>
-          </div>
-        </>:topic?<><p>{topic[3]}</p><aside><a href={base+"#"+topic[4]}>{n.home}<ChevronRight/></a></aside></>:
+        {topic?<><p>{topic[3]}</p><aside><a href={base+"#"+topic[4]}>{n.home}<ChevronRight/></a></aside></>:
         <>
           <div className="mp-document-list" id="work">{topics.map(([id,name,desc],i)=>
             <a href={guide+"/"+id} key={id}><strong>0{i+1}</strong><div><h2>{name}</h2><p>{desc}</p></div><ChevronRight/></a>)}</div>

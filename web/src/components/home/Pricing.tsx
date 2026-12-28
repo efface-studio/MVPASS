@@ -1,7 +1,7 @@
 import { contactLink, planCodes } from "./contactLink";
 import { Customization } from "./Customization";
 import { ArrowUpRight, Check, X } from "lucide-react";
-import { CostEstimate } from "./CostEstimate";
+import { PlanOverview } from "./PlanOverview";
 import { monthlyCare, plans, websiteFees } from "./plans";
 
 const costs = [
@@ -81,6 +81,11 @@ const features = [
   ]},
 ] as const satisfies readonly FeatureGroup[];
 
+function differs(level: keyof typeof coverage) {
+  const items = coverage[level];
+  return items.some((item)=>item!==items[0]);
+}
+
 function Coverage({ value }: { value: Benefit }) {
   if (typeof value === "string") return <span className="mp-tailored">{value}</span>;
   return <span className={value ? "mp-has" : "mp-omits"}>
@@ -95,7 +100,7 @@ function WebsiteOption() {
   const inquiry = contactLink("ko", {interests:["website"]});
   return <aside className="mp-website" aria-label="기관 홈페이지 제작 선택 상품">
     <div className="mp-option">
-      <header><h2>기관 홈페이지</h2><span>선택 상품</span></header>
+      <header><span>선택 상품</span><h2>기관 홈페이지</h2></header>
       <div>
         <strong>기본 구축비 무료</strong>
         <p>기관의 홈페이지에서 받은 대관, 행사, 대여 신청을 MovePass 관리자가 바로 확인해요.</p>
@@ -104,17 +109,18 @@ function WebsiteOption() {
           <div><dt>3년 약정</dt><dd>월 {won.format(websiteFees[36])}원</dd></div>
         </dl>
         <p>홈페이지를 함께 만들 때만 위 비용이 월 유지보수비에 추가돼요.</p>
+        <a href={inquiry}>홈페이지 제작 문의 <ArrowUpRight size={16} aria-hidden/></a>
       </div>
     </div>
     <section className="mp-option-detail" aria-labelledby="website-option-title">
-      <h3 id="website-option-title">홈페이지도 함께 만들면<br/>무엇이 달라질까요?</h3>
+      <h3 id="website-option-title">제작 방식에 따른 비용 비교</h3>
       <table aria-label="홈페이지 제작 방식에 따른 비용 예시">
         <colgroup><col/><col/><col/></colgroup>
         <thead><tr><th scope="col">비교 항목</th><th scope="col">별도 제작</th><th scope="col">MovePass 연동</th></tr></thead>
         <tbody>
-          <tr><th scope="row">구축비</th><td>1,000만~<br/>2,000만 원</td><td>기본 무료</td></tr>
-          <tr><th scope="row">유지관리</th><td>연 150만~<br/>400만 원</td><td>연 {won.format(websiteFees[36]*12/10000)}만 원<small>3년 약정 기준</small></td></tr>
-          <tr><th scope="row">추가 개발</th><td>회당 400만~<br/>800만 원</td><td>기본 기능 개선 포함</td></tr>
+          <tr><th scope="row">구축비</th><td>1,000만~<wbr/>2,000만 원</td><td>기본 무료</td></tr>
+          <tr><th scope="row">유지관리</th><td>연 150만~<wbr/>400만 원</td><td>연 {won.format(websiteFees[36]*12/10000)}만 원<small>3년 약정 기준</small></td></tr>
+          <tr><th scope="row">추가 개발</th><td>회당 400만~<wbr/>800만 원</td><td>기본 기능 개선 포함</td></tr>
           <tr><th scope="row">신청 관리</th><td>별도 관리자</td><td>MovePass 통합 관리</td></tr>
         </tbody>
       </table>
@@ -124,17 +130,18 @@ function WebsiteOption() {
         {["기관 소개","사업 안내","프로그램 안내·신청","장소 대관 신청","행사 신청","물품 대여 신청","공지사항","이용자 관리","메인 화면 관리","배너 관리","게시판 관리","콘텐츠 관리"].map(item=><li key={item}>{item}</li>)}
       </ul>
       <p>정기 업데이트와 기본 기능 개선은 유지보수비에 포함돼요. 기관 전용 기능 개발은 범위를 확인한 후 별도로 견적을 드려요.</p>
-      <a href={inquiry}>홈페이지 제작 문의 <ArrowUpRight size={16} aria-hidden/></a>
     </section>
   </aside>;
 }
 
 export function Pricing() {
   return <section className="mp-pricing mp-frame" id="pricing" aria-labelledby="pricing-title">
-    <h1 id="pricing-title">서비스 구매와 유지보수</h1>
-    <p>서비스 구매비는 한 번에 내거나 1년 또는 3년에 걸쳐 나눠 낼 수 있어요.<br/>유지보수비는 모든 등급에서 월 10만 원이고, 서버비는 별도예요.</p>
-    <CostEstimate/>
-    <div className="mp-comparison">
+    <PlanOverview/>
+    <div className="mp-comparison" id="features">
+      <div className="mp-compare-head">
+        <h2>등급별 기능 비교</h2>
+        <label><input type="checkbox"/>차이가 있는 기능만 보기</label>
+      </div>
       <div className="mp-plan-key">
         <p>얼굴 등록과 얼굴인식 인증은 기관·단체·센터 등급에서만 제공해요.</p>
         <small>예시 금액 · 부가세(VAT) 별도</small>
@@ -162,9 +169,9 @@ export function Pricing() {
             {plans.map(plan=><td key={plan.name}>{won.format(monthlyCare)}<span>원/월</span></td>)}
           </tr>
         </tbody>
-        {features.map(group=><tbody key={group.title} aria-label={group.title}>
+        {features.map(group=><tbody key={group.title} aria-label={group.title} className={group.rows.some(([,level])=>differs(level)) ? undefined : "mp-same"}>
           <tr><th scope="rowgroup" colSpan={4}>{group.title}</th></tr>
-          {group.rows.map(([label, level]) => <tr key={label} className={"mp-feature mp-level-" + level}>
+          {group.rows.map(([label, level]) => <tr key={label} className={differs(level) ? "mp-feature" : "mp-feature mp-same"}>
             <th scope="row">{label}</th>
             {coverage[level].map((value, i) => <td key={plans[i]?.name}><Coverage value={value}/></td>)}
           </tr>)}
@@ -174,20 +181,20 @@ export function Pricing() {
             aria-label={name+" 문의"}><span>{name} </span>문의<ArrowUpRight size={16} aria-hidden/></a>
         </td>)}</tr></tfoot>
       </table>
-      <WebsiteOption/>
     </div>
-    <div className="mp-documents">
+    <WebsiteOption/>
+    <section className="mp-documents">
       <h2>사용하시던 제출 양식이 있나요?</h2>
       <div>
         <p>베이직은 PDF, 스탠다드와 기관·단체·센터는 Excel과 PDF 두 가지 형식으로 맞춤 제작해 드려요.</p>
         <p>문의에 필요한 양식의 이름과 항목을 적어 주세요. 상담할 때 개인정보를 지운 빈 양식으로 결재란과 출력 위치를 확인해요.</p>
         <a href={documentInquiry}>양식 맞춤 제작 문의 <ArrowUpRight size={17} aria-hidden/></a>
       </div>
-    </div>
-    <div className="mp-documents">
+    </section>
+    <section className="mp-documents">
       <h2>우리 기관에 맞춰 바꿀 수 있나요?</h2>
       <Customization/>
-    </div>
+    </section>
     <div className="mp-terms">
       <p>서비스 구매비, 유지보수비와 홈페이지 선택 상품은 모두 부가세(VAT) 별도입니다. 서버비는 유지보수비에 포함되지 않습니다.</p>
       <p>분납 총액은 월 납부액에 12개월 또는 36개월을 곱한 예시 금액이며 유지보수비와 서버비는 포함되지 않습니다. 최종 제공 범위와 장비 구매·출장 설치 비용은 견적에서 확인해 주세요.</p>

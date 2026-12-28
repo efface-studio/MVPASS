@@ -6,6 +6,7 @@ import { documentMetadata, policyDocument } from "@/components/public/Documents"
 import { resourceDocument } from "@/components/public/Resources";
 import "../../home.css";
 import "../../reception.css";
+import "../../pricing/pricing.css";
 import "../../pricing/estimate.css";
 
 type Route = {locale:string;slug?:string[]};
