@@ -7,6 +7,7 @@ import psycopg
 import pytest
 
 from facepass.manage import create_admin, create_operator
+from facepass.platform_console import COOKIE
 from tests.support import ADMIN
 from tests.test_applications import application, resource
 from tests.test_platform_console import BASE, login, new_customer, staff
@@ -193,6 +194,52 @@ def test_platform_can_suspend_an_admin_but_cannot_read_credentials(trial):
             assert not conn.execute(
                 "SELECT has_column_privilege(current_user,%s,%s,'SELECT')", (table, field)
             ).fetchone()[0]
+
+
+def test_operator_account_is_personal_and_ends_only_other_sessions(trial):
+    c = trial.http
+    info = BASE + "/account/activity"
+    end = BASE + "/account/logout-others"
+    assert c.get(info).status_code == 401
+    assert c.post(end).status_code == 401
+    name = "session-" + secrets.token_hex(8)
+    password = secrets.token_urlsafe(24)
+    create_operator(name, password)
+
+    def signin():
+        c.cookies.clear()
+        r = c.post(BASE + "/login", json={"login": name, "password": password})
+        assert r.status_code == 200
+        return {"cookie": COOKIE + "=" + c.cookies[COOKIE], "x-csrf": r.json()["csrf"]}
+
+    first = signin()
+    second = signin()
+    c.cookies.clear()
+    unrelated = staff(trial)
+    unrelated["cookie"] = COOKIE + "=" + c.cookies[COOKIE]
+    current = signin()
+    me = c.get(BASE + "/me").json()
+    data = c.get(info).json()
+    assert set(data) == {"activity", "other_sessions", "expires_at"}
+    assert data["other_sessions"] == 2 and data["expires_at"] == me["expires_at"]
+    assert [item["action"] for item in data["activity"]] == ["login"] * 3 + ["operator.created"]
+    assert all(set(item) == {"created_at", "action"} for item in data["activity"])
+    assert c.post(end, headers={"x-csrf": second["x-csrf"]}).status_code == 403
+    assert c.post(end, headers={**current, "origin": "https://invalid.test"}).status_code == 403
+    assert c.get(info).json()["other_sessions"] == 2
+    assert c.post(end, headers=current).json() == {"ended": 2}
+    assert c.get(info, headers=first).status_code == 401
+    assert c.post(end, headers=second).status_code == 401
+    assert c.get(BASE + "/me").json() == me
+    assert c.get(info, headers=unrelated).json()["other_sessions"] == 0
+    assert c.get(info, headers=unrelated).json()["activity"][0]["action"] == "login"
+    assert c.post(end, headers=current).json() == {"ended": 0}
+    remaining = c.get(info).json()
+    assert remaining["other_sessions"] == 0
+    assert [item["action"] for item in remaining["activity"][:2]] == [
+        "operator.logout_others",
+        "login",
+    ]
 
 
 def test_operator_changes_own_password_and_logs_out(trial):
