@@ -5,5 +5,5 @@ export const providers = {
 } as const;
 
 export type Provider = keyof typeof providers;
-export type SocialConnection = { state: "connect"; ticket: string; provider: Provider; signed_in: boolean };
+export type SocialConnection = { state: "connect"; ticket: string; provider: Provider; signed_in: boolean; auto_login?: boolean };
 export type SocialOptions = { enabled: Provider[]; linked: Provider[] };

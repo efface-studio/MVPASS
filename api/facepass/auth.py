@@ -197,7 +197,7 @@ def login(data: Login, request: Request, response: Response):
                 secure=cfg.origin.startswith("https://"),
                 samesite="strict",
                 path="/v1/admin",
-                max_age=policy.admin_hours * 3600,
+                max_age=policy.admin_hours * 3600 if data.auto_login else None,
             )
             return ctx.public()
     raise HTTPException(401, "조직 코드와 로그인 정보를 확인해 주세요")

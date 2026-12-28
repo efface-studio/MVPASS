@@ -32,7 +32,8 @@ def valid_password(login: str, password: str) -> bool:
 class Login(Data):
     organization: Code
     login: Code
-    password: str = Field(min_length=1, max_length=256)
+    password: str = Field(min_length=1, max_length=256, repr=False)
+    auto_login: bool = Field(default=True, strict=True)
 
 
 class Site(Data):

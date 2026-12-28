@@ -6,6 +6,7 @@ import { Check } from "lucide-react";
 import { providers, type SocialConnection } from "@/lib/social";
 import {saveBeforeRedirect,type MemberSelection} from "@/lib/memberSelection";
 import { SignInChoices } from "./SocialSignIn";
+import { LoginPreferences } from "../LoginPreferences";
 import PasswordField from "./PasswordField";
 import {Credentials,LinkConsent} from "./AccountFields";
 import { useAccountTrail } from "./useAccountTrail";
@@ -52,6 +53,7 @@ export function Account({guestSites,organization,slug,enter,branch,selection,sta
   const key="mvpass.member."+slug+".login";
   const [initial,prefill]=useState(()=>savedId(key));
   const [save,toggle]=useState(!!initial);
+  const [autoLogin,keepLogin]=useState(pending?.auto_login ?? true);
   const [result,received]=useState<EnrollmentResult>();
   const [linked,completed]=useState(false);
   const link=linked?undefined:pending;
@@ -67,7 +69,8 @@ export function Account({guestSites,organization,slug,enter,branch,selection,sta
     wait(true);fail("");
     try{
       const person=await request<Member>(link?"/oauth/connect":"/login","POST",{
-        login:link?.signed_in?undefined:id,password:data.get("password"),ticket:link?.ticket,consent:link?"member-social-v1":undefined
+        login:link?.signed_in?undefined:id,password:data.get("password"),ticket:link?.ticket,consent:link?"member-social-v1":undefined,
+        auto_login:link?.signed_in?undefined:autoLogin,
       },csrf,undefined,"member");
       if(!link?.signed_in)remember(key,save?id:"");
       enter(person);
@@ -97,12 +100,14 @@ export function Account({guestSites,organization,slug,enter,branch,selection,sta
     <form className="member-form" onSubmit={login}>
       <fieldset disabled={busy}>
         {link?.signed_in?<PasswordField/>:<><Credentials initial={initial}/>
-        <label className="check remember-id">
-          <input type="checkbox" checked={save} onChange={e=>{
-            toggle(e.target.checked);
-            if(!e.target.checked){remember(key,"");prefill("");}
-          }}/>아이디 저장
-        </label></>}
+        <LoginPreferences busy={busy} autoLogin={autoLogin} onChange={keepLogin}>
+          <label className="check">
+            <input type="checkbox" checked={save} onChange={e=>{
+              toggle(e.target.checked);
+              if(!e.target.checked){remember(key,"");prefill("");}
+            }}/>아이디 저장
+          </label>
+        </LoginPreferences></>}
         {link&&<LinkConsent link={link}/>}
       </fieldset>
       {error&&<p className="notice error" role="alert">{error}</p>}
@@ -112,7 +117,7 @@ export function Account({guestSites,organization,slug,enter,branch,selection,sta
       <button type="button" disabled={busy} onClick={()=>open("lookup")}>아이디 찾기</button>
       <button type="button" disabled={busy} onClick={()=>open("reset")}>비밀번호 재설정</button>
     </div>
-    {!link&&<SignInChoices beforeRedirect={()=>saveBeforeRedirect(slug,selection)}/>}
+    {!link&&<SignInChoices autoLogin={autoLogin} beforeRedirect={()=>saveBeforeRedirect(slug,selection)}/>}
     {signup?<div className="member-join">
       <button type="button" className="btn" disabled={busy} onClick={()=>open("signup")}>회원가입</button>
     </div>:<p className="signup-closed">현재 온라인 회원가입 접수가 닫혀 있습니다.</p>}</>}

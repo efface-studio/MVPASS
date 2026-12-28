@@ -104,9 +104,9 @@ class Flow:
         assert self.secret not in result.text and self.bearer not in result.text
         return result.json()
 
-    def start(self, provider):
+    def start(self, provider, options=None):
         self.provider = provider
-        data = self.post(provider + "/start")
+        data = self.post(provider + "/start", options)
         assert data["url"].startswith(oauth_providers.AUTH[provider] + "?")
         params = parse_qs(urlsplit(data["url"]).query)
         assert params["redirect_uri"] == [APEX + ROOT + "/" + provider + "/callback"]
@@ -251,6 +251,42 @@ def test_consent_and_linked_membership(trial, monkeypatch):
     assert set(f.http.get(ROOT).json()["linked"]) == {"google", "kakao"}
     f.logout()
     assert f.complete("kakao")["state"] == "active"
+
+
+@pytest.mark.parametrize("provider", PROVIDERS)
+def test_oauth_remembers_cookie_choice_during_first_link_signin_and_unlink(
+    trial, monkeypatch, provider
+):
+    f = Flow(trial, monkeypatch)
+    f.setup(provider)
+
+    def persistent():
+        return (
+            next(
+                c
+                for c in f.http.cookies.jar
+                if c.name == "mvpass_member" and c.domain == trial.slug + ".mvpass.kr"
+            ).expires
+            is not None
+        )
+
+    f.start(provider, {"auto_login": False})
+    pending = f.post("complete", {"ticket": f.callback()})
+    assert pending["auto_login"] is False
+    f.member = f.post(
+        "connect", {**f.web.auth, "ticket": pending["ticket"], "consent": "member-social-v1"}
+    )
+    assert not persistent()
+    f.logout()
+    for keep in (True, False):
+        f.start(provider, {"auto_login": keep})
+        f.member = f.post("complete", {"ticket": f.callback()})["member"]
+        assert persistent() is keep
+        if keep:
+            f.logout()
+    f.member = f.post(provider + "/remove", {"password": f.web.auth["password"]})
+    assert not persistent()
+    assert f.http.get("/v1/member/me").status_code == 200
 
 
 def test_state_issuer_browser_origin_tenant_and_rotation(trial, monkeypatch):

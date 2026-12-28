@@ -1,0 +1,17 @@
+.login-preferences { display: grid; gap: 1px; margin-block: -9px -4px; min-width: 0; }
+.login-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; }
+.login-choices label.check {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  cursor: pointer;
+  min-height: 42px;
+  font-size: 14px;
+  font-weight: 550;
+  gap: 8px;
+}
+.login-choices input[type=checkbox] { margin: 0; }
+.login-choices label.check:hover { color: var(--color-sea); }
+.login-preferences > small { font-size: 13px; line-height: 1.55; color: #56657a; word-break: keep-all; }
+@media (pointer:coarse) { .login-choices label.check { min-height: 44px; } }
+@media (forced-colors:active) { .login-choices input[type=checkbox] { appearance: auto; } }

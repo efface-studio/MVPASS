@@ -30,6 +30,21 @@ class Credentials(Data):
     password: str = Field(min_length=1, max_length=256, repr=False)
 
 
+class MemberLogin(Credentials):
+    auto_login: bool = Field(default=True, strict=True)
+
+
+def browser_token(auto_login: bool) -> str:
+    # Bind the session-only choice to the full random token already hashed by
+    # the server. This survives OAuth redirects and rotations without another
+    # cookie. Previous, unprefixed tokens retain their original lifetime.
+    return ("" if auto_login else "s.") + secrets.token_urlsafe(32)
+
+
+def keeps_login(request: Request, cookie: str = COOKIE) -> bool:
+    return not request.cookies.get(cookie, "").startswith("s.")
+
+
 @dataclass
 class Member(Scope):
     account: UUID
@@ -164,6 +179,7 @@ def issue_session(
     response: Response,
     account_id: UUID,
     *,
+    auto_login: bool,
     verified: str | None = None,
     provider: str | None = None,
     revision: int | None = None,
@@ -184,7 +200,7 @@ def issue_session(
         if provider:
             raise HTTPException(403, "가입 승인 상태와 회원 이용 기간을 확인해 주세요.")
         raise HTTPException(401, "아이디와 비밀번호 또는 회원 이용 기간을 확인해 주세요.")
-    raw = secrets.token_urlsafe(32)
+    raw = browser_token(auto_login)
     digest = session_hash(raw)
     lifetime = ctx.contract.member_hours * 3600
     previous = session_hash(request.cookies.get(COOKIE, ""))
@@ -218,20 +234,25 @@ def issue_session(
         samesite="strict",
         path="/v1/member",
         secure=ctx.cfg.origin.startswith("https://"),
-        max_age=lifetime,
+        max_age=max(0, person.expires - epoch()) if auto_login else None,
     )
     return person
 
 
 @router.post("/login")
-def login(data: Credentials, request: Request, response: Response):
+def login(data: MemberLogin, request: Request, response: Response):
     check_origin(request)
     with request.app.state.pool.connection() as conn:
         ctx = resolve_scope(request, conn)
         account = authenticate(ctx, data)
         if account:
             return issue_session(
-                ctx, request, response, account["id"], verified=account["password_hash"]
+                ctx,
+                request,
+                response,
+                account["id"],
+                verified=account["password_hash"],
+                auto_login=data.auto_login,
             ).summary()
     # Commit failed attempts before returning the error.
     raise HTTPException(401, "아이디와 비밀번호 또는 회원 이용 기간을 확인해 주세요.")

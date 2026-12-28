@@ -22,10 +22,11 @@ test("휴대전화에서 기관이 허용한 로그인만 표시하고 기존 �
     if(path==="oauth/complete"){
       redeemed++;
       expect(r.postDataJSON().ticket===ticket).toBe(true);
-      return ok({state:"connect",ticket:proof,provider:"naver",signed_in:false});
+      return ok({state:"connect",ticket:proof,provider:"naver",signed_in:false,auto_login:false});
     }
     if(path==="oauth/connect"){
       const body=r.postDataJSON();
+      expect(body.auto_login).toBe(false);
       expect(body.ticket===proof && body.consent==="member-social-v1" && body.login==="example" && body.password===password).toBe(true);
       signedIn=linked=true;
       return ok(profile);
@@ -44,6 +45,7 @@ test("휴대전화에서 기관이 허용한 로그인만 표시하고 기존 �
   await expect(byName(page,"카카오로 로그인")).toHaveCount(0);
   await page.goto("/member?org=test#oauth="+ticket);
   await expect(page.getByRole("heading",{name:"네이버 계정 연결"})).toBeVisible();
+  await expect(page.getByRole("checkbox",{name:"자동 로그인"})).not.toBeChecked();
   expect(new URL(page.url()).hash).toBe("");
   expect(redeemed).toBe(1);
   await page.getByLabel("아이디",{exact:true}).fill("example");

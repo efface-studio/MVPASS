@@ -712,8 +712,10 @@ async function approvedMember(page:Page,browser:Browser|BrowserContext,login="re
   await page.keyboard.press("Escape");
   await web.getByLabel("아이디",{exact:true}).fill(login);
   await web.locator("input[name=password]").fill(password);
+  await expect(web.getByRole("checkbox",{name:"자동 로그인"})).toBeChecked();
   await button(web,"로그인").click();
   await expect(web.getByText("홍길동님",{exact:true})).toBeVisible();
+  expect((await web.context().cookies()).find(c=>c.name==="mvpass_member")?.expires).toBeGreaterThan(0);
   return web;
 }
 
@@ -998,7 +1000,10 @@ test("회원 계정 찾기와 비밀번호 변경, 선택한 아이디만 저장
   await expect(username).toHaveValue(login);
   await web.getByLabel("비밀번호",{exact:true}).fill(next);
   await web.getByLabel("아이디 저장").check();
+  await web.getByRole("checkbox",{name:"자동 로그인"}).uncheck();
   await button(web,"로그인").click();
+  await expect(button(web,"로그아웃")).toBeVisible();
+  expect((await web.context().cookies()).find(c=>c.name==="mvpass_member")?.expires).toBe(-1);
   await button(web,"로그아웃").click();
   await button(dialog(web,"로그아웃할까요?"),"로그아웃").click();
   await expect(username).toHaveValue(login);
