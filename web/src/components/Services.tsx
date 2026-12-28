@@ -1,4 +1,4 @@
-import { can } from "@/lib/features";
+import { can, hasAttendance } from "@/lib/features";
 import { Picker } from "./Picker";
 import { CalendarField } from "./CalendarField";
 import { useEffect, useState, type FormEvent } from "react";
@@ -48,7 +48,7 @@ function ServiceForm({ ctx, close, booking, userId }: {
     <div className="person-picker">
       <label>사용자 찾기<input type="search" value={search} autoComplete="off" placeholder="이름, 소속, 사용자 번호" maxLength={80}
         onChange={e=>{enter(e.target.value); setUser("");}}/></label>
-      {!people.data ? <Loading error={people.error}/> :
+      {!people.data ? <Loading shape="list" error={people.error}/> :
         <label>사용자 선택<Picker name="user_id" label="사용자 선택" required value={user} onChange={setUser}
           placeholder={eligible.length ? "사용자 선택" : "활성 사용자가 없습니다"}
           options={eligible.map(p=>({value:p.id,label:p.name+(p.affiliation?" · "+p.affiliation:"")+" · "+p.employee_no}))}/></label>}
@@ -67,7 +67,7 @@ function ServiceForm({ ctx, close, booking, userId }: {
   </Modal>;
 }
 
-const confirmationMethod: Record<Visit["method"], string> = {
+export const confirmationMethod: Record<Visit["method"], string> = {
   kiosk_login:"키오스크 로그인", qr: "회원 QR", face: "얼굴인식", operator: "담당자 확인", local_face: "단말 얼굴인식", local_operator: "단말 직접 확인",
 };
 
@@ -117,7 +117,7 @@ export function Visits({ ctx, filter }: { ctx: Context; filter: Filter }) {
         <label className="search"><Search size={16}/><input type="search" name="q" placeholder="이름, 소속, 서비스 검색" aria-label="출석 검색" maxLength={80}/></label>
         <CalendarField name="day" label="기록 날짜" defaultValue={filter.day}/>
         <Picker name="purpose" label="기록 구분" defaultValue={filter.purpose ?? ""}
-          options={[{value:"",label:"모든 기록"},...(can(ctx.session,"manual","qr","face","kiosk_login")?[{value:"attendance",label:"출석"}]:[]),...(can(ctx.session,"reservation")?[{value:"reservation",label:"예약 이용"}]:[])]}/><button className="btn">조회</button>
+          options={[{value:"",label:"모든 기록"},...(hasAttendance(ctx.session)?[{value:"attendance",label:"출석"}]:[]),...(can(ctx.session,"reservation")?[{value:"reservation",label:"예약 이용"}]:[])]}/><button className="btn">조회</button>
       </form>
       {writer && <div className="actions wrap">
         {can(ctx.session,"xlsx") && <button className="btn" onClick={download} disabled={exporting}><Download/>엑셀</button>}

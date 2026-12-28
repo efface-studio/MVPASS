@@ -1,0 +1,98 @@
+import { test, expect, type Page } from "@playwright/test";
+
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+
+async function signIn(page: Page, operator = false) {
+  const organization = process.env.FP_TEST_ORGANIZATION;
+  const username = operator ? process.env.FP_TEST_CONTROL_LOGIN : "owner";
+  const password = operator ? process.env.FP_TEST_CONTROL_PASSWORD : process.env.FP_TEST_PASSWORD;
+  if (!organization?.startsWith("qa-") || !username || !password || (operator && !username.startsWith("browser-"))) {
+    throw new Error("격리된 브라우저 테스트 계정이 필요합니다.");
+  }
+  await page.goto(operator ? "/operator" : "/admin");
+  if (!operator) await page.getByLabel("조직 코드").fill(organization);
+  await page.getByLabel(operator ? "운영자 아이디" : "계정", { exact: true }).fill(username);
+  await page.getByLabel("비밀번호").fill(password);
+  await button(page, "로그인").click();
+  await expect(button(page, "기간별 통계")).toBeVisible();
+}
+
+async function fits(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+}
+
+test("한 건의 출석도 정수 눈금으로 표시하고 모바일에서 시간 선택과 표 전환을 지원한다", async ({page}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 320, height: 700 });
+  let ready!: () => void;
+  const gate = new Promise<void>(resolve => { ready = resolve; });
+  await page.route(/\/v1\/admin\/dashboard(?:\?|$)/, async route => {
+    await gate;
+    const response = await route.fetch();
+    const json = { ...await response.json(), attendance: 1, redeemed: 0, visit_hours: [{ hour: 14, attendance: 1, redeemed: 0 }] };
+    await route.fulfill({ response, json });
+  });
+  await signIn(page);
+  const waiting = page.locator('.mp-skeleton[data-shape="dashboard"]');
+  await expect(waiting).toHaveAccessibleName("불러오는 중");
+  await expect(waiting.locator(".sk-body")).toHaveCSS("animation-name", "none");
+  await fits(page);
+  ready();
+  const chart = page.getByRole("region", { name: "시간대별 이용 현황", exact: true });
+  await expect(chart.locator(".usage-rules i")).toHaveText(["0", "1"]);
+  await expect(chart.locator(".usage-peak")).toHaveText("1");
+  const cells = chart.locator(".usage-hits button");
+  await expect(cells).toHaveCount(24);
+  await cells.nth(14).focus();
+  await expect(chart.locator(".usage-tip")).toContainText("14:00");
+  await page.keyboard.press("ArrowRight");
+  await expect(cells.nth(15)).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(cells.last()).toBeFocused();
+  await fits(page);
+  await page.keyboard.press("Home");
+  await expect(cells.first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(chart.locator(".usage-tip")).toHaveCount(0);
+  const attendance = chart.locator(".usage-series button").first();
+  await attendance.click();
+  await expect(chart.locator(".usage-none")).toBeVisible();
+  await attendance.click();
+  await button(page, "표로 보기").click();
+  await expect(chart.locator("tbody tr")).toHaveCount(24);
+  await expect(chart.locator("tbody tr").nth(14).locator("td")).toHaveText(["1건", "0건", "1건"]);
+  await fits(page);
+});
+
+for (const operator of [false, true]) {
+  test((operator ? "운영자" : "기관 관리자") + " 홈에서 기간을 바꿔도 선택한 통계가 유지된다", async ({page}) => {
+    test.skip(operator && !process.env.FP_TEST_CONTROL_LOGIN, "운영 DB와 분리된 테스트 계정이 필요합니다.");
+    let ready!: () => void;
+    const gate = new Promise<void>(resolve => { ready = resolve; });
+    await page.route(/\/(overview|dashboard)\/trends\?/, async route => {
+      await gate;
+      await route.continue();
+    });
+    await signIn(page, operator);
+    await button(page, "기간별 통계").click();
+    await expect(page.locator('.mp-skeleton[data-shape="report"]')).toBeVisible();
+    ready();
+    const items = page.getByRole("group", { name: "일별 추이 항목" });
+    const pick = items.getByRole("button", { name: operator ? /^도입 문의/ : /^예약 이용/ });
+    await pick.click();
+    const graph = page.locator(".usage-graph");
+    for (const [days, width] of [[7, 1360], [14, 820], [30, 320]] as const) {
+      await page.setViewportSize({ width, height: 800 });
+      if (days !== 7) await button(page, days + "일").click();
+      await expect(pick).toHaveAttribute("aria-pressed", "true");
+      await expect(graph.getByRole("heading")).toHaveText(operator ? "도입 문의 일별 추이" : "예약 이용 일별 추이");
+      await button(page, "표로 보기").click();
+      await expect(graph.locator("tbody tr")).toHaveCount(days);
+      await expect(page.locator(".period-note")).toContainText("비교 기간");
+      await fits(page);
+      await button(page, "그래프").click();
+    }
+    await button(page, operator ? "운영 현황" : "오늘 현황").click();
+    await expect(page.locator(".period-insights")).toHaveCount(0);
+  });
+}

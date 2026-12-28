@@ -35,7 +35,7 @@ label { display: flex; flex-direction: column; gap: 7px; font-size: 14px; font-w
 .muted, .caption, .empty, .loading { color: var(--color-muted); font-size: 14px; }
 .nums, td, .metrics { font-variant-numeric: tabular-nums; }
 .negative { color: var(--color-alert) !important; }
-.btn,.link,.icon,.loading,.actions,.brand,.org,.legend,.scope,.filters,.toolbar,.pager,.account,.section-head,.page-title,.topbar,.sign-caption {
+.btn,.link,.icon,.loading,.actions,.brand,.org,.scope,.filters,.toolbar,.pager,.account,.section-head,.page-title,.topbar,.sign-caption {
   display: flex; align-items: center; gap: 10px;
 }
 .btn,.icon,.link { justify-content: center; border-radius: 8px; font-size: 14px; font-weight: 600; white-space: nowrap; min-height: 38px; }
@@ -152,15 +152,6 @@ details[open] summary::before { content: "−"; }
 .no-visits h3 { font-size: 17px; font-weight: 650; color: #27344c; }
 .no-visits p { font-size: 14px; color: var(--color-muted); }
 .caption { display: flex; justify-content: space-between; gap: 10px; }
-.legend { font-size: 13px; color: var(--color-muted); gap: 18px; }
-.legend span::before { content: ""; width: 9px; height: 9px; border-radius: 3px; display: inline-block; margin-right: 6px; background: #2554db; }
-.legend span + span::before { background: #50b9b0; }
-.chart { padding: 0 24px 16px 17px; }
-.chart-label { color: var(--color-muted); font-size: 13px; min-height: 26px; margin-left: 8px; }
-.chart svg { width: 100%; min-height: 150px; max-height: 245px; }
-.chart text { font: 12px var(--font-sans); fill: var(--color-muted); }
-.chart details { font-size: 13px; color: var(--color-muted); margin: 6px 0 0 10px; }
-.chart ul { display: grid; grid-template-columns: repeat(auto-fit,minmax(135px,1fr)); gap: 6px; padding-top: 12px; }
 .issues .section-head { padding: 0 0 12px; min-height: 48px; border-bottom: 1px solid var(--color-line); }
 .issues li + li { border-top: 1px solid var(--color-line); }
 .issues li button { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 12px; width: 100%; text-align: left; align-items: center; padding: 17px 2px; font-size: 14px; font-weight: 600; }
@@ -238,7 +229,6 @@ dialog footer { border-top: 1px solid var(--color-line); justify-content: flex-e
   .stack { gap: 16px; }
   .section-head,.toolbar { padding-inline: 18px; }
   .issues ul { margin-inline: 15px; }
-  .chart svg { min-height: 135px; }
   .overview { grid-template-columns: minmax(0,1fr) 262px; }
   .metrics button { padding: 18px 14px; }
 }
@@ -281,8 +271,6 @@ dialog footer { border-top: 1px solid var(--color-line); justify-content: flex-e
   .toolbar form { width: 100%; }
   .toolbar form .search,.filters > * { flex: 1 1 42%; }
   .filters .search,.filters .search input,.toolbar .search input { flex-basis: 100%; width: 100%; }
-  .chart { padding-inline: 8px 15px; }
-  .chart text { font-size: 17px; }
   .section-head { min-height: 58px; padding-block: 10px; }
   h2 { font-size: 17px; }
   td,th { padding-inline: 12px; }
