@@ -3,7 +3,7 @@
 import { useEffect, type RefObject } from "react";
 import { ramp } from "./useScrollScene";
 
-type Film = "desk" | "hardware" | "optics" | "enroll";
+type Film = "desk" | "hardware" | "enroll";
 
 export function useScrollFilm(host: RefObject<HTMLElement | null>, name: Film) {
   useEffect(()=>{

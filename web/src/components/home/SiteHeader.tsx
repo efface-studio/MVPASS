@@ -44,8 +44,20 @@ export function SiteHeader({ page = "home", lang = "ko" }: { page?: PublicPage |
   useEffect(() => {
     if (page !== "home") return;
     let observer: IntersectionObserver;
+    let contrast: IntersectionObserver;
     function watch() {
       observer?.disconnect();
+      contrast?.disconnect();
+      const line = Math.round((bar.current?.offsetHeight ?? 0) / 2);
+      const dark = new Set<Element>();
+      contrast = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) dark.add(entry.target);
+          else dark.delete(entry.target);
+        }
+        bar.current?.toggleAttribute("data-dark", dark.size > 0);
+      }, {rootMargin: "-" + line + "px 0px -" + (innerHeight-line-2) + "px 0px"});
+      document.querySelectorAll("#tablets, #kiosk").forEach(section=>contrast.observe(section));
       const visible = new Set<string>();
       const marker = Math.floor(innerHeight * .4);
       observer = new IntersectionObserver(entries => {
@@ -73,6 +85,7 @@ export function SiteHeader({ page = "home", lang = "ko" }: { page?: PublicPage |
     return () => {
       cancelAnimationFrame(pending);
       observer.disconnect();
+      contrast.disconnect();
       window.removeEventListener("resize", schedule);
     };
   }, [page]);

@@ -27,9 +27,14 @@
 .mp-requests .mp-request-kiosk { scale: .9; }
 .mp-requests .mp-auth-preview .mp-request-kiosk { transform-origin: center; }
 
-/* Each demo keeps its own scroll range within the page. */
-.mp-flow .mp-header { transition:background .25s; }
-.mp-flow:has(.mp-rail[data-scrolled]):not(:has(.mp-rail [href="#start"][aria-current])) .mp-header { background:rgba(255,255,255,.96); }
+/* Keep the navigation transparent over light and dark sections. */
+.mp-flow .mp-header, .mp-flow .mp-header:has(.expanded) { background:transparent; }
+.mp-header[data-dark] :is(.mp-login,.mp-menu,.mp-static-link),
+.mp-header[data-dark] nav:not(.expanded) > a,
+.mp-header[data-dark] nav:not(.expanded) .mp-features > button { color:white; }
+.mp-header[data-dark] .mp-wordmark img { filter:brightness(0) invert(1); }
+.mp-header[data-dark] .mp-contact { color:#141518; background:white; }
+.mp-header[data-dark] .mp-contact:hover { background:#e6ebf2; }
 @media (prefers-reduced-motion:no-preference) and (scripting:enabled) {
   .mp-flow .mp-scene { --intro-travel:110svh; }
   .mp-flow .mp-scene::after { content:""; display:block; height:var(--intro-travel); }
@@ -307,36 +312,37 @@
 
 /* A film follows only the scroll distance inside its own section. */
 .mp-flow [data-track] { position:relative; }
-.mp-flow [data-track] > [data-take] {
+.mp-flow [data-track] > :is([data-take],[data-demo]) {
   height:auto; min-height:calc(100svh - var(--nav-h)); padding-block:26px;
 }
-.mp-optics-film {
-  position:absolute; top:50%; left:50%; translate:-50% -50%;
-  pointer-events:none; max-width:none; visibility:hidden; object-fit:cover;
-}
-.mp-optics-film {
-  width:120%; aspect-ratio:1.26; border-radius:26px; object-position:center;
-}
 @media (prefers-reduced-motion:no-preference) {
-  .mp-flow [data-track] > [data-take] { position:sticky; top:min(var(--nav-h), 100svh - var(--take-height,0px)); }
+  .mp-flow [data-track] > :is([data-take],[data-demo]) { position:sticky; top:min(var(--nav-h), 100svh - var(--take-height,0px)); }
   .mp-flow [data-track]::after { content:""; display:block; height:115svh; }
-  .mp-flow #attendance::after { height:148svh; }
-  [data-loaded] [data-screen=face] .mp-optics-film { visibility:visible; }
-  [data-loaded] [data-screen=face] .mp-request-kiosk { opacity:0; }
+  .mp-flow #applications::after { height:285svh; }
+  .mp-flow #applications .mp-request-kiosk { max-width:min(395px,(var(--apply-h) - 56px) * .58); }
+  @media (max-width:800px) and (orientation:portrait), (max-width:600px) {
+    .mp-flow #applications .mp-requests { gap:12px; }
+    .mp-flow #applications .mp-request-kiosk { max-width:min(310px,(var(--apply-h) - 304px) * .58); }
+  }
+  @media (max-height:732px) and (orientation:portrait) {
+    .mp-flow #applications .mp-request-kiosk { max-width:min(310px,(var(--apply-h) - 251px) * .58); }
+  }
+  .mp-flow #attendance { --demo-travel:220svh; }
+  .mp-flow #attendance::after { height:var(--demo-travel); }
 }
 @media (max-width:860px) {
-  .mp-flow [data-track] > [data-take] { padding-block:20px; }
-  .mp-optics-film { width:min(88vw,51svh); aspect-ratio:1.12; }
+  .mp-flow [data-track] > :is([data-take],[data-demo]) { padding-block:20px; }
 }
 @media (prefers-reduced-motion:reduce), (scripting:none) {
   .mp-flow [data-track]::after,.mp-flow #attendance::after { display:none; }
-  .mp-flow [data-track] > [data-take] { position:static; min-height:0; padding-block:70px; }
+  .mp-flow [data-track] > :is([data-take],[data-demo]) { position:static; min-height:0; padding-block:70px; }
 }
 
 .mp-flow [data-track]:has(> [data-still])::after { display:none; }
 @media (max-height:700px) and (orientation:portrait) {
-  .mp-flow [data-track] > [data-take] { padding-block:10px; }
+  .mp-flow [data-track] > :is([data-take],[data-demo]) { padding-block:10px; }
   .mp-flow .mp-attendance-stage .mp-requests { gap:10px; }
+  .mp-flow .mp-attendance-stage .mp-auth-preview { max-width:calc((var(--apply-h) - 254px) * .78); }
   .mp-device-copy { padding-top:1.5svh; }
   .mp-flow .mp-tablet-stage h2 { font-size:26px; }
 }
@@ -345,9 +351,7 @@
   .mp-flow .mp-tablet-stage h2 { font-size:26px; }
   .mp-flow .mp-device-copy p,.mp-flow .mp-story-words p { font-size:14px; margin-top:10px; }
   .mp-flow .mp-story-words :is(h2,h3) { font-size:22px; }
-  .mp-flow [data-track] > [data-take] { padding-block:10px; }
-
-  .mp-optics-film { width:min(40vw,81svh); }
+  .mp-flow [data-track] > :is([data-take],[data-demo]) { padding-block:10px; }
 }
 
 .mp-flow #tablets .mp-tablet-stage { height:calc(100svh - var(--nav-h)); min-height:430px; padding-block:18px; }
@@ -428,4 +432,30 @@
   .mp-flow .mp-register h2 br { display:none; }
   .mp-flow .mp-register p { font-size:14px; line-height:1.4; max-width:none; }
   .mp-flow .mp-register .mp-extraction,.mp-flow .mp-register a { margin-top:8px; }
+}
+
+/* Positions are relative to the captured kiosk form, including on narrow phones. */
+@media (prefers-reduced-motion:no-preference) and (scripting:enabled) {
+  #request-preview {
+    --switch-y:58.45%;
+    --submit-y:70.4%;
+  }
+  #request-preview[data-kind=item] {
+    --switch-y:60.64%;
+    --submit-y:72.45%;
+  }
+  #request-preview[data-finished=false] .mp-request-pages[aria-hidden=false] .mp-demo-touch {
+    position:absolute; pointer-events:none; width:9%; aspect-ratio:1; border-radius:50%;
+    left:calc(89.5% - 32% * var(--move,0));
+    top:calc(var(--switch-y) + (var(--submit-y) - var(--switch-y)) * var(--move,0));
+    opacity:var(--touch,0); background:#ffffffba; border:1px solid #fff;
+    box-shadow:0 1px 5px #0e213874,0 0 0 calc(4cqw * var(--press,0)) #82b1ff88;
+    transform:translate(-50%,-50%) scale(calc(1 - .31 * var(--press,0)));
+  }
+  .mp-demo-switch { display:none; }
+  .mp-application-stage:not([data-consent]) #request-preview[data-finished=false] .mp-request-pages[aria-hidden=false] .mp-demo-switch {
+    display:block; position:absolute; left:85.1%; top:var(--switch-y); width:8.7%; aspect-ratio:2.32; border-radius:99px;
+    background:#cbd1d9; box-shadow:0 0 0 1px white; transform:translateY(-50%);
+  }
+  .mp-demo-switch::after { content:""; display:block; border-radius:50%; background:white; margin:4%; width:35%; aspect-ratio:1; }
 }

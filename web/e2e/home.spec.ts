@@ -597,7 +597,39 @@ for (const [width,height] of [[1440,880],[390,844]] as const) {
     await page.setViewportSize({width,height});
     await page.goto("/");
     const films = page.locator("[data-take] video");
-    await expect(films).toHaveCount(3);
+    await expect(films).toHaveCount(2);
+    const applications = page.locator("#applications");
+    for (const step of [0,1,2,3,4,5,2,0]) {
+      const p=(Math.floor(step/2)+(step%2 ? .81 : .23))/3;
+      await applications.evaluate((el,progress)=>{
+        const stage=el.querySelector<HTMLElement>("[data-demo]")!;
+        const top=el.getBoundingClientRect().top-parseFloat(getComputedStyle(stage).top);
+        scrollBy({top:top+(el.getBoundingClientRect().height-stage.offsetHeight)*progress,behavior:"instant"});
+      },p);
+      const preview=applications.locator("#request-preview");
+      await expect(preview).toHaveAttribute("data-kind",["room","visitor","item"][Math.floor(step/2)]!);
+      await expect(preview).toHaveAttribute("data-finished",String(step%2===1));
+      if (step%2===0) {
+        const sheet=preview.locator(".mp-request-pages[aria-hidden=false]");
+        await expect(sheet.locator(".mp-demo-touch")).toHaveCSS("opacity","1");
+        await expect.poll(()=>sheet.evaluate(el=>{
+          const image=el.querySelector("img")!.getBoundingClientRect();
+          const tap=el.querySelector(".mp-demo-touch")!.getBoundingClientRect();
+          return (tap.top+tap.height/2-image.top)/image.height;
+        })).toBeCloseTo(step===4 ? .606 : .585, 2);
+        await expect(applications.locator(".mp-request-kinds")).toBeInViewport({ratio:.99});
+      }
+    }
+    const attendance = page.locator("#attendance");
+    await expect(attendance.locator("video")).toHaveCount(0);
+    for (const [progress,state] of [[.12,"face"],[.34,"matched"],[.5,"login"],[.65,"member"],[.85,"scan"],[.96,"result"],[.15,"face"]] as const) {
+      await attendance.evaluate((el,p)=>{
+        const stage = el.querySelector<HTMLElement>("[data-demo]")!;
+        const top = el.getBoundingClientRect().top - parseFloat(getComputedStyle(stage).top);
+        scrollBy({top:top + (el.getBoundingClientRect().height-stage.offsetHeight)*p,behavior:"instant"});
+      },progress);
+      await expect(attendance.locator("[data-demo]")).toHaveAttribute("data-state",state);
+    }
     const chart = page.locator(".mp-chart-track");
     const bar = chart.locator(".mp-months i").last();
     for (const progress of [0,1,0]) {
@@ -627,6 +659,8 @@ for (const [width,height] of [[1440,880],[390,844]] as const) {
           scrollBy({top:top + (track.offsetHeight - el.getBoundingClientRect().height)*p,behavior:"instant"});
         },progress);
         await expect(stage).toHaveAttribute("data-loaded","");
+        await expect(page.locator(".mp-header")).toHaveCSS("background-color","rgba(0, 0, 0, 0)");
+        await expect(page.locator(".mp-header")).toHaveAttribute("data-dark","");
         await expect(clip).toBeInViewport({ratio:.8});
         if (await stage.evaluate(el=>el.classList.contains("mp-register"))) {
           await expect(stage).toHaveAttribute("data-phase", progress===1 ? "complete" : progress===.54 ? "depth" : "landmarks");
