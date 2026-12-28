@@ -40,7 +40,8 @@ def test_every_organization_workflow_but_not_tenant_auth_or_device_routes():
     tenant = {
         (r.path.removeprefix(ADMIN), m, r.endpoint)
         for r in routes
-        if r.path.startswith(ADMIN + "/") and r.path not in {ADMIN + "/login", ADMIN + "/logout"}
+        if r.path.startswith(ADMIN + "/")
+        and r.path not in {ADMIN + "/login", ADMIN + "/logout", ADMIN + "/activate"}
         for m in r.methods
     }
     shared = {

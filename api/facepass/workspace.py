@@ -115,6 +115,7 @@ def include_workspace(app: FastAPI):
     for item in iter_route_contexts(app.routes):
         if not item.path.startswith("/v1/admin/") or item.path in (
             "/v1/admin/login",
+            "/v1/admin/activate",
             "/v1/admin/logout",
         ):
             continue

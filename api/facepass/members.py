@@ -13,7 +13,7 @@ from psycopg import Connection
 from pydantic import Field
 
 from . import applications, booking_rules, center_members, center_spaces
-from .auth import dummy, passwords, session_hash
+from .auth import client_name, dummy, passwords, session_hash
 from .db import Scope, bind, connection, needed
 from .member_access import ACTIVE
 from .membership import enrich, resolve_scope
@@ -133,6 +133,13 @@ def _signed_in(request: Request, conn: Connection, *, change_password: bool = Fa
             request.headers.get("x-csrf", "").encode(), current.summary()["csrf"].encode()
         ):
             raise HTTPException(403, "회원 화면을 다시 열어 주세요.")
+    if request.method == "GET":
+        conn.execute(
+            """UPDATE member_sessions SET last_seen_at=now()
+            WHERE org_id=%s AND digest=%s
+            AND (last_seen_at IS NULL OR last_seen_at < now()-interval '1 minute')""",
+            (ctx.org, current.digest),
+        )
     return current
 
 
@@ -210,8 +217,8 @@ def issue_session(
     )
     ctx.conn.execute(
         """INSERT INTO member_sessions(org_id,site_id,account_id,digest,issued_at,expires_at,
-            login_epoch,oauth_provider,oauth_revision,oauth_epoch)
-           VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+            login_epoch,oauth_provider,oauth_revision,oauth_epoch,client)
+           VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
         (
             ctx.org,
             current["site_id"],
@@ -223,6 +230,7 @@ def issue_session(
             provider,
             revision,
             current["oauth_epoch"] if provider else None,
+            client_name(request),
         ),
     )
     person = session(ctx, digest)

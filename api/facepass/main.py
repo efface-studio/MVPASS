@@ -50,6 +50,7 @@ from . import (
     reporting,
     resource_changes,
     resource_preview,
+    staff_access,
     tenants,
     terminal_members,
     unified_search,
@@ -152,6 +153,7 @@ def create_app(settings: Settings | None = None, *, devices_only=False) -> FastA
 
     for module in (
         auth,
+        staff_access,
         admin,
         center_admin,
         center_review,

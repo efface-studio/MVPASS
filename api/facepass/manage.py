@@ -5,6 +5,8 @@ import getpass
 import hashlib
 import os
 import re
+import secrets
+import sys
 from pathlib import Path
 from uuid import UUID
 
@@ -125,6 +127,27 @@ def create_operator(login: str, password: str):
         return operator
 
 
+def operator_recovery(login: str) -> str:
+    code = secrets.token_urlsafe(24)
+    with psycopg.connect(os.environ["FP_ADMIN_URL"]) as db:
+        row = db.execute(
+            "SELECT id FROM control.operators WHERE enabled AND login=%s FOR UPDATE", (login,)
+        ).fetchone()
+        if not row:
+            raise ValueError("사용 중인 운영자 계정이 아닙니다.")
+        db.execute(
+            """INSERT INTO control.operator_codes(operator_id,digest,expires_at)
+            VALUES(%s,%s,now()+interval '15 minutes') ON CONFLICT(operator_id)
+            DO UPDATE SET digest=excluded.digest, expires_at=excluded.expires_at""",
+            (row[0], hashlib.sha256(code.encode()).digest()),
+        )
+        db.execute(
+            "INSERT INTO control.changes(operator_id,action) VALUES(%s,'operator.recovery_issued')",
+            (row[0],),
+        )
+    return code
+
+
 def local_attendance(slug: str, device: UUID) -> None:
     """Explicitly commission an unpaired iOS device as a report-only source."""
     with psycopg.connect(os.environ["FP_ADMIN_URL"]) as conn:
@@ -177,6 +200,10 @@ def main():
     commands.add_parser("migrate")
     platform = commands.add_parser("platform", help="MVPASS 서비스 운영자 등록")
     platform.add_argument("login")
+    recover = commands.add_parser(
+        "operator-recovery", help="본인 확인 후 운영자 로그인 복구 코드 발급"
+    )
+    recover.add_argument("login")
     admin = commands.add_parser("admin")
     admin.add_argument("organization")
     admin.add_argument("login")
@@ -227,6 +254,12 @@ def main():
                 **totals
             )
         )
+    elif args.command == "operator-recovery":
+        if not sys.stdin.isatty() or not sys.stdout.isatty():
+            parser.error("대화형 터미널에서만 발급할 수 있습니다.")
+        if input("본인 확인을 마친 운영자 아이디를 다시 입력하세요. ") != args.login:
+            parser.error("아이디가 다릅니다.")
+        print("15분 안에 한 번만 쓸 수 있습니다.", operator_recovery(args.login))
     elif args.command == "verify":
         verify_logs(args.organization)
     else:

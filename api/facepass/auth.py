@@ -20,6 +20,43 @@ dummy = passwords.hash(secrets.token_urlsafe(40))
 COOKIE = "fp_session"
 
 
+def client_name(request: Request) -> str:
+    # Do not log or persist raw browser identifiers or network addresses.
+    ua = request.headers.get("user-agent", "").lower()
+    os_name = next(
+        (
+            name
+            for key, name in (
+                ("android", "Android"),
+                ("ipad", "iPad"),
+                ("iphone", "iPhone"),
+                ("windows", "Windows"),
+                ("macintosh", "Mac"),
+                ("linux", "Linux"),
+            )
+            if key in ua
+        ),
+        "기기",
+    )
+    browser = next(
+        (
+            name
+            for key, name in (
+                ("edg", "Edge"),
+                ("samsungbrowser", "삼성 인터넷"),
+                ("firefox", "Firefox"),
+                ("fxios", "Firefox"),
+                ("crios", "Chrome"),
+                ("chrome", "Chrome"),
+                ("safari", "Safari"),
+            )
+            if key in ua
+        ),
+        "브라우저",
+    )
+    return f"{os_name} · {browser}"
+
+
 def session_hash(value: str) -> bytes:
     return hashlib.sha256(value.encode()).digest()
 
@@ -113,8 +150,19 @@ def admin(request: Request, conn: Connection = Depends(connection, scope="functi
         check_origin(request)
         if not hmac.compare_digest(request.headers.get("x-csrf", "").encode(), ctx.csrf().encode()):
             raise HTTPException(403, "세션을 갱신해 주세요")
-        if ctx.role == "auditor" and request.url.path != "/v1/admin/logout":
+        if ctx.role == "auditor" and request.scope["route"].path not in {
+            "/v1/admin/logout",
+            "/v1/admin/account/password",
+            "/v1/admin/account/sessions/{handle}",
+        }:
             raise HTTPException(403, "조회 전용 계정입니다")
+    if request.method == "GET":
+        conn.execute(
+            """UPDATE sessions SET last_seen_at=now()
+            WHERE org_id=%s AND digest=%s
+            AND (last_seen_at IS NULL OR last_seen_at < now()-interval '1 minute')""",
+            (org, session_hash(raw)),
+        )
     return ctx
 
 
@@ -162,7 +210,13 @@ def login(data: Login, request: Request, response: Response):
             verified = passwords.verify(user["password_hash"] if user else dummy, data.password)
         except VerificationError:
             verified = False
-        if verified and user:
+        if (
+            verified
+            and user
+            and conn.execute(
+                "SELECT fp.confirm_admin_login(%s,%s) AS valid", (user["id"], user["password_hash"])
+            ).fetchone()["valid"]
+        ):
             conn.execute("DELETE FROM login_limits WHERE org_id=%s AND bucket=%s", (org, bucket))
             raw = f"{org}.{secrets.token_urlsafe(32)}"
             previous = session_hash(request.cookies.get(COOKIE, ""))
@@ -171,9 +225,16 @@ def login(data: Login, request: Request, response: Response):
                 (org, previous),
             )
             issued = conn.execute(
-                """INSERT INTO sessions(org_id,digest,admin_id,expires_at,login_epoch)
-                            VALUES (%s,%s,%s,now()+%s*interval '1 hour',%s) RETURNING expires_at""",
-                (org, session_hash(raw), user["id"], policy.admin_hours, user["login_epoch"]),
+                """INSERT INTO sessions(org_id,digest,admin_id,expires_at,login_epoch,client,started)
+                            VALUES (%s,%s,%s,now()+%s*interval '1 hour',%s,%s,now()) RETURNING expires_at""",
+                (
+                    org,
+                    session_hash(raw),
+                    user["id"],
+                    policy.admin_hours,
+                    user["login_epoch"],
+                    client_name(request),
+                ),
             ).fetchone()
             ctx = Admin(
                 conn,

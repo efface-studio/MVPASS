@@ -1,6 +1,9 @@
-import type { ReactNode } from "react";
+import { stamp } from "@/lib/api";
+import { SessionDevices } from "./SessionDevices";
+import { ChangeAdminPassword } from "./StaffAccess";
+import { useState, type ReactNode } from "react";
 import {
-  ArrowLeft, Bell, Building2, CalendarPlus, CircleHelp, Inbox, LogOut, Menu, Plus, RefreshCw,
+  ArrowLeft, Bell, Building2, CalendarPlus, CircleHelp, Inbox, KeyRound, LogOut, Menu, Monitor, Plus, RefreshCw,
   Settings2, Tablet, UserRoundCheck, UserRoundPlus,
 } from "lucide-react";
 import { tenantLabel } from "@/lib/tenantAddress";
@@ -27,10 +30,11 @@ export function WorkspaceBar({ ctx, showMenu, logout, ready, items, children }: 
   ctx: Context; showMenu: () => void; logout: () => void; ready: boolean;
 }) {
   const { session, devices, go } = ctx;
+  const [dialog,open]=useState<"password"|"sessions">();
   const alerts = devices.filter(needsAttention);
   const account = session.platform ? "서비스 운영자" : { owner:"조직 관리자", manager:"사업장 관리자", auditor:"조회 담당자" }[session.role];
 
-  return <header className="topbar">
+  return <><header className="topbar">
     {session.platform && <nav className="workspace-context" aria-label="서비스 운영자 기관 이동">
       <a href={location.pathname + "#list"}><ArrowLeft aria-hidden/>기관 목록</a>
       <strong title={session.organization}>{session.organization}</strong>
@@ -69,8 +73,16 @@ export function WorkspaceBar({ ctx, showMenu, logout, ready, items, children }: 
         </ToolPopup>}
       <ToolPopup label="내 계정" className="account-tool" icon={<span className="avatar">{session.login.charAt(0).toUpperCase()}</span>}>
         <div className="profile"><b>{session.login}</b><small>{session.organization} · {account}</small></div>
+        {!session.platform && <>
+          <small>로그인 만료 {stamp(session.expires_at)}</small>
+          <button className="tool-choice" aria-haspopup="dialog" onClick={()=>open("sessions")}><Monitor/>로그인한 기기</button>
+          <button className="tool-choice" aria-haspopup="dialog" onClick={()=>open("password")}><KeyRound/>비밀번호 변경</button>
+        </>}
         <button className="tool-choice" onClick={logout}><LogOut/>로그아웃</button>
       </ToolPopup>
     </div>
-  </header>;
+  </header>
+    {dialog==="password" && <ChangeAdminPassword csrf={session.csrf} close={()=>open(undefined)}/>}
+    {dialog==="sessions" && <SessionDevices area="admin" csrf={session.csrf} close={()=>open(undefined)}/>}
+  </>;
 }

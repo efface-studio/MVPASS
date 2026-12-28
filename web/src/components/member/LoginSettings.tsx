@@ -1,7 +1,9 @@
 "use client";
 
 import {useLayoutEffect, useRef, useState} from "react";
-import {KeyRound} from "lucide-react";
+import {SessionDevices} from "../SessionDevices";
+import {stamp} from "@/lib/api";
+import {KeyRound, Monitor} from "lucide-react";
 import {errorText,request} from "@/lib/api";
 import {Modal} from "../Shared";
 import PasswordField from "./PasswordField";
@@ -54,10 +56,16 @@ export default function LoginSettings({member,refresh,changed}:Props){
     }catch(err){fail(errorText(err));}finally{wait(false);}
   }
 
+  const [sessions,show]=useState(false);
   return <div className="member-login-settings" role="group" aria-label="로그인 설정">
     <button type="button" className="link" onClick={()=>{clear();toggle(true);}}>
       <KeyRound size={16} aria-hidden/>비밀번호 변경
     </button>
+    <button type="button" className="link" aria-haspopup="dialog" onClick={()=>show(true)}>
+      <Monitor size={16} aria-hidden/>로그인한 기기
+    </button>
+    <small>로그인 만료 {stamp(member.expires_at)}</small>
+    {sessions&&<SessionDevices area="member" csrf={member.csrf} close={()=>show(false)}/>}
     <SocialSettings member={member} refresh={refresh}/>
     {open&&<Modal title="비밀번호 변경" save="변경 후 로그아웃" close={()=>toggle(false)} onSave={save}>
       <div className="member-password-scroll">

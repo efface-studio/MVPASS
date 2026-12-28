@@ -37,6 +37,8 @@ const actions: Record<string,string> = {
   "operator.verified":"관리자 키 확인","person.registered":"단말 사용자 등록","operator.registered":"사용자 등록 승인",
   "operator.attended":"직접 출석 확인","operator.redeemed":"예약 이용 확인",
   "reservation.created":"예약 등록","reservation.canceled":"예약 취소","visits.exported":"출석·이용 기록 내보내기",
+  "admin.joined":"관리자 초대 수락","admin.recovered":"관리자 계정 복구","admin.password":"관리자 비밀번호 변경",
+  "admin.end_session":"관리자 접속 종료","member.end_session":"회원 접속 종료",
   "admin.password_changed":"관리자 비밀번호 변경", "device.app_changed":"앱 변경으로 재검증 필요", "admin.created":"관리자 등록", login:"로그인", logout:"로그아웃", "site.created":"사업장 등록", "site.updated":"사업장 수정", "site.removed":"사업장 삭제",
   "person.created":"사용자 등록", "person.updated":"사용자 수정", "person.deleted":"사용자 삭제", "permission.updated":"권한 변경", "permission.removed":"소속 해제",
   "device.help":"키오스크 직원 호출", "device.help_accept":"직원 호출 확인", "device.help_complete":"응대 완료",
