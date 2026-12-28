@@ -772,7 +772,7 @@ private func narrowScanTests() throws {
     let dim = 240, depthSize = 80, row = 89
     let rgbData = textured(dim,dim)
     enum Shape { case nose, flat, tilt, spot, bent, staticMap, sparse, missing }
-    enum Interrupt { case none, secondFace, lostFace, identity, range, duplicate }
+    enum Interrupt { case none, secondFace, lostFace, identity, range, duplicate, jitter, repeatedJitter, jitterPlane }
     func run(_ shape: Shape, gallery: [[Vector]] = [stranger,five], still: Bool = false,
              delay: Int64 = 100, breakAt: Int? = nil, sample: Vector = template,
              scale: Double = 0.795, original: Double? = nil,
@@ -783,9 +783,12 @@ private func narrowScanTests() throws {
         var match: LocalMatch?
         for n in 0..<8 {
             let x = still ? 40 : 37+n
+            let dip = (n == 4 && [.jitter,.repeatedJitter,.jitterPlane].contains(interrupt)) ||
+                (n == 5 && interrupt == .repeatedJitter)
+            let currentScale = dip ? 0.72 : scale
             var points = [Point]()
             for p in settings.points {
-                points.append(Point(x:Double(x*3)+(p.x-56.0252)*scale,y:120+(p.y-71.7366)*scale))
+                points.append(Point(x:Double(x*3)+(p.x-56.0252)*currentScale,y:120+(p.y-71.7366)*currentScale))
             }
             let face = Face(center:Point(x:Double(x*3),y:108),width:93,yaw:0,marks:points,
                             height:110,originalEyeSpan:original)
@@ -803,7 +806,7 @@ private func narrowScanTests() throws {
                     }
                     let slope = shape == .tilt ? 0.002*(u-v/2) : 0
                     let range = interrupt == .range && n >= 4 ? 1.25 : 1.0
-                    map[j*row+i] = Float(Float16(range/(1+slope)-height))
+                    map[j*row+i] = dip && interrupt == .jitterPlane ? 1 : Float(Float16(range/(1+slope)-height))
                 }
             }
             try rgbData.withUnsafeBufferPointer { colors in
@@ -823,6 +826,7 @@ private func narrowScanTests() throws {
                         if interrupt == .duplicate { stamp -= delay }
                     }
                     match = try scan.frame(people,rgb:rgb,surface:input,now:stamp) { _ in
+                        precondition(!dip)
                         calls += 1
                         precondition(n >= 3)
                         return interrupt == .identity && n > 3 ? unknown : sample
@@ -840,7 +844,9 @@ private func narrowScanTests() throws {
     precondition(absent.0?.reason == .unknown)
     let replaced = try run(.nose,interrupt:.identity)
     precondition(replaced.0?.reason == .changed && replaced.0?.index == nil)
-    for interruption in [Interrupt.secondFace,.lostFace,.range,.duplicate] {
+    let jitter = try run(.nose,interrupt:.jitter)
+    precondition(jitter.0?.index == 1 && jitter.1 == 3)
+    for interruption in [Interrupt.secondFace,.lostFace,.range,.duplicate,.repeatedJitter,.jitterPlane] {
         let interrupted = try run(.nose,interrupt:interruption)
         precondition(interrupted.0 == nil && interrupted.1 == 1)
     }

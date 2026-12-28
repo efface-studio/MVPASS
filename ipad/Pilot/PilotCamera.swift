@@ -49,7 +49,8 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     private var callback: ((Result<PilotCapture,Error>) -> Void)?
     private var observer: NSObjectProtocol?
 
-    func start(templates: [[Vector]]?, deadline: Int64? = nil, automatic: Bool = false,
+    func start(templates: [[Vector]]?, existing: [[Vector]] = [],
+               deadline: Int64? = nil, automatic: Bool = false,
                afterDeparture: (() -> Void)? = nil, didOpen: (() -> Void)? = nil,
                completion: @escaping (Result<PilotCapture,Error>) -> Void) {
         guard !started else { return }
@@ -64,6 +65,9 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             self.running = true
             do {
                 if let templates { self.scan = AttendanceScan(gallery:templates) }
+                #if !BEFORE && !MVPASS_SMALL_BASELINE
+                if templates == nil { self.flow = CameraEnrollment(gallery:existing) }
+                #endif
                 self.engine = try Embedder()
                 let sync = try trialSynchronizer(session:self.session,video:self.video,depth:self.depth)
                 sync.setDelegate(self,queue:self.worker)
@@ -203,12 +207,14 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         #endif
         #if BEFORE || MVPASS_SMALL_BASELINE
         let interval: Int64 = idle ? 180 : 90
+        guard now-last >= interval else { return }
         #else
-        // Sample moving poses more frequently. The per-view extraction
-        // interval is still measured on distinct synchronized camera frames.
-        let interval: Int64 = scan == nil ? 0 : (idle ? 180 : 90)
+        // Schedule from capture time on both paths. If inference took
+        // longer on one frame, queue delivery times can appear too close
+        // together even when the sensor observations are independent.
+        let interval = scan == nil ? 0.030 : (idle ? 0.180 : 0.090)
         #endif
-        guard running, let engine, now-last >= interval, scan != nil || flow.wantsFrame(now) else { return }
+        guard running, let engine, scan != nil || flow.wantsFrame(now) else { return }
         if let expiresAt, epoch() >= expiresAt { finish(.failure(Retry("timeout"))); return }
         let thermal = ProcessInfo.processInfo.thermalState
         guard thermal != .serious && thermal != .critical else { finish(.failure(Retry("heat"))); return }
@@ -222,9 +228,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
               !previous.isValid || stamp > previous,
               !previousDepth.isValid || map.timestamp > previousDepth else { return }
         #if !BEFORE && !MVPASS_SMALL_BASELINE
-        // Use sample time, not delegate arrival time. A slow inference must
-        // not suppress the next good frame on a 24/30 Hz depth stream.
-        if scan == nil, previous.isValid, CMTimeSubtract(stamp,previous).seconds < 0.030 { return }
+        if previous.isValid, CMTimeSubtract(stamp,previous).seconds < interval { return }
         #endif
         if !previous.isValid {
             // Report the buffers that actually arrived, after device rotation.

@@ -26,7 +26,7 @@ struct Exercise {
                        fault: Fault = .none, compare: Bool = false, shift: Double = 0,
                        yaw: Double? = nil, noseLift: Double = 4.1, pitchScale: Double? = 12,
                        pitchBias: Double = 0, tilt: Double = 0, lateral: Double = 0,
-                       verticalShift: Double = 0) throws {
+                       verticalShift: Double = 0, sample: Vector? = nil) throws {
         time += ms
         let width = sideLength
         var marks = TrialAlignment().points.map { Point(x:$0.x+24+shift, y:$0.y+24+verticalShift) }
@@ -56,6 +56,7 @@ struct Exercise {
         }
         func model(_ input: [Float]) throws -> Vector {
             precondition(input.count == pixelCount)
+            if let sample { return sample }
             var v = [Float](repeating:0,count:dim)
             v[fault == .otherPerson ? 3 : 0] = 1
             v[1] = Float(x)*0.2
@@ -311,6 +312,16 @@ for fault: Fault in [.none,.flat,.noDepth,.noMarks,.otherPerson] {
 var cropped = Exercise()
 for _ in 0..<8 { try cropped.show(verticalShift:46) }
 precondition(cropped.calls == 0 && cropped.scan.guide.percent == 0)
+// A close-up may clip the top of the head. The eyes, mouth and cheeks
+// must stay visible, with at least 80% of the aligned pixels actually read.
+var forehead = Exercise()
+for _ in 0..<5 { try forehead.show(after:170,verticalShift:-44) }
+precondition(forehead.scan.guide.ready && forehead.calls == 3)
+for shift in [-49.0,-63,-84,46] {
+    var clipped = Exercise()
+    for _ in 0..<5 { try clipped.show(after:170,verticalShift:shift) }
+    precondition(clipped.calls == 0 && clipped.scan.guide.percent == 0)
+}
 var sideStart = Exercise()
 for _ in 0..<8 { try sideStart.show(1,0,after:170,tilt:0.011,lateral:0.022) }
 precondition(sideStart.calls == 0 && sideStart.scan.guide.percent == 0 && sideStart.scan.status.interrupted)
@@ -347,3 +358,127 @@ for sign in [-1.0,1.0] {
     precondition(sideways.scan.guide.percent == 20)
 }
 print("코가 움직이지 않거나 코와 볼의 좌우 방향이 다르면 추가 수집 거부 통과")
+
+var sweep = Exercise()
+try sweep.start()
+try sweep.show(0.74,after:170,lateral:-0.021)
+try sweep.show(1,after:133,lateral:-0.027)
+precondition(sweep.scan.guide.counts[.right] == 2)
+var heldStill = sweep
+try heldStill.show(1,after:67,lateral:-0.027)
+precondition(heldStill.scan.guide.counts[.right] == 2)
+try sweep.show(0.74,after:65,lateral:-0.021)
+precondition(sweep.scan.guide.counts[.right] == 2)
+try sweep.show(0.74,after:2,lateral:-0.021)
+precondition(sweep.scan.guide.counts[.right] == 3)
+print("15Hz 회전에서 세 번째 관측 시간과 움직임 검증 통과")
+
+// A single ambiguous representative must never be persisted. The other two
+// observations are independent and distinguishable from the entire gallery.
+private func conflictChecks() throws {
+    func feature(_ x: Float, _ y: Float) throws -> Vector {
+        try Vector([x,y]+Array(repeating:0,count:dim-2))
+    }
+    let clear = try feature(1,-0.16), near = try feature(1,0)
+    let known = try feature(0.38,0.925), other = try feature(0,1)
+    let gallery = [[known,other,other]]
+    precondition(LocalMatch.overlaps([near],gallery:gallery))
+    precondition(!LocalMatch.overlaps([clear],gallery:gallery))
+    func makeTake(_ frames: [Vector]) throws -> TrialTake {
+        var group = TrialTake()
+        for (i,v) in frames.enumerated() {
+            let ok = try group.consider([],quality:i == 1 ? 1 : 0.3,time:Int64(i*170),anchor:nil) { _ in v }
+            precondition(ok)
+        }
+        return group
+    }
+    func mustStop(_ group: TrialTake, _ existing: [[Vector]], allowed: Bool = true) throws {
+        var take = group
+        do {
+            _ = try take.remeasure(in:existing,allowed:allowed)
+            preconditionFailure("Repeated or corroborated conflict reached storage")
+        } catch let error as Retry { precondition(error.reason == "similar") }
+    }
+    let ambiguous = try makeTake([clear,near,clear])
+    try mustStop(ambiguous,gallery,allowed:false)
+    try mustStop(ambiguous,[[known,known,other]])
+    try mustStop(ambiguous,[[try feature(0.45,0.89),other,other]])
+    try mustStop(ambiguous,[[known]])
+    try mustStop(makeTake([near,near,clear]),gallery)
+    try mustStop(makeTake([near,clear,near]),gallery)
+    var boundary = try makeTake([near,clear,clear])
+    let dropped = try boundary.remeasure(in:gallery,allowed:true)
+    precondition(dropped == 0 && boundary.count == 2 && boundary.verifying)
+    var take = ambiguous
+    let rejected = try take.remeasure(in:gallery,allowed:true)
+    precondition(rejected == 1 && take.count == 2 && take.verifying && take.selected() == nil)
+    precondition(!take.canSample(at:499))
+    var repeated = take
+    _ = try repeated.consider([],quality:0.01,time:530,anchor:nil) { _ in near }
+    try mustStop(repeated,gallery,allowed:false)
+    _ = try take.consider([],quality:0.3,time:530,anchor:nil) { _ in clear }
+    let removed = try take.remeasure(in:gallery,allowed:false)
+    precondition(removed == nil && !take.verifying && take.selected()!.similarity(clear) > 0.99)
+    // A multi-face reset cannot discard the list of people already on the device.
+    var attempt = Exercise()
+    attempt.scan = CircularEnrollment(gallery:[[near,near,near]])
+    try attempt.show(fault:.crowd)
+    do {
+        for _ in 0..<4 { try attempt.show(after:170) }
+        preconditionFailure("A real duplicate was not stopped")
+    } catch let error as Retry {
+        precondition(error.reason == "similar" && attempt.scan.samples.isEmpty)
+    }
+
+    // All three pictures of one sector resemble the frontal anchor but
+    // none of the other directions. Re-capture only that sector, once.
+    var missing = Exercise()
+    try missing.start()
+    let weak = try feature(0.5,-0.866), strong = try feature(0.96,0.28)
+    // A poor first observation must not trap a sector at 1/3 forever.
+    // Later observations match the same frontal anchor but not that sample.
+    var stuck = Exercise()
+    try stuck.start()
+    for (x,y) in [(-1.0,0.0),(0,1),(1,0)] {
+        for _ in 0..<3 { try stuck.show(x,y,after:170,sample:strong) }
+    }
+    try stuck.show(0,-1,after:170,sample:weak)
+    precondition(stuck.scan.guide.percent == 86 && stuck.scan.guide.missing == [.up])
+    var switched = stuck
+    for _ in 0..<2 { try switched.show(0,-1,after:170,fault:.otherPerson) }
+    precondition(switched.scan.guide.percent == 86 && switched.scan.samples.isEmpty)
+    let partial = try makeTake([weak])
+    precondition(!partial.canRecollect(after:strong,anchor:near,in:[[weak,weak,weak]]))
+    precondition(!partial.canRecollect(after:strong,anchor:near,in:[[strong,strong,strong]]))
+    precondition(!partial.canRecollect(after:strong,anchor:other,in:[]))
+    for _ in 0..<2 { try stuck.show(0,-1,after:170,sample:strong) }
+    precondition(stuck.scan.samples.isEmpty && stuck.scan.status.interrupted)
+    try stuck.show(after:170,fault:.otherPerson)
+    precondition(stuck.scan.status.interrupted && stuck.scan.samples.isEmpty)
+    try stuck.show(after:170)
+    precondition(stuck.scan.guide.percent == 80 && stuck.scan.guide.cue == .up)
+    var secondTry = stuck
+    try secondTry.show(0,-1,after:170,sample:weak)
+    for _ in 0..<2 { try secondTry.show(0,-1,after:170,sample:strong) }
+    precondition(secondTry.scan.guide.percent == 86 && secondTry.scan.samples.isEmpty)
+    for _ in 0..<3 { try stuck.show(0,-1,after:170,sample:strong) }
+    precondition(stuck.scan.guide.percent == 100 && LocalMatch.consistent(stuck.scan.samples))
+
+    for (x,y) in [(-1.0,0.0),(0,-1),(1,0),(0,1)] {
+        for _ in 0..<3 { try missing.show(x,y,after:170,sample:y == -1 ? weak : strong) }
+    }
+    precondition(missing.scan.guide.cue == .up && missing.scan.guide.percent == 80)
+    precondition(missing.scan.guide.missing == [.up] && missing.scan.samples.isEmpty)
+    var stillWeak = missing
+    do {
+        for _ in 0..<3 { try stillWeak.show(0,-1,after:170,sample:weak) }
+        preconditionFailure("Repeatedly unsupported sector reached storage")
+    } catch let error as Retry {
+        precondition(error.reason == "inconsistent" && stillWeak.scan.samples.isEmpty)
+    }
+    for _ in 0..<3 { try missing.show(0,-1,after:170,sample:strong) }
+    precondition(missing.scan.guide.percent == 100 && missing.scan.samples.count == 5)
+    precondition(LocalMatch.consistent(missing.scan.samples))
+}
+try conflictChecks()
+print("한 표본만 경계에 있을 때 해당 방향 재촬영 · 반복 충돌과 다중 얼굴 이후 중복 저장 차단 통과")

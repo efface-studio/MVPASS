@@ -215,7 +215,8 @@ struct PilotPanel: View {
         if task == .attendance && !(0...30).contains(epoch()-gallery.checked) { failed(Retry("timeout")); return }
         stage = .scanning
         let deadline = task == .attendance ? gallery.deadline(permit) : permit.expires
-        camera.start(templates:task == .attendance ? gallery.templates : nil, deadline:deadline,
+        camera.start(templates:task == .attendance ? gallery.templates : nil,
+                     existing:task == .enrollment ? gallery.templates : [],deadline:deadline,
                      didOpen:{ if active { kiosk.pilotCameraCheck(.ready,permit:permit) } }) { answer in
             guard active else { return }
             switch answer {
@@ -223,7 +224,7 @@ struct PilotPanel: View {
             case .success(.enrollment(let vectors)):
                 guard task == .enrollment, let member, personal && biometric else { close(); return }
                 guard LocalMatch.consistent(vectors) else { failed(Retry("inconsistent")); return }
-                guard !LocalMatch.overlaps(vectors,gallery:gallery.templates) else { failed(Retry("duplicate")); return }
+                guard !LocalMatch.overlaps(vectors,gallery:gallery.templates) else { failed(Retry("similar")); return }
                 perform({ try $0.register(member,samples:vectors) }) { finish() }
             case .success(.matched(let index)):
                 guard task == .attendance else { close(); return }
@@ -252,10 +253,12 @@ struct PilotPanel: View {
         case "credentials": message = "아이디 또는 비밀번호를 확인해 주세요."
         case "permission": message = "아이폰 설정에서 MovePass의 카메라 접근을 허용해 주세요."
         case "full": message = "이 기기의 시험 등록 인원을 모두 채웠어요."
-        case "duplicate": message = "이미 등록한 회원이나 얼굴이 있습니다. 기존 등록을 확인해 주세요."
+        case "linked": message = "이 계정의 기존 얼굴 등록을 확인해 주세요."
+        case "similar": message = "다른 얼굴과 구분하기 어려워 등록을 멈췄어요. 관리자에게 확인을 요청해 주세요."
         case "heat": message = "기기가 뜨겁습니다. 잠시 후 다시 시도해 주세요."
         case "depth","camera": message = "전면 깊이 카메라를 사용할 수 없습니다."
-        case "inconsistent","ambiguous","unknown": message = "등록된 한 사람의 얼굴을 확인할 수 없어요. 정면에서 다시 시도해 주세요."
+        case "inconsistent": message = "촬영 중 얼굴이 일관되게 확인되지 않았어요. 한 분만 화면을 바라봐 주세요."
+        case "ambiguous","unknown": message = "등록된 한 사람의 얼굴을 확인할 수 없어요. 정면에서 다시 시도해 주세요."
         case "timeout": message = "촬영 시간이 지났습니다. 다시 시도해 주세요."
         default: message = "연결 상태와 회원의 이용 권한을 확인한 뒤 다시 시도해 주세요."
         }

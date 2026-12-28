@@ -109,7 +109,7 @@ struct PilotContext {
         var saved = try load()
         guard saved.entries.count < 32 else { throw Retry("full") }
         let known = try saved.entries.values.map { try $0.map(Vector.init(encoded:)) }
-        guard !LocalMatch.overlaps(samples,gallery:known) else { throw Retry("duplicate") }
+        guard !LocalMatch.overlaps(samples,gallery:known) else { throw Retry("similar") }
         let ref = uuid()
         saved.entries[ref] = samples.map(\.encoded)
         // Write first. If the signed reply is lost the next eligibility check
@@ -120,7 +120,11 @@ struct PilotContext {
         guard reply["action"] as? String == "registered", reply["ref"] as? String == ref else {
             saved.entries[ref] = nil
             try save(saved)
-            throw Retry(reply["action"] as? String == "exists" ? "duplicate" : "full")
+            switch reply["action"] as? String {
+            case "exists": throw Retry("linked")
+            case "full": throw Retry("full")
+            default: throw Retry("offline")
+            }
         }
     }
 

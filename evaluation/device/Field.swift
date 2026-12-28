@@ -205,15 +205,22 @@ private struct FieldView: View {
 
     private func start(_ attempt: Attempt) {
         guard allowed, active?.id == attempt.id else { abort(); return }
-        attempt.camera.start(templates:attempt.enrollment ? nil : gallery) { [weak camera = attempt.camera] answer in
-            guard allowed, active?.id == attempt.id else { return }
+        let id = attempt.id, condition = attempt.condition, enrollment = attempt.enrollment
+        let finish: (Result<PilotCapture, Error>) -> Void = { [weak camera = attempt.camera] answer in
+            guard allowed, active?.id == id else { return }
             defer { abort() }
-            if attempt.enrollment {
+            if enrollment {
                 defer { participantAgrees = false }
                 guard case let .success(.enrollment(templates)) = answer,
-                      LocalMatch.consistent(templates), !gallery.contains(where: { existing in
-                          templates.contains { probe in existing.contains { probe.similarity($0) >= LocalMatch.reference } }
-                      }) else { message = "등록 실패 또는 기존 참여자와 중복됩니다."; return }
+                      LocalMatch.consistent(templates) else {
+                    if case .failure(let error) = answer, (error as? Retry)?.reason == "similar" {
+                        message = "다른 참여자의 얼굴과 구분하기 어려워 등록을 중단했습니다."
+                    } else { message = "촬영을 마치지 못했습니다. 다시 시도해 주세요." }
+                    return
+                }
+                guard !gallery.contains(where: { existing in
+                    templates.contains { probe in existing.contains { probe.similarity($0) >= LocalMatch.reference } }
+                }) else { message = "다른 참여자의 얼굴과 구분하기 어려워 등록을 중단했습니다."; return }
                 gallery.append(templates)
                 options.subject = gallery.count
                 message = "시험 참여자 \(gallery.count) 등록 완료"
@@ -225,9 +232,15 @@ private struct FieldView: View {
                 case .failure(let error): failure = (error as? Retry)?.reason ?? "camera"
                 case .success(.enrollment): return
                 }
-                study.append(attempt.condition,gallery:gallery.count,reading:reading,winner:winner,failure:failure)
+                study.append(condition,gallery:gallery.count,reading:reading,winner:winner,failure:failure)
             }
         }
+        #if BEFORE || MVPASS_SMALL_BASELINE
+        attempt.camera.start(templates:enrollment ? nil : gallery,completion:finish)
+        #else
+        attempt.camera.start(templates:enrollment ? nil : gallery,
+                             existing:enrollment ? gallery : [],completion:finish)
+        #endif
     }
 }
 

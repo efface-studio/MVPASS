@@ -2,6 +2,7 @@ import Foundation
 
 // Geometry and visibility hints for the local trial. No identity or PAD thresholds.
 struct TrialAlignment: AlignmentRules {
+    static let minimumEyeSpan = 26.0
     // Use the entire camera image. align checks the observed face, landmarks
     // and sampled crop against the image edges independently of placement.
     let maxFace = 0.88, maxOffset = 0.5
@@ -11,11 +12,11 @@ struct TrialAlignment: AlignmentRules {
         // previously usable face too small. The target eyes are 35 px apart.
         guard width > 0, face.width.isFinite, face.width >= 64 else { return "closer" }
         if face.width > Double(width) * maxFace { return "farther" }
-        if let span = face.originalEyeSpan, !span.isFinite || span < 26 { return "closer" }
+        if let span = face.originalEyeSpan, !span.isFinite || span < Self.minimumEyeSpan { return "closer" }
         if face.marks.count == 5 {
             let a = face.marks[0], b = face.marks[1]
             let span = hypot(b.x - a.x,b.y - a.y)
-            guard span.isFinite, span >= 26 else { return "closer" }
+            guard span.isFinite, span >= Self.minimumEyeSpan else { return "closer" }
         }
         return nil
     }
@@ -101,6 +102,7 @@ struct TrialStatus: Equatable {
 struct TrialPose {
     let yaw, pitch: Double?
     let offset, vertical, mouth: Double
+    let noseFromMidline, lipOffset: Double
     let roll: Double
 
     init(_ face: Face) throws {
@@ -119,6 +121,10 @@ struct TrialPose {
               face.pitch.map({ $0.isFinite && abs($0) <= 36 }) ?? true else { throw Retry("landmarks") }
         offset = horizontal
         vertical = ratio
+        // Project the nose onto the eye-to-mouth midline as well as the
+        // eye axis. A sideways shift of the whole face is not a turn.
+        lipOffset = ((l.x+r.x-2*a.x)*dx+(l.y+r.y-2*a.y)*dy)/(2*norm)-0.5
+        noseFromMidline = horizontal-ratio*lipOffset
         mouth = breadth
         roll = atan2(dy,dx)
         yaw = face.yaw.isFinite ? face.yaw : nil
@@ -228,20 +234,42 @@ struct TrialTake {
     static let requiredSamples = 3
     private var frames: [(vector: Vector, quality: Double)] = []
     private var last: Int64?
+    private(set) var verifying = false
     var count: Int { frames.count }
 
-    func canSample(at time: Int64) -> Bool {
+    // A moving view can cross a sector before three stationary samples fit.
+    // Only the circular collector supplies a pose, after synchronized depth
+    // and real directional movement have both been confirmed.
+    private var lastPose: TrialPose?
+    private var firstTime: Int64?
+
+    func canSample(at time: Int64, moving pose: TrialPose? = nil) -> Bool {
         guard let last else { return true }
-        return time > last && time-last >= 160
+        guard time > last else { return false }
+        if time-last >= 160 { return true }
+        guard let pose, let lastPose else { return false }
+        let motion = hypot(pose.offset-lastPose.offset,pose.vertical-lastPose.vertical)
+        // At 15 Hz the last usable frame can be 66 ms after the second.
+        // It must show larger displacement, and the full three-capture
+        // interval must still span at least as long as two ordinary gaps.
+        if count == 2, time-last >= 66, let firstTime, time-firstTime >= 196, motion >= 0.028 { return true }
+        return time-last >= 96 && motion >= 0.018
     }
 
     mutating func consider(_ rgb: [Float], quality: Double, time: Int64, anchor: Vector?,
                            extract: ([Float]) throws -> Vector) throws -> Bool {
-        guard canSample(at: time) else { return true }
-        let vector = try extract(rgb)
+        guard canSample(at:time) else { return true }
+        return try consider(extract(rgb),quality:quality,time:time,anchor:anchor,moving:nil)
+    }
+
+    mutating func consider(_ vector: Vector, quality: Double, time: Int64,
+                           anchor: Vector?, moving pose: TrialPose?) -> Bool {
+        guard canSample(at:time,moving:pose) else { return true }
         guard anchor.map({ $0.similarity(vector) >= LocalMatch.reference }) ?? true,
               frames.allSatisfy({ $0.vector.similarity(vector) >= LocalMatch.reference }) else { return false }
         last = time
+        lastPose = pose
+        if frames.isEmpty { firstTime = time }
         frames.append((vector,quality))
         if frames.count > 5 {
             let worst = frames.indices.min { frames[$0].quality < frames[$1].quality }!
@@ -250,12 +278,47 @@ struct TrialTake {
         return true
     }
 
-    func selected() -> Vector? {
+    private var representative: Int? {
         guard count >= Self.requiredSamples else { return nil }
-        return frames.map { sample -> (Vector,Double) in
+        return frames.indices.map { index -> (Int,Double) in
+            let sample = frames[index]
             let similarity = frames.reduce(0) { $0 + sample.vector.similarity($1.vector) }/Double(count)
-            return (sample.vector,0.7*similarity + 0.3*sample.quality)
+            return (index,0.7*similarity + 0.3*sample.quality)
         }.max { $0.1 < $1.1 }?.0
+    }
+
+    func selected() -> Vector? { representative.map { frames[$0].vector } }
+
+    // Only an unfinished, unambiguous sector can be discarded on a
+    // within-sector mismatch. A gallery conflict must never use this path.
+    func canRecollect(after candidate: Vector, anchor: Vector?, in gallery: [[Vector]]) -> Bool {
+        guard !verifying, (1..<Self.requiredSamples).contains(count), let anchor,
+              anchor.similarity(candidate) >= LocalMatch.reference else { return false }
+        return !LocalMatch.overlaps(frames.map(\.vector)+[candidate],gallery:gallery)
+    }
+
+    // A single marginal comparison cannot prove this account is registered.
+    // Check all three captures, even those not selected as the representative.
+    // Allow ONE remeasurement across the sweep if all other comparisons pass.
+    mutating func remeasure(in gallery: [[Vector]], allowed: Bool) throws -> Int? {
+        guard !gallery.isEmpty, count == Self.requiredSamples else { return nil }
+        guard gallery.allSatisfy({ LocalMatch.validCount($0.count) }) else { throw Retry("similar") }
+        var conflict: Int?
+        for index in frames.indices {
+            for view in gallery.joined() {
+                let score = frames[index].vector.similarity(view)
+                guard score >= LocalMatch.reference else { continue }
+                guard allowed, !verifying, conflict == nil, score < LocalMatch.reference + LocalMatch.separation
+                else { throw Retry("similar") }
+                conflict = index
+            }
+        }
+        guard let conflict else { verifying = false; return nil }
+        frames.remove(at:conflict)
+        verifying = true
+        // The follow-up must observe the full stationary interval.
+        lastPose = nil
+        return conflict
     }
 }
 

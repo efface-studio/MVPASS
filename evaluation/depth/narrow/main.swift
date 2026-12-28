@@ -36,7 +36,7 @@ struct Counts: Encodable {
 
 func attempt(_ shape: Surface, span: Double, angle: Double, range: Double, slope: Double,
              contrast: Double, noiseLevel: Double, roll: Double, offset: Double, lift: Double,
-             counts: inout Counts) throws {
+             speed: Double? = nil, counts: inout Counts) throws {
     // Prior decisions can stop at different frames. Do not let their
     // consumption of the RNG change the next pair of inputs.
     attemptID += 1
@@ -47,8 +47,10 @@ func attempt(_ shape: Surface, span: Double, angle: Double, range: Double, slope
     let cosA = cos(angle), sinA = sin(angle)
     let dx = cos(roll), dy = sin(roll)
     var cells = [Float](repeating:.nan,count:sensor*row)
-    for tick in 0..<12 {
-        let step = Double(tick <= 5 ? tick-3 : 7-tick)
+    let rows = speed == nil ? 29...51 : 18...62
+    let columns = speed == nil ? 24...56 : 15...65
+    for tick in 0..<(speed == nil ? 12 : 20) {
+        let step = speed.map { Double(tick-8)*$0 } ?? Double(tick <= 5 ? tick-3 : 7-tick)
         let u = alternate ? -0.78*step : step
         let v = alternate ? 0.47*step : 0
         let x = 40 + u + phase, y = 40.0 + v - phase/2
@@ -62,8 +64,8 @@ func attempt(_ shape: Surface, span: Double, angle: Double, range: Double, slope
         let face = Face(center:Point(x:x*3,y:y*3-13),width:93,yaw:offset*160,
                         marks:marks,height:112,pitch:lift*200)
 
-        for j in 29...51 {
-            for i in 24...56 {
+        for j in rows {
+            for i in columns {
                 let a = Double(i)-cx+(shape == .frozen ? u : 0)
                 let b = Double(j)-cy+(shape == .frozen ? v : 0)
                 let across = a*cosA+b*sinA, along = b*cosA-a*sinA
@@ -85,7 +87,9 @@ func attempt(_ shape: Surface, span: Double, angle: Double, range: Double, slope
             let rgb = RgbFrame(width:width,height:width,stride:width*4,pixels:bytes)
             return try cells.withUnsafeBufferPointer { buffer in
                 let depth = DepthSurface(width:sensor,height:sensor,stride:row,pixels:buffer)
-                precondition(depth.evidence(face,videoWidth:width,videoHeight:width) == .tooSmall)
+                if span < 10 {
+                    precondition(depth.evidence(face,videoWidth:width,videoHeight:width) == .tooSmall)
+                }
                 return try scan.frame([face],rgb:rgb,surface:depth,now:Int64(tick*100)) { _ in
                     counts.extracted += 1
                     return vector
@@ -99,6 +103,37 @@ func attempt(_ shape: Surface, span: Double, angle: Double, range: Double, slope
             break
         }
     }
+}
+
+// The first two spans need actual translation. For larger spans there is
+// no such requirement, so test stationary and curved targets separately.
+if CommandLine.arguments.contains("--gentle") {
+    for span in [9.1,9.6,10.1,11.5,13.8] {
+        for speed in [0.0,0.35,0.8,1.2] {
+            for shape in [Surface.oval,.plane,.frozen,.cylinder,.missing,.spike] {
+                var counts = Counts()
+                for range in [1.0,1.5,2.0] {
+                    for index in 0..<24 {
+                        let angle = Double(index%12)*Double.pi/12
+                        try attempt(shape,span:span,angle:angle,range:range,slope:[-0.001,0,0.001][index%3],
+                                    contrast:[0.016,0.024,0.030][index/2%3],noiseLevel:[0.001,0.003][index%2],
+                                    roll:Double(index%5-2)*0.07,offset:[-0.12,0,0.12][index/4%3],
+                                    lift:[-0.03,0.03][index%2],speed:speed,counts:&counts)
+                    }
+                }
+                print(span,speed,shape.rawValue,counts.attempts,counts.completed,counts.ready,counts.extracted)
+                if span < 10 && (shape != .oval || speed == 0) { precondition(counts.ready == 0) }
+                if shape == .plane || shape == .spike { precondition(counts.completed == 0) }
+                #if !ENROLLMENT_BASELINE
+                if shape == .cylinder { precondition(counts.completed == 0) }
+                if !alternate && span < 10 && speed > 0 && shape == .oval {
+                    precondition(counts.completed == counts.attempts)
+                }
+                #endif
+            }
+        }
+    }
+    exit(0)
 }
 
 var report = [String:Counts]()
