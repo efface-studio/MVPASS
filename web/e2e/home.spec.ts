@@ -935,7 +935,16 @@ test("푸터가 마우스 조작 없이 가로형 MVPASS와 슬로건을 차례�
     if (span > .95) return "wave";
     if (Math.abs((left+right)/width-1) > .025 || pass < 80) return "moving";
     if (span > .32 && span < .35 && v > 80) return "wordmark";
-    if (span > .365 && span < .395 && (bottom-top)/height < .24 && !v) return "slogan";
+    if (span > .365 && span < .395 && (bottom-top)/height < .24 && !v) {
+      // A settled letter must contain a continuous stroke, not isolated dots.
+      for (let y=top; y<=bottom; y+=3) {
+        let run=0;
+        for (let x=left; x<=right; x++) {
+          run = data[(y*width+x)*4+3]! > 210 ? run+1 : 0;
+          if (run > width*.02) return "slogan";
+        }
+      }
+    }
     return "moving";
   });
   const wait = (name:string) => expect.poll(scene,{timeout:7000,intervals:[100,200]}).toBe(name);

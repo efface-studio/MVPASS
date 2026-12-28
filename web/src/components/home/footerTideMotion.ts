@@ -1,5 +1,5 @@
 const slogan = "Just Show up.";
-const font = '740 128px "MovePass Home", sans-serif';
+const font = '710 128px "MovePass Home", sans-serif';
 const logoHold = 1.55;
 const change = logoHold + 1.65;
 const textHold = change + 1.95;
@@ -15,7 +15,7 @@ const smooth = (t: number) => {
 
 function drawSlogan(pen: CanvasRenderingContext2D, w: number, h: number) {
   pen.font = font;
-  pen.letterSpacing = "-5px";
+  pen.letterSpacing = "-4.5px";
   const m = pen.measureText(slogan);
   const scale = (w - 8) / (m.actualBoundingBoxLeft + m.actualBoundingBoxRight);
   pen.translate(w / 2, h / 2);
@@ -28,57 +28,47 @@ function drawSlogan(pen: CanvasRenderingContext2D, w: number, h: number) {
   );
 }
 
-// Render the full wordmark or slogan once. Four samples on each axis keep
-// the curved edges legible without stretching any of the square pixels.
+// Only particle targets use the coarse grid. Draw the resting shape at the
+// canvas resolution so curves and diagonals keep their antialiased edges.
 function artwork(maxWidth: number, pitch: number, count: number, density: number, logo?: HTMLImageElement) {
   const cols = Math.floor(maxWidth / pitch);
   const rows = Math.ceil((cols * 590) / 2084);
+  const width = cols * pitch,
+    height = rows * pitch;
   const surface = document.createElement("canvas");
-  surface.width = cols * 4;
-  surface.height = rows * 4;
+  surface.width = width * density;
+  surface.height = height * density;
   const pen = surface.getContext("2d")!;
   const { width: w, height: h } = surface;
   if (logo) pen.drawImage(logo, 0, 0, w, h);
   else drawSlogan(pen, w, h);
-  const pixels = pen.getImageData(0, 0, w, h).data;
-  const width = cols * pitch,
-    height = rows * pitch;
-  surface.width = width * density;
-  surface.height = height * density;
-  pen.scale(density, density);
+
+  const image = pen.getImageData(0, 0, w, h);
+  const pixels = image.data;
+  const step = pitch * density;
+  const middle = Math.floor(step / 2);
   const cells: number[] = [];
-  const side = Math.round(pitch * density * 0.74) / density;
-  const inset = Math.floor(((pitch - side) * density) / 2) / density;
   for (let col = 0; col < cols; col++) {
     for (let row = 0; row < rows; row++) {
-      let alpha = 0,
-        r = 0,
-        g = 0,
-        b = 0;
-      for (let j = 0; j < 4; j++) {
-        let i = ((row * 4 + j) * w + col * 4) * 4;
-        for (let k = 0; k < 4; k++, i += 4) {
-          const a = pixels[i + 3]! / 255;
-          alpha += a;
-          r += a * pixels[i]!;
-          g += a * pixels[i + 1]!;
-          b += a * pixels[i + 2]!;
-        }
-      }
-      if (alpha < 0.5) continue;
-      const x = col * pitch + inset,
-        y = row * pitch + inset;
-      // Use a light-on-sky version of the logo. Only the colored V retains
-      // its hue; the other letters pick up a small amount of the sky color.
-      const colored = b - r > 75 * alpha;
-      const shade = colored ? [r, g, b].map((c) => Math.round(mix(255, c / alpha, 0.52))) : null;
-      pen.fillStyle = shade ? "rgb(" + shade.join(",") + ")" : col / cols < 0.55 ? "#f4faff" : "#fffafa";
-      pen.globalAlpha = Math.min(1, alpha / 15);
-      pen.beginPath();
-      pen.roundRect(x, y, side, side, side * 0.22);
-      pen.fill();
-      if (alpha >= 6) cells.push(row * cols + col);
+      const sample = (row * step + middle) * w + col * step + middle;
+      if (pixels[4 * sample + 3]! >= 96) cells.push(row * cols + col);
     }
+  }
+  if (logo) {
+    // Preserve the V's blue–mint hue and a faint pixel texture in the ink.
+    // The slogan uses the original font without a perforated screen.
+    const gap = Math.max(1, Math.round(step * 0.22));
+    for (let y = 0; y < h; y++) {
+      for (let x = 0, i = y * w * 4; x < w; x++, i += 4) {
+        if (!pixels[i + 3]) continue;
+        const tint = pixels[i + 2]! - pixels[i]! > 75 ? 0.52 : 0;
+        pixels[i] = mix(255, pixels[i]!, tint);
+        pixels[i + 1] = mix(255, pixels[i + 1]!, tint);
+        pixels[i + 2] = mix(255, pixels[i + 2]!, tint);
+        if (x % step < gap || y % step < gap) pixels[i + 3] = pixels[i + 3]! * 0.79;
+      }
+    }
+    pen.putImageData(image, 0, 0);
   }
   // Both grids share the same number of moving particles, sampled left
   // to right to avoid crossing the entire stage between the two holds.
