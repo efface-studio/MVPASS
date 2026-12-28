@@ -351,111 +351,205 @@
   .mp-flow [data-track] > :is([data-take],[data-demo]) { padding-block:10px; }
 }
 
-/* Keep the hardware large enough to read while the camera arcs around it.
-   The metal and its reflections are lit in the film, not by a CSS glow. */
-.mp-flow #tablets { background:#0b0c0f; color:white; scroll-margin-top:0; padding-top:var(--nav-h); }
-.mp-flow #tablets .mp-tablet-stage {
-  display:grid;
-  grid-template-columns:41% minmax(0,1fr);
-  grid-template-rows:minmax(0,1fr) auto;
-  width:min(100%,1770px);
-  height:calc(100svh - var(--nav-h));
-  min-height:490px;
-  margin-inline:auto;
-  padding:0 var(--page-pad) clamp(20px,4svh,58px);
-  align-items:center;
+/* One reception scene per chapter. The film reserves the space for copy
+   on the left, with a second framing for narrow displays. */
+.mp-flow #tablets {
+  --studio-paper:#f7f5f1;
+  background:var(--studio-paper);
+  color:#181b1e;
+  scroll-margin-top:0;
+  padding-top:var(--nav-h);
 }
-.mp-device-copy { z-index:1; padding-block:1em; }
-/* Captions share their grid cell so neither the stage nor the video shifts
-   as translated titles change length. There is just one accessible heading. */
+.mp-flow #tablets .mp-tablet-stage {
+  --studio-edge:max(9.5vw,(100vw - 1480px)/2);
+  display:grid;
+  grid-template-columns:48% 1fr;
+  grid-template-rows:minmax(0,1fr);
+  height:calc(100svh - var(--nav-h));
+  min-height:475px;
+  padding:0;
+  align-items:center;
+  isolation:isolate;
+}
+.mp-device-copy {
+  z-index:1;
+  padding-left:var(--studio-edge);
+  padding-bottom:4svh;
+}
+.mp-device-choices { display:flex; gap:clamp(24px,2.1vw,38px); margin-bottom:clamp(22px,4.6svh,54px); }
+.mp-device-choices button {
+  min-height:46px;
+  position:relative;
+  font-size:clamp(16px,1.24vw,21px);
+  font-weight:620;
+  line-height:1.3;
+  color:#58554e;
+  letter-spacing:-.025em;
+}
+.mp-device-choices button::after {
+  content:"";
+  position:absolute;
+  inset:auto 0 0;
+  height:2px;
+  background:currentColor;
+  scale:0 1;
+  transform-origin:left;
+}
+.mp-device-choices button[aria-pressed=true] { color:#11151c; font-weight:740; }
+.mp-device-choices button[aria-pressed=true]::after { scale:1; }
+.mp-device-choices button:hover { color:#101820; }
+.mp-device-choices button[aria-pressed=false]:hover::after { scale:1; opacity:.32; }
+.mp-device-choices button:focus-visible { outline:2px solid #114bd5; outline-offset:4px; }
+/* Sharing grid tracks reserves the longest translation without shifting
+   the controls, even when scrolling backward through the film. */
 .mp-device-copy :is(h2,p) { display:grid; }
 .mp-device-copy [data-for] {
   grid-area:1/1; color:inherit; margin:0; white-space:pre-line; word-break:keep-all;
   opacity:0; visibility:hidden;
 }
-.mp-tablet-stage:not([data-device]) [data-for="still"],
-.mp-tablet-stage[data-device="tablet"] [data-for="tablet"],
-.mp-tablet-stage[data-device="phone"] [data-for="phone"],
-.mp-tablet-stage[data-device="kiosk"] [data-for="kiosk"] {
-  visibility:visible; opacity:1;
-}
-@media (prefers-reduced-motion:no-preference) {
-  .mp-tablet-stage[data-loaded] [data-for] {
-    transition:opacity .22s ease, visibility .22s;
-  }
-}
+.mp-tablet-stage[data-device=tablet] [data-for=tablet],
+.mp-tablet-stage[data-device=phone] [data-for=phone],
+.mp-tablet-stage[data-device=kiosk] [data-for=kiosk] { visibility:visible; opacity:1; }
 .mp-flow .mp-device-copy h2 {
-  color:white; font-size:clamp(36px,min(4.24vw,8.3svh),74px);
-  line-height:1.18; letter-spacing:-.056em; text-wrap:balance;
+  color:#14191f;
+  font-size:clamp(34px,min(4.14vw,8.7svh),76px);
+  line-height:1.22; letter-spacing:-.057em; text-wrap:balance;
 }
 .mp-flow .mp-device-copy p {
-  color:#bec1ca; margin:1.35em 0 0; font-size:clamp(16px,1.44vw,23px);
-  line-height:1.58; text-wrap:balance;
+  color:#40434a;
+  margin:clamp(18px,3.35svh,38px) 0 0;
+  font-size:clamp(16px,1.35vw,23px); font-weight:480;
+  line-height:1.63; text-wrap:balance;
 }
 .mp-device-art {
-  height:100%; width:calc(100% + var(--page-pad)); margin-left:calc(-.32 * var(--page-pad));
-  container-type:size; display:grid; place-items:center; background:#0b0c0f;
+  pointer-events:none;
+  position:absolute; inset:0; z-index:-1;
+  container-type:size;
 }
 .mp-hardware-film {
-  display:block; width:min(100cqw,125cqh); aspect-ratio:5/4;
-  /* Some video decoders map near-black levels below the WebP backdrop. */
-  mix-blend-mode:lighten;
-  mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent),
-    linear-gradient(transparent,#000 8%,#000 96%,transparent);
+  position:absolute; right:0;
+  display:block;
+  width:min(100%,160cqh); height:100%;
+  object-fit:cover; object-position:56% center;
+  mask-image:linear-gradient(90deg,transparent 0%,#0005 21%,#000 51%),
+    linear-gradient(transparent 0%,#000 5.5%);
   mask-composite:intersect;
+}
+.mp-hardware-film :is(video,canvas) {
+  position:absolute; inset:0; width:100%; height:100%;
+  object-fit:cover; object-position:inherit;
 }
 .mp-specs,.mp-specs ul,.mp-specs a { display:flex; align-items:center; }
 .mp-specs {
-  grid-column:1/-1; align-self:end; gap:2.4vw; border-top:1px solid #ffffff30;
-  padding-top:clamp(10px,1.7svh,20px); font-size:clamp(12px,1vw,15px); line-height:1.55;
+  position:absolute;
+  inset:auto 0 0;
+  padding:clamp(40px,8svh,90px) var(--studio-edge) clamp(10px,1.7svh,22px);
+  background:linear-gradient(to top,rgba(19,18,17,.77),rgba(19,18,17,.61) 37%,transparent);
+  color:white;
+  gap:2.3vw; font-size:clamp(12px,.98vw,15px); line-height:1.5;
 }
-.mp-specs h3 { font-size:inherit; font-weight:630; flex:none; }
-.mp-specs ul { flex-wrap:wrap; gap:4px 0; padding:0; list-style:none; color:#d6d8df; }
-.mp-specs li+li::before { content:""; display:inline-block; height:.84em; width:1px; background:#ffffff4d; margin:0 1.5em; }
-.mp-specs a { min-height:44px; margin-left:auto; font-weight:620; gap:4px; flex:none; }
+.mp-specs h3 { font-size:inherit; font-weight:670; flex:none; }
+.mp-specs ul { flex-wrap:wrap; gap:4px 0; padding:0; list-style:none; }
+.mp-specs li+li::before { content:""; display:inline-block; height:.82em; width:1px; background:#ffffff61; margin:0 1.4em; }
+.mp-specs a { min-height:44px; margin-left:auto; font-weight:660; gap:4px; flex:none; }
 .mp-specs a:is(:hover,:focus-visible) { text-decoration:underline; text-underline-offset:4px; }
 .mp-specs a:focus-visible { outline:2px solid white; outline-offset:3px; }
-@media(max-width:1000px) {
-  .mp-specs li+li::before { margin:0 .72em; }
-  .mp-flow .mp-device-copy h2 { font-size:clamp(31px,4.35vw,43px); }
-}
-@media (max-aspect-ratio:1/1), (max-width:660px) and (min-height:501px) {
-  .mp-flow #tablets .mp-tablet-stage {
-    grid-template-columns:100%;
-    grid-template-rows:auto minmax(0,1fr) auto;
-    padding-block:clamp(18px,5svh,62px) clamp(18px,3.6svh,40px);
-    min-height:590px;
-  }
-  .mp-device-copy { padding:0; }
-  .mp-flow .mp-device-copy h2 { font-size:clamp(32px,min(9.65vw,5.4svh),58px); }
-  .mp-flow .mp-device-copy p { font-size:clamp(15px,min(4.1vw,2.3svh),21px); margin-top:.9em; }
-  .mp-device-art { width:100vw; margin-left:calc(-1 * var(--page-pad)); }
-  .mp-specs { display:grid; grid-template-columns:1fr auto; gap:0 8px; padding-top:6px; font-size:13px; }
-  .mp-specs h3 { font-size:14px; }
-  .mp-specs a { grid-row:1; grid-column:2; }
-  .mp-specs ul { grid-column:1/-1; display:grid; gap:3px; }
-  .mp-specs li+li::before { display:none; }
-}
-@media(max-height:710px) and (orientation:portrait) {
-  .mp-flow #tablets .mp-tablet-stage { min-height:495px; padding-block:10px 14px; }
-  .mp-flow .mp-device-copy h2 { font-size:clamp(25px,4.9svh,32px); }
-  .mp-flow .mp-device-copy p { font-size:14px; margin-top:8px; line-height:1.42; }
-  .mp-specs { padding-top:0; font-size:12px; }
-  .mp-specs ul { gap:0; }
-}
-@media(max-height:620px) and (orientation:landscape) {
-  .mp-flow #tablets .mp-tablet-stage { min-height:300px; padding-bottom:5px; }
-  .mp-flow .mp-device-copy h2 { font-size:clamp(23px,6.6svh,36px); }
-  .mp-flow .mp-device-copy p { font-size:clamp(13px,2.9svh,16px); margin-top:.7em; }
-  .mp-specs { padding-top:2px; font-size:11px; gap:1.8vw; }
-  .mp-specs ul { column-gap:1em; }
-  .mp-specs li+li::before { display:none; }
-}
 @media (prefers-reduced-motion:no-preference) {
-  .mp-flow #tablets [data-track]:not(:has([data-still]))::after { height:calc(160svh * var(--scroll-distance)); }
+  .mp-device-choices button::after { transition:scale .2s ease; }
+  .mp-tablet-stage[data-loaded] [data-for] {
+    transition:opacity .23s ease-in, visibility 0s .23s;
+  }
+  .mp-tablet-stage[data-device=tablet][data-loaded] [data-for=tablet],
+  .mp-tablet-stage[data-device=phone][data-loaded] [data-for=phone],
+  .mp-tablet-stage[data-device=kiosk][data-loaded] [data-for=kiosk] { transition:opacity .34s .23s ease-out; }
+  .mp-flow #tablets [data-track]:not(:has([data-still]))::after { height:calc(270svh * var(--scroll-distance)); }
+}
+@media (prefers-reduced-motion:reduce), (scripting:none) {
+  .mp-flow #tablets .mp-tablet-stage { position:relative; top:auto; }
+}
+@media (scripting:none) {
+  .mp-device-choices,div.mp-hardware-film { display:none; }
+}
+@media (max-width:1150px) {
+  .mp-flow #tablets .mp-tablet-stage { --studio-edge:7.5vw; }
+  .mp-specs li+li::before { margin:0 .8em; }
+}
+@media (orientation:landscape) and (min-height:365px) {
+  .mp-flow #tablets { padding-top:0; }
+  .mp-flow #tablets .mp-tablet-stage { height:100svh; top:0; }
+  .mp-device-copy { padding-bottom:0; }
+  .mp-hardware-film {
+    mask-image:linear-gradient(90deg,transparent,#0006 20%,#000 50%),
+      linear-gradient(#0004,#000 16%);
+  }
+}
+@media (orientation:portrait) {
+  .mp-flow #tablets .mp-tablet-stage {
+    --studio-edge:6vw;
+    grid-template-columns:100%;
+    grid-template-rows:auto minmax(0,1fr);
+    min-height:490px;
+    text-align:center;
+  }
+  .mp-device-copy { padding:clamp(6px,1.8svh,28px) 5vw 0; }
+  .mp-device-choices { justify-content:center; gap:clamp(18px,6.8vw,44px); margin-bottom:clamp(14px,2.7svh,32px); }
+  .mp-device-choices button { font-size:clamp(14px,3.8vw,19px); min-height:44px; }
+  .mp-flow .mp-device-copy h2 { font-size:clamp(26px,min(8vw,4.6svh),52px); }
+  .mp-flow .mp-device-copy p { margin:1.55svh auto 0; font-size:clamp(14px,min(4.2vw,2.05svh),21px); max-width:30em; line-height:1.52; }
+  .mp-device-art { grid-area:2/1; top:1svh; }
+  .mp-hardware-film {
+    width:min(100%,100cqh); height:min(100%,165cqw); left:50%; bottom:0; translate:-50% 0; object-position:50% center;
+    mask-image:linear-gradient(transparent,#000 8%);
+  }
+  @container (min-aspect-ratio:1/1) {
+    .mp-hardware-film {
+      mask-image:linear-gradient(transparent,#000 8%),
+        linear-gradient(90deg,transparent,#000 20%,#000 80%,transparent);
+    }
+  }
+  .mp-specs { justify-content:space-between; gap:8px; text-align:left; font-size:clamp(11px,3vw,14px); padding-top:46px; padding-bottom:max(8px,env(safe-area-inset-bottom)); }
+  .mp-specs h3 { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+  .mp-specs ul { display:block; }
+  .mp-tablet-stage[data-device=kiosk] .mp-specs li:not(:last-child),
+  .mp-tablet-stage:not([data-device=kiosk]) .mp-specs li:last-child { display:none; }
+  .mp-specs li+li::before { display:none; }
+}
+@media (max-height:700px) and (orientation:portrait) {
+  .mp-device-copy { padding-top:0; }
+  .mp-device-choices { margin-bottom:9px; }
+  .mp-flow .mp-device-copy h2 { font-size:clamp(22px,6vw,30px); }
+  .mp-flow .mp-device-copy p { font-size:13px; margin-top:7px; line-height:1.45; }
+  .mp-specs { padding-top:32px; }
+}
+@media (max-height:540px) and (orientation:landscape) {
+  .mp-flow #tablets .mp-tablet-stage { --studio-edge:6vw; min-height:305px; }
+  .mp-device-copy { padding-block:22px 0; }
+  .mp-device-choices { margin-bottom:12px; gap:clamp(10px,2.3vw,18px); }
+  .mp-device-choices button { font-size:14px; }
+  .mp-flow .mp-device-copy h2 { font-size:clamp(22px,3.5vw,32px); }
+  .mp-flow .mp-device-copy p { margin-top:9px; font-size:14px; line-height:1.4; }
+  .mp-specs { padding-top:24px; padding-bottom:1px; gap:12px; font-size:11px; }
+  .mp-specs li+li::before { margin-inline:.55em; }
+  .mp-specs h3 { display:none; }
 }
 
-/* The captions sit on the scan so each locale can use the same footage. */
+@media (orientation:landscape) and (max-height:364px) {
+  .mp-flow #tablets .mp-tablet-stage { min-height:252px; }
+  .mp-device-copy { padding-block:0 40px; }
+  .mp-device-choices { margin-bottom:5px; }
+}
+@media (orientation:landscape) and (max-width:760px) {
+  .mp-device-copy { padding-right:1vw; }
+  .mp-device-copy [data-for] { white-space:normal; }
+  .mp-device-choices button { font-size:13px; }
+  .mp-flow .mp-device-copy p { font-size:13px; }
+  .mp-specs ul { display:block; }
+  .mp-specs li+li::before { display:none; }
+  .mp-tablet-stage[data-device=kiosk] .mp-specs li:not(:last-child),
+  .mp-tablet-stage:not([data-device=kiosk]) .mp-specs li:last-child { display:none; }
+}
+
+/* Localized captions follow the same cut across languages. */
 .mp-flow #kiosk { scroll-margin-top:0; }
 .mp-flow #kiosk .mp-register {
   padding:var(--nav-h) 0 0;
@@ -699,7 +793,7 @@
     from { clip-path:inset(0% -100vw -100vh); }
     to { clip-path:inset(100% -100vw -100vh); }
   }
-  .mp-flow :is(main .mp-frame,.mp-footer > .mp-frame,.mp-tablet-stage):not(#start *,#desk *) {
+  .mp-flow :is(main .mp-frame,.mp-footer > .mp-frame,.mp-device-copy,.mp-specs):not(#start *,#desk *) {
     animation:mp-pass-header linear forwards;
     animation-timeline:view(block var(--nav-h) 0px);
     animation-range:exit-crossing 0% exit-crossing 100%;

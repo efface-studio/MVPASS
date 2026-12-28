@@ -11,7 +11,7 @@ const assets = join(web, "public");
 const three = join(dirname(createRequire(import.meta.url).resolve("three")), "..");
 const [folder, cut, width, ...samples] = process.argv.slice(2);
 const registration = cut === "enroll" || cut === "finish";
-const lastFrame = cut === "hardware" ? 240 : cut === "finish" ? 89 : cut === "enroll" ? 149 : 600;
+const lastFrame = cut === "hardware" ? 450 : cut === "finish" ? 89 : cut === "enroll" ? 149 : 600;
 const directory = registration
   ? join(base, "../enroll")
   : cut === "hardware"
@@ -44,6 +44,8 @@ try {
         body: '<!doctype html><script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script><script type="module" src="/scene.mjs"></script>',
       });
     if (registration && pathname === "/opening.png") return route.fulfill({ path: join(out, "opening.png") });
+    // The two shoots share the camera plane, hand and app captures.
+    if (pathname.startsWith("/studio/")) return route.fulfill({ path: join(base, "..", pathname.slice(8)) });
     const path = pathname.startsWith("/three/")
       ? join(three, pathname.slice(7))
       : /^\/(fonts\/|product\/|mvpass\.svg)/.test(pathname)
