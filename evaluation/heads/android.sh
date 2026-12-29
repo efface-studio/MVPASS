@@ -3,8 +3,8 @@
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/../.."
-[[ ${ANDROID_SERIAL:-} =~ ^emulator-[0-9]+$ ]]
-[[ $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]]
+[[ ${ANDROID_SERIAL:-} =~ ^emulator-[0-9]+$ ]] || exit 2
+[[ $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]] || exit 2
 method=$1
 shift
 case "$method" in
@@ -15,11 +15,11 @@ esac
 pkg=studio.efface.facepass
 directory=cache/synthetic-heads
 runner="$pkg.test/androidx.test.runner.AndroidJUnitRunner"
-(( $# > 0 ))
+(( $# > 0 )) || exit 2
 base="$PWD/.local/heads/inputs"
 inputs=()
 for name in "$@"; do
-  [[ "$name" =~ ^[a-z0-9-]{1,32}$ ]]
+  [[ "$name" =~ ^[a-z0-9-]{1,32}$ ]] || exit 2
   inputs+=("$base/$name")
 done
 python evaluation/heads/verify.py "${inputs[@]}" >&2
