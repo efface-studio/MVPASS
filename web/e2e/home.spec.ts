@@ -464,9 +464,13 @@ test("영상 요청이 실패하면 다시 고정하지 않고 정지 화면과 
 });
 
 test("정책 페이지에서 언어를 바꿔도 같은 문서와 운영사 링크를 유지한다", async ({page})=>{
+  // In development, compiling another localized entry may reload the current WebKit page.
+  for (const prefix of ["/en","/zh","/ja"]) await page.request.get(prefix+"/policies/privacy");
   await page.goto("/policies/privacy?from=home");
   for (const [code, name] of [["en","English"],["zh","简体中文"],["ja","日本語"],["ko","한국어"]] as const) {
-    await page.locator(".mp-language").click();
+    const picker=page.locator(".mp-language");
+    await expect(picker).toBeEnabled();
+    await picker.click();
     await page.getByRole("option",{name,exact:true}).click();
     await expect(page).toHaveURL((code==="ko"?"":"/"+code)+"/policies/privacy?from=home");
     await expect(page.locator("html")).toHaveAttribute("lang",code);
@@ -1026,6 +1030,7 @@ test("언어 메뉴는 네이티브 목록 없이 키보드와 작은 화면을 
   await page.goto("/?from=nav#footer");
   const trigger = page.locator(".mp-language");
   await expect(page.locator("footer select")).toHaveCount(0);
+  await expect(trigger).toBeEnabled();
   await trigger.press("ArrowUp");
   const list = page.getByRole("listbox",{name:"언어 변경"});
   await expect(list).toBeInViewport({ratio:.99});
