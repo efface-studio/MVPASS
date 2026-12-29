@@ -17,6 +17,7 @@ case "$kind" in
   supported-motion) support=1; kind=surface-motion ;;
   supported-admission) support=1; admission=1; kind=surface-motion ;;
   supported-depth-admission) support=1; admission=1; kind=surface-motion; depth_enrollment=1 ;;
+  supported-gallery) support=1; admission=2; kind=surface-motion; depth_enrollment=1 ;;
   supported-depth-motion) support=1; kind=surface-motion; depth_enrollment=1 ;;
   supported-check) support=1; kind=region-check ;;
   supported-audit) support=1; audit=1; kind=paired ;;
@@ -57,6 +58,9 @@ case "$kind" in
       if [[ "$admission" == 1 ]]; then
         entry=fusion/EnrollmentAudit
         extras+=(-DMVPASS_ENROLLMENT_AUDIT evaluation/heads/fusion/ExposureControl.swift)
+      elif [[ "$admission" == 2 ]]; then
+        entry=fusion/AdmissionGallery
+        extras+=(-DMVPASS_GALLERY_AUDIT -DMVPASS_ENROLLMENT_AUDIT evaluation/heads/fusion/{AdmissionEvidence,ExposureControl}.swift)
       fi
       extras+=(-DMVPASS_PAIRED_REPLAY evaluation/heads/{Depth,Session,fusion/CaptureProof}.swift)
     fi
