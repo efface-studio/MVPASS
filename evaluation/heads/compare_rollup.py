@@ -3,6 +3,7 @@
 from collections import defaultdict
 
 from camera import CAMERAS
+from compare_conditions import diagnose
 from compare_direct import comparison
 from compare_incidents import breakdown
 from compare_mixed import record_tracks
@@ -140,6 +141,11 @@ class Report:
         self.safety(key, study, counts, incidents)
         scope = {**key, "study": study}
         record_scope(self, scope, raw, counts)
+        if study in ("stress", "bands"):
+            scenarios, detail, issues = diagnose(raw)
+            self.append("scenes", scope, scenarios)
+            self.append("scene_detail", scope, detail)
+            self.append("failure_phases", scope, issues)
         if snapshot:
             self.append("registrations", scope, snapshot.registrations)
         if study in FRESH:
@@ -304,6 +310,7 @@ class Report:
             "candidates": self.entries,
             "safety": self.rows["security"],
             "coverage": self.rows["scope_summary"],
+            "scenes": self.rows["scenes"],
             "mixed": self.rows["mixed_summary"],
             "dynamic": self.rows["motion"],
             "dynamicDistance": self.rows["motion_distances"],
