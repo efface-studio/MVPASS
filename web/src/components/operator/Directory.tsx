@@ -1,111 +1,180 @@
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  ArrowRight, Building2, CalendarPlus, ChevronRight, CircleCheck, CirclePause, Clock3, History,
+  Inbox, Layers, Pencil, Plus, RotateCcw, ScanFace, Search, Settings2, ShieldCheck,
+} from "lucide-react";
 import { Picker } from "../Picker";
 import { ExcelButton } from "../ExcelButton";
 import { tenantLabel } from "@/lib/tenantAddress";
 import { WorkspaceLinks } from "./WorkspaceLinks";
 import { ChannelLabels } from "./FeatureChannels";
-import { useState } from "react";
-import { ArrowRight, Building2, ChevronRight, Plus, Search, SlidersHorizontal, X } from "lucide-react";
-import { query, textField, useResource } from "@/lib/api";
+import { query, useResource } from "@/lib/api";
 import type { Plan } from "@/lib/features";
 import { ListSearch } from "../ListSearch";
-import { Empty, Loading, Pager, Pill } from "../Shared";
+import { Empty, Loading, Pill } from "../Shared";
 import { DashboardViews, PeriodInsights } from "../PeriodInsights";
+import { DeskHeading } from "../desk/DeskHeading";
+import { RecordGrid, useGridOrder, type Column } from "../desk/RecordGrid";
+import { RecordIdentity } from "../desk/RecordIdentity";
 import { extras, inquiryStatuses, tiers, updated, type Customer, type Operator, type WorkspaceProps } from "./options";
 
+type Mode="list"|"access"|"staff";
+type Counts={total:number;active:number};
+type Overview=Counts & {
+  inbox?: { new: number; active: number; waiting_day: number; today: number };
+  recent:number; plans:(Counts & {plan:Plan})[]; features:(Counts & {key:string})[];
+};
 interface Directory {
   items:Customer[];
   total:number;
   all_count:number;
-  active:number;
 }
+const pageTitles={list:"기업·기관 관리",access:"주소·이용 정책",staff:"기관 관리자"};
+const stateLabels={"":"전체 상태",true:"이용 중",false:"일시 중지",recent:"최근 30일 신규"};
+const date = new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Seoul"});
+const dateText = (iso:string)=>date.format(new Date(iso)).replaceAll("-",".");
+const address=(row:Customer)=>tenantLabel(row.slug)+".mvpass.kr";
+const link=(row:Customer,mode:Mode)=>"#"+row.id+(mode==="list"?"":"/"+mode);
+const AddCustomer=()=> <a className="btn primary" href="#new"><Plus aria-hidden/>기관 추가</a>;
+const status=(row:Customer)=><Pill tone={row.enabled?"good":"warn"}>{row.enabled?"이용 중":"일시 중지"}</Pill>;
 
-type Mode="list"|"access"|"staff";
-const pageTitles={
-  list:["기업·기관 관리","기관명을 눌러 설정을 바꾸거나, 사용자 관리와 기관 업무를 바로 여세요."],
-  access:["주소·이용 정책","기관을 선택해 전용 주소와 로그인 시간, QR 유효 시간, 신청 기간을 변경하세요."],
-  staff:["기관 관리자","기관을 선택해 소속 사업장과 관리자별 이용 상태를 확인하세요."],
-};
-
-export const AddCustomer=()=> <a className="btn primary" href="#new"><Plus aria-hidden/>기관 추가</a>;
-
-export function OrganizationRows({rows,user,mode="list",compact=false}:{
-  rows:Customer[];user:Operator;mode?:Mode;compact?:boolean;
-}) {
-  const manage = !compact && mode === "list";
-  return <div className={"op-directory"+(compact?" compact":manage?" op-workspaces":"")}>
-    <div className="op-directory-head" aria-hidden="true"><div className="op-row op-columns"><span>기업·기관명 / 기관 주소</span>
-      <span>이용 등급</span><span>사용 기능</span><span>상태</span><span>최근 변경</span><span/></div>{manage&&<span>바로가기</span>}</div>
-    <ul aria-label="기관 목록">{rows.map(row=>{
-      const n=extras(user.options,row.plan,row.features).length;
-      const address = tenantLabel(row.slug) + ".mvpass.kr";
-      return <li key={row.id}>
-        <a className="op-row" href={"#"+row.id+(mode==="list"?"":"/"+mode)}>
-          <span className="op-name"><Building2 aria-hidden/><span><strong>{row.name}</strong>
-            <small title={address}>{address}</small></span></span>
-          <span>{user.plans[row.plan]}</span><span>{row.features.length}개 기능{n>0&&<small className="op-added">등급 외 {n}개</small>}</span>
-          <span><Pill tone={row.enabled?"good":"warn"}>{row.enabled?"이용 중":"일시 중지"}</Pill></span>
-          <time dateTime={row.updated_at}>{updated(row.updated_at)}</time><ChevronRight aria-hidden size={18}/>
-        </a>
-        {manage && (row.enabled ? <WorkspaceLinks org={row}/> : <span className="op-paused">이용 재개 후 가능</span>)}
-      </li>;
-    })}</ul>
-  </div>;
-}
-
-export function OrganizationList({user,revision,mode,filters}:WorkspaceProps & {mode:Mode;filters:URLSearchParams}) {
-  const [page,setPage]=useState(0);
-  const [q,search]=useState(filters.get("q")?.slice(0,80)??"");
-  const [status,filter]=useState(filters.get("enabled")??"");
-  const [plan,tier]=useState(tiers.find(t=>t===filters.get("plan"))??"");
-  const [feature,select]=useState(user.options.find(o=>o.key===filters.get("feature"))?.key??"");
-  const list=useResource<Directory>("/organizations"+query({q,enabled:status,plan,feature,offset:page*25}),revision,0,"platform");
-  const [title,description]=pageTitles[mode];
-  const filtered=!!(q||status||plan||feature);
+function CompanyPanel({row,user,mode}:{row:Customer;user:Operator;mode:Mode}) {
+  const added=extras(user.options,row.plan,row.features).length;
   return <>
-    <div className="op-title"><div><h1>{title}</h1><p>{description}</p></div><div className="actions wrap export-actions"><ExcelButton area="platform" name="기관 목록" path={"/organizations"+query({q,enabled:status,plan,feature,excel:"true"})}/>{mode==="list"&&<AddCustomer/>}</div></div>
-    <div className="op-tools">
-      <div role="group" aria-label="이용 상태">
-        {[["","전체",list.data?.all_count],["true","이용 중",list.data?.active],["false","일시 중지",list.data&&list.data.all_count-list.data.active]].map(([id,label,count])=>
-          <button type="button" key={String(id)} aria-pressed={id===status} onClick={()=>{filter(String(id));setPage(0);}}>{label}<span>{count}</span></button>
-        )}
-      </div>
-      <form className="search" role="search" key={q} onSubmit={e=>{
-        e.preventDefault();setPage(0);search(textField(new FormData(e.currentTarget),"keyword").replace(/^https?:\/\//i,"").replace(/\.mvpass\.kr(?:\/.*)?$/i,""));
-      }}>
-        <Search aria-hidden size={16}/><input name="keyword" maxLength={80} defaultValue={q} type="search" aria-label="기관명 또는 기관 주소" placeholder="기관명 또는 기관 주소" onChange={e=>{if(!e.target.value){search("");setPage(0);}}}/>
-        <button type="submit" className="btn">검색</button>
-      </form>
+    <RecordIdentity name={row.name} value={address(row)}/>
+    <dl className="desk-pairs">
+      <div><dt>이용 상태</dt><dd>{status(row)}</dd></div>
+      <div><dt>이용 등급</dt><dd>{user.plans[row.plan]}</dd></div>
+      <div><dt>사용 기능</dt><dd>{row.features.length}개{added>0&&<small>등급 외 {added}개</small>}</dd></div>
+      <div><dt>등록일</dt><dd><time dateTime={row.created_at} title={"최근 변경 "+updated(row.updated_at)}>{dateText(row.created_at)}</time></dd></div>
+    </dl>
+    <a className="btn desk-edit" href={link(row,mode)}>
+      <Pencil aria-hidden/>{mode==="list"?"기관 정보 수정":pageTitles[mode]+" 관리"}
+    </a>
+    <div className="desk-actions">
+      <h4>빠른 설정</h4>
+      {([["approvals","얼굴인식 기기 승인",ScanFace],["list","등급·기능",Layers],["staff","기관 관리자",ShieldCheck],
+        ["access","주소·이용 정책",Settings2]] as const).map(([id,title,Icon])=>
+        <a key={id} href={"#"+row.id+(id==="list"?"":"/"+id)}><Icon/>{title}<ChevronRight/></a>)}
     </div>
-    <div className="op-filter-row">
-      <SlidersHorizontal size={16} aria-hidden/>
-      <Picker label="이용 등급 필터" value={plan} onChange={value=>{tier(value);setPage(0);}}
-          options={[{value:"",label:"전체 등급"},...tiers.map(value=>({value,label:user.plans[value]}))]}/>
-      <Picker label="사용 기능 필터" value={feature} onChange={value=>{select(value);setPage(0);}}
-          options={[{value:"",label:"전체 기능"},...user.options.map(o=>({value:o.key,label:o.name}))]}/>
-      {filtered&&<button className="link" onClick={()=>{tier("");select("");filter("");search("");setPage(0);}}><X/>초기화</button>}
-      <span className="muted" aria-live="polite">{list.data&&"총 "+list.data.total.toLocaleString()+"곳"}</span>
-    </div>
-    {!list.data ? <Loading error={list.error}/> : list.data.items.length ? <>
-      <OrganizationRows rows={list.data.items} user={user} mode={mode}/>
-      <Pager total={list.data.total} page={page} size={25} set={setPage}/>
-    </>:<Empty>{filtered?"조건에 맞는 기관이 없습니다.":"등록된 기관이 없습니다. 기관 추가를 눌러 첫 기관을 개설하세요."}</Empty>}
+    {row.enabled?<WorkspaceLinks org={row} detail/>:<p className="desk-paused">이용 재개 후 기관 업무를 열 수 있어요.</p>}
   </>;
 }
 
-type Counts={total:number;active:number};
-type Overview=Counts & {
-  inbox?: { new: number; active: number; waiting_day: number; today: number };
-  recent:number;plans:(Counts & {plan:Plan})[];features:(Counts & {key:string})[];latest:Customer[]};
+function PlanSummary({data,user,choose}:{data:Overview;user:Operator;choose:(name:string)=>void}) {
+  const counts=tiers.map(plan=>({plan,n:data.plans.find(x=>x.plan===plan)?.total??0}));
+  return <div className="desk-plans">
+    <div><h2>등급별 기관</h2><a href="#features">등급 보기 <ChevronRight size={13}/></a></div>
+    <div className="desk-totals-track" aria-hidden>{counts.map(({plan,n})=>
+      n>0?<i key={plan} data-plan={plan} style={{flexGrow:n}}/>:null)}</div>
+    <div className="desk-legend">{counts.map(({plan,n})=>
+      <button key={plan} type="button" data-plan={plan} onClick={()=>choose(plan)}>
+        {user.plans[plan]} <strong>{n.toLocaleString()}</strong>
+      </button>)}</div>
+  </div>;
+}
+
+function Totals({data,user,select,pending}:{data:Overview;user:Operator;select:(state:string,plan?:string)=>void;
+  pending:{data?:{total:number};error?:string}}) {
+  return <>
+    <section className="desk-summary" aria-label="기관 현황">
+      <div className="desk-totals">
+        {([["","전체 기관",data.total,Building2],["true","이용 중",data.active,CircleCheck],
+          ["false","일시 중지",data.total-data.active,CirclePause],["recent","최근 30일 신규",data.recent,CalendarPlus]] as const)
+          .map(([id,label,n,Icon])=>
+            <button key={id} type="button" onClick={()=>select(id)}>
+              <span><Icon aria-hidden/>{label}</span><strong>{n.toLocaleString()}<small>곳</small></strong>
+            </button>)}
+      </div>
+      <PlanSummary data={data} user={user} choose={plan=>select("",plan)}/>
+    </section>
+    {data.inbox && <section className="desk-queue" aria-label="상담 및 승인 현황">
+      <a href="#inquiries?status=new" title={"24시간 이상 대기 "+data.inbox.waiting_day.toLocaleString()+"건"}>
+        <Inbox/>신규 문의<strong>{data.inbox.new.toLocaleString()}건</strong><ChevronRight/></a>
+      <a href="#inquiries?status=active" title={"오늘 전체 접수 "+data.inbox.today.toLocaleString()+"건"}>
+        <Clock3/>상담 중<strong>{data.inbox.active.toLocaleString()}건</strong><ChevronRight/></a>
+      <a href="#approvals?status=pending" title={pending.error?"승인 목록에서 확인":"얼굴인식 사용 신청"}>
+        <ScanFace/>기기 승인 대기<strong>{pending.data ? pending.data.total.toLocaleString() + "대" : "—"}</strong><ChevronRight/></a>
+    </section>}
+  </>;
+}
+
+export function OrganizationList({user,revision,mode,filters,summary=false}:WorkspaceProps & {
+  mode:Mode;filters:URLSearchParams;summary?:boolean;
+}) {
+  const [page,setPage]=useState(0);
+  const [draft,edit]=useState(filters.get("q")?.slice(0,80)??"");
+  const [q,search]=useState(draft);
+  const [enabled,filter]=useState(["true","false"].find(x=>x===filters.get("enabled"))??"");
+  const [plan,tier]=useState<string>(tiers.find(t=>t===filters.get("plan"))??"");
+  const [feature,select]=useState<string>(user.options.find(o=>o.key===filters.get("feature"))?.key??"");
+  const grid=useGridOrder();
+  const criteria={q,enabled:enabled==="recent"?"":enabled,recent:enabled==="recent"?"true":"",plan,feature,...grid.query};
+  const path="/organizations"+query({...criteria,offset:page*25});
+  const {data,error}=useResource<Directory>(path,revision,60000,"platform");
+  const overview=useResource<Overview>(summary?"/overview":null,revision,60000,"platform");
+  const pending=useResource<{total:number}>(summary?"/face-approvals?status=pending":null,revision,60000,"platform");
+  function applyQuery(text:string) {
+    const trimmed=text.trim().replace(/^https?:\/\//i,"").replace(/\.mvpass\.kr(?:\/.*)?$/i,"");
+    search(trimmed);setPage(0);
+  }
+  useEffect(()=>{
+    if (draft===q) return;
+    const timer=window.setTimeout(()=>applyQuery(draft),280);
+    return ()=>window.clearTimeout(timer);
+  },[draft,q]);
+  function reset(value="",level="") {
+    edit("");search("");filter(value);tier(level);select("");setPage(0);
+  }
+  const columns:Column<Customer>[]=[
+    {key:"name",title:"기관명 / 주소",width:"31%",render:row=><><strong>{row.name}</strong>
+      <small title={address(row)}>{address(row)}</small></>},
+    {key:"plan",title:"이용 등급",width:"19%",render:row=><span className="desk-tier" data-plan={row.plan}>{user.plans[row.plan]}</span>},
+    {key:"features",title:"사용 기능",width:"16%",render:row=>row.features.length+"개"},
+    {key:"enabled",title:"상태",width:"17%",render:status},
+    {key:"created_at",title:"등록일",render:row=><time dateTime={row.created_at} title={"최근 변경 "+updated(row.updated_at)}>{dateText(row.created_at)}</time>},
+  ];
+  const bar=<>
+    <form className="desk-find" role="search" onSubmit={e=>{e.preventDefault();applyQuery(draft);}}>
+      <Search aria-hidden size={16}/>
+      <input type="search" data-list-search aria-label="기관명 또는 기관 주소" placeholder="기관명, 주소 검색"
+        maxLength={80} value={draft} onChange={e=>edit(e.target.value)}/><kbd aria-hidden>/</kbd>
+    </form>
+    <Picker label="이용 등급 필터" value={plan} onChange={value=>{tier(value);setPage(0);}}
+      options={[{value:"",label:"전체 등급"},...tiers.map(value=>({value,label:user.plans[value]}))]}/>
+    <Picker label="이용 상태 필터" value={enabled} onChange={value=>{filter(value);setPage(0);}}
+      options={Object.entries(stateLabels).map(([value,label])=>({value,label}))}/>
+    {!summary && <Picker label="사용 기능 필터" value={feature} onChange={value=>{select(value);setPage(0);}}
+      options={[{value:"",label:"전체 기능"},...user.options.map(o=>({value:o.key,label:o.name}))]}/>}
+    <button type="button" className="desk-reset" aria-label="검색 조건 초기화" title="검색 조건 초기화" onClick={()=>reset()}><RotateCcw/></button>
+  </>;
+  let top:ReactNode;
+  if(summary) {
+    top=overview.data ? <Totals data={overview.data} user={user} select={reset} pending={pending}/> :
+      <Loading shape="dashboard" error={overview.error}/>;
+  } else {
+    top=<DeskHeading title={pageTitles[mode]}>{mode==="list"&&<AddCustomer/>}</DeskHeading>;
+  }
+  return <div className={summary?"desk-content":"desk-content desk-page"}>
+    {top}
+    <RecordGrid title="기업·기관 목록" unit="곳" details="기관 상세" label={row=>row.name}
+      className="desk-companies" list={data} all={overview.data?.total??data?.all_count} error={error}
+      columns={columns} grid={grid} filters={bar} scope={path} page={page} move={setPage}
+      file="기관 목록" sheet={"/organizations"+query({...criteria,excel:"true"})}
+      empty={q||enabled||plan||feature?<>조건에 맞는 기관이 없습니다.<button type="button" className="link" onClick={()=>reset()}>검색 조건 초기화</button></>:"등록된 기관이 없습니다."}
+      inspect={row=><CompanyPanel row={row} mode={mode} user={user}/>} open={row=>window.location.assign(link(row,mode))}/>
+  </div>;
+}
 
 type OverviewProps = Pick<WorkspaceProps, "user" | "revision"> & { features?: boolean };
 
 export function OverviewPage({ user, revision, features, initialTrends=false }: OverviewProps & { initialTrends?: boolean }) {
   const [showStats, selectView] = useState(initialTrends);
-  if (features) return <CurrentOverview user={user} revision={revision} features/>;
-  return <div className="dashboard-body">
-    <div className="op-title"><div><h1>서비스 운영 현황</h1><p>{new Intl.DateTimeFormat("ko-KR",{dateStyle:"full",timeZone:"Asia/Seoul"}).format(new Date())}</p></div>
-      <div className="quick"><a className="btn" href="#changes">변경 이력</a><AddCustomer/></div>
-    </div>
+  if (features) return <FeatureUsage user={user} revision={revision}/>;
+  return <div className="dashboard-body desk-page">
+    <DeskHeading title="서비스 운영 현황">
+      <a className="btn" href="#changes"><History aria-hidden/>변경 이력</a><AddCustomer/>
+    </DeskHeading>
     <DashboardViews active={showStats} onChange={selectView} platform/>
     {showStats ? <PeriodInsights platform revision={revision} metrics={[
       { key: "organizations", label: "신규 기관", unit: "곳" },
@@ -114,20 +183,19 @@ export function OverviewPage({ user, revision, features, initialTrends=false }: 
       { key: "plans", label: "신규 기관 이용 등급", names: user.plans, unit: "곳" },
       { key: "availability", label: "신규 기관 이용 상태", names: { enabled: "이용 중", paused: "일시 중지" }, unit: "곳" },
       { key: "inquiries", label: "도입 문의 상태", names: inquiryStatuses, unit: "건" },
-    ]}/> : <CurrentOverview user={user} revision={revision}/>}
+    ]}/> : <OrganizationList user={user} revision={revision} mode="list" filters={new URLSearchParams()} summary/>}
   </div>;
 }
 
-function CurrentOverview({ user, revision, features }: OverviewProps) {
+function FeatureUsage({ user, revision }: OverviewProps) {
   const {data,error}=useResource<Overview>("/overview",revision,60000,"platform");
-  const pending=useResource<{total:number}>(features ? null : "/face-approvals?status=pending",revision,60000,"platform");
   const [term,filter]=useState("");
   const [category, selectCategory]=useState("");
-  if(!data)return <Loading shape={features ? "table" : "dashboard"} error={error}/>;
+  if(!data)return <Loading shape="table" error={error}/>;
   const groups=[...new Set(user.options.map(o=>o.group))];
   const matching=user.options.filter(o=>(!category || o.group===category) && (o.name+o.group).toLowerCase().includes(term.trim().toLowerCase()));
   const plans=<section className="op-plans">
-    <div className="section-head"><h2>등급별 기관</h2>{!features&&<a className="link" href="#features">기능 보기<ChevronRight/></a>}</div>
+    <div className="section-head"><h2>등급별 기관</h2></div>
     {tiers.map(plan=>{
       const item=data.plans.find(p=>p.plan===plan);
       const count=item?.total??0;
@@ -138,7 +206,7 @@ function CurrentOverview({ user, revision, features }: OverviewProps) {
       </a>;
     })}
   </section>;
-  if(features)return <div className="stack">
+  return <div className="stack">
     <div className="op-title"><div><h1>등급·기능</h1><p>등급별 기본 구성을 확인하고 기능을 사용하는 기관을 찾아보세요.</p></div><a className="btn" href="#list">기관별 설정 <ArrowRight/></a></div>
     {plans}
     <section className="surface op-matrix">
@@ -166,38 +234,5 @@ function CurrentOverview({ user, revision, features }: OverviewProps) {
       {!matching.length&&<Empty>일치하는 기능이 없습니다.<button type="button" className="link"
         onClick={()=>{filter(""); selectCategory("");}}>필터 초기화</button></Empty>}
     </section>
-  </div>;
-  return <div className="stack">
-    <section className="metrics" aria-label="기관 현황">
-      {([["전체 기관",data.total,"list"],["이용 중",data.active,"list?enabled=true"],["일시 중지",data.total-data.active,"list?enabled=false"]] as const).map(([label,n,link])=>
-        <button key={label} onClick={()=>{location.hash=String(link);}}><span>{label}</span><strong>{n.toLocaleString()}<small>곳</small></strong></button>)}
-      <div><span>최근 30일 신규</span><strong>{data.recent.toLocaleString()}<small>곳</small></strong></div>
-    </section>
-    {data.inbox && <section className="today-brief" aria-label="상담 및 승인 현황">
-      <a href="#inquiries?status=new"><span>신규 문의</span><strong>{data.inbox.new.toLocaleString()}건</strong>
-        <small>24시간 이상 대기 {data.inbox.waiting_day.toLocaleString()}건</small><ChevronRight aria-hidden/></a>
-      <a href="#inquiries?status=active"><span>상담 중</span><strong>{data.inbox.active.toLocaleString()}건</strong>
-        <small>오늘 전체 접수 {data.inbox.today.toLocaleString()}건</small><ChevronRight aria-hidden/></a>
-      <a href="#approvals?status=pending"><span>기기 승인 대기</span>
-        <strong>{pending.data ? pending.data.total.toLocaleString() + "대" : "—"}</strong>
-        <small>{pending.error ? "승인 목록에서 확인" : "얼굴인식 사용 신청"}</small><ChevronRight aria-hidden/></a>
-    </section>}
-    <div className="overview">
-      <section className="surface">
-        <div className="section-head"><h2>기업·기관 관리</h2><a className="link" href="#list">전체 보기<ChevronRight/></a></div>
-        {data.latest.length>0?<OrganizationRows user={user} rows={data.latest} compact/>:<Empty>기관을 추가하면 이곳에서 관리할 수 있습니다.</Empty>}
-      </section>
-      <div className="desk side">{plans}
-        <section className="op-links"><h2>빠른 설정</h2>
-          <a href={pending.data?.total ? "#approvals?status=pending" : "#approvals"}>
-            얼굴인식 기기 승인
-            {!!pending.data?.total && <span className="op-waiting">승인 대기 {pending.data.total.toLocaleString()}대</span>}
-            <ChevronRight size={16} aria-hidden/>
-          </a>
-          {([["list","기관별 기능 설정"],["staff","관리자 접속 관리"],["access","기관 주소·이용 정책"]] as const).map(([id,label])=>
-            <a href={"#"+id} key={id}>{label}<ChevronRight size={16} aria-hidden/></a>)}
-        </section>
-      </div>
-    </div>
   </div>;
 }
