@@ -6,8 +6,10 @@ cd "$(dirname "$0")/../.."
 lib=$(cd "$1" && pwd)
 kind=$2
 shift 2
+extras=()
 case "$kind" in
   compare) entry=Compare ;;
+  motion) entry=Motion; extras=(evaluation/heads/{Depth,Session}.swift) ;;
   *) exit 2 ;;
 esac
 work=$(mktemp -d)
@@ -22,6 +24,6 @@ clang++ -O3 -std=c++17 -I"$headers" -c ipad/Pilot/Presentation.cpp -o "$work/pad
 swiftc -O -DMVPASS_DEVICE_BENCH -DMVPASS_FACE_TRIAL -import-objc-header ipad/Pilot/FaceModels.h \
     ipad/Sources/FacePassCore/Engine.swift ipad/Lab/{TrialFlow,TrialAttendance,Embedder}.swift \
     ipad/Pilot/{CircularEnrollment,RGBInput,RGBPresence,RelativeDepth,PresentationCheck,RGBSession,PresentationModel}.swift \
-    "$work/Vision.swift" evaluation/heads/{Frames,Gallery,Order,Sampler}.swift "evaluation/heads/$entry.swift" \
+    "$work/Vision.swift" evaluation/heads/{Frames,Gallery,Order,Sampler}.swift "evaluation/heads/$entry.swift" ${extras[@]+"${extras[@]}"} \
     "$work/pad.o" "$work/embed.o" -L"$lib" -lonnxruntime -lc++ -Xlinker -rpath -Xlinker "$work" -o "$work/run"
 "$work/run" "$@"
