@@ -130,3 +130,4 @@ python evaluation/heads/export_metrics.py "$H/metrics"
 
 - [첫 측정 결과와 해석](../../docs/results/heads-444.md)
 - [3D 모델 파일과 오프라인 뷰어 만들기](VIEWER.md)
+- [후보별 대조와 독립 시험 재현](COMPARE.md)
