@@ -13,7 +13,7 @@ from compare_phone import add_device
 from compare_repeat import record_repeat, repeat_study
 from compare_rosters import FRESH, fresh, paired_fresh
 from compare_safety import audit_stills, motion_counts, read_motion
-from compare_scope import record_scope
+from compare_scope import gallery_scenes, record_scope
 from compare_summary import cells, frame_rows, paired, visit_row
 from compare_trials import STAGES, cohorts, compare, registration_rows, verify_primary
 from compare_visibility import describe
@@ -163,6 +163,18 @@ class Report:
             self.append("registrations", scope, snapshot.registrations)
         if study in FRESH:
             record_order(self, scope, raw)
+            scenes = list(gallery_scenes(raw))
+            check(
+                sum(r["total"] for r in scenes if r["scope"] == "primary")
+                == len(snapshot.visits)
+                and all(
+                    sum(row[key] for row in scenes) == value
+                    for key, value in counts.items()
+                    if key != "rosters"
+                ),
+                "scene coverage does not match primary or all comparisons",
+            )
+            self.append("fresh_scenes", scope, scenes)
             self.append("fresh_cells", scope, snapshot.cells)
             self.append("fresh_visits", scope, snapshot.visits)
             self.append("fresh_frames", scope, snapshot.frames)
@@ -383,6 +395,7 @@ class Report:
             "risk": self.rows["risk"],
             "confusions": self.rows["risk_groups"],
             "fresh": self.rows["fresh_cells"],
+            "galleryScenes": self.rows["fresh_scenes"],
             "repeats": self.rows["repeat_summary"],
             "repeatCells": self.rows["repeat_cells"],
             "repeatCore": self.rows["repeat_core_cells"],
