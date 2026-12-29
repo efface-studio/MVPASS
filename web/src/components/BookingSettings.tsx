@@ -29,7 +29,7 @@ export function BookingSettings({ctx,close}:ManagementProps) {
     extra={custom&&data&&<PolicyPreview ctx={ctx} site={site} kind="room" assets={assets.data??[]} chosen={room} settings={draft} limit={data.limit}/>}
     onSave={data?async values=>{
     const rules=values.has("custom")?draft:null;
-    if(rules){validateCalendar(rules,data.limit);validateConditions(conditions,"room");}
+    if(rules){validateCalendar(rules,data.limit);validateConditions(conditions,"room",assets.data?.find(a=>a.id===room)?.units);}
     await request(url,"PUT",{revision:data.revision,settings:rules},ctx.session.csrf);
     close();ctx.refresh("대관 예약 설정을 저장했습니다.");
   }:undefined}>
@@ -52,7 +52,7 @@ export function BookingSettings({ctx,close}:ManagementProps) {
           <p>신청한 시각부터 이용합니다. 키오스크 접수와 당일 예약, 자동 승인을 허용하고 사전 마감은 0분으로 설정하세요. 휴관일과 휴게 시간, 기존 예약도 확인합니다.</p>
         </>}
         <h3>세부 이용 조건</h3>
-        <ConditionsEditor ctx={ctx} site={site} kind="room" automatic={draft.automatic} rules={conditions}
+        <ConditionsEditor ctx={ctx} site={site} kind="room" units={assets.data?.find(a=>a.id===room)?.units} automatic={draft.automatic} rules={conditions}
           update={patch=>modify({...draft,conditions:{...conditions,...patch}})}/>
       </>}
     </section>:<Loading shape="form" error={error}/>}
