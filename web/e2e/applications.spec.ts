@@ -964,6 +964,8 @@ test("동반자 규칙과 일회용 참여 번호를 모바일 신청서와 관�
   await page.getByRole("option",{name:"회원·비회원 혼합"}).click();
   await editor.getByLabel("최대 동반자 수").fill("3");
   await editor.getByLabel("인솔자는 회원 확인 필수").check();
+  await editor.getByLabel("예약 후 동반자 교체 허용").check();
+  await editor.getByLabel("직접 교체 마감 (시작 전 분)").fill("120");
   await editor.getByRole("group",{name:"청소년 수집 항목"}).getByLabel("이름").check();
   await page.setViewportSize({width:360,height:780});
   expect(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
@@ -1020,6 +1022,20 @@ test("동반자 규칙과 일회용 참여 번호를 모바일 신청서와 관�
     for(const text of ["신청 동반인","13~15세","인솔자","회원 확인","홍길동"])
       await expect(page.getByRole("dialog")).toContainText(text);
     for(const text of ["삭제할 이름",code])await expect(page.getByRole("dialog")).not.toContainText(text);
+    await expectExcel(page,"대관 동반자");
+    await button(user,"동반자 변경").click();
+    const update=dialog(user,"동반자 변경");
+    await expect(update).not.toContainText("신청 동반인");
+    await update.locator("[name=guest_0_name]").fill("교체한 동반자");
+    await update.locator("[name=guest_1_name]").fill("두 번째 수정");
+    await update.locator("[name=party_confirmed]").check();
+    await button(update,"동반자 변경").click();
+    await expect(update).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await button(row,"상세").click();
+    await button(page,"연락처·상세 정보 확인").click();
+    await expect(page.getByRole("dialog")).toContainText("교체한 동반자");
+    await expect(page.getByRole("dialog")).not.toContainText("신청 동반인");
   }finally{
     await user.close();await companion.close();
   }
