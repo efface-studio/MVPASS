@@ -248,3 +248,43 @@ python "$audit/native_audit.py" 30 "$here/rate" "$work/front-native-veto" "$here
 ```
 
 원시 격자 판정은 `T`의 관측 상태에 `|raw=`로 표시한다. 추가 진단을 위해 격자를 한 번 더 읽으므로 해당 실행 파일은 속도 비교에서 제외한다. RGB 전용 무작위 지시, 평면과 깊이 누락 대조군의 미완료를 본인 대조 거부나 촬영 성공으로 집계하지 않는다.
+
+## 방문 영상의 원시 평면 확인
+
+동적 등록과 방문 명령에서 쓴 `supported-motion` 명단을 그대로 비교한다. 등록 절차를 바꾸지 않고 방문 단계에서만 원래 `AttendanceScan`의 방향 기준을 사용해 평면·결측·간격 부족·형식 오류 격자를 그대로 넘긴다. 보존해야 하는 입력을 확인 판정으로 바꾸거나, 평면 뒤에 세 번의 유효한 깊이 관측을 받기 전에 회원을 선택하면 검산을 중단한다.
+
+```bash
+scan="$work/native-scan"
+bash "$src/apple.sh" "$H" native-veto-motion --build-only "$scan"
+for mode in mesh plane absent rgb; do
+  "$scan/run" "$mode" "$H/inputs/motion-fhd" "$H/inputs/extended-fhd" > "$scan/ap-$mode.tsv"
+done
+"$scan/run" rgb "$H/inputs/short-hd" "$H/inputs/extended-hd" > "$scan/ap-short.tsv"
+"$scan/run" mesh "$H/inputs/laps-fhd" "$H/inputs/extended-fhd" > "$scan/ap-laps.tsv"
+for mode in solo pairs; do
+  "$scan/run" "$mode" "$H/inputs/laps-fhd" > "$scan/ap-$mode.tsv"
+done
+python "$audit/native_visits.py" "$work" "$scan" "$work/visit-report"
+```
+
+## 동일한 보호 조건에서 안내 동작만 바꾸는 시험
+
+원래 타원 동작은 한쪽을 향해 회전하는 도중 경로를 시작하고 끝낸다. 비교할 안내는 정면으로 1초를 보낸 뒤 0.6초 동안 옆을 향하고, 3.2초 동안 온전한 타원을 그린 뒤 0.6초 동안 정면으로 돌아오게 한다. 양쪽 모두 5.4초이며 계산에 쓰는 좌우 23도·상하 16도와 눈 깜박임, 표정, 이동, 카메라와 잡음 시드는 유지한다. 촬영 지시대로 합성 모델을 움직였을 때의 비교다. 실제 사용자에게 같은 동작을 요구할 때의 효과는 실기기에서 별도로 측정해야 한다.
+
+```bash
+before="$work/capture-native-veto"
+cue="$work/guided"
+python "$audit/cue_replay.py" "$far" "$work/adm-native-veto/run" "$cue"
+traces=()
+for rate in half rate; do
+  if [ "$rate" = half ]; then fps=15; else fps=30; fi
+  python "$audit/native_audit.py" "$fps" "$cue/$rate" "$work/front-native-veto" "$cue/native-$fps.csv"
+  for mode in original dim bright sidelight backlit plane absent rgb; do
+    traces+=(--trace guided "$cue/$rate/$mode.tsv")
+  done
+done
+python "$audit/admission_summary.py" "$cue/reports" "${traces[@]}"
+python "$audit/cue_comparison.py" "$before" "$cue" "$cue/reports/paired.csv"
+```
+
+검산기는 같은 카메라와 실행 파일, 거리·대상 순서 및 정면 1초의 전체 관측이 일치하는지 확인한다. 무작위 RGB 요청이 달라지는 경우 지시 전까지만 비교한다. 최초 5초 안에 촬영을 마친 경우와 5.4초 전체에서 마친 경우를 구분한다. 두 지시나 두 속도에서 하나씩 성공한 기록을 합치지 않는다.
