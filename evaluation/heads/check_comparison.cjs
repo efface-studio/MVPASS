@@ -36,7 +36,7 @@ async function inspect(browser, width) {
   for (const {engine, version, panels, independent = []} of data.candidates) {
     await press("platform", engine);
     await press("candidate", version);
-    const blocked = [...data.safety, ...data.dynamic, ...data.repeats].some(x =>
+    const blocked = [...data.safety, ...data.dynamic, ...data.repeats, ...data.mixed].some(x =>
       x.engine === engine && x.version === version && x.blocked);
     assert.equal(await page.locator("#release").textContent(), blocked ? "배포 불가" : "배포 보류");
     const candidate = x => x.engine === engine && x.version === version;
@@ -65,6 +65,13 @@ async function inspect(browser, width) {
       }
     }
     const alerts = page.locator("#safety > p");
+    const mixed = data.mixed.filter(candidate);
+    assert.equal(await page.locator("#mixed").isVisible(), !!mixed.length);
+    assert.equal(await page.locator("#track-review tbody tr").count(), mixed.length*2);
+    for (const x of mixed) {
+      assert.equal(x.blocked, x.direct_selected - x.prevented + x.introduced);
+      assert.equal(x.total, x.blocked + x.changed + x.unknown + x.ambiguous + x.incomplete + x.empty);
+    }
     const coverage = data.coverage.filter(candidate);
     assert.equal(await page.locator("#coverage").isVisible(), !!coverage.length);
     assert.equal(await page.locator("#coverage-review tr td:last-child").count(), coverage.length);

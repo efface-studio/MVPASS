@@ -346,6 +346,22 @@
       (absent ? " 추가 점검 " + n(absent) + "개 집단은 대상이 없어 미검증이에요." : "");
   }
 
+  function changingTrack(current) {
+    const rows = data.mixed.filter(current);
+    id("mixed").hidden = !rows.length;
+    const target = id("track-review");
+    target.replaceChildren();
+    if (!rows.length) return 0;
+    target.append(table("사람이 바뀌었는데도 이름을 선택한 횟수",
+      ["검사", "혼합 입력", "명단 대조", "직접 대조", "후보", "새 오류"],
+      rows.map(x => [studies[x.study], n(x.tracks), n(x.total), n(x.direct_selected),
+        el("b", n(x.blocked), x.blocked ? "bad" : ""), n(x.introduced)])));
+    target.append(table("후보의 미선택 사유",
+      ["검사", "관측 불일치", "모호", "명시적 거부", "표본 부족", "명단 없음"],
+      rows.map(x => [studies[x.study], n(x.changed), n(x.ambiguous), n(x.unknown), n(x.incomplete), n(x.empty)])));
+    return sum(rows, "blocked");
+  }
+
   function decisionReview(engine, version) {
     const controls = data.direct.filter(x => x.engine === engine && x.version === version);
     id("decisions").hidden = !controls.length;
@@ -458,6 +474,7 @@
     const platform = x => x.engine === engine;
     const still = audit("safety", security, data.safety.filter(platform), version, c.baseline);
     const coverageNote = coverage(x => platform(x) && x.version === version);
+    const mixed = changingTrack(x => platform(x) && x.version === version);
     decisionReview(engine, version);
     const dynamic = isPhone ? 0 : audit("dynamic", sessions, data.dynamic.filter(platform), version);
     if (isPhone) {
@@ -470,12 +487,13 @@
     const missed = c.panels.reduce((acc, p) => acc + p.matrix.length - p.passed, fresh.missed);
     const repeats = data.repeats.filter(x => platform(x) && x.version === version);
     const repeated = sum(repeats, "blocked");
-    id("release").textContent = still + dynamic + repeated ? "배포 불가" : "배포 보류";
+    id("release").textContent = still + dynamic + repeated + mixed ? "배포 불가" : "배포 보류";
     const ranMotion = data.dynamic.some(x => platform(x) && x.version === version && x.total > 0);
     const risk = "전체 명단에서 오선택 " + n(still) + "건" +
       (ranMotion ? ", 연속 인증에서 " + n(dynamic) + "건을 확인했어요." : " · 연속 인증은 미검증이에요.");
     const repeatNote = repeats.length ? " 동일 입력 재검사에서 오선택 " + n(repeated) + "건이에요." : "";
-    id("reason").textContent = risk + repeatNote + (missed ? " 주 명단에서 " + missed + "칸이 95% 미만이에요." :
+    const mixedNote = id("mixed").hidden ? "" : " 사람 교체 시험에서 " + n(mixed) + "건을 선택했어요.";
+    id("reason").textContent = risk + repeatNote + mixedNote + (missed ? " 주 명단에서 " + missed + "칸이 95% 미만이에요." :
       " 실제 카메라 검증이 필요해요.") + (fresh.absent ? " 새 명단 " + fresh.absent + "칸은 미검증이에요." : "") + coverageNote;
   }
   id("dismiss").addEventListener("click", () => id("sheet").close());
