@@ -17,6 +17,7 @@ from compare_scope import record_scope
 from compare_summary import cells, frame_rows, paired, visit_row
 from compare_trials import STAGES, cohorts, compare, registration_rows, verify_primary
 from compare_visibility import describe
+from enrollment_continue import record as record_continuation
 from enrollment_light import record as record_enrollment
 from enrollment_sequence import record as record_sequence
 from evidence import Evidence
@@ -272,6 +273,8 @@ class Report:
                 record_enrollment(self, c)
             if c.deferred_commit:
                 record_sequence(self, c)
+            if c.continuation_commit:
+                record_continuation(self, c)
             if c.version != "locked":
                 self.entries.append(
                     {
@@ -365,6 +368,7 @@ class Report:
             "lacking": self.rows["enrollment_unfinished"],
             "sequence": self.rows["registration_sequence"],
             "changes": self.rows["registration_change"],
+            "continuation": self.rows["registration_continuation"],
             "motionPanels": self.rows["motion_panels"],
             "risk": self.rows["risk"],
             "confusions": self.rows["risk_groups"],

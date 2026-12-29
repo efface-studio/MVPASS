@@ -40,6 +40,7 @@ class Candidate:
     gallery_revisions: tuple[str, ...] = ()
     enrollment_commit: str | None = None
     deferred_commit: str | None = None
+    continuation_commit: str | None = None
 
     def __post_init__(self):
         check(self.platform in PLATFORMS, "platform")
@@ -59,6 +60,16 @@ class Candidate:
                 and self.deferred_commit != self.enrollment_commit
                 and re.fullmatch(r"[0-9a-f]{40}", self.deferred_commit),
                 "requires distinct deferred registration revision",
+            )
+        if self.continuation_commit is not None:
+            check(
+                self.enrollment_commit
+                and self.version == "v4"
+                and isinstance(self.continuation_commit, str)
+                and self.continuation_commit
+                not in (self.enrollment_commit, self.deferred_commit)
+                and re.fullmatch(r"[0-9a-f]{40}", self.continuation_commit),
+                "requires fourth series and separate continuation generator",
             )
         if self.gallery_revisions:
             check(

@@ -42,6 +42,7 @@ def export(folder: Path, report):
             "gallery_revisions": ",".join(getattr(c, "gallery_revisions", ())),
             "enrollment_commit": getattr(c, "enrollment_commit", None),
             "deferred_commit": getattr(c, "deferred_commit", None),
+            "continuation_commit": getattr(c, "continuation_commit", None),
             "phone_series": getattr(c, "series", None),
             "phone_order": getattr(c, "order", None),
             "phone_build": getattr(c, "build", None),

@@ -10,6 +10,23 @@ from make_comparison import load_manifest, save_manifest
 
 
 class PlanTests(unittest.TestCase):
+    def test_continuation_is_tied_to_a_frozen_first_sweep(self):
+        args = ("ap", "v4", "123abce", ("core",), ("ap-laps",))
+        for base, generator in (
+            (None, "a" * 40),
+            ("a" * 40, "a" * 40),
+            ("a" * 40, "b" * 7),
+        ):
+            with self.assertRaises(ValueError):
+                Candidate(*args, enrollment_commit=base, continuation_commit=generator)
+        entry = Candidate(
+            *args, enrollment_commit="a" * 40, continuation_commit="b" * 40
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "plan.json"
+            save_manifest(path, [entry])
+            self.assertEqual(list(load_manifest(path)), [entry])
+
     def test_new_registration_order_needs_paired_baseline_and_separate_source(self):
         args = ("ap", "v4", "123abce", ("core",), ("ap-laps",))
         for base, revision in (

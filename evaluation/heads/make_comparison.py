@@ -33,6 +33,7 @@ def load_manifest(path):
                 "gallery_revisions",
                 "enrollment_commit",
                 "deferred_commit",
+                "continuation_commit",
             }
             == {"platform", "version", "commit", "studies", "sessions"},
             "manifest fields",
@@ -68,6 +69,7 @@ def load_manifest(path):
             tuple(desc.get("gallery_revisions", [])),
             desc.get("enrollment_commit"),
             desc.get("deferred_commit"),
+            desc.get("continuation_commit"),
         )
 
 
