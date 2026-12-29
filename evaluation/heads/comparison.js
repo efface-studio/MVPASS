@@ -401,6 +401,47 @@
     target.append(el("p", "본인 회복·명시 거부·판정 보류는 직접 대조에서 틀렸던 건의 변화예요. 판정 보류는 정답에서 제외했어요. 오른쪽 두 열은 추가 검사에서 새로 잘못 선택된 건과 본인 일치를 잃은 건으로, 일부 사례가 양쪽에 포함될 수 있어요."));
   }
 
+  function distanceReview(rows, target) {
+    const same = x => x.engine === rows[0].engine && x.version === rows[0].version;
+    const enrollment = data.dynamicEnrollment.filter(same);
+    const distances = data.dynamicDistance.filter(same);
+    if (!enrollment.length && !distances.length) return;
+    const part = el("details", null, "distance-review");
+    const seconds = ms => ms == null ? "—" : (ms / 1000).toFixed(2) + "초";
+    const precise = (hits, count, met) => el("span", ratio(hits, count), met === 0 ? "bad" : "");
+    const below = distances.reduce((sum, row) => sum +
+      Number(row.member_target === 0) + Number(row.rejection_target === 0), 0);
+    part.append(el("summary", "거리별 등록과 인증 결과" + (below ? " · 95% 미달 " + n(below) + "개 집단" : "")));
+    part.append(el("p", "같은 영상을 여러 명단에 재생한 결과를 분리했어요. 입력 시간은 합성 영상 시작부터 마지막으로 사용한 프레임까지의 길이예요. 실제 기기 처리 속도는 별도 측정이 필요해요."));
+    for (const row of rows) {
+      const byStudy = x => x.study === row.study;
+      const attempts = enrollment.filter(byStudy);
+      const visits = distances.filter(byStudy);
+      const section = el("details");
+      section.append(el("summary", motion[row.study]));
+      if (attempts.length) {
+        section.append(table("등록 시도", ["거리", "완료", "중복 안내", "유사", "미완료", "기타", "완료 입력 P95"],
+          attempts.map(x => [x.enrollment_mm / 1000 + "m", ratio(x.registered, x.attempts),
+            n(x.already_enrolled), n(x.similar), n(x.unfinished), n(x.inconsistent + x.presentation),
+            seconds(x.success_p95_input_ms)])));
+      }
+      if (visits.length) {
+        const results = table("인증 시도", ["거리", "영상", "대조", "본인 일치", "명단 외 거부", "기타 보류", "미완료", "오선택"],
+          visits.map(x => [x.mm / 1000 + "m", n(x.recordings), n(x.total),
+            precise(x.correct, x.members, x.member_target), precise(x.explicit_unknown, x.nonmembers, x.rejection_target),
+            n(x.ambiguous + x.changed + x.presentation), n(x.unfinished), el("b", n(x.blocked), x.blocked ? "bad" : "")]));
+        results.classList.add("by-distance");
+        section.append(results);
+        section.append(table("감지와 올바른 판정까지의 영상 길이", ["거리", "검출된 대조", "본인 평균", "본인 P95", "거부 평균", "거부 P95"],
+          visits.map(x => [x.mm / 1000 + "m", ratio(x.trials_with_detection, x.total),
+            seconds(x.correct_mean_input_ms), seconds(x.correct_p95_input_ms),
+            seconds(x.refused_mean_input_ms), seconds(x.refused_p95_input_ms)])));
+      }
+      part.append(section);
+    }
+    target.append(part);
+  }
+
   function sessions(rows, target) {
     if (!rows.length) {
       target.append(el("p", "이 후보로 연속 등록·인증을 재생한 기록이 없어요. 아래에서 기존 방식의 결과를 볼 수 있어요."));
@@ -412,6 +453,7 @@
         ratio(x.correct, x.members), ratio(x.explicit_unknown, x.nonmembers), ratio(x.unfinished, x.total),
         x.total ? el("b", n(x.blocked), x.blocked ? "bad" : "") : "—",
       ])));
+    distanceReview(rows, target);
   }
 
   function audit(heading, render, list, version, original = "original") {

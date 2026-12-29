@@ -40,6 +40,15 @@ async function inspect(browser, width) {
       x.engine === engine && x.version === version && x.blocked);
     assert.equal(await page.locator("#release").textContent(), blocked ? "배포 불가" : "배포 보류");
     const candidate = x => x.engine === engine && x.version === version;
+    const distances = data.dynamicDistance.filter(candidate);
+    const distanceRows = page.locator("#dynamic > .distance-review .by-distance tbody tr");
+    assert.equal(await distanceRows.count(), distances.length);
+    for (const motion of data.dynamic.filter(candidate)) {
+      const samples = distances.filter(x => x.study === motion.study);
+      for (const k of ["correct", "total", "explicit_unknown", "blocked", "unfinished"]) {
+        assert.equal(samples.reduce((sum, row) => sum + row[k],0),motion[k]);
+      }
+    }
     const rosters = data.fresh.filter(candidate);
     assert.equal(await page.locator("#fresh").isVisible(), !!rosters.length);
     for (const study of new Set(rosters.map(x => x.study))) {
