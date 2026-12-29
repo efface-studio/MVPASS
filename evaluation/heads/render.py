@@ -1,11 +1,42 @@
 """Metric, perspective 3D rendering with independently projected surface depth."""
 
+import ctypes as ct
 from dataclasses import dataclass
 from functools import lru_cache
 
 import numpy as np
+from PIL import Image
 
-from mesh import Mesh, head
+from mesh import HERE, Mesh, head
+
+CHANNELS = ["skin", "eyes", "teeth", "brows", "lashes", "hair", "cloth", "frame"]
+
+
+class Object(ct.Structure):
+    _fields_ = [(s, ct.c_int) for s in ("kind", "n", "faces", "width", "height")] + [
+        (s, ct.c_void_p) for s in ("xyz", "triangles", "uv", "texture")
+    ]
+
+
+class Projection(ct.Structure):
+    _fields_ = [("width", ct.c_int), ("height", ct.c_int)] + [
+        (s, ct.c_float) for s in ("cx", "cy", "focal", "distance", "exposure", "fill")
+    ]
+
+
+@lru_cache
+def library():
+    render = ct.CDLL(str(HERE / "raster.dylib")).render_heads
+    render.argtypes = [
+        ct.POINTER(Object),
+        ct.c_int,
+        ct.POINTER(Projection),
+        ct.POINTER(ct.c_float),
+        ct.c_void_p,
+        ct.c_void_p,
+    ]
+    render.restype = None
+    return render
 
 
 @dataclass(frozen=True)
@@ -124,3 +155,76 @@ def spectacles(parts):
 def model(label, fringe=False):
     parts = head(label, fringe)
     return parts + [collar()], spectacles(parts)
+
+
+def draw(
+    label,
+    pose,
+    width,
+    height,
+    focal,
+    distance,
+    light=Lighting(),
+    shift=(0, 0),
+    samples=1,
+):
+    if (
+        distance < 0.4
+        or width <= 0
+        or height <= 0
+        or not 1 <= samples <= 4
+        or focal <= 0
+    ):
+        raise ValueError("Invalid projection")
+    parts, glasses = model(label, pose.fringe)
+    instances = parts + glasses if pose.glasses else parts
+    objects = (Object * len(instances))()
+    arrays = []
+    rot = pose.rotation()
+    for slot, mesh in zip(objects, instances):
+        p = mesh.xyz
+        if mesh.role != "cloth":
+            for weight, delta in (
+                (pose.smile, mesh.smile),
+                (pose.blink, mesh.blink),
+                (pose.jaw, mesh.jaw),
+            ):
+                if weight:
+                    p = p + np.float32(weight) * delta
+            moved = p @ rot.T
+            # Anchor the neck at the collar instead of rotating the torso.
+            joint = np.clip((p[:, 1:2] + 0.132) / 0.040, 0, 1)
+            p = p + (moved - p) * joint if mesh.role == "skin" else moved
+        p = np.ascontiguousarray(p, np.float32)
+        arrays.append(p)  # keep ctypes data alive through the call
+        slot.kind = CHANNELS.index(mesh.role)
+        slot.n, slot.faces = len(p), len(mesh.faces)
+        slot.height, slot.width = mesh.texture.shape[:2]
+        slot.xyz, slot.triangles = p.ctypes.data, mesh.faces.ctypes.data
+        slot.uv, slot.texture = mesh.uv.ctypes.data, mesh.texture.ctypes.data
+    rgb = np.zeros((height * samples, width * samples, 4), np.uint8)
+    depth = np.full(rgb.shape[:2], np.inf, dtype=np.float32)
+    camera = Projection(
+        width * samples,
+        height * samples,
+        (width * 0.5 + shift[0]) * samples,
+        (height * 0.5 + shift[1]) * samples,
+        focal * samples,
+        distance,
+        light.exposure,
+        light.fill,
+    )
+    library()(
+        objects,
+        len(objects),
+        ct.byref(camera),
+        (ct.c_float * 3)(*light.key),
+        rgb.ctypes.data,
+        depth.ctypes.data,
+    )
+    if samples > 1:
+        depth = depth[samples // 2 :: samples, samples // 2 :: samples]
+        rgb = np.asarray(
+            Image.fromarray(rgb).resize((width, height), Image.Resampling.BOX)
+        )
+    return rgb, depth
