@@ -63,7 +63,7 @@ done
 
 ## 원거리 등록과 조명
 
-기본 입력에는 없는 1.5m와 2m 등록 동작을 물리적으로 다시 렌더링한다. `supported-admission`은 기존 깊이 등록 경로를, `supported-depth-admission`은 합성 격자에서만 계측하는 대안을 사용한다. 원본과 측정한 두 눈 간격이 10칸 이상 14칸 미만일 때 네 축의 코 주변 형상을 점검한다. 원본 근거가 없으면 공간 필터로 입체감을 만들지 않는다. RGB 사진만으로 얻은 깊이는 사용하지 않는다.
+기본 입력에는 없는 1.5m와 2m 등록 동작을 물리적으로 다시 렌더링한다. `supported-admission`은 기존 깊이 등록 경로를, `supported-depth-admission`은 합성 격자에서만 계측하는 대안을 사용한다. 원본과 측정한 두 눈 간격이 10칸 이상 14칸 미만일 때 네 축의 코 주변 형상을 점검한다. RGB 사진만으로 얻은 깊이는 사용하지 않는다. 네 축의 국소 굴곡이 있더라도 미가공 격자 전체에서는 평면 판정이 나올 수 있다. 아래에서 원시 거부를 보존하는 별도 조건을 함께 검증한다.
 
 ```bash
 bash "$src/apple.sh" "$H" supported-admission --build-only "$work/before"
@@ -198,3 +198,53 @@ done
 ```
 
 검출 수와 안내를 포함한 모든 관측값과 결과가 같을 때만 실행 시간 통계를 낸다. 측정 구간은 디코딩과 깊이 격자 읽기 이후부터 판정까지다. 재생 호스트의 동시 작업에 따라 달라지며 센서 응답 속도와 기기별 실시간 프레임률을 나타내지 않는다. 타이밍을 재측정한 시도를 등록 성공 수에 더하지 않는다.
+
+## 정면 관측과 원시 격자 보존
+
+합성 얼굴 8명의 두 거리와 조명 5개를 같은 순서로 비교한다. 정면 800ms 동안 15Hz의 13시점과 30Hz의 25시점을 읽는다. 겹치는 13시점은 검출 수, 원시 판정, 공간 보정 결과가 모두 같아야 한다. 시점 사이의 관측이 달라져 연속 확인은 달라질 수 있다. 이 진단은 특징을 저장하거나 신원을 결정하지 않는다.
+
+- `supported`는 동결된 공간 보정 기준선이다. 개발군의 2m에서 원본 격자가 평면으로 판정된 일부 노출을 보정 뒤 약한 굴곡으로 바꿨다. 운영에 적용하지 않는다.
+- `residual`은 원본과 위치 보정 결과가 모두 불확실하고 두 격자에 각각 네 방향 굴곡이 있는 경우만 대칭 공간 필터를 한 번 더 적용한다. 평면에 대한 기존 보정의 한계는 남는다.
+- `native-veto`는 두 번째 후보와 같은 처리 전에 원본을 확인한다. 평면·결측·작은 눈 간격·형식 오류인 격자는 가공하지 않는다. 작은 눈 간격의 경우 원래의 별도 이동 검증이 남는다. 다른 세 종류에서 촬영 표본이 늘면 검산이 실패한다.
+
+```bash
+for test in residual native-veto; do
+  bash "$src/apple.sh" "$H" "$test-check"
+done
+for test in supported residual native-veto; do
+  bash "$src/apple.sh" "$H" "$test-front-signal" --build-only "$work/sensor-$test"
+  python "$audit/front_signal.py" "$far" "$work/sensor-$test/run" "$work/front-$test"
+done
+python "$audit/signal_changes.py" "$work/front-supported" "$work/front-residual" "$work/spatial"
+python "$audit/signal_changes.py" --native-veto "$work/front-residual" "$work/front-native-veto" "$work/veto"
+```
+
+## 공간 보정과 촬영 표본의 대조
+
+같은 촬영 엔진을 각 속도에서 한 세션으로 실행한다. 시도별로 잘된 경로를 골라 합치지 않는다. 앞서 만든 15Hz·30Hz 촬영 자료에 대해 동작과 센서 입력 지문이 같은지 비교한다. `front_intervals.py`는 정면 세 표본 사이의 간격이 각각 1~550ms이고 총 1,200ms 이내인지 판독한다. 진행이 떨어진 경우에도 연속 촬영 성공으로 세지 않는다.
+
+```bash
+for test in residual native-veto; do
+  bash "$src/apple.sh" "$H" "$test-depth-admission" --build-only "$work/adm-$test"
+  here="$work/capture-$test"
+  mkdir "$here"
+  python "$audit/rate_replay.py" "$far" "$work/adm-$test/run" "$here/rate"
+  traces=()
+  visits=()
+  for mode in original dim bright sidelight backlit plane absent rgb; do
+    "$work/adm-$test/run" "$mode" "$far" > "$here/$mode.tsv"
+    for record in "$here/$mode.tsv" "$here/rate/$mode.tsv"; do
+      traces+=(--trace "$test" "$record")
+      visits+=("$record")
+    done
+  done
+  python "$audit/admission_summary.py" "$here/reports" "${traces[@]}"
+  python "$audit/front_intervals.py" "$here/reports/front-times.csv" "${visits[@]}"
+  python "$audit/neutral_summary.py" "$work/far" "$here/rate" "$here/reports/paired.csv"
+done
+here="$work/capture-native-veto"
+python "$audit/native_audit.py" 15 "$here" "$work/front-native-veto" "$here/reports/native-15.csv"
+python "$audit/native_audit.py" 30 "$here/rate" "$work/front-native-veto" "$here/reports/native-30.csv"
+```
+
+원시 격자 판정은 `T`의 관측 상태에 `|raw=`로 표시한다. 추가 진단을 위해 격자를 한 번 더 읽으므로 해당 실행 파일은 속도 비교에서 제외한다. RGB 전용 무작위 지시, 평면과 깊이 누락 대조군의 미완료를 본인 대조 거부나 촬영 성공으로 집계하지 않는다.
