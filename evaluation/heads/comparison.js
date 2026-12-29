@@ -211,7 +211,7 @@
       [[n(result.total), ratio(result.correct, result.members), ratio(result.explicit_unknown, result.nonmembers),
         n(result.ambiguous + result.incomplete + result.changed + result.empty),
         el("b", n(result.blocked), result.blocked ? "bad" : "")]]));
-    rosterScores(data.repeatCells.filter(matches), part);
+    if (result.study !== "scale") rosterScores(data.repeatCells.filter(matches), part);
     part.append(el("p", "두 실행에서 공통으로 확인한 대조 " + n(result.paired_queries) + "건 중 점수가 달라진 경우는 " +
       n(result.changed_scores) + "건이에요. 명단 추가·누락까지 포함해 판정이나 명단이 바뀐 대조는 " +
       n(result.changed_decisions) + "건, 처리 시간을 제외한 분석 기록이 달라진 프레임은 " +
@@ -281,15 +281,15 @@
     const current = row => row.engine === engine && row.version === version;
     const sizes = data.scale.filter(current);
     const area = id("sizes");
+    const second = id("gallery-repeat");
+    const first = id("gallery-review");
+    first.replaceChildren();
+    second.replaceChildren();
     area.hidden = sizes.length === 0;
     if (!sizes.length) return;
     const labels = { seq: "순차 등록", rev: "역순 등록", pool: "진단용 정순", back: "진단용 역순", single: "한 명씩 등록" };
     const count = x => x.min_count === x.max_count ? x.min_count : x.min_count + "–" + x.max_count;
-    function display(scope) {
-      buttons("scope-select", { all: "모든 조합", same: "같은 카메라", cross: "다른 카메라" }, scope, display);
-      const rows = sizes.filter(x => x.scope === scope);
-      const output = id("gallery-review");
-      output.replaceChildren();
+    function tables(output, rows, reciprocal) {
       for (const [method, label] of Object.entries(labels)) {
         const set = rows.filter(x => x.method === method);
         const t = table(label + " · 등록 시도 인원과 실제 대조 인원", ["시도", "명단", "본인 일치", "명단 외 거부", "본인 거절", "보류·부족", "오선택"],
@@ -303,12 +303,26 @@
           output.append(d);
         }
       }
-      const reciprocal = data.mutual.filter(x => current(x) && x.scope === scope);
       output.append(table("D와 O의 단독 명단 교차 대조", ["방문 → 등록", "명시적 거부", "보류·부족", "오선택"],
         reciprocal.map(x => [x.visitor + " → " + x.reference, ratio(x.explicit_unknown, x.total),
           n(x.ambiguous + x.changed + x.incomplete), el("b", n(x.blocked), x.blocked ? "bad" : "")])));
     }
+    repeatBreakdown(x => current(x) && x.study === "scale", second);
+    const scopes = { all: "모든 조합", same: "같은 카메라", cross: "다른 카메라" };
+    const detail = el("details", null, "repeat-sizes");
+    if (data.repeatScale.some(current)) second.append(detail);
+    function display(scope) {
+      buttons("scope-select", scopes, scope, display);
+      const match = x => current(x) && x.scope === scope;
+      first.replaceChildren();
+      tables(first, sizes.filter(match), data.mutual.filter(match));
+      if (detail.isConnected) {
+        detail.replaceChildren(el("summary", "재검사 · " + scopes[scope] + "의 인원별 결과"));
+        tables(detail, data.repeatScale.filter(match), data.repeatMutual.filter(match));
+      }
+    }
     display("all");
+    orderDetails({engine, version}, "scale", second);
   }
 
   function security(current, target) {

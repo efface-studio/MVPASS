@@ -162,6 +162,10 @@ async function inspect(browser, width) {
     const sizes = data.scale.filter(candidate);
     assert.equal(await page.locator("#sizes").isVisible(), !!sizes.length);
     if (sizes.length) {
+      const scaleHashes = data.orders.filter(x => candidate(x) && x.study === "scale");
+      assert.equal(await page.locator("#gallery-repeat .orders code").count(), scaleHashes.length*4);
+      const retest = data.repeats.filter(x => candidate(x) && x.study === "scale");
+      assert.equal(await page.locator("#gallery-repeat .repeat-sizes").count(), retest.length);
       for (const scope of ["same", "cross", "all"]) {
         await press("scope-select", scope);
         const seq = page.locator("#gallery-review table").first();
@@ -169,6 +173,16 @@ async function inspect(browser, width) {
         const matched = sizes.filter(x => x.scope === scope && x.method === "seq");
         const selected = await seq.locator("tbody td:last-child").allTextContents();
         assert.deepEqual(selected, matched.map(x => x.blocked.toLocaleString("ko-KR")));
+        if (retest.length) {
+          const repeated = data.repeatScale.filter(x => candidate(x) && x.scope === scope);
+          const retry = page.locator("#gallery-repeat .repeat-sizes table").first();
+          const chosen = await retry.locator("tbody td:last-child").allTextContents();
+          assert.deepEqual(chosen, repeated.filter(x => x.method === "seq").map(x => x.blocked.toLocaleString("ko-KR")));
+          if (scope === "all") {
+            for (const k of ["total", "members", "nonmembers", "blocked"])
+              assert.equal(repeated.reduce((s, x) => s + x[k], 0), retest[0][k]);
+          }
+        }
       }
     }
     const incidents = data.risk.filter(x => candidate(x) && x.selections);

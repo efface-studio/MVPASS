@@ -50,6 +50,7 @@ node "$src/check_comparison.cjs" "$VIEW/comparison-preview" webkit
 - 최초 판독은 `BASE/out/`에 보존한다. 1차 이후의 기존 방식 재실행은 `RUN/apple/ap-<study>-before.tsv`와 `RUN/android/an-<study>-before.tsv`에 저장한다.
 - 후보의 기본 파일명은 `ap-<study>.tsv` 또는 `an-<study>.tsv`다. 1차 후보만 각 플랫폼 폴더에 직접 두고 다른 후보는 `v2/`, `v3/`처럼 별도 디렉터리에 둔다. `locked`는 이전의 동적 등록 명단을 유지하고 인증만 비교한 `apple/provisional/locked-pairs.tsv`다.
 - 처음 보는 시험 묶음은 `independent`에 한 번만 지정한다. `partial`은 일부 시험만 재생했음을 표시한다. `direct`가 참이면 같은 프레임의 판정을 별도로 기록한 `-direct.tsv`가 필요하다. `repeats`는 같은 후보 폴더 아래 `repeat/`에 별도 로그를 둔다. 두 실행의 실제 등록·판정 순서를 확인한다.
+- 인원별 추가 실험은 `scale_commit`을 함께 기록한 경우에만 `repeats`에 `scale`을 지정할 수 있다. 이 실험은 공개 자료를 다시 이용하므로 `independent`에 넣을 수 없다. 첫 재생의 순서가 FHD·HD·광각이면 재검사는 광각·HD·FHD이고, HD·FHD·광각이면 광각·FHD·HD이다. 등록 인물과 촬영 시점의 순서는 두 경우 모두 바꾸지 않는다.
 - 추가 입력 폴더는 `RUN/<study>/<study>-<camera>/`다. 1·2차는 원래 등록 프레임과 바이트 단위로 대조한다. 규모군은 2차의 기존 장면도 재사용했다. 3차 이후 등록부터 다시 측정한다. [1차](../../docs/results/heads-448-plan.md), [2차](../../docs/results/heads-448-blind.md), [3차](../../docs/results/heads-448-third.md), [4차](../../docs/results/heads-448-fourth.md), [5차](../../docs/results/heads-448-fifth.md) 및 [실행 순서](../../docs/results/heads-448-order.md)를 참조한다.
 - 최초와 순서 변경 재생은 판단별 근거를 서로 대조하며 합산하지 않는다. 동일한 프레임 처리 시간까지 통째로 복사한 기록은 인정하지 않는다.
 
@@ -92,5 +93,6 @@ Apple의 `supported` 계열은 정적 `Q`와 직접 비교 `D`를 함께 출력�
 | `scale_summary.csv`, `scale_mutual.csv` | 실제 등록된 인원, 단독 성공자를 합친 모의 명단, D와 O의 양방향 검사 |
 | `motion_enrollment.csv`, `motion_distances.csv` | 등록·방문 거리별 판정과 입력 시간. 영상 시점과 처리 시간을 구분 |
 | `direct_summary.csv`, `mixed_summary.csv`, `repeat_summary.csv` | 직접 대조의 변화, 관측 도중 인물이 바뀐 시험, 순서를 바꾼 재실행 |
+| `repeat_scale_summary.csv`, `repeat_scale_mutual.csv` | 재검사한 인원별 명단, D·O 단독 등록의 양방향 대조 |
 
 CSV는 `evidence.zip`에 묶여 있다. 비어 있는 선택 검사 파일은 생략한다. 실행한 범위는 `versions.csv`에서 확인한다. 명단에 없는 인물은 세 관측의 근거를 갖추고 명시적으로 거부한 경우만 성공이다. 동률, 판정 불가, 미완료와 명단 부재를 명시적 거부로 세지 않는다.
