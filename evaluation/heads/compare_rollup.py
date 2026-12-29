@@ -10,6 +10,7 @@ from compare_rosters import fresh, paired_fresh
 from compare_safety import audit_stills, motion_counts, read_motion
 from compare_summary import cells, frame_rows, paired, visit_row
 from compare_trials import STAGES, cohorts, compare, verify_primary
+from compare_visibility import describe
 from evidence import Evidence
 from frame_quality import campaign as optical_campaign
 from frame_quality import summary as optical_summary
@@ -190,6 +191,15 @@ class Report:
                 optical_campaign(self.inputs.root, "third")
             )
             self.rows["optics"] = list(optical_summary(self.rows["optical_frames"]))
+            self.rows["visibility"] = list(
+                describe(self.rows["fresh_visits"], self.rows["optical_frames"])
+            )
+            check(
+                len(self.rows["optical_frames"]) == 1080
+                and sum(r["visits"] for r in self.rows["visibility"])
+                == 2 * len(self.rows["fresh_visits"]),
+                "incomplete image quality diagnostics",
+            )
         actual = sum(
             r["blocked"] for table in ("motion", "security") for r in self.rows[table]
         )
@@ -205,4 +215,5 @@ class Report:
             "confusions": self.rows["risk_groups"],
             "fresh": self.rows["fresh_cells"],
             "optics": self.rows["optics"],
+            "visibility": self.rows["visibility"],
         }
