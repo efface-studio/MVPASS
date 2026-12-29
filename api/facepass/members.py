@@ -54,13 +54,29 @@ class Member(Scope):
     intake: bool
     expires: int
 
+    def csrf(self):
+        return self.cfg.mac("member-csrf", self.digest).hex()
+
     def summary(self):
+        has_party = (
+            self.contract.has("room")
+            and self.contract.has("room_rules")
+            and not self.contract.has("facility_visit")
+            and bool(
+                self.conn.execute(
+                    """SELECT 1 FROM booking_rules WHERE org_id=%s AND site_id=%s
+             AND settings->'roster'->>'mode' IN ('mixed','members') LIMIT 1""",
+                    (self.org, self.site),
+                ).fetchone()
+            )
+        )
         return {
+            **({"room_companions": True} if has_party else {}),
             "name": self.name,
             **self.contract.portal(),
             **({"site_id": self.site} if self.contract.portal() else {}),
             "site": self.site_name,
-            "csrf": self.cfg.mac("member-csrf", self.digest).hex(),
+            "csrf": self.csrf(),
             "qr": self.contract.has("qr"),
             "clubs": self.contract.has("clubs"),
             "kinds": self.contract.kinds if self.intake else [],
@@ -115,7 +131,7 @@ def _signed_in(request: Request, conn: Connection, *, change_password: bool = Fa
     if request.method not in ("HEAD", "GET"):
         check_origin(request)
         if not hmac.compare_digest(
-            request.headers.get("x-csrf", "").encode(), current.summary()["csrf"].encode()
+            request.headers.get("x-csrf", "").encode(), current.csrf().encode()
         ):
             raise HTTPException(403, "회원 화면을 다시 열어 주세요.")
     if request.method == "GET":
