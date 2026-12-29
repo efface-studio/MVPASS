@@ -6,6 +6,19 @@ from compare_proof import HASHES, blocked, document, passed, source_reference
 
 
 class ProofTests(unittest.TestCase):
+    def test_repeated_gallery_diagnostic_is_not_the_primary_visit(self):
+        row = {
+            "engine": "an",
+            "version": "v4",
+            "study": "scale",
+            "repeat": 1,
+            "direct": 1,
+        }
+        self.assertEqual(
+            source_reference(row),
+            ("android/v4/repeat/an-scale-direct.tsv", "v4/repeat/an-scale-direct.tsv"),
+        )
+
     def test_empty_cohorts_and_unrun_branches_are_not_success(self):
         self.assertEqual(passed([1, 0, None]), "1 / 2 (미검증 1)")
         self.assertEqual(passed([None]), "미검증")
