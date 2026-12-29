@@ -39,7 +39,7 @@ case "$kind" in
   compare) entry=Compare ;;
   arc-geometry)
     entry=fusion/ProjectionChecks
-    extras=(evaluation/heads/fusion/{NativeDetail,ObliqueProjection}.swift)
+    extras=(evaluation/heads/fusion/{NativeDetail,ObliqueProjection,ArcEvidence}.swift)
     ;;
   paired|paired-check|paired-motion|paired-scale|surface-motion|region-check)
     entry=fusion/CompareStudy
@@ -48,7 +48,7 @@ case "$kind" in
     if [[ "$support" == 1 ]]; then
       extras+=(-DMVPASS_SUPPORT_REPLAY evaluation/heads/fusion/{RegionView,RegionSupport,RegionMatch,RegionTrack}.swift)
       if [[ "$arc" == 1 ]]; then
-        extras+=(-DMVPASS_ARC_REPLAY evaluation/heads/fusion/{ObliqueProjection,ArcReference,ArcStudy}.swift)
+        extras+=(-DMVPASS_ARC_REPLAY evaluation/heads/fusion/{ObliqueProjection,ArcReference,ArcStudy,ArcEvidence}.swift)
       fi
       if [[ "$audit" == 1 ]]; then
         extras+=(-DMVPASS_TRACK_AUDIT evaluation/heads/fusion/TrackAudit.swift)

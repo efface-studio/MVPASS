@@ -54,6 +54,19 @@ struct ProjectionChecks {
             precondition((try? geometry.verifyPair(face(angle: -yaw), face(angle: -yaw))) == nil)
             precondition((try? geometry.verifyPair(face(angle: .nan), face(angle: .nan))) == nil)
         }
+        let disagreement = ArcEvidence(interior: 0.58, partial: 0.81)
+        let agreement = ArcEvidence(interior: 0.82, partial: 0.83)
+        let weak = ArcEvidence(interior: 0.64, partial: 0.66)
+        func check(_ data: [ArcEvidence]) -> ArcEvidence.Verdict {
+            ArcEvidence.check(data, floor: 0.75, margin: 0.05)
+        }
+        precondition(check([disagreement, disagreement, disagreement]) == .incompatible)
+        precondition(check([agreement, agreement, agreement]) == .consistent)
+        precondition(check([weak, weak, weak]) == .consistent)
+        precondition(check([weak, disagreement, disagreement]) == .inconclusive)
+        precondition(check([disagreement, disagreement]) == .inconclusive)
+        precondition(check([agreement, agreement, .init(interior: .nan, partial: 0.75)]) == .inconclusive)
+        precondition(check([agreement, agreement, .init(interior: 0.8, partial: 1.1)]) == .inconclusive)
         print("projection checks passed")
     }
 }
