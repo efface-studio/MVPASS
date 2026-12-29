@@ -1,5 +1,6 @@
 import dynamic from "next/dynamic";
-import { useState } from "react";
+import { DeskHeading } from "../desk/DeskHeading";
+import { useState, type ReactNode } from "react";
 import { ArrowLeftRight, ArrowUpRight, Building2, ChevronRight, Search } from "lucide-react";
 import { tenantLabel } from "@/lib/tenantAddress";
 import { query, useResource } from "@/lib/api";
@@ -58,15 +59,15 @@ export default function UserDirectory({filters,...props}:Props) {
   const selected=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id)?id:undefined;
   const detail=useResource<Details>(selected&&view!=="team"?"/organizations/"+selected:null,props.revision,0,"platform");
   const org=detail.data?.organization;
-  return <div className="op-users">
-    <div className="op-title"><div><h1>사용자 관리</h1>
-      <p>{view==="team"?"서비스를 운영하는 계정의 권한과 접속 상태를 확인하세요.":
-        view==="people"?"기관별 사용자를 찾고 회원 아이디와 이용 권한을 관리하세요.":
-          "기관에 관리자를 초대하고 담당 사업장과 권한을 설정하세요."}</p></div></div>
-    <nav aria-label="계정 종류" className="op-sections">{Object.entries(views).map(([key,label])=>
+  const heading=(actions?:ReactNode)=><>
+    <DeskHeading title="사용자 관리">{actions}</DeskHeading>
+    <nav aria-label="계정 종류" className="op-sections desk-tabs">{Object.entries(views).map(([key,label])=>
       <a key={key} href={dest(key,selected)} aria-current={key===view?"page":undefined}>{label}</a>
     )}</nav>
-    {view==="team"? <OperatorTeam {...props}/> : !selected?
+  </>;
+  return <div className="op-users desk-page">
+    {view!=="team" && heading()}
+    {view==="team"? <OperatorTeam {...props} heading={heading}/> : !selected?
       <SelectOrganization revision={props.revision} view={view}/> :
       <>
         <div className="op-current-scope">
