@@ -6,12 +6,39 @@ from dataclasses import replace
 import numpy as np
 
 from camera import CAMERAS
-from frame_quality import project
+from frame_quality import project, summary
 from render import Pose
 from scene import Placement
 
 
 class ProjectionTests(unittest.TestCase):
+    def test_probe_counts_include_clipped_inputs_at_93px_boundary(self):
+        rows = [
+            {
+                "camera": camera,
+                "task": task,
+                "inside": inside,
+                "face_band_px": width,
+                "eyes_px": 30.0,
+                "luma_p95_p05": 40.0,
+                "clipped_fraction": 0.1,
+                "edge_rms": 2.0,
+            }
+            for camera in CAMERAS
+            for width, inside, task in (
+                (120, 1, "reference"),
+                (92.99, 0, "probe"),
+                (93, 1, "probe"),
+            )
+        ]
+        for part in summary(rows):
+            self.assertEqual(
+                (part["inside"], part["under_93"], part["probes"]), (1, 1, 2)
+            )
+            self.assertEqual(part["max_face_px"], 93)
+        with self.assertRaises(ValueError):
+            list(summary(rows[3:]))
+
     def test_known_eye_separation_and_inverse_distance(self):
         a = np.array([[-0.032, 0.0, 0.0], [0.032, 0.0, 0.0]], dtype=np.float32)
         d = np.zeros_like(a)

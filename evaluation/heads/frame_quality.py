@@ -12,6 +12,7 @@ from scipy.ndimage import gaussian_filter
 from camera import CAMERAS
 from mesh import head
 from observations import check
+from produce import visits
 
 
 @lru_cache(maxsize=18)
@@ -109,3 +110,28 @@ def frames_for(root, visits):
                 **bounds,
                 **quality(root / (tag + ".jpg"), bounds),
             }
+
+
+def campaign(root, study):
+    for profile in CAMERAS:
+        path = root / study / f"{study}-{profile}"
+        yield from frames_for(path, visits(study, profile))
+
+
+def summary(rows):
+    """Physical projection size is a diagnostic, never an authorization rule."""
+    for camera in CAMERAS:
+        probes = [r for r in rows if r["camera"] == camera and r["task"] == "probe"]
+        check(probes, "missing optical samples")
+        yield {
+            "camera": camera,
+            "probes": len(probes),
+            "inside": sum(r["inside"] for r in probes),
+            "under_93": sum(r["face_band_px"] < 93 for r in probes),
+            "min_face_px": min(r["face_band_px"] for r in probes),
+            "max_face_px": max(r["face_band_px"] for r in probes),
+            "min_eyes_px": min(r["eyes_px"] for r in probes),
+            "min_contrast": min(r["luma_p95_p05"] for r in probes),
+            "max_clipped": max(r["clipped_fraction"] for r in probes),
+            "min_edge": min(r["edge_rms"] for r in probes),
+        }
