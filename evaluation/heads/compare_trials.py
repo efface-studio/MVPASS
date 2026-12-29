@@ -10,13 +10,23 @@ from observations import check, unique
 from registries import validate_orders
 
 # Labels are used after decisions, never to generate or choose a prediction.
-GROUPS = {"member": "AC", "unseen": "EF", "held": "BD", "novel": "MN"}
-STAGES = {"core": 20, "holdout": 5}
+GROUPS = {"member": "AC", "unseen": "EF", "held": "BD"}
+NOVEL = {"holdout": "MN", "blind": "OP"}
+STAGES = {"core": 20, "holdout": 5, "blind": 5}
 ENROLLMENT = {"A": "A", "B": "A", "C": "AC", "D": "AC"}
 
 
 def group(subject):
+    if subject in "".join(NOVEL.values()):
+        return "novel"
     return next(k for k, labels in GROUPS.items() if subject in labels)
+
+
+def cohorts(study):
+    if study in NOVEL:
+        return {**GROUPS, "novel": NOVEL[study]}
+    check(study == "core", "unknown primary study")
+    return GROUPS
 
 
 def verdict(q: Query):

@@ -5,7 +5,7 @@ from collections import Counter, defaultdict
 from metrics import summary
 
 from camera import CAMERAS
-from compare_trials import GROUPS, STAGES, verdict
+from compare_trials import STAGES, cohorts, verdict
 from observations import check
 
 RESULTS = (
@@ -66,9 +66,7 @@ def cells(items):
         groups[x.before.visit.profile, x.cohort].append(x)
     trial = items[0]
     for camera in CAMERAS:
-        for group, labels in GROUPS.items():
-            if trial.study == "core" and group == "novel":
-                continue
+        for group, labels in cohorts(trial.study).items():
             selected = groups.pop((camera, group))
             check(
                 Counter(x.before.visit.subject for x in selected)

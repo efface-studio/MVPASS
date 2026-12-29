@@ -4,7 +4,7 @@ import unittest
 from dataclasses import replace
 
 from compare_summary import cells, paired, stats, visit_row
-from compare_trials import Comparison, verdict
+from compare_trials import Comparison, cohorts, verdict
 from decision import Query
 from measures import Trial
 from observations import Frame
@@ -31,13 +31,20 @@ def pair(a, b):
 
 class CompareTests(unittest.TestCase):
     def test_only_explicit_unknown_rejects_unseen_and_held(self):
-        for subject in "BDEFMN":
+        for subject in "BDEFMNOP":
             self.assertEqual(verdict(case(subject, "unknown").query), "correct")
             for reason in ("incomplete", "ambiguous", "changed"):
                 self.assertEqual(verdict(case(subject, reason).query), reason)
             self.assertEqual(
                 verdict(case(subject, "match", "A").query), "wrong_identity"
             )
+
+    def test_extra_unseen_subjects_are_never_pooled(self):
+        self.assertNotIn("novel", cohorts("core"))
+        self.assertEqual(cohorts("holdout")["novel"], "MN")
+        self.assertEqual(cohorts("blind")["novel"], "OP")
+        with self.assertRaises(ValueError):
+            cohorts("missing")
 
     def test_correct_identity_is_required(self):
         self.assertEqual(verdict(case("A", "match", "C").query), "wrong_identity")
