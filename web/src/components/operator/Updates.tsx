@@ -1,3 +1,4 @@
+import { appVersion } from "@/lib/faceApproval";
 import { Picker } from "../Picker";
 import { tenantLabel } from "@/lib/tenantAddress";
 import { useState } from "react";
@@ -49,7 +50,7 @@ function DeviceList({data}:{data:Overview}) {
         return <li className="ota-row" key={org.id+d.id}>
           <div><a className="op-link" href={"#"+org.id}>{org.name}</a><small>{d.name}</small></div>
           <div>{d.platform==="ipados"?"iPadOS":d.platform==="ios"?"iOS":systemNames[d.system]}
-            <small>{d.version||d.app_version||"버전 미확인"}{d.build?" · 빌드 "+d.build:""}</small></div>
+            <small>{appVersion(d.version||d.app_version)||"버전 미확인"}{d.build?" · 빌드 "+d.build:""}</small></div>
           <div><span className="ota-caption">환영 화면</span>{delivery(display,org,d)}
             <small>{display?"#"+display.revision+" "+display.title:d.display_revision?"적용 중 #"+d.display_revision:"기본 화면"}</small></div>
           <div><span className="ota-caption">앱 업데이트</span>{delivery(app,org,d)}
