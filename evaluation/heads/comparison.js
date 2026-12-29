@@ -184,6 +184,38 @@
         return groups[k];
       })], main));
   }
+  function memberCheck({ engine, version, study }, names, target, details) {
+    const results = data.galleryMembers
+      .filter(x => x.engine === engine && x.version === version && x.study === study)
+      .sort((a, b) => a.correct / a.comparisons - b.correct / b.comparisons ||
+        b.unmatched_visits - a.unmatched_visits);
+    if (!results.length) return;
+    const first = results[0];
+    if (first.correct * 100 < first.comparisons * 95) {
+      const text = el("p", null, "member-note");
+      text.append(el("strong", "가장 낮은 본인 일치 · " + first.subject + " · " + names[first.scene]));
+      const status = first.primary_visits ? "주 명단에서 본인으로 평가한 촬영은 " +
+        n(first.primary_visits) + "건이에요." : "이 인물은 주 명단에 없어 위의 본인 일치율에 포함되지 않아요.";
+      text.append(" " + status + " 같은 조건의 촬영 " + n(first.visits) + "건을 이 인물이 등록된 명단들과 대조해 " +
+        n(first.comparisons) + "번 중 " + n(first.correct) + "번 본인을 찾았어요.");
+      target.append(text);
+    }
+    const info = el("details", null, "member-coverage");
+    info.append(el("summary", "인물별로 본인을 찾지 못한 장면 확인"));
+    info.append(el("p", "등록된 사람마다 어떤 명단에서도 본인을 찾지 못한 촬영 수와 명단별 대조 수를 구분했어요. 같은 촬영이 여러 명단에서 실패해도 촬영은 한 번만 세요."));
+    const misses = results.filter(x => x.correct !== x.comparisons);
+    if (misses.length) {
+      info.append(table("본인을 한 번 이상 찾지 못한 인물과 장면",
+        ["인물 · 장면", "주 명단 포함", "전부 실패한 촬영", "본인 일치", "본인 거부", "보류", "미완료", "오선택"],
+        misses.map(x => [x.subject + " · " + names[x.scene], ratio(x.primary_visits, x.visits),
+          ratio(x.unmatched_visits, x.visits), ratio(x.correct, x.comparisons),
+          n(x.rejected), n(x.held), n(x.incomplete), n(x.wrong)])));
+    } else {
+      info.append(el("p", "등록된 명단의 모든 방문에서 본인을 찾았어요."));
+    }
+    details.append(info);
+  }
+
   function newGalleries(current, target) {
     rosterScores(current, target);
     const extra = el("details");
@@ -206,7 +238,9 @@
           ratio(x.correct, x.members), ratio(x.explicit_unknown, x.nonmembers), n(x.ambiguous), n(x.incomplete), n(x.blocked)])));
     }
     extra.append(el("p", "같은 방문의 세 프레임에서 투영 폭의 중앙값을 썼어요. 카메라와 자세가 달라질 때 실제 검출기가 측정한 폭과 다를 수 있어요. 사람이 검출되지 않은 방문도 포함했어요."));
-    target.append(extra);
+    const cases = document.createDocumentFragment();
+    memberCheck(current[0], names, target, cases);
+    target.append(extra, cases);
     const { engine, version, study } = current[0];
     const attempts = data.galleryScenes.filter(x => x.engine === engine && x.version === version && x.study === study);
     const coverage = el("details", null, "scene-coverage");

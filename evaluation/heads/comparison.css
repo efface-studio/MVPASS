@@ -77,6 +77,8 @@ p { font-size: 15px; color: var(--muted); margin: 9px 0 14px; line-height: 1.7; 
 .scroll { max-width: 100%; overflow-x: auto; }
 .orders code { font-size: 12px; }
 .roster-names { display: inline-block; max-width: 112px; white-space: normal; overflow-wrap: anywhere; }
+.member-note { margin: 15px 0; color: var(--ink); max-width: 70ch; }
+.member-note strong { display: block; color: var(--red); font-weight: 660; }
 #phone-data details tr td:nth-child(2) { white-space: normal; line-height: 1.5; }
 table { width: 100%; font-size: 14px; border-collapse: collapse; }
 caption { font-size: 16px; font-weight: 670; text-align: left; margin: 10px 0; }

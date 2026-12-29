@@ -217,6 +217,21 @@ async function inspect(browser, width) {
       assert.equal(await coverage.locator("table").count(), 2);
       const gallery = data.galleryScenes.filter(x => candidate(x) && x.study === study);
       const combined = gallery.reduce((n, row) => n + row.total, 0);
+      const members = data.galleryMembers.filter(x => candidate(x) && x.study === study);
+      const misses = members.filter(x => x.correct < x.comparisons);
+      const person = page.locator("#rosters > .member-coverage");
+      assert.equal(await person.locator("tbody tr").count(), misses.length);
+      assert.equal(members.reduce((n, r) => n + r.comparisons, 0), gallery.reduce((n, r) => n + r.members, 0));
+      const lowest = Math.min(...members.map(x => x.correct / x.comparisons));
+      const warning = page.locator("#rosters > .member-note");
+      assert.equal(await warning.isVisible(), lowest < 0.95);
+      if (lowest < 0.95) {
+        const message = await warning.textContent();
+        assert.ok(members.some(x => x.correct / x.comparisons === lowest && message.includes(x.subject)));
+        await person.locator("summary").click();
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+        await person.locator("summary").click();
+      }
       assert.equal(gallery.filter(x => x.scope === "primary").reduce((n, r) => n + r.total, 0), 240);
       assert.equal(combined, data.safety.find(x => candidate(x) && x.study === study).total);
       for (const row of gallery) {
