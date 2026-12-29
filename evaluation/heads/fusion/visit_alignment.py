@@ -107,7 +107,8 @@ def support(clip):
             ),
             "missing spaced measurements",
         )
-    return (*[counts[key] for key in ("flat", "sparse", "format")], len(valid))
+    span = valid[-1] - valid[0] if valid else ""
+    return (*[counts[key] for key in ("flat", "sparse", "format")], len(valid), span)
 
 
 def shared(a, b):
@@ -136,7 +137,16 @@ def write(control, dense, output):
                 )
             rows.append(row)
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
-    columns = ("outcome", "ms", "frames", "flat", "sparse", "format", "after_veto")
+    columns = (
+        "outcome",
+        "ms",
+        "frames",
+        "flat",
+        "sparse",
+        "format",
+        "after_veto",
+        "evidence_span_ms",
+    )
     header = ["session", "roster", "visit", "group", "shared"]
     table(output, "visits.csv", header + [f"{c}_{r}" for r in (10, 30) for c in columns], rows)
     table(output, "summary.csv", list(totals[0]), [row.values() for row in totals])

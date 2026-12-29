@@ -55,6 +55,7 @@ class AlignmentTests(unittest.TestCase):
             support(replace(visit, history=visit.history[:-1]))
         with self.assertRaisesRegex(ValueError, "spaced"):
             support(visit)
+        self.assertEqual(support(replace(visit, result="unfinished", winner="-")), (1, 0, 0, 3, 67))
         with self.assertRaisesRegex(ValueError, "native"):
             shared(trace(), replace(visit, history=(replace(visit.history[1], ms=0),)))
 
@@ -64,7 +65,7 @@ class AlignmentTests(unittest.TestCase):
             detail = "relief|raw=relief" if n % 6 == 3 else "subtle|raw=subtle"
             rows.append(observation(n, round(n * 1000 / 30), detail))
         visit = history(trace(), iter([*rows, decision("match", "A", 500)]))
-        self.assertEqual(support(visit), (1, 0, 0, 3))
+        self.assertEqual(support(visit), (1, 0, 0, 3, 400))
         with self.assertRaisesRegex(ValueError, "spaced"):
             support(replace(visit, elapsed=600))
 
