@@ -70,17 +70,21 @@ struct CompareStudy {
         }
         galleries.sort { $0.0 < $1.0 }
         #if MVPASS_TRACK_AUDIT
-            var audit = TrackAudit()
+            #if MVPASS_ARC_REPLAY
+                var audit = TrackAudit(resolve: arc.resolve)
+            #else
+                var audit = TrackAudit()
+            #endif
         #endif
         for batch in visits where batch[0].task != "reference" {
             let e = batch[0]
             guard e.task == "probe" else { throw Retry("expected-comparison") }
             let probe = try sample(batch)
-            #if MVPASS_ARC_REPLAY
-                let galleries = arc.choose(galleries, probes: probe, visit: e)
-            #endif
             #if MVPASS_TRACK_AUDIT
                 try audit.insert(batch, probes: probe, galleries: galleries)
+            #endif
+            #if MVPASS_ARC_REPLAY
+                let galleries = arc.choose(galleries, probes: probe, visit: e)
             #endif
             for (name, ids, gallery) in galleries {
                 #if MVPASS_SUPPORT_REPLAY

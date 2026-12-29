@@ -16,6 +16,7 @@ gaps=0
 depth_enrollment=0
 case "$kind" in
   angular) support=1; arc=1; kind=paired ;;
+  angular-audit) support=1; arc=1; audit=1; kind=paired ;;
   supported) support=1; kind=paired ;;
   supported-scale) support=1; kind=paired-scale ;;
   supported-motion) support=1; kind=surface-motion ;;

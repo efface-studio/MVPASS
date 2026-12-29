@@ -48,7 +48,11 @@ struct ArcStudy {
     func choose(_ galleries: [Gallery], probes: [PairedView], visit: Exposure) -> [Gallery] {
         let active = ArcReference.usesTurn(probes)
         evidence("T", visit.dataset, visit.visit, active ? 1 : 0, active ? expanded.count : 0)
-        guard active else { return galleries }
+        return resolve(probes, galleries)
+    }
+
+    func resolve(_ probes: [PairedView], _ galleries: [Gallery]) -> [Gallery] {
+        guard ArcReference.usesTurn(probes) else { return galleries }
         return galleries.map { name, ids, original in (name, ids, expanded[name] ?? original) }
     }
 
