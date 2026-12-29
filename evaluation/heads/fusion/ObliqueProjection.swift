@@ -1,3 +1,4 @@
+import CoreImage
 import CoreVideo
 import Foundation
 import Vision
@@ -148,11 +149,44 @@ struct ObliqueProjection: AlignmentRules {
         let request = VNDetectFaceRectanglesRequest()
         request.revision = VNDetectFaceRectanglesRequestRevision3
         try VNImageRequestHandler(cvPixelBuffer: image, orientation: .up).perform([request])
+        let width = CVPixelBufferGetWidth(image)
+        let height = CVPixelBufferGetHeight(image)
+        guard let observations = request.results else { throw Retry("landmarks") }
+        if observations.count > 1 { throw Retry("crowd") }
+        let primary = observations.first?.measurements(width: width, height: height)
+        if let primary {
+            // A second location, opposite direction or inconsistent geometry
+            // cannot be discarded by trying a different field of view.
+            return try Self(face: face, reference: primary, compact: compact)
+        }
+        // On a distant subject the full field may lack a rectangle even
+        // when all original landmarks are present. Preserve the native scale.
+        guard compact, NativeDetail().distance(face, width: width) == nil else {
+            throw Retry("landmarks")
+        }
+        return try Self(face: face, reference: localReference(image, face), compact: true)
+    }
+
+    private static func localReference(_ image: CVPixelBuffer, _ face: Face) throws -> Face {
+        let w = CVPixelBufferGetWidth(image)
+        let h = CVPixelBufferGetHeight(image)
+        let side = min(w, h, max(256, Int(ceil(5 * face.width))))
+        let x = min(w - side, max(0, Int(face.center.x) - side / 2))
+        let y = min(h - side, max(0, Int(face.center.y) - side / 2))
+        let bottom = h - y - side
+        let crop = CIImage(cvPixelBuffer: image)
+            .cropped(to: CGRect(x: x, y: bottom, width: side, height: side))
+            .transformed(by: CGAffineTransform(translationX: -CGFloat(x), y: -CGFloat(bottom)))
+        let request = VNDetectFaceRectanglesRequest()
+        request.revision = VNDetectFaceRectanglesRequestRevision3
+        try VNImageRequestHandler(ciImage: crop, orientation: .up).perform([request])
         guard let observations = request.results, observations.count == 1 else {
             throw Retry((request.results?.count ?? 0) > 1 ? "crowd" : "landmarks")
         }
-        let reference = observations[0].measurements(
-            width: CVPixelBufferGetWidth(image), height: CVPixelBufferGetHeight(image))
-        return try Self(face: face, reference: reference, compact: compact)
+        let box = observations[0].measurements(width: side, height: side)
+        return Face(
+            center: Point(x: box.center.x + Double(x), y: box.center.y + Double(y)),
+            width: box.width, yaw: box.yaw, marks: [],
+            height: box.height, pitch: box.pitch, confidence: box.confidence)
     }
 }

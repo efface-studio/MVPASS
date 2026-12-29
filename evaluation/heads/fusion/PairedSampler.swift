@@ -42,7 +42,7 @@ extension Sampler {
                     // Never infer the probe's direction from its test label.
                     let extra = enrolling && e.dataset.hasPrefix("arc-")
                     if extra && n != 1 { throw Retry("crowd") }
-                    if !enrolling || extra, !tiled, n == 1,
+                    if !enrolling || extra, n == 1,
                         var turn = try ObliqueProjection.proposed(image, face: face, compact: compact)
                     {
                         let context = abs(turn.degrees) > 35
