@@ -232,6 +232,7 @@ OPERATOR_ACTIONS = {
     "logout": "운영자 로그아웃",
     "operator.created": "운영자 등록",
     "excel.operators": "운영 계정 Excel 저장",
+    "operator.joined": "운영자 초대 수락",
     "operator.team_invite": "운영자 초대",
     "operator.team_recover": "운영자 복구 코드 발급",
     "operator.team_revoke": "운영자 코드 회수",

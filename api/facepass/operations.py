@@ -339,7 +339,7 @@ def account_activity(request: Request, ctx: Operator = Depends(operator)):
         """SELECT action,created_at FROM control.changes
            WHERE operator_id=%s AND org_id IS NULL
            AND action IN ('login','logout','operator.created','operator.password','operator.logout_others',
-               'operator.recovery_issued','operator.recovered','operator.end_session')
+               'operator.recovery_issued','operator.recovered','operator.joined','operator.end_session')
            ORDER BY id DESC LIMIT 8""",
         (ctx.id,),
     ).fetchall()

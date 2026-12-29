@@ -222,7 +222,8 @@ def rescue(data: Claim, request: Request):
     cfg = request.app.state.settings
     with platform.pool(request).connection() as conn:
         op = conn.execute(
-            "SELECT id FROM control.operators WHERE enabled AND login=%s FOR UPDATE", (data.login,)
+            "SELECT id,awaiting_activation FROM control.operators WHERE enabled AND login=%s FOR UPDATE",
+            (data.login,),
         ).fetchone()
         bucket = cfg.mac("platform-recovery", op["id"].bytes if op else b"unknown")
         tries = conn.execute(
@@ -254,8 +255,11 @@ def rescue(data: Claim, request: Request):
                 (bucket, cfg.mac("platform-login", op["id"].bytes)),
             )
             conn.execute(
-                "INSERT INTO control.changes(operator_id,action) VALUES(%s,'operator.recovered')",
-                (op["id"],),
+                "INSERT INTO control.changes(operator_id,action) VALUES(%s,%s)",
+                (
+                    op["id"],
+                    "operator.joined" if op["awaiting_activation"] else "operator.recovered",
+                ),
             )
             return
     raise HTTPException(400, invalid)
