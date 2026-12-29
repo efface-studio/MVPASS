@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import tempfile
+from dataclasses import asdict
 from pathlib import Path
 
 from compare_export import export, manifest
@@ -55,6 +56,16 @@ def load_manifest(path):
         )
 
 
+def save_manifest(path, candidates):
+    """Only test revisions and study labels. Phone locations are kept local."""
+    items = list(candidates)
+    check(all(type(c) is Candidate for c in items), "expected a static candidate")
+    with path.open("x", encoding="utf-8") as target:
+        json.dump([asdict(c) for c in items], target, indent=2)
+        target.write("\n")
+    check(list(load_manifest(path)) == items, "candidate plan could not round-trip")
+
+
 def package(original: Path, root: Path, candidates, viewer: Path, phones=()):
     target = viewer / "comparison"
     if target.exists() or target.is_symlink():
@@ -65,6 +76,7 @@ def package(original: Path, root: Path, candidates, viewer: Path, phones=()):
     with tempfile.TemporaryDirectory(dir=viewer) as scratch:
         stage = Path(scratch) / "comparison"
         export(stage, report)
+        save_manifest(stage / "study-plan.json", report.inputs.candidates)
         for extension in ("html", "css", "js"):
             name = "comparison." + extension
             shutil.copyfile(

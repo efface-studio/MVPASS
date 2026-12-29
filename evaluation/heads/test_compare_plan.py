@@ -4,10 +4,35 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from compare_phone import PhoneReplay
 from compare_plan import Candidate, Inputs, verify_release_order
+from make_comparison import load_manifest, save_manifest
 
 
 class PlanTests(unittest.TestCase):
+    def test_public_plan_omits_device_folders_and_reloads_revisions(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = Candidate(
+                "ap",
+                "v4",
+                "abc1234",
+                ("core", "third", "fourth"),
+                ("ap-pairs",),
+                direct=True,
+                independent=("fourth",),
+                repeats=("fourth",),
+                mixed=("third",),
+            )
+            path = Path(d) / "plan.json"
+            with self.assertRaises(ValueError):
+                save_manifest(path, [PhoneReplay(Path(d), "abc1234", "baseline-first")])
+            self.assertFalse(path.exists())
+            save_manifest(path, [a])
+            self.assertEqual([a], list(load_manifest(path)))
+            self.assertNotIn(d, path.read_text())
+            with self.assertRaises(FileExistsError):
+                save_manifest(path, [a])
+
     def test_development_substitutions_require_the_original_visitor_study(self):
         args = ("ap", "v4", "acb4321", ("core", "third", "fourth"))
         for names in (("scale",), ("blind",), ("fourth",), ("third", "third")):
