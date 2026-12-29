@@ -21,7 +21,12 @@ export interface Calendar extends Booking {
   weekly:(Hours|null)[];
   blocks:Block[];
 }
-export interface Rules extends Calendar { walk_in?:boolean; conditions?:import("./conditions").Conditions }
+export interface Rules extends Calendar {
+  walk_in?:boolean;
+  walk_end?:"duration"|"boundary"|"choice";
+  walk_minimum?:number;
+  conditions?:import("./conditions").Conditions;
+}
 export interface RuleResult { settings:Rules|null; inherited:Rules|null; revision:number; limit:number }
 export interface Slots {
   day:string;
@@ -51,10 +56,10 @@ export function bookingDateAvailable(day:string,now:string,policy?:Booking) {
   return days>0 || (policy.same_day && minute<policy.cutoff);
 }
 
-export function exampleRules(limit:number):Rules {
+export function exampleRules(limit:number,interval=60):Rules {
   return {
     weekly:Array.from({length:7},(_,i)=>i===6?null:{start:540,end:i===5?1080:1260}),
-    blocks:[],interval:60,maximum:180,advance_days:Math.min(30,limit),
+    blocks:[],interval,maximum:180,advance_days:Math.min(30,limit),
     same_day:true,cutoff:1440,notice:0,cancel_notice:0,automatic:false,
   };
 }
