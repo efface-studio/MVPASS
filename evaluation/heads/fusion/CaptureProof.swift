@@ -71,6 +71,26 @@ final class CaptureProof {
         verify(gallery)?.index != nil
     }
 
+    #if MVPASS_GALLERY_AUDIT
+        // The replay client only asks for this after the production guide
+        // increments its frontal count, never on a rejected extraction.
+        func frontalSample(at time: Int64) throws -> PairedView {
+            guard !invalid, let item = available.last, item.time == time else {
+                throw Retry("missing-frontal-measurement")
+            }
+            return item.view
+        }
+
+        func auditScan(_ gallery: [PairedTemplate]) -> (LocalMatch, PairedMatch, LocalMatch)? {
+            guard available.count == 3, let supported = verify(gallery) else { return nil }
+            // Match only the three frames which actually reached the
+            // original scan decision. Recheck the full gallery every time.
+            let raw = LocalMatch.identify(
+                available.map { $0.view.direct }, gallery: gallery.map(\.originals))
+            return (raw, supported, review(raw, gallery: gallery))
+        }
+    #endif
+
     func review(_ original: LocalMatch, gallery: [PairedTemplate]) -> LocalMatch {
         guard original.reason == .match || original.reason == .unknown else { return original }
         guard available.count == 3, let paired = verify(gallery)
