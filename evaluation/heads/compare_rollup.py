@@ -9,7 +9,7 @@ from compare_phone import add_device
 from compare_rosters import fresh, paired_fresh
 from compare_safety import audit_stills, motion_counts, read_motion
 from compare_summary import cells, frame_rows, paired, visit_row
-from compare_trials import STAGES, cohorts, compare, verify_primary
+from compare_trials import STAGES, cohorts, compare, registration_rows, verify_primary
 from compare_visibility import describe
 from evidence import Evidence
 from frame_quality import campaign as optical_campaign
@@ -17,6 +17,15 @@ from frame_quality import summary as optical_summary
 from observations import check
 from optical_overlap import Exposure
 from registries import validate_orders
+from scale_evidence import ScaleEvidence
+from scale_summary import (
+    certificates,
+    details,
+    evidence_frames,
+    mutual,
+    pairs,
+    summaries,
+)
 
 
 def by_condition(items, field):
@@ -105,12 +114,8 @@ class Report:
 
     def static(self, key, path, study):
         snapshot, counts, incidents = still(path, study)
+        self.safety(key, study, counts, incidents)
         scope = {**key, "study": study}
-        self.append("security", scope, [counts])
-        totals, groups = breakdown(incidents)
-        self.append("risk", scope, [totals])
-        self.append("risk_groups", scope, groups)
-        self.append("incidents", {**scope, "type": "static"}, incidents)
         if snapshot:
             self.append("registrations", scope, snapshot.registrations)
         if study == "third":
@@ -119,6 +124,25 @@ class Report:
             self.append("fresh_frames", scope, snapshot.frames)
             self.append("fresh_scores", scope, snapshot.scores)
         return snapshot
+
+    def safety(self, key, study, counts, incidents):
+        scope = {**key, "study": study}
+        self.append("security", scope, [counts])
+        totals, groups = breakdown(incidents)
+        self.append("risk", scope, [totals])
+        self.append("risk_groups", scope, groups)
+        self.append("incidents", {**scope, "type": "static"}, incidents)
+
+    def scale(self, c):
+        e = ScaleEvidence(self.inputs.source(c.platform, "scale", c))
+        self.append("registrations", {**c.key, "study": "scale"}, registration_rows(e))
+        self.safety(c.key, "scale", *audit_stills(e))
+        self.append("scale_groups", c.key, details(e))
+        self.append("scale_summary", c.key, summaries(e))
+        self.append("scale_mutual", c.key, mutual(e))
+        self.append("scale_decisions", c.key, certificates(e))
+        self.append("scale_pairs", c.key, pairs(e))
+        self.append("scale_frames", c.key, evidence_frames(e))
 
     def dynamic(self, key, candidate=None):
         for session, path in self.inputs.dynamic(key["engine"], candidate):
@@ -175,11 +199,14 @@ class Report:
                         self.paired(c, stage, originals[engine][stage], after)
                     )
             self.dynamic(c.key, c)
+            if c.scale_commit:
+                self.scale(c)
             if c.version != "locked":
                 self.entries.append(
                     {
                         **c.key,
                         "commit": c.commit,
+                        "scaleCommit": c.scale_commit,
                         "motionCommit": (c.motion_commit or c.commit)
                         if c.sessions
                         else None,
@@ -229,4 +256,6 @@ class Report:
             "optics": self.rows["optics"],
             "visibility": self.rows["visibility"],
             "overlap": self.rows["overlap"],
+            "scale": self.rows["scale_summary"],
+            "mutual": self.rows["scale_mutual"],
         }

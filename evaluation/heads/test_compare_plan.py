@@ -6,6 +6,16 @@ from compare_plan import Candidate
 
 
 class PlanTests(unittest.TestCase):
+    def test_supplementary_registration_count_run_requires_its_own_revision(self):
+        with self.assertRaises(ValueError):
+            Candidate("ap", "v3", "abc1234", ("core",), scale_commit="invalid")
+        with self.assertRaises(ValueError):
+            Candidate(
+                "ap", "locked", "abc1234", (), ("ap-pairs",), scale_commit="acde124"
+            )
+        with self.assertRaises(ValueError):
+            Candidate("ap", "v3", "abc1234", ("core", "scale"))
+
     def test_only_explicit_partial_runs_can_lack_core(self):
         args = ("an", "v2", "abc1234")
         c = Candidate(*args, ("blind", "extended"), partial=True)

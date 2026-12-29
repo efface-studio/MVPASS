@@ -11,6 +11,7 @@ from compare_phone import device_run
 from compare_trials import NOVEL
 from fixtures import verified_inputs
 from observations import STUDIES, check
+from scale import SENSORS
 from verify import verify
 
 PLATFORMS = {"ap": "apple", "an": "android"}
@@ -27,10 +28,17 @@ class Candidate:
     sessions: tuple[str, ...] = ()
     motion_commit: str | None = None
     partial: bool = False
+    scale_commit: str | None = None
 
     def __post_init__(self):
         check(self.platform in PLATFORMS, "platform")
         check(type(self.partial) is bool, "partial flag")
+        if self.scale_commit is not None:
+            check(
+                self.version != "locked"
+                and re.fullmatch(r"[0-9a-f]{7,40}", self.scale_commit),
+                "scale revision",
+            )
         check(
             self.version == "locked" or re.fullmatch(r"v[1-9][0-9]*", self.version),
             "candidate id",
@@ -104,6 +112,10 @@ class Inputs:
         for study in EXTRA:
             if any(study in c.studies for c in self.candidates):
                 self.verify_extra(study)
+        if any(c.scale_commit for c in self.candidates):
+            for sensor in SENSORS:
+                folder = self.root / "scale" / f"scale-{sensor}"
+                self.digests[folder.name] = verify(folder)
 
     def verify_extra(self, study):
         for camera in CAMERAS:
