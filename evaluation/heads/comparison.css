@@ -52,7 +52,7 @@ p { font-size: 15px; color: var(--muted); margin: 9px 0 14px; line-height: 1.7; 
 .verdict { gap: 6px 16px; background: #fff6ed; padding: 14px 18px; border-left: 3px solid #cc6616; color: #76390a; font-size: 14px; }
 .verdict strong { font-size: 16px; }
 #results > section, #files { margin-top: 38px; }
-#fresh, #security, #motion, #files { padding-block: 38px 0; border-top: 1px solid var(--line); }
+#fresh, #security, #sizes, #motion, #files { padding-block: 38px 0; border-top: 1px solid var(--line); }
 .tabs { margin-top: 20px; gap: 22px; border-bottom: 1px solid var(--line); }
 .tabs button { padding: 10px 0; color: var(--muted); font-size: 16px; font-weight: 650; border-bottom: 3px solid transparent; }
 .tabs button:hover { color: var(--blue); }
@@ -117,7 +117,7 @@ summary:hover { text-decoration: underline; text-underline-offset: 4px; }
   .intro { margin-top: 24px; }
   h2 { font-size: 21px; }
   #results > section, #files { margin-top: 27px; }
-  #fresh, #security, #motion, #files { padding-top: 27px; }
+  #fresh, #security, #sizes, #motion, #files { padding-top: 27px; }
   .switch button { padding-inline: 12px; }
   #platform { width: 100%; display: grid; grid-template-columns: auto auto auto; }
   #platform button { padding-inline: 4px; font-size: 13px; }

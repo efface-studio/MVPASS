@@ -52,6 +52,18 @@ async function inspect(browser, width) {
       }
     }
     const alerts = page.locator("#safety > p");
+    const sizes = data.scale.filter(candidate);
+    assert.equal(await page.locator("#sizes").isVisible(), !!sizes.length);
+    if (sizes.length) {
+      for (const scope of ["same", "cross", "all"]) {
+        await press("scope-select", scope);
+        const seq = page.locator("#gallery-review table").first();
+        assert.equal(await seq.locator("tbody tr").count(), 6);
+        const matched = sizes.filter(x => x.scope === scope && x.method === "seq");
+        const selected = await seq.locator("tbody td:last-child").allTextContents();
+        assert.deepEqual(selected, matched.map(x => x.blocked.toLocaleString("ko-KR")));
+      }
+    }
     const incidents = data.risk.filter(x => candidate(x) && x.selections);
     assert.equal(await alerts.count(), incidents.length);
     for (const [i, risk] of incidents.entries()) {
