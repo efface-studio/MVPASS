@@ -1,0 +1,84 @@
+"""Render an offline companion to a complete #444 archive."""
+
+import argparse
+import json
+import os
+import shutil
+import tempfile
+from pathlib import Path
+
+from compare_export import export, manifest
+from compare_plan import Candidate, Inputs
+from compare_rollup import Report
+from observations import check
+
+CODE = Path(__file__).resolve().parent
+
+
+def load_manifest(path):
+    records = json.loads(path.read_text(encoding="utf-8"))
+    for desc in records:
+        check(
+            set(desc) - {"motion_commit"}
+            == {"platform", "version", "commit", "studies", "sessions"},
+            "manifest fields",
+        )
+        check(
+            all(isinstance(desc[name], list) for name in ("studies", "sessions")),
+            "manifest lists",
+        )
+        yield Candidate(
+            desc["platform"],
+            desc["version"],
+            desc["commit"],
+            tuple(desc["studies"]),
+            tuple(desc["sessions"]),
+            desc.get("motion_commit"),
+        )
+
+
+def package(original: Path, root: Path, candidates, viewer: Path):
+    target = viewer / "comparison"
+    if target.exists() or target.is_symlink():
+        raise FileExistsError(target)
+    for name in ("index.html", "assets/mvpass.svg", "assets/PretendardVariable.woff2"):
+        check((viewer / name).is_file(), "missing #444 archive")
+    report = Report(Inputs(original, root, candidates))
+    with tempfile.TemporaryDirectory(dir=viewer) as scratch:
+        stage = Path(scratch) / "comparison"
+        export(stage, report)
+        for extension in ("html", "css", "js"):
+            name = "comparison." + extension
+            shutil.copyfile(
+                CODE / name, stage / ("index.html" if extension == "html" else name)
+            )
+        manifest(stage)
+        stage.rename(target)
+    for entry in report.entries:
+        for panel in entry["panels"]:
+            scale = panel["summary"]
+            print(
+                entry["engine"],
+                entry["version"],
+                panel["study"],
+                scale["after_correct"],
+                "/",
+                scale["after_total"],
+                "matched visits,",
+                panel["passed"],
+                "/",
+                len(panel["matrix"]),
+                "cells met target",
+            )
+    print(target / "index.html")
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("original", type=Path, help="#444 root with inputs/ and out/")
+    parser.add_argument("study", type=Path, help="#448 root with unedited evidence")
+    parser.add_argument("manifest", type=Path, help="JSON list of frozen candidates")
+    parser.add_argument("viewer", type=Path, help="#444 viewer directory")
+    args = parser.parse_args()
+    package(args.original, args.study, load_manifest(args.manifest), args.viewer)
