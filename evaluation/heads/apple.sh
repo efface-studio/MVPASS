@@ -9,10 +9,14 @@ shift 2
 extras=()
 case "$kind" in
   compare) entry=Compare ;;
-  paired|paired-check)
+  paired|paired-check|paired-motion)
     entry=fusion/CompareStudy
     if [[ "$kind" == paired-check ]]; then entry=fusion/Checks; fi
     extras=(evaluation/heads/fusion/{NativeDetail,AlignedBand,PairedView,PairedSampler,PairedMatch}.swift)
+    if [[ "$kind" == paired-motion ]]; then
+      entry=Motion
+      extras+=(-DMVPASS_PAIRED_REPLAY evaluation/heads/{Depth,Session,fusion/CaptureProof}.swift)
+    fi
     ;;
   motion) entry=Motion; extras=(evaluation/heads/{Depth,Session}.swift) ;;
   *) exit 2 ;;

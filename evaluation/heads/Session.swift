@@ -11,6 +11,10 @@ struct HeadSession {
     private(set) var samples: [Vector] = []
     private(set) var result: LocalMatch?
     private(set) var status = "unfinished"
+    #if MVPASS_PAIRED_REPLAY
+        let proof = CaptureProof()
+        private let confirmation: [PairedTemplate]
+    #endif
 
     init(_ mode: Observation, enrolling: Bool, roster: Roster) {
         channel = mode
@@ -18,6 +22,9 @@ struct HeadSession {
         rgbFlow = RGBSession(enrolling: enrolling, gallery: roster.views)
         capture = CircularEnrollment(gallery: roster.views)
         scan = AttendanceScan(gallery: roster.views)
+        #if MVPASS_PAIRED_REPLAY
+            confirmation = roster.confirmation
+        #endif
     }
 
     var directionCounts: [Int] {
@@ -34,26 +41,48 @@ struct HeadSession {
         do {
             try withTrialFrame(image, enrollment: enrolling, motionCheck: channel == .rgb) { faces, rgb in
                 count = faces.count
+                #if MVPASS_PAIRED_REPLAY
+                    let record = proof
+                    let eligible =
+                        channel != .rgb || !rgbFlow.checkingPresence
+                        || rgbFlow.challenge?.measuredTurn == true
+                    func extract(_ pixels: [Float]) throws -> Vector {
+                        guard eligible else { return try sampler.embedder.extract(pixels) }
+                        return try record.extract(pixels, faces: faces, model: sampler.embedder)
+                    }
+                #else
+                    let extract = sampler.embedder.extract
+                #endif
                 if channel == .rgb {
                     result = try rgbFlow.frame(
                         faces, rgb: rgb, now: now, assess: sampler.pad.score,
-                        extract: sampler.embedder.extract)
+                        extract: extract)
                     if rgbFlow.status.step == .registered { samples = rgbFlow.samples }
                 } else {
                     try withVirtualSurface(grid) { surface in
                         if enrolling {
                             try capture.frame(
                                 faces, rgb: rgb, surface: surface, now: now,
-                                extract: sampler.embedder.extract)
+                                extract: extract)
                             if capture.status.step == .registered { samples = capture.samples }
                         } else {
                             result = try scan.frame(
                                 faces, rgb: rgb, surface: surface, now: now,
-                                extract: sampler.embedder.extract)
+                                extract: extract)
                         }
                     }
                 }
             }
+            #if MVPASS_PAIRED_REPLAY
+                let progress = channel == .rgb ? rgbFlow.status : scan.status
+                // The original session only increments its vote count on
+                // accepted frames, even if it extracts extra RGB vectors.
+                let votes = progress.holding ? [33: 1, 66: 2][progress.percent] ?? 0 : 0
+                proof.finishFrame(
+                    at: now, enrolling: enrolling, verified: channel != .rgb || !rgbFlow.checkingPresence,
+                    accepted: result == nil ? votes : 3)
+                if let verdict = result { result = proof.review(verdict, gallery: confirmation) }
+            #endif
             if let result { status = String(describing: result.reason) }
             if !samples.isEmpty { status = "registered" }
         } catch let issue as Retry {
@@ -61,6 +90,14 @@ struct HeadSession {
                 throw issue
             }
             status = issue.reason
+            #if MVPASS_PAIRED_REPLAY
+                if status == "enrolled" {
+                    proof.finishFrame(
+                        at: now, enrolling: enrolling,
+                        verified: channel != .rgb || !rgbFlow.checkingPresence, accepted: 0)
+                    if !proof.hasDuplicateEvidence(confirmation) { status = "similar" }
+                }
+            #endif
         }
         let elapsed = Double(DispatchTime.now().uptimeNanoseconds - started) / 1e6
         let color = channel == .rgb
