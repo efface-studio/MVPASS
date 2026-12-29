@@ -30,19 +30,36 @@ final class ReplayLog {
         let inputs = try files.contentsOfDirectory(at: source, includingPropertiesForKeys: nil)
             .filter { !$0.lastPathComponent.hasPrefix(".") }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
-        let profiles = Set(["fast", "fhd", "five", "hd", "upright", "wide"].map { "core-" + $0 })
-        guard !inputs.isEmpty, Set(inputs.map(\.lastPathComponent)).isSubset(of: profiles) else {
+        let study = Bundle.main.object(forInfoDictionaryKey: "ReplayStudy") as? String ?? "core"
+        let schedule: (names: [String], references: Int, probes: Int)
+        #if MVPASS_SCALE_REPLAY
+            guard study == "scale" else { throw Retry("study") }
+            schedule = (["hd", "fhd", "wide"], 15, 72)
+        #else
+            let names = ["fast", "fhd", "five", "hd", "upright", "wide"]
+            switch study {
+            case "core": schedule = (names, 8, 120)
+            case "third": schedule = (names, 12, 40)
+            default: throw Retry("study")
+            }
+        #endif
+        let labels = inputs.map(\.lastPathComponent)
+        let profiles = Set(schedule.names.map { study + "-" + $0 })
+        guard !labels.isEmpty, Set(labels).isSubset(of: profiles) else {
             throw Retry("profiles")
         }
-        let paths = try inputs.map { folder -> String in
+        let references = schedule.references
+        let count = inputs.count * (references * 5 + schedule.probes * 3)
+        let order = candidateFirst ? Array(inputs.reversed()) : inputs
+        let paths = try order.map { folder -> String in
             let visits = try Exposure.schedule(folder)
-            guard visits.count == 128, visits.prefix(8).allSatisfy({ $0.first?.task == "reference" }),
-                visits.dropFirst(8).allSatisfy({ $0.first?.task == "probe" }),
-                visits.allSatisfy({ "core-" + $0[0].camera == folder.lastPathComponent })
+            guard visits.count == references + schedule.probes,
+                visits.prefix(references).allSatisfy({ $0.first?.task == "reference" }),
+                visits.dropFirst(references).allSatisfy({ $0.first?.task == "probe" }),
+                visits.allSatisfy({ study + "-" + $0[0].camera == folder.lastPathComponent })
             else { throw Retry("schedule") }
             return folder.path
         }
-        let count = inputs.count * 400
         let staging = destination.deletingLastPathComponent().appendingPathComponent(
             ".partial-" + UUID().uuidString)
         try files.createDirectory(at: staging, withIntermediateDirectories: false)
@@ -56,7 +73,11 @@ final class ReplayLog {
                 if name == "after" {
                     try CompareStudy.run(paths)
                 } else {
-                    try Compare.run(paths)
+                    #if MVPASS_SCALE_REPLAY
+                        try ScaleBaseline.run(paths)
+                    #else
+                        try Compare.run(paths)
+                    #endif
                 }
             }
             times[name] = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
@@ -67,11 +88,13 @@ final class ReplayLog {
             "os": ProcessInfo.processInfo.operatingSystemVersionString,
             "candidate_first": candidateFirst, "frames_per_pass": count,
             "elapsed_ms": times, "source": "synthetic-replay",
-            "dataset": inputs.map(\.lastPathComponent),
-            "inputs": Bundle.main.object(forInfoDictionaryKey: "ReplayInputs") as? [String: String] ?? [:],
+            "dataset": labels, "study": study, "input_sequence": order.map(\.lastPathComponent),
+            "inputs": Bundle.main.object(forInfoDictionaryKey: "ReplayInputs") as? [String: String]
+                ?? [:],
             "build": Bundle.main.object(forInfoDictionaryKey: "ReplaySource") as? String ?? "local",
         ]
-        let json = try JSONSerialization.data(withJSONObject: meta, options: [.prettyPrinted, .sortedKeys])
+        let json = try JSONSerialization.data(
+            withJSONObject: meta, options: [.prettyPrinted, .sortedKeys])
         try json.write(to: staging.appendingPathComponent("run.json"), options: .atomic)
         // A partial or interrupted run must not replace a complete result.
         try files.moveItem(at: staging, to: destination)

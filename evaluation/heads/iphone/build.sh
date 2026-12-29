@@ -5,6 +5,21 @@ umask 077
 cd "$(dirname "$0")/../../.."
 root=evaluation/heads
 out=$1
+shift
+study=core
+if [[ "${1:-}" == --study ]]; then
+    study=$2
+    shift 2
+fi
+extras=()
+case "$study" in
+    core|third) ;;
+    scale) extras=(-DMVPASS_SCALE_REPLAY "$root/fusion/ScalePlan.swift" "$root/iphone/ScaleBaseline.swift") ;;
+    *) echo '지원하지 않는 시험입니다.' >&2; exit 2 ;;
+esac
+for arg in "$@"; do
+    [[ "$arg" != --study* ]] || { echo '시험 종류는 출력 경로 바로 뒤에 한 번만 지정하세요.' >&2; exit 2; }
+done
 test ! -e "$out"
 mkdir -p "$out"
 work=$(mktemp -d)
@@ -28,8 +43,8 @@ xcrun --sdk iphoneos swiftc -swift-version 5 -target "$target" -sdk "$sdk" -O \
     "$work/Vision.swift" "$root"/{Frames,Gallery,Order,Sampler,Compare}.swift \
     "$root"/fusion/{NativeDetail,AlignedBand,PairedView,PairedSampler,PairedMatch,CompareStudy}.swift \
     "$root"/fusion/{RegionView,RegionSupport,RegionMatch,RegionTrack}.swift \
-    "$root"/iphone/{ReplayLog,ReplayApp}.swift "$work/pad.o" "$work/embed.o" \
+    ${extras[@]+"${extras[@]}"} "$root"/iphone/{ReplayLog,ReplayApp}.swift "$work/pad.o" "$work/embed.o" \
     -F"$lib" -framework onnxruntime -framework CoreML -framework Accelerate -framework Metal \
     -lc++ -lz -lsqlite3 -Xlinker -dead_strip -o "$out/MovePassReplay"
 export PYTHONPATH="$PWD/evaluation:$PWD/evaluation/heads"
-python "$root/iphone/package_replay.py" "$out" "${@:2}"
+python "$root/iphone/package_replay.py" "$out" --study "$study" "$@"
