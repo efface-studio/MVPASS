@@ -441,6 +441,53 @@
       (absent ? " 추가 점검 " + n(absent) + "개 집단은 대상이 없어 미검증이에요." : "");
   }
 
+  function admissionReview(current) {
+    const rows = data.admission.filter(current);
+    const target = id("joint-review");
+    id("admission").hidden = !rows.length;
+    target.replaceChildren();
+    if (!rows.length) return {risk: 0, note: ""};
+    const arms = { front: "정면 보완", base: "다각도", pool: "강제 조합" };
+    const methods = { review: "동시 승인", region: "다중 근거 진단", direct: "기존 직접 대조" };
+    const headline = rows.find(x => x.arm === "front" && x.method === "review");
+    const member = ratio(headline.correct, headline.members);
+    const outside = ratio(headline.external_rejected, headline.external);
+    const byMethod = name => rows.filter(x => x.method === name);
+    const unverified = sum(byMethod("direct"), "wrong");
+    const unsafe = sum(byMethod("review"), "wrong") + sum(byMethod("region"), "wrong") +
+                   sum(byMethod("review"), "duplicate_wrong");
+    const note = " 여덟 명의 정면 보완 명단에서 동시 승인 본인 일치 " + member +
+      "건, 외부인 명시적 거부 " + outside + "건이에요. 별도 직접 대조에서 오선택 " +
+      n(unverified) + "건을 확인했어요.";
+    target.append(el("p", "정면 보완 명단에서 두 방식이 모두 승인한 본인 방문은 " + member +
+      "건이에요. 외부인 중 명시적 거부는 " + outside + "건, 보류는 " + n(headline.external_pending) + "건이에요.", "verdict"));
+    target.append(el("p", "동시 승인은 기존 전체 명단 대조와 다중 근거 진단이 모두 일치해야 해요. 다중 근거 진단만 통과한 수치는 승인 실적에 넣지 않았어요."));
+    function cases(arm, root) {
+      const group = rows.filter(x => x.arm === arm);
+      root.append(table(arms[arm] + " · 같은 방문을 세 방식으로 대조",
+        ["방식", "본인 일치", "본인 보류", "외부인 거부", "외부인 보류", "등록 보류자 거부", "오선택"],
+        group.map(r => [methods[r.method], ratio(r.correct, r.members), n(r.member_pending),
+          ratio(r.external_rejected, r.external), n(r.external_pending), ratio(r.held_rejected, r.held),
+          el("b", n(r.wrong), r.wrong ? "bad" : "")])));
+    }
+    cases("front", target);
+    target.append(el("p", "기존 직접 대조에서 본인에게 여러 후보가 동시에 높은 점수를 받은 경우는 " +
+      n(headline.several_majorities) + "건, 일부 장면의 최고점만 높아 일관성이 부족했던 경우는 " +
+      n(headline.unconfirmed_peak) + "건이에요."));
+    const extra = el("details");
+    extra.append(el("summary", "거리별 중복 확인과 다른 명단 비교"));
+    extra.append(table("정면 보완은 다각도 등록에 정면 세 장을 더해 비교했어요.",
+      ["명단", "명단 포함", "같은 영상 중복 확인", "다른 거리 중복 확인", "타인 오인", "보류"],
+      byMethod("review").map(r => [arms[r.arm], ratio(r.admitted, r.attempted), ratio(r.same_correct, r.same),
+        ratio(r.alternate_correct, r.alternate), n(r.duplicate_wrong), n(r.duplicate_pending)])));
+    extra.append(el("p", "강제 조합은 단독 등록에 성공한 인물을 한데 모은 실험이에요. 실제 순차 등록에서 보류된 사람도 들어갈 수 있어요."));
+    cases("base", extra);
+    cases("pool", extra);
+    extra.append(el("p", "등록 보류자는 명단에 추가하지 못한 인물, 외부인은 등록을 시도한 적이 없는 인물이에요. 미등록 상태의 명시적 거부와 보류를 분리했어요."));
+    target.append(extra);
+    return {risk: unsafe, note};
+  }
+
   function changingTrack(current) {
     const rows = data.mixed.filter(current);
     id("mixed").hidden = !rows.length;
@@ -637,6 +684,7 @@
     hardCases(c);
     const coverageNote = coverage(x => platform(x) && x.version === version);
     const mixed = changingTrack(x => platform(x) && x.version === version);
+    const gallery = admissionReview(x => platform(x) && x.version === version);
     decisionReview(engine, version);
     const dynamic = isPhone ? 0 : audit("dynamic", sessions, data.dynamic.filter(platform), version);
     if (isPhone) {
@@ -649,13 +697,13 @@
     const missed = c.panels.reduce((acc, p) => acc + p.matrix.length - p.passed, fresh.missed);
     const repeats = data.repeats.filter(x => platform(x) && x.version === version);
     const repeated = sum(repeats, "blocked");
-    id("release").textContent = still + dynamic + repeated + mixed ? "배포 불가" : "배포 보류";
+    id("release").textContent = still + dynamic + repeated + mixed + gallery.risk ? "배포 불가" : "배포 보류";
     const ranMotion = data.dynamic.some(x => platform(x) && x.version === version && x.total > 0);
     const risk = "전체 명단에서 오선택 " + n(still) + "건" +
       (ranMotion ? ", 연속 인증에서 " + n(dynamic) + "건을 확인했어요." : " · 연속 인증은 미검증이에요.");
     const repeatNote = repeats.length ? " 동일 입력 재검사에서 오선택 " + n(repeated) + "건이에요." : "";
     const mixedNote = id("mixed").hidden ? "" : " 사람 교체 시험에서 " + n(mixed) + "건을 선택했어요.";
-    id("reason").textContent = risk + repeatNote + mixedNote + (missed ? " 주 명단에서 " + missed + "칸이 95% 미만이에요." :
+    id("reason").textContent = risk + gallery.note + repeatNote + mixedNote + (missed ? " 주 명단에서 " + missed + "칸이 95% 미만이에요." :
       " 실제 카메라 검증이 필요해요.") + (fresh.absent ? " 새 명단 " + fresh.absent + "칸은 미검증이에요." : "") + coverageNote;
   }
   id("dismiss").addEventListener("click", () => id("sheet").close());

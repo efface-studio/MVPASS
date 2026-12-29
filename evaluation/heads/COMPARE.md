@@ -53,6 +53,7 @@ node "$src/check_comparison.cjs" "$VIEW/comparison-preview" webkit
 - 인원별 추가 실험은 `scale_commit`을 함께 기록한 경우에만 `repeats`에 `scale`을 지정할 수 있다. 이 실험은 공개 자료를 다시 이용하므로 `independent`에 넣을 수 없다. 첫 재생의 순서가 FHD·HD·광각이면 재검사는 광각·HD·FHD이고, HD·FHD·광각이면 광각·FHD·HD이다. 등록 인물과 촬영 시점의 순서는 두 경우 모두 바꾸지 않는다.
 - 추가 입력 폴더는 `RUN/<study>/<study>-<camera>/`다. 1·2차는 원래 등록 프레임과 바이트 단위로 대조한다. 규모군은 2차의 기존 장면도 재사용했다. 3차 이후 등록부터 다시 측정한다. [1차](../../docs/results/heads-448-plan.md), [2차](../../docs/results/heads-448-blind.md), [3차](../../docs/results/heads-448-third.md), [4차](../../docs/results/heads-448-fourth.md), [5차](../../docs/results/heads-448-fifth.md) 및 [실행 순서](../../docs/results/heads-448-order.md)를 참조한다.
 - 최초와 순서 변경 재생은 판단별 근거를 서로 대조하며 합산하지 않는다. 동일한 프레임 처리 시간까지 통째로 복사한 기록은 인정하지 않는다.
+- 여덟 명의 동적 등록을 추가로 검사했다면 Apple의 `sessions`에 `ap-pairs`와 `ap-laps`를 지정하고 `gallery_revisions` 배열에 등록 진단과 판정 사유 출력 커밋의 40자리 해시를 차례로 넣는다. 같은 후보의 `admission/gallery/`에 `orders.csv`, `duplicates.csv`, `scans.csv`, `causes.csv`를 모두 두어야 한다. 보류자를 포함한 명단과 정면 보완 명단을 분리하고 기존 판정과 다중 근거가 모두 일치한 결과를 우선 표시한다.
 
 ### 입력을 다시 생성할 경우
 
@@ -94,6 +95,10 @@ Apple의 `supported` 계열은 정적 `Q`와 직접 비교 `D`를 함께 출력�
 | `security.csv`, `incidents.csv`, `risk_groups.csv` | 전체 명단의 오선택, 개별 사례, 여러 명단에서 반복된 동일 사례 |
 | `scale_summary.csv`, `scale_mutual.csv` | 실제 등록된 인원, 단독 성공자를 합친 모의 명단, D와 O의 양방향 검사 |
 | `motion_enrollment.csv`, `motion_distances.csv` | 등록·방문 거리별 판정과 입력 시간. 영상 시점과 처리 시간을 구분 |
+| `motion_galleries.csv` | 동적 등록을 마친 명단별 방문 검사 |
+| `scenes.csv`, `scene_detail.csv`, `failure_phases.csv` | 등장인물·장면별 대조와 특징 확보 실패 단계 |
+| `gallery_summary.csv`, `gallery_orders.csv`, `gallery_duplicates.csv` | 8명 등록과 재등록 시도 및 명단별 대조 |
+| `gallery_scans.csv`, `gallery_causes.csv` | 두 판정의 일치 여부와 직접 대조에서 결론을 내리지 못한 사유 |
 | `direct_summary.csv`, `mixed_summary.csv`, `repeat_summary.csv` | 직접 대조의 변화, 관측 도중 인물이 바뀐 시험, 순서를 바꾼 재실행 |
 | `repeat_scale_summary.csv`, `repeat_scale_mutual.csv` | 재검사한 인원별 명단, D·O 단독 등록의 양방향 대조 |
 

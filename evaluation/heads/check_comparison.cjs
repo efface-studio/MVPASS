@@ -65,10 +65,24 @@ async function inspect(browser, width) {
   for (const {engine, version, panels, independent = []} of data.candidates) {
     await press("platform", engine);
     await press("candidate", version);
-    const blocked = [...data.safety, ...data.dynamic, ...data.repeats, ...data.mixed].some(x =>
-      x.engine === engine && x.version === version && x.blocked);
-    assert.equal(await page.locator("#release").textContent(), blocked ? "배포 불가" : "배포 보류");
     const candidate = x => x.engine === engine && x.version === version;
+    const admissions = (data.admission || []).filter(candidate);
+    const blocked = [...data.safety, ...data.dynamic, ...data.repeats, ...data.mixed].some(x =>
+      candidate(x) && x.blocked) || admissions.some(x => x.method !== "direct" && (x.wrong || x.duplicate_wrong));
+    assert.equal(await page.locator("#release").textContent(), blocked ? "배포 불가" : "배포 보류");
+    assert.equal(await page.locator("#admission").isVisible(), !!admissions.length);
+    if (admissions.length) {
+      assert.equal(admissions.length, 9);
+      const first = page.locator("#joint-review table").first().locator("tbody tr").first();
+      assert.equal(await first.locator("th").textContent(), "동시 승인");
+      const ref = admissions.find(x => x.arm === "front" && x.method === "review");
+      assert.equal(await first.locator("td").first().textContent(), ref.correct + " / " + ref.members);
+      for (const x of admissions) {
+        assert.equal(x.correct + x.missed + x.member_pending + x.member_wrong, x.members);
+        assert.equal(x.external_rejected + x.external_pending + x.external_wrong, x.external);
+        assert.equal(x.held_rejected + x.held_pending + x.held_wrong, x.held);
+      }
+    }
     const distances = data.dynamicDistance.filter(candidate);
     const gallery = data.dynamicGalleries.filter(candidate);
     assert.equal(await page.locator("#dynamic > .distance-review .by-gallery tbody tr").count(), gallery.length);
