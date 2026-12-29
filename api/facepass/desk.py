@@ -8,7 +8,15 @@ from fastapi import APIRouter, Depends, HTTPException
 from psycopg.types.json import Jsonb
 from pydantic import ValidationError
 
-from . import applications, desk_center, desk_clubs, forms, resource_changes, terminal_members
+from . import (
+    applications,
+    desk_center,
+    desk_clubs,
+    desk_envelope,
+    forms,
+    resource_changes,
+    terminal_members,
+)
 from . import desk_applications as intake
 from . import desk_visits as visits
 from .db import needed
@@ -429,7 +437,7 @@ def dispatch(t: Terminal, data: Request):
             raise HTTPException(409, "이전 요청과 일치하지 않습니다. 새로 시작해 주세요.")
         saved = result["outcome"]
         if "sealed" in saved:
-            saved = desk_center.signup.unseal(s, saved["sealed"], "result/" + str(data.request_id))
+            saved = desk_envelope.unseal(s, saved["sealed"], "result/" + str(data.request_id))
         if saved.get("ticket"):
             saved["ticket"] = s.ticket(saved["ticket"])
         return saved
@@ -450,7 +458,7 @@ def dispatch(t: Terminal, data: Request):
         # request ID. Never persist the receipt number or the user's answers.
         cache = {**output, "ticket": output["ticket"][:1]}
         if output.get("stage") == "center-enrolled":
-            cache = {"sealed": desk_center.signup.seal(s, cache, "result/" + str(data.request_id))}
+            cache = {"sealed": desk_envelope.seal(s, cache, "result/" + str(data.request_id))}
         t.conn.execute(
             "DELETE FROM desk_results WHERE org_id=%s AND site_id=%s AND expires<=%s",
             (t.org, t.site, now),

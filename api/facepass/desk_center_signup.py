@@ -1,29 +1,15 @@
 """Signed kiosk enrollment, including a route without a phone."""
 
-import json
-import os
 import re
 
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import HTTPException
 
 from . import center_members as members
 from . import membership
 from .desk_applications import questions
+from .desk_envelope import seal, unseal
 from .desk_ui import Session, field, finished, page
-from .security import b64, canonical, decode, epoch
-
-
-def seal(s: Session, body: dict, context: str):
-    prefix = os.urandom(12)
-    aes = AESGCM(s.t.cfg.derive(f"center-desk/{context}/{s.t.org}/{s.t.site}"))
-    return b64(prefix + aes.encrypt(prefix, canonical(body), s.t.actor.bytes))
-
-
-def unseal(s: Session, value: str, context: str):
-    packet = decode(value)
-    aes = AESGCM(s.t.cfg.derive(f"center-desk/{context}/{s.t.org}/{s.t.site}"))
-    return json.loads(aes.decrypt(packet[:12], packet[12:], s.t.actor.bytes))
+from .security import epoch
 
 
 def setup(s: Session):
