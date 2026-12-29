@@ -20,6 +20,7 @@ case "$kind" in
   supported-admission) support=1; admission=1; kind=surface-motion ;;
   supported-depth-admission) support=1; admission=1; kind=surface-motion; depth_enrollment=1 ;;
   supported-gallery) support=1; admission=2; kind=surface-motion; depth_enrollment=1 ;;
+  supported-deferred) support=1; admission=3; kind=surface-motion; depth_enrollment=1 ;;
   supported-gallery-causes)
     support=1; admission=2; kind=surface-motion; depth_enrollment=1
     causes=1
@@ -69,8 +70,9 @@ case "$kind" in
       if [[ "$admission" == 1 ]]; then
         entry=fusion/EnrollmentAudit
         extras+=(-DMVPASS_ENROLLMENT_AUDIT evaluation/heads/fusion/ExposureControl.swift)
-      elif [[ "$admission" == 2 ]]; then
+      elif [[ "$admission" == 2 || "$admission" == 3 ]]; then
         entry=fusion/AdmissionGallery
+        if [[ "$admission" == 3 ]]; then entry=fusion/DeferredAdmission; fi
         extras+=(-DMVPASS_GALLERY_AUDIT -DMVPASS_ENROLLMENT_AUDIT evaluation/heads/fusion/{AdmissionEvidence,ExposureControl}.swift)
         if [[ "$causes" == 1 ]]; then
           extras+=(-DMVPASS_GALLERY_CAUSES evaluation/heads/fusion/{GalleryReasons,GalleryGaps}.swift)
