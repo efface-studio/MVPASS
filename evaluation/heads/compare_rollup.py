@@ -3,6 +3,7 @@
 from collections import defaultdict
 
 from camera import CAMERAS
+from compare_incidents import breakdown
 from compare_motion import align, change_rows, panels
 from compare_phone import add_device
 from compare_safety import audit_stills, motion_counts, read_motion
@@ -97,6 +98,9 @@ class Report:
         snapshot, counts, incidents = still(path, study)
         scope = {**key, "study": study}
         self.append("security", scope, [counts])
+        totals, groups = breakdown(incidents)
+        self.append("risk", scope, [totals])
+        self.append("risk_groups", scope, groups)
         self.append("incidents", {**scope, "type": "static"}, incidents)
         if snapshot:
             self.append("registrations", scope, snapshot.registrations)
@@ -175,4 +179,5 @@ class Report:
             "safety": self.rows["security"],
             "dynamic": self.rows["motion"],
             "motionPanels": self.rows["motion_panels"],
+            "risk": self.rows["risk"],
         }
