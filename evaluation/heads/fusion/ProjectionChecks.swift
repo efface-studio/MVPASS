@@ -41,6 +41,25 @@ struct ProjectionChecks {
             let damaged = face(points: Array(moderate.dropLast()))
             precondition(ObliqueProjection.transition(damaged, pose: moving, compact: true) == nil)
             let reference = face(points: [], confidence: 0.78)
+            // A secondary rectangle can only be queried on the same face.
+            let near = ObliqueProjection.sameLocation
+            precondition(near(face(), reference))
+            precondition(near(face(), face(angle: 0)))
+            precondition(!near(face(), face(angle: -yaw)))
+            precondition(!near(face(), face(center: mid + 19)))
+            precondition(!near(face(), face(scale: 0.8)))
+            precondition(!near(face(), face(angle: .nan)))
+            precondition(!near(face(), face(confidence: 0)))
+            precondition(!near(face(points: Array(offsets.dropLast())), reference))
+            var missing = reference
+            missing.pitch = nil
+            precondition(!near(face(), missing))
+            missing = reference
+            missing.height = nil
+            precondition(!near(face(), missing))
+            var clipped = offsets
+            clipped[4] = Point(x: 46, y: 21)
+            precondition(!near(face(points: clipped), reference))
             var geometry = try ObliqueProjection(face: face(), reference: reference, compact: false)
             precondition(abs(geometry.degrees - yaw) < 1.5)
             try geometry.refine(face(), imageWidth: 512)

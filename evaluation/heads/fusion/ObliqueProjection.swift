@@ -195,9 +195,13 @@ struct ObliqueProjection: AlignmentRules {
         if observations.count > 1 { throw Retry("crowd") }
         let primary = observations.first?.measurements(width: width, height: height)
         if let primary {
-            // A second location, opposite direction or inconsistent geometry
-            // cannot be discarded by trying a different field of view.
-            return try Self(face: face, reference: primary, compact: compact)
+            if let projection = try? Self(face: face, reference: primary, compact: compact) {
+                return projection
+            }
+            guard face.width * 4 <= Double(min(width, height)), sameLocation(face, primary) else {
+                throw Retry("landmarks")
+            }
+            return try Self(face: face, reference: localReference(image, face), compact: compact)
         }
         // On a distant subject the full field may lack a rectangle even
         // when all original landmarks are present. Preserve the native scale.
@@ -205,6 +209,26 @@ struct ObliqueProjection: AlignmentRules {
             throw Retry("landmarks")
         }
         return try Self(face: face, reference: localReference(image, face), compact: true)
+    }
+
+    /// A weak global rectangle is not itself a valid pose. A second detector
+    /// view may measure yaw only at the same location and never in conflict
+    /// with a reliable direction. The local box must pass the full fit.
+    static func sameLocation(_ face: Face, _ box: Face) -> Bool {
+        guard let h = box.height, h > 0, let fh = face.height, fh > 0,
+            let confidence = box.confidence, confidence > 0, confidence <= 1,
+            let pitch = box.pitch, abs(pitch) <= 36,
+            let offset = face.noseOffset, abs(offset) > 0.32,
+            box.yaw.isFinite, abs(box.yaw) <= 60,
+            abs(box.yaw) < 20 || box.yaw * offset > 0,
+            box.width > 0, min(face.width, box.width) >= 0.70 * max(face.width, box.width),
+            min(h, fh) >= 0.70 * max(h, fh),
+            hypot(box.center.x - face.center.x, box.center.y - face.center.y)
+                <= 0.12 * min(face.width, box.width)
+        else { return false }
+        return face.marks.allSatisfy { p in
+            abs(p.x - box.center.x) < box.width / 2 && abs(p.y - box.center.y) < h / 2
+        }
     }
 
     private static func localReference(_ image: CVPixelBuffer, _ face: Face) throws -> Face {
