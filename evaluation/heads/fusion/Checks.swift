@@ -41,6 +41,7 @@ struct Checks {
         {
             PairedView(
                 direct: direct, reflected: reflected, lowDirect: direct, lowReflected: reflected,
+                eyeAttenuated: direct,
                 center: Point(x: x, y: 100), width: 80, compact: small)
         }
         let first = sample(a, b)
@@ -91,6 +92,7 @@ struct Checks {
         check(Array(repeating: sample(a, e), count: 3), [gallery], "unknown")
         let inconsistentBand = PairedView(
             direct: a, reflected: b, lowDirect: e, lowReflected: b,
+            eyeAttenuated: a,
             center: first.center, width: first.width, compact: false)
         check([first, inconsistentBand, first], [gallery], "changed")
         check(Array(repeating: inconsistentBand, count: 3), [gallery], "unknown")
