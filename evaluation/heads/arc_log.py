@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from arc import PROFILES, SUBJECTS
+from arc_mix import Trace
 from evidence import Evidence
 from observations import check, read_frame, schedule, unique
 from registries import validate_orders
@@ -62,13 +63,20 @@ class ArcLog:
         with TemporaryDirectory() as folder:
             supported = Path(folder) / "supported.tsv"
             direct = Path(folder) / "direct.tsv"
+            raw = Path(folder) / "mixed-direct.tsv"
+            accepted = Path(folder) / "mixed-banks.tsv"
             with (
+                raw.open("w", encoding="utf-8") as r,
+                accepted.open("w", encoding="utf-8") as a,
                 path.open(encoding="utf-8") as stream,
                 supported.open("w", encoding="utf-8") as s,
                 direct.open("w", encoding="utf-8") as d,
             ):
+                trace = Trace(r, a)
                 for line in stream:
                     row = line.rstrip("\n").split("\t")
+                    if trace.consume(row):
+                        continue
                     kind = row[0]
                     if kind == "F" and row[1].startswith("arc-"):
                         sample = read_frame(row, plan)
@@ -95,6 +103,7 @@ class ArcLog:
                         d.write(line)
             self.candidate = Evidence(supported, "stress")
             self.direct = Evidence(direct, "stress")
+            self.mixtures = trace.verify(self.candidate, raw, accepted)
         validate_orders(self.candidate)
         check(self.candidate.rosters == self.direct.rosters, "direct roster")
         check(len(self.extra) == len(plan) * 5, "missing rotation frame")

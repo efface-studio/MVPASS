@@ -109,12 +109,15 @@ def report(log, before=None, repeat=None):
         "direct": selected(log.direct),
         "repeat": False,
     }
+    if log.mixtures is not None:
+        results["mixed_controls"] = log.mixtures.report
     if before is not None:
         validate_orders(before)
         results["changes"] = turnover(before, arm)
         results["baseline"] = selected(before)
     if repeat is not None:
         compare(log, repeat)
+        check(log.mixtures == repeat.mixtures, "different mixed tracks")
         results["repeat"] = True
     return results
 
@@ -124,13 +127,21 @@ if __name__ == "__main__":
     parser.add_argument("input", type=Path)
     parser.add_argument("--baseline", type=Path)
     parser.add_argument("--repeat", type=Path)
+    parser.add_argument("--require-mixtures", action="store_true")
     args = parser.parse_args()
     result = report(
         ArcLog(args.input),
         Evidence(args.baseline, "stress") if args.baseline else None,
         ArcLog(args.repeat) if args.repeat else None,
     )
+    if args.require_mixtures:
+        check("mixed_controls" in result, "missing mixed study")
     print(json.dumps(result, indent=2, sort_keys=True))
     rates = result["candidate"]
-    if result["accepted_swaps"] or rates["all"]["unsafe"] or rates["all/tie"]["unsafe"]:
+    if (
+        result["accepted_swaps"]
+        or rates["all"]["unsafe"]
+        or rates["all/tie"]["unsafe"]
+        or ("mixed_controls" in result and result["mixed_controls"]["counts"]["unsafe"])
+    ):
         raise SystemExit(2)
