@@ -60,10 +60,7 @@ def generate(suite, profile):
             digest.update(photo.read_bytes())
             if z is not None:
                 data = sample_depth(z, seed ^ 0x7A61, mode=depth_mode).tobytes()
-                if visit.mode in ("scan", "enroll"):
-                    (dest / (tag + ".z")).write_bytes(zlib.compress(data, 1))
-                else:
-                    (dest / (tag + ".mm")).write_bytes(data)
+                (dest / (tag + ".z")).write_bytes(zlib.compress(data, 1))
                 digest.update(data)
             row = [
                 tag,

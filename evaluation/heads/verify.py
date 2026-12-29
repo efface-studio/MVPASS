@@ -48,13 +48,11 @@ def verify(directory: Path) -> str:
                 im.verify()
             digest.update(photo.read_bytes())
             if has_depth:
-                moving = visit.mode in ("scan", "enroll")
-                raw = (directory / (tag + (".z" if moving else ".mm"))).read_bytes()
-                if moving:
-                    stream = zlib.decompressobj()
-                    raw = stream.decompress(raw, 640 * 360 * 2 + 1)
-                    if not stream.eof or stream.unused_data:
-                        raise ValueError(f"{tag}: invalid compression")
+                raw = (directory / (tag + ".z")).read_bytes()
+                stream = zlib.decompressobj()
+                raw = stream.decompress(raw, 640 * 360 * 2 + 1)
+                if not stream.eof or stream.unused_data:
+                    raise ValueError(f"{tag}: invalid compression")
                 if len(raw) != 640 * 360 * 2:
                     raise ValueError(f"{tag}: invalid depth size")
                 digest.update(raw)
