@@ -1,4 +1,5 @@
 @import "./desk-records.css";
+@import "./desk-reports.css";
 
 /* Authenticated workspaces only. Tenant branding supplies --color-sea. */
 .desk-shell {
