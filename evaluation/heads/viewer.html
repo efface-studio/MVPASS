@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>3D 얼굴 대조 시험 | 무브패스</title>
+  <link rel="stylesheet" href="assets/viewer.css">
+  <script defer src="assets/cases.js"></script>
+  <script defer src="assets/viewer.js"></script>
+  <script defer src="assets/results.js"></script>
+</head>
+<body>
+  <a class="skip" href="#compare">모델 대조로 건너뛰기</a>
+  <header>
+    <div class="wrap mast">
+      <a href="#compare" class="brand"><img src="assets/mvpass.svg" alt="무브패스" width="108" height="31"></a>
+      <nav aria-label="시험 보고서">
+        <a href="#compare">모델 대조</a>
+        <a href="#analysis">거리와 자세</a>
+        <a href="#cameras">카메라 비교</a>
+        <a href="#sequence">영상 등록</a>
+        <a href="#files">자료</a>
+      </nav>
+      <div class="switch" role="group" aria-label="분석 환경" id="engine">
+        <button data-value="ap" aria-pressed="true">Apple</button>
+        <button data-value="an" aria-pressed="false">Android</button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <section class="wrap trial" id="compare" aria-labelledby="title">
+      <div class="title-line">
+        <div>
+          <h1 id="title">3D 얼굴 대조 시험</h1>
+          <p>같은 원형에서 만든 합성 얼굴 12개를 비교했습니다. 실제 기기에서의 인증률은 별도 검증이 필요합니다.</p>
+        </div>
+        <small class="environment" id="environment"></small>
+      </div>
+      <noscript>상호작용을 보려면 자바스크립트를 켜세요. <a href="metrics/report.md">텍스트 보고서</a>에서도 결과를 확인할 수 있습니다.</noscript>
+      <div class="stage">
+        <figure class="portrait">
+          <div class="view" id="view">
+            <div class="switch" role="group" id="preview" aria-label="모델 표시 방식">
+              <button data-value="orbit" aria-pressed="true">3D 모델</button>
+              <button data-value="input" aria-pressed="false">시험 원본</button>
+            </div>
+            <div class="pager">
+              <button id="previous" aria-label="이전 모델">
+                <svg viewBox="0 0 20 20" height="18" width="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m13 4-6 6 6 6"/></svg>
+              </button>
+              <span class="badge" id="model-id"></span>
+              <button id="next" aria-label="다음 모델">
+                <svg viewBox="0 0 20 20" height="18" width="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m7 4 6 6-6 6"/></svg>
+              </button>
+            </div>
+            <img id="model" draggable="false" alt="" fetchpriority="high">
+            <div class="marks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+            <a class="file-action" id="model-file" download>
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4"/>
+              </svg>
+              <span id="file-label">GLB</span>
+            </a>
+          </div>
+          <figcaption>
+            <div id="orbit">
+              <button id="reset" aria-label="시험 자세로 되돌리기" title="시험 자세로 되돌리기">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 4v6h6M4 10a8.5 8.5 0 1 1 1 7"/>
+                </svg>
+              </button>
+              <label for="yaw">미리보기 회전</label>
+              <input type="range" id="yaw" aria-describedby="spin-help">
+              <output for="yaw" id="angle"></output>
+              <span class="sr" id="spin-help">모델이나 슬라이더를 좌우로 끌어 회전하세요. 시험 결과는 자세 버튼을 눌렀을 때만 바뀝니다.</span>
+            </div>
+            <p id="frame-note" hidden>대조에 쓴 세 장 중 두 번째 이미지입니다.</p>
+          </figcaption>
+        </figure>
+        <div class="investigate">
+          <div class="filters">
+            <div><span id="size-label">입력 영상</span>
+              <div id="size" role="group" aria-labelledby="size-label" class="segments">
+                <button data-value="hd">HD</button>
+                <button data-value="fhd" aria-pressed="true">FHD</button>
+              </div>
+            </div>
+            <div><span id="distance-label">거리</span>
+              <div id="range" role="group" aria-labelledby="distance-label" class="segments">
+                <button data-value="500">0.5 m</button>
+                <button data-value="1000" aria-pressed="true">1 m</button>
+                <button data-value="1500">1.5 m</button>
+                <button data-value="2000">2 m</button>
+              </div>
+            </div>
+            <div><span id="pose-label">자세</span>
+              <div id="pose" role="group" aria-labelledby="pose-label" class="segments">
+                <button data-value="front" aria-pressed="true">정면</button>
+                <button data-value="left">왼쪽</button>
+                <button data-value="right">오른쪽</button>
+                <button data-value="up">위</button>
+                <button data-value="down">아래</button>
+              </div>
+            </div>
+          </div>
+          <div class="finding" role="status" aria-atomic="true">
+            <h2 id="decision"></h2>
+            <p id="reason"></p>
+          </div>
+          <div class="scores" id="scores"></div>
+          <div class="aux">
+            <div id="pixels"></div>
+            <button id="detail" aria-haspopup="dialog">프레임 상세
+              <svg viewBox="0 0 20 20" height="16" width="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m7 4 6 6-6 6"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div id="models" aria-label="대조할 합성 얼굴" role="group"></div>
+      <p id="ordering" class="fine"></p>
+    </section>
+    <section id="analysis" class="tint" aria-labelledby="analysis-title">
+      <div class="wrap">
+        <div class="section-head">
+          <div><h2 id="analysis-title">거리와 자세별 결과</h2>
+            <p id="analysis-context"></p>
+          </div>
+          <div class="switch" id="summary-size" role="group" aria-label="거리별 분석 해상도">
+            <button data-value="hd">HD</button>
+            <button data-value="fhd" aria-pressed="true">FHD</button>
+          </div>
+        </div>
+        <div class="breakdown">
+          <div role="group" id="cohort" aria-label="비교 대상 선택">
+            <button data-value="member" aria-pressed="true">등록 모델 일치 <strong></strong></button>
+            <button data-value="unseen">미등록 모델 오선택 <strong></strong></button>
+            <button data-value="not_in_gallery">등록 보류 모델 오선택 <strong></strong></button>
+          </div>
+          <div>
+            <div class="scroller" role="region" aria-label="거리와 자세별 대조 표" tabindex="0">
+              <table class="matrix" id="matrix"></table>
+            </div>
+            <p class="fine" id="matrix-help"></p>
+          </div>
+        </div>
+        <details>
+          <summary>조명이나 안경 착용에 따라 달라진 결과</summary>
+          <p>HD와 FHD에서 1 m와 2 m 조건을 합쳤습니다. 한 번에 한 조건만 바꾸고 같은 모델들을 다시 대조했습니다.</p>
+          <div class="scroller" role="region" aria-label="조명과 자세 변화별 결과" tabindex="0">
+            <table id="stress"></table>
+          </div>
+        </details>
+      </div>
+    </section>
+    <section class="wrap report" id="cameras" aria-labelledby="camera-title">
+      <h2 id="camera-title">가상 카메라 6종 비교</h2>
+      <p id="camera-context"></p>
+      <div class="scroller" role="region" aria-label="가상 카메라별 결과" tabindex="0">
+        <table id="camera-table"></table>
+      </div>
+      <p class="fine">얼굴 폭은 2 m 거리에서 검출기가 측정한 값의 중앙값입니다. 검출과 특징 추출은 프레임 수로, 일치와 오선택은 세 프레임을 묶은 대조 횟수로 셌습니다.</p>
+      <p class="fine">화각은 긴 변 기준입니다. 60 fps 조건에서는 흐림과 잡음도 함께 줄였습니다. 모든 조건에서 100 ms 간격으로 비교했으며 실제 처리 속도는 측정하지 않았습니다.</p>
+    </section>
+    <section class="wrap report" id="sequence" aria-labelledby="sequence-title">
+      <h2 id="sequence-title">영상으로 등록한 뒤 다시 대조하기</h2>
+      <p>정해진 동작을 반복하는 녹화 입력입니다. 임의로 바뀌는 생체 확인 안내에 응답할 수 없어 실제 이용자의 성공률이나 위조 차단률을 추정할 수 없습니다.</p>
+      <div class="scroller" role="region" aria-label="영상 입력별 결과" tabindex="0">
+        <table id="rgb"></table>
+      </div>
+      <p class="fine" id="rgb-note"></p>
+      <div id="pairs">
+        <div class="section-head">
+          <div>
+            <h3>합성 깊이를 더한 개별 등록 시험</h3>
+            <p id="pair-context"></p>
+          </div>
+          <div class="switch" role="group" id="record" aria-label="개별 등록 거리">
+            <button data-value="650" aria-pressed="true">0.65 m</button>
+            <button data-value="1000">1 m</button>
+          </div>
+        </div>
+        <div class="scroller" role="region" aria-label="합성 깊이 기반 등록과 대조" tabindex="0">
+          <table id="enrollment"></table>
+        </div>
+        <p class="fine" id="time-note"></p>
+      </div>
+    </section>
+    <section id="files" aria-labelledby="files-title" class="tint">
+      <div class="wrap">
+        <h2 id="files-title">시험 자료</h2>
+        <p>테스트용 합성 얼굴만 사용했습니다. 운영 계정과 출석 기록에는 영향을 주지 않습니다.</p>
+        <div class="downloads">
+          <a href="metrics/report.md">첫 시험 보고서 <span>MD</span></a>
+          <a href="metrics/observations.csv">프레임 기록 <span>CSV</span></a>
+          <a href="metrics/queries.csv">대조 내역 <span>CSV</span></a>
+          <a href="metrics/enrollments.csv">등록 내역 <span>CSV</span></a>
+          <a href="metrics/scans.csv">영상 대조 <span>CSV</span></a>
+          <a href="metrics/diagnostics.csv">1대1 진단 <span>CSV</span></a>
+        </div>
+        <p class="fine">모델별 GLB는 상단의 3D 모델 화면에서 받을 수 있습니다. 눈 깜박임, 미소, 턱 움직임을 각각 조절할 수 있습니다.</p>
+        <p class="fine">3D 원형과 재질은 <a href="https://static.makehumancommunity.org/about/license.html" rel="noreferrer">MakeHuman CC0</a> 자료를 사용했습니다. &nbsp; <a href="assets/OFL.txt">Pretendard 글꼴 라이선스</a></p>
+      </div>
+    </section>
+  </main>
+  <dialog id="dialog" aria-labelledby="dialog-heading">
+    <div class="dialog-head">
+      <h2 id="dialog-heading">프레임 상세</h2>
+      <button id="close" aria-label="닫기" autofocus>
+        <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+      </button>
+    </div>
+    <p id="frame-context"></p>
+    <img id="original" alt="">
+    <div class="scroller" role="region" aria-label="프레임별 측정값" tabindex="0">
+      <table id="frame-table"></table>
+    </div>
+    <p class="fine">처리 시간은 개별 프레임 처리에 걸린 시간입니다. 운영 단말에서 인증이 끝날 때까지의 전체 시간과 다릅니다.</p>
+    <p class="fine">등록 자세 5개와의 유사도에서 중앙값을 구하고, 세 프레임 결과의 중앙값을 표시합니다. 실제 대조는 프레임마다 일관성과 다른 후보와의 차이도 확인합니다.</p>
+  </dialog>
+</body>
+</html>
