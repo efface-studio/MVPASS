@@ -97,8 +97,8 @@ export function Secret({ value }: { value: string }) {
 export function Pager({ total, page, set, size }: { total: number; page: number; set: (p: number) => void; size: number }) {
   if (total <= size && page === 0) return null;
   return <div className="pager"><span>총 {total.toLocaleString()}건</span>
-    <button className="icon" aria-label="이전 페이지" disabled={page === 0} onClick={() => set(page - 1)}><ChevronLeft /></button>
+    <button type="button" className="icon" aria-label="이전 페이지" disabled={page === 0} onClick={() => set(page - 1)}><ChevronLeft /></button>
     <span>{page + 1} / {Math.max(1, Math.ceil(total / size))}</span>
-    <button className="icon" aria-label="다음 페이지" disabled={(page + 1) * size >= total} onClick={() => set(page + 1)}><ChevronRight /></button>
+    <button type="button" className="icon" aria-label="다음 페이지" disabled={(page + 1) * size >= total} onClick={() => set(page + 1)}><ChevronRight /></button>
   </div>;
 }
