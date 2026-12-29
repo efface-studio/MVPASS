@@ -21,6 +21,13 @@ class GalleryCausesTests(unittest.TestCase):
         q = ["Q", "core-hd", "00001", "hd-650", "AB", "match", "B", "-"]
         self.assertEqual(comparison(q, ["W", "narrow", "0.0499999", "0.05"]), "narrow")
         self.assertEqual(comparison(q, ["W", "preserved", "0.05", "0.05"]), "preserved")
+        point = ["W", "narrow", "0.01", "0.08", "0.06"]
+        self.assertEqual(comparison(q, point), "narrow")
+        self.assertEqual(comparison(q, point, comparable=True), "preserved")
+        with self.assertRaisesRegex(ValueError, "missing peak"):
+            comparison(q, point[:-1], comparable=True)
+        with self.assertRaisesRegex(ValueError, "impossible"):
+            comparison(q, point[:-1] + ["0.009"], comparable=True)
         with self.assertRaisesRegex(ValueError, "classification"):
             comparison(q, ["W", "preserved", "0.0499999", "0.05"])
         q[4] = "B"
