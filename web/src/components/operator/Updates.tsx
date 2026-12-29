@@ -1,3 +1,4 @@
+import { appVersion } from "@/lib/faceApproval";
 import { Picker } from "../Picker";
 import { tenantLabel } from "@/lib/tenantAddress";
 import { useState } from "react";
@@ -40,7 +41,7 @@ function DeviceList({data}:{data:Overview}) {
         <ExcelButton area="platform" name="업데이트 기기" path={"/ota/devices.xlsx"+filters({q:query,system,status})}/>
       </div>
     </div>
-    {first>0&&<p className="notice">아직 업데이트 확인 기록이 없는 기기가 {first}대 있습니다. 기존 버전은 기관 관리자 페이지의 설치 링크에서 OTA 지원 앱을 한 번 설치해 주세요.</p>}
+    {first>0&&<p className="ota-awaiting">아직 업데이트 확인 기록이 없는 기기가 {first}대 있습니다. 기존 버전은 기관 관리자 페이지의 설치 링크에서 OTA 지원 앱을 한 번 설치해 주세요.</p>}
     {filtered.length===0?<Empty>{devices.length?"조건에 맞는 기기가 없습니다.":"연결된 키오스크가 없습니다."}</Empty>:
     <div className="surface ota-table">
       <div aria-hidden className="ota-row ota-labels"><span>기관 · 기기</span><span>설치 버전</span><span>환영 화면</span><span>앱 업데이트</span><span>마지막 접속</span></div>
@@ -49,7 +50,7 @@ function DeviceList({data}:{data:Overview}) {
         return <li className="ota-row" key={org.id+d.id}>
           <div><a className="op-link" href={"#"+org.id}>{org.name}</a><small>{d.name}</small></div>
           <div>{d.platform==="ipados"?"iPadOS":d.platform==="ios"?"iOS":systemNames[d.system]}
-            <small>{d.version||d.app_version||"버전 미확인"}{d.build?" · 빌드 "+d.build:""}</small></div>
+            <small>{appVersion(d.version||d.app_version)||"버전 미확인"}{d.build?" · 빌드 "+d.build:""}</small></div>
           <div><span className="ota-caption">환영 화면</span>{delivery(display,org,d)}
             <small>{display?"#"+display.revision+" "+display.title:d.display_revision?"적용 중 #"+d.display_revision:"기본 화면"}</small></div>
           <div><span className="ota-caption">앱 업데이트</span>{delivery(app,org,d)}
@@ -94,6 +95,7 @@ export function Updates({user,revision}:WorkspaceProps) {
     {upload&&<IosRegistration organizations={data.organizations} csrf={user.csrf}
       close={()=>showUpload(false)} done={message=>{showUpload(false);done(message,data.revision);}}/>}
     {notice&&<p className="op-success" role="status">{notice}</p>}
+    <div className="desk-register">
     <div className="op-tools">
       <div role="group" aria-label="업데이트 보기">
         <button aria-pressed={!history} onClick={()=>choose(false)}>기기 현황</button>
@@ -124,6 +126,7 @@ export function Updates({user,revision}:WorkspaceProps) {
         </li>;
       })}</ul>
     </>}
+    </div>
     {stop&&<Modal title="이 업데이트를 중단할까요?" close={()=>review(undefined)} danger save="발행 중단"
       onSave={async()=>{
         const result=await request<{revision:number}>("/ota/"+stop.entry.revision+"/stop","POST",{revision:stop.revision},user.csrf,undefined,"platform");

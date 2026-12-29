@@ -64,7 +64,8 @@ def devices(
           AND (%(status)s::text IS NULL OR status=%(status)s)
           AND (%(term)s='' OR slug=%(account)s
                OR strpos(slug||'.'||login,%(account)s)>0 OR strpos(lower(concat_ws(' ',organization,site,device,
-                   slug,slug||'.'||login,app_version,
+                   slug,slug||'.'||login,regexp_replace(app_version,'^moveface-','','i'),
+                   CASE WHEN moveface THEN '출석 미기록' ELSE '무브패스' END,
                    CASE camera WHEN 'rgb_challenge_v1' THEN 'RGB 일반 카메라 동작 확인 시험'
                         WHEN 'depth' THEN 'TrueDepth 깊이' END,
                    CASE platform WHEN 'android' THEN 'Android 안드로이드'

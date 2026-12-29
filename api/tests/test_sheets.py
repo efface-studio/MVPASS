@@ -63,6 +63,32 @@ def test_people_exports_all_pages_current_filters_only(trial):
     assert t.http.get(ADMIN + "/reservations?excel=true").status_code == 403
 
 
+def test_people_excel_only_selected_visible_members_or_no_download(trial):
+    t = trial
+    second = t.create_person("PICK02")
+    third = t.create_person("PICK03")
+    uri = ADMIN + "/people"
+    selected = uri + "?excel=true&picked=" + second
+    labels, n = opened(t.http.get(selected))
+    assert n == 1 and "PICK02" in labels and "PICK03" not in labels and "TEST01" not in labels
+    both = selected + "&picked=" + third
+    labels, n = opened(t.http.get(both + "&q=PICK"))
+    assert n == 2 and {"PICK02", "PICK03"} <= set(labels) and "TEST01" not in labels
+    assert t.http.get(both + "&q=PICK02").status_code == 409
+    assert t.http.get(selected + "&picked=" + second).status_code == 409
+    assert t.http.get(selected + "&picked=" + str(uuid4())).status_code == 409
+    assert t.http.get(uri + "?picked=" + second).status_code == 422
+    assert t.http.get(selected + ("&picked=" + third) * 25).status_code == 422
+    other = t.admin("POST", "/sites", {"name": "미배정 사업장"}, 201)["id"]
+    assert t.http.get(selected + "&site_id=" + other).status_code == 409
+    pw = secrets.token_urlsafe(20)
+    create_admin(t.slug, "read", pw, "auditor", UUID(t.site))
+    t.login("read", pw)
+    assert t.http.get(selected).status_code == 403
+    foreign = Trial(t.http, t.cfg, t.authority)
+    assert foreign.http.get(selected + "&picked=" + foreign.person).status_code == 409
+
+
 def test_selection_server_reloads_do_not_trust_browser_or_cross_org(trial):
     t = trial
     route = ADMIN + "/exports/"
@@ -172,12 +198,39 @@ def test_platform_permissions_detail_privacy_and_tenant_delegation(trial):
     url = path(t.org) + "/people?excel=true"
     assert t.http.get(url, headers=proof).status_code == 403
     assert "TEST01" in opened(t.http.get(url, headers=creds))[0]
+    picked = url + "&picked=" + t.person
+    assert t.http.get(picked, headers=proof).status_code == 403
+    assert "TEST01" in opened(t.http.get(picked, headers=creds))[0]
     assert (
         opened(
             t.http.post(path(t.org) + "/exports/sites.xlsx", headers=creds, json={"ids": [t.site]})
         )[1]
         == 1
     )
+
+
+def test_audit_device_link_uses_the_same_public_code_in_filters_and_excel(trial, app):
+    from tests.test_moveface import connect
+    from tests.test_visits import make_service
+
+    t = make_service(trial)
+    connect(t, app)
+    uri = ADMIN + "/audit"
+    display = "device.face_compare"
+    title = "얼굴 대조 기기 연결"
+    entries = t.http.get(uri).json()
+    assert display in {entry["action"] for entry in entries}
+    assert "moveface" not in str(entries)
+    filtered = t.http.get(uri, params={"action": display}).json()
+    assert filtered["total"] == 1 and filtered["actions"][display] == title
+    assert "moveface" not in str(filtered)
+    for q in (display, title):
+        assert t.http.get(uri, params={"q": q}).json()["items"] == filtered["items"]
+    assert t.http.get(uri, params={"q": "moveface"}).json()["total"] == 0
+    # Existing saved filters can still retrieve the original event without exposing its old code.
+    assert t.http.get(uri, params={"action": "device.moveface"}).json() == filtered
+    labels, n = opened(t.http.get(uri, params={"action": display, "excel": True}))
+    assert n == 1 and display in labels and title in labels and "moveface" not in str(labels)
 
 
 @pytest.mark.skipif(not os.getenv("FP_CONTROL_URL"), reason="운영자 테스트 DB 필요")
@@ -192,7 +245,11 @@ def test_moveface_approval_dates_and_no_key(trial, app):
     uri = "/v1/platform/face-approvals?status=pending&org_id=" + t.org
     row = t.http.get(uri).json()["items"][0]
     labels, n = opened(t.http.get(uri + "&excel=true"))
-    assert n == 1 and "무브페이스" in labels and t.slug + ".face" in labels
+    assert n == 1 and "출석 미기록" in labels and t.slug + ".face" in labels
+    assert "무브페이스" not in str(labels) and "moveface-" not in str(labels)
+    assert row["app_version"].removeprefix("moveface-") in labels
+    assert t.http.get(uri + "&q=moveface-").json()["total"] == 0
+    assert t.http.get(uri + "&q=출석 미기록").json()["total"] == 1
     assert row["revision"] not in labels and row["device_id"] not in labels
     assert opened(t.http.get(uri + "&excel=true&q=ZZ-MISS"))[1] == 0
 

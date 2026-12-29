@@ -1,6 +1,7 @@
-import { cameraLabels } from "@/lib/faceApproval";
+import { appVersion, cameraLabels } from "@/lib/faceApproval";
 import { Picker } from "../Picker";
 import AccountFilters, { blanks } from "./AccountFilters";
+import { pickedQuery, SelectPage } from "../desk/PageSelection";
 import { ExcelButton } from "../ExcelButton";
 import { StaffCodes, adminRoles, type StaffTask, type Administrator, type PendingCode } from "./StaffCodes";
 import { useHistorySearch } from "@/lib/audit";
@@ -27,38 +28,89 @@ export function Administrators({user,org,revision,onSaved}:ControlProps) {
   const [filters,select]=useState(blanks);
   const {q,status,role,site_id,connected}=filters;
   const params={q,enabled:status,role,site_id,connected};
-  const {data,error}=useResource<OrganizationData>(endpoint+query(params),revision,0,"platform");
+  const path=endpoint+query(params);
+  const {data,error}=useResource<OrganizationData>(path,revision,0,"platform");
+  const [page,move]=useState(0);
+  const [focused,inspect]=useState<string>();
+  const [picked,selectRows]=useState<string[]>([]);
+  const currentPage=data?Math.min(page,Math.max(0,Math.ceil(data.admins.length/25)-1)):page;
+  const scope=path+"#"+currentPage;
+  const [previous,remember]=useState(scope);
+  if (previous!==scope) {
+    remember(scope);
+    inspect(undefined);
+    selectRows([]);
+  }
+  const rows=data?.admins.slice(currentPage*25,currentPage*25+25)??[];
+  const active=rows.find(a=>a.id===focused);
+  const count=rows.filter(a=>picked.includes(a.id)).length;
+  const stale=picked.length!==count;
+  function toggle(id:string) {
+    selectRows(ids=>ids.includes(id)?ids.filter(key=>key!==id):[...ids,id]);
+  }
   const [target,set]=useState<{admin:Administrator;action:AccountAction}>();
   const owners=data?.owners ?? data?.admins.filter(a=>a.enabled&&a.role==="owner").length;
+  function actions(admin:Administrator) {
+    const oneOwner=admin.role==="owner"&&admin.enabled&&owners===1;
+    return <div className="actions wrap">
+    {admin.enabled&&<button className="btn" disabled={!org.enabled} aria-haspopup="dialog"
+      onClick={()=>{inspect(undefined);manage({action:"manage",target:admin,oneOwner});}}>권한·계정 관리</button>}
+    {admin.enabled&&<button className="btn" disabled={!admin.sessions} aria-haspopup="dialog" onClick={()=>{inspect(undefined);set({admin,action:"logout"});}}>강제 로그아웃</button>}
+    <button className={"btn"+(admin.enabled?" negative":"")} disabled={oneOwner} title={oneOwner?"마지막 조직 관리자입니다.":undefined}
+      aria-haspopup="dialog" onClick={()=>{inspect(undefined);set({admin,action:admin.enabled?"disable":"enable"});}}>{admin.enabled?"이용 중지":"이용 재개"}</button>
+  </div>;
+  }
   return <div className="op-settings">
     <section className="op-block">
       <div className="staff-heading"><h2>관리자 계정 {data && <span role="status">{data.admins.length}개</span>}</h2>
         <div className="export-actions">
-          <ExcelButton area="platform" name="관리자 계정" path={endpoint+query({...params,excel:"true"})}/>
+          <ExcelButton area="platform" name="관리자 계정" disabled={!rows.length||stale}
+            selectionLabel={picked.length?picked.length+"명 선택":undefined}
+            path={endpoint+query({...params,excel:"true"})+pickedQuery(picked)}/>
           <button className="btn primary" disabled={!org.enabled} aria-haspopup="dialog" onClick={()=>manage({action:"invite"})}>직원 초대</button>
         </div>
       </div>
       <p>이용 중지 시 해당 관리자의 모든 세션이 종료됩니다. 활성 조직 관리자는 최소 한 명이 필요합니다.</p>
       <AccountFilters label="아이디, 사업장 검색" roles={adminRoles} statuses={{true:"이용 중",false:"중지"}}
-        value={filters} onChange={select}>
-        <Picker label="담당 사업장" value={site_id} onChange={site_id=>select({...filters,site_id})}
+        value={filters} onChange={next=>{select(next);move(0);}}>
+        <Picker label="담당 사업장" value={site_id} onChange={site_id=>{select({...filters,site_id});move(0);}}
           options={[{value:"",label:"모든 사업장"},...(data?.sites ?? []).map(s=>({value:s.id,label:s.name}))]}/>
       </AccountFilters>
       {!data ? <Loading error={error} shape="table"/> : !data.admins.length ?
-        <Empty>조건에 맞는 관리자가 없습니다.</Empty> : <ul className="op-admin-list">{data.admins.map(admin=>{
-        const oneOwner=admin.role==="owner"&&admin.enabled&&owners===1;
-        return <li key={admin.id}>
-          <div><strong>{admin.login}</strong> <Pill tone={admin.enabled?"good":"warn"}>{admin.enabled?"이용 중":"중지"}</Pill>
-            <small>{adminRoles[admin.role]} · {admin.site_name??"전체 사업장"} · 로그인 {admin.sessions}개</small></div>
-          <div className="actions wrap">
-            {admin.enabled&&<button className="btn" disabled={!org.enabled} aria-haspopup="dialog"
-              onClick={()=>manage({action:"manage",target:admin,oneOwner})}>권한·계정 관리</button>}
-            {admin.enabled&&<button className="btn" disabled={!admin.sessions} aria-haspopup="dialog" onClick={()=>set({admin,action:"logout"})}>강제 로그아웃</button>}
-            <button className={"btn"+(admin.enabled?" negative":"")} disabled={oneOwner} title={oneOwner?"마지막 조직 관리자입니다.":undefined}
-              aria-haspopup="dialog" onClick={()=>set({admin,action:admin.enabled?"disable":"enable"})}>{admin.enabled?"이용 중지":"이용 재개"}</button>
-          </div>
-        </li>;
-      })}</ul>}
+        <Empty>조건에 맞는 관리자가 없습니다.</Empty> : <>
+        <div className="staff-page-select">
+          <label><SelectPage total={rows.length} selected={count}
+            change={on=>selectRows(on?rows.map(a=>a.id):[])}/>현재 페이지 전체 선택</label>
+          {picked.length>0&&<button className="desk-clear" type="button" onClick={()=>selectRows([])}>{picked.length}명 선택 해제</button>}
+        </div>
+        {stale&&<p className="selection-notice" role="alert">목록이 변경됐습니다. 선택을 해제하고 다시 선택해 주세요.</p>}
+        <ul className="op-admin-list staff-accounts">{rows.map(admin=>
+          <li key={admin.id} data-picked={picked.includes(admin.id)} onClick={event=>{
+            if (event.target instanceof Element && !event.target.closest("label,input,button,a") && !window.getSelection()?.toString()) inspect(admin.id);
+          }}>
+            <label><input type="checkbox" className="row-select" aria-label={admin.login+" 선택"}
+              checked={picked.includes(admin.id)} onChange={()=>toggle(admin.id)}/></label>
+            <button className="staff-identity" type="button" aria-haspopup="dialog" onClick={()=>inspect(admin.id)}>
+              <strong>{admin.login}</strong> <Pill tone={admin.enabled?"good":"warn"}>{admin.enabled?"이용 중":"중지"}</Pill>
+              <small>{adminRoles[admin.role]} · {admin.site_name??"전체 사업장"} · 로그인 {admin.sessions}개</small>
+            </button>
+            {actions(admin)}
+          </li>)}</ul>
+        <Pager total={data.admins.length} page={currentPage} size={25} set={move}/>
+      </>}
+      {active&&<Modal inspector title={active.login} close={()=>inspect(undefined)}>
+        <section className="inspector-section">
+          <h3>기관 관리자 정보<Pill tone={active.enabled?"good":"warn"}>{active.enabled?"이용 중":"중지"}</Pill></h3>
+          <dl className="details">
+            <dt>기관</dt><dd>{org.name}<small>{tenantLabel(org.slug)}.mvpass.kr</small></dd>
+            <dt>아이디</dt><dd>{active.login}</dd>
+            <dt>권한</dt><dd>{adminRoles[active.role]}</dd>
+            <dt>담당 사업장</dt><dd>{active.site_name??"전체 사업장"}</dd>
+            <dt>접속 상태</dt><dd>{active.sessions?active.sessions+"개 세션 접속 중":"미접속"}</dd>
+          </dl>
+          {actions(active)}
+        </section>
+      </Modal>}
     </section>
     {task&&data&&<StaffCodes task={task} org={org} sites={data.sites} csrf={user.csrf} close={()=>manage(undefined)}
       saved={message=>{manage(undefined);onSaved(message);}}/>}
@@ -190,7 +242,7 @@ function ChangeDetails({entry, user, close}: {entry: Change; user: Operator; clo
       <dl className="details">
         <dt>사업장</dt><dd>{record.site}</dd>
         <dt>기기</dt><dd>{record.device}</dd>
-        <dt>앱 버전</dt><dd>{record.app_version || "확인 전"}</dd>
+        <dt>앱 버전</dt><dd>{appVersion(record.app_version) || "확인 전"}</dd>
         {record.camera && <><dt>인증 방식</dt><dd>{cameraLabels[record.camera]}</dd></>}
         {record.previous_expires && <><dt>기존 만료</dt><dd>{localDate(record.previous_expires).replace("T"," ")}</dd></>}
         <dt>변경 후</dt><dd>{record.expires ? localDate(record.expires).replace("T"," ")+" 만료" : "승인 중지"}</dd>
@@ -243,6 +295,7 @@ export function History({org,user,revision}:WorkspaceProps & {org?:Customer}) {
   const {data,error}=useResource<{items:Change[];total:number}>("/changes"+query({...params,offset:page*25}),revision,0,"platform");
   return <>
     {!org&&<div className="op-title"><div><h1>변경 이력</h1><p>기관 업무와 설정 변경, 운영자 접속 기록을 확인하세요.</p></div></div>}
+    <section className="desk-register" aria-label="변경 이력 목록">
     <div className="op-tools"><div role="group" aria-label="기록 구분">
       {[["","전체"],["customer","기관 설정"],["workspace","기관 업무"],["account","계정 관리"],...(!org?[["session","운영자 접속"]]:[])].map(([key="",text])=>
         <button key={key} aria-pressed={key===type} onClick={()=>{choose(key);setPage(0);}}>{text}</button>)}
@@ -277,6 +330,7 @@ export function History({org,user,revision}:WorkspaceProps & {org?:Customer}) {
       </div>
       <Pager total={data.total} page={page} size={25} set={setPage}/>
     </>:<Empty>표시할 기록이 없습니다.</Empty>}
+    </section>
     {detail && <ChangeDetails entry={detail} user={user} close={()=>inspect(undefined)}/>}
   </>;
 }

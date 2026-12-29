@@ -91,3 +91,44 @@ def test_staff_filters_share_the_same_export_and_unfiltered_owner_guard(trial):
         ]
     ] == ["auditing"]
     assert t.http.get(endpoint + "?role=invalid", headers=headers).status_code == 422
+
+
+@control
+def test_account_switcher_counts_only_the_bound_organization(trial):
+    url = BASE + "/account-scopes"
+    assert trial.http.get(url + "?view=people").status_code == 401
+    linked(trial)
+    other = Trial(trial.http, trial.cfg, trial.authority)
+    create_admin(other.slug, "localdesk", secrets.token_urlsafe(20), "manager", UUID(other.site))
+    headers = staff(trial)
+    for view, expected in (("staff", (1, 2)), ("people", (2, 1))):
+        for t, count in zip((trial, other), expected, strict=True):
+            result = trial.http.get(f"{url}?view={view}&current={t.org}", headers=headers)
+            first = result.json()["items"][0]
+            assert first["id"] == t.org and first["count"] == count
+            assert set(first) == {"id", "name", "slug", "count"}
+
+
+@control
+def test_selected_administrators_must_all_match_organization_and_filters(trial):
+    other = Trial(trial.http, trial.cfg, trial.authority)
+    headers = staff(trial)
+    create_admin(trial.slug, "localdesk", secrets.token_urlsafe(20), "manager", UUID(trial.site))
+
+    def path_for(t):
+        return BASE + f"/organizations/{t.org}/administrators"
+
+    def get(query):
+        return trial.http.get(path_for(trial) + query, headers=headers)
+
+    accounts = {a["login"]: a["id"] for a in get("").json()["admins"]}
+    foreign = trial.http.get(path_for(other), headers=headers).json()["admins"][0]["id"]
+    picked = "&picked=" + accounts["localdesk"]
+    export = "?excel=true" + picked
+    labels, n = opened(get(export))
+    assert n == 1 and "localdesk" in labels
+    assert opened(get(export + "&picked=" + accounts["owner"]))[1] == 2
+    assert get("?" + picked[1:]).status_code == 422
+    assert get("?excel=true" + picked * 26).status_code == 422
+    for extra in (picked, "&role=auditor", "&enabled=false", "&picked=" + foreign):
+        assert get(export + extra).status_code == 409

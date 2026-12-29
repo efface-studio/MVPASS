@@ -4,6 +4,7 @@ import hmac
 import secrets
 from collections.abc import Generator
 from dataclasses import dataclass
+from typing import Literal
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -16,6 +17,7 @@ from pydantic import Field, field_validator, model_validator
 from . import sheets
 from .auth import client_name, dummy, passwords, session_hash
 from .db import bind, needed
+from .db import connection as tenant_connection
 from .features import ALL, FEATURES, PLANS, Plan, extras, lock_org, selected
 from .schema import MIN_PASSWORD_LENGTH, Code, Data, Label, valid_password
 from .service_policy import YOUTH_PRESET, Operations
@@ -243,16 +245,69 @@ def logout(request: Request, response: Response, ctx: Operator = Depends(operato
     )
 
 
+@router.get("/account-scopes")
+def account_scopes(
+    view: Literal["people", "staff"],
+    current: UUID | None = None,
+    ctx: Operator = Depends(operator),
+    conn: Connection = Depends(tenant_connection, scope="function"),
+):
+    # Only counts belong in the quick switcher. Never grant the control role
+    # access to member records or open a workspace for a background count.
+    rows = ctx.conn.execute(
+        """SELECT id,name,slug FROM fp.organizations
+        WHERE enabled AND (%(staff)s OR 'people'=ANY(features))
+        ORDER BY (id=%(current)s::uuid) DESC,lower(name),id LIMIT 26""",
+        {"current": current, "staff": view == "staff"},
+    ).fetchall()
+    items = rows[:25]
+    for row in items:
+        org = row["id"]
+        if view == "people":
+            bind(conn, org)
+            count = conn.execute(
+                """SELECT count(*) AS n FROM users u JOIN organizations o ON o.id=u.org_id
+                WHERE u.org_id=%s AND o.enabled AND 'people'=ANY(o.features)""",
+                (org,),
+            )
+        else:
+            bind(ctx.conn, org)
+            count = ctx.conn.execute(
+                """SELECT count(*) AS n FROM fp.admins a
+                LEFT JOIN fp.workplaces w ON (w.org_id,w.id)=(a.org_id,a.site_id)
+                WHERE a.org_id=%s AND w.deleted_at IS NULL""",
+                (org,),
+            )
+        row["count"] = count.fetchone()["n"]
+    return {"items": items, "more": len(rows) > len(items)}
+
+
 @router.get("/organizations")
 def customers(
     q: str = Query("", max_length=80),
     enabled: bool | None = None,
     plan: Plan | None = None,
     feature: Code | None = None,
+    recent: bool = False,
+    sort: Literal["name", "plan", "features", "enabled", "created_at", "updated_at"] = "updated_at",
+    descending: bool = True,
+    picked: list[UUID] | None = Query(None, max_length=25),
     offset: int = Query(0, ge=0, le=10000000),
     ctx: Operator = Depends(operator),
     excel: bool = False,
 ):
+    if picked and not excel:
+        raise HTTPException(422, "선택 항목은 Excel 저장 시에만 지정할 수 있습니다.")
+    # Apply sorting before pagination. Only fixed SQL expressions can reach ORDER BY.
+    column = {
+        "name": "lower(name)",
+        "plan": "CASE plan WHEN 'basic' THEN 0 WHEN 'standard' THEN 1 ELSE 2 END",
+        "features": "cardinality(features)",
+        "enabled": "enabled",
+        "created_at": "created_at",
+        "updated_at": "updated_at",
+    }[sort]
+    order = column + (" DESC" if descending else " ASC")
     term = q.strip().lower()
     try:
         slug = address(term)
@@ -266,9 +321,13 @@ def customers(
         "offset": 0 if excel else offset,
         "plan": plan,
         "feature": feature,
+        "recent": recent,
+        "picked": picked,
     }
     criteria = """WHERE (%(plan)s::text IS NULL OR plan=%(plan)s)
         AND (%(feature)s::text IS NULL OR %(feature)s=ANY(features))
+        AND (NOT %(recent)s OR created_at >= now() - interval '30 days')
+        AND (%(picked)s::uuid[] IS NULL OR id=ANY(%(picked)s))
         AND (strpos(lower(name),%(q)s)>0 OR strpos(lower(slug),%(code)s)>0)"""
     where = criteria + " AND (%(enabled)s::boolean IS NULL OR enabled=%(enabled)s)"
     rows = ctx.conn.execute(
@@ -276,10 +335,14 @@ def customers(
         + COLUMNS
         + " FROM fp.organizations "
         + where
-        + " ORDER BY updated_at DESC,id LIMIT %(limit)s OFFSET %(offset)s",
+        + " ORDER BY "
+        + order
+        + ",id LIMIT %(limit)s OFFSET %(offset)s",
         args,
     ).fetchall()
     if excel:
+        if picked and len(rows) != len(picked):
+            raise HTTPException(409, "선택한 기관이 변경되었습니다. 목록을 다시 확인해 주세요.")
         return sheets.operator_file(ctx, "organizations", rows)
     totals = ctx.conn.execute(
         "SELECT count(*) AS total FROM fp.organizations " + where, args

@@ -5,7 +5,7 @@ import type { Context } from "@/lib/types";
 import "./excel-button.css";
 
 type Selected = "sites"|"devices"|"resources"|"events"|"usage"|"blocks"|"responses";
-type ExcelProps = {name:string; disabled?:boolean} & (
+type ExcelProps = {name:string; disabled?:boolean; selectionLabel?:string} & (
   | {ctx:Context;path:string}
   | {area:"platform";path:string}
   | {ctx:Context;group:Selected;rows?:ReadonlyArray<{id:string}>;site?:string;day?:string}
@@ -15,10 +15,14 @@ export function ExcelLabel() {
   return <><span className="excel-mark" aria-hidden="true"/>Excel</>;
 }
 
+export function canExport(ctx:Context) {
+  return ctx.session.role!=="auditor" && can(ctx.session,"xlsx");
+}
+
 export function ExcelButton(props:ExcelProps) {
   const [busy,pending]=useState(false);
   const [error,fail]=useState("");
-  if("ctx" in props&&(props.ctx.session.role==="auditor"||!can(props.ctx.session,"xlsx")))return null;
+  if("ctx" in props&&!canExport(props.ctx))return null;
   const disabled=props.disabled||("group" in props&&!props.rows?.length);
   async function download(){
     if(busy||disabled)return;
@@ -41,7 +45,7 @@ export function ExcelButton(props:ExcelProps) {
   return <>
     <button type="button" className="btn excel-button" disabled={disabled||busy} aria-busy={busy}
       title={props.name+" Excel 다운로드"} onClick={download}>
-      <ExcelLabel/>{busy&&<span role="status" className="sr-only">준비 중</span>}
+      <ExcelLabel/>{props.selectionLabel && <span>{props.selectionLabel}</span>}{busy&&<span role="status" className="sr-only">준비 중</span>}
     </button>
     {error&&<span className="excel-error" role="alert">{error}</span>}
   </>;

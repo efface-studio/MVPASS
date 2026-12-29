@@ -27,7 +27,7 @@ const adminTerms: Partial<Record<Tab,string>> = {
 const platformTerms: Partial<Record<PlatformTab,string>> = {
   dashboard:"서비스 운영 대시보드 오늘 현황",
   inquiries:"도입 상담 문의 내역 문의 관리 접수번호",
-  approvals:"키오스크 승인 단말 승인 기기 등록 승인 무결성 승인 얼굴 인증 승인 무브페이스",
+  approvals:"키오스크 승인 단말 승인 기기 등록 승인 무결성 승인 얼굴 인증 승인",
   users:"기관 사용자 기관별 사용자 관리 기관 회원 관리 회원 아이디 회원 계정 운영자 계정",
   list:"조직 회사 기관 목록 기관 검색 기관 업무 로고 강조색 브랜딩",
   features:"기능 설정 이용 등급 요금제 모듈 사용 기능",

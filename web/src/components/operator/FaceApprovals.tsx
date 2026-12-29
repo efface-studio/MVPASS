@@ -6,7 +6,7 @@ import { localDate, query, request, textField, useResource } from "@/lib/api";
 import { Empty, Loading, Modal, Pager, Pill } from "../Shared";
 import { updated, type Customer, type WorkspaceProps } from "./options";
 import { ExcelButton } from "../ExcelButton";
-import { approvalStates, approvalReasons, approvalLabel, cameraLabels, type FaceApproval, type FaceCamera } from "@/lib/faceApproval";
+import { appVersion, approvalStates, approvalReasons, approvalLabel, cameraLabels, type FaceApproval, type FaceCamera } from "@/lib/faceApproval";
 
 type Device = FaceApproval & {
   platform: "ios" | "ipados" | "android";
@@ -46,10 +46,10 @@ function account(item: Device) {
 }
 function appLabel(item: Device) {
   if (!item.moveface && item.reason === "connect") return "앱 연결 전";
-  const name = item.moveface ? "무브페이스" : "무브패스";
-  const version = item.app_version?.replace(/^moveface-/, "");
+  const version = appVersion(item.app_version);
   const platform = item.platform === "android" ? "Android" : item.platform === "ipados" ? "iPadOS" : "iOS";
-  return platform + " · " + name + (version ? " " + version : "");
+  if (item.moveface) return [platform, version, "출석 미기록"].filter(Boolean).join(" · ");
+  return platform + " · 무브패스" + (version ? " " + version : "");
 }
 function action(item: Device) {
   if (item.status === "active") return "기간 변경";
@@ -89,7 +89,7 @@ function ApprovalDialog({ target, user, close, saved }: {
     const details = item.organization + " · " + item.device;
     saved(stop ? details + " 기기의 승인을 중지했습니다." :
       details + " 기기를 " + end + "까지 승인했습니다. " +
-      (item.moveface ? "무브페이스에서 ‘승인 상태 확인’을 누르고 관리자 키를 입력하세요." : "무브패스에서 기기 동기화 후 관리자 메뉴의 ‘회원 얼굴 등록’을 열어 주세요."));
+      (item.moveface ? "기기에서 ‘승인 상태 확인’을 누르고 관리자 키를 입력하세요." : "무브패스에서 기기 동기화 후 관리자 메뉴의 ‘회원 얼굴 등록’을 열어 주세요."));
   }
   return <Modal title={"기기 " + label} save={stop ? "중지하기" : renew ? "변경 저장" : "승인하기"}
     danger={stop || shorter} close={close} onSave={submit}>
@@ -159,6 +159,7 @@ export function FaceApprovals({ org, revision, user, onSaved, initialStatus, ini
       <h1>기기 승인</h1>
       <p>iPhone, iPad, Android 키오스크의 얼굴 인증 방식과 승인 기간을 관리하세요.</p>
     </div><a className="op-link" href="#changes">변경 이력</a></div>}
+    <div className="desk-register">
     <form className="approval-filters" role="search" aria-label="기기 검색" onSubmit={event => {
       event.preventDefault();
       focus(""); setSearch(textField(new FormData(event.currentTarget), "q")); setPage(0);
@@ -212,10 +213,11 @@ export function FaceApprovals({ org, revision, user, onSaved, initialStatus, ini
             </div>
           </li>;
         })}</ul> : <Empty>{device || status || search ? "조건에 맞는 기기가 없습니다." :
-          "출석 체크용 키오스크 계정으로 로그인하고 기기를 동기화하세요. Android는 무브패스 0.6.5 시험 앱이 필요합니다. 무브페이스는 iPhone에서만 지원합니다."}</Empty>}
+          "출석 체크용 키오스크 계정으로 로그인하고 기기를 동기화하세요. Android는 무브패스 0.6.5 시험 앱이 필요합니다."}</Empty>}
       </div>
       <Pager total={data.total} page={page} set={setPage} size={25}/>
     </>}
+    </div>
     {target && <ApprovalDialog target={target} user={user} close={() => select(undefined)} saved={onSaved}/>}
   </section>;
 }

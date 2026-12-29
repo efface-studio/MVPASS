@@ -205,7 +205,10 @@ def administrators(
     site_id: UUID | None = None,
     enabled: bool | None = None,
     connected: bool | None = None,
+    picked: list[UUID] | None = Query(None, max_length=25),
 ):
+    if picked and not excel:
+        raise HTTPException(422, "선택 항목은 Excel 저장 시에만 지정할 수 있습니다.")
     bind(ctx.conn, org_id)
     needed(ctx.conn.execute("SELECT id FROM fp.organizations WHERE id=%s", (org_id,)).fetchone())
     admins = ctx.conn.execute(
@@ -217,6 +220,7 @@ def administrators(
         WHERE a.org_id=%(org)s AND w.deleted_at IS NULL)
         SELECT *, (SELECT count(*) FROM accounts WHERE role='owner' AND enabled) AS owners
         FROM accounts WHERE (%(role)s::text IS NULL OR role=%(role)s)
+            AND (%(picked)s::uuid[] IS NULL OR id=ANY(%(picked)s))
             AND (%(enabled)s::boolean IS NULL OR enabled=%(enabled)s)
             AND (%(site)s::uuid IS NULL OR site_id=%(site)s)
             AND (%(connected)s::bool IS NULL OR (sessions>0)=%(connected)s)
@@ -228,6 +232,7 @@ def administrators(
             site=site_id,
             enabled=enabled,
             connected=connected,
+            picked=picked,
             q=q.strip().lower(),
         ),
     ).fetchall()
@@ -235,6 +240,8 @@ def administrators(
     for row in admins:
         del row["owners"]
     if excel:
+        if picked and len(admins) != len(picked):
+            raise HTTPException(409, "선택한 관리자가 변경되었습니다. 목록을 다시 확인해 주세요.")
         return sheets.operator_file(ctx, "administrators", admins, org_id=org_id)
     sites = ctx.conn.execute(
         """SELECT id,name,location,enabled FROM fp.workplaces WHERE org_id=%s AND deleted_at IS NULL ORDER BY name""",

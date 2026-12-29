@@ -287,6 +287,7 @@ export function Inquiries({ user, revision, initialStatus, initialReceipt }: Wor
           <ExcelButton area="platform" name="도입 문의" path={"/inquiries"+query({status,receipt,excel:"true"})}/>
         </div>
       </div>
+      <section className="desk-register" aria-label="문의 목록">
       <div className="op-tools inquiry-tools">
         <div role="group" aria-label="상담 상태">
           {filters.map((key) => (
@@ -401,6 +402,7 @@ export function Inquiries({ user, revision, initialStatus, initialReceipt }: Wor
           <Pager page={page} set={move} total={status ? data.counts[status] : total} size={pageSize} />
         </>
       )}
+      </section>
       {id && (
         <InquiryDetails id={id} user={user} revision={revision} dismiss={() => open("")} changed={changed} />
       )}

@@ -1,0 +1,183 @@
+/* The list and the controls operating on it share one boundary. Keep
+   popovers and dialog portals outside any clipped scrolling region. */
+.desk-shell .workarea :is(.people-list,.device-list,.desk-register,.op-current-scope) {
+  min-width: 0; border: 1px solid var(--desk-stroke); border-radius: var(--section-radius); background: white;
+}
+.desk-shell .workarea :is(.people-list,.device-list,.desk-register) > :is(.surface,.op-directory) {
+  border: 0; border-radius: 0 0 var(--section-radius) var(--section-radius);
+}
+.desk-shell .workarea :is(.people-list,.device-list) > .list-tools,
+.desk-shell .workarea .desk-register > :is(.approval-filters,.inquiry-tools) {
+  padding: 14px var(--column-space); margin: 0; gap: 9px;
+}
+.desk-shell .workarea .desk-register > :is(.list-tools,.op-tools,.history-filters,.op-filter-row) {
+  margin: 0; padding: 12px var(--column-space);
+}
+.desk-shell .workarea .desk-register > :is(.history-filters,.op-filter-row) { padding-top: 0; }
+.desk-shell .workarea .desk-register > :is(.ota-table,.ota-records) { margin-top: 0; }
+.desk-shell .workarea .desk-register > .ota-awaiting {
+  border-inline-start: 2px solid #b5781b; padding-left: 9px; color: #755218;
+  font-size: 13px; line-height: 1.6; margin: 1px var(--column-space) 14px;
+}
+.desk-shell .workarea .people-list > .directory-filters { padding: 0 var(--column-space) 14px; margin: 0; }
+.desk-shell .workarea :is(.desk-register,.device-list) .empty,
+.desk-shell .workarea .surface > .empty {
+  display: grid; place-content: center; justify-items: center; min-height: 172px;
+  line-height: 1.7; padding: 34px clamp(14px,4vw,58px); overflow-wrap: anywhere; word-break: keep-all;
+}
+.desk-shell .workarea .desk-register > .inquiry-clear { margin: 0 var(--column-space) 14px; }
+.desk-shell .workarea .desk-register > .op-success { margin-inline: var(--column-space); }
+.desk-shell .workarea :is(.op-title,.page-title) p {
+  color: var(--desk-muted); font-weight: 440; font-size: 13px; line-height: 1.6; margin-top: 6px; text-wrap: pretty;
+}
+.desk-shell .workarea :is(.op-settings,.op-edit) { gap: var(--desk-space); }
+.desk-shell .workarea :is(.op-settings,.op-edit) > div > .op-block + .op-block { margin-top: var(--desk-space); }
+.desk-shell .workarea .op-tiers button[aria-pressed=true],
+.desk-shell .workarea .approval-presets .btn[aria-pressed=true] {
+  color: var(--color-sea); border-color: currentColor; background: white;
+  box-shadow: inset 0 0 0 .5px currentColor;
+}
+.desk-shell .workarea .op-extra-list { background: white; border: 1px solid var(--desk-stroke); border-radius: 7px; }
+.desk-shell .workarea .op-plans {
+  padding: 0 var(--column-space); background: white;
+  border: 1px solid var(--desk-stroke); border-radius: var(--section-radius);
+}
+.desk-shell .op-plans .section-head { padding: 0; }
+.desk-shell .op-plans progress::-webkit-progress-bar { background: var(--edge); }
+.desk-shell .op-matrix h3 {
+  padding: 10px var(--column-space); color: var(--desk-ink); background: white;
+  border-top: 1px solid var(--desk-stroke); font-weight: 680;
+}
+.desk-shell .op-gridrow.head { background: var(--table-head); color: var(--desk-muted); }
+.desk-shell .op-gridrow:is(:hover,:focus-visible) { background: var(--row-hover); }
+.desk-shell .workarea .op-matrix .op-gridrow > :first-child { overflow-wrap: anywhere; }
+.desk-shell .workarea .op-title + .op-sections { margin-bottom: var(--desk-space); }
+.desk-shell .workarea .op-sections a[aria-current=page] { color: var(--color-sea); border-bottom-color: currentColor; }
+.desk-shell .workarea .pending-filter[aria-pressed=true] {
+  color: var(--color-sea); background: white; border-color: currentColor; box-shadow: inset 0 0 0 .5px currentColor;
+}
+.desk-shell .workarea .op-current-scope { margin-bottom: var(--desk-space); padding: 14px var(--column-space); gap: 12px; }
+.desk-shell .op-current-scope strong { font-size: 15px; }
+@media (min-width: 941px) {
+  .desk-shell .workarea { --control: 34px; font-size: 13px; }
+  .desk-shell .workarea .stack { gap: var(--desk-space); }
+  .desk-shell .workarea .op-edit .op-review {
+    top: calc(var(--bar) + var(--desk-tabs) + var(--desk-space));
+    max-height: calc(100dvh - var(--bar) - var(--desk-tabs) - var(--desk-foot) - 2 * var(--desk-space));
+  }
+  .desk-shell .workarea .op-edit [tabindex="-1"] {
+    scroll-margin-top: calc(var(--bar) + var(--desk-tabs) + var(--desk-space));
+  }
+  .desk-shell .workarea .op-gridrow {
+    font-size: 13px; min-height: var(--desk-row); padding: 9px var(--column-space);
+  }
+  .desk-shell .workarea .op-gridrow.head { font-size: 12px; min-height: 36px; }
+  .desk-shell .workarea .op-title + .op-sections { margin-top: 0; }
+  .desk-shell .workarea .op-sections a { font-size: 13px; }
+  .desk-shell .workarea .op-review strong { font-size: 18px; }
+  .desk-shell .workarea .op-review dl div { font-size: 13px; }
+  .desk-shell .workarea .section-head { min-height: 52px; }
+  .desk-shell .workarea :is(.op-block,.op-review) { padding: 21px 24px; }
+  .desk-shell .workarea :is(.op-block,.op-review,.section-head) > h2 { font-size: 16px; font-weight: 660; }
+  .desk-shell .workarea .op-block > p { font-size: 13px; }
+  .desk-shell .workarea .surface > :is(.toolbar,.filters) { padding: 14px var(--column-space); gap: 8px; }
+  .desk-shell .workarea :where(.btn,.pick-trigger,.link,.calendar-trigger) {
+    min-height: var(--control); padding-block: 6px; border-radius: 6px; font-size: 13px; gap: 6px;
+  }
+  .desk-shell .workarea .btn { padding-inline: 12px; }
+  .desk-shell .workarea .btn svg { width: 16px; height: 16px; }
+  .desk-shell .workarea :is(.list-tools,.directory-filters,.toolbar,.filters,.op-tools,.staff-heading,.op-title,.approval-filters,.approval-select,.matrix-filters,.op-filter-row,.history-filters)
+    :is(.btn,.pending-filter,.pick-trigger,input[type=search],.calendar-trigger) {
+    min-height: var(--control); border-radius: 6px; font-size: 13px; padding-block: 6px;
+  }
+  .desk-shell .workarea :is(.approval-filters,.directory-filters,.list-tools,.op-tools) .link {
+    font-size: 13px; min-height: 34px; padding-block: 5px;
+  }
+  .desk-shell .workarea .list-tools .search input[type=search] { width: min(275px,100%); }
+  .desk-shell .workarea .directory-filters .pick-trigger { min-width: 130px; }
+  .desk-shell .workarea :is(.list-count,.pager,.op-tools [role=group] button) { font-size: 13px; }
+  .desk-shell .workarea :is(.record-list,.device-table,.inquiry-line,.journal-row,.approval-row,.ota-row) { font-size: 13px; }
+  .desk-shell .workarea :is(.inquiry-org strong,.approval-name strong,.approval-site strong) { font-size: 14px; }
+  .desk-shell .workarea :is(.op-tools,.op-sections) { margin-bottom: var(--desk-space); }
+  .desk-shell .workarea :is(.journal-head,.approval-head,.inquiry-line[aria-hidden],.ota-labels),
+  .desk-shell .workarea :is(.record-list,.device-table) th {
+    color: var(--desk-muted); background: var(--table-head); font-size: 12px;
+    line-height: 18px; font-weight: 590; padding-block: 9px;
+  }
+  .desk-shell .workarea :is(button.inquiry-line,button.journal-row,.approval-row:not(.approval-head),.ota-row:not(.ota-labels)) {
+    padding-block: 11px; min-height: var(--desk-row);
+  }
+  .desk-shell .workarea :is(button.inquiry-line,button.journal-row):is(:hover,:focus-visible) { background: var(--row-hover); }
+  .desk-shell .workarea .pager { min-height: 45px; padding: 5px var(--column-space); }
+  .desk-shell .workarea .pager .icon { width: 32px; min-height: 32px; }
+  .desk-shell .workarea dialog { --control: 38px; font-size: 14px; }
+  .desk-shell .workarea dialog:not(.inspector,.drawer) { border-radius: 12px; }
+  .desk-shell .workarea dialog > form > :is(header,footer) { padding: 12px 21px; }
+  .desk-shell .workarea dialog > form > header h2 { font-size: 17px; line-height: 1.5; overflow-wrap: anywhere; }
+  .desk-shell .workarea dialog > form > .fields > label { font-size: 13px; }
+  .desk-shell .workarea dialog > form > footer .btn { min-width: 76px; padding-inline: 15px; }
+}
+.desk-shell .people-list .people-mobile-select { display: none; }
+/* Reserve the width of the two-digit selection count before the first check. */
+@media (min-width: 761px) {
+  .desk-shell .people-list .list-buttons .excel-button { min-width: 158px; }
+}
+@media (min-width: 941px) {
+  .desk-shell .people-list .list-buttons .excel-button { min-width: 145px; }
+  .desk-shell .people-list .people-summary { min-width: 160px; }
+}
+.desk-shell .people-list .people-select {
+  display: flex; flex-direction: row; align-items: center; gap: 12px; cursor: pointer;
+  font: inherit; color: inherit; margin: 0;
+}
+.desk-shell .people-select > label, .op-shell .staff-accounts > li > label {
+  display: grid; place-items: center; min-height: 36px; margin: 0; cursor: pointer;
+}
+.desk-shell .person-identity, .op-shell .staff-identity {
+  min-width: 0; max-width: 100%; text-align: left; overflow-wrap: anywhere; color: inherit; font: inherit;
+}
+.desk-shell .person-identity:is(:hover,:focus-visible) b, .op-shell .staff-identity:is(:hover,:focus-visible) strong {
+  color: var(--color-sea); text-decoration: underline; text-underline-offset: 3px;
+}
+.desk-shell .people-list .record-list tr[data-picked] { cursor: pointer; }
+.desk-shell .people-list .record-list tr[data-picked=true] > td { background-color: var(--desk-soft); }
+.desk-shell .people-list .selection-notice { padding: 0 var(--column-space) 12px; font-size: 13px; }
+.desk-shell .people-summary { display: flex; align-items: center; gap: 10px; min-height: var(--control); margin-inline-start: auto; }
+.desk-shell .people-summary .desk-clear { min-height: var(--control); white-space: nowrap; }
+@container (max-width: 690px) {
+  .desk-shell .people-list th .people-select { display: none; }
+  .desk-shell .people-list label.people-mobile-select {
+    display: flex; align-items: center; flex-direction: row; gap: 12px; padding: 0 16px;
+    min-height: 46px; font-size: 14px; background: var(--table-head); cursor: pointer;
+  }
+  .desk-shell .people-list td .people-select { min-height: 44px; }
+  .desk-shell .people-list .record-list tbody tr { border-top-color: #b7c2d1; }
+  .desk-shell .people-list .record-list tr[data-picked=true] { background-color: var(--desk-soft); }
+}
+@container (min-width: 691px) {
+  .desk-shell .workarea .people-list .record-list :is(th,td) { border-block-start-color: #cbd3df; }
+  .desk-shell .workarea .people-list .record-list tr[data-picked=true] > td:first-child { box-shadow: inset 3px 0 var(--color-sea); }
+  .desk-shell .workarea .record-list td { height: var(--desk-row); padding-block: 8px; }
+  .desk-shell .workarea .record-list :is(th,td):first-child { padding-left: var(--column-space); }
+  .desk-shell .workarea .record-list :is(th,td):last-child { padding-right: var(--column-space); }
+  .desk-shell .workarea .record-list td small { font-size: 12px; }
+}
+@container (min-width: 870px) {
+  .desk-shell .workarea .device-table td { height: var(--desk-row); padding-block: 8px; }
+}
+@media (max-width: 940px) {
+  .desk-shell .workarea :is(.desk-register,.people-list,.device-list) { --column-space: 14px; }
+  .desk-shell .workarea .people-list > .directory-filters {
+    display: grid; grid-template-columns: repeat(auto-fit,minmax(min(145px,100%),1fr)); align-items: stretch;
+  }
+  .desk-shell .workarea .people-list .directory-filters .pick-trigger {
+    min-width: 0; padding-inline: 9px; display: flex; gap: 4px; font-size: 13px;
+  }
+  .desk-shell .workarea .people-list .directory-filters .pick-trigger span {
+    white-space: normal; overflow-wrap: anywhere; word-break: keep-all;
+  }
+  .desk-shell .workarea .people-summary { grid-column: 1 / -1; margin: 0; min-height: 42px; }
+  .desk-shell .workarea .people-summary .desk-clear { min-height: 42px; }
+  .desk-shell .workarea .op-current-scope > div { flex: 1 0 100%; }
+  .desk-shell .workarea .op-current-scope .link { margin-left: auto; }
+}

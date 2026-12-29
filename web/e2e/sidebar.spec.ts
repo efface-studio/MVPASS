@@ -161,7 +161,7 @@ for (const operator of [false, true]) {
         await expect(identity).toBeVisible();
         await expect(identity).toHaveCSS("font-size",initial.fontSize);
         if (width >= 1160) {
-          if (width >= 1360) expect((await rail.boundingBox())!.width).toBeGreaterThanOrEqual(300);
+          expect((await rail.boundingBox())!.width).toBe(208);
           await page.getByRole("button",{name:"사이드바 접기"}).press("Enter");
           await expect(rail).toHaveCSS("width","120px");
           await page.getByRole("button",{name:"사이드바 펼치기"}).press("Enter");

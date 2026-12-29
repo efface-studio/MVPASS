@@ -5,7 +5,8 @@ import { tenantLabel } from "@/lib/tenantAddress";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Building2, ClipboardList, CloudUpload, Home, Inbox, KeyRound, Layers3, LogOut, Menu, Plus, RefreshCw, ScanFace, Settings2, ShieldCheck, UserCircle2, UsersRound, X } from "lucide-react";
 import { errorText, request, useResource } from "@/lib/api";
-import { Brand, focusDialogTrigger, Loading, Pill } from "../Shared";
+import { AccountLabel, DeskActions, WindowStrip, WorkspaceFrame } from "../desk/WorkspaceFrame";
+import { Brand, Loading, Pill } from "../Shared";
 import { HeaderMenu, useMenuPlacement, WorkspaceNavigation } from "../WorkspaceNavigation";
 import { UnifiedSearch } from "../UnifiedSearch";
 import { ToolPopup } from "../ConsoleTools";
@@ -82,7 +83,8 @@ export default function Workspace({user,exit}:{user:Operator;exit:()=>void}) {
   }
   const layout = useMenuPlacement(true);
   const items = tabs.map(([id, label, short, group]) => ({id, label, short, group, icon: icons[id]}));
-  return <div className="shell op-shell" data-placement={layout.placement} onClickCapture={focusDialogTrigger}>
+  return <WorkspaceFrame className="op-shell" placement={layout.placement} roleName="서비스 운영"
+    current={items.find(item=>item.id===tab)?.label ?? ""}>
     <a className="skip" href="#op-content" onClick={event=>{event.preventDefault();main.current?.focus();}}>본문으로 이동</a>
     <header className="topbar">
       <button className="menu icon" aria-label="메뉴 열기" onClick={()=>drawer.current?.showModal()}><Menu/></button>
@@ -91,10 +93,11 @@ export default function Workspace({user,exit}:{user:Operator;exit:()=>void}) {
       <HeaderMenu items={items} current={tab} layout={layout}/>
       <div className="tools">
         <UnifiedSearch key={hash} area="platform" user={user} items={items}/>
+        <DeskActions/>
         <button className="tool-button refresh-tool" aria-label="새로고침" data-tip="새로고침" onClick={()=>reload("최신 정보를 불러왔습니다.")}><RefreshCw/></button>
         <a className="tool-button" href="#changes" aria-label="운영 이력" data-tip="변경 이력"><ClipboardList/></a>
         <a className="tool-button quick-tool" href="#new" aria-label="새 기관 등록"><Plus/><span>기관 등록</span></a>
-        <ToolPopup label="운영자 계정" className="account-tool" icon={<span className="avatar">{user.login.charAt(0).toUpperCase()}</span>}>
+        <ToolPopup label="운영자 계정" className="account-tool" icon={<AccountLabel login={user.login}/>}>
           <div className="profile"><b>{user.login}</b><small>MVPASS 서비스 운영자</small></div>
           <a className="tool-choice" href="#account"><UserCircle2/>내 계정</a>
           <button className="tool-choice" type="button" onClick={logout}><LogOut/>로그아웃</button>
@@ -108,6 +111,7 @@ export default function Workspace({user,exit}:{user:Operator;exit:()=>void}) {
       <button className="btn" onClick={()=>{drawer.current?.close();void logout();}}>로그아웃</button>
     </WorkspaceNavigation>
     <div className="workarea">
+      <WindowStrip items={items} current={tab} route={hash} initial={["users"]}/>
       <main className="op-main" id="op-content" ref={main} tabIndex={-1}>
         {error&&<p className="notice error" role="alert">{error}</p>}
         {message&&<div className="op-success"><strong role="status">{message}</strong>
@@ -141,5 +145,5 @@ export default function Workspace({user,exit}:{user:Operator;exit:()=>void}) {
             <OrganizationList {...props} key={hash} mode={tab} filters={filters}/>}
       </main>
     </div>
-  </div>;
+  </WorkspaceFrame>;
 }

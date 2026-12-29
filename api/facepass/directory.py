@@ -103,7 +103,14 @@ def shared_members(ctx: Admin, site: UUID | None, now: int) -> list[str]:
     return [r["pair"] for r in pairs]
 
 
-def directory(ctx: Admin, site: UUID | None, f: Directory, limit: int, offset: int):
+def directory(
+    ctx: Admin,
+    site: UUID | None,
+    f: Directory,
+    limit: int,
+    offset: int,
+    picked: list[UUID] | None = None,
+):
     if f.account:
         ctx.owner()
         ctx.contract.require("member")
@@ -136,6 +143,7 @@ def directory(ctx: Admin, site: UUID | None, f: Directory, limit: int, offset: i
                 AND (m.org_id,m.user_id)=(u.org_id,u.id)
                 AND (%(site)s::uuid IS NULL OR m.site_id=%(site)s)
             WHERE u.org_id=%(org)s AND (%(enabled)s::bool IS NULL OR u.enabled=%(enabled)s)
+            AND (%(picked)s::uuid[] IS NULL OR u.id=ANY(%(picked)s))
             AND CASE %(account)s::text WHEN 'linked' THEN m.id IS NOT NULL
                 WHEN 'unlinked' THEN m.id IS NULL ELSE true END
             AND (%(q)s='' OR strpos(lower(u.name),lower(%(q)s))>0
@@ -167,6 +175,7 @@ def directory(ctx: Admin, site: UUID | None, f: Directory, limit: int, offset: i
             org=ctx.org,
             site=site,
             enabled=f.enabled,
+            picked=picked,
             account=f.account,
             face=f.face,
             start=start,

@@ -175,21 +175,23 @@ function PeriodDetails({ data, metrics, breakdowns, selected, select, axis, setA
       })}
     </div>
     <div className="insight-body">
-      <div className="trend-tools">
-        <dl className="trend-facts">
-          <div><dt>하루 평균</dt><dd>{(total / counts.length).toLocaleString("ko-KR", {maximumFractionDigits:1})}{current.unit}</dd></div>
-          <div><dt>기록이 있는 날</dt><dd>{counts.filter(n => n > 0).length}일</dd></div>
-          <div><dt>가장 많은 시간</dt><dd>{peak >= 0 && total ? peak + ":00–" + peak + ":59" : "—"}</dd></div>
-          <div><dt>증감률</dt><dd>{delta === null ? (custom?"비교 0":"직전 0") + current.unit : (delta > 0 ? "+" : "") + delta.toFixed(1) + "%"}</dd></div>
-        </dl>
-        {data.hours && <div role="group" aria-label="통계 구분">
-          {(["날짜", "요일", "시간대"] as const).map(key =>
-            <button key={key} type="button" aria-pressed={key === axis} onClick={() => setAxis(key)}>
-              {key === "날짜" ? "일별" : key + "별"}
-            </button>)}
-        </div>}
-      </div>
       <ActivityChart title={current.label + " " + intervals[axis]} key={current.key + axis + data.daily.length}
+        controls={data.hours && <div className="trend-tools">
+          <div role="group" aria-label="통계 구분">
+            {(["날짜", "요일", "시간대"] as const).map(key =>
+              <button key={key} type="button" aria-pressed={key === axis} onClick={() => setAxis(key)}>
+                {key === "날짜" ? "일별" : key + "별"}
+              </button>)}
+          </div>
+        </div>}
+        summary={
+          <dl className="trend-facts">
+            <div><dt>하루 평균</dt><dd>{(total / counts.length).toLocaleString("ko-KR", {maximumFractionDigits:1})}{current.unit}</dd></div>
+            <div><dt>기록이 있는 날</dt><dd>{counts.filter(n => n > 0).length}일</dd></div>
+            <div><dt>가장 많은 시간</dt><dd>{peak >= 0 && total ? peak + ":00–" + peak + ":59" : "—"}</dd></div>
+            <div><dt>증감률</dt><dd>{delta === null ? (custom?"비교 0":"직전 0") + current.unit : (delta > 0 ? "+" : "") + delta.toFixed(1) + "%"}</dd></div>
+          </dl>
+        }
         series={[current.label]} unit={current.unit} {...graph} customComparison={custom}
         onPoint={inspect?index=>{
           const point=graph.points[index];

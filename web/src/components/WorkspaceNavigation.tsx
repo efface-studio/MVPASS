@@ -1,5 +1,5 @@
 import { useState, type ReactNode, type RefObject, type MouseEvent } from "react";
-import { LayoutGrid, PanelLeft, PanelTop, X, type LucideIcon } from "lucide-react";
+import { ChevronDown, LayoutGrid, PanelLeft, PanelTop, X, type LucideIcon } from "lucide-react";
 import { WorkspaceRail } from "./WorkspaceRail";
 import { Brand } from "./Shared";
 
@@ -91,13 +91,24 @@ export function WorkspaceNavigation<T extends string>({
       <span className="nav-short" aria-hidden="true">{short}</span>
       <span className="nav-full">{label}</span>
     </a>;
+  const [folded, fold] = useState<string[]>([]);
+  const [previous, setPrevious] = useState(current);
+  if (previous !== current) {
+    setPrevious(current);
+    if (active && folded.includes(active)) fold(folded.filter(group=>group!==active));
+  }
   const links = <nav aria-label={label}>
     {Array.from(new Set(items.map(item => item.group))).map(group =>
       <div className="nav-group" key={group}>
-        <p>{group}</p>
-        {items.filter(item => item.group === group).map(itemLink)}
+        <button className="nav-heading" type="button" aria-expanded={!folded.includes(group)}
+          onClick={()=>fold(folded.includes(group) ? folded.filter(value=>value!==group) : [...folded,group])}>
+          {operator && group === "업무" ? "운영 관리" : group}<ChevronDown size={14} aria-hidden/>
+        </button>
+        {items.filter(item => item.group === group && item.id !== "account").map(itemLink)}
       </div>
     )}
+    {items.filter(item => item.id === "account").map(item=>
+      <div className="nav-group nav-account" key={item.id}>{itemLink(item)}</div>)}
   </nav>;
   const allMenus = <button type="button" className="rail-toggle" aria-label="전체 메뉴"
     aria-haspopup="dialog" onClick={() => drawer.current?.showModal()}>
