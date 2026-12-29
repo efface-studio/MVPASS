@@ -24,9 +24,11 @@ internal fun headEvidence(directory: File?, method: String, block: (Writer, Head
     val args = InstrumentationRegistry.getArguments()
     val corroborated = args.getString("corroborated", "false").toBooleanStrict()
     val paired = args.getString("paired", "false").toBooleanStrict()
+    val oblique = args.getString("oblique", "false").toBooleanStrict()
     require(!corroborated || paired)
+    require(!oblique || corroborated)
     fun render(out: Writer) {
-        val pairing = if (paired) HeadPairing(corroborated) else null
+        val pairing = if (paired) HeadPairing(corroborated, oblique) else null
         pairing.use { block(out, pairing) }
     }
     File(directory, "$method.tsv").bufferedWriter().use { candidate ->

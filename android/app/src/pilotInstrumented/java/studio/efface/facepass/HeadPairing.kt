@@ -6,8 +6,9 @@ import java.util.IdentityHashMap
 /** Link the paired measurements to the unchanged enrollment and order controls by
  * object reference only. Visiting vectors are dropped after the current comparisons.
  */
-internal class HeadPairing(corroborated: Boolean) : AutoCloseable {
-    val camera = StudyCamera(corroborated)
+internal class HeadPairing(corroborated: Boolean, oblique: Boolean = false) : AutoCloseable {
+    private val profile = if (oblique) StudyOblique(Replay.context) else null
+    val camera = StudyCamera(corroborated, profile)
     private val views = IdentityHashMap<Vector, StudyView>()
     private val templates = IdentityHashMap<List<Vector>, StudyTemplate>()
     private val supports = IdentityHashMap<List<Vector>, StudySupport>()
@@ -16,13 +17,18 @@ internal class HeadPairing(corroborated: Boolean) : AutoCloseable {
 
     fun remember(view: StudyView) { views[view.direct] = view }
 
+    fun measured(keys: List<Vector>): List<StudyView> = keys.map { views.getValue(it) }
+
     fun release(probes: List<Vector>) {
         visit = null
         observations = null
         probes.forEach { views.remove(it)?.regions?.clear() }
     }
 
-    override fun close() = clear()
+    override fun close() {
+        clear()
+        profile?.close()
+    }
 
     fun clear() {
         visit = null
@@ -33,15 +39,19 @@ internal class HeadPairing(corroborated: Boolean) : AutoCloseable {
         supports.clear()
     }
 
-    fun compare(probes: List<Vector>, roster: List<List<Vector>>): StudyOutcomes {
-        val records = roster.map { record ->
-            supports.getOrPut(record) { StudySupport(StudySamples(record.map { views.getValue(it) })) }
-        }
+    fun observation(probes: List<Vector>): StudyVisit {
         if (observations !== probes) {
-            visit = StudyVisit(probes.map { views.getValue(it) })
+            visit = StudyVisit(measured(probes))
             observations = probes
         }
-        return checkNotNull(visit).compare(records)
+        return checkNotNull(visit)
+    }
+
+    fun compare(probes: List<Vector>, roster: List<List<Vector>>): StudyOutcomes {
+        val records = roster.map { record ->
+            supports.getOrPut(record) { StudySupport(StudySamples(measured(record))) }
+        }
+        return observation(probes).compare(records)
     }
 
     fun write(probes: List<Vector>, roster: List<List<Vector>>, ids: List<String>,
