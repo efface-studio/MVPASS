@@ -414,6 +414,51 @@
     orderDetails({engine, version}, "scale", second);
   }
 
+  function rosterTargets(parent, rows, sources, headings, scores) {
+    const details = el("details", null, "target-rosters");
+    const filters = el("div", null, "tabs");
+    const device = el("div", null, "switch");
+    const output = el("div");
+    const methods = { sequence: "순차", reverse: "역순", seq: "순차", rev: "역순", max: "최대 명단",
+      single: "단독", pool: "진단 정순", back: "진단 역순" };
+    const order = Object.keys(methods);
+    const sourceOrder = new Intl.Collator("en", {numeric: true});
+    filters.id = "target-study";
+    device.id = "target-camera";
+    for (const [group, label] of [[filters, "개발 묶음"], [device, "등록 카메라"]]) {
+      group.setAttribute("role", "group");
+      group.setAttribute("aria-label", label);
+    }
+    const label = x => {
+      const parts = x.source.split("-");
+      const count = ["seq", "rev", "pool", "back"].includes(x.method) ? " " + parts[1] + "명 시도" : "";
+      return methods[x.method] + count + " · " + Number(parts.at(-1)) / 1000 + "m";
+    };
+    function select(study) {
+      buttons(filters.id, Object.fromEntries(rows.map(x => [x.study, studies[x.study]])), study, select);
+      const galleries = sources.filter(x => x.study === study);
+      const profile = x => x.source.split("-").at(-2);
+      const choices = Object.fromEntries(Object.entries(cameras).filter(([id]) => galleries.some(x => profile(x) === id)));
+      function show(camera) {
+        buttons(device.id, choices, camera, show);
+        const current = galleries.filter(x => profile(x) === camera).sort((a, b) =>
+          order.indexOf(a.method) - order.indexOf(b.method) || sourceOrder.compare(a.source, b.source));
+        output.replaceChildren(table(studies[study] + " · " + cameras[camera] + " 기준 명단",
+          ["등록 방식", "명단", ...headings, "동률", "오선택"], current.map(x =>
+            [label(x), el("span", x.roster ? [...x.roster].join("·") : "없음", "roster-names"),
+              ...scores(x), n(x.ties), n(x.blocked)])));
+      }
+      show(Object.keys(choices)[0]);
+    }
+    details.append(el("summary", "묶음과 등록 카메라별로 명단 확인하기"), filters,
+      el("p", "명단을 만든 카메라를 선택하세요. 방문은 다른 카메라에서 촬영한 경우까지 포함해요. 진단 명단에는 함께 등록할 수 없던 사람도 들어 있어요."),
+      device, output);
+    details.addEventListener("toggle", () => {
+      if (details.open && !output.childElementCount) select(rows[0].study);
+    });
+    parent.append(details);
+  }
+
   function developmentTargets({ engine, version }) {
     const rows = data.developmentTargets.filter(x => x.engine === engine && x.version === version);
     const target = id("target-body");
@@ -443,8 +488,8 @@
     target.append(table(name + " · 첫 판독", ["개발 묶음", ...headings, "동률", "오선택"],
       [...rows.map(x => [studies[x.study], ...scores(x), n(x.ties), n(x.blocked)]),
         ["전체 합계", ...scores(all), n(all.ties), n(all.blocked)]]));
-    target.append(el("p", "충족 표시는 반올림 전 99.8% 이상일 때만 나와요. 동률일 때 잘못 선택한 " +
-      n(all.tie_selection) + "건도 오선택에 포함했어요. 명단별 기록은 전체 CSV 묶음의 target_rosters.csv에서 볼 수 있어요."));
+    target.append(el("p", "충족 표시는 반올림 전 99.8% 이상일 때만 나와요. 앞사람이 둘인 거리 동률에서 이름을 선택하면 오선택으로 집계해요. 해당 사례는 " +
+      n(all.tie_selection) + "건이에요. 명단별 기록은 전체 CSV 묶음의 target_rosters.csv에서도 볼 수 있어요."));
     const selected = el("details");
     selected.append(el("summary", "목표를 달성한 묶음만 고르면 어떻게 달라지나요?"));
     selected.append(el("p", "성적을 확인한 뒤 조건에 맞는 묶음만 골라 합치면 선택 편향이 생겨요. 선별한 값으로 전체 성능이나 실제 인증률을 설명할 수 없어요."));
@@ -458,6 +503,8 @@
       }
     }
     target.append(selected);
+    const sources = data.developmentRosters.filter(x => x.engine === engine && x.version === version);
+    if (sources.length) rosterTargets(target, rows, sources, headings, scores);
   }
 
   function security(current, target) {

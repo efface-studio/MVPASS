@@ -426,6 +426,7 @@ class Report:
             "galleryScenes": self.rows["fresh_scenes"],
             "galleryMembers": self.rows["fresh_members"],
             "developmentTargets": self.rows["target_studies"],
+            "developmentRosters": self.rows["target_rosters"],
             "developmentSubsets": self.rows["target_subsets"],
             "repeats": self.rows["repeat_summary"],
             "repeatCells": self.rows["repeat_cells"],

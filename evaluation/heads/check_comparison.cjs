@@ -172,8 +172,9 @@ async function inspect(browser, width) {
           assert.ok(displayed[i][j].includes(hits * 500 >= total * 499 ? "충족" : "미달"));
         }
       }
-      await targets.locator("summary").click();
-      assert.ok((await targets.locator("details").textContent()).includes("선택 편향"));
+      const selection = targets.locator("details").first();
+      await selection.locator("summary").click();
+      assert.ok((await selection.textContent()).includes("선택 편향"));
       for (const x of data.developmentSubsets.filter(x => [engine, "combined"].includes(x.engine))) {
         const eligible = data.developmentTargets.filter(r => r.engine === x.engine || x.engine === "combined");
         const selected = eligible.filter(r => x.subset === "all" || r[x.subset]);
@@ -181,7 +182,34 @@ async function inspect(browser, width) {
         assert.equal(x.eligible, selected.reduce((n, row) => n + row.eligible, 0));
       }
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
-      await targets.locator("summary").click();
+      await selection.locator("summary").click();
+      const sourcePanel = targets.locator(".target-rosters");
+      const sources = data.developmentRosters.filter(candidate);
+      assert.equal(sources.length, sets.reduce((n, x) => n + x.rosters, 0));
+      await sourcePanel.locator("summary").click();
+      await sourcePanel.locator("table").waitFor({ state: "visible" });
+      for (const x of sets) {
+        await press("target-study", x.study);
+        const records = sources.filter(r => r.study === x.study);
+        assert.equal(x.rosters, records.length);
+        for (const field of ["correct", "members", "nonmembers", "explicit_unknown", "ties", "blocked"]) {
+          assert.equal(x[field], records.reduce((n, row) => n + row[field], 0));
+        }
+        const cameras = await sourcePanel.locator("#target-camera button").evaluateAll(
+          items => items.map(item => item.dataset.value));
+        const camera = cameras.at(-1);
+        await press("target-camera", camera);
+        const selected = records.filter(r => r.source.split("-").at(-2) === camera);
+        assert.ok(selected.length);
+        assert.equal(await sourcePanel.locator("tbody tr").count(), selected.length);
+        if (x.study === "scale") {
+          const labels = await sourcePanel.locator("tbody th").allTextContents();
+          assert.deepEqual(labels.slice(0, 6).map(s => s.split("명")[0]), [1, 2, 3, 6, 10, 15].map(n => "순차 " + n));
+        }
+      }
+      assert.ok(!(await sourcePanel.textContent()).includes("undefined"));
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      await sourcePanel.locator("summary").click();
     }
     assert.equal(await page.locator("#admission").isVisible(), !!admissions.length);
     if (admissions.length) {
