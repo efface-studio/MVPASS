@@ -90,6 +90,7 @@ export type WorkspaceProps = {user:Operator; revision:number};
 export const tabs = [
   ["dashboard", "운영 현황", "홈", "업무"],
   ["inquiries", "도입 문의", "문의", "업무"],
+  ["users", "사용자 관리", "사용자", "업무"],
   ["approvals", "기기 승인", "기기 승인", "업무"],
   ["list", "기업·기관 관리", "기관", "기관 설정"],
   ["features", "등급·기능", "기능", "기관 설정"],
