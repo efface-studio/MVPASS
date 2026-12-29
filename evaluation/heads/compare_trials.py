@@ -49,18 +49,11 @@ class Snapshot:
     registrations: list[dict]
 
 
-def verify_primary(e):
-    """Registration and extraction evidence may not disappear in either run."""
-    check(e.study in STAGES and set(e.cameras) == set(CAMERAS), "camera coverage")
-    validate_orders(e)
-    check(
-        len(e.registrations) == len(CAMERAS) * 2 * len(ENROLLMENT), "registration count"
-    )
+def registration_rows(e):
+    """Validate evidence independently of the trial's registration order."""
     enrollment = []
     for key, (source, roster, status) in e.registrations.items():
         v = e.plan[key]
-        if v.mm == 650:
-            check(roster == ENROLLMENT[v.subject], "0.65m registration changed")
         check(
             source == f"{e.plan[key].profile}-{e.plan[key].mm}", "registration source"
         )
@@ -85,6 +78,23 @@ def verify_primary(e):
             check(
                 f.faces > 0 and f.width > 0 and f.phase == "ok" and f.pad is not None,
                 "incomplete frame evidence",
+            )
+    return enrollment
+
+
+def verify_primary(e):
+    """Registration and extraction evidence may not disappear in either run."""
+    check(e.study in STAGES and set(e.cameras) == set(CAMERAS), "camera coverage")
+    validate_orders(e)
+    check(
+        len(e.registrations) == len(CAMERAS) * 2 * len(ENROLLMENT), "registration count"
+    )
+    enrollment = registration_rows(e)
+    for record in enrollment:
+        if record["distance_mm"] == 650:
+            check(
+                record["roster"] == ENROLLMENT[record["subject"]],
+                "0.65m registration changed",
             )
     rows = {}
     for t in trials(e, prefix=""):
