@@ -22,7 +22,9 @@ internal class HeadPairing(corroborated: Boolean) : AutoCloseable {
         probes.forEach { views.remove(it)?.regions?.clear() }
     }
 
-    override fun close() {
+    override fun close() = clear()
+
+    fun clear() {
         visit = null
         observations = null
         views.values.forEach { it.regions?.clear() }
@@ -31,7 +33,7 @@ internal class HeadPairing(corroborated: Boolean) : AutoCloseable {
         supports.clear()
     }
 
-    private fun compare(probes: List<Vector>, roster: List<List<Vector>>): StudyOutcomes {
+    fun compare(probes: List<Vector>, roster: List<List<Vector>>): StudyOutcomes {
         val records = roster.map { record ->
             supports.getOrPut(record) { StudySupport(StudySamples(record.map { views.getValue(it) })) }
         }
