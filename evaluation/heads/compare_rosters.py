@@ -10,7 +10,7 @@ from measures import trials
 from observations import check
 
 COHORTS = ("member", "held", "unseen", "novel")
-FRESH = ("third", "fourth")
+FRESH = ("third", "fourth", "fifth")
 
 
 def cohort(q, enrolled, outsiders="QR"):

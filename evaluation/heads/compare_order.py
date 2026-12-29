@@ -14,6 +14,10 @@ RESERVES = {
         "a38819924b8fa44ca92bcfe03055d0ae6de9ee2c9f6b81500c03044376c8d1d7",
         "98189bf1ff813d1f82841d5c4d16545a33130b968eb9856ac29d29e6c7e8cd07",
     ),
+    "fifth": (
+        "f83f21c98de6b94e31ecbb6e26328adfa3ef6ad951dca4993be2d0474d9e7904",
+        "b1ae82f2f6040899204d888ed3a460e04f2007f4b38b76a5dd30e5e8a830595d",
+    ),
 }
 
 
