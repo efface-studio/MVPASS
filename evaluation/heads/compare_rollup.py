@@ -117,6 +117,7 @@ class Report:
             self.append("fresh_cells", scope, snapshot.cells)
             self.append("fresh_visits", scope, snapshot.visits)
             self.append("fresh_frames", scope, snapshot.frames)
+            self.append("fresh_scores", scope, snapshot.scores)
         return snapshot
 
     def dynamic(self, key, candidate=None):

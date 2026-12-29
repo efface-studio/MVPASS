@@ -40,6 +40,20 @@ class NewRoster:
     cells: list[dict]
     visits: list[dict]
     frames: list[dict]
+    scores: list[dict]
+
+
+def score_rows(q):
+    if q.reason == "incomplete":
+        check(not q.scores, "scores without three extracts")
+        values = [None] * len(q.ids)
+    else:
+        check(
+            q.reason != "empty" and len(q.scores) == len(q.ids), "missing paired scores"
+        )
+        values = q.scores
+    for name, value in zip(q.ids, values, strict=True):
+        yield {"reference": name, "diagnostic": value}
 
 
 def fresh(e):
@@ -51,6 +65,7 @@ def fresh(e):
     grouped = defaultdict(list)
     visits = []
     frames = []
+    scores = []
     for t in trials(e, prefix=""):
         q = t.query
         v = q.visit
@@ -69,6 +84,7 @@ def fresh(e):
             "condition": v.condition,
             "mm": v.mm,
         }
+        scores.extend({**key, **row} for row in score_rows(q))
         visits.append(
             {
                 **key,
@@ -103,7 +119,7 @@ def fresh(e):
             check(all(q.ids == roster for q in rows), "unstable roster")
             cells.append({"camera": cam, "roster": roster, "cohort": g, **cell(rows)})
     check(not grouped, "unexpected cohort")
-    return NewRoster(regs, cells, visits, frames)
+    return NewRoster(regs, cells, visits, frames, scores)
 
 
 def paired_fresh(before, after):

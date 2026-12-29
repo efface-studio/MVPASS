@@ -3,7 +3,7 @@
 import unittest
 from types import SimpleNamespace
 
-from compare_rosters import cell, cohort, paired_fresh
+from compare_rosters import cell, cohort, paired_fresh, score_rows
 from decision import Query
 from protocol import probe
 
@@ -14,6 +14,14 @@ def sample(who, roster, status, winner="-"):
 
 
 class FreshTests(unittest.TestCase):
+    def test_no_scores_are_invented_for_incomplete_visits(self):
+        q = sample("A", "BCA", "incomplete")
+        rows = list(score_rows(q))
+        self.assertEqual([r["reference"] for r in rows], list(q.ids))
+        self.assertTrue(all(r["diagnostic"] is None for r in rows))
+        with self.assertRaises(ValueError):
+            list(score_rows(sample("A", "BCA", "unknown")))
+
     def test_members_and_attempts_are_decided_from_actual_roster(self):
         labels = set("ABCD")
         for who, expected in (
