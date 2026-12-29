@@ -183,6 +183,17 @@ async function inspect(browser, width) {
       const primary = page.locator("#rosters > .scroll").first();
       assert.equal(await primary.locator("tbody tr").count(), 6);
       assert.equal(await primary.locator(".bad").count(), fresh.filter(x => x.meets_95 === 0).length);
+      const coverage = page.locator("#rosters > .scene-coverage");
+      assert.equal(await coverage.locator("table").count(), 2);
+      const gallery = data.galleryScenes.filter(x => candidate(x) && x.study === study);
+      const combined = gallery.reduce((n, row) => n + row.total, 0);
+      assert.equal(gallery.filter(x => x.scope === "primary").reduce((n, r) => n + r.total, 0), 240);
+      assert.equal(combined, data.safety.find(x => candidate(x) && x.study === study).total);
+      for (const row of gallery) {
+        const losses = row.member_rejected + row.member_ambiguous + row.member_changed +
+          row.member_incomplete + row.wrong_identity;
+        assert.equal(row.members, row.correct + losses);
+      }
       if (study === "fourth") {
         const first = page.locator("#rosters > details").first();
         const rows = await first.locator("table").last().locator("tbody th[scope='row']").allTextContents();

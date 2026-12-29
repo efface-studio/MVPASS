@@ -201,6 +201,26 @@
     }
     extra.append(el("p", "같은 방문의 세 프레임에서 투영 폭의 중앙값을 썼어요. 카메라와 자세가 달라질 때 실제 검출기가 측정한 폭과 다를 수 있어요. 사람이 검출되지 않은 방문도 포함했어요."));
     target.append(extra);
+    const { engine, version, study } = current[0];
+    const attempts = data.galleryScenes.filter(x => x.engine === engine && x.version === version && x.study === study);
+    const coverage = el("details", null, "scene-coverage");
+    coverage.append(el("summary", "다른 등록 명단에서도 같은 사람을 확인했나요?"));
+    coverage.append(el("p", "주 명단을 포함해 같은 방문을 순차·단독·역순·최대 명단과 대조했어요. 명단과 등록 기기가 바뀔 때마다 다시 세므로 방문자 수와 달라요."));
+    const scenes = Array.from(new Set(attempts.map(x => x.scene)));
+    const columns = ["장면", "본인 일치", "본인 거부", "본인 보류·미완료", "명단 외 거부", "오선택"];
+    const row = (scene, items) => {
+      const total = key => sum(items, key);
+      return [names[scene] || scene, ratio(total("correct"), total("members")), n(total("member_rejected")),
+        n(total("member_ambiguous") + total("member_changed") + total("member_incomplete")),
+        ratio(total("explicit_unknown"), total("nonmembers")), n(total("blocked"))];
+    };
+    for (const [label, subset] of [
+      ["모든 명단", attempts], ["다른 카메라로 등록한 명단만", attempts.filter(x => x.scope === "cross")],
+    ]) {
+      coverage.append(table(label, columns, scenes.map(scene => row(scene, subset.filter(x => x.scene === scene)))));
+    }
+    coverage.append(el("p", "본인 거부는 명단에 있는 사람을 미등록자로 판단한 경우예요. 오선택은 명단 밖 사람이 승인되거나 본인을 다른 이름으로 선택한 경우예요."));
+    target.append(coverage);
   }
 
   function repeatBreakdown(matches, target) {
