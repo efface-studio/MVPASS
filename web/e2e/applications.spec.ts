@@ -528,6 +528,62 @@ test("장소별 예약 시간, 제한 구간과 모바일 즉시 확정·취소"
   await visitor.close();
 });
 
+test("수요일 휴게 기간 중 한 주만 풀고 다른 요일과 중복 예외를 막는다",async({page})=>{
+  const place="수요일 세미나실";
+  await asset(page,"장소",place);
+  await button(page,"장소 대관").click();
+  const label="예약 시간·제한 설정";
+  const editor=dialog(page,label);
+  async function open(){
+    await button(page,label).click();
+    await button(editor,"적용 범위").click();
+    await page.getByRole("option",{name:place,exact:true}).click();
+  }
+  await open();
+  await editor.getByLabel("이 장소에 별도 규칙 적용").check();
+  const expand=async(title:string)=>editor.locator("summary").filter({hasText:title}).click();
+  await expand("매주 반복");
+  await button(editor,"휴게 시간 추가").click();
+  await button(editor,"휴게 시간 1 요일").click();
+  await page.getByRole("option",{name:"수요일",exact:true}).click();
+  await editor.getByLabel("휴게 시간 1 시작",{exact:true}).fill("15:00");
+  await editor.getByLabel("휴게 시간 1 종료",{exact:true}).fill("17:00");
+  await page.setViewportSize({width:320,height:740});
+  await expand("반복 기간과 예외일");
+  const start="휴게 시간 1 시작일",end="휴게 시간 1 종료일",except="휴게 시간 1 예외일 추가";
+  await button(editor,start).click();
+  const dates=await dialog(page,start).locator(".calendar-days button:not([data-outside])")
+    .evaluateAll(days=>days.map(d=>d.getAttribute("aria-label")||""));
+  const [first,skip,last,beyond]=dates.filter(v=>v.endsWith("수요일"));
+  const thurs=dates.find(v=>v.endsWith("목요일"));
+  if(!first||!skip||!last||!beyond||!thurs)throw Error("달력에 표시된 날짜가 부족합니다.");
+  await button(dialog(page,start),first).click();
+  await button(editor,end).click();
+  await button(dialog(page,end),last).click();
+  await button(editor,except).click();
+  await expect(button(dialog(page,except),thurs)).toBeDisabled();
+  await expect(button(dialog(page,except),beyond)).toBeDisabled();
+  await button(dialog(page,except),skip).click();
+  expect(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await button(editor,"저장").click();
+  await expect(editor).toHaveCount(0);
+  await page.setViewportSize({width:1280,height:864});
+  await open();
+  await expand("매주 반복");
+  await expand("반복 기간과 예외일");
+  await expect(editor).toContainText(skip.slice(0,10));
+  await button(editor,except).click();
+  await expect(button(dialog(page,except),skip)).toBeDisabled();
+  await expect(button(dialog(page,except),last)).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await button(editor,"휴게 시간 1 예외일 "+skip.slice(0,10)+" 삭제").click();
+  await button(editor,start+" 해제").click();
+  await button(editor,end+" 해제").click();
+  await expect(editor).toContainText("매주 적용");
+  await button(editor,"저장").click();
+  await expect(editor).toHaveCount(0);
+});
+
 test("시작 시각을 30분 간격으로 열고 이용 시간은 45분이나 90분으로 제한한다",async({page,browser})=>{
   const place="활동 교실";
   await asset(page,"장소",place);
