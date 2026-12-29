@@ -12,11 +12,12 @@ from tempfile import TemporaryDirectory
 
 from admission_trace import check, plan
 from camera import CAMERAS
-from cue_sweep import guided_pose
+from cue_sweep import compact_pose, guided_pose
 from range_replay import render_sample, verify, visits
 from rate_replay import MODES, full_rate, prepare_clip
 
 MIB = 1024**2
+PATHS = {"guided": guided_pose, "compact": compact_pose}
 
 
 def seed_tag(clip, frame):
@@ -27,7 +28,8 @@ def seed_tag(clip, frame):
     return f"admission/v1/{clip.mm}/{clip.subject}/{frame // 2}"
 
 
-def frames(clip, key, parent, dense, half):
+def frames(clip, key, parent, dense, half, *, path="guided"):
+    pose = PATHS[path]
     prefix = prepare_clip(clip, key, parent, dense, through_ms=1000)
     half.mkdir(mode=0o700)
     high, low = [], []
@@ -39,7 +41,7 @@ def frames(clip, key, parent, dense, half):
             rgb = (dense / f"{tag}.jpg").read_bytes()
             grid = zlib.decompress((dense / f"{tag}.z").read_bytes())
         else:
-            person = replace(step.people[0], pose=guided_pose(step.ms / 1000))
+            person = replace(step.people[0], pose=pose(step.ms / 1000))
             rgb, grid = render_sample(
                 CAMERAS[clip.profile], replace(step, people=(person,)), seed_tag(clip, n)
             )
@@ -66,11 +68,13 @@ def frames(clip, key, parent, dense, half):
     return prefix, sparse.hexdigest(), digest.hexdigest()
 
 
-def replay(parent, executable, report):
+def replay(parent, executable, report, *, path="guided"):
+    check(path in PATHS, "unknown movement")
     _, _, receipt = verify(parent)
     program = executable.resolve(strict=True)
     signature = hashlib.sha256(program.read_bytes()).hexdigest()
     report.mkdir(mode=0o700, parents=True, exist_ok=False)
+    (report / "movement.txt").write_text(path + "\n", encoding="ascii")
     for directory in ("half", "rate"):
         (report / directory).mkdir(mode=0o700)
     with (report / "proof.tsv").open("x", encoding="ascii") as proof:
@@ -82,7 +86,7 @@ def replay(parent, executable, report):
             check(shutil.disk_usage(report).free > 384 * MIB, "temporary space")
             with TemporaryDirectory(dir=report) as temp:
                 dense, half = Path(temp) / "rate-fhd", Path(temp) / "far-fhd"
-                stamps = frames(clip, key, parent, dense, half)
+                stamps = frames(clip, key, parent, dense, half, path=path)
                 print(key, mm, person, *stamps, sep="\t", file=proof, flush=True)
                 for subdir, source in (("half", half), ("rate", dense)):
                     for mode in MODES:
@@ -101,5 +105,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     for option in ("parent", "executable", "report"):
         parser.add_argument(option, type=Path)
+    parser.add_argument("--movement", choices=PATHS, default="guided")
     args = parser.parse_args()
-    replay(args.parent, args.executable, args.report)
+    replay(args.parent, args.executable, args.report, path=args.movement)
