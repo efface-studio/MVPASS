@@ -521,8 +521,90 @@ def make_mesh(role, points, cells, uv, texture, subdivide=False):
     )
 
 
+# New geometry is independent of model choice. Additional materials are blended
+# from the same synthetic texture atlas, with two distinct variants for visitors.
+FOURTH = {
+    "S": Subject(
+        "middleage_asian_male",
+        0.37,
+        64,
+        "short04",
+        7,
+        "brown",
+        {
+            "head-triangular": 0.29,
+            "chin-height-incr": 0.15,
+            "nose-curve-concave": 0.27,
+            "mouth-lowerlip-height-incr": 0.21,
+            "eye-height2-decr": 0.17,
+            "cheek-volume-incr": 0.28,
+        },
+    ),
+    "T": Subject(
+        "young_african_female",
+        0.15,
+        60.5,
+        "long01",
+        1,
+        "brown",
+        {
+            "head-round": 0.25,
+            "chin-width-incr": 0.23,
+            "eye-corner2-down": 0.23,
+            "nose-scale-depth-incr": 0.15,
+            "mouth-upperlip-height-incr": 0.22,
+            "cheek-inner-decr": 0.17,
+        },
+    ),
+    "U": Subject(
+        "young_caucasian_female",
+        0.21,
+        63.5,
+        "long01",
+        3,
+        "grey",
+        {
+            "head-oval": 0.22,
+            "chin-prominent-incr": 0.2,
+            "eye-corner2-up": 0.19,
+            "nose-point-down": 0.18,
+            "cheek-bones-incr": 0.32,
+            "eyebrows-trans-down": 0.13,
+        },
+    ),
+    "V": Subject(
+        "young_caucasian_male",
+        0.12,
+        65.5,
+        "short04",
+        4,
+        "brown",
+        {
+            "head-diamond": 0.28,
+            "chin-width-incr": 0.18,
+            "nose-scale-depth-incr": 0.21,
+            "mouth-scale-horiz-incr": 0.25,
+            "cheek-volume-decr": 0.24,
+            "eye-height1-incr": 0.12,
+        },
+    ),
+}
+MATERIALS = {
+    "S": ("young_asian_male", 0.48),
+    "T": ("middleage_african_female", 0.39),
+    "U": ("young_caucasian_female2", 1.0),
+    "V": ("young_caucasian_male2", 1.0),
+}
+
+
+def resident(label):
+    if label in FOURTH:
+        return FOURTH[label]
+    return HOLDOUT_SUBJECTS[label] if label in HOLDOUT_SUBJECTS else SUBJECTS[label]
+
+
 def head(label, fringe=False):
-    s = HOLDOUT_SUBJECTS[label] if label in HOLDOUT_SUBJECTS else SUBJECTS[label]
+    s = resident(label)
     poses, origin, unit = shape(s)
     parts = []
     with ZipFile(HERE / "official.zip") as archive:
@@ -544,13 +626,25 @@ def head(label, fringe=False):
             for name in archive.namelist()
             if name.startswith(f"skins/{s.skin}/") and name.endswith(".png")
         ]
+        surface = rgba(skin)
+        if label in MATERIALS:
+            variant, weight = MATERIALS[label]
+            (key,) = [
+                name
+                for name in archive.namelist()
+                if name.startswith(f"skins/{variant}/") and name.endswith(".png")
+            ]
+            alt = rgba(key)
+            surface = np.asarray(
+                Image.blend(Image.fromarray(surface), Image.fromarray(alt), weight)
+            )
         parts.append(
             make_mesh(
                 "skin",
                 xyz[:, used],
                 indices.reshape(-1, 4),
                 coords[keep],
-                rgba(skin),
+                surface,
                 True,
             )
         )
