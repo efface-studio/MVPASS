@@ -96,7 +96,11 @@ internal class StudySupport(val reference: StudySamples) {
     }
 
     private val occlusion = listOf(StudyCue.EYES, StudyCue.WIDE, StudyCue.LIGHT_WIDE)
-    private val angularFloor = reference.length(StudyCue.PRIMARY).let { (2 * it * it - 1).coerceIn(0.75, 1.0) }
+    private val angularFloor = angularMinimum(StudyCue.PRIMARY)
+    private val translucentFloor = angularMinimum(StudyCue.SOFT)
+    private fun angularMinimum(cue: StudyCue): Double =
+        reference.length(cue).let { (2 * it * it - 1).coerceIn(0.75, 1.0) }
+
     private val auxiliaryFloor = occlusion.map { reference.length(it).let { r -> r * r } }.average()
     private val directional = listOf(StudyCue.EYE_PAIR, StudyCue.STRIP, StudyCue.LOWER)
     private val directionalFloor = directional.map { reference.length(it).let { r -> r * r } }.average()
@@ -106,7 +110,7 @@ internal class StudySupport(val reference: StudySamples) {
      * A cutout alone, or a sample below the enrollment envelope, cannot vote.
      */
     private fun directionalSupport(
-        contrast: Double, measures: List<StudyScores>, primary: StudyScores
+        contrast: Double, measures: List<StudyScores>, primary: StudyScores, broad: Double
     ): StudyScores? {
         if (contrast <= 0 || contrast + 2 * TrialMatcher.SEPARATION >= primary.pooled) return null
         val soft = measures[StudyCue.SOFT.ordinal]
@@ -115,6 +119,14 @@ internal class StudySupport(val reference: StudySamples) {
         if (scores.any { it.pooled < 0.85 || it.frames.min() < 0.80 }) return null
         val combined = scores.map { it.pooled }.average()
         if (combined < directionalFloor || combined - primary.pooled <= TrialMatcher.SEPARATION) return null
+
+        // Removing eye detail can make different faces look alike. Require support both
+        // before and after illumination correction. If glare prevents that, the partly
+        // visible face must satisfy its own angular limit and the six views together
+        // must reach the average agreement of the corresponding enrollment views.
+        val unmasked = minOf(primary.pooled, measures[StudyCue.LIGHT.ordinal].pooled)
+        if (unmasked < 0.75 &&
+            (soft.pooled < translucentFloor || combined + broad < directionalFloor + auxiliaryFloor)) return null
         return StudyScores(combined, DoubleArray(3) { i ->
             val average = scores.map { it.frames[i] }.average()
             (average + soft.frames[i]) / 2
@@ -138,7 +150,8 @@ internal class StudySupport(val reference: StudySamples) {
         val useAuxiliary = contrast > 0 && contrast + TrialMatcher.SEPARATION < primary.pooled &&
             auxiliary >= maxOf(0.85, auxiliaryFloor) && auxiliary - primary.pooled > TrialMatcher.SEPARATION &&
             perFrame.min() >= 0.80 && value(StudyCue.LIGHT_WIDE) >= 0.85 && value(StudyCue.SOFT) >= 0.75
-        val directionalScore = directionalSupport(contrast, measures, primary)
+        val directionalScore = if (perFrame.min() >= 0.80)
+            directionalSupport(contrast, measures, primary, auxiliary) else null
         val score = directionalScore ?: if (useAuxiliary) StudyScores(auxiliary,
             DoubleArray(3) { (primary.frames[it] + perFrame[it]) / 2 })
         else StudyScores(boundedSupport(primary.pooled, contrast, auxiliary,
