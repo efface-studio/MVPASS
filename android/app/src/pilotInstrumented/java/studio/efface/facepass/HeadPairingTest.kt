@@ -14,12 +14,39 @@ class HeadPairingTest {
     })
 
     private fun frame(i: Int, score: Double = 1.0, mirrored: Double = score) =
-        StudyView(unit(score), unit(mirrored), Point(130.0, 105.0), 75.0, false, i.toLong())
+        StudyView(unit(score), unit(mirrored), unit(score), unit(mirrored),
+            Point(130.0, 105.0), 75.0, false, i.toLong())
 
     private val roster = listOf(List(5) { frame(it + 10) })
     private fun assess(probes: List<StudyView>, records: List<List<StudyView>>) =
         StudyComparison.assess(probes, records.map(::StudyTemplate))
     private val stable = List(3) { frame(it) }
+
+    @Test fun lowBandKeepsChannelsDistinctAndLeavesEdgesUnmodified() {
+        val input = FloatArray(PIXELS)
+        val output = FloatArray(PIXELS)
+        val center = SIDE * SIDE + SIDE * (SIDE / 2) + SIDE / 2
+        input[center] = 128f
+        input[0] = 13f
+        val filter = StudyBand()
+        filter.lowPass(input, output)
+        assertEquals(128f, input[center], 0f)
+        assertEquals(18f, output[center], 0f)
+        assertEquals(12f, output[center + SIDE], 0f)
+        assertEquals(8f, output[center - SIDE - 1], 0f)
+        assertEquals(13f, output[0], 0f)
+        assertEquals(141f, output.sum(), 0f)
+        input.fill(0f)
+        filter.lowPass(input, output)
+        assertTrue(output.all { it == 0f })
+    }
+
+    @Test fun eachSpatialBandMustRemainStable() {
+        for (bad in listOf(stable.last().copy(low = unit(0.2)),
+            stable.last().copy(lowMirrored = unit(0.2)))) {
+            assertEquals("changed", assess(stable.take(2) + bad, roster).result.reason)
+        }
+    }
 
     @Test fun requiresThreeIndependentObservations() {
         val one = assess(stable.take(1), roster)
@@ -49,6 +76,14 @@ class HeadPairingTest {
     @Test fun singleStrongFrameDoesNotCountAsRejection() {
         val probes = listOf(frame(0), frame(1, 0.65), frame(2, 0.63))
         val decision = assess(probes, roster)
+        assertEquals("ambiguous", decision.result.reason)
+        assertNull(decision.result.index)
+    }
+
+    @Test fun transformedEvidenceCannotOverrideDirectRefusal() {
+        val indirect = stable.map { it.copy(direct = unit(0.25)) }
+        val decision = assess(indirect, roster)
+        assertTrue(decision.scores.single() > 0.75)
         assertEquals("ambiguous", decision.result.reason)
         assertNull(decision.result.index)
     }

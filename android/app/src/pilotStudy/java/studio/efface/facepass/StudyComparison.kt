@@ -4,20 +4,23 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.sqrt
 
-/** Two orientations of one exposure are one observation, never two votes. */
+/** All spatial bands and orientations of one exposure count as one observation. */
 internal data class StudyView(
-    val direct: Vector, val mirrored: Vector, val center: Point, val width: Double,
+    val direct: Vector, val mirrored: Vector, val low: Vector, val lowMirrored: Vector,
+    val center: Point, val width: Double,
     val compact: Boolean, val signature: Long
 ) {
     fun support(other: StudyView) =
-        (direct.similarity(other.direct) + mirrored.similarity(other.mirrored)) / 2
+        (direct.similarity(other.direct) + mirrored.similarity(other.mirrored) +
+            low.similarity(other.low) + lowMirrored.similarity(other.lowMirrored)) / 4
 
     fun stable(other: StudyView): Boolean {
         val radius = min(width, other.width) * 0.35
         val minimum = if (compact || other.compact) 0.65 else TrialMatcher.REFERENCE
-        return signature != other.signature && abs(width - other.width) <= radius &&
+        return radius.isFinite() && radius > 0 && signature != other.signature && abs(width - other.width) <= radius &&
             center.distance(other.center) <= radius && direct.similarity(other.direct) >= minimum &&
-            mirrored.similarity(other.mirrored) >= minimum
+            mirrored.similarity(other.mirrored) >= minimum && low.similarity(other.low) >= minimum &&
+            lowMirrored.similarity(other.lowMirrored) >= minimum
     }
 }
 
@@ -28,7 +31,7 @@ internal class StudyTemplate(views: List<StudyView>) {
     private val poses = views.toList()
     val originals = poses.map { it.direct }
 
-    // Each observation represents a unit concatenation of direct and mirrored features.
+    // Unit concatenation of four equal-weight embeddings of the same exposure.
     private val length = sqrt(poses.sumOf { a -> poses.sumOf { b -> a.support(b) } }) / poses.size
 
     init {
@@ -37,10 +40,24 @@ internal class StudyTemplate(views: List<StudyView>) {
     }
 
     // Best corresponding pose and cosine against the unit centroid of all five poses.
-    fun support(probe: StudyView): Double {
-        val paired = poses.map { probe.support(it) }
-        val centroid = (paired.average() / length).coerceIn(-1.0, 1.0)
-        return (centroid + paired.max()) / 2
+    private fun support(similarities: DoubleArray): Double {
+        val centroid = (similarities.average() / length).coerceIn(-1.0, 1.0)
+        return (centroid + similarities.max().coerceIn(-1.0, 1.0)) / 2
+    }
+
+    data class Evidence(val frames: DoubleArray, val visit: Double)
+
+    fun evaluate(probes: List<StudyView>, norm: Double): Evidence {
+        // Pool observations of the SAME pose before choosing the best one. The
+        // norm of the visit sum is obtained from the unmodified unit vectors.
+        val pooled = DoubleArray(poses.size)
+        val frames = DoubleArray(probes.size) { i ->
+            val scores = DoubleArray(poses.size) { j -> probes[i].support(poses[j]) }
+            for (j in poses.indices) pooled[j] += scores[j]
+            support(scores)
+        }
+        for (j in pooled.indices) pooled[j] /= norm
+        return Evidence(frames, support(pooled))
     }
 }
 
@@ -52,8 +69,13 @@ internal object StudyComparison {
         if (probes.size != 3) return StudyDecision(TrialMatcher.Result("incomplete"), emptyList())
         if (records.isEmpty()) return StudyDecision(TrialMatcher.Result("empty"), emptyList())
         require(records.size <= 32)
-        val frames = probes.map { probe -> records.map { it.support(probe) } }
-        val scores = records.indices.map { i -> frames.map { it[i] }.sorted()[1] }
+        val norm = sqrt(probes.sumOf { a -> probes.sumOf { b -> a.support(b) } })
+        if (!norm.isFinite() || norm <= 1e-12) {
+            return StudyDecision(TrialMatcher.Result("changed"), List(records.size) { 0.0 })
+        }
+        val evidence = records.map { it.evaluate(probes, norm) }
+        val frames = probes.indices.map { i -> evidence.map { it.frames[i] } }
+        val scores = evidence.map { it.visit }
         fun reject(reason: String) = StudyDecision(TrialMatcher.Result(reason), scores)
         for (i in probes.indices) for (j in 0 until i) {
             if (!probes[i].stable(probes[j])) return reject("changed")
