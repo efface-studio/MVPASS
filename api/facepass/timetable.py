@@ -9,6 +9,7 @@ from pydantic import Field, StrictBool, model_validator
 from .resource_policy import KST, Minutes
 from .schema import Data, Label
 
+Interval = Literal[5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240]
 Minute = Annotated[int, Field(ge=0, le=1440, strict=True)]
 
 
@@ -58,7 +59,8 @@ class Calendar(Data):
     closures: list[Closure] = Field(default_factory=list, max_length=100)
     first_day: date | None = None
     last_day: date | None = None
-    interval: Literal[5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240]
+    interval: Interval
+    start_interval: Interval | None = None
     minimum: Minute = 0
     maximum: Minute
     advance_days: int = Field(ge=0, le=365, strict=True)
@@ -68,6 +70,10 @@ class Calendar(Data):
     notice: Minutes
     cancel_notice: Minutes
     automatic: StrictBool
+
+    @property
+    def start_step(self):
+        return self.start_interval or self.interval
 
     @property
     def minimum_minutes(self):
@@ -176,11 +182,11 @@ def validate(rules: Calendar, start: int, end: int, now: int, cap: int, *, walk_
         raise HTTPException(422, "기관의 사전 신청 기한을 확인하세요.")
     unit = rules.interval * 60
     opening = midnight(day) + hours.start * 60
-    if (
-        (not walk_in and (start - opening) % unit)
-        or (end - start) % unit
-        or not rules.minimum_minutes * 60 <= end - start <= rules.maximum * 60
-    ):
+    if not walk_in and (start - opening) % (rules.start_step * 60):
+        raise HTTPException(
+            422, f"운영 시작 시각부터 {rules.start_step}분 간격으로 시작 시각을 선택해 주세요."
+        )
+    if (end - start) % unit or not rules.minimum_minutes * 60 <= end - start <= rules.maximum * 60:
         raise HTTPException(
             422,
             f"{rules.interval}분 단위로 최소 {rules.minimum_minutes}분, 최대 {rules.maximum}분까지 신청할 수 있습니다.",
@@ -204,16 +210,22 @@ def free_hours(
     unit = rules.interval * 60
     base = start_of_day + hours.start * 60
     close = start_of_day + hours.end * 60
-    limit = close - (close - base) % unit
-    busy = [*rules.stops(day), *unavailable]
+    # Starts and durations can be incommensurate. At each earlier start,
+    # include only obstacles that end strictly after it. Their earliest
+    # opening bounds the free segment, even when the slot is already busy.
+    limit = close
+    busy = sorted(
+        ((a, b) for a, b in (*rules.stops(day), *unavailable) if a < b),
+        key=lambda span: span[1],
+    )
+    minimum_seconds = max(rules.minimum_minutes, minimum) * 60
     slots = []
-    for start in reversed(range(base, limit, unit)):
+    for start in reversed(range(base, close, rules.start_step * 60)):
         if start < now + rules.notice * 60:
             break
-        if any(start < end and begin < start + unit for begin, end in busy):
-            limit = start
-        elif (
-            start <= now + cap * 86400 and limit - start >= max(rules.minimum_minutes, minimum) * 60
-        ):
-            slots.append([start, min(limit, start + rules.maximum * 60)])
+        while busy and busy[-1][1] > start:
+            limit = min(limit, busy.pop()[0])
+        usable = min((limit - start) // unit * unit, rules.maximum * 60)
+        if start <= now + cap * 86400 and usable >= minimum_seconds:
+            slots.append([start, start + usable])
     return slots[::-1], "" if slots else "선택한 날짜에 예약 가능한 시간이 없습니다."
