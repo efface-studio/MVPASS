@@ -1,0 +1,50 @@
+"""Varying enrollment cannot inflate correctness by removing people."""
+
+import unittest
+from types import SimpleNamespace
+
+from compare_rosters import cell, cohort, paired_fresh
+from decision import Query
+from protocol import probe
+
+
+def sample(who, roster, status, winner="-"):
+    visit = probe("fhd", who, 1100, "front")
+    return Query(visit, "fhd-650", roster, status, winner, ())
+
+
+class FreshTests(unittest.TestCase):
+    def test_members_and_attempts_are_decided_from_actual_roster(self):
+        labels = set("ABCD")
+        for who, expected in (
+            ("B", "member"),
+            ("C", "held"),
+            ("F", "unseen"),
+            ("R", "novel"),
+        ):
+            q = sample(who, "B", "unknown")
+            self.assertEqual(cohort(q, labels), expected)
+            self.assertEqual(cell([q])["hits"], int(who != "B"))
+        self.assertIsNone(cell([])["meets_95"])
+        self.assertEqual(cell([sample("Q", "A", "incomplete")])["hits"], 0)
+        self.assertEqual(cell([sample("C", "A", "match", "A")])["blocked"], 1)
+
+    def test_only_unchanged_galleries_are_paired(self):
+        item = {
+            "camera": "hd",
+            "visit": "00199",
+            "subject": "H",
+            "condition": "left",
+            "mm": 1000,
+            "roster": "C",
+            "verdict": "false_selection",
+        }
+        original = SimpleNamespace(visits=[item])
+        for roster, expected in (("C", 1), ("D", None)):
+            after = SimpleNamespace(
+                visits=[{**item, "roster": roster, "verdict": "explicit_unknown"}]
+            )
+            self.assertEqual(next(paired_fresh(original, after))["delta"], expected)
+        wrong = SimpleNamespace(visits=[{**item, "mm": 500}])
+        with self.assertRaises(ValueError):
+            list(paired_fresh(original, wrong))
