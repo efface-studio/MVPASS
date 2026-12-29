@@ -4,7 +4,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 
 from decision import Query, check_ids
-from observations import check, lines, number, schedule, unique
+from observations import check, lines, number, read_frame, schedule, unique
 from protocol import Visit
 
 
@@ -46,6 +46,7 @@ def trace(path, study, mode, solo=False, paired=False):
 
     camera = "hd" if study == "short" else "fhd"
     plan = schedule(study, [camera])
+    control = schedule("extended", [camera]) if not (solo or paired) else {}
     history = defaultdict(list)
     clips = {}
     galleries = {}
@@ -55,16 +56,22 @@ def trace(path, study, mode, solo=False, paired=False):
     for row in lines(path, {"T", "M", "B", "F", "D"}):
         if row[0] == "F":
             check(
-                not solo
+                bool(control)
                 and row[1] == "extended-" + camera
                 and row[2] not in references,
                 "control frame",
             )
+            read_frame(row, control)
             references.add(row[2])
             continue
         if row[0] == "B":
             _, cam, subject, status, labels = row
-            check(not solo and cam == camera, "control")
+            check(
+                bool(control)
+                and cam == camera
+                and status in {"registered", "incomplete", "overlap", "inconsistent"},
+                "control",
+            )
             check_ids(labels)
             unique(fixed, subject, status)
             src = "reference-650"
@@ -88,7 +95,7 @@ def trace(path, study, mode, solo=False, paired=False):
             continue
         kind, ds, tag, channel, src, *fields = row
         visit = plan[ds, tag[:5]]
-        check(mode == channel, "wrong sensor")
+        check(mode == channel and tag[:5].isdigit(), "wrong sensor or visit")
         key = (src, tag[:5])
         enrolling = visit.mode == "enroll"
         if enrolling:
@@ -220,7 +227,13 @@ def trace(path, study, mode, solo=False, paired=False):
             "incomplete fixed control",
         )
         check(
-            references == {f"{i:05}_{j:04}" for i in range(8) for j in range(5)},
+            references
+            == {
+                f"{visit_id}_{position:04}"
+                for (_, visit_id), visit in control.items()
+                if visit.mode == "reference" and visit.mm == 650
+                for position in range(len(visit.frames))
+            },
             "wrong reference frames",
         )
     for (_, key), v in plan.items():
