@@ -89,7 +89,7 @@ test("운영자가 승인 대기 기기만 확인한 뒤 승인 이력의 이전
   await login(page,true);
   await page.getByRole("button",{name:"메뉴 열기"}).tap();
   await page.getByRole("dialog").getByRole("link",{name:"운영 현황",exact:true}).tap();
-  await page.getByRole("link",{name:/얼굴인식 기기 승인.*1대/}).tap();
+  await page.getByRole("region",{name:"상담 및 승인 현황"}).getByRole("link",{name:/기기 승인 대기.*1대/}).tap();
   await expect(page.getByLabel("승인 상태")).toHaveText("승인 대기");
   await expect(page.getByText("test-center.kiosk")).toBeVisible();
   await expect(page.getByText("test-center.other")).toHaveCount(0);
