@@ -26,9 +26,11 @@ class Candidate:
     studies: tuple[str, ...]
     sessions: tuple[str, ...] = ()
     motion_commit: str | None = None
+    partial: bool = False
 
     def __post_init__(self):
         check(self.platform in PLATFORMS, "platform")
+        check(type(self.partial) is bool, "partial flag")
         check(
             self.version == "locked" or re.fullmatch(r"v[1-9][0-9]*", self.version),
             "candidate id",
@@ -42,6 +44,7 @@ class Candidate:
         if self.version == "locked":
             check(
                 self.platform == "ap"
+                and not self.partial
                 and not self.studies
                 and self.sessions == ("ap-pairs",),
                 "expected the frozen enrollment-only ablation",
@@ -50,7 +53,11 @@ class Candidate:
         check(
             len(self.studies) == len(set(self.studies))
             and set(self.studies) <= set(CHECKS)
-            and "core" in self.studies,
+            and (
+                ("core" not in self.studies and bool(set(self.studies) & set(NOVEL)))
+                if self.partial
+                else "core" in self.studies
+            ),
             "invalid static study list",
         )
         check(

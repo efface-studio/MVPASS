@@ -6,6 +6,19 @@ from compare_plan import Candidate
 
 
 class PlanTests(unittest.TestCase):
+    def test_only_explicit_partial_runs_can_lack_core(self):
+        args = ("an", "v2", "abc1234")
+        c = Candidate(*args, ("blind", "extended"), partial=True)
+        self.assertNotIn("core", c.studies)
+        for studies, partial in (
+            (("blind",), False),
+            (("blind",), "true"),
+            (("core", "blind"), True),
+            (("extended",), True),
+        ):
+            with self.assertRaises(ValueError):
+                Candidate(*args, studies, partial=partial)
+
     def test_requires_supported_platform_and_complete_study_names(self):
         prefix = ("an", "v1", "abc1234")
         for studies in ((), ("unknown",), ("core", "core"), ("holdout",)):
