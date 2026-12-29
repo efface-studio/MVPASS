@@ -1,0 +1,137 @@
+import CoreVideo
+import Foundation
+import Vision
+
+/// Extra measurement for a single oblique probe. Never an additional vote.
+/// Project only the reference geometry. Sampling still uses the original pixels.
+struct ObliqueProjection: AlignmentRules {
+    private(set) var compact: Bool
+    let points: [Point]
+    let degrees: Double
+    private let trial = TrialAlignment()
+    var maxOffset: Double { trial.maxOffset }
+    var minLuma: Double { trial.minLuma }
+    var maxLuma: Double { trial.maxLuma }
+    var minSharpness: Double { trial.minSharpness }
+    let maxResidual = 0.08
+
+    func distance(_ face: Face, width: Int) -> String? {
+        compact ? NativeDetail().distance(face, width: width) : trial.distance(face, width: width)
+    }
+
+    struct Shape {
+        let offset: Double
+        let vertical: Double
+        let angle: Double
+        let length: Double
+        let arc: Double
+
+        init(_ face: Face) throws {
+            guard let offset = face.noseOffset, let confidence = face.confidence,
+                (0.90...1).contains(confidence), face.width.isFinite, face.width > 0,
+                !face.yaw.isFinite || abs(face.yaw) < 10 || face.yaw * offset > 0
+            else { throw Retry("landmarks") }
+            let p = face.marks
+            let a = p[0]
+            let b = p[1]
+            let dx = b.x - a.x
+            let dy = b.y - a.y
+            let norm = dx * dx + dy * dy
+            func u(_ p: Point) -> Double { ((p.x - a.x) * dx + (p.y - a.y) * dy) / norm - 0.5 }
+            func v(_ p: Point) -> Double { ((p.y - a.y) * dx - (p.x - a.x) * dy) / norm }
+            let lip = (u(p[3]) + u(p[4])) * 0.5
+            let length = (v(p[3]) + v(p[4])) * 0.5
+            let t = v(p[2]) / length
+            let arc = offset - lip * t
+            guard (1.25...1.95).contains(length), (0.35...1.55).contains(u(p[4]) - u(p[3])),
+                (0.18...0.82).contains(t), abs(v(p[3]) - v(p[4])) < 0.42,
+                abs(atan2(dy, dx)) <= 54 * .pi / 180,
+                face.pitch.map({ $0.isFinite && abs($0) <= 36 }) ?? true,
+                (0.20...0.65).contains(sqrt(norm) / face.width),
+                arc * offset > 0, abs(lip) < 0.42
+            else { throw Retry("landmarks") }
+            self.offset = offset
+            self.vertical = t
+            self.arc = arc
+            self.length = length
+            self.angle = atan2(arc, 0.5) * 180 / .pi
+        }
+    }
+
+    init(face: Face, reference: Face, compact: Bool) throws {
+        guard let pitch = reference.pitch, pitch.isFinite, abs(pitch) <= 36,
+            (20...60).contains(abs(reference.yaw)), let confidence = reference.confidence,
+            // The rectangle detector and landmark detector report different confidence scales.
+            // Require a unique, nested rectangle for an independent angle estimate.
+            confidence > 0, confidence <= 1, reference.width.isFinite, reference.width > 0,
+            face.width.isFinite, face.width > 0,
+            hypot(reference.center.x - face.center.x, reference.center.y - face.center.y)
+                <= 0.20 * min(face.width, reference.width),
+            let h = reference.height, h > 0, let fh = face.height, fh > 0,
+            face.marks.allSatisfy({ point in
+                abs(point.x - reference.center.x) < reference.width * 0.5
+                    && abs(point.y - reference.center.y) < h * 0.5
+            }),
+            Self.overlap(face, fh, reference, h) >= 0.6
+        else { throw Retry("landmarks") }
+
+        let shape = try Shape(face)
+        // One angular estimate from the detector and two from observed proportions.
+        // The sign comes from the detector and must agree with nose relief.
+        let height = acos(min(1, 1.15 / shape.length)) * 180 / .pi
+        let measures = [abs(reference.yaw), abs(shape.angle), height].sorted()
+        let yaw = measures[1]
+        guard shape.angle * reference.yaw > 0, measures[2] - measures[0] <= 27,
+            (30...53).contains(yaw)
+        else { throw Retry("landmarks") }
+        self.compact = compact
+        self.degrees = reference.yaw.sign == .minus ? -yaw : yaw
+        let theta = self.degrees * .pi / 180
+        let base = trial.points
+        let span = base[1].x - base[0].x
+        let cx = (base[1].x + base[0].x) * 0.5
+        // Landmark depths in eye-span units for a weak-perspective fit.
+        self.points = zip(base, [0.0, 0.0, 0.50, 0.08, 0.08]).map { point, z in
+            Point(x: cx + (point.x - cx) * cos(theta) + z * span * sin(theta), y: point.y)
+        }
+        _ = try self.confirm(face)
+    }
+
+    // Losing native eye span in the second observation must never allow a
+    // probe to take the stronger-resolution path. Enrollment enforces its
+    // own minimum and will reject compact input entirely.
+    mutating func refine(_ face: Face, imageWidth: Int) throws {
+        _ = try confirm(face)
+        if let reason = trial.distance(face, width: imageWidth) {
+            guard reason == "closer" else { throw Retry(reason) }
+            compact = true
+        }
+    }
+
+    func confirm(_ face: Face) throws -> (offset: Double, vertical: Double) {
+        let shape = try Shape(face)
+        guard abs(shape.angle - degrees) <= 18, abs(shape.arc * cos(degrees * .pi / 180)) <= 0.55
+        else { throw Retry("landmarks") }
+        _ = try RgbFrame.transform(face, self)
+        return (shape.offset, shape.vertical)
+    }
+
+    private static func overlap(_ a: Face, _ h: Double, _ b: Face, _ k: Double) -> Double {
+        let x = max(0, min(a.width, b.width, (a.width + b.width) * 0.5 - abs(a.center.x - b.center.x)))
+        let y = max(0, min(h, k, (h + k) * 0.5 - abs(a.center.y - b.center.y)))
+        let union = a.width * h + b.width * k - x * y
+        return x * y / union
+    }
+
+    static func detect(_ image: CVPixelBuffer, face: Face, compact: Bool) throws -> Self {
+        let request = VNDetectFaceRectanglesRequest()
+        request.revision = VNDetectFaceRectanglesRequestRevision3
+        try VNImageRequestHandler(cvPixelBuffer: image, orientation: .up).perform([request])
+        guard let observations = request.results, observations.count == 1 else {
+            throw Retry((request.results?.count ?? 0) > 1 ? "crowd" : "landmarks")
+        }
+        let reference = observations[0].measurements(
+            width: CVPixelBufferGetWidth(image), height: CVPixelBufferGetHeight(image))
+        return try Self(face: face, reference: reference, compact: compact)
+    }
+}

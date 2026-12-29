@@ -24,6 +24,10 @@ case "$kind" in
 esac
 case "$kind" in
   compare) entry=Compare ;;
+  arc-geometry)
+    entry=fusion/ProjectionChecks
+    extras=(evaluation/heads/fusion/{NativeDetail,ObliqueProjection}.swift)
+    ;;
   paired|paired-check|paired-motion|paired-scale|surface-motion|region-check)
     entry=fusion/CompareStudy
     if [[ "$kind" == paired-check ]]; then entry=fusion/Checks; fi
