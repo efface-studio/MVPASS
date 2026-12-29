@@ -37,13 +37,13 @@ def load_manifest(path):
         )
 
 
-def package(original: Path, root: Path, candidates, viewer: Path):
+def package(original: Path, root: Path, candidates, viewer: Path, phones=()):
     target = viewer / "comparison"
     if target.exists() or target.is_symlink():
         raise FileExistsError(target)
     for name in ("index.html", "assets/mvpass.svg", "assets/PretendardVariable.woff2"):
         check((viewer / name).is_file(), "missing #444 archive")
-    report = Report(Inputs(original, root, candidates))
+    report = Report(Inputs(original, root, candidates, phones))
     with tempfile.TemporaryDirectory(dir=viewer) as scratch:
         stage = Path(scratch) / "comparison"
         export(stage, report)
@@ -80,5 +80,10 @@ if __name__ == "__main__":
     parser.add_argument("study", type=Path, help="#448 root with unedited evidence")
     parser.add_argument("manifest", type=Path, help="JSON list of frozen candidates")
     parser.add_argument("viewer", type=Path, help="#444 viewer directory")
+    parser.add_argument(
+        "--phone", action="append", nargs=2, default=[], metavar=("LOGS", "REVISION")
+    )
     args = parser.parse_args()
-    package(args.original, args.study, load_manifest(args.manifest), args.viewer)
+    package(
+        args.original, args.study, load_manifest(args.manifest), args.viewer, args.phone
+    )

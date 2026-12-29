@@ -4,6 +4,7 @@ from collections import defaultdict
 
 from camera import CAMERAS
 from compare_motion import align, change_rows, panels
+from compare_phone import add_device
 from compare_safety import audit_stills, motion_counts, read_motion
 from compare_summary import cells, frame_rows, paired, visit_row
 from compare_trials import STAGES, cohorts, compare, verify_primary
@@ -161,6 +162,8 @@ class Report:
                         "panels": panels,
                     }
                 )
+        for replay in self.inputs.phones:
+            add_device(self, replay)
         actual = sum(
             r["blocked"] for table in ("motion", "security") for r in self.rows[table]
         )

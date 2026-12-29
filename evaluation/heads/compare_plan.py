@@ -7,6 +7,7 @@ from pathlib import Path
 
 from camera import CAMERAS
 from campaign import SESSIONS
+from compare_phone import device_run
 from compare_trials import NOVEL
 from fixtures import verified_inputs
 from observations import STUDIES, check
@@ -70,7 +71,7 @@ class Candidate:
 
 
 class Inputs:
-    def __init__(self, original: Path, root: Path, candidates):
+    def __init__(self, original: Path, root: Path, candidates, phones=()):
         self.original = original
         self.root = root
         self.candidates = list(candidates)
@@ -84,6 +85,14 @@ class Inputs:
             "missing paired candidate",
         )
         self.digests = verified_inputs(original / "inputs")
+        self.phones = [
+            device_run(Path(folder), commit, self.digests) for folder, commit in phones
+        ]
+        check(
+            len({p.version for p in self.phones}) == len(self.phones),
+            "duplicate phone replay order",
+        )
+        check(len({p.commit for p in self.phones}) <= 1, "changed phone revision")
         for study in NOVEL:
             if any(study in c.studies for c in self.candidates):
                 self.verify_extra(study)
