@@ -89,7 +89,7 @@ function catalogScope(member:Member){
     hasModule(member,"facility_home"),hasModule(member,"program_calendar"),
     hasModule(member,"facility_visit"),hasModule(member,"facility_party"),
     rules?.room_title,rules?.equipment_title,rules?.program_title,rules?.area,
-    rules?.weekly,rules?.advance_days,rules?.interval,rules?.same_day,rules?.notice,
+    rules?.weekly,rules?.advance_days,rules?.interval,rules?.facility_intervals,rules?.same_day,rules?.notice,
     rules?.cutoff,rules?.cancel_notice,rules?.release_minutes,rules?.party_limit]);
 }
 

@@ -12,6 +12,7 @@ import { useReceiptClock } from "./useReceiptClock";
 import { ReceiptActions, ReceiptPolicy } from "./ReceiptActions";
 import { RentalDetails } from "./RentalFields";
 import { BookingSettings } from "./BookingSettings";
+import { CenterIntervalSettings } from "./CenterIntervalSettings";
 import { useEffect, useCallback, useRef, useState, type FormEvent } from "react";
 import { can } from "@/lib/features";
 import { applicationActions, applicationTabs, type ApplicationSetup, type ApplicationTab } from "@/lib/applicationNavigation";
@@ -379,7 +380,7 @@ export function Applications({ctx,filter}: {ctx:Context;filter:Filter}) {
       {modal==="new" && <StaffForm ctx={ctx} kind={tab} close={close} manage={()=>{select(tab==="visitor"?"events":"resources");close();}}/>}
     </>}
     {modal==="rental"&&<RentalSettings ctx={ctx} close={close}/>}
-    {modal==="booking"&&<BookingSettings ctx={ctx} close={close}/>}
+    {modal==="booking"&&(center ? <CenterIntervalSettings ctx={ctx} close={close}/> : <BookingSettings ctx={ctx} close={close}/>)}
     {modal==="links" && <PortalManager ctx={ctx} close={close}/>}
     {modal==="form" && (tab==="room"||tab==="item") && <FormEditor ctx={ctx} kind={tab} close={close}/>}
   </div>;
