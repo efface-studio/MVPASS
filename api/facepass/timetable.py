@@ -31,6 +31,28 @@ class Block(Hours):
 
 class Break(Hours):
     weekday: int = Field(ge=0, le=6, strict=True)
+    first: date | None = None
+    last: date | None = None
+    exceptions: list[date] = Field(default_factory=list, max_length=100)
+
+    def scheduled(self, day: date) -> bool:
+        return (
+            day.weekday() == self.weekday
+            and (self.first is None or self.first <= day)
+            and (self.last is None or day <= self.last)
+        )
+
+    @model_validator(mode="after")
+    def check_period(self):
+        if self.first and self.last:
+            first_offset = (self.weekday - self.first.weekday()) % 7
+            if (self.last - self.first).days < first_offset:
+                raise ValueError("반복 기간에 지정한 요일이 한 번 이상 포함되어야 합니다.")
+        if len(set(self.exceptions)) != len(self.exceptions):
+            raise ValueError("같은 휴게 예외일을 두 번 지정할 수 없습니다.")
+        if any(not self.scheduled(day) for day in self.exceptions):
+            raise ValueError("반복 기간 안에서 지정한 요일에 해당하는 예외일을 선택하세요.")
+        return self
 
 
 class ExceptionDay(Data):
@@ -132,7 +154,7 @@ class Calendar(Data):
                 yield base + block.start * 60, base + block.end * 60
         if not any(s.day == day and s.skip_breaks for s in self.special):
             for pause in self.breaks:
-                if day.weekday() == pause.weekday:
+                if pause.scheduled(day) and day not in pause.exceptions:
                     yield base + pause.start * 60, base + pause.end * 60
 
     def operating(self, start: int, end: int):
