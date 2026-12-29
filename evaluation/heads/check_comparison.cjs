@@ -35,6 +35,8 @@ async function inspect(browser, width) {
   const data = await page.evaluate(() => window.comparisonData);
   const proof = readFileSync(join(folder,"verification.md"),"utf8");
   assert.ok(proof.includes("미검증") && !/\/Users\/|\/private\/|file:\/\//.test(proof));
+  const history = readFileSync(join(folder,"development.md"),"utf8");
+  assert.ok(history.includes("개발 중간본") && !/\/Users\/|\/private\/|file:\/\//.test(history));
   for (const run of data.orders) {
     for (const [key, hash] of Object.entries(run)) {
       if (key.endsWith("_sha256")) assert.ok(proof.includes(hash));

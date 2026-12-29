@@ -77,6 +77,10 @@ def package(original: Path, root: Path, candidates, viewer: Path, phones=()):
         stage = Path(scratch) / "comparison"
         export(stage, report)
         save_manifest(stage / "study-plan.json", report.inputs.candidates)
+        shutil.copyfile(
+            CODE.parents[1] / "docs/results/heads-448-development.md",
+            stage / "development.md",
+        )
         for extension in ("html", "css", "js"):
             name = "comparison." + extension
             shutil.copyfile(

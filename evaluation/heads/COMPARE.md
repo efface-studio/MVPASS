@@ -68,6 +68,8 @@ Apple의 `supported` 계열은 정적 `Q`와 직접 비교 `D`를 함께 출력�
 
 ## 수치 해석
 
+화면의 [4차 시험 전 오선택 기록](../../docs/results/heads-448-development.md)은 `development.md`로 함께 제공한다. 공개한 촬영 자료에서 안경과 교체 관측의 실패를 확인한 개발 중간본만 담았으며, 독립 자료나 재검사 결과에 합산하지 않는다.
+
 | 파일 | 확인하는 항목 |
 | --- | --- |
 | `verification.md`, `orders.csv`, `fingerprints.csv` | 후보별 전체 건수, 선택 결과와 명단의 지문, 입력별 지문 |
