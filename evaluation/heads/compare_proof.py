@@ -21,6 +21,20 @@ HASHES = {
 
 
 def named(row):
+    name = row["version"]
+    if row["engine"] == "iphone-replay":
+        for order, label in (
+            ("baseline-first", "기존 먼저"),
+            ("candidate-first", "후보 먼저"),
+        ):
+            if name.endswith("-" + order):
+                return (
+                    ENGINES[row["engine"]]
+                    + " / "
+                    + name.removesuffix("-" + order)
+                    + " · "
+                    + label
+                )
     role = {
         "baseline-first": "기존 먼저",
         "candidate-first": "후보 먼저",
@@ -125,6 +139,63 @@ def proofs(rows, digests):
         yield ""
 
 
+def phone_notes(rows, digests):
+    yield "## iPhone 17 Pro 실기기 합성 재생"
+    yield ""
+    yield "동일한 720회 방문을 실행본마다 따로 대조했다. 시간은 방문별 3프레임 처리 시간의 합을 먼저 구한 뒤 계산했다. 카메라가 영상을 얻는 시간과 사용자의 동작, 명단 검색 및 서버 처리를 포함한 전체 인증 시간은 미검증이다. 판정 코드와 기기 계측 소스는 Git 커밋 기준, 내장 지문은 기기 실행 기록 기준이다."
+    yield ""
+    yield "| 실행 | 방식 | 주 명단 정답 | 추가 명단 포함 본인 일치 | 외부인 명시 거부 | 오선택 | 평균 | P95 |"
+    yield "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |"
+    for r in rows["phone_order"]:
+        original = r["side"] == "before"
+        key = r["version"]
+        slot = key + "-original" if original else key
+        (stats,) = (
+            x
+            for x in rows["phone_timing"]
+            if x["version"] == key and x["side"] == r["side"] and x["camera"] == "all"
+        )
+        (result,) = (
+            x
+            for x in rows["security"]
+            if x["version"] == slot and x["engine"] == r["engine"]
+        )
+        cells = [
+            x
+            for x in rows["cells"]
+            if x["engine"] == r["engine"] and x["version"] == key
+        ]
+        score = sum(x[r["side"] + "_correct"] for x in cells)
+        method = "기존" if original else "후보"
+        yield (
+            f"| {named(r)} | {method} | {score}/{stats['visits']} | {result['correct']:,}/{result['members']:,} | "
+            f"{result['explicit_unknown']:,}/{result['nonmembers']:,} | {result['blocked']:,}/{result['total']:,} | "
+            f"{stats['mean_ms']:.1f}ms | {stats['p95_ms']:.1f}ms |"
+        )
+    yield ""
+    yield "명단이 여러 개면 같은 방문을 여러 번 대조한다. 위 표에서 주 명단과 추가 명단의 분모를 더하지 않는다. 기기 재생 조건별 시간은 `phone_timing.csv`, 처리 순서와 지문은 `phone_order.csv`에서 확인한다."
+    yield ""
+    for r in rows["phone_order"]:
+        method = "기존" if r["side"] == "before" else "후보"
+        path = f"{r['engine']}/{r['version']}/{r['side']}.tsv"
+        source = (
+            "기기 기록과 일치"
+            if r["order_source"] == "declared"
+            else "로그의 처리 순서에서 확인"
+        )
+        yield f"### {named(r)} · {method}"
+        yield ""
+        yield f"재생 순서 `{r['camera_order']}` ({source}). 판정 소스 `{r['judge']}`, 계측 소스 `{r['runner'] or '미기재'}`."
+        yield ""
+        yield "| 비교 항목 | SHA-256 |"
+        yield "| --- | --- |"
+        yield f"| 내장 빌드 지문 | `{r['build']}` |"
+        yield f"| `{path}` | `{digests[path]}` |"
+        for field, label in HASHES.items():
+            yield f"| {label} | `{r[field]}` |"
+        yield ""
+
+
 def enrollment_notes(items):
     yield "## 합성 깊이 보완 후 1회 등록 시험"
     yield ""
@@ -194,6 +265,8 @@ def document(rows, digests):
         "최초 검증에 사용한 묶음만 `independent`로 표기한다. 공개된 뒤 반복한 촬영과 재검사는 독립 방문 수에 더하지 않았다. 등록이 보류된 사람과 처음 나타난 사람은 서로 다른 집단이다.",
         "",
     ]
+    if rows.get("phone_order"):
+        lines.extend(phone_notes(rows, digests))
     if rows.get("enrollment_light"):
         lines.extend(enrollment_notes(rows["enrollment_light"]))
     if rows.get("gallery_summary"):
