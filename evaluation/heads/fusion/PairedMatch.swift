@@ -4,6 +4,9 @@ struct PairedTemplate {
     static let minimumSupport = 0.75
     let originals: [Vector]
     private let references: [PairedView]
+    #if MVPASS_ENROLLMENT_AUDIT
+        var recordedPoses: [PairedView] { references }
+    #endif
     private let centroidLength: Double
     private let auxiliaryLength: Double
     let requiredSupport: Double
