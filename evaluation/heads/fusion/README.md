@@ -139,3 +139,21 @@ python "$audit/gap_summary.py" "$work/split/scale" "$work/margins" "$work/like.c
 ```
 
 첫 집계는 선택된 사람의 다수 지지점과 상대 최고점, 두 번째 집계는 최고점끼리 대조한다. 두 방식 모두 세 시점의 다수 지지점 차가 0.05 이상이어야 한다. 다른 공개 장면은 `supported-gaps`에서 같은 방식으로 실행한다. 단독 명단에 경쟁 점수가 있는 것으로 가정하지 않는다.
+
+## 새 세션에서 수집을 끝낸 뒤 중복 판정
+
+앞의 가상 명단은 한 번 통과한 표본을 재사용한다. 다음 진단은 시도마다 디코더에서 같은 영상의 첫 프레임을 다시 읽고 촬영 상태를 새로 만든다. 정면과 네 방향을 모두 채울 때까지 명단에 접근하지 않는다. 진행이 줄어든 시도는 그때 중단해 보고하며 기존인 안내나 등록 승인을 반환하지 않는다.
+
+```bash
+bash "$src/apple.sh" "$H" supported-deferred --build-only "$work/deferred"
+"$work/deferred/run" "$H/inputs/laps-fhd" > "$work/deferred-near.tsv"
+"$work/deferred/run" "$far" > "$work/deferred-far.tsv"
+python "$audit/deferred_summary.py" "$work/reports/deferred" \
+  --compare "$work/near/diagnostic.tsv" "$work/deferred-near.tsv" \
+  --compare "$work/far/diagnostic.tsv" "$work/deferred-far.tsv"
+```
+
+- `T`는 프레임을 읽은 시점의 검출 수를, `D`는 실제 방향별 채택 수를 나타낸다. `V`의 측정 완료 플래그가 켜진 경우에만 동일인 여부를 판정할 수 있다. 일관된 다섯 자세와 양쪽의 정면 세 프레임이 서로를 확인해야 동일인으로 분류한다.
+- 단독 32회 모두 성공할 때 새 세션은 480개다. 단독 32회, 한 명이 등록된 상태에서 다른 사람 224회, 같은 영상 및 다른 거리의 동일인 각 32회, 정순과 역순 각 32회, 세 음성 대조군 각 32회로 구성한다. 검증기는 성공한 단독 명단을 기준으로 예상 시도를 다시 만든다.
+- `outcomes.csv`는 검출한 프레임과 시도, 수집 완료, 추가 가능, 중복 차단, 미완료, 초기화를 분리한다. `eligible_new`는 가상 명단에 새로 추가할 수 있다는 진단이다. 이 시험에는 이용 기록이나 출석을 만드는 단계가 없다.
+- `first-change.csv`는 기존 즉시 대조의 방향별 진행이 빈 명단에서의 동일한 입력과 처음 달라진 위치를 세고, 단독 등록에서 선택한 양쪽 다섯 자세의 최고점을 함께 표시한다. 저장한 소수점 다섯 자리 값이 정확히 경계일 때는 어느 쪽으로도 분류하지 않는다.
