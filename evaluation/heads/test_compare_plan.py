@@ -10,9 +10,10 @@ from make_comparison import load_manifest, save_manifest
 
 
 class PlanTests(unittest.TestCase):
-    def test_core_replay_requires_android_control_and_does_not_count_as_holdout(self):
+    def test_core_replay_requires_a_control_and_does_not_count_as_holdout(self):
         for engine, direct, reserved in (
-            ("ap", True, ()),
+            ("ap", False, ()),
+            ("ap", True, ("core",)),
             ("an", False, ()),
             ("an", True, ("core",)),
         ):
@@ -26,8 +27,12 @@ class PlanTests(unittest.TestCase):
                     repeats=("core",),
                     independent=reserved,
                 )
+        for engine in ("ap", "an"):
+            self.check_repeated_files(engine)
+
+    def check_repeated_files(self, engine):
         trial = Candidate(
-            "an", "v4", "abcdef7", ("core",), direct=True, repeats=("core",)
+            engine, "v4", "abcdef7", ("core",), direct=True, repeats=("core",)
         )
         self.assertFalse(trial.independent)
         with tempfile.TemporaryDirectory() as folder:
@@ -36,19 +41,22 @@ class PlanTests(unittest.TestCase):
             plan.root = Path(folder)
             source = trial.folder(plan.root)
             (source / "repeat").mkdir(parents=True)
-            for control, name in ((False, "an-core.tsv"), (True, "an-core-direct.tsv")):
+            for control, name in (
+                (False, f"{engine}-core.tsv"),
+                (True, f"{engine}-core-direct.tsv"),
+            ):
                 initial = source / name
                 followup = source / "repeat" / name
                 initial.write_bytes(b"unit fixture")
                 self.assertEqual(
-                    plan.source("an", "core", trial, direct=control), initial
+                    plan.source(engine, "core", trial, direct=control), initial
                 )
                 followup.write_bytes(initial.read_bytes())
                 with self.assertRaises(ValueError):
-                    plan.source("an", "core", trial, direct=control, repeat=True)
+                    plan.source(engine, "core", trial, direct=control, repeat=True)
                 followup.write_bytes(b"second test fixture")
                 self.assertEqual(
-                    plan.source("an", "core", trial, direct=control, repeat=True),
+                    plan.source(engine, "core", trial, direct=control, repeat=True),
                     followup,
                 )
 

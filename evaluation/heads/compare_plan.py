@@ -103,7 +103,7 @@ class Candidate:
                 "mixed controls require a matching development study",
             )
         repeatable = set(self.studies) & set(FRESH)
-        if self.platform == "an" and self.direct and "core" in self.studies:
+        if self.direct and "core" in self.studies:
             repeatable.add("core")
         if self.scale_commit:
             repeatable.add("scale")

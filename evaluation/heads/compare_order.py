@@ -9,7 +9,7 @@ from scale import SENSORS
 
 INPUTS = ("hd", "fhd", "upright", "wide", "five", "fast")
 
-# Public Android core run. Only the camera folders change position on replay.
+# Both public core runs used the same camera sequence. Keep the visits fixed.
 CORE_ORDER = ("fast", "fhd", "five", "hd", "upright", "wide")
 CORE_PROOF = (
     "c03587a9a184cdf76825ff69078a84cd5cad6f03938cbcb72d5ef250d3e59180",
@@ -91,7 +91,7 @@ def record_order(report, scope, evidence, *, direct=False, repeat=False):
         check(first in SCALE_INPUTS, "invalid gallery order")
         reserved = SCALE_INPUTS[first]
     elif study == "core":
-        check(scope["engine"] == "an", "unexpected core recheck platform")
+        check(scope["engine"] in ("ap", "an"), "unexpected core recheck platform")
         first, reserved = CORE_ORDER, CORE_PROOF
     elif study in RESERVES:
         first = INPUTS

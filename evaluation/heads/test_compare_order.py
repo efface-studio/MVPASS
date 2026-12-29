@@ -45,7 +45,7 @@ def control(reverse=False, study="set", cameras=INPUTS):
 
 
 class ReplayOrderTests(unittest.TestCase):
-    def test_reverse_core_requires_all_six_in_the_existing_android_order(self):
+    def test_reverse_core_requires_all_six_in_the_original_order(self):
         first = control(False, "core", CORE_ORDER)
         repeat = control(True, "core", CORE_ORDER)
         self.assertEqual(exposure_order(first, False, initial=CORE_ORDER), CORE_ORDER)

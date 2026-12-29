@@ -74,10 +74,7 @@ def repeat_study(report, candidate, study, original_path: Path, original):
     check(not original_path.samefile(path), "aliased repeat log")
     first, second = (Evidence(p, study, tuple(CAMERAS)) for p in (original_path, path))
     if study == "core":
-        check(
-            candidate.platform == "an" and candidate.direct,
-            "core replay requires Android control",
-        )
+        check(candidate.direct, "core replay requires a direct control")
         new = verify_primary(second)
         record_repeat(report, candidate, study, first, second)
         paired = compare(candidate.platform, study, original, new)
