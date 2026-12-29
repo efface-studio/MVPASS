@@ -8,7 +8,7 @@ from mesh import SUBJECTS, head, shape
 
 
 class MeshTests(unittest.TestCase):
-    def test_six_independent_adults(self):
+    def test_independent_adults(self):
         profiles = set()
         for label, subject in SUBJECTS.items():
             with self.subTest(label=label):
@@ -39,7 +39,7 @@ class MeshTests(unittest.TestCase):
                 self.assertLess(skin.xyz[:, 1].max(), 0.15)
                 for movement in [skin.smile, skin.blink, skin.jaw]:
                     self.assertGreater(np.abs(movement).max(), 0.001)
-        self.assertEqual(len(profiles), 6)
+        self.assertEqual(len(profiles), 12)
 
 
 if __name__ == "__main__":
