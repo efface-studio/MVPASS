@@ -80,11 +80,16 @@ def audit_stills(evidence):
     return {"rosters": len(evidence.rosters), **counts}, incidents
 
 
-def audit_motion(path, session):
+def read_motion(path, session):
     study, mode = SESSIONS[session]
     clips, _ = trace(
         path, study, mode, solo=session == "ap-solo", paired=session == "ap-pairs"
     )
+    return clips
+
+
+def motion_counts(clips):
+    mode = clips[0].mode
     enrollment = [c for c in clips if c.visit.mode == "enroll"]
     scans = [(c.visit_id, c.query()) for c in clips if c.visit.mode == "scan"]
     counts, incidents = inspect(scans)

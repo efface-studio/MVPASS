@@ -3,7 +3,8 @@
 from collections import defaultdict
 
 from camera import CAMERAS
-from compare_safety import audit_motion, audit_stills
+from compare_motion import align, change_rows, panels
+from compare_safety import audit_stills, motion_counts, read_motion
 from compare_summary import cells, frame_rows, paired, visit_row
 from compare_trials import STAGES, cohorts, compare, verify_primary
 from evidence import Evidence
@@ -84,7 +85,9 @@ class Report:
         self.inputs = inputs
         self.entries = []
         self.rows = defaultdict(list)
+        self._original_clips = {}
         self._build()
+        self._original_clips.clear()
 
     def append(self, table, key, rows):
         self.rows[table].extend({**key, **row} for row in rows)
@@ -100,10 +103,17 @@ class Report:
 
     def dynamic(self, key, candidate=None):
         for session, path in self.inputs.dynamic(key["engine"], candidate):
-            counts, incidents = audit_motion(path, session)
+            clips = read_motion(path, session)
+            counts, incidents = motion_counts(clips)
             scope = {**key, "study": session}
             self.append("motion", scope, [counts])
             self.append("incidents", {**scope, "type": "motion"}, incidents)
+            if candidate is None:
+                self._original_clips[session] = clips
+            else:
+                sample = list(align(self._original_clips[session], clips))
+                self.append("motion_changes", scope, change_rows(sample))
+                self.append("motion_panels", scope, panels(sample))
 
     def paired(self, candidate, stage, before, after):
         rows = compare(candidate.platform, stage, before, after)
@@ -146,4 +156,5 @@ class Report:
             "candidates": self.entries,
             "safety": self.rows["security"],
             "dynamic": self.rows["motion"],
+            "motionPanels": self.rows["motion_panels"],
         }
