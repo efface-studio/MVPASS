@@ -261,16 +261,34 @@ def prepare(s: Session, kind: str, ref: str):
             ]
         )
         if kind == "room" and t.contract.has("frontdesk") and calendar.walk_in:
-            actions.append(
-                s.action(
-                    "지금 바로 이용",
-                    "choose",
-                    "예약 날짜 없이 현재 시각부터 이용",
-                    submit=True,
-                    walk=True,
-                    **args,
+            if calendar.walk_end in ("duration", "choice"):
+                actions.append(
+                    s.action(
+                        "지금 바로 이용",
+                        "choose",
+                        "지금부터 입력한 시간만큼 이용",
+                        submit=True,
+                        walk=True,
+                        **args,
+                    )
                 )
-            )
+            if calendar.walk_end in ("boundary", "choice"):
+                actions.append(
+                    s.action(
+                        "시간표에 맞춰 이용" if calendar.walk_end == "choice" else "지금 바로 이용",
+                        "choose",
+                        "현재 이용 중인 시간대의 남은 시간부터 계산합니다.",
+                        submit=True,
+                        walk=True,
+                        boundary=True,
+                        **args,
+                    )
+                )
+                details.append(
+                    f"시간표 기준으로 입장하면 첫 {calendar.interval}분은 현재 시간대에 남은 만큼만 이용합니다."
+                )
+            if calendar.walk_minimum:
+                details.append(f"현장 이용은 최소 {calendar.walk_minimum}분 이상 가능합니다.")
         actions.append(s.action("가능 시간 찾기", "choose", submit=True, **args))
     elif loan:
         details.append(f"수령 후 {loan.duration_minutes}분 이용")
@@ -319,7 +337,13 @@ def read_date(value: str):
 
 
 def choose(
-    s: Session, kind: str, ref: str, options: list[str] | None = None, walk=False, picker=False
+    s: Session,
+    kind: str,
+    ref: str,
+    options: list[str] | None = None,
+    walk=False,
+    picker=False,
+    boundary=False,
 ):
     values = s.values
     row, c, calendar, loan, _ = asset(s, kind, ref)
@@ -347,10 +371,10 @@ def choose(
             not calendar
             or kind != "room"
             or not calendar.walk_in
-            or (day and day != datetime.now(KST).date())
+            or (day and day != datetime.fromtimestamp(epoch(), KST).date())
         ):
             raise HTTPException(422, "현장 즉시 이용은 오늘만 가능합니다. 예약 날짜를 비워 두세요.")
-        return form(s, **args, walk=True, minutes=minutes)
+        return form(s, **args, walk=True, minutes=minutes, boundary=boundary)
     if calendar:
         return slots(s, **args, minutes=minutes, day=day)
     if not day or not re.fullmatch(r"[0-9]{2}:[0-9]{2}", values.get("time", "")):
@@ -488,6 +512,7 @@ def form(
     starts=0,
     minutes=0,
     walk=False,
+    boundary=False,
 ):
     t = s.t
     t.contract.require(kind)
@@ -530,8 +555,21 @@ def form(
         title = row["name"]
         definition = forms.site_form(t, t.site, kind)
         details.append(f"{'이용 인원' if kind == 'room' else '수량'} {quantity}")
+        duration = minutes * 60
         if walk:
-            details.append(f"신청 즉시 {minutes}분 이용")
+            if kind != "room" or not calendar:
+                raise HTTPException(409, "현재 이 장소는 현장에서 바로 이용할 수 없습니다.")
+            now = epoch()
+            until = calendar.immediate_end(
+                now, duration, t.contract.advance_days, boundary=boundary
+            )
+            if boundary:
+                # The end is a signed server-issued timestamp, never a visitor input.
+                args["walk_until"] = until
+                duration = until - now
+                details.append(f"신청 즉시 이용 · {when(until)}까지")
+            else:
+                details.append(f"신청 즉시 {minutes}분 이용")
         elif starts:
             details.append(when(starts) + " ~ " + when(starts + minutes * 60))
         if loan:
@@ -539,6 +577,7 @@ def form(
             details.append(f"수령 {loan.pickup} · 반납 {loan.return_place}")
             if not starts:
                 minutes = loan.duration_minutes
+                duration = minutes * 60
                 details.append(f"수령 후 {minutes}분 이용")
         extra = None
         linked_count = 1
@@ -572,9 +611,7 @@ def form(
             else None
         )
         details.append(
-            fee(
-                resource_plan.price(rules, quantity, minutes * 60, affiliation, extra, linked_count)
-            )
+            fee(resource_plan.price(rules, quantity, duration, affiliation, extra, linked_count))
         )
         args["policy"] = policy_digest(calendar, loan, extra)
     args["revision"] = definition["revision"]
@@ -627,6 +664,7 @@ def submit(
     agreement=None,
     linked_agreement=None,
     policy=None,
+    walk_until: int | None = None,
 ):
     t = s.t
     values = s.values
@@ -670,7 +708,9 @@ def submit(
         linked_agreement=linked_agreement,
         consent=applications.VERSION,
     )
-    row = applications.submit(t, t.site, data, "kiosk", member=s.member, walk_in=walk)
+    row = applications.submit(
+        t, t.site, data, "kiosk", member=s.member, walk_in=walk, walk_until=walk_until
+    )
     ticket = ""
     if not s.member:
         ticket = s.ticket("2")

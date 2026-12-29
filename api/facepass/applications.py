@@ -777,6 +777,7 @@ def submit(
     *,
     member: UUID | None = None,
     walk_in: bool = False,
+    walk_until: int | None = None,
 ):
     ctx.contract.require(data.kind)
     center_room = ctx.contract.has("facility_visit") and data.kind == "room"
@@ -799,6 +800,8 @@ def submit(
         if data.kind != "room" or source != "kiosk":
             raise HTTPException(422, "현장 대관을 확인해 주세요.")
         body["walk_in"] = True
+        if walk_until is not None:
+            body["walk_until"] = walk_until
         body["ends"] = data.ends - data.starts
         body["starts"] = 0
     if member:
@@ -895,6 +898,8 @@ def submit(
             consent=data.agreement,
             linked_consent=data.linked_agreement,
             walk_in=walk_in,
+            boundary=walk_until is not None,
+            expected_end=walk_until,
             now=now,
         )
         rental, pickup_until, started_at = decision.rental, decision.pickup, decision.started
