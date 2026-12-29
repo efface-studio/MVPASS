@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { statSync } = require("node:fs");
+const { readFileSync, statSync } = require("node:fs");
 const { createRequire } = require("node:module");
 const { join, resolve } = require("node:path");
 const { pathToFileURL } = require("node:url");
@@ -33,6 +33,13 @@ async function inspect(browser, width) {
     assert.ok(statSync(join(folder, target.split("#")[0])).size, target);
   }
   const data = await page.evaluate(() => window.comparisonData);
+  const proof = readFileSync(join(folder,"verification.md"),"utf8");
+  assert.ok(proof.includes("미검증") && !/\/Users\/|\/private\/|file:\/\//.test(proof));
+  for (const run of data.orders) {
+    for (const [key, hash] of Object.entries(run)) {
+      if (key.endsWith("_sha256")) assert.ok(proof.includes(hash));
+    }
+  }
   for (const {engine, version, panels, independent = []} of data.candidates) {
     await press("platform", engine);
     await press("candidate", version);
