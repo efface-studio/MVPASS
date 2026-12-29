@@ -8,6 +8,29 @@ from compare_plan import Candidate, Inputs
 
 
 class PlanTests(unittest.TestCase):
+    def test_direct_runs_require_the_corresponding_candidate_scope(self):
+        args = ("ap", "v4", "abc1234", ("core",))
+        with self.assertRaises(ValueError):
+            Candidate(*args, direct="false")
+        with tempfile.TemporaryDirectory() as folder:
+            plan = object.__new__(Inputs)
+            plan.root = Path(folder)
+            plan.digests = {}
+            c = Candidate(*args, direct=True)
+            base = c.folder(plan.root)
+            base.mkdir(parents=True)
+            name = "ap-core-direct.tsv"
+            (base / name).write_bytes(b"direct-only")
+            self.assertEqual(plan.source("ap", "core", c, direct=True), base / name)
+            for candidate, key in (
+                (Candidate(*args), "core"),
+                (c, "scale"),
+                (c, "pairs"),
+                (None, "core"),
+            ):
+                with self.assertRaises(ValueError):
+                    plan.source("ap", key, candidate, direct=True)
+
     def test_repeats_require_matching_first_run_and_separate_evidence(self):
         args = ("an", "v4", "abc1234", ("core", "fourth"))
         for repeats in (("core",), ("third",), ("fourth", "fourth")):

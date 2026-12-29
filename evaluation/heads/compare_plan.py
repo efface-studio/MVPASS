@@ -31,10 +31,15 @@ class Candidate:
     partial: bool = False
     scale_commit: str | None = None
     repeats: tuple[str, ...] = ()
+    direct: bool = False
 
     def __post_init__(self):
         check(self.platform in PLATFORMS, "platform")
         check(type(self.partial) is bool, "partial flag")
+        check(
+            type(self.direct) is bool and (not self.direct or self.version != "locked"),
+            "direct control flag",
+        )
         check(
             len(self.repeats) == len(set(self.repeats))
             and set(self.repeats) <= set(self.studies) & set(FRESH),
@@ -139,7 +144,19 @@ class Inputs:
                         "source enrollment JPEG changed",
                     )
 
-    def source(self, platform, key, candidate=None, *, repeat=False):
+    def source(self, platform, key, candidate=None, *, repeat=False, direct=False):
+        check(
+            not direct
+            or (
+                candidate is not None
+                and candidate.direct
+                and (
+                    key in candidate.studies
+                    or (key == "scale" and candidate.scale_commit)
+                )
+            ),
+            "unplanned direct control",
+        )
         check(
             not repeat or (candidate is not None and key in candidate.repeats),
             "unplanned repeat",
@@ -161,6 +178,8 @@ class Inputs:
         if repeat:
             version += "/repeat"
             path = path.parent / "repeat" / path.name
+        if direct:
+            path = path.with_name(path.stem + "-direct.tsv")
         with path.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
         if repeat:
