@@ -105,6 +105,7 @@ Apple의 `supported` 계열은 정적 `Q`와 직접 비교 `D`를 함께 출력�
 | 파일 | 확인하는 항목 |
 | --- | --- |
 | `verification.md`, `orders.csv`, `fingerprints.csv` | 후보별 전체 건수, 선택 결과와 명단의 지문, 입력별 지문 |
+| `phone_order.csv`, `phone_timing.csv`, `phone_exceptions.csv` | 실행별 세 프레임 합계, 내장 지문과 점수를 포함한 정렬 지문, 같은 방문이 여러 명단에서 미달한 사례 |
 | `cells.csv`, `fresh_cells.csv` | 고정 명단과 신규 명단 각각의 카메라·집단별 일치 또는 명시적 거부 |
 | `scope_detail.csv`, `scope_summary.csv` | 방문 기기, 등록 거리와 명단별 95% 달성 여부. 본인과 명단 외 집단을 분리 |
 | `security.csv`, `incidents.csv`, `risk_groups.csv` | 전체 명단의 오선택, 개별 사례, 여러 명단에서 반복된 동일 사례 |

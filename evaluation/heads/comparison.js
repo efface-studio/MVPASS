@@ -459,13 +459,24 @@
     const label = [c.series, orders[c.order]].filter(Boolean).join(" · ");
     target.append(table(label + " · 3프레임 처리 시간 합계",
       ["입력","방문","기존 평균","후보 평균","기존 P95","후보 P95"], rows));
+    const missed = data.phoneExceptions.filter(active);
+    const visits = new Set(missed.map(x => x.visit));
+    if (visits.size) {
+      const first = missed[0];
+      const detail = visits.size === 1 ? " " + cameras[first.camera] + " " + n(first.mm / 1000) +
+        "m, 합성 인물 " + first.subject + "의 " + poses[first.condition] + " 장면이에요." : "";
+      target.append(el("p", "추가 명단까지 포함하면 방문 " + n(visits.size) + "회에서 " +
+        n(missed.length) + "건의 대조가 본인 일치나 명시적 거부로 끝나지 않았어요. 그중 " +
+        n(missed.filter(x => x.outcome === "ambiguous").length) + "건은 판정이 모호했어요." + detail));
+    }
     const extra = el("details");
     extra.append(el("summary", "같은 빌드의 재현성 확인"));
     const runs = data.phoneProof.filter(x => x.side === "after" && x.build === proof.build);
     const status = runs.length < 2 ? "두 번째 재생은 미검증이에요." :
-      runs.every(x => x.verdicts_sha256 === proof.verdicts_sha256 && x.rosters_sha256 === proof.rosters_sha256) ?
-        "같은 빌드에서 다시 실행해도 명단과 전체 방문 판정이 같았어요." :
-        "같은 빌드의 두 실행에서 명단이나 판정이 달라졌어요.";
+      runs.every(x => x.verdicts_sha256 === proof.verdicts_sha256 && x.rosters_sha256 === proof.rosters_sha256 &&
+        x.scored_sha256 === proof.scored_sha256) ?
+        "같은 빌드에서 다시 실행해도 명단과 전체 방문 판정, 기록된 점수가 같았어요." :
+        "같은 빌드의 두 실행에서 명단, 판정 또는 점수가 달라졌어요.";
     extra.append(el("p", status + " 실행별 방문 수를 합산하지 않았어요."));
     extra.append(table("실행별 후보 판정", ["실행", "카메라 순서", "명단", "전체 판정"], runs.map(x => [
       orders[x.pass_order], x.camera_order.split(",").map(k => cameras[k]).join(" → "),

@@ -87,6 +87,15 @@ async function inspect(browser, width) {
       assert.equal(cells[0], String(elapsed.visits));
       assert.equal(cells[2], elapsed.mean_ms.toFixed(1) + "ms");
       assert.equal(cells[4], elapsed.p95_ms.toFixed(1) + "ms");
+      const events = data.phoneExceptions.filter(candidate);
+      const active = data.safety.find(candidate);
+      assert.equal(events.length, active.total - active.correct - active.explicit_unknown);
+      const only = new Set(events.map(x => x.visit));
+      if (events.length) {
+        const note = await page.locator("#phone-data > p").textContent();
+        assert.ok(note.includes("방문 " + only.size.toLocaleString("ko-KR") + "회"));
+        assert.ok(note.includes(events.length.toLocaleString("ko-KR") + "건의 대조"));
+      }
       assert.equal(await page.locator("#phone-data details tbody tr").count(),
         data.phoneProof.filter(x => x.side === "after" && x.build === evidence[0].build).length);
     }
