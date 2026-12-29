@@ -9,8 +9,10 @@ from PIL import Image
 
 from assets import HERE
 from camera import CAMERAS
+from conditions import changes
+from crowd import groups
 from motion import sequence as movement
-from protocol import core
+from protocol import core, references
 from scene import image
 from sensors import sample_depth
 
@@ -20,6 +22,10 @@ def visits(suite, profile):
         return core(profile, smoke=suite == "smoke", extended=suite == "extended")
     if suite in ("motion", "short"):
         return movement(profile, short=suite == "short")
+    if suite == "stress":
+        from itertools import chain
+
+        return chain(references(profile, "ABCDGHIJ"), changes(profile), groups(profile))
     raise ValueError(suite)
 
 
@@ -29,12 +35,16 @@ def generate(suite, profile):
     dest.mkdir(mode=0o700, parents=True, exist_ok=True)
     rows = []
     digest = hashlib.sha256()
-    depth_mode = "mesh" if profile == "fhd" else "-"
+    depth_mode = "mesh" if profile == "fhd" and suite != "stress" else "-"
     for sequence, visit in enumerate(visits(suite, profile)):
         for i, step in enumerate(visit.frames):
             tag = f"{sequence:05}_{i:04}"
+            # Keep the exact enrollment gallery when varying the visit environment.
+            base = (
+                "extended" if suite == "stress" and visit.mode == "reference" else suite
+            )
             seed = int.from_bytes(
-                hashlib.sha256(f"{suite}/{profile}/{tag}".encode()).digest()[:8],
+                hashlib.sha256(f"{base}/{profile}/{tag}".encode()).digest()[:8],
                 "little",
             )
             rgb, z = image(
@@ -79,7 +89,7 @@ if __name__ == "__main__":
     os.umask(0o077)
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "suite", choices=["smoke", "core", "extended", "motion", "short"]
+        "suite", choices=["smoke", "core", "extended", "motion", "short", "stress"]
     )
     parser.add_argument("profile", choices=list(CAMERAS))
     args = parser.parse_args()
