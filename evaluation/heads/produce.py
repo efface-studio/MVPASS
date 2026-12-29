@@ -16,6 +16,7 @@ from crowd import groups
 from holdout import holdout
 from motion import sequence as movement
 from protocol import core, references
+from scale import scale
 from scene import image
 from sensors import sample_depth
 from third import SEED as THIRD_SEED
@@ -23,6 +24,8 @@ from third import third
 
 
 def visits(suite, profile):
+    if suite == "scale":
+        return scale(profile)
     if suite == "third":
         return third(profile)
     if suite == "blind":

@@ -18,7 +18,11 @@ SCENES = (
 
 def blind(profile):
     yield from references(profile, ENROLLED)
-    for visitor in SUBJECTS + "OP":
+    yield from expose(profile, SUBJECTS + "OP")
+
+
+def expose(profile, visitors):
+    for visitor in visitors:
         for condition, mm, yaw, pitch, roll, glasses, light, background in SCENES:
             visit = probe(
                 profile,

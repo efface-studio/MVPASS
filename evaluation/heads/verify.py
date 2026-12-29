@@ -27,6 +27,7 @@ def verify(directory: Path) -> str:
         "holdout",
         "blind",
         "third",
+        "scale",
     )
     for visit_id, visit in enumerate(visits(suite, name)):
         for i, step in enumerate(visit.frames):
