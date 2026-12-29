@@ -66,6 +66,15 @@ extension Sampler {
                 }
                 let pose = try TrialPose(face)
                 if !face.yaw.isFinite { face.yaw = pose.offset * 65 }
+                #if MVPASS_ARC_REPLAY
+                    if !enrolling, n == 1,
+                        let smooth = ObliqueProjection.transition(face, pose: pose, compact: compact)
+                    {
+                        var pixels = try rgb.align(face, smooth, border: .sfaceContext)
+                        try record(&pixels, compact: compact)
+                        return
+                    }
+                #endif
                 var pixels =
                     compact
                     ? try rgb.align(face, NativeDetail(), border: .sfaceContext)

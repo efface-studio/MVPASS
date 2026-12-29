@@ -84,9 +84,14 @@ struct ObliqueProjection: AlignmentRules {
         guard shape.angle * reference.yaw > 0, measures[2] - measures[0] <= 27,
             (30...53).contains(yaw)
         else { throw Retry("landmarks") }
+        self.init(degrees: reference.yaw.sign == .minus ? -yaw : yaw, compact: compact)
+        _ = try self.confirm(face)
+    }
+
+    private init(degrees: Double, compact: Bool) {
         self.compact = compact
-        self.degrees = reference.yaw.sign == .minus ? -yaw : yaw
-        let theta = self.degrees * .pi / 180
+        self.degrees = degrees
+        let theta = degrees * .pi / 180
         let base = trial.points
         let span = base[1].x - base[0].x
         let cx = (base[1].x + base[0].x) * 0.5
@@ -94,7 +99,22 @@ struct ObliqueProjection: AlignmentRules {
         self.points = zip(base, [0.0, 0.0, 0.50, 0.08, 0.08]).map { point, z in
             Point(x: cx + (point.x - cx) * cos(theta) + z * span * sin(theta), y: point.y)
         }
-        _ = try self.confirm(face)
+    }
+
+    /// Interpolate the alignment of an already valid ordinary measurement.
+    /// A small change near the oblique gate must not introduce a sudden
+    /// scale jump. This path cannot recover a failed frontal transform.
+    static func transition(_ face: Face, pose: TrialPose, compact: Bool) -> Self? {
+        let amount = min(1, (abs(pose.offset) - 0.18) / 0.14)
+        guard amount > 0, pose.noseFromMidline * pose.offset > 0,
+            (try? RgbFrame.transform(face, TrialAlignment())) != nil
+        else { return nil }
+        let estimate = atan2(pose.noseFromMidline, 0.5) * 180 / .pi
+        let projected = Self(
+            degrees: min(45, max(-45, estimate)) * amount * amount * (3 - 2 * amount),
+            compact: compact)
+        guard (try? RgbFrame.transform(face, projected)) != nil else { return nil }
+        return projected
     }
 
     /// The full image sometimes has an inverted, quantized yaw even with
