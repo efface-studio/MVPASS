@@ -142,7 +142,8 @@ def catalog(s: Session, kind: str, after: str | None = None):
                 if loan.get("mode") == "instant" and not loan["available"]:
                     continue
             else:
-                detail = f"정원 {row['units']}명"
+                mode = "권장" if rules.get("capacity_mode") == "advisory" else "정원"
+                detail = f"{mode} {row['units']}명"
                 if t.contract.has("frontdesk") and (row.get("booking") or {}).get("walk_in"):
                     detail += " · 현장 즉시 이용"
             actions.append(
@@ -185,18 +186,25 @@ def asset(s: Session, kind: str, ref: str):
 def prepare(s: Session, kind: str, ref: str):
     t = s.t
     row, c, calendar, loan, _ = asset(s, kind, ref)
-    max_count = min(
-        row["units"] - c.reserve, loan.max_quantity if loan else c.maximum or row["units"]
-    )
+    max_count = c.request_limit(row["units"])
+    if loan:
+        max_count = min(max_count, loan.max_quantity)
     if max_count < c.minimum:
         raise HTTPException(409, "신청할 수 있는 수량이 부족합니다.")
+    limit_text = f"최대 {max_count}"
+    if c.capacity_mode == "advisory":
+        limit_text = f"권장 {row['units']}명"
+        if c.capacity_ceiling or c.maximum:
+            limit_text += f" · 최대 {max_count}명"
+        if c.review_excess:
+            limit_text += " · 권장 초과 시 승인 필요"
     fields = [
         field(
             "quantity",
             "이용 인원" if kind == "room" else "대여 수량",
             "number",
             initial=str(c.minimum),
-            hint=f"최소 {c.minimum} · 최대 {max_count} · {c.step}단위",
+            hint=f"최소 {c.minimum} · {limit_text} · {c.step}단위",
         )
     ]
     fields[0].update(minimum=c.minimum, maximum=max_count, increment=c.step)
