@@ -39,7 +39,15 @@ struct HeadSession {
         let started = DispatchTime.now().uptimeNanoseconds
         var count = 0
         do {
-            try withTrialFrame(image, enrollment: enrolling, motionCheck: channel == .rgb) { faces, rgb in
+            #if MVPASS_PAIRED_REPLAY
+                // Use the tip shared by Vision's median line and nasal ridge
+                // in both channels. A low point on the nose contour can track
+                // the lip instead when the head dips. Depth is still required.
+                let useRidge = true
+            #else
+                let useRidge = channel == .rgb
+            #endif
+            try withTrialFrame(image, enrollment: enrolling, motionCheck: useRidge) { faces, rgb in
                 count = faces.count
                 #if MVPASS_PAIRED_REPLAY
                     let record = proof
