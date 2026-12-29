@@ -300,6 +300,38 @@ HOLDOUT_SUBJECTS = {
             "cheek-bones-incr": 0.30,
         },
     ),
+    "Q": Subject(
+        "middleage_asian_male",
+        0.45,
+        63,
+        "short04",
+        4,
+        "brown",
+        {
+            "head-square": 0.31,
+            "chin-width-incr": 0.29,
+            "nose-curve-convex": 0.21,
+            "mouth-angles-up": 0.12,
+            "eye-height2-decr": 0.22,
+            "cheek-bones-incr": 0.28,
+        },
+    ),
+    "R": Subject(
+        "middleage_caucasian_female",
+        0.49,
+        62,
+        "long01",
+        7,
+        "grey",
+        {
+            "head-round": 0.34,
+            "chin-height-decr": 0.20,
+            "nose-point-up": 0.28,
+            "mouth-scale-vert-decr": 0.18,
+            "eye-corner2-up": 0.14,
+            "cheek-volume-incr": 0.25,
+        },
+    ),
 }
 
 

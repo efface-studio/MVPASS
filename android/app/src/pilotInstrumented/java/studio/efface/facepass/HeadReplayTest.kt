@@ -10,13 +10,10 @@ import java.io.File
 class HeadReplayTest {
     @Test fun compare() {
         val inputs = headSets()
-        val paired = InstrumentationRegistry.getArguments().getString("paired", "false")
-            .toBooleanStrict()
-        val pairing = if (paired) HeadPairing() else null
         val sampler = HeadSampler()
         val rosters = sortedMapOf<String, HeadRoster>()
         val orders = sortedMapOf<String, HeadOrder>()
-        File(inputs.first().parentFile, "compare.tsv").bufferedWriter().use { out ->
+        headEvidence(inputs.first().parentFile, "compare") { out, pairing ->
             FaceDetection.getClient(kioskDetectorOptions()).use { detector ->
                 TrialLandmarks(Replay.context).use { mesh ->
                     TrialModels(Replay.context).use { models ->

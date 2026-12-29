@@ -34,32 +34,64 @@ struct CompareStudy {
             evidence("R", e.dataset, e.visit, name, roster.labels, status)
         }
         guard !rosters.isEmpty else { throw Retry("missing-reference") }
-        var galleries: [(String, Roster, [PairedTemplate])] = []
+        var galleries: [(String, [String], [PairedTemplate])] = []
         for name in orders.keys.sorted() {
             guard let order = orders[name], let original = rosters[name], let samples = observations[name]
             else { throw Retry("missing-reference") }
-            var alternatives = order.alternatives(source: name)
-            alternatives[name] = original
+            #if MVPASS_SCALE_REPLAY
+                // Capture order is part of the experiment. Never rank by the
+                // expected result or pick a group after looking at a probe.
+                let ids = visits.compactMap { visit -> String? in
+                    let e = visit[0]
+                    return e.task == "reference" && "\(e.camera)-\(e.range)" == name ? e.subject : nil
+                }
+                let groups = try ScalePlan.plans(source: name, ids: ids, order: order, original: original)
+            #else
+                var alternatives = try order.alternatives(source: name)
+                alternatives[name] = original
+                let groups = alternatives.mapValues(\.ids)
+            #endif
             let templates = try samples.filter { $0.value.count == 5 }.mapValues(
                 PairedTemplate.init)
-            for (source, roster) in alternatives {
-                let gallery = roster.ids.compactMap { templates[$0] }
-                guard gallery.count == roster.ids.count else { throw Retry("incomplete") }
-                galleries.append((source, roster, gallery))
+            for (source, ids) in groups {
+                let gallery = ids.compactMap { templates[$0] }
+                guard gallery.count == ids.count else { throw Retry("incomplete") }
+                galleries.append((source, ids, gallery))
             }
         }
         galleries.sort { $0.0 < $1.0 }
+        #if MVPASS_TRACK_AUDIT
+            var audit = TrackAudit()
+        #endif
         for batch in visits where batch[0].task != "reference" {
             let e = batch[0]
             guard e.task == "probe" else { throw Retry("expected-comparison") }
             let probe = try sample(batch)
-            for (name, roster, gallery) in galleries {
-                let r = PairedMatch.assess(probe, against: gallery)
-                let selection = r.index.map { roster.ids[$0] } ?? "-"
+            #if MVPASS_TRACK_AUDIT
+                try audit.insert(batch, probes: probe, galleries: galleries)
+            #endif
+            for (name, ids, gallery) in galleries {
+                #if MVPASS_SUPPORT_REPLAY
+                    let r = RegionMatch.assess(probe, against: gallery)
+                    #if MVPASS_TRACK_AUDIT
+                        try audit.reverse(probe, ids: ids, gallery: gallery, original: r)
+                    #endif
+                    #if MVPASS_DIRECT_TRACE
+                        Roster.record(
+                            probe.map(\.direct), ids: ids, views: gallery.map(\.originals),
+                            source: name, visit: e, row: "D")
+                    #endif
+                #else
+                    let r = PairedMatch.assess(probe, against: gallery)
+                #endif
+                let selection = r.index.map { ids[$0] } ?? "-"
                 evidence(
-                    "Q", e.dataset, e.visit, name, roster.labels, r.reason, selection,
+                    "Q", e.dataset, e.visit, name, ids.isEmpty ? "-" : ids.joined(), r.reason, selection,
                     r.scores.isEmpty ? "-" : r.scores.map(decimal).joined(separator: ","))
             }
         }
+        #if MVPASS_TRACK_AUDIT
+            evidence("Z", audit.orderChecks, audit.replacements, audit.comparisons)
+        #endif
     }
 }

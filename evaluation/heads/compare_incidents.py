@@ -22,11 +22,10 @@ def pairs(incidents):
         groups[tuple(r[name] for name in KEYS)].append(r)
     for labels, rows in sorted(groups.items(), key=lambda x: -len(x[1])):
         counts = describe(rows)
-        for name in ("single", "reverse", "max"):
+        methods = ("single", "reverse", "max", "seq", "rev", "pool", "back")
+        for name in methods:
             counts[name] = sum(r["source"].startswith(name + "-") for r in rows)
-        counts["forward"] = (
-            len(rows) - counts["single"] - counts["reverse"] - counts["max"]
-        )
+        counts["forward"] = len(rows) - sum(counts[m] for m in methods)
         check(counts["forward"] >= 0, "unknown scope")
         yield {**dict(zip(KEYS, labels, strict=True)), **counts}
 

@@ -7,14 +7,17 @@ from pathlib import Path
 
 from camera import CAMERAS
 from campaign import SESSIONS
+from compare_order import confirm_input
 from compare_phone import device_run
+from compare_rosters import FRESH
 from compare_trials import NOVEL
 from fixtures import verified_inputs
 from observations import STUDIES, check
+from scale import SENSORS
 from verify import verify
 
 PLATFORMS = {"ap": "apple", "an": "android"}
-EXTRA = (*NOVEL, "third")
+EXTRA = (*NOVEL, *FRESH)
 CHECKS = ("core", *EXTRA, "extended", "stress", "bands")
 
 
@@ -27,10 +30,34 @@ class Candidate:
     sessions: tuple[str, ...] = ()
     motion_commit: str | None = None
     partial: bool = False
+    scale_commit: str | None = None
+    repeats: tuple[str, ...] = ()
+    direct: bool = False
+    independent: tuple[str, ...] = ()
 
     def __post_init__(self):
         check(self.platform in PLATFORMS, "platform")
         check(type(self.partial) is bool, "partial flag")
+        check(
+            len(self.independent) == len(set(self.independent))
+            and set(self.independent) <= set(self.studies) & set(EXTRA),
+            "not a new independent test set",
+        )
+        check(
+            type(self.direct) is bool and (not self.direct or self.version != "locked"),
+            "direct control flag",
+        )
+        check(
+            len(self.repeats) == len(set(self.repeats))
+            and set(self.repeats) <= set(self.studies) & set(FRESH),
+            "repeat must follow the same fresh trial",
+        )
+        if self.scale_commit is not None:
+            check(
+                self.version != "locked"
+                and re.fullmatch(r"[0-9a-f]{7,40}", self.scale_commit),
+                "scale revision",
+            )
         check(
             self.version == "locked" or re.fullmatch(r"v[1-9][0-9]*", self.version),
             "candidate id",
@@ -78,11 +105,26 @@ class Candidate:
         return {"engine": self.platform, "version": self.version}
 
 
+def verify_release_order(candidates):
+    """Don't relabel a platform's earlier development data as independent.
+
+    Cross-platform locking is documented separately for each release.
+    """
+    seen = set()
+    for c in candidates:
+        check(
+            not any((c.platform, s) in seen for s in c.independent),
+            "reused study marked independent",
+        )
+        seen.update((c.platform, s) for s in c.studies)
+
+
 class Inputs:
     def __init__(self, original: Path, root: Path, candidates, phones=()):
         self.original = original
         self.root = root
         self.candidates = list(candidates)
+        verify_release_order(self.candidates)
         keys = {(c.platform, c.version) for c in self.candidates}
         check(
             keys and len(keys) == len(self.candidates), "duplicate or missing candidate"
@@ -104,12 +146,16 @@ class Inputs:
         for study in EXTRA:
             if any(study in c.studies for c in self.candidates):
                 self.verify_extra(study)
+        if any(c.scale_commit for c in self.candidates):
+            for sensor in SENSORS:
+                folder = self.root / "scale" / f"scale-{sensor}"
+                self.digests[folder.name] = verify(folder)
 
     def verify_extra(self, study):
         for camera in CAMERAS:
             folder = self.root / study / f"{study}-{camera}"
             self.digests[folder.name] = verify(folder)
-            if study == "third":
+            if study in FRESH:
                 continue
             core = self.original / "inputs" / f"core-{camera}"
             for i in range(8):
@@ -119,8 +165,25 @@ class Inputs:
                         (folder / name).read_bytes() == (core / name).read_bytes(),
                         "source enrollment JPEG changed",
                     )
+        confirm_input(study, self.digests)
 
-    def source(self, platform, key, candidate=None):
+    def source(self, platform, key, candidate=None, *, repeat=False, direct=False):
+        check(
+            not direct
+            or (
+                candidate is not None
+                and candidate.direct
+                and (
+                    key in candidate.studies
+                    or (key == "scale" and candidate.scale_commit)
+                )
+            ),
+            "unplanned direct control",
+        )
+        check(
+            not repeat or (candidate is not None and key in candidate.repeats),
+            "unplanned repeat",
+        )
         if candidate is None:
             if key in EXTRA:
                 path = self.root / PLATFORMS[platform] / f"{platform}-{key}-before.tsv"
@@ -135,8 +198,16 @@ class Inputs:
                 path = self.root / "apple/provisional/locked-pairs.tsv"
             else:
                 path = candidate.folder(self.root) / f"{platform}-{key}.tsv"
+        if repeat:
+            version += "/repeat"
+            path = path.parent / "repeat" / path.name
+        if direct:
+            path = path.with_name(path.stem + "-direct.tsv")
         with path.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        if repeat:
+            first = self.digests[f"{candidate.version}/{path.name}"]
+            check(digest != first, "duplicate repeat log including frame times")
         self.digests[f"{version}/{path.name}"] = digest
         return path
 

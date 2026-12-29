@@ -8,7 +8,7 @@ import kotlin.math.sqrt
 internal data class StudyView(
     val direct: Vector, val mirrored: Vector, val low: Vector, val lowMirrored: Vector,
     val masked: Vector, val maskedMirrored: Vector, val center: Point, val width: Double,
-    val compact: Boolean, val signature: Long
+    val compact: Boolean, val signature: Long, val regions: StudyRegions? = null
 ) {
     fun support(other: StudyView) =
         (direct.similarity(other.direct) + mirrored.similarity(other.mirrored) +

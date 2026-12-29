@@ -10,9 +10,10 @@ from measures import trials
 from observations import check
 
 COHORTS = ("member", "held", "unseen", "novel")
+FRESH = ("third", "fourth", "fifth")
 
 
-def cohort(q, enrolled):
+def cohort(q, enrolled, outsiders="QR"):
     who = q.visit.subject
     if who in q.ids:
         return "member"
@@ -20,7 +21,7 @@ def cohort(q, enrolled):
         return "held"
     if who in "EF":
         return "unseen"
-    check(who in "QR", "unexpected unregistered subject")
+    check(who in outsiders, "unexpected unregistered subject")
     return "novel"
 
 
@@ -44,6 +45,12 @@ class NewRoster:
 
 
 def score_rows(q):
+    if q.ids == "-":
+        check(
+            q.reason in ("empty", "incomplete") and not q.scores,
+            "result without a gallery",
+        )
+        return
     if q.reason == "incomplete":
         check(not q.scores, "scores without three extracts")
         values = [None] * len(q.ids)
@@ -57,11 +64,19 @@ def score_rows(q):
 
 
 def fresh(e):
-    check(e.study == "third" and set(e.cameras) == set(CAMERAS), "third study coverage")
+    check(e.study in FRESH and set(e.cameras) == set(CAMERAS), "fresh study coverage")
     check(len(e.registrations) == 6 * 2 * len(CAMERAS), "fresh enrollment count")
     regs = registration_rows(e)
     enrolled = {r["subject"] for r in regs}
-    check(len(enrolled) == 6 and not (enrolled & set("EFQR")), "fresh enrollment set")
+    visitors = {v.subject for v in e.plan.values() if v.mode == "probe"}
+    outsiders = visitors - enrolled - set("EF")
+    check(
+        len(enrolled) == 6
+        and not (enrolled & set("EF"))
+        and len(outsiders) == 2
+        and len(visitors) == 10,
+        "fresh enrollment set",
+    )
     grouped = defaultdict(list)
     visits = []
     frames = []
@@ -69,13 +84,13 @@ def fresh(e):
     for t in trials(e, prefix=""):
         q = t.query
         v = q.visit
-        check(q.source == f"{v.profile}-650" and q.ids != "-", "primary gallery")
+        check(q.source == f"{v.profile}-650", "primary gallery")
         check(
             len(t.frames) == 3
             and (q.reason == "incomplete") == any(not f.extracted for f in t.frames),
             "fresh frame evidence",
         )
-        group = cohort(q, enrolled)
+        group = cohort(q, enrolled, outsiders)
         grouped[v.profile, group].append(q)
         key = {
             "camera": v.profile,

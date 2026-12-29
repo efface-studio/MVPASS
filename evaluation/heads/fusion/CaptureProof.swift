@@ -58,7 +58,11 @@ final class CaptureProof {
         guard votes[2].time - votes[0].time <= 1200,
             zip(votes, votes.dropFirst()).allSatisfy({ (1...550).contains($1.time - $0.time) })
         else { return nil }
-        return PairedMatch.assess(votes.map(\.view), against: gallery)
+        #if MVPASS_SUPPORT_REPLAY
+            return RegionMatch.assess(votes.map(\.view), against: gallery)
+        #else
+            return PairedMatch.assess(votes.map(\.view), against: gallery)
+        #endif
     }
 
     /// A conflict can keep registration blocked without telling a new visitor

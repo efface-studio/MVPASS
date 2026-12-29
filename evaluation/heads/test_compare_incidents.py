@@ -6,6 +6,21 @@ from compare_incidents import breakdown
 
 
 class IncidentsTests(unittest.TestCase):
+    def test_separate_pool_and_order_sources(self):
+        sample = {
+            "subject": "O",
+            "selected": "D",
+            "reason": "false_selection",
+            "visit": "00010",
+            "camera": "fhd",
+        }
+        labels = ("single-D", "seq-3", "rev-10", "pool-15", "back-15")
+        total, groups = breakdown([{**sample, "source": f"{k}-hd-650"} for k in labels])
+        self.assertEqual(total["unique_visits"], 1)
+        self.assertEqual(groups[0]["forward"], 0)
+        for category in ("single", "seq", "rev", "pool", "back"):
+            self.assertEqual(groups[0][category], 1)
+
     def test_unique_visits_use_camera_and_recording_not_roster(self):
         example = {
             "subject": "X",

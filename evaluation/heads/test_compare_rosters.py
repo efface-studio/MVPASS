@@ -4,7 +4,7 @@ import unittest
 from types import SimpleNamespace
 
 from compare_rosters import cell, cohort, paired_fresh, score_rows
-from decision import Query
+from decision import Query, check_ids
 from protocol import probe
 
 
@@ -14,6 +14,26 @@ def sample(who, roster, status, winner="-"):
 
 
 class FreshTests(unittest.TestCase):
+    def test_an_empty_gallery_is_never_an_explicit_rejection(self):
+        q = sample("F", "-", "empty")
+        self.assertEqual(list(score_rows(q)), [])
+        self.assertEqual(cell([q])["hits"], 0)
+        self.assertEqual(cell([q])["empty"], 1)
+        with self.assertRaises(ValueError):
+            list(score_rows(sample("F", "-", "unknown")))
+
+    def test_only_scheduled_reference_labels_can_enter_the_roster(self):
+        check_ids("XS", {"X", "Y", "S"})
+        with self.assertRaises(ValueError):
+            check_ids("XE", {"X", "Y", "S"})
+        with self.assertRaises(ValueError):
+            check_ids("XS")
+        self.assertEqual(
+            cohort(sample("W", "X", "unknown"), set("XYZ"), set("VW")), "novel"
+        )
+        with self.assertRaises(ValueError):
+            cohort(sample("Z", "X", "unknown"), set("XY"), set("VW"))
+
     def test_no_scores_are_invented_for_incomplete_visits(self):
         q = sample("A", "BCA", "incomplete")
         rows = list(score_rows(q))

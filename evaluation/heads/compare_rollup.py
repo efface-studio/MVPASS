@@ -3,13 +3,16 @@
 from collections import defaultdict
 
 from camera import CAMERAS
+from compare_direct import comparison
 from compare_incidents import breakdown
 from compare_motion import align, change_rows, panels
+from compare_order import record_order
 from compare_phone import add_device
-from compare_rosters import fresh, paired_fresh
+from compare_repeat import repeat_study
+from compare_rosters import FRESH, fresh, paired_fresh
 from compare_safety import audit_stills, motion_counts, read_motion
 from compare_summary import cells, frame_rows, paired, visit_row
-from compare_trials import STAGES, cohorts, compare, verify_primary
+from compare_trials import STAGES, cohorts, compare, registration_rows, verify_primary
 from compare_visibility import describe
 from evidence import Evidence
 from frame_quality import campaign as optical_campaign
@@ -17,6 +20,15 @@ from frame_quality import summary as optical_summary
 from observations import check
 from optical_overlap import Exposure
 from registries import validate_orders
+from scale_evidence import ScaleEvidence
+from scale_summary import (
+    certificates,
+    details,
+    evidence_frames,
+    mutual,
+    pairs,
+    summaries,
+)
 
 
 def by_condition(items, field):
@@ -75,16 +87,20 @@ def conditions(items):
             yield row
 
 
-def still(path, study):
+def evidence(path, study):
+    if study == "scale":
+        return ScaleEvidence(path)
+    return Evidence(path, study, tuple(CAMERAS) if study in (*STAGES, *FRESH) else None)
+
+
+def still(path, study, *, raw=None):
+    e = raw if raw is not None else evidence(path, study)
     if study in STAGES:
-        e = Evidence(path, study, tuple(CAMERAS))
         snapshot = verify_primary(e)
-    elif study == "third":
-        e = Evidence(path, study, tuple(CAMERAS))
+    elif study in FRESH:
         validate_orders(e)
         snapshot = fresh(e)
     else:
-        e = Evidence(path, study)
         validate_orders(e)
         snapshot = None
     counts, incidents = audit_stills(e)
@@ -103,22 +119,52 @@ class Report:
     def append(self, table, key, rows):
         self.rows[table].extend({**key, **row} for row in rows)
 
-    def static(self, key, path, study):
-        snapshot, counts, incidents = still(path, study)
+    def direct(self, candidate, study, raw, *, repeat=False):
+        path = self.inputs.source(
+            candidate.platform, study, candidate, repeat=repeat, direct=True
+        )
+        direct = evidence(path, study)
+        scope = {**candidate.key, "study": study, "repeat": int(repeat)}
+        comparison(self, scope, direct, raw)
+        record_order(self, scope, direct, direct=True, repeat=repeat)
+
+    def static(self, key, path, study, candidate=None):
+        raw = evidence(path, study)
+        snapshot, counts, incidents = still(path, study, raw=raw)
+        if candidate and candidate.direct:
+            self.direct(candidate, study, raw)
+        self.safety(key, study, counts, incidents)
+        scope = {**key, "study": study}
+        if snapshot:
+            self.append("registrations", scope, snapshot.registrations)
+        if study in FRESH:
+            record_order(self, scope, raw)
+            self.append("fresh_cells", scope, snapshot.cells)
+            self.append("fresh_visits", scope, snapshot.visits)
+            self.append("fresh_frames", scope, snapshot.frames)
+            self.append("fresh_scores", scope, snapshot.scores)
+        return snapshot
+
+    def safety(self, key, study, counts, incidents):
         scope = {**key, "study": study}
         self.append("security", scope, [counts])
         totals, groups = breakdown(incidents)
         self.append("risk", scope, [totals])
         self.append("risk_groups", scope, groups)
         self.append("incidents", {**scope, "type": "static"}, incidents)
-        if snapshot:
-            self.append("registrations", scope, snapshot.registrations)
-        if study == "third":
-            self.append("fresh_cells", scope, snapshot.cells)
-            self.append("fresh_visits", scope, snapshot.visits)
-            self.append("fresh_frames", scope, snapshot.frames)
-            self.append("fresh_scores", scope, snapshot.scores)
-        return snapshot
+
+    def scale(self, c):
+        e = ScaleEvidence(self.inputs.source(c.platform, "scale", c))
+        if c.direct:
+            self.direct(c, "scale", e)
+        self.append("registrations", {**c.key, "study": "scale"}, registration_rows(e))
+        self.safety(c.key, "scale", *audit_stills(e))
+        self.append("scale_groups", c.key, details(e))
+        self.append("scale_summary", c.key, summaries(e))
+        self.append("scale_mutual", c.key, mutual(e))
+        self.append("scale_decisions", c.key, certificates(e))
+        self.append("scale_pairs", c.key, pairs(e))
+        self.append("scale_frames", c.key, evidence_frames(e))
 
     def dynamic(self, key, candidate=None):
         for session, path in self.inputs.dynamic(key["engine"], candidate):
@@ -163,23 +209,30 @@ class Report:
                 self.dynamic(key)
             panels = []
             for stage in c.studies:
-                after = self.static(c.key, self.inputs.source(engine, stage, c), stage)
-                if stage == "third":
+                path = self.inputs.source(engine, stage, c)
+                after = self.static(c.key, path, stage, c)
+                if stage in FRESH:
                     self.append(
                         "fresh_changes",
-                        c.key,
+                        {**c.key, "study": stage},
                         paired_fresh(originals[engine][stage], after),
                     )
+                    if stage in c.repeats:
+                        repeat_study(self, c, stage, path, after)
                 elif after:
                     panels.append(
                         self.paired(c, stage, originals[engine][stage], after)
                     )
             self.dynamic(c.key, c)
+            if c.scale_commit:
+                self.scale(c)
             if c.version != "locked":
                 self.entries.append(
                     {
                         **c.key,
                         "commit": c.commit,
+                        "independent": list(c.independent),
+                        "scaleCommit": c.scale_commit,
                         "motionCommit": (c.motion_commit or c.commit)
                         if c.sessions
                         else None,
@@ -188,34 +241,46 @@ class Report:
                 )
         for replay in self.inputs.phones:
             add_device(self, replay)
-        if self.rows["fresh_cells"]:
+        for study in FRESH:
+            visits = [v for v in self.rows["fresh_visits"] if v["study"] == study]
+            if not visits:
+                continue
             exposure = Exposure()
-            self.rows["optical_frames"] = list(
-                optical_campaign(self.inputs.root, "third", exposure=exposure)
-            )
-            self.rows["optics"] = list(optical_summary(self.rows["optical_frames"]))
-            self.rows["overlap"] = list(exposure.summary())
+            frames = list(optical_campaign(self.inputs.root, study, exposure=exposure))
+            overlap = list(exposure.summary())
             check(
-                len(self.rows["overlap"]) == len(CAMERAS) * 4
+                len(overlap) == len(CAMERAS) * 4
                 and all(
                     row["within_pairs"] == 30 and row["between_pairs"] == 135
-                    for row in self.rows["overlap"]
+                    for row in overlap
                 ),
                 "missing or duplicated exposure pair",
             )
-            self.rows["visibility"] = list(
-                describe(self.rows["fresh_visits"], self.rows["optical_frames"])
-            )
+            visibility = list(describe(visits, frames))
             check(
-                len(self.rows["optical_frames"]) == 1080
-                and sum(r["visits"] for r in self.rows["visibility"])
-                == 2 * len(self.rows["fresh_visits"]),
+                len(frames) == 1080
+                and sum(r["visits"] for r in visibility) == 2 * len(visits),
                 "incomplete image quality diagnostics",
             )
+            self.append("optical_frames", {"study": study}, frames)
+            self.append("optics", {"study": study}, optical_summary(frames))
+            self.append("overlap", {"study": study}, overlap)
+            self.append("visibility", {"study": study}, visibility)
         actual = sum(
             r["blocked"] for table in ("motion", "security") for r in self.rows[table]
         )
         check(len(self.rows["incidents"]) == actual, "lost unsafe decision")
+        check(
+            sum(r["blocked"] for r in self.rows["repeat_summary"])
+            == len(self.rows["repeat_incidents"]),
+            "lost unsafe repeat decision",
+        )
+        expected = sum(
+            len(c.studies) + len(c.repeats) + bool(c.scale_commit)
+            for c in self.inputs.candidates
+            if c.direct
+        )
+        check(len(self.rows["direct_summary"]) == expected, "lost direct control")
 
     def web(self):
         return {
@@ -226,7 +291,13 @@ class Report:
             "risk": self.rows["risk"],
             "confusions": self.rows["risk_groups"],
             "fresh": self.rows["fresh_cells"],
+            "repeats": self.rows["repeat_summary"],
+            "repeatCells": self.rows["repeat_cells"],
+            "direct": self.rows["direct_summary"],
+            "orders": self.rows["orders"],
             "optics": self.rows["optics"],
             "visibility": self.rows["visibility"],
             "overlap": self.rows["overlap"],
+            "scale": self.rows["scale_summary"],
+            "mutual": self.rows["scale_mutual"],
         }

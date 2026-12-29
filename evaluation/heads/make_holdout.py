@@ -15,6 +15,7 @@ from camera import CAMERAS
 from holdout import SEED
 from observations import check
 from produce import visits
+from scale import SENSORS
 from scene import image
 from verify import verify
 
@@ -28,13 +29,19 @@ def noise_key(suite, profile, visit, frame_no, tag):
 
 
 def create(root: Path, profile: str, suite="holdout"):
-    if suite not in ("holdout", "blind"):
+    if suite not in ("holdout", "blind", "scale"):
         raise ValueError(suite)
     src = root / "inputs" / f"core-{profile}"
     target = root / suite / f"{suite}-{profile}"
     if target.exists() or target.is_symlink():
         raise FileExistsError(target)
     verify(src)
+    reuse = {}
+    if suite == "scale":
+        previous = root / "blind" / f"blind-{profile}"
+        verify(previous)
+        # Match the whole visit (pose, placement, exposure and timestamps).
+        reuse = {v: i for i, v in enumerate(visits("blind", profile))}
     target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         folder = Path(tmp) / target.name
@@ -45,7 +52,11 @@ def create(root: Path, profile: str, suite="holdout"):
             for i, step in enumerate(visit.frames):
                 tag = f"{visit_no:05}_{i:04}"
                 path = folder / f"{tag}.jpg"
-                if visit.mode == "reference":
+                if visit in reuse:
+                    old = previous / f"{reuse[visit]:05}_{i:04}.jpg"
+                    shutil.copyfile(old, path)
+                    check(old.read_bytes() == path.read_bytes(), "scaling drift")
+                elif visit.mode == "reference" and suite != "scale":
                     reference = src / path.name
                     shutil.copyfile(reference, path)
                     check(
@@ -60,10 +71,11 @@ def create(root: Path, profile: str, suite="holdout"):
                         CAMERAS[profile], step.people, step.light, seed, step.background
                     )
                     Image.fromarray(rgb).save(path, quality=98, subsampling=0)
-                    check(
-                        path.read_bytes() != (src / path.name).read_bytes(),
-                        "reused visit",
-                    )
+                    if suite != "scale":
+                        check(
+                            path.read_bytes() != (src / path.name).read_bytes(),
+                            "reused visit",
+                        )
                 rgb_digest.update(path.read_bytes())
                 row = (
                     tag,
@@ -88,7 +100,9 @@ def create(root: Path, profile: str, suite="holdout"):
 if __name__ == "__main__":
     os.umask(0o077)
     parser = argparse.ArgumentParser()
-    parser.add_argument("--suite", choices=("holdout", "blind"), default="holdout")
+    parser.add_argument(
+        "--suite", choices=("holdout", "blind", "scale"), default="holdout"
+    )
     options = parser.parse_args()
-    for name in CAMERAS:
+    for name in SENSORS if options.suite == "scale" else CAMERAS:
         create(HERE, name, options.suite)

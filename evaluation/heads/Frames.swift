@@ -19,7 +19,7 @@ struct Exposure {
                 options: .regularExpression) != nil,
             ["reference", "probe", "enroll", "scan"].contains(cells[1]),
             ["hd", "fhd", "upright", "wide", "fast", "five"].contains(cells[2]),
-            cells[3].count == 1, "ABCDEFGHIJKLMNOPQR".contains(cells[3]),
+            cells[3].count == 1, "ABCDEFGHIJKLMNOPQRSTUV".contains(cells[3]),
             let mm = Int(cells[4]), (400...4000).contains(mm),
             let time = Int64(cells[6]), time >= 0,
             ["-", "mesh", "plane", "absent"].contains(cells[7])
@@ -39,12 +39,19 @@ struct Exposure {
         let index = try String(contentsOf: dir.appendingPathComponent("frames.tsv"), encoding: .utf8)
         let rows = try index.split(separator: "\n").map { try Exposure(row: $0, in: dir) }
         guard !rows.isEmpty, rows.count <= 100_000 else { throw Retry("schedule-size") }
+        #if MVPASS_SCALE_REPLAY
+            guard rows.allSatisfy({ dir.lastPathComponent == "scale-" + $0.camera })
+            else { throw Retry("scale-fixture") }
+            let referenceLabels = "ABCDEFGHIJKLMNOPQRSTUV"
+        #else
+            let referenceLabels = "ABCDGHIJSTUV"
+        #endif
         let groups = Dictionary(grouping: rows, by: \.visit)
         return try groups.keys.sorted().map { key in
             let batch = groups[key]!
             let first = batch[0]
             guard batch.count <= 600, first.ms == 0,
-                first.task != "reference" || (batch.count == 5 && "ABCDGHIJ".contains(first.subject)),
+                first.task != "reference" || (batch.count == 5 && referenceLabels.contains(first.subject)),
                 first.task != "probe" || batch.count == 3,
                 batch.enumerated().allSatisfy({ i, e in
                     e.key == key + String(format: "_%04d", i) && e.camera == first.camera

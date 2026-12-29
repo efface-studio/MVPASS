@@ -19,12 +19,23 @@ def load_manifest(path):
     records = json.loads(path.read_text(encoding="utf-8"))
     for desc in records:
         check(
-            set(desc) - {"motion_commit", "partial"}
+            set(desc)
+            - {
+                "motion_commit",
+                "partial",
+                "scale_commit",
+                "repeats",
+                "direct",
+                "independent",
+            }
             == {"platform", "version", "commit", "studies", "sessions"},
             "manifest fields",
         )
         check(
-            all(isinstance(desc[name], list) for name in ("studies", "sessions")),
+            all(
+                isinstance(desc.get(name, []), list)
+                for name in ("studies", "sessions", "repeats", "independent")
+            ),
             "manifest lists",
         )
         yield Candidate(
@@ -35,6 +46,10 @@ def load_manifest(path):
             tuple(desc["sessions"]),
             desc.get("motion_commit"),
             desc.get("partial", False),
+            desc.get("scale_commit"),
+            tuple(desc.get("repeats", [])),
+            desc.get("direct", False),
+            tuple(desc.get("independent", [])),
         )
 
 

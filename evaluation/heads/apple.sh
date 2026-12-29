@@ -7,13 +7,46 @@ lib=$(cd "$1" && pwd)
 kind=$2
 shift 2
 extras=()
+support=0
+audit=0
+case "$kind" in
+  supported) support=1; kind=paired ;;
+  supported-scale) support=1; kind=paired-scale ;;
+  supported-motion) support=1; kind=surface-motion ;;
+  supported-check) support=1; kind=region-check ;;
+  supported-audit) support=1; audit=1; kind=paired ;;
+  supported-scale-audit) support=1; audit=1; kind=paired-scale ;;
+esac
 case "$kind" in
   compare) entry=Compare ;;
-  paired|paired-check|paired-motion)
+  paired|paired-check|paired-motion|paired-scale|surface-motion|region-check)
     entry=fusion/CompareStudy
     if [[ "$kind" == paired-check ]]; then entry=fusion/Checks; fi
     extras=(evaluation/heads/fusion/{NativeDetail,AlignedBand,PairedView,PairedSampler,PairedMatch}.swift)
-    if [[ "$kind" == paired-motion ]]; then
+    if [[ "$support" == 1 ]]; then
+      extras+=(-DMVPASS_SUPPORT_REPLAY evaluation/heads/fusion/{RegionView,RegionSupport,RegionMatch,RegionTrack}.swift)
+      if [[ "$audit" == 1 ]]; then
+        extras+=(-DMVPASS_TRACK_AUDIT evaluation/heads/fusion/TrackAudit.swift)
+      fi
+      case "$kind" in
+        region-check) entry=fusion/RegionChecks; extras+=(-DMVPASS_SUPPORT_TEST) ;;
+        paired|paired-scale) extras+=(-DMVPASS_DIRECT_TRACE) ;;
+      esac
+    elif [[ "$kind" == region-check ]]; then
+      exit 2
+    fi
+    if [[ "$kind" == paired-scale || "$kind" == paired-check ]]; then
+      extras+=(evaluation/heads/fusion/ScalePlan.swift)
+    fi
+    if [[ "$kind" == paired-scale ]]; then extras+=(-DMVPASS_SCALE_REPLAY); fi
+    if [[ "$kind" == surface-motion || "$kind" == paired-check ]]; then
+      extras+=(evaluation/heads/fusion/NativeSurface.swift)
+    fi
+    if [[ "$kind" == paired-check ]]; then
+      extras+=(evaluation/heads/fusion/{SurfaceChecks,SurfaceNoiseChecks}.swift)
+    fi
+    if [[ "$kind" == surface-motion ]]; then extras+=(-DMVPASS_SURFACE_REPLAY); fi
+    if [[ "$kind" == paired-motion || "$kind" == surface-motion ]]; then
       entry=Motion
       extras+=(-DMVPASS_PAIRED_REPLAY evaluation/heads/{Depth,Session,fusion/CaptureProof}.swift)
     fi

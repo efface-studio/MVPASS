@@ -33,14 +33,74 @@ async function inspect(browser, width) {
     assert.ok(statSync(join(folder, target.split("#")[0])).size, target);
   }
   const data = await page.evaluate(() => window.comparisonData);
-  for (const {engine, version, panels} of data.candidates) {
+  for (const {engine, version, panels, independent = []} of data.candidates) {
     await press("platform", engine);
     await press("candidate", version);
-    const blocked = [...data.safety, ...data.dynamic].some(x =>
+    const blocked = [...data.safety, ...data.dynamic, ...data.repeats].some(x =>
       x.engine === engine && x.version === version && x.blocked);
     assert.equal(await page.locator("#release").textContent(), blocked ? "배포 불가" : "배포 보류");
+    const candidate = x => x.engine === engine && x.version === version;
+    const rosters = data.fresh.filter(candidate);
+    assert.equal(await page.locator("#fresh").isVisible(), !!rosters.length);
+    for (const study of new Set(rosters.map(x => x.study))) {
+      const fresh = rosters.filter(x => x.study === study);
+      await press("roster-study", study);
+      const status = await page.locator("#roster-status").textContent();
+      assert.equal(status.includes("처음"), independent.includes(study));
+      assert.equal(fresh.length, 24);
+      const primary = page.locator("#rosters > .scroll").first();
+      assert.equal(await primary.locator("tbody tr").count(), 6);
+      assert.equal(await primary.locator(".bad").count(), fresh.filter(x => x.meets_95 === 0).length);
+      assert.equal(await page.locator("#rosters > details:last-child tbody tr").count(), 6);
+      const repeats = data.repeats.filter(x => candidate(x) && x.study === study);
+      const retry = page.locator("#rosters > details").filter({hasText:"한 번 더 실행"});
+      assert.equal(await retry.count(), repeats.length);
+      if (repeats.length) {
+        assert.equal(await retry.locator("table").last().locator("tbody tr").count(), 6);
+        assert.equal(await retry.locator("table").first().locator("td").last().textContent(),
+          repeats[0].blocked.toLocaleString("ko-KR"));
+      }
+      for (const row of data.visibility.filter(x => candidate(x) && x.study === study)) {
+        assert.equal(row.members + row.nonmembers, row.visits);
+      }
+    }
+    const alerts = page.locator("#safety > p");
+    const direct = data.direct.filter(candidate);
+    assert.equal(await page.locator("#decisions").isVisible(), !!direct.length);
+    if (direct.length) {
+      const details = page.locator("#decision-review table");
+      assert.equal(await details.count(), 2);
+      const both = await details.first().locator("tbody td:last-child").allTextContents();
+      assert.deepEqual(both, direct.map(x => x.direct_blocked.toLocaleString("ko-KR") + " → " +
+        x.candidate_blocked.toLocaleString("ko-KR")));
+      assert.equal(await details.last().locator("tbody tr").count(), direct.length);
+      for (const x of direct) {
+        assert.equal(x.direct_total, x.candidate_total);
+        assert.equal(x.to_hold + x.to_correct + x.to_rejection, x.stopped);
+      }
+    }
+    const sizes = data.scale.filter(candidate);
+    assert.equal(await page.locator("#sizes").isVisible(), !!sizes.length);
+    if (sizes.length) {
+      for (const scope of ["same", "cross", "all"]) {
+        await press("scope-select", scope);
+        const seq = page.locator("#gallery-review table").first();
+        assert.equal(await seq.locator("tbody tr").count(), 6);
+        const matched = sizes.filter(x => x.scope === scope && x.method === "seq");
+        const selected = await seq.locator("tbody td:last-child").allTextContents();
+        assert.deepEqual(selected, matched.map(x => x.blocked.toLocaleString("ko-KR")));
+      }
+    }
+    const incidents = data.risk.filter(x => candidate(x) && x.selections);
+    assert.equal(await alerts.count(), incidents.length);
+    for (const [i, risk] of incidents.entries()) {
+      const text = await alerts.nth(i).textContent();
+      assert.ok(text.includes("방문 " + risk.unique_visits.toLocaleString("ko-KR") + "회"));
+      assert.ok(text.includes("명단 " + risk.sources.toLocaleString("ko-KR") + "개"));
+    }
     for (const trial of panels) {
       await press("sample", trial.study);
+      assert.equal((await page.locator("#scope").textContent()).includes("처음"), independent.includes(trial.study));
       const cells = page.locator("#rates button");
       assert.equal(await page.locator("#rates tbody tr").count(), 6);
       assert.equal(await cells.count(), trial.study === "core" ? 18 : 24);
@@ -68,6 +128,7 @@ async function inspect(browser, width) {
         document.documentElement.scrollWidth > innerWidth ||
         Array.from(document.querySelectorAll("div.scroll")).some(n => n.scrollWidth > n.clientWidth)
       );
+      assert.ok(!(await page.locator("body").innerText()).match(/undefined|NaN|Infinity/));
       assert.ok(!overflow, "overflow at " + width + "px on " + trial.study);
     }
   }

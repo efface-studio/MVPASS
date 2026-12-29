@@ -1,11 +1,89 @@
 """Guard the provenance boundary between candidates and extra controls."""
 
+import tempfile
 import unittest
+from pathlib import Path
 
-from compare_plan import Candidate
+from compare_plan import Candidate, Inputs, verify_release_order
 
 
 class PlanTests(unittest.TestCase):
+    def test_prior_data_cannot_be_redeclared_independent_by_a_later_candidate(self):
+        a = Candidate(
+            "ap", "v1", "abc1234", ("core", "holdout"), independent=("holdout",)
+        )
+        b = Candidate(
+            "an", "v1", "abc1235", ("core", "holdout"), independent=("holdout",)
+        )
+        c = Candidate(
+            "ap", "v2", "abc1236", ("core", "holdout", "blind"), independent=("blind",)
+        )
+        verify_release_order([a, b, c])
+        with self.assertRaises(ValueError):
+            verify_release_order([a, b, c, a])
+        for group in (("core",), ("third",), ("holdout", "holdout")):
+            with self.assertRaises(ValueError):
+                Candidate("an", "v1", "abc1234", ("core", "holdout"), independent=group)
+
+    def test_direct_runs_require_the_corresponding_candidate_scope(self):
+        args = ("ap", "v4", "abc1234", ("core",))
+        with self.assertRaises(ValueError):
+            Candidate(*args, direct="false")
+        with tempfile.TemporaryDirectory() as folder:
+            plan = object.__new__(Inputs)
+            plan.root = Path(folder)
+            plan.digests = {}
+            c = Candidate(*args, direct=True)
+            base = c.folder(plan.root)
+            base.mkdir(parents=True)
+            name = "ap-core-direct.tsv"
+            (base / name).write_bytes(b"direct-only")
+            self.assertEqual(plan.source("ap", "core", c, direct=True), base / name)
+            for candidate, key in (
+                (Candidate(*args), "core"),
+                (c, "scale"),
+                (c, "pairs"),
+                (None, "core"),
+            ):
+                with self.assertRaises(ValueError):
+                    plan.source("ap", key, candidate, direct=True)
+
+    def test_repeats_require_matching_first_run_and_separate_evidence(self):
+        args = ("an", "v4", "abc1234", ("core", "fourth"))
+        for repeats in (("core",), ("third",), ("fourth", "fourth")):
+            with self.assertRaises(ValueError):
+                Candidate(*args, repeats=repeats)
+        c = Candidate(*args, repeats=("fourth",))
+        with tempfile.TemporaryDirectory() as folder:
+            plan = object.__new__(Inputs)
+            plan.root = Path(folder)
+            plan.digests = {}
+            base = c.folder(plan.root)
+            (base / "repeat").mkdir(parents=True)
+            name = "an-fourth.tsv"
+            (base / name).write_bytes(b"run1")
+            (base / "repeat" / name).write_bytes(b"run1")
+            self.assertEqual(plan.source("an", "fourth", c), base / name)
+            with self.assertRaises(ValueError):
+                plan.source("an", "fourth", c, repeat=True)
+            with self.assertRaises(ValueError):
+                plan.source("an", "core", c, repeat=True)
+            (base / "repeat" / name).write_bytes(b"run2")
+            self.assertEqual(
+                plan.source("an", "fourth", c, repeat=True), base / "repeat" / name
+            )
+            self.assertEqual(set(plan.digests), {"v4/" + name, "v4/repeat/" + name})
+
+    def test_supplementary_registration_count_run_requires_its_own_revision(self):
+        with self.assertRaises(ValueError):
+            Candidate("ap", "v3", "abc1234", ("core",), scale_commit="invalid")
+        with self.assertRaises(ValueError):
+            Candidate(
+                "ap", "locked", "abc1234", (), ("ap-pairs",), scale_commit="acde124"
+            )
+        with self.assertRaises(ValueError):
+            Candidate("ap", "v3", "abc1234", ("core", "scale"))
+
     def test_only_explicit_partial_runs_can_lack_core(self):
         args = ("an", "v2", "abc1234")
         c = Candidate(*args, ("blind", "extended"), partial=True)

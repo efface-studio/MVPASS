@@ -19,9 +19,7 @@ internal class HeadRoster {
 
     fun assess(probes: List<Vector>, source: String, visit: HeadFrame, output: Writer, pairing: HeadPairing?) {
         if (pairing != null) {
-            val (decision, scores) = pairing.assess(probes, records)
-            output.evidence("Q", visit.dir.name, visit.visit, source, labels, decision.reason,
-                decision.index?.let(ids::get) ?: "-", scores.joinToString(",") { decimal(it) }.ifEmpty { "-" })
+            pairing.write(probes, records, ids, source, visit, output)
             return
         }
         val result = when {

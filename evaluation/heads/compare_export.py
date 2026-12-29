@@ -32,6 +32,10 @@ def export(folder: Path, report):
             "motion_commit": (c.motion_commit or c.commit) if c.sessions else None,
             "static": ",".join(c.studies),
             "motion": ",".join(c.sessions),
+            "scale_commit": getattr(c, "scale_commit", None),
+            "repeats": ",".join(getattr(c, "repeats", ())),
+            "direct": int(getattr(c, "direct", False)),
+            "independent": ",".join(getattr(c, "independent", ())),
         }
         for c in [*report.inputs.candidates, *report.inputs.phones]
     ]

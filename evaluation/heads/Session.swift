@@ -67,7 +67,16 @@ struct HeadSession {
                         extract: extract)
                     if rgbFlow.status.step == .registered { samples = rgbFlow.samples }
                 } else {
-                    try withVirtualSurface(grid) { surface in
+                    #if MVPASS_SURFACE_REPLAY
+                        let surfaceGrid =
+                            enrolling
+                            ? grid
+                            : NativeSurface.conditioned(
+                                grid, faces: faces, rgbWidth: rgb.width, rgbHeight: rgb.height)
+                    #else
+                        let surfaceGrid = grid
+                    #endif
+                    try withVirtualSurface(surfaceGrid) { surface in
                         if enrolling {
                             try capture.frame(
                                 faces, rgb: rgb, surface: surface, now: now,

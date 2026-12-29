@@ -1,0 +1,105 @@
+import Foundation
+
+/// Noise study for the synchronized 640 × 360 synthetic surface only.
+/// Each frame is independent. No RGB-derived depth or prior frame is used.
+enum NativeSurface {
+    private static let width = 640
+    private static let height = 360
+    private static let range = 0.15...2.5
+
+    static func conditioned(_ grid: [Float], faces: [Face], rgbWidth: Int, rgbHeight: Int) -> [Float] {
+        guard grid.count == width * height, rgbWidth == 1920, rgbHeight == 1080,
+            faces.count == 1, let face = faces.first, face.marks.count == 5,
+            face.width.isFinite, face.width > 0, face.width < Double(rgbWidth)
+        else { return grid }
+
+        let a = face.marks[0]
+        let b = face.marks[1]
+        let tip = face.marks[2]
+        let scale = Double(width) / Double(rgbWidth)
+        let span = hypot(a.x - b.x, a.y - b.y) * scale
+        let observed = face.originalEyeSpan.map { $0 * scale } ?? span
+        // Stay within the existing compact-depth branch. In particular, do
+        // not replace the motion challenge on tracks with a narrower span.
+        guard (10..<14).contains(span), (10..<14).contains(observed),
+            abs(span - observed) <= 0.10 * span,
+            (0..<Double(rgbWidth)).contains(tip.x), (0..<Double(rgbHeight)).contains(tip.y)
+        else { return grid }
+
+        let x = Int(((tip.x + 0.08 * (b.y - a.y)) * scale).rounded())
+        let y = Int(((tip.y - 0.08 * (b.x - a.x)) * scale).rounded())
+        guard rawCrown(grid, x: x, y: y, span: span) else { return grid }
+
+        // Two spatial passes on the original grid. Subsequent depth checks
+        // still see the same coordinates and must pass on multiple frames.
+        let radius = max(5, Int(ceil(face.width * scale)))
+        let cx = Int((tip.x * scale).rounded())
+        let cy = Int((tip.y * scale).rounded())
+        guard radius < height, cx > 1, cy > 1, cx < width - 1, cy < height - 1 else { return grid }
+        let columns = max(1, cx - radius)...min(width - 2, cx + radius)
+        let rows = max(1, cy - radius)...min(height - 2, cy + radius)
+        var pass = filter(grid, columns: columns, rows: rows)
+        defer { _ = pass.withUnsafeMutableBytes { $0.initializeMemory(as: UInt8.self, repeating: 0) } }
+        return filter(pass, columns: columns, rows: rows)
+    }
+
+    // Before denoising, require measured shoulders around the tip in both
+    // axes and both diagonals. A tilted plane cancels in inverse depth and
+    // a single bent axis cannot supply all four directions.
+    private static func rawCrown(_ grid: [Float], x: Int, y: Int, span: Double) -> Bool {
+        let radius = Int((span / 2).rounded())
+        let diagonal = Int((span / sqrt(8.0)).rounded())
+        guard x > radius + 1, y > radius + 1, x < width - radius - 2, y < height - radius - 2
+        else { return false }
+
+        var heights = [Double]()
+        for offset in [radius, width * radius, (width - 1) * diagonal, (width + 1) * diagonal] {
+            var measured = [Double]()
+            for j in -1...1 {
+                for i in -1...1 {
+                    let mid = (y + j) * width + x + i
+                    let left = Double(grid[mid - offset])
+                    let right = Double(grid[mid + offset])
+                    let center = Double(grid[mid])
+                    if range.contains(left), range.contains(right), range.contains(center) {
+                        measured.append(2 / (1 / left + 1 / right) - center)
+                    }
+                }
+            }
+            guard measured.count >= 6 else { return false }
+            heights.append(measured.sorted()[measured.count / 2])
+        }
+        heights.sort()
+        return (0.004...0.060).contains(heights[2]) && heights[0] >= 0.22 * heights[2]
+    }
+
+    private static func filter(_ grid: [Float], columns: ClosedRange<Int>, rows: ClosedRange<Int>) -> [Float]
+    {
+        var output = grid
+        let pairs = [(1, 2.0), (width, 2.0), (width - 1, 1.0), (width + 1, 1.0)]
+        for y in rows {
+            for x in columns {
+                let i = y * width + x
+                let original = Double(grid[i])
+                guard range.contains(original) else { continue }
+                var weight = 4.0
+                var sum = weight / original
+                var samples = 0
+                for (offset, coefficient) in pairs {
+                    let a = Double(grid[i - offset])
+                    let b = Double(grid[i + offset])
+                    // Drop the whole pair across an edge or missing return.
+                    guard range.contains(a), range.contains(b),
+                        abs(a - original) < 0.04, abs(b - original) < 0.04
+                    else { continue }
+                    sum += coefficient * (1 / a + 1 / b)
+                    weight += 2 * coefficient
+                    samples += 1
+                }
+                let estimate = weight / sum
+                if samples >= 3, abs(estimate - original) < 0.02 { output[i] = Float(estimate) }
+            }
+        }
+        return output
+    }
+}
