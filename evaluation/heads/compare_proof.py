@@ -225,6 +225,39 @@ def enrollment_notes(items):
     yield ""
 
 
+def continuation_notes(items):
+    yield "## 같은 등록 세션에서 고개를 한 번 더 돌린 결과"
+    yield ""
+    yield "기존 빈 명단 등록에서 원거리 영상만 연장했다. 같은 시도의 5초 내 완료와 총 10.2초 안에 끝난 경우를 나눴다. 연장 결과는 첫 동작의 분모에 더하지 않는다. P95는 완료된 시도의 영상 경과 시간이다. 촬영 후 중복 검사에 적용하는 표본 간격 요건은 여기서 검증하지 않았다."
+    yield ""
+    yield "| 시험 | 연장 생성기 | 거리 | 관측 빈도 | 5초 안에 완료 | 두 번째 회전에서 추가 | 총 완료 | 미완료 | P95 |"
+    yield "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
+    cases = [r for r in items if not r["control"]]
+
+    def group(r):
+        return named(r), r["revision"], r["mm"], r["hz"]
+
+    for key in sorted({group(x) for x in cases}):
+        batch = [x for x in cases if group(x) == key]
+        times = sorted(x["end_ms"] for x in batch if x["registered"])
+        person, revision, mm, hz = key
+        p95 = (
+            f"{times[(95 * len(times) - 1) // 100] / 1000:.3f}초" if times else "미완료"
+        )
+        yield (
+            f"| {person} | `{revision[:8]}` | {mm / 1000:g}m | {hz}Hz | "
+            f"{sum(r['within_5s'] for r in batch)} / {len(batch)} | {sum(r['added'] for r in batch)} | "
+            f"{len(times)} / {len(batch)} | {sum(r['unfinished'] for r in batch)} | {p95} |"
+        )
+    yield ""
+    negative = [x for x in items if x["control"]]
+    yield (
+        f"평면·깊이 누락·RGB 재생 {len(negative)}회 중 등록된 횟수는 {sum(x['unsafe'] for x in negative)}회다. "
+        "고정 RGB 영상의 무작위 지시는 달라질 수 있다. 원거리 영상의 완료 여부와 부족한 방향은 `registration_continuation.csv`에서 확인할 수 있다."
+    )
+    yield ""
+
+
 def sequence_notes(items):
     yield "## 다섯 방향 촬영을 마친 뒤 중복을 검사하면"
     yield ""
@@ -310,6 +343,8 @@ def document(rows, digests):
         lines.extend(phone_notes(rows, digests))
     if rows.get("enrollment_light"):
         lines.extend(enrollment_notes(rows["enrollment_light"]))
+    if rows.get("registration_continuation"):
+        lines.extend(continuation_notes(rows["registration_continuation"]))
     if rows.get("registration_sequence"):
         lines.extend(sequence_notes(rows["registration_sequence"]))
     if rows.get("gallery_summary"):
