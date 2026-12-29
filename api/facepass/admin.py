@@ -185,6 +185,9 @@ def people(
     ctx.contract.require("people")
     site = ctx.allow_site(site_id)
     rows = directory(ctx, site, filters, limit, offset)
+    if not filters.account:
+        for row in rows:
+            row.pop("web_login")
     if excel:
         return sheets.people(ctx, site, rows)
     return page(rows)

@@ -39,6 +39,7 @@
         <strong id="release"></strong>
         <span id="reason"></span>
       </div>
+      <p id="target-jump" hidden><a href="#dev-target">개발 자료의 99.8% 목표 확인</a></p>
       <section aria-labelledby="summary">
         <div class="title">
           <h2 id="summary">같은 명단으로 비교</h2>
@@ -67,6 +68,7 @@
           <p>방문마다 100ms 간격으로 세 장을 평가했어요. 위변조 점수는 기록 여부만 집계했어요. 프레임 처리 시간에는 안내 동작, 촬영 대기와 최종 출석 처리 시간이 빠져 있어요.</p>
           <a href="registrations.csv" download>두 거리의 순차 등록 기록 받기</a>
         </details>
+        <div id="core-repeat" hidden></div>
       </section>
       <section id="phone" hidden aria-labelledby="phone-heading">
         <h2 id="phone-heading">iPhone 17 Pro에서 처리한 시간</h2>
@@ -79,6 +81,12 @@
         <div id="roster-study" class="tabs" role="group" aria-label="등록 시험 선택"></div>
         <p id="roster-status" aria-live="polite"></p>
         <div id="rosters"></div>
+      </section>
+      <section id="dev-target" hidden aria-labelledby="target-heading">
+        <h2 id="target-heading">개발 자료의 99.8% 목표 달성 여부</h2>
+        <p>실험에 이미 쓴 여덟 묶음의 첫 판독만 담았어요. 본인 일치와 명단 밖 명시적 거부만 정답이에요. 보류·미완료도 분모에 남기고, 가장 앞 사람이 둘인 거리 동률은 따로 셌어요.</p>
+        <div id="target-body"></div>
+        <p class="scope">순차 등록과 단독·역순·최대 명단, 인원별 진단 명단을 함께 점검했어요. 같은 방문을 여러 명단에서 반복한 횟수예요. 4·5차 독립 시험, 순서를 바꾼 재검사, 연속 영상, iPhone 재생은 제외했어요.</p>
       </section>
       <section id="security" aria-labelledby="secure-heading">
         <h2 id="secure-heading">전체 명단 오선택 점검</h2>
@@ -127,6 +135,12 @@
         <h2 id="enrollment-heading">처음 고개를 돌렸을 때</h2>
         <p>합성 인물 8명이 각 조명에서 한 번씩 등록을 시도했어요. 깊이 격자를 보완한 별도 실험이에요. 등록 횟수는 출석이나 본인 인증 결과에 합치지 않았어요.</p>
         <div id="first-sweep"></div>
+        <div id="extra-sweep" hidden></div>
+      </section>
+      <section id="capture-order" hidden aria-labelledby="capture-heading">
+        <h2 id="capture-heading">다른 사람을 이미 등록한 사람으로 판단하던 문제</h2>
+        <p>같은 합성 영상에서 중복을 확인하는 시점을 바꿨어요. 정면과 좌우·상하를 모두 촬영한 뒤 검사한 결과를 기존 방식과 비교했어요. 가상 명단에 추가할 수 있는지 확인했고 실제 회원 정보는 변경하지 않았어요.</p>
+        <div id="capture-comparison"></div>
       </section>
       <section id="admission" hidden aria-labelledby="admission-heading">
         <h2 id="admission-heading">여덟 명을 한 명단에 등록하면</h2>
@@ -144,6 +158,7 @@
         <a href="motion.csv" download>동적 검사</a>
         <a href="verification.md" download>시험 결과와 명단 지문</a>
         <a href="development.md" download>4차 시험 전 오선택 기록</a>
+        <a href="registration-research.md" download>누적 등록과 원거리 실험</a>
         <a href="study-plan.json" download>재현 설정</a>
         <a href="sha256.txt">파일 지문</a>
       </div>

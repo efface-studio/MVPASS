@@ -29,6 +29,8 @@ def verify(directory: Path) -> str:
         "holdout",
         "blind",
         "third",
+        "fourth",
+        "fifth",
         "scale",
     )
     for visit_id, visit in enumerate(visits(suite, name)):

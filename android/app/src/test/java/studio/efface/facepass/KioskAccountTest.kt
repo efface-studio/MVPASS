@@ -33,6 +33,28 @@ class KioskAccountTest {
         assertTrue(member.ready)
     }
 
+    @Test fun koreanAddressStopsAtKioskSeparator() {
+        val pad = MemberPad(kiosk=true)
+        assertTrue("한글" in pad.rows.last())
+        pad.press("한글")
+        "ㅈㅜㅇㄱㅜㅊㅓㅇㅅㅗㄴㅕㄴㅅㅔㄴㅌㅓ".forEach { pad.press(it.toString()) }
+        assertEquals("중구청소년센터", pad.display)
+        pad.press("⌫")
+        pad.press("ㅓ")
+        pad.press(".")
+        assertFalse("한글" in pad.rows.last())
+        pad.press("한글")
+        assertTrue("q" in pad.rows[1])
+        "lobby_1".forEach { pad.press(it.toString()) }
+        assertEquals("중구청소년센터.lobby_1", pad.display)
+        assertTrue(pad.advance())
+        assertTrue(pad.back())
+        assertTrue(pad.ready)
+        assertFalse(KioskAccount.validLogin("중구청소년센터.로비"))
+        assertFalse(KioskAccount.validLogin("-기관.ab"))
+        assertFalse("한글" in MemberPad().rows.last())
+    }
+
     @Test fun loginMatchesApiAndHasBoundedLength() {
         val value = "a".repeat(63) + "." + "b".repeat(32)
         val pad = MemberPad(kiosk=true)

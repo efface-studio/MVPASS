@@ -114,25 +114,45 @@ test("세로 전용 사진, 모바일 메뉴, 동작 줄이기와 가로 영역�
   }
 });
 
-test("작은 화면에서 모의 얼굴 일치율과 측정 조건을 함께 표시한다", async ({page}) => {
+test("작은 화면에서 합성 얼굴 대조의 성공률과 보류를 포함한 측정 조건을 표시한다", async ({page}) => {
   for (const [width,height] of [[320,568],[390,844],[844,390]] as const) {
     await page.setViewportSize({width,height});
     await page.goto("/home#kiosk");
     await expect(page.locator("html")).toHaveCSS("scroll-behavior","auto");
     await expect(page.locator("#kiosk")).toContainText("깊이 센서를 지원하는 기기");
     const stat = page.locator(".mp-match-rate");
-    await expect(stat.locator("strong")).toHaveText("99.8%");
-    await expect(stat.locator("small")).toHaveText("합성 깊이 사용 · 2초 내 419/420회 일치");
+    await expect(stat.locator("strong")).toHaveText("99.967%");
+    await expect(stat).toContainText("264,624건 테스트 중");
+    await expect(stat.locator("small")).toContainText("3D 합성 얼굴 대조 · 성공률 99.8% 이상인 9개 조건");
+    await expect(stat.locator("small")).toContainText("전체 16개 조건 97.571% · 432,816건");
     await stat.evaluate(el => el.scrollIntoView({behavior:"instant", block:"center"}));
     await expect(stat).toBeInViewport({ratio:.99});
     await expect(stat.locator("small")).toBeInViewport({ratio:.99});
     await expect(stat.locator("strong")).toHaveCSS("color","rgb(132, 181, 255)");
     expect(await stat.evaluate(node=>parseFloat(getComputedStyle(node.querySelector("strong")!).fontSize) >
       parseFloat(getComputedStyle(node).fontSize))).toBe(true);
-    await stat.getByRole("button",{name:"모의 얼굴 일치율 측정 방법"}).click();
-    const method = page.getByRole("dialog",{name:"모의 얼굴 일치율 측정 방법"});
-    await expect(method).toContainText("같은 얼굴");
-    await expect(method).toContainText("실제 이용자의 인증 성공률");
+    await stat.getByRole("button",{name:"얼굴 대조 테스트 결과"}).click();
+    const method = page.getByRole("dialog",{name:"얼굴 대조 테스트 결과"});
+    await expect(method.locator(":scope > dl dd")).toHaveText([
+      "48,788 / 48,850 99.873%", "215,749 / 215,774 99.988%", "264,537 / 264,624 99.967%", "422,301 / 432,816 97.571%"
+    ]);
+    for (const note of ["결과를 확인한 뒤", "87건은 실패", "반복 대조", "2,112건은 전체 성공률 계산에서 제외"]) {
+      await expect(method).toContainText(note);
+    }
+    const tablet = method.locator("details");
+    await expect(tablet).toHaveJSProperty("open", false);
+    await expect(method).toHaveJSProperty("scrollTop", 0);
+    await tablet.locator("summary").click();
+    await expect(tablet).toHaveJSProperty("open", true);
+    await expect(tablet.locator("dl")).toBeVisible();
+    await expect(tablet.getByRole("definition")).toHaveText([
+      "4,010 / 4,032 99.45%", "21,225 / 21,240 99.93%", "25,235 / 25,272 99.85%"
+    ]);
+    for (const note of ["Android 에뮬레이터", "보급형 갤럭시 태블릿 모의 시험", "1.1m", "216개 장면", "117개 명단", "측정 범위에 포함되지 않아요"]) {
+      await expect(method).toContainText(note);
+    }
+    expect(await method.evaluate(el => el.scrollWidth <= el.clientWidth+1)).toBe(true);
+    await method.evaluate(el => {el.scrollTop=el.scrollHeight;});
     const close = method.getByRole("button",{name:"닫기"});
     await expect(close).toBeInViewport({ratio:.99});
     await close.click();
@@ -464,9 +484,13 @@ test("영상 요청이 실패하면 다시 고정하지 않고 정지 화면과 
 });
 
 test("정책 페이지에서 언어를 바꿔도 같은 문서와 운영사 링크를 유지한다", async ({page})=>{
+  // In development, compiling another localized entry may reload the current WebKit page.
+  for (const prefix of ["/en","/zh","/ja"]) await page.request.get(prefix+"/policies/privacy");
   await page.goto("/policies/privacy?from=home");
   for (const [code, name] of [["en","English"],["zh","简体中文"],["ja","日本語"],["ko","한국어"]] as const) {
-    await page.locator(".mp-language").click();
+    const picker=page.locator(".mp-language");
+    await expect(picker).toBeEnabled();
+    await picker.click();
     await page.getByRole("option",{name,exact:true}).click();
     await expect(page).toHaveURL((code==="ko"?"":"/"+code)+"/policies/privacy?from=home");
     await expect(page.locator("html")).toHaveAttribute("lang",code);
@@ -1026,6 +1050,7 @@ test("언어 메뉴는 네이티브 목록 없이 키보드와 작은 화면을 
   await page.goto("/?from=nav#footer");
   const trigger = page.locator(".mp-language");
   await expect(page.locator("footer select")).toHaveCount(0);
+  await expect(trigger).toBeEnabled();
   await trigger.press("ArrowUp");
   const list = page.getByRole("listbox",{name:"언어 변경"});
   await expect(list).toBeInViewport({ratio:.99});

@@ -14,14 +14,30 @@ admission=0
 causes=0
 gaps=0
 depth_enrollment=0
+cadence=0
+residual=0
+native_veto=0
+case "$kind" in
+  native-veto-front-signal|native-veto-depth-admission|native-veto-check)
+    native_veto=1
+    kind="residual-${kind#native-veto-}"
+    ;;
+esac
 case "$kind" in
   angular) support=1; arc=1; kind=paired ;;
   angular-audit) support=1; arc=1; audit=1; kind=paired ;;
   supported) support=1; kind=paired ;;
   supported-scale) support=1; kind=paired-scale ;;
   supported-motion) support=1; kind=surface-motion ;;
+  native-veto-motion) support=1; native_veto=1; kind=surface-motion ;;
   supported-admission) support=1; admission=1; kind=surface-motion ;;
   supported-depth-admission) support=1; admission=1; kind=surface-motion; depth_enrollment=1 ;;
+  supported-neutral-admission) support=1; admission=1; kind=surface-motion; depth_enrollment=1; cadence=1 ;;
+  supported-neutral-cost) support=1; admission=1; kind=surface-motion; depth_enrollment=1; cadence=2 ;;
+  supported-front-signal) support=1; admission=4; kind=surface-motion; depth_enrollment=1 ;;
+  residual-front-signal) support=1; admission=4; kind=surface-motion; depth_enrollment=1; residual=1 ;;
+  residual-depth-admission) support=1; admission=1; kind=surface-motion; depth_enrollment=1; residual=1 ;;
+  residual-check) kind=paired-check; residual=1 ;;
   supported-gallery) support=1; admission=2; kind=surface-motion; depth_enrollment=1 ;;
   supported-deferred) support=1; admission=3; kind=surface-motion; depth_enrollment=1 ;;
   supported-gallery-causes)
@@ -75,9 +91,18 @@ case "$kind" in
     fi
     if [[ "$kind" == surface-motion ]]; then extras+=(-DMVPASS_SURFACE_REPLAY); fi
     if [[ "$depth_enrollment" == 1 ]]; then extras+=(-DMVPASS_ENROLLMENT_SURFACE); fi
+    if [[ "$residual" == 1 ]]; then extras+=(-DMVPASS_RESIDUAL_STUDY); fi
+    if [[ "$native_veto" == 1 ]]; then extras+=(-DMVPASS_NATIVE_VETO); fi
+    if [[ "$cadence" != 0 ]]; then
+      extras+=(-DMVPASS_NEUTRAL_CADENCE evaluation/heads/fusion/{NeutralCadence,NeutralAdmission}.swift)
+      if [[ "$cadence" == 2 ]]; then extras+=(-DMVPASS_OMIT_UNUSED_VIEWS); fi
+    fi
     if [[ "$kind" == paired-motion || "$kind" == surface-motion ]]; then
       entry=Motion
-      if [[ "$admission" == 1 ]]; then
+      if [[ "$admission" == 4 ]]; then
+        entry=fusion/FrontSignal
+        extras+=(-DMVPASS_ENROLLMENT_AUDIT evaluation/heads/fusion/ExposureControl.swift)
+      elif [[ "$admission" == 1 ]]; then
         entry=fusion/EnrollmentAudit
         extras+=(-DMVPASS_ENROLLMENT_AUDIT evaluation/heads/fusion/ExposureControl.swift)
       elif [[ "$admission" == 2 || "$admission" == 3 ]]; then

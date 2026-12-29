@@ -32,6 +32,9 @@ def load_manifest(path):
                 "repeat_scale_mixed",
                 "gallery_revisions",
                 "enrollment_commit",
+                "deferred_commit",
+                "continuation_commit",
+                "repeat_core_mixed",
             }
             == {"platform", "version", "commit", "studies", "sessions"},
             "manifest fields",
@@ -66,6 +69,9 @@ def load_manifest(path):
             desc.get("repeat_scale_mixed", False),
             tuple(desc.get("gallery_revisions", [])),
             desc.get("enrollment_commit"),
+            desc.get("deferred_commit"),
+            desc.get("continuation_commit"),
+            desc.get("repeat_core_mixed", False),
         )
 
 
@@ -95,6 +101,10 @@ def package(
         shutil.copyfile(
             CODE.parents[1] / "docs/results/heads-448-development.md",
             stage / "development.md",
+        )
+        shutil.copyfile(
+            CODE.parents[1] / "docs/results/heads-448-appendix.md",
+            stage / "registration-research.md",
         )
         for extension in ("html", "css", "js"):
             name = "comparison." + extension

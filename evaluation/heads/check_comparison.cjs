@@ -37,6 +37,13 @@ async function inspect(browser, width) {
   assert.ok(proof.includes("미검증") && !/\/Users\/|\/private\/|file:\/\//.test(proof));
   const history = readFileSync(join(folder,"development.md"),"utf8");
   assert.ok(history.includes("개발 중간본") && !/\/Users\/|\/private\/|file:\/\//.test(history));
+  if (await page.locator('a[href="registration-research.md"][download]').count()) {
+    const research = readFileSync(join(folder, "registration-research.md"), "utf8");
+    assert.ok(["합성 입력", "미검증", "Android", "Apple"].every(term => research.includes(term)));
+    assert.ok(!/\/Users\/|\/private\/|file:\/\//.test(research));
+  } else {
+    assert.ok(await page.locator("#interim").count(), "missing follow-up study");
+  }
   if (await page.locator("#interim").count()) {
     const panel = page.locator("#interim");
     const copy = await panel.textContent();
@@ -87,6 +94,15 @@ async function inspect(browser, width) {
       assert.equal(cells[0], String(elapsed.visits));
       assert.equal(cells[2], elapsed.mean_ms.toFixed(1) + "ms");
       assert.equal(cells[4], elapsed.p95_ms.toFixed(1) + "ms");
+      const events = data.phoneExceptions.filter(candidate);
+      const active = data.safety.find(candidate);
+      assert.equal(events.length, active.total - active.correct - active.explicit_unknown);
+      const only = new Set(events.map(x => x.visit));
+      if (events.length) {
+        const note = await page.locator("#phone-data > p").textContent();
+        assert.ok(note.includes("방문 " + only.size.toLocaleString("ko-KR") + "회"));
+        assert.ok(note.includes(events.length.toLocaleString("ko-KR") + "건의 대조"));
+      }
       assert.equal(await page.locator("#phone-data details tbody tr").count(),
         data.phoneProof.filter(x => x.side === "after" && x.build === evidence[0].build).length);
     }
@@ -105,10 +121,96 @@ async function inspect(browser, width) {
       assert.equal(await tables.first().locator("tbody tr").count(), 6);
       assert.equal(await tables.last().locator("tbody tr").count(), 30);
     }
+    const extra = (data.continuation || []).filter(candidate);
+    assert.equal(await page.locator("#extra-sweep").isVisible(), !!extra.length);
+    if (extra.length) {
+      const normal = extra.filter(x => !x.control);
+      assert.equal(normal.length, 160);
+      assert.equal(extra.length - normal.length, 96);
+      const text = await page.locator("#extra-sweep .verdict").textContent();
+      const count = k => normal.filter(row => row[k]).length;
+      assert.ok(text.includes("5초 안에 끝난 건 " + count("within_5s") + "회"));
+      assert.ok(text.includes("총 " + count("registered") + "회"));
+      const timing = await page.locator("#extra-sweep .timing").textContent();
+      assert.ok(timing.includes("충족한 경우는 " + count("front_continuous") + "회"));
+      assert.equal(await page.locator("#extra-sweep tbody tr").count(), 4);
+    }
+    const sequence = (data.sequence || []).filter(candidate);
+    assert.equal(await page.locator("#capture-order").isVisible(), !!sequence.length);
+    if (sequence.length) {
+      assert.equal(sequence.length, 36);
+      const other = sequence.filter(r => r.role === "other");
+      const value = field => other.reduce((s, row) => s + row[field], 0);
+      const cells = page.locator("#capture-comparison tbody tr").first().locator("td");
+      assert.equal(await cells.nth(1).textContent(), value("before_new") + " / " + value("attempts"));
+      assert.equal(await cells.nth(2).textContent(), value("eligible_new") + " / " + value("attempts"));
+      const info = page.locator("#capture-comparison details");
+      await info.locator("summary").click();
+      assert.ok((await info.textContent()).includes("위변조 차단 성공으로 세지 않았어요."));
+      await info.locator("summary").click();
+    }
     const blocked = [...data.safety, ...data.dynamic, ...data.repeats, ...data.mixed].some(x =>
       candidate(x) && x.blocked) || admissions.some(x => x.method !== "direct" && (x.wrong || x.duplicate_wrong)) ||
-      firstSweeps.some(x => x.control && x.registered);
+      firstSweeps.some(x => x.control && x.registered) || sequence.some(x => x.unsafe) || extra.some(x => x.unsafe);
     assert.equal(await page.locator("#release").textContent(), blocked ? "배포 불가" : "배포 보류");
+    const sets = data.developmentTargets.filter(candidate);
+    const targets = page.locator("#dev-target");
+    assert.equal(await targets.isVisible(), !!sets.length);
+    assert.equal(await page.locator("#target-jump").isVisible(), !!sets.length);
+    if (sets.length) {
+      assert.equal(sets.length, 8);
+      assert.ok(sets.every(x => !independent.includes(x.study) && !["fourth", "fifth"].includes(x.study)));
+      const rows = targets.locator("table").first().locator("tbody tr");
+      assert.equal(await rows.count(), sets.length + 1);
+      const displayed = await rows.evaluateAll(items => items.map(
+        item => Array.from(item.querySelectorAll(".score"), score => score.textContent)));
+      for (let i = 0; i < sets.length; i++) {
+        const x = sets[i];
+        assert.equal(x.total, x.eligible + x.ties);
+        const values = [[x.hits, x.eligible], [x.correct, x.members], [x.explicit_unknown, x.nonmembers]];
+        for (const [j, [hits, total]] of values.entries()) {
+          assert.ok(displayed[i][j].includes(hits * 500 >= total * 499 ? "충족" : "미달"));
+        }
+      }
+      const selection = targets.locator("details").first();
+      await selection.locator("summary").click();
+      assert.ok((await selection.textContent()).includes("선택 편향"));
+      for (const x of data.developmentSubsets.filter(x => [engine, "combined"].includes(x.engine))) {
+        const eligible = data.developmentTargets.filter(r => r.engine === x.engine || x.engine === "combined");
+        const selected = eligible.filter(r => x.subset === "all" || r[x.subset]);
+        assert.equal(x.included, selected.length);
+        assert.equal(x.eligible, selected.reduce((n, row) => n + row.eligible, 0));
+      }
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      await selection.locator("summary").click();
+      const sourcePanel = targets.locator(".target-rosters");
+      const sources = data.developmentRosters.filter(candidate);
+      assert.equal(sources.length, sets.reduce((n, x) => n + x.rosters, 0));
+      await sourcePanel.locator("summary").click();
+      await sourcePanel.locator("table").waitFor({ state: "visible" });
+      for (const x of sets) {
+        await press("target-study", x.study);
+        const records = sources.filter(r => r.study === x.study);
+        assert.equal(x.rosters, records.length);
+        for (const field of ["correct", "members", "nonmembers", "explicit_unknown", "ties", "blocked"]) {
+          assert.equal(x[field], records.reduce((n, row) => n + row[field], 0));
+        }
+        const cameras = await sourcePanel.locator("#target-camera button").evaluateAll(
+          items => items.map(item => item.dataset.value));
+        const camera = cameras.at(-1);
+        await press("target-camera", camera);
+        const selected = records.filter(r => r.source.split("-").at(-2) === camera);
+        assert.ok(selected.length);
+        assert.equal(await sourcePanel.locator("tbody tr").count(), selected.length);
+        if (x.study === "scale") {
+          const labels = await sourcePanel.locator("tbody th").allTextContents();
+          assert.deepEqual(labels.slice(0, 6).map(s => s.split("명")[0]), [1, 2, 3, 6, 10, 15].map(n => "순차 " + n));
+        }
+      }
+      assert.ok(!(await sourcePanel.textContent()).includes("undefined"));
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      await sourcePanel.locator("summary").click();
+    }
     assert.equal(await page.locator("#admission").isVisible(), !!admissions.length);
     if (admissions.length) {
       assert.equal(admissions.length, 9);
@@ -146,6 +248,60 @@ async function inspect(browser, width) {
       const primary = page.locator("#rosters > .scroll").first();
       assert.equal(await primary.locator("tbody tr").count(), 6);
       assert.equal(await primary.locator(".bad").count(), fresh.filter(x => x.meets_95 === 0).length);
+      const coverage = page.locator("#rosters > .scene-coverage");
+      assert.equal(await coverage.locator("table").count(), 2);
+      const gallery = data.galleryScenes.filter(x => candidate(x) && x.study === study);
+      const combined = gallery.reduce((n, row) => n + row.total, 0);
+      const members = data.galleryMembers.filter(x => candidate(x) && x.study === study);
+      const misses = members.filter(x => x.correct < x.comparisons);
+      const person = page.locator("#rosters > .member-coverage");
+      assert.equal(await person.locator("tbody tr").count(), misses.length);
+      assert.equal(members.reduce((n, r) => n + r.comparisons, 0), gallery.reduce((n, r) => n + r.members, 0));
+      const lowest = Math.min(...members.map(x => x.correct / x.comparisons));
+      const warning = page.locator("#rosters > .member-note");
+      assert.equal(await warning.isVisible(), lowest < 0.95);
+      if (lowest < 0.95) {
+        const message = await warning.textContent();
+        assert.ok(members.some(x => x.correct / x.comparisons === lowest && message.includes(x.subject)));
+        await person.locator("summary").click();
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+        await person.locator("summary").click();
+      }
+      assert.equal(gallery.filter(x => x.scope === "primary").reduce((n, r) => n + r.total, 0), 240);
+      assert.equal(combined, data.safety.find(x => candidate(x) && x.study === study).total);
+      for (const row of gallery) {
+        const losses = row.member_rejected + row.member_ambiguous + row.member_changed +
+          row.member_incomplete + row.wrong_identity;
+        assert.equal(row.members, row.correct + losses);
+      }
+      if (study === "fourth") {
+        const first = page.locator("#rosters > details").first();
+        const rows = await first.locator("table").last().locator("tbody th[scope='row']").allTextContents();
+        assert.deepEqual(rows.sort(), ["가까이·측광", "안경", "약광·회전", "원거리·상하 기울기"].sort());
+      }
+      if (study === "fifth") {
+        const split = data.identitySplit;
+        const previous = split.filter(x => x.set === "previous");
+        const freshPeople = split.filter(x => x.set === "fifth");
+        assert.equal(previous.length,22);
+        assert.equal(freshPeople.length,10);
+        const labels = await primary.locator(".roster-names").allTextContents();
+        assert.equal(labels.length,6);
+        assert.ok(labels.every(names => names === "-" || names.split("·").every(name => /^N50[1-6]$/.test(name))));
+        const content = await page.locator("#rosters").textContent();
+        for (const field of ["skin_mesh_sha256","skin_rgba_sha256"]) {
+          const seen = new Set(previous.map(x => x[field]));
+          for (const x of freshPeople) {
+            assert.ok(!seen.has(x[field]));
+            seen.add(x[field]);
+          }
+        }
+        for (const field of ["min_previous_rms_mm","min_fifth_rms_mm"]) {
+          const nearest = Math.min(...freshPeople.map(x => x[field]));
+          assert.ok(nearest > 0 && content.includes(nearest.toFixed(2) + "mm"));
+        }
+        assert.ok(content.includes("미등록 1조 거부") && content.includes("미등록 2조 거부"));
+      }
       assert.equal(await page.locator("#rosters > details:last-child tbody tr").count(), 6);
       const hashes = data.orders.filter(x => x.engine === engine && x.study === study &&
         (x.version === "original" || x.version === version));
@@ -259,6 +415,17 @@ async function inspect(browser, width) {
       const cells = page.locator("#rates button");
       assert.equal(await page.locator("#rates tbody tr").count(), 6);
       assert.equal(await cells.count(), trial.study === "core" ? 18 : 24);
+      const rerun = (data.repeatCore || []).filter(candidate);
+      const visible = trial.study === "core" && !!rerun.length;
+      assert.equal(await page.locator("#core-repeat").isVisible(), visible);
+      if (visible) {
+        assert.equal(rerun.length,18);
+        const repeated = page.locator("#core-repeat details").first();
+        const counts = await repeated.locator("table").nth(1).locator("tbody tr td b").allTextContents();
+        assert.equal(counts.length,18);
+        rerun.forEach((row,index) => assert.ok(counts[index].includes(row.after_correct + " / " + row.after_total)));
+        assert.equal(await page.locator("#core-repeat .orders code").count(), 16);
+      }
       assert.equal(await page.locator("#threshold").textContent(),
         "95% 이상 " + trial.passed + " / " + trial.matrix.length + "칸");
       const text = await page.locator("#rates button small").allTextContents();

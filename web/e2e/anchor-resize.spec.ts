@@ -59,13 +59,52 @@ for (const width of [390, 1440]) {
   });
 }
 
+test("얼굴 대조 상세는 스크립트 준비 직후 첫 클릭에 열리고 닫힌다", async ({page})=>{
+  await page.setViewportSize({width:360,height:800});
+  await page.emulateMedia({reducedMotion:"reduce"});
+  let release!:()=>void;
+  const ready=new Promise<void>(resolve=>{release=resolve;});
+  await page.route("**/_next/static/**/*.js*",async route=>{
+    await ready;
+    await route.continue();
+  });
+  const trigger=page.locator("#kiosk .mp-match-rate button");
+  try{
+    await page.goto("/en/#kiosk",{waitUntil:"commit"});
+    await expect(trigger).toBeAttached();
+    await expect(trigger).toBeDisabled();
+  }finally{
+    release();
+  }
+  await expect(trigger).toBeEnabled();
+  await trigger.click();
+  const dialog=page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button",{name:"Close",exact:true}).click();
+  await expect(dialog).toBeHidden();
+});
+
 test("기기 연동 영상 바로 다음에 얼굴 등록 안내가 이어진다", async ({ page }) => {
-  for (const prefix of ["", "/en", "/zh", "/ja"]) {
+  const locales = ["", "/en", "/zh", "/ja"];
+  // Compile each localized entry before comparing the anchors in WebKit.
+  for (const prefix of locales) await page.request.get(prefix + "/");
+  for (const prefix of locales) {
     await page.goto(prefix + "/#desk");
+    await expect(page.locator(".mp-menu")).toBeEnabled();
     const enrollment = page.locator("#desk + #kiosk");
     await expect(enrollment.locator("#kiosk-title")).toBeAttached();
-    await expect(enrollment.locator(".mp-match-rate strong")).toHaveText("99.8%");
-    await expect(enrollment.locator(".mp-match-rate small")).toContainText(/419.*420|420.*419/);
+    await expect(enrollment.locator(".mp-match-rate strong")).toHaveText("99.967%");
+    await expect(enrollment.locator(".mp-match-rate")).toContainText("264,624");
+    await expect(enrollment.locator(".mp-match-rate small")).toContainText(/3D/);
+    await expect(enrollment.locator(".mp-match-rate small")).toContainText("99.8%");
+    await expect(enrollment.locator(".mp-match-rate small")).toContainText("97.571%");
+    const details = enrollment.locator(".mp-match-rate-method");
+    await expect(details).toContainText("25,235 / 25,272");
+    await expect(details).toContainText("Android");
+    for (const number of ["264,537 / 264,624", "422,301 / 432,816", "2,112", "87", "99.85%"]) {
+      await expect(details).toContainText(number);
+    }
+    await expect(details.locator("summary")).toContainText(/갤럭시|Galaxy/);
     await expect(enrollment).not.toContainText("98.3%");
     await expect(page.locator('#attendance, a[href$="#attendance"], a[href$="#member-login"], .mp-auth-anchor')).toHaveCount(0);
     await expect(page.locator('.mp-rail a[href="#desk"] + a[href="#kiosk"]')).toHaveCount(1);

@@ -10,6 +10,7 @@ from pydantic import field_validator
 from . import sheets
 from .platform_console import Operator, operator
 from .schema import Data, Digest
+from .tenant_address import kiosk_term
 
 router = APIRouter(prefix="/v1/platform/face-approvals", tags=["얼굴인식 기기 승인"])
 Status = Literal["pending", "changed", "active", "expired", "stopped", "unavailable"]
@@ -52,6 +53,7 @@ def devices(
         device=device_id,
         status=status,
         term=q.strip(),
+        account=kiosk_term(q),
         offset=0 if excel else offset,
         limit=sheets.FETCH_ROWS if excel else 25,
     )
@@ -60,7 +62,8 @@ def devices(
         WHERE (%(org)s::uuid IS NULL OR org_id=%(org)s)
           AND (%(device)s::uuid IS NULL OR device_id=%(device)s)
           AND (%(status)s::text IS NULL OR status=%(status)s)
-          AND (%(term)s='' OR strpos(lower(concat_ws(' ',organization,site,device,
+          AND (%(term)s='' OR slug=%(account)s
+               OR strpos(slug||'.'||login,%(account)s)>0 OR strpos(lower(concat_ws(' ',organization,site,device,
                    slug,slug||'.'||login,app_version,
                    CASE camera WHEN 'rgb_challenge_v1' THEN 'RGB 일반 카메라 동작 확인 시험'
                         WHEN 'depth' THEN 'TrueDepth 깊이' END,

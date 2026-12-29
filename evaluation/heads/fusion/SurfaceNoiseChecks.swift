@@ -50,6 +50,19 @@ enum SurfaceNoiseChecks {
                                     : NativeSurface.conditioned(
                                         grid, faces: [face], rgbWidth: rgb.width, rgbHeight: rgb.height)
                                 if result[center] != grid[center] { conditioned += 1 }
+                                #if MVPASS_NATIVE_VETO
+                                    if registration {
+                                        let raw = grid.withUnsafeBufferPointer {
+                                            DepthSurface(width: 640, height: 360, stride: 640, pixels: $0)
+                                                .captureEvidence(face, rgb: rgb, sideView: false)
+                                        }
+                                        switch raw {
+                                        case .flat, .sparse, .tooSmall, .format:
+                                            precondition(grid == result, "changed native rejection")
+                                        case .uncertain, .subtle, .relief: break
+                                        }
+                                    }
+                                #endif
                                 let value = result.withUnsafeBufferPointer {
                                     DepthSurface(width: 640, height: 360, stride: 640, pixels: $0)
                                         .captureEvidence(face, rgb: rgb, sideView: false)

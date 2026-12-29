@@ -13,11 +13,14 @@ from compare_phone import add_device
 from compare_repeat import record_repeat, repeat_study
 from compare_rosters import FRESH, fresh, paired_fresh
 from compare_safety import audit_stills, motion_counts, read_motion
-from compare_scope import record_scope
+from compare_scope import enrolled_visitors, gallery_scenes, record_scope
 from compare_summary import cells, frame_rows, paired, visit_row
+from compare_targets import record as record_targets
 from compare_trials import STAGES, cohorts, compare, registration_rows, verify_primary
 from compare_visibility import describe
+from enrollment_continue import record as record_continuation
 from enrollment_light import record as record_enrollment
+from enrollment_sequence import record as record_sequence
 from evidence import Evidence
 from frame_quality import campaign as optical_campaign
 from frame_quality import summary as optical_summary
@@ -132,15 +135,22 @@ class Report:
         direct = evidence(path, study)
         scope = {**candidate.key, "study": study, "repeat": int(repeat)}
         comparison(self, scope, direct, raw)
-        record_order(self, scope, direct, direct=True, repeat=repeat)
+        if study != "core" or study in candidate.repeats:
+            record_order(self, scope, direct, direct=True, repeat=repeat)
 
     def static(self, key, path, study, candidate=None, *, raw=None):
         if raw is None:
             raw = evidence(path, study)
         snapshot, counts, incidents = still(path, study, raw=raw)
+        if candidate and study == "core" and study in candidate.repeats:
+            record_order(self, {**key, "study": study}, raw)
         if candidate and candidate.direct:
             self.direct(candidate, study, raw)
-        if candidate and study in candidate.mixed:
+        if (
+            candidate
+            and study in candidate.mixed
+            and not (study == "core" and candidate.repeat_core_mixed)
+        ):
             record_tracks(self, candidate, study, raw)
         self.safety(key, study, counts, incidents)
         scope = {**key, "study": study}
@@ -154,6 +164,34 @@ class Report:
             self.append("registrations", scope, snapshot.registrations)
         if study in FRESH:
             record_order(self, scope, raw)
+            scenes = list(gallery_scenes(raw))
+            check(
+                sum(r["total"] for r in scenes if r["scope"] == "primary")
+                == len(snapshot.visits)
+                and all(
+                    sum(row[key] for row in scenes) == value
+                    for key, value in counts.items()
+                    if key != "rosters"
+                ),
+                "scene coverage does not match primary or all comparisons",
+            )
+            self.append("fresh_scenes", scope, scenes)
+            visitors = list(enrolled_visitors(raw))
+            check(
+                sum(r["comparisons"] for r in visitors) == counts["members"]
+                and sum(r["primary_visits"] for r in visitors)
+                == sum(item["members"] for item in snapshot.cells)
+                and all(
+                    r["comparisons"]
+                    == sum(
+                        r[k]
+                        for k in ("correct", "rejected", "held", "incomplete", "wrong")
+                    )
+                    for r in visitors
+                ),
+                "incomplete cross-gallery member breakdown",
+            )
+            self.append("fresh_members", scope, visitors)
             self.append("fresh_cells", scope, snapshot.cells)
             self.append("fresh_visits", scope, snapshot.visits)
             self.append("fresh_frames", scope, snapshot.frames)
@@ -256,12 +294,12 @@ class Report:
                         {**c.key, "study": stage},
                         paired_fresh(originals[engine][stage], after),
                     )
-                    if stage in c.repeats:
-                        repeat_study(self, c, stage, path, after)
                 elif after:
                     panels.append(
                         self.paired(c, stage, originals[engine][stage], after)
                     )
+                if stage in c.repeats:
+                    repeat_study(self, c, stage, path, after)
             self.dynamic(c.key, c)
             if c.scale_commit:
                 self.scale(c)
@@ -269,6 +307,10 @@ class Report:
                 record_gallery(self, c)
             if c.enrollment_commit:
                 record_enrollment(self, c)
+            if c.deferred_commit:
+                record_sequence(self, c)
+            if c.continuation_commit:
+                record_continuation(self, c)
             if c.version != "locked":
                 self.entries.append(
                     {
@@ -282,6 +324,7 @@ class Report:
                         "panels": panels,
                     }
                 )
+        record_targets(self)
         for replay in self.inputs.phones:
             add_device(self, replay)
         for study in FRESH:
@@ -337,11 +380,23 @@ class Report:
         )
         check(
             len(self.rows["repeat_mixed_summary"])
-            == sum(c.repeat_scale_mixed for c in self.inputs.candidates)
+            == sum(
+                c.repeat_scale_mixed + c.repeat_core_mixed
+                for c in self.inputs.candidates
+            )
             and sum(r["blocked"] for r in self.rows["repeat_mixed_summary"])
             == len(self.rows["repeat_mixed_incidents"]),
             "lost mixed repeat",
         )
+        if any("fifth" in c.studies for c in self.inputs.candidates):
+            from compare_codes import separate
+            from fifth_specs import SLOTS
+            from identity_split import audit
+
+            # Compare the raw slot IDs first. Publish distinct synthetic names
+            # only after all scores, reproducibility and safety checks are final.
+            self.rows["identity_split"] = list(audit())
+            separate(self.rows, "fifth", SLOTS)
 
     def web(self):
         return {
@@ -358,14 +413,24 @@ class Report:
             "phoneProof": self.rows["phone_order"],
             "phoneTiming": self.rows["phone_timing"],
             "phoneExceptions": self.rows["phone_exceptions"],
+            "identitySplit": self.rows["identity_split"],
             "light": self.rows["enrollment_light"],
             "lacking": self.rows["enrollment_unfinished"],
+            "sequence": self.rows["registration_sequence"],
+            "changes": self.rows["registration_change"],
+            "continuation": self.rows["registration_continuation"],
             "motionPanels": self.rows["motion_panels"],
             "risk": self.rows["risk"],
             "confusions": self.rows["risk_groups"],
             "fresh": self.rows["fresh_cells"],
+            "galleryScenes": self.rows["fresh_scenes"],
+            "galleryMembers": self.rows["fresh_members"],
+            "developmentTargets": self.rows["target_studies"],
+            "developmentRosters": self.rows["target_rosters"],
+            "developmentSubsets": self.rows["target_subsets"],
             "repeats": self.rows["repeat_summary"],
             "repeatCells": self.rows["repeat_cells"],
+            "repeatCore": self.rows["repeat_core_cells"],
             "direct": self.rows["direct_summary"],
             "orders": self.rows["orders"],
             "optics": self.rows["optics"],

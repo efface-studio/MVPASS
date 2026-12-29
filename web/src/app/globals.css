@@ -212,8 +212,8 @@ dialog footer { border-top: 1px solid var(--color-line); justify-content: flex-e
 .details { display: grid; grid-template-columns: 116px 1fr; font-size: 14px; gap: 10px; }
 .details dt { color: var(--color-muted); }
 .kiosk-login-id { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; border: 1px solid #d5dbe5; border-radius: 8px; }
-.kiosk-login-id span { padding-left: 12px; min-width: 0; color: var(--color-muted); overflow-wrap: anywhere; }
-.kiosk-login-id input[name="account"] { flex: 1 1 105px; border: 0; padding-left: 2px; text-transform: lowercase; }
+.kiosk-login-id span { padding-left: 12px; min-width: 0; max-width: 65%; color: var(--color-muted); overflow-wrap: anywhere; }
+.kiosk-login-id input[name="account"] { flex: 1 1 70px; min-width: 0; width: 0; border: 0; padding-left: 2px; text-transform: lowercase; }
 .kiosk-login-id:focus-within { outline: 3px solid #288dff; outline-offset: 3px; }
 .kiosk-login-id input:focus { outline: 0; }
 .kiosk-id-result { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; align-items: end; }

@@ -10,6 +10,109 @@ from make_comparison import load_manifest, save_manifest
 
 
 class PlanTests(unittest.TestCase):
+    def test_core_mixture_replay_must_have_a_full_comparison(self):
+        common = ("ap", "v4", "abcdef7", ("core",))
+        for mixed, repeat in (((), ("core",)), (("core",), ())):
+            with self.assertRaises(ValueError):
+                Candidate(
+                    *common,
+                    direct=True,
+                    mixed=mixed,
+                    repeats=repeat,
+                    repeat_core_mixed=True,
+                )
+        case = Candidate(
+            *common,
+            direct=True,
+            mixed=("core",),
+            repeats=("core",),
+            repeat_core_mixed=True,
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            save_manifest(Path(folder) / "case.json", [case])
+
+    def test_core_replay_requires_a_control_and_does_not_count_as_holdout(self):
+        for engine, direct, reserved in (
+            ("ap", False, ()),
+            ("ap", True, ("core",)),
+            ("an", False, ()),
+            ("an", True, ("core",)),
+        ):
+            with self.assertRaises(ValueError):
+                Candidate(
+                    engine,
+                    "v4",
+                    "abcdef7",
+                    ("core",),
+                    direct=direct,
+                    repeats=("core",),
+                    independent=reserved,
+                )
+        for engine in ("ap", "an"):
+            self.check_repeated_files(engine)
+
+    def check_repeated_files(self, engine):
+        trial = Candidate(
+            engine, "v4", "abcdef7", ("core",), direct=True, repeats=("core",)
+        )
+        self.assertFalse(trial.independent)
+        with tempfile.TemporaryDirectory() as folder:
+            plan = object.__new__(Inputs)
+            plan.digests = {}
+            plan.root = Path(folder)
+            source = trial.folder(plan.root)
+            (source / "repeat").mkdir(parents=True)
+            for control, name in (
+                (False, f"{engine}-core.tsv"),
+                (True, f"{engine}-core-direct.tsv"),
+            ):
+                initial = source / name
+                followup = source / "repeat" / name
+                initial.write_bytes(b"unit fixture")
+                self.assertEqual(
+                    plan.source(engine, "core", trial, direct=control), initial
+                )
+                followup.write_bytes(initial.read_bytes())
+                with self.assertRaises(ValueError):
+                    plan.source(engine, "core", trial, direct=control, repeat=True)
+                followup.write_bytes(b"second test fixture")
+                self.assertEqual(
+                    plan.source(engine, "core", trial, direct=control, repeat=True),
+                    followup,
+                )
+
+    def test_continuation_is_tied_to_a_frozen_first_sweep(self):
+        args = ("ap", "v4", "123abce", ("core",), ("ap-laps",))
+        for base, generator in (
+            (None, "a" * 40),
+            ("a" * 40, "a" * 40),
+            ("a" * 40, "b" * 7),
+        ):
+            with self.assertRaises(ValueError):
+                Candidate(*args, enrollment_commit=base, continuation_commit=generator)
+        entry = Candidate(
+            *args, enrollment_commit="a" * 40, continuation_commit="b" * 40
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "plan.json"
+            save_manifest(path, [entry])
+            self.assertEqual(list(load_manifest(path)), [entry])
+
+    def test_new_registration_order_needs_paired_baseline_and_separate_source(self):
+        args = ("ap", "v4", "123abce", ("core",), ("ap-laps",))
+        for base, revision in (
+            (None, "a" * 40),
+            ("a" * 40, "a" * 40),
+            ("a" * 40, "b" * 7),
+        ):
+            with self.assertRaises(ValueError):
+                Candidate(*args, enrollment_commit=base, deferred_commit=revision)
+        entry = Candidate(*args, enrollment_commit="a" * 40, deferred_commit="b" * 40)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "plan.json"
+            save_manifest(path, [entry])
+            self.assertEqual(list(load_manifest(path)), [entry])
+
     def test_enrollment_diagnostic_requires_its_own_full_source_revision(self):
         args = ("ap", "v4", "123abce", ("core",))
         for sessions, value in (((), "a" * 40), (("ap-laps",), "wrong")):

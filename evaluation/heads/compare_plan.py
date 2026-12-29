@@ -39,6 +39,9 @@ class Candidate:
     repeat_scale_mixed: bool = False
     gallery_revisions: tuple[str, ...] = ()
     enrollment_commit: str | None = None
+    deferred_commit: str | None = None
+    continuation_commit: str | None = None
+    repeat_core_mixed: bool = False
 
     def __post_init__(self):
         check(self.platform in PLATFORMS, "platform")
@@ -50,6 +53,24 @@ class Candidate:
                 and isinstance(self.enrollment_commit, str)
                 and re.fullmatch(r"[0-9a-f]{40}", self.enrollment_commit),
                 "requires Apple first-sweep registration revision",
+            )
+        if self.deferred_commit is not None:
+            check(
+                self.enrollment_commit
+                and isinstance(self.deferred_commit, str)
+                and self.deferred_commit != self.enrollment_commit
+                and re.fullmatch(r"[0-9a-f]{40}", self.deferred_commit),
+                "requires distinct deferred registration revision",
+            )
+        if self.continuation_commit is not None:
+            check(
+                self.enrollment_commit
+                and self.version == "v4"
+                and isinstance(self.continuation_commit, str)
+                and self.continuation_commit
+                not in (self.enrollment_commit, self.deferred_commit)
+                and re.fullmatch(r"[0-9a-f]{40}", self.continuation_commit),
+                "requires fourth series and separate continuation generator",
             )
         if self.gallery_revisions:
             check(
@@ -83,12 +104,14 @@ class Candidate:
                 "mixed controls require a matching development study",
             )
         repeatable = set(self.studies) & set(FRESH)
+        if self.direct and "core" in self.studies:
+            repeatable.add("core")
         if self.scale_commit:
             repeatable.add("scale")
         check(
             len(self.repeats) == len(set(self.repeats))
             and set(self.repeats) <= repeatable,
-            "repeat must follow the same fresh trial",
+            "repeat must have a matching trial and a registered order",
         )
         check(
             type(self.repeat_scale_mixed) is bool
@@ -97,6 +120,14 @@ class Candidate:
                 or "scale" in set(self.repeats) & set(self.mixed)
             ),
             "mixed repeat requires a first mixture and repeated scaling visit",
+        )
+        check(
+            type(self.repeat_core_mixed) is bool
+            and (
+                not self.repeat_core_mixed
+                or "core" in set(self.repeats) & set(self.mixed)
+            ),
+            "mixed repeat requires original mixtures and repeat core visits",
         )
         if self.scale_commit is not None:
             check(
@@ -259,7 +290,8 @@ class Inputs:
         version = candidate.version
         if repeat:
             check(
-                study == "scale" and candidate.repeat_scale_mixed,
+                (study == "scale" and candidate.repeat_scale_mixed)
+                or (study == "core" and candidate.repeat_core_mixed),
                 "undeclared mixed repeat",
             )
             base /= "repeat"

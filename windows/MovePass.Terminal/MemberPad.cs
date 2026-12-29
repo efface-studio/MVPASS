@@ -9,6 +9,7 @@ public sealed class MemberPad
     private bool replacing;
     private bool Numeric => fieldKind is "phone" or "secret" or "integer" or "number" or "eight_digits";
     private bool Full => Secret || (fieldKind != null && fieldKind != "login");
+    private bool EnteringAddress => kiosk && !Secret && !value.Contains('.');
     private int Limit => fieldKind switch { "phone" => 11, "secret" => 12, "login" => 64,
         "password" => 256, "eight_digits" => 8, "invite" => 8192, "long" => 500, null => Secret ? 256 : kiosk ? 96 : 64, _ => 80 };
     public string? Response => fieldKind == null ? null : value;
@@ -95,6 +96,7 @@ public sealed class MemberPad
         }
         yield return Full
             ? ["123", Mode == Layout.Symbols ? "ABC" : "#+=", Mode == Layout.Hangul ? "ABC" : "한글", "공백", fieldKind == "long" ? "↵" : "!", "@", "."]
+            : EnteringAddress ? ["123", Mode == Layout.Hangul ? "ABC" : "한글", ".", "-", "_"]
             : ["123", ".", "-", "_"];
     }
 
@@ -113,7 +115,7 @@ public sealed class MemberPad
             case "ABC": Mode = Layout.Letters; break;
             case "123": Mode = Layout.Digits; break;
             case "#+=" when Full: Mode = Layout.Symbols; break;
-            case "한글" when Full: Mode = Layout.Hangul; break;
+            case "한글" when Full || EnteringAddress: Mode = Layout.Hangul; break;
             case "⇧": Shifted = !Shifted; return;
             case "지우기": value = raw = ""; break;
             case "⌫":
@@ -122,9 +124,12 @@ public sealed class MemberPad
                 break;
             default:
                 string c = key == "공백" ? " " : key == "↵" && fieldKind == "long" ? "\n" : key;
-                if (c.Length != 1 || (!Full && !MemberReader.IsAccount(c))) return;
-                string next = Full ? Compose(raw + c) : value + c;
+                if (c.Length != 1) return;
+                bool jamo = EnteringAddress && Mode == Layout.Hangul && (Initial.Contains(c[0]) || Vowels.Contains(c[0]));
+                if (!Full && !jamo && !MemberReader.IsAccount(c)) return;
+                string next = Full || EnteringAddress ? Compose(raw + c) : value + c;
                 if (next.Length > Limit) return;
+                if (EnteringAddress && c == ".") Mode = Layout.Letters;
                 raw += c;
                 value = next;
                 break;

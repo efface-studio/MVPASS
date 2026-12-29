@@ -40,11 +40,13 @@ class Directory:
         self,
         q: str = Query("", max_length=80, pattern=r"^[^\x00-\x1f\x7f]*$"),
         enabled: bool | None = None,
+        account: Literal["all", "linked", "unlinked"] | None = None,
         face: Literal["registered", "none", "shared", "local"] | None = None,
         expiry: Literal["expired", "week", "month", "days30"] | None = None,
     ):
         self.q = normalize("NFC", q).strip()
         self.enabled = enabled
+        self.account = account
         self.face = face
         self.expiry = expiry
 
@@ -102,6 +104,9 @@ def shared_members(ctx: Admin, site: UUID | None, now: int) -> list[str]:
 
 
 def directory(ctx: Admin, site: UUID | None, f: Directory, limit: int, offset: int):
+    if f.account:
+        ctx.owner()
+        ctx.contract.require("member")
     if f.face:
         ctx.contract.require("face")
     now = epoch()
@@ -124,10 +129,17 @@ def directory(ctx: Admin, site: UUID | None, f: Directory, limit: int, offset: i
             LEFT JOIN face_templates f ON (f.org_id,f.site_id,f.user_id)=(p.org_id,p.site_id,p.user_id)
             WHERE p.org_id=%(org)s AND w.deleted_at IS NULL
         ), selected AS (
-            SELECT u.id,u.name,u.employee_no,u.affiliation,u.enabled,count(*) OVER() AS total
+            SELECT u.id,u.name,u.employee_no,u.affiliation,u.enabled,m.login AS web_login,
+                count(*) OVER() AS total
             FROM users u
+            LEFT JOIN web_members m ON %(account)s::text IS NOT NULL
+                AND (m.org_id,m.user_id)=(u.org_id,u.id)
+                AND (%(site)s::uuid IS NULL OR m.site_id=%(site)s)
             WHERE u.org_id=%(org)s AND (%(enabled)s::bool IS NULL OR u.enabled=%(enabled)s)
+            AND CASE %(account)s::text WHEN 'linked' THEN m.id IS NOT NULL
+                WHEN 'unlinked' THEN m.id IS NULL ELSE true END
             AND (%(q)s='' OR strpos(lower(u.name),lower(%(q)s))>0
+              OR strpos(m.login,lower(%(q)s))>0
               OR strpos(lower(u.employee_no),lower(%(q)s))>0
               OR strpos(lower(u.affiliation),lower(%(q)s))>0
               OR translate(u.name,' ·ㆍ','') COLLATE "C" ~ %(initials)s::text)
@@ -155,6 +167,7 @@ def directory(ctx: Admin, site: UUID | None, f: Directory, limit: int, offset: i
             org=ctx.org,
             site=site,
             enabled=f.enabled,
+            account=f.account,
             face=f.face,
             start=start,
             end=end,

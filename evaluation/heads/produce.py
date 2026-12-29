@@ -14,6 +14,10 @@ from blind import blind
 from camera import CAMERAS
 from conditions import changes
 from crowd import groups
+from fifth import fifth
+from fifth_specs import SEED as FIFTH_SEED
+from fourth import SEED as FOURTH_SEED
+from fourth import fourth
 from holdout import holdout
 from motion import sequence as movement
 from oblique import transfer
@@ -30,6 +34,10 @@ def visits(suite, profile):
         return sweep_references(profile)
     if suite == "oblique":
         return transfer(profile)
+    if suite == "fourth":
+        return fourth(profile)
+    if suite == "fifth":
+        return fifth(profile)
     if suite == "scale":
         return scale(profile)
     if suite == "third":
@@ -55,14 +63,16 @@ def visits(suite, profile):
 
 def generate(suite, profile, *, root=HERE):
     camera = CAMERAS[profile]
-    dest = root / ("third" if suite == "third" else "inputs") / f"{suite}-{profile}"
-    dest.mkdir(mode=0o700, parents=True, exist_ok=suite != "third")
+    fresh = suite in ("third", "fourth", "fifth")
+    dest = root / (suite if fresh else "inputs") / f"{suite}-{profile}"
+    dest.mkdir(mode=0o700, parents=True, exist_ok=not fresh)
     rows = []
     digest = hashlib.sha256()
     depth_mode = (
         "mesh"
         if profile == "fhd"
-        and suite not in ("stress", "bands", "third", "arc", "oblique")
+        and not fresh
+        and suite not in ("stress", "bands", "arc", "oblique")
         else "-"
     )
     for sequence, visit in enumerate(visits(suite, profile)):
@@ -80,6 +90,10 @@ def generate(suite, profile, *, root=HERE):
                 base = "motion"
             if suite == "third":
                 base = THIRD_SEED
+            if suite == "fourth":
+                base = FOURTH_SEED
+            if suite == "fifth":
+                base = FIFTH_SEED
             seed = int.from_bytes(
                 hashlib.sha256(f"{base}/{profile}/{tag}".encode()).digest()[:8],
                 "little",
@@ -136,6 +150,8 @@ if __name__ == "__main__":
             "laps",
             "bands",
             "third",
+            "fourth",
+            "fifth",
         ],
     )
     parser.add_argument("profile", choices=list(CAMERAS))

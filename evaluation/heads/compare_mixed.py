@@ -119,7 +119,8 @@ def record_tracks(report, candidate, study, evidence, *, first=None):
     if first is not None:
         previous, old_direct, old_selected = first
         check(
-            study == previous.study == "scale"
+            study == previous.study
+            and study in ("scale", "core")
             and plan.sources == previous.sources
             and plan.tracks.keys() == previous.tracks.keys(),
             "different mixture schedule",

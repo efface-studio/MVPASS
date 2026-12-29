@@ -10,7 +10,7 @@ import { actions, updated, type WorkspaceProps } from "./options";
 
 const icons = {
   login: LogIn, logout: LogOut, "operator.password": KeyRound,
-  "operator.logout_others": MonitorOff, "operator.created": UserPlus,
+  "operator.logout_others": MonitorOff, "operator.created": UserPlus, "operator.joined": UserPlus,
 };
 type Activity = {
   expires_at: number;

@@ -2,6 +2,7 @@
 
 import secrets
 from threading import BoundedSemaphore
+from unicodedata import normalize
 from uuid import UUID
 
 from argon2.exceptions import VerificationError
@@ -12,6 +13,7 @@ from .db import Scope, bind
 from .features import Contract, contract_for
 from .schema import KioskAccount, KioskLogin, valid_password
 from .security import b64, public_bytes
+from .tenant_address import display_kiosk
 from .tenants import resolve
 
 # Keep memory-hard verification on the unauthenticated endpoint bounded.
@@ -56,7 +58,9 @@ def require_new_password(digest: str, password: str):
 
 def save_account(ctx: Admin, site: UUID, device: UUID, account: KioskAccount):
     full = f"{ctx.slug}.{account.login}"
-    if not valid_password(account.login, account.password) or account.password == full:
+    if not valid_password(account.login, account.password) or normalize(
+        "NFC", account.password
+    ) in (full, display_kiosk(full)):
         raise HTTPException(422, "아이디와 다른 8자 이상의 비밀번호를 입력해 주세요.")
     if not account.password.isprintable():
         raise HTTPException(422, "키오스크에서 입력할 수 있는 비밀번호를 사용해 주세요.")
