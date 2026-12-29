@@ -83,10 +83,12 @@ for study in holdout blind scale; do
   python "$src/make_holdout.py" --suite "$study"
   python "$src/verify.py" "$H/$study/$study"-*
 done
-for camera in hd fhd upright wide five fast; do
-  python "$src/produce.py" third "$camera"
+for study in third fourth; do
+  for camera in hd fhd upright wide five fast; do
+    python "$src/produce.py" "$study" "$camera"
+  done
+  python "$src/verify.py" "$H/$study/$study"-*
 done
-python "$src/verify.py" "$H"/third/third-*
 ```
 
 ### 판독 형식
