@@ -157,3 +157,44 @@ python "$audit/deferred_summary.py" "$work/reports/deferred" \
 - 단독 32회 모두 성공할 때 새 세션은 480개다. 단독 32회, 한 명이 등록된 상태에서 다른 사람 224회, 같은 영상 및 다른 거리의 동일인 각 32회, 정순과 역순 각 32회, 세 음성 대조군 각 32회로 구성한다. 검증기는 성공한 단독 명단을 기준으로 예상 시도를 다시 만든다.
 - `outcomes.csv`는 검출한 프레임과 시도, 수집 완료, 추가 가능, 중복 차단, 미완료, 초기화를 분리한다. `eligible_new`는 가상 명단에 새로 추가할 수 있다는 진단이다. 이 시험에는 이용 기록이나 출석을 만드는 단계가 없다.
 - `first-change.csv`는 기존 즉시 대조의 방향별 진행이 빈 명단에서의 동일한 입력과 처음 달라진 위치를 세고, 단독 등록에서 선택한 양쪽 다섯 자세의 최고점을 함께 표시한다. 저장한 소수점 다섯 자리 값이 정확히 경계일 때는 어느 쪽으로도 분류하지 않는다.
+
+## 단일 30Hz 세션의 정면 기준
+
+앞의 15Hz·30Hz 결과는 같은 동작에서 관측 시점만 다르다. 두 경로 중 나중에 잘된 쪽을 선택하지 않는다. 이 실험은 같은 30Hz 입력의 첫 프레임에서 시작해 촬영 엔진을 한 번씩만 진행한다. 기존 검사로 통과한 정면 후보에 다음 제약을 더한다.
+
+- 최근 160ms에 한 사람의 유효한 관측이 3개 이상 있어야 한다. 시간 역행·67ms 초과 간격·얼굴 누락·다인 장면은 이전 관측과 이어 붙이지 않는다.
+- 직전 채택 뒤 96ms 이상 지났고 눈·입을 기준으로 정규화한 수평·수직 코 위치가 최근 중앙값에서 0.018 미만이어야 한다. 거리·인물·조명이나 다음 프레임은 사용하지 않는다. 0.018은 기존 TrialTake에서 독립적인 이동으로 취급하는 양이다.
+- 정면 후보를 더 기다린 시각은 `T`에 `neutral-window`로 표시한다. 그 프레임의 특징을 보관하거나 진행에 더하지 않는다. 기존 촬영 거부와 추적 중단은 그대로 적용한다.
+
+```bash
+swiftc -j 1 "$audit"/{NeutralCadence,NeutralChecks}.swift -o "$work/check-clock"
+"$work/check-clock"
+bash "$src/apple.sh" "$H" supported-neutral-admission --build-only "$work/clock"
+python "$audit/rate_replay.py" "$far" "$work/clock/run" "$work/window"
+python "$audit/neutral_summary.py" "$work/far" "$work/window" "$work/paired.csv"
+```
+
+`paired.csv`는 반복 사용한 시퀀스 16개의 정렬·지문을 대조한 뒤 시도별로 기존 15Hz, 기존 30Hz, 단일 30Hz 후보의 결과와 5초 내 완료 여부를 따로 나타낸다. 무작위 동작을 따르지 않는 RGB 재생은 새 지시에 대한 독립적인 음성 대조다. 입력이 같더라도 지시가 달라질 수 있다.
+
+## 정면 보류 시 부가 연산의 비용
+
+빈 명단에서 한 사람의 보류할 표본에 한해 직접 대조용 벡터는 추출하고 폐기될 부가 변환만 생략했다. 기존 영상 두 묶음의 기본 노출을 같은 순서로 읽고, 두 번째 재생에서는 실행 파일의 순서만 반대로 바꾼다.
+
+```bash
+bash "$src/apple.sh" "$H" supported-neutral-cost --build-only "$work/cost"
+for pass in 1 2; do
+  tools=(clock cost)
+  if [[ "$pass" == 2 ]]; then tools=(cost clock); fi
+  pairs=()
+  for clips in "$H/inputs/laps-fhd" "$far"; do
+    name=${clips##*/}
+    for tool in "${tools[@]}"; do
+      "$work/$tool/run" original "$clips" > "$work/$pass-$tool-$name.tsv"
+    done
+    pairs+=(--compare "$work/$pass-clock-$name.tsv" "$work/$pass-cost-$name.tsv")
+  done
+  python "$audit/neutral_cost.py" "$work/$pass.csv" "${pairs[@]}"
+done
+```
+
+검출 수와 안내를 포함한 모든 관측값과 결과가 같을 때만 실행 시간 통계를 낸다. 측정 구간은 디코딩과 깊이 격자 읽기 이후부터 판정까지다. 재생 호스트의 동시 작업에 따라 달라지며 센서 응답 속도와 기기별 실시간 프레임률을 나타내지 않는다. 타이밍을 재측정한 시도를 등록 성공 수에 더하지 않는다.
