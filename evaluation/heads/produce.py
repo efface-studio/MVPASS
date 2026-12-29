@@ -20,6 +20,8 @@ from sensors import sample_depth
 def visits(suite, profile):
     if suite in ("core", "smoke", "extended"):
         return core(profile, smoke=suite == "smoke", extended=suite == "extended")
+    if suite == "laps":
+        return movement(profile, repeat=True)
     if suite in ("motion", "short"):
         return movement(profile, short=suite == "short")
     if suite == "stress":
@@ -43,6 +45,8 @@ def generate(suite, profile):
             base = (
                 "extended" if suite == "stress" and visit.mode == "reference" else suite
             )
+            if suite == "laps":
+                base = "motion"
             seed = int.from_bytes(
                 hashlib.sha256(f"{base}/{profile}/{tag}".encode()).digest()[:8],
                 "little",
@@ -86,7 +90,8 @@ if __name__ == "__main__":
     os.umask(0o077)
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "suite", choices=["smoke", "core", "extended", "motion", "short", "stress"]
+        "suite",
+        choices=["smoke", "core", "extended", "motion", "short", "stress", "laps"],
     )
     parser.add_argument("profile", choices=list(CAMERAS))
     args = parser.parse_args()
