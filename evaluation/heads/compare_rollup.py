@@ -171,8 +171,7 @@ class Report:
             record_order(self, {**c.key, "study": "scale"}, e)
         if c.direct:
             self.direct(c, "scale", e)
-        if "scale" in c.mixed:
-            record_tracks(self, c, "scale", e)
+        first = record_tracks(self, c, "scale", e) if "scale" in c.mixed else None
         self.append("registrations", {**c.key, "study": "scale"}, registration_rows(e))
         counts, incidents = audit_stills(e)
         self.safety(c.key, "scale", counts, incidents)
@@ -187,6 +186,9 @@ class Report:
                 "repeat_scale_registrations", c.key, registration_rows(repeated)
             )
             self.scale_tables(c, repeated, prefix="repeat_")
+            if c.repeat_scale_mixed:
+                check(first is not None, "missing mixed control")
+                record_tracks(self, c, "scale", repeated, first=first)
 
     def scale_tables(self, c, e, *, prefix=""):
         for name, build in (
@@ -326,6 +328,13 @@ class Report:
             == len(self.rows["mixed_incidents"]),
             "lost mixed control",
         )
+        check(
+            len(self.rows["repeat_mixed_summary"])
+            == sum(c.repeat_scale_mixed for c in self.inputs.candidates)
+            and sum(r["blocked"] for r in self.rows["repeat_mixed_summary"])
+            == len(self.rows["repeat_mixed_incidents"]),
+            "lost mixed repeat",
+        )
 
     def web(self):
         return {
@@ -333,7 +342,7 @@ class Report:
             "safety": self.rows["security"],
             "coverage": self.rows["scope_summary"],
             "scenes": self.rows["scenes"],
-            "mixed": self.rows["mixed_summary"],
+            "mixed": self.rows["mixed_summary"] + self.rows["repeat_mixed_summary"],
             "dynamic": self.rows["motion"],
             "dynamicDistance": self.rows["motion_distances"],
             "dynamicEnrollment": self.rows["motion_enrollment"],

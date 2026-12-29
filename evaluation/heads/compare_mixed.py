@@ -106,12 +106,44 @@ def summary(plan, baseline, candidate, *, scene=None):
     return {**tracks, **total}, groups, events
 
 
-def record_tracks(report, candidate, study, evidence):
+def record_tracks(report, candidate, study, evidence, *, first=None):
     plan = MixedPlan(evidence, study)
     direct, selected = (
-        plan.read(report.inputs.mixed_log(candidate, study, direct=value))
+        plan.read(
+            report.inputs.mixed_log(
+                candidate, study, direct=value, repeat=first is not None
+            )
+        )
         for value in (True, False)
     )
+    if first is not None:
+        previous, old_direct, old_selected = first
+        check(
+            study == previous.study == "scale"
+            and plan.sources == previous.sources
+            and plan.tracks.keys() == previous.tracks.keys(),
+            "different mixture schedule",
+        )
+        check(
+            all(
+                track.offset == previous.tracks[key].offset
+                for key, track in plan.tracks.items()
+            ),
+            "misaligned observations",
+        )
+        check(plan.size == previous.size, "different mixture count")
+        total, groups, events = summary(plan, direct, selected)
+        key = {**candidate.key, "study": study, "scene": "single"}
+        total["changed_direct"] = sum(
+            a != b for a, b in zip(old_direct, direct, strict=True)
+        )
+        total["changed_candidate"] = sum(
+            a != b for a, b in zip(old_selected, selected, strict=True)
+        )
+        report.append("repeat_mixed_summary", key, [total])
+        report.append("repeat_mixed_detail", key, groups)
+        report.append("repeat_mixed_incidents", key, events)
+        return None
     count = 0
     for scene in scenes(study):
         total, groups, events = summary(plan, direct, selected, scene=scene)
@@ -121,3 +153,4 @@ def record_tracks(report, candidate, study, evidence):
         report.append("mixed_incidents", key, events)
         count += total["total"]
     check(count == plan.size, "lost mixed scene")
+    return plan, direct, selected

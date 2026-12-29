@@ -74,6 +74,13 @@ def overview(rows):
     yield "최초 입력의 주 명단만 기준 충족 칸에 포함한다. 카메라·명단별 추가 집단은 `scope_detail.csv`, 거리별 동적 미달은 `motion_distances.csv`에서 확인한다. 각 후보의 시험 범위가 달라 분모가 다를 수 있다."
     yield ""
     yield "혼합 입력은 같은 촬영 조건의 다른 방문 기록으로 세 관측 중 하나를 바꾼 검사다. 단독·앞사람 교체·등거리 장면을 분리한다. 후보가 누구든 한 명을 선택하면 배포할 수 없다."
+    for r in rows.get("repeat_mixed_summary", []):
+        yield ""
+        yield (
+            f"{named(r)}의 인원별 혼합 관측을 다른 카메라 순서로 별도 재검사했다. "
+            f"{r['total']:,}건 중 오선택은 {r['blocked']:,}건이다. 최초 실행과 비교해 "
+            f"판정이 달라진 경우는 직접 대조 {r['changed_direct']:,}건, 후보 {r['changed_candidate']:,}건이다."
+        )
     yield ""
     yield "연속 인증의 분모에는 같은 영상의 명단별 반복, 표본 부족과 미완료가 포함된다. 오선택 0건만으로 등록·인증이 정상 동작한다고 판단할 수 없다. 연속 등록과 인증의 성공·미완료 내역은 `motion.csv`에 있다."
     yield ""
