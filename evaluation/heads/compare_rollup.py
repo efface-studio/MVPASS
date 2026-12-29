@@ -6,7 +6,7 @@ from camera import CAMERAS
 from compare_direct import comparison
 from compare_incidents import breakdown
 from compare_mixed import record_tracks
-from compare_motion import align, change_rows, panels
+from compare_motion import align, change_rows, panels, record_sessions
 from compare_order import record_order
 from compare_phone import add_device
 from compare_repeat import repeat_study
@@ -181,6 +181,7 @@ class Report:
             counts, incidents = motion_counts(clips)
             scope = {**key, "study": session}
             self.append("motion", scope, [counts])
+            record_sessions(self, scope, clips, counts)
             self.append("incidents", {**scope, "type": "motion"}, incidents)
             if candidate is None:
                 self._original_clips[session] = clips
@@ -305,6 +306,8 @@ class Report:
             "coverage": self.rows["scope_summary"],
             "mixed": self.rows["mixed_summary"],
             "dynamic": self.rows["motion"],
+            "dynamicDistance": self.rows["motion_distances"],
+            "dynamicEnrollment": self.rows["motion_enrollment"],
             "motionPanels": self.rows["motion_panels"],
             "risk": self.rows["risk"],
             "confusions": self.rows["risk_groups"],
