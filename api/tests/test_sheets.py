@@ -221,7 +221,11 @@ def test_moveface_approval_dates_and_no_key(trial, app):
     uri = "/v1/platform/face-approvals?status=pending&org_id=" + t.org
     row = t.http.get(uri).json()["items"][0]
     labels, n = opened(t.http.get(uri + "&excel=true"))
-    assert n == 1 and "무브페이스" in labels and t.slug + ".face" in labels
+    assert n == 1 and "출석 미기록" in labels and t.slug + ".face" in labels
+    assert "무브페이스" not in str(labels) and "moveface-" not in str(labels)
+    assert row["app_version"].removeprefix("moveface-") in labels
+    assert t.http.get(uri + "&q=moveface-").json()["total"] == 0
+    assert t.http.get(uri + "&q=출석 미기록").json()["total"] == 1
     assert row["revision"] not in labels and row["device_id"] not in labels
     assert opened(t.http.get(uri + "&excel=true&q=ZZ-MISS"))[1] == 0
 
