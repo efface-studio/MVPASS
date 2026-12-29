@@ -63,6 +63,32 @@ def test_people_exports_all_pages_current_filters_only(trial):
     assert t.http.get(ADMIN + "/reservations?excel=true").status_code == 403
 
 
+def test_people_excel_only_selected_visible_members_or_no_download(trial):
+    t = trial
+    second = t.create_person("PICK02")
+    third = t.create_person("PICK03")
+    uri = ADMIN + "/people"
+    selected = uri + "?excel=true&picked=" + second
+    labels, n = opened(t.http.get(selected))
+    assert n == 1 and "PICK02" in labels and "PICK03" not in labels and "TEST01" not in labels
+    both = selected + "&picked=" + third
+    labels, n = opened(t.http.get(both + "&q=PICK"))
+    assert n == 2 and {"PICK02", "PICK03"} <= set(labels) and "TEST01" not in labels
+    assert t.http.get(both + "&q=PICK02").status_code == 409
+    assert t.http.get(selected + "&picked=" + second).status_code == 409
+    assert t.http.get(selected + "&picked=" + str(uuid4())).status_code == 409
+    assert t.http.get(uri + "?picked=" + second).status_code == 422
+    assert t.http.get(selected + ("&picked=" + third) * 25).status_code == 422
+    other = t.admin("POST", "/sites", {"name": "미배정 사업장"}, 201)["id"]
+    assert t.http.get(selected + "&site_id=" + other).status_code == 409
+    pw = secrets.token_urlsafe(20)
+    create_admin(t.slug, "read", pw, "auditor", UUID(t.site))
+    t.login("read", pw)
+    assert t.http.get(selected).status_code == 403
+    foreign = Trial(t.http, t.cfg, t.authority)
+    assert foreign.http.get(selected + "&picked=" + foreign.person).status_code == 409
+
+
 def test_selection_server_reloads_do_not_trust_browser_or_cross_org(trial):
     t = trial
     route = ADMIN + "/exports/"
@@ -172,6 +198,9 @@ def test_platform_permissions_detail_privacy_and_tenant_delegation(trial):
     url = path(t.org) + "/people?excel=true"
     assert t.http.get(url, headers=proof).status_code == 403
     assert "TEST01" in opened(t.http.get(url, headers=creds))[0]
+    picked = url + "&picked=" + t.person
+    assert t.http.get(picked, headers=proof).status_code == 403
+    assert "TEST01" in opened(t.http.get(picked, headers=creds))[0]
     assert (
         opened(
             t.http.post(path(t.org) + "/exports/sites.xlsx", headers=creds, json={"ids": [t.site]})
