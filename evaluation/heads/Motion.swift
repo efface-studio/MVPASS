@@ -58,16 +58,25 @@ struct Motion {
 
     static func main() throws {
         let args = CommandLine.arguments
-        if args.count == 3, args[1] == "solo" {
-            // Historical controls for a first-time user, with an entirely empty
-            // gallery on every attempt. No comparison or import into another run.
+        if args.count == 3, ["solo", "pairs"].contains(args[1]) {
+            // Never carry templates between separate enrollments. In paired mode,
+            // give every completed enrollment the same independent visit clips.
             let test = try Motion(sampler: Sampler())
             let clips = try Exposure.schedule(URL(fileURLWithPath: args[2]))
             let enrollments = clips.filter { $0[0].task == "enroll" }
             guard !enrollments.isEmpty else { throw Retry("no-enrollments") }
+            let visitors = clips.filter { $0[0].task == "scan" }
+            let compare = args[1] == "pairs"
+            guard !compare || !visitors.isEmpty else { throw Retry("no-visits") }
             for visit in enrollments {
                 var isolated = Roster()
-                try test.replay(visit, .mesh, source: "solo-" + String(visit[0].range), roster: &isolated)
+                let name = (compare ? "paired-" + visit[0].subject + "-" : "solo-") + String(visit[0].range)
+                try test.replay(visit, .mesh, source: name, roster: &isolated)
+                if compare && !isolated.ids.isEmpty {
+                    for trial in visitors {
+                        try test.replay(trial, .mesh, source: name, roster: &isolated)
+                    }
+                }
             }
             return
         }
