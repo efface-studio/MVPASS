@@ -17,7 +17,7 @@
   };
   const groups = { member: "본인 일치", unseen: "미등록 거부", held: "보류자 거부", novel: "신규 거부" };
   const samples = { core: "기본 6조건", holdout: "1차 방문", blind: "2차 방문" };
-  const studies = { ...samples, extended: "확장 명단", stress: "조명·다인", bands: "거리 변화" };
+  const studies = { ...samples, third: "3차 새 명단", extended: "확장 명단", stress: "조명·다인", bands: "거리 변화" };
   const poses = {
     front: "정면", right: "오른쪽", left: "왼쪽", up: "위", down: "아래", entry: "입구",
     spectacles: "안경", window: "옆빛", backlit: "역광", distant: "원거리",
@@ -167,6 +167,18 @@
       el("b", n(x.blocked), x.blocked ? "bad" : ""),
     ]);
     target.append(table("모든 보조 명단을 포함한 대조 건수", ["검사", "전체", "명단 외", "명단 외 선택", "본인 혼동", "동률 선택", "차단 합계"], dots));
+    const selected = x => x.engine === current[0].engine && x.version === current[0].version;
+    const risks = data.risk.filter(x => selected(x) && x.selections);
+    for (const x of risks) {
+      const pair = data.confusions.find(c => selected(c) && c.study === x.study);
+      const frequent = (pair.subject || "동률") + " → " + pair.selected;
+      const note = el("p");
+      note.append(el("strong", studies[x.study] + " · " + n(x.selections) + "건", "bad"),
+        "은 서로 다른 방문 " + n(x.unique_visits) + "회와 명단 " + n(x.sources) + "개에서 발생했어요. " +
+        (x.identity_pairs > 1 ? "가장 잦은 혼동은 " : "잘못 선택한 조합은 ") +
+        frequent + " (" + n(pair.selections) + "건)이에요.");
+      target.append(note);
+    }
     const rest = el("details");
     rest.append(el("summary", "정답과 판정 보류 내역"));
     rest.append(table("전체 명단의 정답, 판정 보류와 누락", ["검사", "본인 일치", "명단 외 거부", "본인 거부", "모호·불일치", "표본 부족", "동률 보류"],
@@ -236,7 +248,8 @@
     }[candidate.engine];
     let role = "기존 6개 카메라 설정의 개발 자료";
     if (stage === "holdout") role = candidate.version === "v1" ? "처음 본 1차 검증 자료" : "이미 사용한 1차 자료 재검사";
-    if (stage === "blind") role = "두 번째 미사용 검증 자료";
+    if (stage === "blind") role = candidate.version === "v2" ? "처음 본 2차 검증 자료" : "이미 사용한 2차 자료 재검사";
+    if (!candidate.panels.some(p => p.study === "core")) role += " · 기본 6조건 미검증";
     return [name, role, "방문 " + n(trial.summary.after_total) + "회", "0.65m 등록"].join(" · ");
   }
 
@@ -246,7 +259,8 @@
     const candidates = data.candidates.filter(c => c.engine === engine);
     const c = candidates.find(c => c.version === version) || candidates.at(-1);
     version = c.version;
-    const versions = Object.fromEntries(candidates.map(x => [x.version, orders[x.version] || "후보 " + x.version.slice(1)]));
+    const versions = Object.fromEntries(candidates.map(x => [x.version, orders[x.version] ||
+      "후보 " + x.version.slice(1) + (x.panels.some(p => p.study === "core") ? "" : " (부분)")]));
     const choices = Object.fromEntries(data.candidates.map(x => [x.engine, engines[x.engine]]));
     const available = Object.fromEntries(c.panels.map(x => [x.study, samples[x.study]]));
     buttons("platform", choices, engine, value => { engine = value; version = undefined; update(); });

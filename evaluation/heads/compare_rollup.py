@@ -202,6 +202,7 @@ class Report:
             "dynamic": self.rows["motion"],
             "motionPanels": self.rows["motion_panels"],
             "risk": self.rows["risk"],
+            "confusions": self.rows["risk_groups"],
             "fresh": self.rows["fresh_cells"],
             "optics": self.rows["optics"],
         }
