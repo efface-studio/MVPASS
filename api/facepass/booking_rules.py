@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from psycopg.types.json import Jsonb
 from pydantic import Field
 
-from . import booking_impact, occupancy, rentals
+from . import booking_impact, center_intervals, occupancy, rentals
 from . import center_spaces as center
 from .auth import Admin, admin
 from .db import Scope, needed
@@ -86,12 +86,15 @@ def room(ctx: Scope, site: UUID, ref: UUID, *, enabled=False):
     )
 
 
-def center_rules(ctx: Scope, asset: dict):
+def center_rules(ctx: Scope, site: UUID, asset: dict, units: center_intervals.Units | None = None):
+    ref = asset.get("id")
+    if units is None:
+        units = center_intervals.lookup(ctx, site, [ref] if ref else [])
     policy = ctx.contract.operations
     return Rules(
         weekly=[shift.model_dump() if shift else None for shift in policy.weekly],
         blocks=[],
-        interval=policy.interval,
+        interval=units.effective(ref),
         maximum=center.max_hours(asset) * 60,
         advance_days=min(policy.advance_days, ctx.contract.advance_days),
         same_day=policy.same_day,
@@ -113,13 +116,45 @@ def center_rules(ctx: Scope, asset: dict):
 def rules_at(ctx: Scope, site: UUID, resource: UUID | None):
     if ctx.contract.has("facility_visit"):
         asset = room(ctx, site, resource) if resource else {}
-        return {"revision": 0, "settings": center_rules(ctx, asset).model_dump(mode="json")}
+        return {"revision": 0, "settings": center_rules(ctx, site, asset).model_dump(mode="json")}
     row = ctx.conn.execute(
         """SELECT revision,settings FROM booking_rules WHERE org_id=%s AND site_id=%s
            AND resource_id IS NOT DISTINCT FROM %s::uuid""",
         (ctx.org, site, resource),
     ).fetchone()
     return row or {"revision": 0, "settings": None}
+
+
+def interval_access(ctx: Admin, site: UUID, resource_id: UUID | None, *, write: bool):
+    ctx.contract.require("facility_visit", "room", "room_rules")
+    ctx.allow_site(site)
+    if not ctx.contract.operations.facility_intervals:
+        raise HTTPException(403, "기관별 시간 단위 변경이 허용되지 않았습니다.")
+    if write:
+        if not ctx.workplace(site, lock=True)["enabled"]:
+            raise HTTPException(409, "비활성 사업장입니다.")
+    else:
+        active_site(ctx, site)
+    if resource_id:
+        room(ctx, site, resource_id)
+
+
+@router.get("/booking-rules/{site}/interval")
+def read_interval(site: UUID, resource_id: UUID | None = None, ctx: Admin = Depends(admin)):
+    interval_access(ctx, site, resource_id, write=False)
+    units = center_intervals.lookup(ctx, site, [resource_id] if resource_id else [])
+    return units.view(ctx, resource_id)
+
+
+@router.put("/booking-rules/{site}/interval")
+def update_interval(
+    site: UUID,
+    data: center_intervals.Edit,
+    resource_id: UUID | None = None,
+    ctx: Admin = Depends(admin),
+):
+    interval_access(ctx, site, resource_id, write=True)
+    return center_intervals.save(ctx, site, resource_id, data)
 
 
 @router.get("/booking-rules/{site}")
@@ -243,7 +278,7 @@ def update(site: UUID, data: Edit, resource_id: UUID | None = None, ctx: Admin =
 def effective(ctx: Scope, site: UUID, ref: UUID) -> Rules | None:
     if ctx.contract.has("facility_visit"):
         ctx.contract.require("room", "room_rules")
-        return center_rules(ctx, room(ctx, site, ref, enabled=True))
+        return center_rules(ctx, site, room(ctx, site, ref, enabled=True))
     row = ctx.conn.execute(
         """SELECT settings FROM booking_rules WHERE org_id=%s AND site_id=%s AND settings IS NOT NULL
         AND (resource_id IS NULL OR resource_id=%s) ORDER BY resource_id NULLS LAST LIMIT 1""",
@@ -260,9 +295,10 @@ def describe(ctx: Scope, site: UUID, resources: list[dict]):
     if not ids or not ctx.contract.has("room"):
         return
     if ctx.contract.has("facility_visit"):
+        units = center_intervals.lookup(ctx, site, ids)
         for asset in resources:
             if asset["kind"] == "room":
-                rules = center_rules(ctx, asset)
+                rules = center_rules(ctx, site, asset, units)
                 asset.update(
                     booking=rules.public(ctx.contract.advance_days),
                     conditions=rules.conditions.public(),

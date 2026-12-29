@@ -153,7 +153,7 @@ def validate_time(ctx: Admin, site: UUID, ref: UUID, data: Correction, room: dic
     if start >= end or end > now or end > 4102444800:
         raise HTTPException(422, "실제 이용을 마친 시각까지 입력하세요.")
     day = center_members.today(start)
-    hours, _ = booking_rules.center_rules(ctx, room).hours(day)
+    hours, _ = booking_rules.center_rules(ctx, site, room).hours(day)
     base = midnight(day)
     if (
         not hours

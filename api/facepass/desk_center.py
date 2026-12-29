@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 
-from . import applications
+from . import applications, center_intervals
 from . import center_members as members
 from . import center_spaces as spaces
 from . import center_usage as use
@@ -162,8 +162,9 @@ def rooms(s: Session, subject: str, offset: int = 0):
         (t.org, t.site, PAGE + 1, offset),
     ).fetchall()
     opts = []
+    units = center_intervals.lookup(t, t.site, [asset["id"] for asset in assets[:PAGE]])
     for asset in assets[:PAGE]:
-        choice = use.location(t, t.site, asset, user, now)
+        choice = use.location(t, t.site, asset, user, now, units)
         options = s.action(
             asset["name"],
             "center_select",
