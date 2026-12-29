@@ -17,7 +17,13 @@ internal class HeadRoster {
         return "registered"
     }
 
-    fun assess(probes: List<Vector>, source: String, visit: HeadFrame, output: Writer) {
+    fun assess(probes: List<Vector>, source: String, visit: HeadFrame, output: Writer, pairing: HeadPairing?) {
+        if (pairing != null) {
+            val (decision, scores) = pairing.assess(probes, records)
+            output.evidence("Q", visit.dir.name, visit.visit, source, labels, decision.reason,
+                decision.index?.let(ids::get) ?: "-", scores.joinToString(",") { decimal(it) }.ifEmpty { "-" })
+            return
+        }
         val result = when {
             probes.size != 3 -> TrialMatcher.Result("incomplete")
             records.isEmpty() -> TrialMatcher.Result("empty")

@@ -13,7 +13,8 @@ internal class HeadSampler {
     private var dimensions = 0 to 0
 
     fun sample(
-        e: HeadFrame, detector: FaceDetector, mesh: TrialLandmarks, models: TrialModels, output: Writer
+        e: HeadFrame, detector: FaceDetector, mesh: TrialLandmarks, models: TrialModels, output: Writer,
+        pairing: HeadPairing? = null
     ): Vector? {
         val data = decoder.decode(e)
         val w = data.w
@@ -31,24 +32,34 @@ internal class HeadSampler {
                 locator = TrialLocator(w, h, 960)
                 dimensions = w to h
             }
-            val found = detector.locate(data.input(), data.source, locator)
+            val input = data.input()
+            val found = pairing?.camera?.locate(detector, input, data.source, locator)
+                ?: detector.locate(input, data.source, locator)
             val faces = found.map { it.face }
             count = faces.size
             val index = foreground(faces) ?: throw Retry(if (count == 0) "none" else "crowd")
             val face = faces[index]
             width = face.width.roundToInt()
             center = face.center.x.roundToInt()
-            val detail = mesh.measure(data.source, w, h, face, found[index].pitch)
-            images.aligned(data.source, w, h, detail.face, e.task == "reference")
-            result = models.embed(images.rgb)
-            ready = detail.pose.restHint == null
-            images.presentation(data.source, w, h, face)
-            score = decimal(models.assess(images.bgr).toDouble())
+            if (pairing != null) {
+                val reading = pairing.camera.read(data.source, w, h, found, detector, mesh, models, e.task == "reference")
+                pairing.remember(reading.view)
+                result = reading.view.direct
+                ready = reading.resting
+                score = decimal(reading.presentation.toDouble())
+            } else {
+                val detail = mesh.measure(data.source, w, h, face, found[index].pitch)
+                images.aligned(data.source, w, h, detail.face, e.task == "reference")
+                result = models.embed(images.rgb)
+                ready = detail.pose.restHint == null
+                images.presentation(data.source, w, h, face)
+                score = decimal(models.assess(images.bgr).toDouble())
+            }
         } catch (skip: Retry) {
             if (skip.reason == "model") throw skip
             phase = skip.reason
         } finally {
-            images.clear()
+            if (pairing == null) images.clear()
         }
         val ms = (SystemClock.elapsedRealtimeNanos() - start) / 1e6
         output.evidence("F", e.dir.name, e.key, count, width, center, phase,

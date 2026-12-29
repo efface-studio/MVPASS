@@ -10,6 +10,9 @@ import java.io.File
 class HeadReplayTest {
     @Test fun compare() {
         val inputs = headSets()
+        val paired = InstrumentationRegistry.getArguments().getString("paired", "false")
+            .toBooleanStrict()
+        val pairing = if (paired) HeadPairing() else null
         val sampler = HeadSampler()
         val rosters = sortedMapOf<String, HeadRoster>()
         val orders = sortedMapOf<String, HeadOrder>()
@@ -22,7 +25,7 @@ class HeadReplayTest {
                             for (batch in batches) {
                                 val e = batch.first()
                                 if (e.task != task) continue
-                                val values = batch.mapNotNull { sampler.sample(it, detector, mesh, models, out) }
+                                val values = batch.mapNotNull { sampler.sample(it, detector, mesh, models, out, pairing) }
                                 if (task == "reference") {
                                     val source = e.camera + "-" + e.distance
                                     val order = orders.getOrPut(source) { HeadOrder() }
@@ -31,7 +34,8 @@ class HeadReplayTest {
                                     val status = roster.register(e.subject, values)
                                     out.evidence("R", e.dir.name, e.visit, source, roster.labels, status)
                                 } else {
-                                    rosters.forEach { (source, roster) -> roster.assess(values, source, e, out) }
+                                    rosters.forEach { (source, roster) -> roster.assess(values, source, e, out, pairing) }
+                                    pairing?.release(values)
                                 }
                                 if (e.visit.toInt() % 10 == 0) out.flush()
                             }
