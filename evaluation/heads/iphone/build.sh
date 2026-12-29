@@ -21,12 +21,13 @@ compile() {
 compile ipad/Lab/SFace.cpp "$work/embed.o"
 compile ipad/Pilot/Presentation.cpp "$work/pad.o"
 xcrun --sdk iphoneos swiftc -swift-version 5 -target "$target" -sdk "$sdk" -O \
-    -DMVPASS_REPLAY_APP -DMVPASS_FACE_TRIAL -DMVPASS_DEVICE_BENCH \
+    -DMVPASS_REPLAY_APP -DMVPASS_FACE_TRIAL -DMVPASS_DEVICE_BENCH -DMVPASS_SUPPORT_REPLAY \
     -import-objc-header ipad/Pilot/FaceModels.h -module-name MovePassReplay \
     ipad/Sources/FacePassCore/Engine.swift ipad/Lab/{TrialFlow,TrialAttendance,Embedder}.swift \
     ipad/Pilot/{CircularEnrollment,RGBInput,RGBPresence,RelativeDepth,PresentationCheck,RGBSession,PresentationModel}.swift \
     "$work/Vision.swift" "$root"/{Frames,Gallery,Order,Sampler,Compare}.swift \
     "$root"/fusion/{NativeDetail,AlignedBand,PairedView,PairedSampler,PairedMatch,CompareStudy}.swift \
+    "$root"/fusion/{RegionView,RegionSupport,RegionMatch,RegionTrack}.swift \
     "$root"/iphone/{ReplayLog,ReplayApp}.swift "$work/pad.o" "$work/embed.o" \
     -F"$lib" -framework onnxruntime -framework CoreML -framework Accelerate -framework Metal \
     -lc++ -lz -lsqlite3 -Xlinker -dead_strip -o "$out/MovePassReplay"
