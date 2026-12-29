@@ -31,7 +31,27 @@
 .desk-shell .workarea :is(.op-title,.page-title) p {
   color: var(--desk-muted); font-weight: 440; font-size: 13px; line-height: 1.6; margin-top: 6px; text-wrap: pretty;
 }
-.desk-shell .workarea .op-settings .op-block + .op-block { margin-top: var(--desk-space); }
+.desk-shell .workarea :is(.op-settings,.op-edit) { gap: var(--desk-space); }
+.desk-shell .workarea :is(.op-settings,.op-edit) > div > .op-block + .op-block { margin-top: var(--desk-space); }
+.desk-shell .workarea .op-tiers button[aria-pressed=true],
+.desk-shell .workarea .approval-presets .btn[aria-pressed=true] {
+  color: var(--color-sea); border-color: currentColor; background: white;
+  box-shadow: inset 0 0 0 .5px currentColor;
+}
+.desk-shell .workarea .op-extra-list { background: white; border: 1px solid var(--desk-stroke); border-radius: 7px; }
+.desk-shell .workarea .op-plans {
+  padding: 0 var(--column-space); background: white;
+  border: 1px solid var(--desk-stroke); border-radius: var(--section-radius);
+}
+.desk-shell .op-plans .section-head { padding: 0; }
+.desk-shell .op-plans progress::-webkit-progress-bar { background: var(--edge); }
+.desk-shell .op-matrix h3 {
+  padding: 10px var(--column-space); color: var(--desk-ink); background: white;
+  border-top: 1px solid var(--desk-stroke); font-weight: 680;
+}
+.desk-shell .op-gridrow.head { background: var(--table-head); color: var(--desk-muted); }
+.desk-shell .op-gridrow:is(:hover,:focus-visible) { background: var(--row-hover); }
+.desk-shell .workarea .op-matrix .op-gridrow > :first-child { overflow-wrap: anywhere; }
 .desk-shell .workarea .op-title + .op-sections { margin-bottom: var(--desk-space); }
 .desk-shell .workarea .op-sections a[aria-current=page] { color: var(--color-sea); border-bottom-color: currentColor; }
 .desk-shell .workarea .pending-filter[aria-pressed=true] {
@@ -67,6 +87,21 @@
 @media (min-width: 941px) {
   .desk-shell .workarea { --control: 34px; font-size: 13px; }
   .desk-shell .workarea .stack { gap: var(--desk-space); }
+  .desk-shell .workarea .op-edit .op-review {
+    top: calc(var(--bar) + var(--desk-tabs) + var(--desk-space));
+    max-height: calc(100dvh - var(--bar) - var(--desk-tabs) - var(--desk-foot) - 2 * var(--desk-space));
+  }
+  .desk-shell .workarea .op-edit [tabindex="-1"] {
+    scroll-margin-top: calc(var(--bar) + var(--desk-tabs) + var(--desk-space));
+  }
+  .desk-shell .workarea .op-gridrow {
+    font-size: 13px; min-height: var(--desk-row); padding: 9px var(--column-space);
+  }
+  .desk-shell .workarea .op-gridrow.head { font-size: 12px; min-height: 36px; }
+  .desk-shell .workarea .op-title + .op-sections { margin-top: 0; }
+  .desk-shell .workarea .op-sections a { font-size: 13px; }
+  .desk-shell .workarea .op-review strong { font-size: 18px; }
+  .desk-shell .workarea .op-review dl div { font-size: 13px; }
   .desk-shell .workarea .section-head { min-height: 52px; }
   .desk-shell .workarea :is(.op-block,.op-review) { padding: 21px 24px; }
   .desk-shell .workarea :is(.op-block,.op-review,.section-head) > h2 { font-size: 16px; font-weight: 660; }
