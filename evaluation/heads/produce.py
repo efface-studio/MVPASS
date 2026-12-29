@@ -5,6 +5,7 @@ import hashlib
 import os
 import zlib
 
+from blind import blind
 from PIL import Image
 
 from assets import HERE
@@ -20,6 +21,8 @@ from sensors import sample_depth
 
 
 def visits(suite, profile):
+    if suite == "blind":
+        return blind(profile)
     if suite == "holdout":
         return holdout(profile)
     if suite in ("core", "smoke", "extended"):
