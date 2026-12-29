@@ -56,9 +56,9 @@ def read_query(row, v, rosters):
     return Query(v, source, ids, reason, winner, scores)
 
 
-def check_ids(ids):
+def check_ids(ids, allowed="ABCDGHIJ"):
     check(
         ids == "-"
-        or (bool(ids) and len(set(ids)) == len(ids) and set(ids) <= set("ABCDGHIJ")),
+        or (bool(ids) and len(set(ids)) == len(ids) and set(ids) <= set(allowed)),
         "invalid gallery",
     )

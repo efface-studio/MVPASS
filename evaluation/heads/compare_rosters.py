@@ -10,9 +10,10 @@ from measures import trials
 from observations import check
 
 COHORTS = ("member", "held", "unseen", "novel")
+FRESH = ("third", "fourth")
 
 
-def cohort(q, enrolled):
+def cohort(q, enrolled, outsiders="QR"):
     who = q.visit.subject
     if who in q.ids:
         return "member"
@@ -20,7 +21,7 @@ def cohort(q, enrolled):
         return "held"
     if who in "EF":
         return "unseen"
-    check(who in "QR", "unexpected unregistered subject")
+    check(who in outsiders, "unexpected unregistered subject")
     return "novel"
 
 
@@ -57,11 +58,19 @@ def score_rows(q):
 
 
 def fresh(e):
-    check(e.study == "third" and set(e.cameras) == set(CAMERAS), "third study coverage")
+    check(e.study in FRESH and set(e.cameras) == set(CAMERAS), "fresh study coverage")
     check(len(e.registrations) == 6 * 2 * len(CAMERAS), "fresh enrollment count")
     regs = registration_rows(e)
     enrolled = {r["subject"] for r in regs}
-    check(len(enrolled) == 6 and not (enrolled & set("EFQR")), "fresh enrollment set")
+    visitors = {v.subject for v in e.plan.values() if v.mode == "probe"}
+    outsiders = visitors - enrolled - set("EF")
+    check(
+        len(enrolled) == 6
+        and not (enrolled & set("EF"))
+        and len(outsiders) == 2
+        and len(visitors) == 10,
+        "fresh enrollment set",
+    )
     grouped = defaultdict(list)
     visits = []
     frames = []
@@ -75,7 +84,7 @@ def fresh(e):
             and (q.reason == "incomplete") == any(not f.extracted for f in t.frames),
             "fresh frame evidence",
         )
-        group = cohort(q, enrolled)
+        group = cohort(q, enrolled, outsiders)
         grouped[v.profile, group].append(q)
         key = {
             "camera": v.profile,
