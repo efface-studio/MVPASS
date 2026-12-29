@@ -12,6 +12,7 @@ from compare_phone import device_run
 from compare_rosters import FRESH
 from compare_trials import NOVEL
 from fixtures import verified_inputs
+from mixed_tracks import DEVELOPMENT
 from observations import STUDIES, check
 from scale import SENSORS
 from verify import verify
@@ -34,6 +35,7 @@ class Candidate:
     repeats: tuple[str, ...] = ()
     direct: bool = False
     independent: tuple[str, ...] = ()
+    mixed: tuple[str, ...] = ()
 
     def __post_init__(self):
         check(self.platform in PLATFORMS, "platform")
@@ -47,6 +49,17 @@ class Candidate:
             type(self.direct) is bool and (not self.direct or self.version != "locked"),
             "direct control flag",
         )
+        if self.mixed:
+            declared = set(self.studies)
+            if self.scale_commit:
+                declared.add("scale")
+            check(
+                self.direct
+                and len(set(self.mixed)) == len(self.mixed)
+                and set(self.mixed) <= declared & set(DEVELOPMENT)
+                and not set(self.mixed) & set(self.independent),
+                "mixed controls require a matching development study",
+            )
         check(
             len(self.repeats) == len(set(self.repeats))
             and set(self.repeats) <= set(self.studies) & set(FRESH),
@@ -209,6 +222,26 @@ class Inputs:
             first = self.digests[f"{candidate.version}/{path.name}"]
             check(digest != first, "duplicate repeat log including frame times")
         self.digests[f"{version}/{path.name}"] = digest
+        return path
+
+    def mixed_log(self, candidate, study, *, direct):
+        check(study in candidate.mixed, "undeclared mixed set")
+        suffix = "" if study == "third" else "-" + study
+        base = candidate.folder(self.root)
+        name = (
+            candidate.platform
+            + "-mixed"
+            + suffix
+            + ("-direct" if direct else "")
+            + ".tsv"
+        )
+        options = [p for p in (base / name, base / (name + ".gz")) if p.is_file()]
+        check(len(options) == 1, f"expected one file for {name}")
+        path = options[0]
+        with path.open("rb") as stream:
+            self.digests[f"{candidate.version}/{path.name}"] = hashlib.file_digest(
+                stream, "sha256"
+            ).hexdigest()
         return path
 
     def static(self, platform):

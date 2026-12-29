@@ -36,6 +36,7 @@ def export(folder: Path, report):
             "repeats": ",".join(getattr(c, "repeats", ())),
             "direct": int(getattr(c, "direct", False)),
             "independent": ",".join(getattr(c, "independent", ())),
+            "mixed": ",".join(getattr(c, "mixed", ())),
         }
         for c in [*report.inputs.candidates, *report.inputs.phones]
     ]

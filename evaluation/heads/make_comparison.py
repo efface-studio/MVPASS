@@ -27,6 +27,7 @@ def load_manifest(path):
                 "repeats",
                 "direct",
                 "independent",
+                "mixed",
             }
             == {"platform", "version", "commit", "studies", "sessions"},
             "manifest fields",
@@ -34,7 +35,7 @@ def load_manifest(path):
         check(
             all(
                 isinstance(desc.get(name, []), list)
-                for name in ("studies", "sessions", "repeats", "independent")
+                for name in ("studies", "sessions", "repeats", "independent", "mixed")
             ),
             "manifest lists",
         )
@@ -50,6 +51,7 @@ def load_manifest(path):
             tuple(desc.get("repeats", [])),
             desc.get("direct", False),
             tuple(desc.get("independent", [])),
+            tuple(desc.get("mixed", [])),
         )
 
 
