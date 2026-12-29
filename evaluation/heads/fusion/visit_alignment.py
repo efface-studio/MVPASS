@@ -87,14 +87,27 @@ def align(control, dense, name):
 
 def support(clip):
     counts = inspect_steps((s.detail for s in clip.history), clip.winner != "-")
-    streak = 0
+    valid = []
     for step in clip.history:
-        effective = step.detail.split("|")[0]
-        if effective in ("flat", "format"):
-            streak = 0
+        effective, raw = step.detail.split("|raw=")
+        if effective in ("flat", "format") or raw in ("flat", "format"):
+            valid.clear()
         elif effective == "relief":
-            streak += 1
-    return (*[counts[key] for key in ("flat", "sparse", "format")], streak)
+            valid.append(step.ms)
+    if clip.result in ("match", "unknown", "changed", "ambiguous"):
+        # Necessary timing constraints from AttendanceScan. Timing alone
+        # cannot prove that individual observations became embeddings.
+        end = clip.elapsed
+        check(
+            end in valid
+            and any(
+                180 <= end - middle <= 550 and 180 <= middle - first <= 550 and end - first <= 1200
+                for middle in valid
+                for first in valid
+            ),
+            "missing spaced measurements",
+        )
+    return (*[counts[key] for key in ("flat", "sparse", "format")], len(valid))
 
 
 def shared(a, b):

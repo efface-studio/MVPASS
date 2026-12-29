@@ -50,12 +50,23 @@ class AlignmentTests(unittest.TestCase):
         for n, ms in enumerate((33, 67, 100), 1):
             rows.append(observation(n, ms, "relief|raw=relief"))
         visit = history(trace(), iter([*rows, decision("match", "A", 100)]))
-        self.assertEqual(support(visit), (1, 0, 0, 3))
         self.assertEqual(shared(trace(), visit), 1)
         with self.assertRaisesRegex(ValueError, "three depth"):
             support(replace(visit, history=visit.history[:-1]))
+        with self.assertRaisesRegex(ValueError, "spaced"):
+            support(visit)
         with self.assertRaisesRegex(ValueError, "native"):
             shared(trace(), replace(visit, history=(replace(visit.history[1], ms=0),)))
+
+    def test_three_observations_have_to_fit_the_actual_probe_clock(self):
+        rows = [observation(0, 0, "flat|raw=flat")]
+        for n in range(1, 16):
+            detail = "relief|raw=relief" if n % 6 == 3 else "subtle|raw=subtle"
+            rows.append(observation(n, round(n * 1000 / 30), detail))
+        visit = history(trace(), iter([*rows, decision("match", "A", 500)]))
+        self.assertEqual(support(visit), (1, 0, 0, 3))
+        with self.assertRaisesRegex(ValueError, "spaced"):
+            support(replace(visit, elapsed=600))
 
     def test_incomplete_or_wrong_roster_cannot_be_success(self):
         start = observation(0, 0, "flat|raw=flat")
