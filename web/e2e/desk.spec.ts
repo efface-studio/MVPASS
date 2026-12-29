@@ -15,6 +15,29 @@ async function openDesk(page: Page) {
   await expect(page.locator(".desk-companies .desk-pick").first()).toBeVisible();
 }
 
+test("기관 설정 요약은 상단과 사이드 메뉴 모두에서 업무 탭 아래에 고정된다", async ({page}) => {
+  await openDesk(page);
+  await page.getByRole("link",{name:"기관 정보 수정", exact:true}).click();
+  const summary = page.locator(".op-review");
+  await expect(summary).toBeVisible();
+  const windows = page.getByRole("navigation",{name:"열린 업무"});
+  for(const top of [false,true]) {
+    if (top) await page.getByRole("button",{name:"상단 메뉴",exact:true}).click();
+    await page.evaluate(()=>window.scrollTo(0,1100));
+    await expect.poll(async()=>{
+      const tabs = await windows.boundingBox();
+      const panel = await summary.boundingBox();
+      return tabs && panel && panel.y >= tabs.y+tabs.height && panel.y+panel.height <= (page.viewportSize()?.height ?? 0);
+    }).toBe(true);
+  }
+  await page.getByRole("link",{name:"관리자·사업장",exact:true}).click();
+  const settings=page.locator(".op-settings");
+  await expect(settings.getByRole("heading",{name:/^사업장/})).toBeVisible();
+  const tops = await settings.locator(":scope > section").evaluateAll(sections=>sections.slice(0,2).map(el=>el.getBoundingClientRect().top));
+  expect(tops).toHaveLength(2);
+  expect(tops[0]).toEqual(tops[1]);
+});
+
 test("홈의 선택선과 건수가 기관 상태·신규 필터에 따라 함께 바뀐다", async ({page}) => {
   await openDesk(page);
   const group = page.getByRole("group",{name:"기관 목록 필터"});
