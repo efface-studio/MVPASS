@@ -4,10 +4,16 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.sqrt
 
+internal class StudySides(val direct: Vector, val reflected: Vector) {
+    fun similarity(other: StudySides): Double =
+        (direct.similarity(other.direct) + reflected.similarity(other.reflected)) / 2
+}
+
 /** Transient derivatives of a validated crop. No raw frames or enrollment authority. */
 internal class StudyRegions(
     val brow: DoubleArray, val nose: DoubleArray, val oval: Vector, val wide: Vector,
-    val soft: Vector, val corrected: Vector, val correctedWide: Vector
+    val soft: Vector, val corrected: Vector, val correctedWide: Vector,
+    val strip: StudySides, val lower: StudySides
 ) {
     fun clear() {
         brow.fill(0.0)
@@ -28,6 +34,8 @@ internal class StudyRegionSampler {
     private val wide = mask(14, 8, 36, 1.0)
     private val soft = mask(12, 5, 35, 0.5)
     private val normalized = mask(13, 8, 38, 1.0)
+    private val strip = weights { _, y -> ((abs(y - 52) - 16) / 8.0).coerceIn(0.0, 1.0) }
+    private val lower = weights { _, y -> ((y - 62) / 8.0).coerceIn(0.0, 1.0) }
 
     private fun weights(weight: (Int, Int) -> Double) =
         FloatArray(SIDE * SIDE) { i -> weight(i % SIDE, i / SIDE).toFloat() }
@@ -45,6 +53,15 @@ internal class StudyRegionSampler {
             }
         }
         return embed(input)
+    }
+
+    /** Use the already-consumed lighting buffer as reflection scratch. */
+    private fun bothSides(band: FloatArray, opacity: FloatArray, embed: (FloatArray) -> Vector): StudySides {
+        val direct = window(band, opacity, embed)
+        for (y in 0 until SIDE * 3) for (x in 0 until SIDE) {
+            corrected[y * SIDE + x] = input[(y + 1) * SIDE - 1 - x]
+        }
+        return StudySides(direct, embed(corrected))
     }
 
     private fun gradients(left: Int, top: Int, width: Int, height: Int): DoubleArray {
@@ -101,7 +118,8 @@ internal class StudyRegionSampler {
             val illumination = embed(corrected)
             val masked = window(corrected, normalized, embed)
             return StudyRegions(gradients(20, 32, 72, 28), gradients(32, 60, 48, 24),
-                ovalView, wideView, softView, illumination, masked)
+                ovalView, wideView, softView, illumination, masked,
+                bothSides(band, strip, embed), bothSides(band, lower, embed))
         } finally {
             input.fill(0f)
             corrected.fill(0f)
