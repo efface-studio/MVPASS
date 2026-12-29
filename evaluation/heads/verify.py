@@ -23,6 +23,7 @@ def verify(directory: Path) -> str:
     rows = iter(index.decode("ascii").splitlines())
     has_depth = name == "fhd" and suite not in (
         "stress",
+        "arc",
         "bands",
         "holdout",
         "blind",

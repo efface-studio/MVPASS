@@ -7,6 +7,7 @@ import zlib
 
 from PIL import Image
 
+from arc import sweep_references
 from assets import HERE
 from bands import sweep
 from blind import blind
@@ -24,6 +25,8 @@ from third import third
 
 
 def visits(suite, profile):
+    if suite == "arc":
+        return sweep_references(profile)
     if suite == "scale":
         return scale(profile)
     if suite == "third":
@@ -55,7 +58,7 @@ def generate(suite, profile, *, root=HERE):
     digest = hashlib.sha256()
     depth_mode = (
         "mesh"
-        if profile == "fhd" and suite not in ("stress", "bands", "third")
+        if profile == "fhd" and suite not in ("stress", "bands", "third", "arc")
         else "-"
     )
     for sequence, visit in enumerate(visits(suite, profile)):
@@ -67,6 +70,8 @@ def generate(suite, profile, *, root=HERE):
                 if suite in ("stress", "bands") and visit.mode == "reference"
                 else suite
             )
+            if suite == "arc":
+                base = "arc/v1"
             if suite == "laps":
                 base = "motion"
             if suite == "third":
@@ -122,6 +127,7 @@ if __name__ == "__main__":
             "motion",
             "short",
             "stress",
+            "arc",
             "laps",
             "bands",
             "third",
