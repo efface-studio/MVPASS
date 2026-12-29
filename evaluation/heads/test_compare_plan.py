@@ -10,6 +10,15 @@ from make_comparison import load_manifest, save_manifest
 
 
 class PlanTests(unittest.TestCase):
+    def test_enrollment_diagnostic_requires_its_own_full_source_revision(self):
+        args = ("ap", "v4", "123abce", ("core",))
+        for sessions, value in (((), "a" * 40), (("ap-laps",), "wrong")):
+            with self.assertRaises(ValueError):
+                Candidate(*args, sessions=sessions, enrollment_commit=value)
+        sample = Candidate(*args, sessions=("ap-laps",), enrollment_commit="d" * 40)
+        with tempfile.TemporaryDirectory() as folder:
+            save_manifest(Path(folder) / "plan.json", [sample])
+
     def test_gallery_diagnostics_need_tracking_and_both_source_revisions(self):
         args = ("ap", "v4", "123abce", ("core",))
         revisions = ("a" * 40, "b" * 40)

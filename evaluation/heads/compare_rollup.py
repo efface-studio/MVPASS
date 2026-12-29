@@ -17,6 +17,7 @@ from compare_scope import record_scope
 from compare_summary import cells, frame_rows, paired, visit_row
 from compare_trials import STAGES, cohorts, compare, registration_rows, verify_primary
 from compare_visibility import describe
+from enrollment_light import record as record_enrollment
 from evidence import Evidence
 from frame_quality import campaign as optical_campaign
 from frame_quality import summary as optical_summary
@@ -265,6 +266,8 @@ class Report:
                 self.scale(c)
             if c.gallery_revisions:
                 record_gallery(self, c)
+            if c.enrollment_commit:
+                record_enrollment(self, c)
             if c.version != "locked":
                 self.entries.append(
                     {
@@ -351,6 +354,8 @@ class Report:
             "dynamicEnrollment": self.rows["motion_enrollment"],
             "dynamicGalleries": self.rows["motion_galleries"],
             "admission": self.rows["gallery_summary"],
+            "light": self.rows["enrollment_light"],
+            "lacking": self.rows["enrollment_unfinished"],
             "motionPanels": self.rows["motion_panels"],
             "risk": self.rows["risk"],
             "confusions": self.rows["risk_groups"],

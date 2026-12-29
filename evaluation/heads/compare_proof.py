@@ -125,6 +125,34 @@ def proofs(rows, digests):
         yield ""
 
 
+def enrollment_notes(items):
+    yield "## 합성 깊이 보완 후 1회 등록 시험"
+    yield ""
+    yield "같은 여덟 인물에 조명 다섯 조건을 적용했다. 30Hz는 15Hz와 시점을 공유한다. P95는 각 조명에서 등록된 8명 이하를 대상으로 하므로 그 그룹의 최대 영상 경과 시간과 같다. 실제 처리 지연을 측정한 값은 아니다."
+    yield ""
+    yield "| 시험 | 등록 보완 | 거리 | 관측 빈도 | 완료 | 95% 충족 조건 | 진행률 초기화 | 가장 오래 걸린 완료 |"
+    yield "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |"
+    groups = sorted({(named(r), r["supplement"], r["mm"], r["hz"]) for r in items})
+    for key in groups:
+        data = [
+            r
+            for r in items
+            if not r["control"] and (named(r), r["supplement"], r["mm"], r["hz"]) == key
+        ]
+        who, version, mm, rate = key
+        max_ms = max((r["p95_ms"] for r in data if r["registered"]), default=None)
+        longest = f"{max_ms / 1000:.3f}초" if max_ms else "해당 없음"
+        yield (
+            f"| {who} | `{version[:8]}` | {mm / 1000:g}m | {rate}Hz | "
+            f"{sum(r['registered'] for r in data)} / {sum(r['attempts'] for r in data)} | "
+            f"{sum(r['meets_95'] for r in data)} / {len(data)} | "
+            f"{sum(r['progress_zero_attempts'] for r in data)} | {longest} |"
+        )
+    yield ""
+    yield "거리·노출 전체 결과는 `enrollment_light.csv`, 미완료 표본은 `enrollment_unfinished.csv`에 있다. 평면·깊이 누락·RGB 재생은 등록 완료율에 포함하지 않는다. 해당 재생 결과로 위변조 차단율을 추정할 수 없다."
+    yield ""
+
+
 def gallery_notes(items):
     names = {"front": "정면 보완", "base": "다각도", "pool": "강제 조합"}
     method = {
@@ -166,6 +194,8 @@ def document(rows, digests):
         "최초 검증에 사용한 묶음만 `independent`로 표기한다. 공개된 뒤 반복한 촬영과 재검사는 독립 방문 수에 더하지 않았다. 등록이 보류된 사람과 처음 나타난 사람은 서로 다른 집단이다.",
         "",
     ]
+    if rows.get("enrollment_light"):
+        lines.extend(enrollment_notes(rows["enrollment_light"]))
     if rows.get("gallery_summary"):
         lines.extend(gallery_notes(rows["gallery_summary"]))
     if rows.get("orders"):

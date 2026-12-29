@@ -31,6 +31,7 @@ def load_manifest(path):
                 "mixed",
                 "repeat_scale_mixed",
                 "gallery_revisions",
+                "enrollment_commit",
             }
             == {"platform", "version", "commit", "studies", "sessions"},
             "manifest fields",
@@ -64,6 +65,7 @@ def load_manifest(path):
             tuple(desc.get("mixed", [])),
             desc.get("repeat_scale_mixed", False),
             tuple(desc.get("gallery_revisions", [])),
+            desc.get("enrollment_commit"),
         )
 
 

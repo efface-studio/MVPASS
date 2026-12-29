@@ -38,10 +38,19 @@ class Candidate:
     mixed: tuple[str, ...] = ()
     repeat_scale_mixed: bool = False
     gallery_revisions: tuple[str, ...] = ()
+    enrollment_commit: str | None = None
 
     def __post_init__(self):
         check(self.platform in PLATFORMS, "platform")
         check(type(self.partial) is bool, "partial flag")
+        if self.enrollment_commit is not None:
+            check(
+                self.platform == "ap"
+                and "ap-laps" in self.sessions
+                and isinstance(self.enrollment_commit, str)
+                and re.fullmatch(r"[0-9a-f]{40}", self.enrollment_commit),
+                "requires Apple first-sweep registration revision",
+            )
         if self.gallery_revisions:
             check(
                 self.platform == "ap"
