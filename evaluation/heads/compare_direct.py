@@ -1,5 +1,6 @@
 """Isolate the decision rule. Direct and candidate must share frames and rosters."""
 
+import json
 from collections import Counter
 
 from compare_safety import BLOCKING, census, safety_status
@@ -102,8 +103,8 @@ def contrasts(direct, candidate):
             "candidate": y,
             "direct_selected": a.winner,
             "candidate_selected": b.winner,
-            "direct_scores": " ".join(map(str, a.scores)),
-            "candidate_scores": " ".join(map(str, b.scores)),
+            "direct_scores": json.dumps(a.scores, allow_nan=False),
+            "candidate_scores": json.dumps(b.scores, allow_nan=False),
         }
 
 

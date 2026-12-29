@@ -44,6 +44,14 @@ class DecisionControlTests(unittest.TestCase):
         self.assertEqual(sum(row["count"] for row in matrix), len(a))
         self.assertEqual(len(list(contrasts(old, new))), len(a))
 
+    def test_negative_first_score_is_exported_as_an_array(self):
+        q = event("E", "-", "unknown")
+        query = Query(q.visit, q.source, q.ids, q.reason, q.winner, (-0.1, 0.1))
+        row = {("d", 0, "hd-650"): query}
+        sample = next(contrasts(row, row))
+        self.assertEqual(sample["direct_scores"], "[-0.1, 0.1]")
+        self.assertEqual(sample["candidate_scores"], "[-0.1, 0.1]")
+
     def test_rejects_a_missing_visit_or_changed_ground_truth(self):
         with self.assertRaises(ValueError):
             describe({1: event("A", "C")}, {})
