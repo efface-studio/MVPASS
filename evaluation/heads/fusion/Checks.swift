@@ -15,6 +15,19 @@ struct Checks {
         precondition(band[middle] == 18 && band[middle + 3] == 12)
         precondition(band[middle + 3 * side] == 12 && band[middle + 1] == 0)
         precondition(band.reduce(0, +) == 128 && impulse[middle] == 128)
+        var contrast = [Float](repeating: -1, count: pixelCount)
+        try AlignedBand.attenuateEyewear(&contrast)
+        for channel in 0..<3 {
+            precondition(contrast[3 * side * 52 + channel] == 0)
+            precondition(contrast[3 * side * 35 + channel] == -0.5)
+            precondition(contrast[3 * side * 63 + channel] == -0.5)
+            precondition(contrast[3 * side * 67 + channel] == -1)
+        }
+        var truncated: [Float] = []
+        do {
+            try AlignedBand.attenuateEyewear(&truncated)
+            preconditionFailure("truncated auxiliary band")
+        } catch let r as Retry { precondition(r.reason == "vector") }
         func axis(_ x: Float, _ y: Float) throws -> Vector {
             try Vector([x, y] + [Float](repeating: 0, count: dim - 2))
         }
