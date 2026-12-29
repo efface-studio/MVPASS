@@ -125,6 +125,18 @@ SUBJECTS = {
 }
 
 
+@dataclass
+class Mesh:
+    role: str
+    xyz: np.ndarray
+    faces: np.ndarray
+    uv: np.ndarray  # per corner, so texture seams do not introduce normal seams
+    texture: np.ndarray
+    blink: np.ndarray
+    smile: np.ndarray
+    jaw: np.ndarray
+
+
 def obj(source, group=None):
     xyz, coords, faces, uv = [], [], [], []
     active = None
@@ -231,3 +243,69 @@ def fit(source, poses):
     return (points * data[None, :, 3:6, None]).sum(2) + data[None, :, 6:] * scale[
         :, None, :
     ]
+
+
+def smooth(poses, faces, uv):
+    """One Catmull-Clark step. Shared edges, fixed open boundary at base of neck."""
+    count = poses.shape[1]
+    pairs = np.stack((faces, np.roll(faces, -1, axis=1)), axis=2).reshape(-1, 2)
+    edges, slots, occurrences = np.unique(
+        np.sort(pairs, axis=1), axis=0, return_inverse=True, return_counts=True
+    )
+    slots = slots.ravel()
+    centres = poses[:, faces].mean(axis=2)
+    mid = poses[:, edges].mean(axis=2)
+    split = mid * 2
+    for i, points in enumerate(centres):
+        np.add.at(split[i], slots, np.repeat(points, 4, axis=0))
+    split /= 2 + occurrences[None, :, None]
+    accum = np.zeros_like(poses)
+    for i in range(len(poses)):
+        np.add.at(accum[i], faces.ravel(), np.repeat(centres[i], 4, axis=0))
+        np.add.at(accum[i], edges.ravel(), 2 * np.repeat(mid[i], 2, axis=0))
+    degrees = np.bincount(faces.ravel(), minlength=count)
+    n = np.maximum(degrees, 1)[None, :, None]
+    new = (accum / n + (n - 3) * poses) / n
+    boundary = edges[occurrences == 1].ravel()
+    new[:, boundary] = poses[:, boundary]
+    face_points = np.broadcast_to(
+        (count + len(edges) + np.arange(len(faces)))[:, None], faces.shape
+    )
+    edge_points = count + slots.reshape(faces.shape)
+    cells = np.stack(
+        (faces, edge_points, face_points, np.roll(edge_points, 1, axis=1)), axis=2
+    )
+    uv_edges = 0.5 * (uv + np.roll(uv, -1, axis=1))
+    mapped = np.stack(
+        (
+            uv,
+            uv_edges,
+            np.broadcast_to(uv.mean(1, keepdims=True), uv.shape),
+            np.roll(uv_edges, 1, axis=1),
+        ),
+        axis=2,
+    )
+    return (
+        np.concatenate((new, split, centres), axis=1),
+        cells.reshape(-1, 4),
+        mapped.reshape(-1, 4, 2),
+    )
+
+
+def make_mesh(role, points, cells, uv, texture, subdivide=False):
+    if len(cells) != len(uv) or cells.min() < 0 or cells.max() >= points.shape[1]:
+        raise ValueError("Invalid mesh indices")
+    if subdivide:
+        points, cells, uv = smooth(points, cells, uv)
+    triangles = [0, 1, 2, 0, 2, 3] if cells.shape[1] == 4 else [0, 1, 2]
+    faces = cells[:, triangles].reshape(-1, 3)
+    corners = uv[:, triangles].reshape(-1, 3, 2)
+    points = points.astype(np.float32)
+    return Mesh(
+        role,
+        points[0],
+        np.ascontiguousarray(faces, np.int32),
+        np.ascontiguousarray(corners, np.float32),
+        texture,
+        *(points[1:] - points[0]),
+    )
