@@ -83,7 +83,7 @@ for study in holdout blind scale; do
   python "$src/make_holdout.py" --suite "$study"
   python "$src/verify.py" "$H/$study/$study"-*
 done
-for study in third fourth; do
+for study in third fourth fifth; do
   for camera in hd fhd upright wide five fast; do
     python "$src/produce.py" "$study" "$camera"
   done
