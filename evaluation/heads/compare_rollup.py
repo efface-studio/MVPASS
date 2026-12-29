@@ -3,6 +3,7 @@
 from collections import defaultdict
 
 from camera import CAMERAS
+from compare_direct import comparison
 from compare_incidents import breakdown
 from compare_motion import align, change_rows, panels
 from compare_phone import add_device
@@ -85,16 +86,20 @@ def conditions(items):
             yield row
 
 
-def still(path, study):
+def evidence(path, study):
+    if study == "scale":
+        return ScaleEvidence(path)
+    return Evidence(path, study, tuple(CAMERAS) if study in (*STAGES, *FRESH) else None)
+
+
+def still(path, study, *, raw=None):
+    e = raw if raw is not None else evidence(path, study)
     if study in STAGES:
-        e = Evidence(path, study, tuple(CAMERAS))
         snapshot = verify_primary(e)
     elif study in FRESH:
-        e = Evidence(path, study, tuple(CAMERAS))
         validate_orders(e)
         snapshot = fresh(e)
     else:
-        e = Evidence(path, study)
         validate_orders(e)
         snapshot = None
     counts, incidents = audit_stills(e)
@@ -113,8 +118,19 @@ class Report:
     def append(self, table, key, rows):
         self.rows[table].extend({**key, **row} for row in rows)
 
-    def static(self, key, path, study):
-        snapshot, counts, incidents = still(path, study)
+    def direct(self, candidate, study, raw, *, repeat=False):
+        path = self.inputs.source(
+            candidate.platform, study, candidate, repeat=repeat, direct=True
+        )
+        direct = evidence(path, study)
+        scope = {**candidate.key, "study": study, "repeat": int(repeat)}
+        comparison(self, scope, direct, raw)
+
+    def static(self, key, path, study, candidate=None):
+        raw = evidence(path, study)
+        snapshot, counts, incidents = still(path, study, raw=raw)
+        if candidate and candidate.direct:
+            self.direct(candidate, study, raw)
         self.safety(key, study, counts, incidents)
         scope = {**key, "study": study}
         if snapshot:
@@ -136,6 +152,8 @@ class Report:
 
     def scale(self, c):
         e = ScaleEvidence(self.inputs.source(c.platform, "scale", c))
+        if c.direct:
+            self.direct(c, "scale", e)
         self.append("registrations", {**c.key, "study": "scale"}, registration_rows(e))
         self.safety(c.key, "scale", *audit_stills(e))
         self.append("scale_groups", c.key, details(e))
@@ -189,7 +207,7 @@ class Report:
             panels = []
             for stage in c.studies:
                 path = self.inputs.source(engine, stage, c)
-                after = self.static(c.key, path, stage)
+                after = self.static(c.key, path, stage, c)
                 if stage in FRESH:
                     self.append(
                         "fresh_changes",
@@ -253,6 +271,12 @@ class Report:
             == len(self.rows["repeat_incidents"]),
             "lost unsafe repeat decision",
         )
+        expected = sum(
+            len(c.studies) + len(c.repeats) + bool(c.scale_commit)
+            for c in self.inputs.candidates
+            if c.direct
+        )
+        check(len(self.rows["direct_summary"]) == expected, "lost direct control")
 
     def web(self):
         return {
@@ -265,6 +289,7 @@ class Report:
             "fresh": self.rows["fresh_cells"],
             "repeats": self.rows["repeat_summary"],
             "repeatCells": self.rows["repeat_cells"],
+            "direct": self.rows["direct_summary"],
             "optics": self.rows["optics"],
             "visibility": self.rows["visibility"],
             "overlap": self.rows["overlap"],

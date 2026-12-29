@@ -72,6 +72,8 @@ def repeat_study(report, candidate, study, original_path: Path, original):
     validate_orders(first)
     validate_orders(second)
     repeat = fresh(second)
+    if candidate.direct:
+        report.direct(candidate, study, second, repeat=True)
     stats, changes = reproduction(first, second)
     counts, incidents = audit_stills(second)
     report.append("repeat_summary", key, [{**stats, **counts}])
