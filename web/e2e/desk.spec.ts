@@ -67,6 +67,15 @@ test("기관 정렬 순서와 선택한 항목만 내보내고 다른 검색에 
   await expect(name).toHaveAttribute("aria-sort","descending");
   const selection = list.locator("tbody input[type=checkbox]");
   await selection.first().check();
+  const header = list.getByRole("checkbox",{name:"현재 페이지 전체 선택"});
+  await expect(header).toHaveJSProperty("indeterminate",true);
+  await expect(header).toHaveCSS("background-color",await selection.first().evaluate(e=>getComputedStyle(e).backgroundColor));
+  for (const checkbox of [selection.first(),header]) {
+    await expect(checkbox).toHaveCSS("display","grid");
+    await expect(checkbox).toHaveCSS("align-items","center");
+    await expect(checkbox).toHaveCSS("justify-items","center");
+    await expect.poll(()=>checkbox.evaluate(el=>getComputedStyle(el,"::after").content)).toBe('""');
+  }
   await expect(list.getByRole("button",{name:/1개 선택 해제/})).toBeVisible();
   const [req] = await Promise.all([
     page.waitForRequest(req=>req.url().includes("/organizations?") && req.url().includes("excel=true")),
