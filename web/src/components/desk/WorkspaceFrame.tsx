@@ -27,12 +27,12 @@ export function useDesk() {
   return state;
 }
 
-export function useDetailPanel() {
+export function useDetailPanel(available:boolean) {
   const { registerPanel, panel, setPanel } = useDesk();
   useEffect(() => {
-    registerPanel(true);
+    registerPanel(available);
     return () => registerPanel(false);
-  }, [registerPanel]);
+  }, [registerPanel, available]);
   return { panel, setPanel };
 }
 
