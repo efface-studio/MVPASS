@@ -25,9 +25,23 @@ internal class HeadOrder {
             out.evidence("P", source, a, b, if (block) 1 else 0, decimal(pairs.last()),
                 decimal(pairs[12]), pairs.count { it >= TrialMatcher.REFERENCE })
         }
+        require(candidates.size <= 8)
+        var best = HeadRoster()
+        for (mask in 0 until (1 shl valid.size)) {
+            if (mask.countOneBits() <= best.ids.size) continue
+            val attempt = HeadRoster()
+            for (i in valid.indices) {
+                if (mask and (1 shl i) == 0) continue
+                val id = valid[i]
+                if (attempt.register(id, candidates.getValue(id)) != "registered") break
+            }
+            if (attempt.ids.size == mask.countOneBits()) best = attempt
+        }
         val reverse = HeadRoster()
         for (id in candidates.keys.reversed()) reverse.register(id, candidates.getValue(id))
         result["reverse-$source"] = reverse
+        result["max-$source"] = best
+        out.evidence("O", source, reverse.labels, best.labels)
         return result
     }
 }
