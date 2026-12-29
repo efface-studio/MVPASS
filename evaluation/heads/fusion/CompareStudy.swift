@@ -28,18 +28,19 @@ struct CompareStudy {
             evidence("R", e.dataset, e.visit, name, roster.labels, status)
         }
         guard !rosters.isEmpty else { throw Retry("missing-reference") }
-        var galleries: [(String, Roster, [PairedTemplate])] = []
+        var galleries: [(String, [String], [PairedTemplate])] = []
         for name in orders.keys.sorted() {
             guard let order = orders[name], let original = rosters[name], let samples = observations[name]
             else { throw Retry("missing-reference") }
             var alternatives = order.alternatives(source: name)
             alternatives[name] = original
+            let groups = alternatives.mapValues(\.ids)
             let templates = try samples.filter { $0.value.count == 5 }.mapValues(
                 PairedTemplate.init)
-            for (source, roster) in alternatives {
-                let gallery = roster.ids.compactMap { templates[$0] }
-                guard gallery.count == roster.ids.count else { throw Retry("incomplete") }
-                galleries.append((source, roster, gallery))
+            for (source, ids) in groups {
+                let gallery = ids.compactMap { templates[$0] }
+                guard gallery.count == ids.count else { throw Retry("incomplete") }
+                galleries.append((source, ids, gallery))
             }
         }
         galleries.sort { $0.0 < $1.0 }
@@ -47,11 +48,11 @@ struct CompareStudy {
             let e = batch[0]
             guard e.task == "probe" else { throw Retry("expected-comparison") }
             let probe = try sample(batch)
-            for (name, roster, gallery) in galleries {
+            for (name, ids, gallery) in galleries {
                 let r = PairedMatch.assess(probe, against: gallery)
-                let selection = r.index.map { roster.ids[$0] } ?? "-"
+                let selection = r.index.map { ids[$0] } ?? "-"
                 evidence(
-                    "Q", e.dataset, e.visit, name, roster.labels, r.reason, selection,
+                    "Q", e.dataset, e.visit, name, ids.isEmpty ? "-" : ids.joined(), r.reason, selection,
                     r.scores.isEmpty ? "-" : r.scores.map(decimal).joined(separator: ","))
             }
         }
