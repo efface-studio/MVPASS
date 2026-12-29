@@ -110,8 +110,19 @@ struct EnrollmentAudit {
 
     static func main() throws {
         let args = CommandLine.arguments
-        guard args.count == 3, ["summary", "all"].contains(args[1]) else { throw Retry("mode") }
+        guard args.count == 3 else { throw Retry("mode") }
         let visits = try Exposure.schedule(URL(fileURLWithPath: args[2]))
-        try EnrollmentAudit(sampler: Sampler()).run(visits, includePairs: args[1] == "all")
+        let audit = try EnrollmentAudit(sampler: Sampler())
+        if let light = ExposureControl(rawValue: args[1]) {
+            audit.sampler.decoder.lighting = light
+            let enrollments = visits.filter { $0.first?.task == "enroll" }
+            guard !enrollments.isEmpty else { throw Retry("schedule") }
+            for visit in enrollments {
+                _ = try audit.measure(visit, source: "light-" + light.rawValue, initial: Roster())
+            }
+            return
+        }
+        guard ["summary", "all"].contains(args[1]) else { throw Retry("mode") }
+        try audit.run(visits, includePairs: args[1] == "all")
     }
 }

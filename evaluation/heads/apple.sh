@@ -52,7 +52,7 @@ case "$kind" in
       entry=Motion
       if [[ "$admission" == 1 ]]; then
         entry=fusion/EnrollmentAudit
-        extras+=(-DMVPASS_ENROLLMENT_AUDIT)
+        extras+=(-DMVPASS_ENROLLMENT_AUDIT evaluation/heads/fusion/ExposureControl.swift)
       fi
       extras+=(-DMVPASS_PAIRED_REPLAY evaluation/heads/{Depth,Session,fusion/CaptureProof}.swift)
     fi
