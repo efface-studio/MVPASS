@@ -69,6 +69,8 @@ node "$src/check_comparison.cjs" "$VIEW/comparison-preview" webkit
 - 최초와 순서 변경 재생은 판단별 근거를 서로 대조하며 합산하지 않는다. 동일한 프레임 처리 시간까지 통째로 복사한 기록은 인정하지 않는다.
 - 여덟 명의 동적 등록을 추가로 검사했다면 Apple의 `sessions`에 `ap-pairs`와 `ap-laps`를 지정하고 `gallery_revisions` 배열에 등록 진단과 판정 사유 출력 커밋의 40자리 해시를 차례로 넣는다. 같은 후보의 `admission/gallery/`에 `orders.csv`, `duplicates.csv`, `scans.csv`, `causes.csv`를 모두 두어야 한다. 보류자를 포함한 명단과 정면 보완 명단을 분리하고 기존 판정과 다중 근거가 모두 일치한 결과를 우선 표시한다.
 - [별도 등록 실험](fusion/README.md)의 `C4c` 첫 동작은 같은 후보의 `admission/`에서 `summary.csv`, `distances.csv`, `unfinished.csv`를 검산한다. 이때 `sessions`에 `ap-laps`를 포함하고 `enrollment_commit`에 합성 깊이 보조 커밋의 40자리 해시를 지정한다. 15Hz와 30Hz는 같은 동작의 재생 자료다. 각 조건에서 완료한 인원은 최대 8명이므로 최근접 순위 방식의 P95가 최댓값이다. 평면·깊이 누락·RGB 재생이 하나라도 등록되면 해당 후보를 배포 불가로 표시한다.
+- 촬영을 마친 뒤 중복을 검사하는 실험은 `deferred_commit`에 후속 실험의 40자리 커밋 해시를 지정한다. 첫 동작의 `admission/checksums.csv`와 `admission/deferred/{checksums,outcomes,first-change}.csv`를 둔다. 공통 입력·기존 판독의 지문과 실제 방문별 집계를 대조한다. 동일인 재등록 차단, 다른 사람을 추가할 수 있는 경우, 평면·깊이 누락·RGB 고정 재생을 별개로 해석한다.
+- 원거리 연장 실험은 `continuation_commit`에 입력 생성기의 40자리 커밋 해시를 지정한다. Apple v4의 `admission/`과 `admission/continued/` 두 곳에 `{summary,distances,unfinished,checksums}.csv`를 넣고, `admission/front-times.csv`는 정면 표본 시각을 산출한 812c67b 버전으로 둔다. 판독 원본인 `RUN/apple/range/c4c/`의 시나리오별 TSV와 `rate/`, `twolaps/{half,rate}/`, `twolaps/proof.tsv`도 필요하다. 1.5·2m의 5초 이내 등록과 10.2초까지 연장한 결과는 같은 시도를 다른 시점에서 집계한 값이다. 정면 시각 검산만으로 촬영 후 중복 검사를 통과했다고 해석할 수 없다.
 
 ### 입력을 다시 생성할 경우
 
@@ -113,6 +115,8 @@ Apple의 `supported` 계열은 정적 `Q`와 직접 비교 `D`를 함께 출력�
 | `motion_enrollment.csv`, `motion_distances.csv` | 등록·방문 거리별 판정과 입력 시간. 영상 시점과 처리 시간을 구분 |
 | `motion_galleries.csv` | 동적 등록을 마친 명단별 방문 검사 |
 | `enrollment_light.csv`, `enrollment_unfinished.csv` | 첫 동작의 거리·조명별 등록과 표본을 모으지 못한 방향 |
+| `registration_sequence.csv`, `registration_change.csv`, `registration_source.csv` | 중복 판정 시점에 따른 결과, 촬영이 처음 달라진 방향, 입력·실행 파일 지문 |
+| `registration_continuation.csv`, `continuation_source.csv` | 연장한 같은 시도의 5초 이내 및 추가 완료, 정면 시점, 입력·실행 파일 지문 |
 | `scenes.csv`, `scene_detail.csv`, `failure_phases.csv` | 등장인물·장면별 대조와 특징 확보 실패 단계 |
 | `gallery_summary.csv`, `gallery_orders.csv`, `gallery_duplicates.csv` | 8명 등록과 재등록 시도 및 명단별 대조 |
 | `gallery_scans.csv`, `gallery_causes.csv` | 두 판정의 일치 여부와 직접 대조에서 결론을 내리지 못한 사유 |
