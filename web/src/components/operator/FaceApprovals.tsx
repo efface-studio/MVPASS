@@ -159,6 +159,7 @@ export function FaceApprovals({ org, revision, user, onSaved, initialStatus, ini
       <h1>기기 승인</h1>
       <p>iPhone, iPad, Android 키오스크의 얼굴 인증 방식과 승인 기간을 관리하세요.</p>
     </div><a className="op-link" href="#changes">변경 이력</a></div>}
+    <div className="desk-register">
     <form className="approval-filters" role="search" aria-label="기기 검색" onSubmit={event => {
       event.preventDefault();
       focus(""); setSearch(textField(new FormData(event.currentTarget), "q")); setPage(0);
@@ -216,6 +217,7 @@ export function FaceApprovals({ org, revision, user, onSaved, initialStatus, ini
       </div>
       <Pager total={data.total} page={page} set={setPage} size={25}/>
     </>}
+    </div>
     {target && <ApprovalDialog target={target} user={user} close={() => select(undefined)} saved={onSaved}/>}
   </section>;
 }
