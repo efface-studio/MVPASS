@@ -114,25 +114,33 @@ test("세로 전용 사진, 모바일 메뉴, 동작 줄이기와 가로 영역�
   }
 });
 
-test("작은 화면에서 모의 얼굴 일치율과 측정 조건을 함께 표시한다", async ({page}) => {
+test("작은 화면에서 합성 얼굴 대조의 성공률과 보류를 포함한 측정 조건을 표시한다", async ({page}) => {
   for (const [width,height] of [[320,568],[390,844],[844,390]] as const) {
     await page.setViewportSize({width,height});
     await page.goto("/home#kiosk");
     await expect(page.locator("html")).toHaveCSS("scroll-behavior","auto");
     await expect(page.locator("#kiosk")).toContainText("깊이 센서를 지원하는 기기");
     const stat = page.locator(".mp-match-rate");
-    await expect(stat.locator("strong")).toHaveText("99.8%");
-    await expect(stat.locator("small")).toHaveText("합성 깊이 사용 · 2초 내 419/420회 일치");
+    await expect(stat.locator("strong")).toHaveText("99.85%");
+    await expect(stat).toContainText("25,272건 테스트 결과");
+    await expect(stat.locator("small")).toContainText("보급형 갤럭시 태블릿을 가정한 3D 합성 얼굴 대조");
+    await expect(stat.locator("small")).toContainText("본인 일치와 명단 밖 얼굴 거부를 합산");
     await stat.evaluate(el => el.scrollIntoView({behavior:"instant", block:"center"}));
     await expect(stat).toBeInViewport({ratio:.99});
     await expect(stat.locator("small")).toBeInViewport({ratio:.99});
     await expect(stat.locator("strong")).toHaveCSS("color","rgb(132, 181, 255)");
     expect(await stat.evaluate(node=>parseFloat(getComputedStyle(node.querySelector("strong")!).fontSize) >
       parseFloat(getComputedStyle(node).fontSize))).toBe(true);
-    await stat.getByRole("button",{name:"모의 얼굴 일치율 측정 방법"}).click();
-    const method = page.getByRole("dialog",{name:"모의 얼굴 일치율 측정 방법"});
-    await expect(method).toContainText("같은 얼굴");
-    await expect(method).toContainText("실제 이용자의 인증 성공률");
+    await stat.getByRole("button",{name:"얼굴 대조 테스트 결과"}).click();
+    const method = page.getByRole("dialog",{name:"얼굴 대조 테스트 결과"});
+    await expect(method.getByRole("definition")).toHaveText([
+      "4,010 / 4,032 99.45%", "21,225 / 21,240 99.93%", "25,235 / 25,272 99.85%"
+    ]);
+    for (const note of ["Android 에뮬레이터", "37건은 성공에서 제외", "1.1m", "216개 장면", "117개 명단", "측정 범위에 포함되지 않아요"]) {
+      await expect(method).toContainText(note);
+    }
+    expect(await method.evaluate(el => el.scrollWidth <= el.clientWidth+1)).toBe(true);
+    await method.evaluate(el => {el.scrollTop=el.scrollHeight;});
     const close = method.getByRole("button",{name:"닫기"});
     await expect(close).toBeInViewport({ratio:.99});
     await close.click();
