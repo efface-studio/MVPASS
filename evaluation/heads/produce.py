@@ -8,6 +8,7 @@ import zlib
 from PIL import Image
 
 from assets import HERE
+from bands import sweep
 from camera import CAMERAS
 from conditions import changes
 from crowd import groups
@@ -20,6 +21,8 @@ from sensors import sample_depth
 def visits(suite, profile):
     if suite in ("core", "smoke", "extended"):
         return core(profile, smoke=suite == "smoke", extended=suite == "extended")
+    if suite == "bands":
+        return sweep(profile)
     if suite == "laps":
         return movement(profile, repeat=True)
     if suite in ("motion", "short"):
@@ -37,13 +40,17 @@ def generate(suite, profile):
     dest.mkdir(mode=0o700, parents=True, exist_ok=True)
     rows = []
     digest = hashlib.sha256()
-    depth_mode = "mesh" if profile == "fhd" and suite != "stress" else "-"
+    depth_mode = (
+        "mesh" if profile == "fhd" and suite not in ("stress", "bands") else "-"
+    )
     for sequence, visit in enumerate(visits(suite, profile)):
         for i, step in enumerate(visit.frames):
             tag = f"{sequence:05}_{i:04}"
             # Keep the exact enrollment gallery when varying the visit environment.
             base = (
-                "extended" if suite == "stress" and visit.mode == "reference" else suite
+                "extended"
+                if suite in ("stress", "bands") and visit.mode == "reference"
+                else suite
             )
             if suite == "laps":
                 base = "motion"
@@ -91,7 +98,16 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "suite",
-        choices=["smoke", "core", "extended", "motion", "short", "stress", "laps"],
+        choices=[
+            "smoke",
+            "core",
+            "extended",
+            "motion",
+            "short",
+            "stress",
+            "laps",
+            "bands",
+        ],
     )
     parser.add_argument("profile", choices=list(CAMERAS))
     args = parser.parse_args()
