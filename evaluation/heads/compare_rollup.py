@@ -15,6 +15,7 @@ from evidence import Evidence
 from frame_quality import campaign as optical_campaign
 from frame_quality import summary as optical_summary
 from observations import check
+from optical_overlap import Exposure
 from registries import validate_orders
 
 
@@ -187,10 +188,20 @@ class Report:
         for replay in self.inputs.phones:
             add_device(self, replay)
         if self.rows["fresh_cells"]:
+            exposure = Exposure()
             self.rows["optical_frames"] = list(
-                optical_campaign(self.inputs.root, "third")
+                optical_campaign(self.inputs.root, "third", exposure=exposure)
             )
             self.rows["optics"] = list(optical_summary(self.rows["optical_frames"]))
+            self.rows["overlap"] = list(exposure.summary())
+            check(
+                len(self.rows["overlap"]) == len(CAMERAS) * 4
+                and all(
+                    row["within_pairs"] == 30 and row["between_pairs"] == 135
+                    for row in self.rows["overlap"]
+                ),
+                "missing or duplicated exposure pair",
+            )
             self.rows["visibility"] = list(
                 describe(self.rows["fresh_visits"], self.rows["optical_frames"])
             )
@@ -216,4 +227,5 @@ class Report:
             "fresh": self.rows["fresh_cells"],
             "optics": self.rows["optics"],
             "visibility": self.rows["visibility"],
+            "overlap": self.rows["overlap"],
         }
