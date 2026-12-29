@@ -13,8 +13,9 @@ from .schema import Data, FieldKey, Label
 
 KST = timezone(timedelta(hours=9))
 Source = Literal["public", "member", "kiosk", "admin"]
-Limit = Annotated[int, Field(ge=0, le=100000, strict=True)]
-Positive = Annotated[int, Field(ge=1, le=100000, strict=True)]
+MAX_UNITS = 100000
+Limit = Annotated[int, Field(ge=0, le=MAX_UNITS, strict=True)]
+Positive = Annotated[int, Field(ge=1, le=MAX_UNITS, strict=True)]
 Minutes = Annotated[int, Field(ge=0, le=525600, strict=True)]
 Buffer = Annotated[int, Field(ge=0, le=1440, strict=True)]
 Amount = Annotated[int, Field(ge=0, le=100000000, strict=True)]
@@ -89,6 +90,9 @@ class Conditions(Data):
     step: Positive = 1
     reserve: Limit = 0
     shared: StrictBool = False
+    capacity_mode: Literal["strict", "advisory"] = "strict"
+    capacity_ceiling: Limit = 0
+    review_excess: StrictBool = False
     before: Buffer = 0
     after: Buffer = 0
     hold_pending: StrictBool = False
@@ -117,6 +121,13 @@ class Conditions(Data):
             raise ValueError("신청 경로가 중복됩니다.")
         if len({c.key for c in self.criteria}) != len(self.criteria):
             raise ValueError("하나의 문항에는 한 가지 조건만 지정하세요.")
+        if self.capacity_mode == "strict" and (self.capacity_ceiling or self.review_excess):
+            raise ValueError("별도 상한과 초과 승인은 권장 인원으로 운영할 때 설정하세요.")
+        if self.capacity_mode == "advisory":
+            if self.reserve and not self.capacity_ceiling:
+                raise ValueError("예비 자리를 지정하려면 실제 수용 상한을 설정하세요.")
+            if self.ceiling(MAX_UNITS) < max(self.minimum, self.maximum):
+                raise ValueError("한 번에 신청할 인원을 실제 수용 범위 안에서 설정하세요.")
         if self.maximum and self.minimum > self.maximum:
             raise ValueError("최대 수량은 최소 수량 이상으로 설정하세요.")
         if self.change_count and not (self.change_time or self.change_quantity):
@@ -157,10 +168,20 @@ class Conditions(Data):
             "quota": self.quota.model_dump(exclude_defaults=True),
         }
 
+    def ceiling(self, units: int) -> int:
+        # Retain the application's storage limit even with no venue-specific cap.
+        total = (self.capacity_ceiling or MAX_UNITS) if self.capacity_mode == "advisory" else units
+        return total - self.reserve
+
+    def request_limit(self, units: int) -> int:
+        return min(self.ceiling(units), self.maximum or MAX_UNITS)
+
     def validate_asset(self, units: int, limit: int = 0):
-        if self.minimum > min(units - self.reserve, limit or units):
+        if self.capacity_mode == "advisory" and self.ceiling(units) < units:
+            raise HTTPException(422, "예비 자리를 뺀 수용 상한이 권장 인원보다 작습니다.")
+        if self.minimum > min(self.ceiling(units), limit or MAX_UNITS):
             raise HTTPException(422, "예비 수량을 제외한 신청 가능 수량이 최소 수량보다 작습니다.")
-        if self.maximum and self.maximum > units - self.reserve:
+        if self.maximum and self.maximum > self.ceiling(units):
             raise HTTPException(422, "신청 한도가 예비 수량을 제외한 정원을 초과합니다.")
 
     def check_config(self, ctx: Scope, form: dict, *, members_only=False):
@@ -180,7 +201,7 @@ class Conditions(Data):
     def check_quantity(self, quantity: int, units: int):
         if quantity < self.minimum or (quantity - self.minimum) % self.step:
             raise HTTPException(422, f"최소 {self.minimum}부터 {self.step}단위로 신청해 주세요.")
-        if quantity > min(self.maximum or units, units - self.reserve):
+        if quantity > self.request_limit(units):
             raise HTTPException(409, "정원 또는 신청 가능 수량을 초과합니다.")
 
     def check_entry(self, source: Source, verified: bool, members_only: bool = False):
