@@ -1,20 +1,21 @@
 """Space availability in Korean local time. Rules are optional for existing venues."""
 
+import hmac
 from datetime import date, datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from psycopg.types.json import Jsonb
 from pydantic import Field
 
+from . import booking_impact, occupancy, rentals
 from . import center_spaces as center
-from . import occupancy, rentals
 from .auth import Admin, admin
 from .db import Scope, needed
 from .forms import active_site, site_form
 from .resource_policy import KST, Conditions, Positive, Source
-from .schema import Data
+from .schema import Data, Digest
 from .security import epoch
 from .timetable import Calendar, Minute, free_hours, midnight, window
 from .timetable import validate as validate
@@ -62,6 +63,7 @@ class Rules(Calendar):
 class Edit(Data):
     revision: int = Field(ge=0, strict=True)
     settings: Rules | None
+    keep_existing: Digest | None = None
 
 
 class Schedule(Data):
@@ -156,8 +158,15 @@ def validate_settings(ctx: Scope, site: UUID, resource_id: UUID | None, rules: R
         raise HTTPException(422, f"기관의 사전 신청 한도는 {ctx.contract.advance_days}일입니다.")
 
 
-@router.put("/booking-rules/{site}")
-def update(site: UUID, data: Edit, resource_id: UUID | None = None, ctx: Admin = Depends(admin)):
+def review_change(
+    ctx: Admin,
+    site: UUID,
+    resource_id: UUID | None,
+    data: Edit,
+    *,
+    write: bool,
+    offset: int = 0,
+) -> booking_impact.Impact:
     ctx.contract.require("room", "room_rules")
     ctx.allow_site(site)
     if ctx.contract.has("facility_visit"):
@@ -165,15 +174,53 @@ def update(site: UUID, data: Edit, resource_id: UUID | None = None, ctx: Admin =
             403,
             "센터 공통 규정은 변경할 수 없습니다. 공간별 최대 이용시간과 이용불가 일정을 설정하세요.",
         )
-    # Serialize with all intake paths, including the first rule for a site.
-    if not ctx.workplace(site, lock=True)["enabled"]:
-        raise HTTPException(409, "비활성 사업장입니다.")
+    # The write lock serializes with intake, including the first rule for a site.
+    if write:
+        if not ctx.workplace(site, lock=True)["enabled"]:
+            raise HTTPException(409, "비활성 사업장입니다.")
+    else:
+        active_site(ctx, site)
     if resource_id:
         room(ctx, site, resource_id)
-    if data.revision != rules_at(ctx, site, resource_id)["revision"]:
+    current = rules_at(ctx, site, resource_id)
+    if data.revision != current["revision"]:
         raise HTTPException(409, "다른 관리자가 대관 설정을 변경했습니다. 다시 불러와 주세요.")
     if data.settings:
         validate_settings(ctx, site, resource_id, data.settings)
+    inherited = rules_at(ctx, site, None)["settings"] if resource_id else None
+    prior = current["settings"] or inherited
+    return booking_impact.conflicts(
+        ctx,
+        site,
+        resource_id,
+        data.revision,
+        Rules.model_validate(prior) if prior else None,
+        data.settings or (Rules.model_validate(inherited) if inherited else None),
+        epoch(),
+        offset,
+    )
+
+
+@router.post("/booking-rules/{site}/conflicts")
+def review(
+    site: UUID,
+    data: Edit,
+    resource_id: UUID | None = None,
+    offset: int = Query(default=0, ge=0),
+    ctx: Admin = Depends(admin),
+):
+    return review_change(ctx, site, resource_id, data, write=False, offset=offset)
+
+
+@router.put("/booking-rules/{site}")
+def update(site: UUID, data: Edit, resource_id: UUID | None = None, ctx: Admin = Depends(admin)):
+    impact = review_change(ctx, site, resource_id, data, write=True)
+    if not hmac.compare_digest(data.keep_existing or "", impact.token or ""):
+        raise HTTPException(
+            409, "겹치는 예약이 있거나 목록이 변경되었습니다. 예약을 다시 확인해 주세요."
+        )
+    if impact.total:
+        ctx.audit("room.affected_kept", resource_id or site, site)
     ctx.conn.execute(
         """INSERT INTO booking_rules(org_id,site_id,resource_id,settings) VALUES(%s,%s,%s,%s)
         ON CONFLICT(org_id,site_id,resource_id) DO UPDATE SET settings=excluded.settings,

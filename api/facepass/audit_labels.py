@@ -35,6 +35,7 @@ ACTIONS = {
     "item.rules_reset": "물품별 대여 조건 해제",
     "room.rules_updated": "대관 예약 규칙 변경",
     "room.rules_reset": "대관 예약 규칙 해제",
+    "room.affected_kept": "운영 제한과 겹치는 기존 예약 유지",
     "form.signup": "회원가입 항목 변경",
     "form.room": "대관 항목 변경",
     "form.item": "대여 항목 변경",
