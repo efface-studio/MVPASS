@@ -28,8 +28,7 @@ struct ObliqueProjection: AlignmentRules {
 
         init(_ face: Face) throws {
             guard let offset = face.noseOffset, let confidence = face.confidence,
-                (0.90...1).contains(confidence), face.width.isFinite, face.width > 0,
-                !face.yaw.isFinite || abs(face.yaw) < 10 || face.yaw * offset > 0
+                (0.90...1).contains(confidence), face.width.isFinite, face.width > 0
             else { throw Retry("landmarks") }
             let p = face.marks
             let a = p[0]
@@ -97,6 +96,17 @@ struct ObliqueProjection: AlignmentRules {
         _ = try self.confirm(face)
     }
 
+    /// The full image sometimes has an inverted, quantized yaw even with
+    /// correct marks. Require a corroborating landmark detector reading in
+    /// addition to *both* signed nose reliefs and the separate rectangle yaw.
+    func verifyPair(_ primary: Face, _ local: Face) throws {
+        guard
+            [primary.yaw, local.yaw].contains(where: {
+                $0.isFinite && abs($0) >= 10 && $0 * degrees > 0
+            })
+        else { throw Retry("landmarks") }
+    }
+
     // Losing native eye span in the second observation must never allow a
     // probe to take the stronger-resolution path. Enrollment enforces its
     // own minimum and will reject compact input entirely.
@@ -121,6 +131,17 @@ struct ObliqueProjection: AlignmentRules {
         let y = max(0, min(h, k, (h + k) * 0.5 - abs(a.center.y - b.center.y)))
         let union = a.width * h + b.width * k - x * y
         return x * y / union
+    }
+
+    static func proposed(_ image: CVPixelBuffer, face: Face, compact: Bool) throws -> Self? {
+        guard abs(face.noseOffset ?? 0) > 0.32, (try? Shape(face)) != nil else { return nil }
+        do {
+            return try detect(image, face: face, compact: compact)
+        } catch let issue as Retry where issue.reason == "landmarks" {
+            // A weak cue cannot authorize oblique alignment. Only ordinary
+            // geometry is available in this case. Never hide a second face.
+            return nil
+        }
     }
 
     static func detect(_ image: CVPixelBuffer, face: Face, compact: Bool) throws -> Self {

@@ -138,6 +138,7 @@ struct NativeDetail: AlignmentRules {
     /// Re-measure all five points locally. Preserve native framing and confidence.
     static func measured(
         _ face: Face, image: CVPixelBuffer, includeContext: Bool = false,
+        verifyPair: (Face, Face) throws -> Void = { _, _ in },
         ratios: (Face) throws -> (offset: Double, vertical: Double) = { current in
             let pose = try TrialPose(current)
             return (pose.offset, pose.vertical)
@@ -178,6 +179,7 @@ struct NativeDetail: AlignmentRules {
         } else {
             throw Retry("landmarks")
         }
+        try verifyPair(face, other)
         let a = try ratios(face)
         let b = try ratios(other)
         guard abs(a.offset - b.offset) <= 0.12, abs(a.vertical - b.vertical) <= 0.12

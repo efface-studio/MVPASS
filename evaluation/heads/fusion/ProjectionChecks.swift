@@ -49,7 +49,10 @@ struct ProjectionChecks {
             precondition(!passes(face(points: shifted), reference))
             shifted[2] = Point(x: 0, y: .nan)
             precondition(!passes(face(points: shifted), reference))
-            precondition((try? geometry.confirm(face(angle: -yaw))) == nil)
+            try geometry.verifyPair(face(angle: -yaw), face())
+            try geometry.verifyPair(face(), face(angle: -yaw))
+            precondition((try? geometry.verifyPair(face(angle: -yaw), face(angle: -yaw))) == nil)
+            precondition((try? geometry.verifyPair(face(angle: .nan), face(angle: .nan))) == nil)
         }
         print("projection checks passed")
     }
