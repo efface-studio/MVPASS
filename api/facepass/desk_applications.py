@@ -285,7 +285,7 @@ def prepare(s: Session, kind: str, ref: str):
                     )
                 )
                 details.append(
-                    f"시간표 기준으로 입장하면 첫 {calendar.interval}분은 현재 시간대에 남은 만큼만 이용합니다."
+                    f"시간표는 {calendar.start_step}분 간격입니다. 직전 시작 시각부터 이용 시간을 계산합니다."
                 )
             if calendar.walk_minimum:
                 details.append(f"현장 이용은 최소 {calendar.walk_minimum}분 이상 가능합니다.")

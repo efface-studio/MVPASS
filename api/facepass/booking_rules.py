@@ -47,8 +47,10 @@ class Rules(Calendar):
             or not self.minimum_minutes * 60 <= seconds <= self.maximum * 60
         ):
             raise HTTPException(422, "최소 이용 시간과 시간 단위를 확인해 주세요.")
-        elapsed = (now - opening) % (self.interval * 60) if boundary else 0
+        elapsed = (now - opening) % (self.start_step * 60) if boundary else 0
         until = now + seconds - elapsed
+        if until <= now:
+            raise HTTPException(409, "선택한 시간대가 이미 끝났습니다. 이용 시간을 늘려 주세요.")
         if until - now < self.walk_minimum * 60:
             raise HTTPException(
                 409, f"지금은 최소 {self.walk_minimum}분을 이용할 수 있도록 시간을 선택해 주세요."
