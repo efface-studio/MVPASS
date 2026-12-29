@@ -224,6 +224,7 @@ test("키오스크 실이용 내역 정정, 변경 이력, 교차 집계 및 센
   await page.keyboard.press("Escape");
   await button(page,"시설 실적").click();
   await day(page,"실적 종료일",used);
+  await button(page,used.slice(0,4)+"년 1월 1일부터").click();
   await button(page,"열린방").click();
   await expect(page.locator(".yc-distribution")).toContainText("열린방 연인원");
   await expect(page.locator(".yc-rollup tbody tr")).toHaveCount(4);
@@ -232,6 +233,15 @@ test("키오스크 실이용 내역 정정, 변경 이력, 교차 집계 및 센
   await page.setViewportSize({width:375,height:812});
   await checkWidth(page);
   await expectExcel(page,"시설이용실적_",true);
+  await button(page,"Excel 통합 실적").click();
+  await expect(dialog).toContainText("프로그램");
+  await dialog.getByRole("spinbutton").first().fill("150");
+  await dialog.getByText("분야 및 사업 설정").first().click();
+  await dialog.getByLabel("분야",{exact:true}).first().fill("청소년 활동");
+  await checkWidth(page);
+  const [report]=await Promise.all([page.waitForEvent("download"),button(dialog,"Excel 다운로드").click()]);
+  expect(report.suggestedFilename().normalize("NFC")).toContain("통합실적관리_");
+  await expect(report.failure()).resolves.toBeNull();
   const download=page.waitForEvent("download");
   await button(page,"센터 양식 CSV").click();
   const file=await download;
