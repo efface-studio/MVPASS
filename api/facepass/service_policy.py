@@ -14,6 +14,7 @@ Name = Annotated[
 ]
 Age = Annotated[int, Field(strict=True, ge=0, le=150)]
 Minute = Annotated[int, Field(strict=True, ge=0, le=1440)]
+RoomMinutes = Literal[15, 30, 60]
 DEFAULT_LIMITS = (7, 13, 16, 19, 24)
 
 
@@ -36,7 +37,8 @@ class Operations(Data):
     number_lookup: StrictBool = True
     birth_lookup: StrictBool = True
     weekly: list[Shift | None] = Field(default_factory=schedule, min_length=7, max_length=7)
-    interval: Literal[15, 30, 60] = 60
+    interval: RoomMinutes = 60
+    facility_intervals: list[RoomMinutes] = Field(default_factory=list, max_length=3)
     advance_days: int = Field(default=30, strict=True, ge=0, le=365)
     same_day: StrictBool = True
     notice: Minute = 0
@@ -61,7 +63,10 @@ class Operations(Data):
     def valid(self):
         if not self.same_day and not self.advance_days:
             raise ValueError("당일 예약을 받지 않으면 사전 예약 기간을 설정해 주세요.")
-        if not any(self.weekly) or any(s and s.end - s.start < self.interval for s in self.weekly):
+        if len(self.facility_intervals) != len(set(self.facility_intervals)):
+            raise ValueError("허용할 시간 단위가 중복되었습니다.")
+        longest = max([self.interval, *self.facility_intervals])
+        if not any(self.weekly) or any(s and s.end - s.start < longest for s in self.weekly):
             raise ValueError("운영 요일을 선택하고 예약 단위 이상으로 시간을 지정해 주세요.")
         if self.walk_min > self.walk_max:
             raise ValueError("현장 이용 연령 범위를 확인해 주세요.")
