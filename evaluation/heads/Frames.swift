@@ -39,12 +39,19 @@ struct Exposure {
         let index = try String(contentsOf: dir.appendingPathComponent("frames.tsv"), encoding: .utf8)
         let rows = try index.split(separator: "\n").map { try Exposure(row: $0, in: dir) }
         guard !rows.isEmpty, rows.count <= 100_000 else { throw Retry("schedule-size") }
+        #if MVPASS_SCALE_REPLAY
+            guard rows.allSatisfy({ dir.lastPathComponent == "scale-" + $0.camera })
+            else { throw Retry("scale-fixture") }
+            let referenceLabels = "ABCDEFGHIJKLMNOPQR"
+        #else
+            let referenceLabels = "ABCDGHIJ"
+        #endif
         let groups = Dictionary(grouping: rows, by: \.visit)
         return try groups.keys.sorted().map { key in
             let batch = groups[key]!
             let first = batch[0]
             guard batch.count <= 600, first.ms == 0,
-                first.task != "reference" || (batch.count == 5 && "ABCDGHIJ".contains(first.subject)),
+                first.task != "reference" || (batch.count == 5 && referenceLabels.contains(first.subject)),
                 first.task != "probe" || batch.count == 3,
                 batch.enumerated().allSatisfy({ i, e in
                     e.key == key + String(format: "_%04d", i) && e.camera == first.camera

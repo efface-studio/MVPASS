@@ -32,9 +32,19 @@ struct CompareStudy {
         for name in orders.keys.sorted() {
             guard let order = orders[name], let original = rosters[name], let samples = observations[name]
             else { throw Retry("missing-reference") }
-            var alternatives = order.alternatives(source: name)
-            alternatives[name] = original
-            let groups = alternatives.mapValues(\.ids)
+            #if MVPASS_SCALE_REPLAY
+                // Capture order is part of the experiment. Never rank by the
+                // expected result or pick a group after looking at a probe.
+                let ids = visits.compactMap { visit -> String? in
+                    let e = visit[0]
+                    return e.task == "reference" && "\(e.camera)-\(e.range)" == name ? e.subject : nil
+                }
+                let groups = try ScalePlan.plans(source: name, ids: ids, order: order, original: original)
+            #else
+                var alternatives = order.alternatives(source: name)
+                alternatives[name] = original
+                let groups = alternatives.mapValues(\.ids)
+            #endif
             let templates = try samples.filter { $0.value.count == 5 }.mapValues(
                 PairedTemplate.init)
             for (source, ids) in groups {

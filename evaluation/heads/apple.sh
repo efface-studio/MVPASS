@@ -9,10 +9,14 @@ shift 2
 extras=()
 case "$kind" in
   compare) entry=Compare ;;
-  paired|paired-check|paired-motion)
+  paired|paired-check|paired-motion|paired-scale)
     entry=fusion/CompareStudy
     if [[ "$kind" == paired-check ]]; then entry=fusion/Checks; fi
     extras=(evaluation/heads/fusion/{NativeDetail,AlignedBand,PairedView,PairedSampler,PairedMatch}.swift)
+    if [[ "$kind" == paired-scale || "$kind" == paired-check ]]; then
+      extras+=(evaluation/heads/fusion/ScalePlan.swift)
+    fi
+    if [[ "$kind" == paired-scale ]]; then extras+=(-DMVPASS_SCALE_REPLAY); fi
     if [[ "$kind" == paired-motion ]]; then
       entry=Motion
       extras+=(-DMVPASS_PAIRED_REPLAY evaluation/heads/{Depth,Session,fusion/CaptureProof}.swift)
