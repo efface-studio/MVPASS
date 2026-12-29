@@ -56,5 +56,12 @@ class HeadScaleRosterTest {
         val plans = scale.plans("hd-650", out)
         assertEquals(24, plans.size)
         assertTrue(plans.values.all { it.labels == "-" })
+        HeadPairing(true).use { pairing ->
+            for (group in plans.values) {
+                val partial = group.compare(emptyList(), pairing)
+                assertEquals("incomplete", partial.original.result.reason)
+                assertEquals("incomplete", partial.primary.result.reason)
+            }
+        }
     }
 }

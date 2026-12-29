@@ -43,7 +43,7 @@ class HeadMixedTest {
                     TrialModels(Replay.context).use { models ->
                         val sampler = HeadSampler()
                         for (set in inputs) {
-                            val batches = HeadFrame.schedule(set)
+                            val batches = HeadFrame.schedule(set, scale = set.name.startsWith("scale-"))
                             runSet(batches, output, pairing) { batch ->
                                 batch.mapNotNull { sampler.sample(it, detector, mesh, models, output, pairing) }
                             }
@@ -62,20 +62,29 @@ class HeadMixedTest {
         require(batches.map { it.first().camera }.distinct().size == 1)
         val rosters = linkedMapOf<String, HeadRoster>()
         val orders = linkedMapOf<String, HeadOrder>()
+        val scales = linkedMapOf<String, HeadScale>()
+        val groups = linkedMapOf<String, HeadScale.Group>()
         for (batch in batches.filter { it.first().task == "reference" }) {
             val first = batch.first()
             val views = sample(batch)
             val source = first.camera + "-" + first.distance
+            if (first.dir.name.startsWith("scale-")) {
+                val plan = scales.getOrPut(source) { HeadScale() }
+                plan.register(first.subject, views, source, first, output)
+                continue
+            }
             val roster = rosters.getOrPut(source) { HeadRoster() }
             val order = orders.getOrPut(source) { HeadOrder() }
             require(order.candidates.put(first.subject, views) == null)
             val status = roster.register(first.subject, views)
             output.evidence("R", first.dir.name, first.visit, source, roster.labels, status)
         }
-        require(orders.isNotEmpty())
-        for ((source, order) in orders) {
-            rosters.putAll(order.alternatives(source, output))
+        require(orders.isEmpty() != scales.isEmpty())
+        for ((source, order) in orders) rosters.putAll(order.alternatives(source, output))
+        rosters.forEach { (source, roster) ->
+            groups[source] = HeadScale.Group(roster.ids.toList(), roster.records.toList())
         }
+        scales.forEach { (source, scale) -> groups.putAll(scale.plans(source, output)) }
 
         val probes = batches.filter { it.first().task == "probe" }
         val scenes = probes.groupBy { Triple(it.first().distance, it.first().condition, it.map(HeadFrame::ms)) }
@@ -87,8 +96,8 @@ class HeadMixedTest {
                 if (primary.start.subject == donor.start.subject) continue
                 for (i in primary.frames.indices) {
                     val mixed = primary.replaceWith(donor, i)
-                    for ((source, roster) in rosters) {
-                        val result = pairing.compare(mixed, roster.records)
+                    for ((source, roster) in groups) {
+                        val result = roster.compare(mixed, pairing)
                         fun emit(out: Writer, decision: StudyDecision) {
                             val winner = decision.result.index?.let { roster.ids[it] } ?: "-"
                             out.evidence("X", primary.start.dir.name, primary.start.visit, donor.start.visit,

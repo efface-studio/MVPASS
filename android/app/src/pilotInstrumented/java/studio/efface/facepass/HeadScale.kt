@@ -19,6 +19,8 @@ internal class HeadScale {
     class Group(val ids: List<String>, private val records: List<List<Vector>>) {
         val labels get() = ids.joinToString("").ifEmpty { "-" }
 
+        fun compare(probes: List<Vector>, pairing: HeadPairing) = pairing.compare(probes, records)
+
         fun assess(probes: List<Vector>, source: String, visit: HeadFrame, out: Writer, pairing: HeadPairing) {
             pairing.write(probes, records, ids, source, visit, out)
         }
