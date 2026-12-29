@@ -233,6 +233,44 @@ SUBJECTS = {
 }
 
 
+# Unseen shapes for the independent camera replay. Keep the initial 12
+# subjects unchanged, including consumers that iterate over SUBJECTS.
+HOLDOUT_SUBJECTS = {
+    "M": Subject(
+        "middleage_african_male",
+        0.42,
+        64,
+        "short01",
+        5,
+        "brownlight",
+        {
+            "head-triangular": 0.29,
+            "chin-width-incr": 0.25,
+            "nose-curve-concave": 0.27,
+            "mouth-scale-vert-incr": 0.19,
+            "eye-height2-decr": 0.17,
+            "cheek-volume-incr": 0.27,
+        },
+    ),
+    "N": Subject(
+        "old_african_female",
+        0.78,
+        60,
+        "braid01",
+        9,
+        "brown",
+        {
+            "head-rectangular": 0.28,
+            "chin-height-incr": 0.18,
+            "nose-point-up": 0.21,
+            "mouth-angles-up": 0.16,
+            "eye-bag-incr": 0.29,
+            "cheek-bones-incr": 0.33,
+        },
+    ),
+}
+
+
 @dataclass
 class Mesh:
     role: str
@@ -420,7 +458,7 @@ def make_mesh(role, points, cells, uv, texture, subdivide=False):
 
 
 def head(label, fringe=False):
-    s = SUBJECTS[label]
+    s = HOLDOUT_SUBJECTS[label] if label in HOLDOUT_SUBJECTS else SUBJECTS[label]
     poses, origin, unit = shape(s)
     parts = []
     with ZipFile(HERE / "official.zip") as archive:
