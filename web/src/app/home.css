@@ -216,16 +216,24 @@ html:has(.mp-site dialog[open]) { overflow: hidden; }
 .mp-site .mp-match-rate-method .mp-rate-limit {
   border-top: 1px solid #e2e7ee; padding-top: 14px; color: #536176; font-size: 14px;
 }
-.mp-rate-counts { margin: 20px 0; font-size: 15px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.mp-rate-tablet { margin: 16px 0 0; }
+.mp-rate-tablet summary {
+  padding-block: 8px; color: #1b4ac0; font-size: 15px; font-weight: 600;
+  cursor: pointer; text-underline-offset: 4px;
+}
+.mp-rate-tablet summary:hover { text-decoration: underline; }
+.mp-rate-tablet summary:focus-visible { outline: 2px solid #154ed6; outline-offset: 3px; }
+.mp-rate-counts { margin: 16px 0; font-size: 15px; line-height: 1.5; font-variant-numeric: tabular-nums; }
 .mp-rate-counts > div {
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline;
   gap: 2px 12px; padding: 5px 0;
 }
 .mp-rate-counts dd { margin-left:auto; white-space:nowrap; }
-.mp-rate-counts > div:last-child { margin-top: 6px; padding-top: 12px; border-top: 1px solid #d6dee9; font-weight: 650; }
-.mp-rate-counts dd :is(span,strong) { display:inline-block; min-width: 4.35em; text-align:right; margin-left:6px; }
+.mp-rate-counts > div:last-child { font-weight: 650; }
+.mp-rate-counts > div + div:last-child { margin-top: 6px; padding-top: 12px; border-top: 1px solid #d6dee9; }
+.mp-rate-counts dd :is(span,strong) { display:inline-block; min-width: 4.9em; text-align:right; margin-left:6px; }
 .mp-rate-counts strong { color: #154ed6; }
-@media (max-width: 372px) {
+@media (max-width: 465px) {
   .mp-rate-counts { margin-block: 12px; }
   .mp-rate-counts dt { width:100%; font-size: 14px; }
   .mp-rate-counts dd { width:100%; display:flex; justify-content:space-between; }
