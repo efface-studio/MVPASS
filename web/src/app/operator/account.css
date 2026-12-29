@@ -1,38 +1,41 @@
 .operator-account {
   container: operator-account / inline-size;
-  width: min(1120px, 100%);
-  margin-inline: auto;
+  min-width: 0;
 }
 .operator-identity {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 18px;
-  padding-block: 32px;
-  border-bottom: 1px solid var(--color-line);
+  padding: 21px 24px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--section-radius);
+  background: white;
 }
 .operator-identity > span {
   display: grid;
   place-items: center;
-  width: 64px;
+  width: 48px;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: #f2edff;
+  border: 1px solid var(--color-line);
   color: var(--color-sea);
-  font-size: 25px;
+  font-size: 20px;
   font-weight: 680;
 }
-.operator-identity strong { font-size: 22px; font-weight: 680; letter-spacing: -.03em; overflow-wrap: anywhere; }
-.operator-account p { margin-top: 5px; color: var(--color-muted); font-size: 14px; line-height: 1.6; }
+.operator-identity strong { font-size: 19px; font-weight: 680; letter-spacing: -.03em; overflow-wrap: anywhere; }
+.operator-account p { margin-top: 4px; color: var(--color-muted); font-size: 13px; line-height: 1.6; }
 .operator-security {
   display: grid;
   grid-template-columns: 1.1fr 1fr;
-  margin-top: 38px;
+  margin-top: var(--desk-space);
+  gap: var(--desk-space);
 }
-.operator-security > section { min-width: 0; }
-.operator-security > section:first-child { padding-right: clamp(22px, 4cqw, 44px); }
-.operator-security > section + section { border-left: 1px solid var(--color-line); padding-left: clamp(22px, 4cqw, 44px); }
-.operator-security h2 { font-size: 19px; font-weight: 680; letter-spacing: -.03em; }
+.operator-security > section {
+  min-width: 0; background: white; padding: 18px 22px 5px; border: 1px solid var(--color-line); border-radius: var(--section-radius);
+}
+.operator-security h2 { font-size: 16px; font-weight: 670; letter-spacing: -.03em; }
+.security-title { padding-bottom: 10px; border-bottom: 1px solid var(--edge); }
 .security-line, .security-log li {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -40,25 +43,18 @@
   gap: 12px;
   border-bottom: 1px solid #edf0f5;
 }
-.security-line { padding: 24px 0; min-height: 104px; }
+.security-line { padding: 18px 0; min-height: 84px; }
+.security-line:last-child, .security-log li:last-child { border-bottom: none; }
 .security-line > svg, .security-log svg { color: #536178; stroke-width: 1.8px; width: 20px; height: 20px; }
 .security-line > svg { align-self: start; margin-top: 3px; }
-.security-line h3 { font-size: 16px; font-weight: 630; }
+.security-line h3 { font-size: 14px; font-weight: 630; }
 .security-line .btn { gap: 6px; padding-inline: 13px; }
 .security-line .btn svg { width: 15px; }
-.session-badge {
-  padding: 5px 9px;
-  color: #086049;
-  background: #e6f8f1;
-  border-radius: 6px;
-  font-size: 13px;
-  font-weight: 590;
-}
 .security-title { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 2px 14px; }
 .security-title .link { gap: 5px; font-size: 14px; }
 .security-title .link svg { width: 16px; height: 16px; }
-.security-log { margin-top: 12px; font-size: 15px; font-weight: 550; }
-.security-log li { padding: 18px 0; min-height: 58px; column-gap: 10px; }
+.security-log { margin: 0; font-size: 13px; font-weight: 550; }
+.security-log li { padding: 12px 0; min-height: 50px; column-gap: 10px; }
 .security-log svg { width: 17px; height: 17px; }
 .security-log time { color: var(--color-muted); font-size: 13px; font-weight: 450; font-variant-numeric: tabular-nums; }
 .operator-password { display: grid; gap: 17px; }
@@ -68,12 +64,12 @@
 .operator-password .icon { position: absolute; inset: 0 4px 0 auto; height: 100%; width: 40px; color: var(--color-muted); }
 .operator-password .icon svg { width: 19px; }
 @container operator-account (max-width: 850px) {
-  .operator-security { grid-template-columns: minmax(0, 1fr); gap: 34px; margin-top: 28px; }
-  .operator-security > section:first-child, .operator-security > section + section { padding: 0; border: 0; }
+  .operator-security { grid-template-columns: minmax(0, 1fr); }
+  .operator-security > section { padding: 14px 16px 4px; }
   .security-line { min-height: 92px; padding-block: 20px; }
 }
 @container operator-account (max-width: 445px) {
-  .operator-identity { padding-block: 23px; gap: 10px; }
+  .operator-identity { padding: 16px 14px; gap: 10px; }
   .operator-identity > span { width: 44px; font-size: 19px; }
   .operator-identity strong { font-size: 18px; }
   .operator-identity .btn { padding-inline: 11px; font-size: 13px; }
