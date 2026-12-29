@@ -72,12 +72,14 @@ def geometry(camera, person):
     }
 
 
-def quality(path, box):
+def quality(path, box, *, exposure=None, visit=None, index=None):
     with Image.open(path) as img:
         area = (box["x0"], box["y0"], box["x1"], box["y1"])
         tile = np.array(img.crop(area).convert("L"), dtype=np.float32)
     h, w = tile.shape
     check(min(h, w) >= 4, "unmeasurable input")
+    if exposure is not None:
+        exposure.sample(visit, index, tile)
     yy, xx = np.mgrid[:h, :w]
     ellipse = ((xx + 0.5 - w / 2) / (w * 0.39)) ** 2 + (
         (yy + 0.5 - h / 2) / (h * 0.39)
@@ -93,7 +95,7 @@ def quality(path, box):
     }
 
 
-def frames_for(root, visits):
+def frames_for(root, visits, *, exposure=None):
     for number, v in enumerate(visits):
         camera = CAMERAS[v.profile]
         for i, step in enumerate(v.frames):
@@ -108,14 +110,16 @@ def frames_for(root, visits):
                 "mm": v.mm,
                 "condition": v.condition,
                 **bounds,
-                **quality(root / (tag + ".jpg"), bounds),
+                **quality(
+                    root / (tag + ".jpg"), bounds, exposure=exposure, visit=v, index=i
+                ),
             }
 
 
-def campaign(root, study):
+def campaign(root, study, *, exposure=None):
     for profile in CAMERAS:
         path = root / study / f"{study}-{profile}"
-        yield from frames_for(path, visits(study, profile))
+        yield from frames_for(path, visits(study, profile), exposure=exposure)
 
 
 def summary(rows):
