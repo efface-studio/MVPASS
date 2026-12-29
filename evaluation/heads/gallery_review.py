@@ -36,10 +36,10 @@ COLUMNS = {
 }
 
 
-def read(folder: Path):
+def read(folder: Path, schema=COLUMNS):
     tables = {}
     signatures = {}
-    for name, fields in COLUMNS.items():
+    for name, fields in schema.items():
         path = folder / f"{name}.csv"
         with path.open("rb") as f:
             signatures[path.name] = hashlib.file_digest(f, "sha256").hexdigest()
