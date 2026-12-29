@@ -20,7 +20,7 @@ enum SurfaceNoiseChecks {
         }
     }
 
-    static func run(_ face: Face) {
+    static func run(_ face: Face, registration: Bool = false) {
         let pixels = [UInt8](repeating: 0, count: 1920 * 1080 * 4)
         let center = 640 * 180 + 320
         var grid = [Float](repeating: 0, count: 640 * 360)
@@ -44,8 +44,11 @@ enum SurfaceNoiseChecks {
                                         grid[center + y * 640 + x] = sensor.sample(z)
                                     }
                                 }
-                                let result = NativeSurface.conditioned(
-                                    grid, faces: [face], rgbWidth: rgb.width, rgbHeight: rgb.height)
+                                let result =
+                                    registration
+                                    ? NativeSurface.registration(grid, faces: [face], rgb: rgb)
+                                    : NativeSurface.conditioned(
+                                        grid, faces: [face], rgbWidth: rgb.width, rgbHeight: rgb.height)
                                 if result[center] != grid[center] { conditioned += 1 }
                                 let value = result.withUnsafeBufferPointer {
                                     DepthSurface(width: 640, height: 360, stride: 640, pixels: $0)
@@ -61,7 +64,9 @@ enum SurfaceNoiseChecks {
                 }
             }
         }
-        print("surface controls", clips, "center adjustments", conditioned, "three-frame streaks", failures)
+        print(
+            registration ? "registration controls" : "surface controls", clips, "center adjustments",
+            conditioned, "three-frame streaks", failures)
         precondition(clips == 180 && conditioned > 0 && failures == 0)
     }
 }

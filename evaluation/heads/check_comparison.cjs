@@ -35,6 +35,28 @@ async function inspect(browser, width) {
   const data = await page.evaluate(() => window.comparisonData);
   const proof = readFileSync(join(folder,"verification.md"),"utf8");
   assert.ok(proof.includes("미검증") && !/\/Users\/|\/private\/|file:\/\//.test(proof));
+  const history = readFileSync(join(folder,"development.md"),"utf8");
+  assert.ok(history.includes("개발 중간본") && !/\/Users\/|\/private\/|file:\/\//.test(history));
+  if (await page.locator("#interim").count()) {
+    const panel = page.locator("#interim");
+    const copy = await panel.textContent();
+    for (const phrase of ["개발 중간 결과", "배포 승인에 사용 불가", "실제 사람과 카메라", "미검증"]) {
+      assert.ok(copy.includes(phrase));
+    }
+    const rows = await panel.locator("table").first().locator("tbody tr").all();
+    assert.equal(rows.length, 2);
+    let outside = 0;
+    for (const row of rows) {
+      const [n, selected, rejected, held, missing] = (await row.locator("td").allTextContents()).map(x => Number(x.replaceAll(",", "")));
+      assert.equal(n,selected + rejected + held + missing);
+      outside += selected;
+    }
+    assert.equal((await page.locator("#interim-title .bad").textContent()).replaceAll(",", ""), outside + "건");
+    await panel.locator("summary").click();
+    assert.equal(await panel.locator("details tbody tr").count(), 10);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    await panel.locator("summary").click();
+  }
   for (const run of data.orders) {
     for (const [key, hash] of Object.entries(run)) {
       if (key.endsWith("_sha256")) assert.ok(proof.includes(hash));
@@ -43,10 +65,39 @@ async function inspect(browser, width) {
   for (const {engine, version, panels, independent = []} of data.candidates) {
     await press("platform", engine);
     await press("candidate", version);
-    const blocked = [...data.safety, ...data.dynamic, ...data.repeats, ...data.mixed].some(x =>
-      x.engine === engine && x.version === version && x.blocked);
-    assert.equal(await page.locator("#release").textContent(), blocked ? "배포 불가" : "배포 보류");
     const candidate = x => x.engine === engine && x.version === version;
+    const admissions = (data.admission || []).filter(candidate);
+    const firstSweeps = (data.light || []).filter(candidate);
+    assert.equal(await page.locator("#enrollment").isVisible(), !!firstSweeps.length);
+    if (firstSweeps.length) {
+      assert.equal(firstSweeps.length, 48);
+      const valid = firstSweeps.filter(x => !x.control);
+      assert.equal(valid.length, 30);
+      const totals = key => valid.reduce((t, x) => t + x[key], 0);
+      const text = await page.locator("#first-sweep .verdict").textContent();
+      assert.ok(text.includes(totals("attempts") + "회 중 " + totals("registered") + "회"));
+      assert.ok(text.includes("30개 중 " + totals("meets_95") + "개"));
+      const tables = page.locator("#first-sweep table");
+      assert.equal(await tables.first().locator("tbody tr").count(), 6);
+      assert.equal(await tables.last().locator("tbody tr").count(), 30);
+    }
+    const blocked = [...data.safety, ...data.dynamic, ...data.repeats, ...data.mixed].some(x =>
+      candidate(x) && x.blocked) || admissions.some(x => x.method !== "direct" && (x.wrong || x.duplicate_wrong)) ||
+      firstSweeps.some(x => x.control && x.registered);
+    assert.equal(await page.locator("#release").textContent(), blocked ? "배포 불가" : "배포 보류");
+    assert.equal(await page.locator("#admission").isVisible(), !!admissions.length);
+    if (admissions.length) {
+      assert.equal(admissions.length, 9);
+      const first = page.locator("#joint-review table").first().locator("tbody tr").first();
+      assert.equal(await first.locator("th").textContent(), "동시 승인");
+      const ref = admissions.find(x => x.arm === "front" && x.method === "review");
+      assert.equal(await first.locator("td").first().textContent(), ref.correct + " / " + ref.members);
+      for (const x of admissions) {
+        assert.equal(x.correct + x.missed + x.member_pending + x.member_wrong, x.members);
+        assert.equal(x.external_rejected + x.external_pending + x.external_wrong, x.external);
+        assert.equal(x.held_rejected + x.held_pending + x.held_wrong, x.held);
+      }
+    }
     const distances = data.dynamicDistance.filter(candidate);
     const gallery = data.dynamicGalleries.filter(candidate);
     assert.equal(await page.locator("#dynamic > .distance-review .by-gallery tbody tr").count(), gallery.length);
@@ -95,12 +146,32 @@ async function inspect(browser, width) {
       }
     }
     const alerts = page.locator("#safety > p");
+    const scenes = data.scenes.filter(candidate);
+    assert.equal(await page.locator("#hard-cases > .scroll tbody tr").count(), scenes.length);
+    for (const row of scenes) {
+      assert.equal(row.frames, row.total * 3);
+      assert.equal(row.frames, row.extracted + row.no_face + row.landmarks + row.closer + row.crowd + row.other_phase);
+    }
     const mixed = data.mixed.filter(candidate);
     assert.equal(await page.locator("#mixed").isVisible(), !!mixed.length);
     assert.equal(await page.locator("#track-review tbody tr").count(), mixed.length*2);
     for (const x of mixed) {
       assert.equal(x.blocked, x.direct_selected - x.prevented + x.introduced);
       assert.equal(x.total, x.blocked + x.changed + x.unknown + x.ambiguous + x.incomplete + x.empty);
+      if ("changed_candidate" in x) {
+        const first = mixed.find(y => y.study === x.study && !("changed_candidate" in y));
+        assert.equal(x.total, first.total);
+        for (const k of ["changed_candidate", "changed_direct"]) {
+          assert.ok(Number.isInteger(x[k]) && x[k] >= 0 && x[k] <= x.total);
+        }
+        assert.ok((await page.locator("#track-review").textContent()).includes("역순으로 다시 실행"));
+      }
+    }
+    const crowd = mixed.filter(x => x.study === "stress");
+    if (crowd.length) {
+      assert.deepEqual(crowd.map(x => x.scene).sort(), ["foreground", "single", "tie"]);
+      const text = await page.locator("#track-review").textContent();
+      for (const label of ["단독", "앞사람 교체", "같은 거리의 두 사람"]) assert.ok(text.includes(label));
     }
     const coverage = data.coverage.filter(candidate);
     assert.equal(await page.locator("#coverage").isVisible(), !!coverage.length);
@@ -128,6 +199,10 @@ async function inspect(browser, width) {
     const sizes = data.scale.filter(candidate);
     assert.equal(await page.locator("#sizes").isVisible(), !!sizes.length);
     if (sizes.length) {
+      const scaleHashes = data.orders.filter(x => candidate(x) && x.study === "scale");
+      assert.equal(await page.locator("#gallery-repeat .orders code").count(), scaleHashes.length*4);
+      const retest = data.repeats.filter(x => candidate(x) && x.study === "scale");
+      assert.equal(await page.locator("#gallery-repeat .repeat-sizes").count(), retest.length);
       for (const scope of ["same", "cross", "all"]) {
         await press("scope-select", scope);
         const seq = page.locator("#gallery-review table").first();
@@ -135,6 +210,16 @@ async function inspect(browser, width) {
         const matched = sizes.filter(x => x.scope === scope && x.method === "seq");
         const selected = await seq.locator("tbody td:last-child").allTextContents();
         assert.deepEqual(selected, matched.map(x => x.blocked.toLocaleString("ko-KR")));
+        if (retest.length) {
+          const repeated = data.repeatScale.filter(x => candidate(x) && x.scope === scope);
+          const retry = page.locator("#gallery-repeat .repeat-sizes table").first();
+          const chosen = await retry.locator("tbody td:last-child").allTextContents();
+          assert.deepEqual(chosen, repeated.filter(x => x.method === "seq").map(x => x.blocked.toLocaleString("ko-KR")));
+          if (scope === "all") {
+            for (const k of ["total", "members", "nonmembers", "blocked"])
+              assert.equal(repeated.reduce((s, x) => s + x[k], 0), retest[0][k]);
+          }
+        }
       }
     }
     const incidents = data.risk.filter(x => candidate(x) && x.selections);

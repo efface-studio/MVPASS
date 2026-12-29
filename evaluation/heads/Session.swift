@@ -69,8 +69,11 @@ struct HeadSession {
                 } else {
                     #if MVPASS_SURFACE_REPLAY
                         #if MVPASS_ENROLLMENT_SURFACE
-                            let surfaceGrid = NativeSurface.conditioned(
-                                grid, faces: faces, rgbWidth: rgb.width, rgbHeight: rgb.height)
+                            let surfaceGrid =
+                                enrolling
+                                ? NativeSurface.registration(grid, faces: faces, rgb: rgb)
+                                : NativeSurface.conditioned(
+                                    grid, faces: faces, rgbWidth: rgb.width, rgbHeight: rgb.height)
                         #else
                             let surfaceGrid =
                                 enrolling

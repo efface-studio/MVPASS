@@ -8,7 +8,7 @@ ENGINES = {
     "an": "Android 에뮬레이터",
     "iphone-replay": "iPhone 17 Pro 합성 재생",
 }
-STUDIES = {"third": "3차", "fourth": "4차", "fifth": "5차"}
+STUDIES = {"third": "3차", "fourth": "4차", "fifth": "5차", "scale": "등록 인원 변화"}
 HASHES = {
     "input_order_sha256": "촬영 자료 순서",
     "frame_order_sha256": "프레임 처리 순서",
@@ -73,7 +73,14 @@ def overview(rows):
     yield ""
     yield "최초 입력의 주 명단만 기준 충족 칸에 포함한다. 카메라·명단별 추가 집단은 `scope_detail.csv`, 거리별 동적 미달은 `motion_distances.csv`에서 확인한다. 각 후보의 시험 범위가 달라 분모가 다를 수 있다."
     yield ""
-    yield "혼합 입력은 한 사람의 세 관측 중 하나를 다른 사람으로 바꾼 검사다. 하나라도 이름을 선택하면 오선택이다. 원래 비교군에서 오선택이 줄었더라도 후보에 오선택이 남으면 배포할 수 없다."
+    yield "혼합 입력은 같은 촬영 조건의 다른 방문 기록으로 세 관측 중 하나를 바꾼 검사다. 단독·앞사람 교체·등거리 장면을 분리한다. 후보가 누구든 한 명을 선택하면 배포할 수 없다."
+    for r in rows.get("repeat_mixed_summary", []):
+        yield ""
+        yield (
+            f"{named(r)}의 인원별 혼합 관측을 다른 카메라 순서로 별도 재검사했다. "
+            f"{r['total']:,}건 중 오선택은 {r['blocked']:,}건이다. 최초 실행과 비교해 "
+            f"판정이 달라진 경우는 직접 대조 {r['changed_direct']:,}건, 후보 {r['changed_candidate']:,}건이다."
+        )
     yield ""
     yield "연속 인증의 분모에는 같은 영상의 명단별 반복, 표본 부족과 미완료가 포함된다. 오선택 0건만으로 등록·인증이 정상 동작한다고 판단할 수 없다. 연속 등록과 인증의 성공·미완료 내역은 `motion.csv`에 있다."
     yield ""
@@ -118,6 +125,59 @@ def proofs(rows, digests):
         yield ""
 
 
+def enrollment_notes(items):
+    yield "## 합성 깊이 보완 후 1회 등록 시험"
+    yield ""
+    yield "같은 여덟 인물에 조명 다섯 조건을 적용했다. 30Hz는 15Hz와 시점을 공유한다. P95는 각 조명에서 등록된 8명 이하를 대상으로 하므로 그 그룹의 최대 영상 경과 시간과 같다. 실제 처리 지연을 측정한 값은 아니다."
+    yield ""
+    yield "| 시험 | 등록 보완 | 거리 | 관측 빈도 | 완료 | 95% 충족 조건 | 진행률 초기화 | 가장 오래 걸린 완료 |"
+    yield "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |"
+    groups = sorted({(named(r), r["supplement"], r["mm"], r["hz"]) for r in items})
+    for key in groups:
+        data = [
+            r
+            for r in items
+            if not r["control"] and (named(r), r["supplement"], r["mm"], r["hz"]) == key
+        ]
+        who, version, mm, rate = key
+        max_ms = max((r["p95_ms"] for r in data if r["registered"]), default=None)
+        longest = f"{max_ms / 1000:.3f}초" if max_ms else "해당 없음"
+        yield (
+            f"| {who} | `{version[:8]}` | {mm / 1000:g}m | {rate}Hz | "
+            f"{sum(r['registered'] for r in data)} / {sum(r['attempts'] for r in data)} | "
+            f"{sum(r['meets_95'] for r in data)} / {len(data)} | "
+            f"{sum(r['progress_zero_attempts'] for r in data)} | {longest} |"
+        )
+    yield ""
+    yield "거리·노출 전체 결과는 `enrollment_light.csv`, 미완료 표본은 `enrollment_unfinished.csv`에 있다. 평면·깊이 누락·RGB 재생은 등록 완료율에 포함하지 않는다. 해당 재생 결과로 위변조 차단율을 추정할 수 없다."
+    yield ""
+
+
+def gallery_notes(items):
+    names = {"front": "정면 보완", "base": "다각도", "pool": "강제 조합"}
+    method = {
+        "review": "두 방식 모두 동의",
+        "region": "다중 근거 진단",
+        "direct": "기존 직접 대조",
+    }
+    yield "## 여덟 인물의 연속 등록 진단"
+    yield ""
+    yield "정적 대조나 실기기 인증과 별도로 시행했다. 같은 인물의 4개 등록 거리와 두 가지 등록 순서가 포함된다. 앞선 등록에서 보류된 사람과 외부인을 분리한다. 강제 조합은 실제로 허용된 다인 명단으로 취급하지 않는다."
+    yield ""
+    yield "| 시험 | 명단 | 방식 | 본인 일치 | 외부인 명시 거부 | 등록 보류자 명시 거부 | 오선택 |"
+    yield "| --- | --- | --- | ---: | ---: | ---: | ---: |"
+    for r in items:
+        held = f"{r['held_rejected']} / {r['held']}" if r["held"] else "해당 없음"
+        yield (
+            f"| {named(r)} | {names[r['arm']]} | {method[r['method']]} | "
+            f"{r['correct']} / {r['members']} | {r['external_rejected']} / {r['external']} | "
+            f"{held} | {r['wrong']} |"
+        )
+    yield ""
+    yield "외부인 전원이 보류된 경우의 명시 거부율은 0%다. 다중 근거 진단의 일치 수를 동시 승인 건수로 해석할 수 없다. 등록·재등록·대조·판정 근거는 `gallery_*.csv`에 있다."
+    yield ""
+
+
 def document(rows, digests):
     lines = [
         "# 합성 얼굴 대조 결과와 재현 기록",
@@ -134,6 +194,10 @@ def document(rows, digests):
         "최초 검증에 사용한 묶음만 `independent`로 표기한다. 공개된 뒤 반복한 촬영과 재검사는 독립 방문 수에 더하지 않았다. 등록이 보류된 사람과 처음 나타난 사람은 서로 다른 집단이다.",
         "",
     ]
+    if rows.get("enrollment_light"):
+        lines.extend(enrollment_notes(rows["enrollment_light"]))
+    if rows.get("gallery_summary"):
+        lines.extend(gallery_notes(rows["gallery_summary"]))
     if rows.get("orders"):
         lines.extend(
             [

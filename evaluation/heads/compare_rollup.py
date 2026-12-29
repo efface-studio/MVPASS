@@ -10,16 +10,19 @@ from compare_mixed import record_tracks
 from compare_motion import align, change_rows, panels, record_sessions
 from compare_order import record_order
 from compare_phone import add_device
-from compare_repeat import repeat_study
+from compare_repeat import record_repeat, repeat_study
 from compare_rosters import FRESH, fresh, paired_fresh
 from compare_safety import audit_stills, motion_counts, read_motion
 from compare_scope import record_scope
 from compare_summary import cells, frame_rows, paired, visit_row
 from compare_trials import STAGES, cohorts, compare, registration_rows, verify_primary
 from compare_visibility import describe
+from enrollment_light import record as record_enrollment
 from evidence import Evidence
 from frame_quality import campaign as optical_campaign
 from frame_quality import summary as optical_summary
+from gallery_totals import record as record_gallery
+from mixed_tracks import scenes as mixed_scenes
 from observations import check
 from optical_overlap import Exposure
 from registries import validate_orders
@@ -131,8 +134,9 @@ class Report:
         comparison(self, scope, direct, raw)
         record_order(self, scope, direct, direct=True, repeat=repeat)
 
-    def static(self, key, path, study, candidate=None):
-        raw = evidence(path, study)
+    def static(self, key, path, study, candidate=None, *, raw=None):
+        if raw is None:
+            raw = evidence(path, study)
         snapshot, counts, incidents = still(path, study, raw=raw)
         if candidate and candidate.direct:
             self.direct(candidate, study, raw)
@@ -166,20 +170,39 @@ class Report:
 
     def scale(self, c):
         e = ScaleEvidence(self.inputs.source(c.platform, "scale", c))
+        if c.direct or "scale" in c.repeats:
+            record_order(self, {**c.key, "study": "scale"}, e)
         if c.direct:
             self.direct(c, "scale", e)
-        if "scale" in c.mixed:
-            record_tracks(self, c, "scale", e)
+        first = record_tracks(self, c, "scale", e) if "scale" in c.mixed else None
         self.append("registrations", {**c.key, "study": "scale"}, registration_rows(e))
         counts, incidents = audit_stills(e)
         self.safety(c.key, "scale", counts, incidents)
         record_scope(self, {**c.key, "study": "scale"}, e, counts)
-        self.append("scale_groups", c.key, details(e))
-        self.append("scale_summary", c.key, summaries(e))
-        self.append("scale_mutual", c.key, mutual(e))
-        self.append("scale_decisions", c.key, certificates(e))
-        self.append("scale_pairs", c.key, pairs(e))
-        self.append("scale_frames", c.key, evidence_frames(e))
+        self.scale_tables(c, e)
+        if "scale" in c.repeats:
+            repeated = ScaleEvidence(
+                self.inputs.source(c.platform, "scale", c, repeat=True)
+            )
+            record_repeat(self, c, "scale", e, repeated)
+            self.append(
+                "repeat_scale_registrations", c.key, registration_rows(repeated)
+            )
+            self.scale_tables(c, repeated, prefix="repeat_")
+            if c.repeat_scale_mixed:
+                check(first is not None, "missing mixed control")
+                record_tracks(self, c, "scale", repeated, first=first)
+
+    def scale_tables(self, c, e, *, prefix=""):
+        for name, build in (
+            ("groups", details),
+            ("summary", summaries),
+            ("mutual", mutual),
+            ("decisions", certificates),
+            ("pairs", pairs),
+            ("frames", evidence_frames),
+        ):
+            self.append(f"{prefix}scale_{name}", c.key, build(e))
 
     def dynamic(self, key, candidate=None):
         for session, path in self.inputs.dynamic(key["engine"], candidate):
@@ -242,6 +265,10 @@ class Report:
             self.dynamic(c.key, c)
             if c.scale_commit:
                 self.scale(c)
+            if c.gallery_revisions:
+                record_gallery(self, c)
+            if c.enrollment_commit:
+                record_enrollment(self, c)
             if c.version != "locked":
                 self.entries.append(
                     {
@@ -287,7 +314,9 @@ class Report:
         )
         check(len(self.rows["incidents"]) == actual, "lost unsafe decision")
         check(
-            sum(r["blocked"] for r in self.rows["repeat_summary"])
+            len(self.rows["repeat_summary"])
+            == sum(len(c.repeats) for c in self.inputs.candidates)
+            and sum(r["blocked"] for r in self.rows["repeat_summary"])
             == len(self.rows["repeat_incidents"]),
             "lost unsafe repeat decision",
         )
@@ -299,10 +328,19 @@ class Report:
         check(len(self.rows["direct_summary"]) == expected, "lost direct control")
         check(
             len(self.rows["mixed_summary"])
-            == sum(len(c.mixed) for c in self.inputs.candidates)
+            == sum(
+                len(mixed_scenes(s)) for c in self.inputs.candidates for s in c.mixed
+            )
             and sum(r["blocked"] for r in self.rows["mixed_summary"])
             == len(self.rows["mixed_incidents"]),
             "lost mixed control",
+        )
+        check(
+            len(self.rows["repeat_mixed_summary"])
+            == sum(c.repeat_scale_mixed for c in self.inputs.candidates)
+            and sum(r["blocked"] for r in self.rows["repeat_mixed_summary"])
+            == len(self.rows["repeat_mixed_incidents"]),
+            "lost mixed repeat",
         )
 
     def web(self):
@@ -311,11 +349,16 @@ class Report:
             "safety": self.rows["security"],
             "coverage": self.rows["scope_summary"],
             "scenes": self.rows["scenes"],
-            "mixed": self.rows["mixed_summary"],
+            "mixed": self.rows["mixed_summary"] + self.rows["repeat_mixed_summary"],
             "dynamic": self.rows["motion"],
             "dynamicDistance": self.rows["motion_distances"],
             "dynamicEnrollment": self.rows["motion_enrollment"],
             "dynamicGalleries": self.rows["motion_galleries"],
+            "admission": self.rows["gallery_summary"],
+            "phoneProof": self.rows["phone_order"],
+            "phoneTiming": self.rows["phone_timing"],
+            "light": self.rows["enrollment_light"],
+            "lacking": self.rows["enrollment_unfinished"],
             "motionPanels": self.rows["motion_panels"],
             "risk": self.rows["risk"],
             "confusions": self.rows["risk_groups"],
@@ -329,4 +372,6 @@ class Report:
             "overlap": self.rows["overlap"],
             "scale": self.rows["scale_summary"],
             "mutual": self.rows["scale_mutual"],
+            "repeatScale": self.rows["repeat_scale_summary"],
+            "repeatMutual": self.rows["repeat_scale_mutual"],
         }

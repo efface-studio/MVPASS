@@ -10,7 +10,40 @@ from observations import check
 # Byte 0 denotes missing evidence. Unsafe selections use their ASCII label.
 HELD = ("unknown", "changed", "ambiguous", "incomplete", "empty")
 NO_WINNER = {reason: i for i, reason in enumerate(HELD, 1)}
-DEVELOPMENT = ("third", "scale", "core", "holdout", "blind", "extended", "bands")
+DEVELOPMENT = (
+    "third",
+    "scale",
+    "core",
+    "holdout",
+    "blind",
+    "extended",
+    "bands",
+    "stress",
+)
+
+
+def scenes(study):
+    return ("single", "foreground", "tie") if study == "stress" else ("single",)
+
+
+def scene_type(study, visit):
+    """Crowd controls refer to a change in camera inputs, not a unique true identity."""
+    kind = visit.condition.split("-")[0]
+    if study != "stress" or kind not in {"pair", "group", "tie"}:
+        check(all(len(f.people) == 1 for f in visit.frames), "unexpected crowd")
+        return "single"
+    for f in visit.frames:
+        check(len(f.people) == (3 if kind == "group" else 2), "mixed crowd size")
+        front, *others = f.people
+        check(front.label == visit.subject, "mixed foreground label")
+        for other in others:
+            check(
+                (other.distance == front.distance)
+                if kind == "tie"
+                else (other.distance > front.distance),
+                "mixed foreground depth",
+            )
+    return "tie" if kind == "tie" else "foreground"
 
 
 @dataclass(frozen=True)
@@ -18,6 +51,7 @@ class Track:
     camera: str
     available: bool
     offset: int
+    scene: str
 
 
 class MixedPlan:
@@ -38,16 +72,16 @@ class MixedPlan:
             check(
                 dataset == f"{study}-{v.profile}" and len(v.frames) == 3, "track input"
             )
-            check(all(len(f.people) == 1 for f in v.frames), "cannot mix a crowd")
+            scene = scene_type(study, v)
             complete = all(
                 evidence.frames[dataset, f"{tag}_{i:04}"].extracted for i in range(3)
             )
-            by_scene[dataset, v.mm, v.condition, tuple(f.ms for f in v.frames)].append(
-                (tag, v.subject, complete)
-            )
+            by_scene[
+                dataset, scene, v.mm, v.condition, tuple(f.ms for f in v.frames)
+            ].append((tag, v.subject, complete))
         self.tracks = {}
         self.size = 0
-        for (ds, *_), visits in by_scene.items():
+        for (ds, scene, *_), visits in by_scene.items():
             check(len({subject for _, subject, _ in visits}) > 1, "no eligible donor")
             camera = ds.split("-")[-1]
             check(camera in self.sources, "no references")
@@ -55,7 +89,9 @@ class MixedPlan:
                 if left == right:
                     continue
                 for i in ("0", "1", "2"):
-                    self.tracks[ds, a, b, i] = Track(camera, ok_a and ok_b, self.size)
+                    self.tracks[ds, a, b, i] = Track(
+                        camera, ok_a and ok_b, self.size, scene
+                    )
                     self.size += len(self.sources[camera])
         check(self.size > 0, "no eligible comparisons")
 

@@ -10,6 +10,62 @@ from make_comparison import load_manifest, save_manifest
 
 
 class PlanTests(unittest.TestCase):
+    def test_enrollment_diagnostic_requires_its_own_full_source_revision(self):
+        args = ("ap", "v4", "123abce", ("core",))
+        for sessions, value in (((), "a" * 40), (("ap-laps",), "wrong")):
+            with self.assertRaises(ValueError):
+                Candidate(*args, sessions=sessions, enrollment_commit=value)
+        sample = Candidate(*args, sessions=("ap-laps",), enrollment_commit="d" * 40)
+        with tempfile.TemporaryDirectory() as folder:
+            save_manifest(Path(folder) / "plan.json", [sample])
+
+    def test_gallery_diagnostics_need_tracking_and_both_source_revisions(self):
+        args = ("ap", "v4", "123abce", ("core",))
+        revisions = ("a" * 40, "b" * 40)
+        for names, revs in (((), revisions), (("ap-laps", "ap-pairs"), ("a",))):
+            with self.assertRaises(ValueError):
+                Candidate(*args, sessions=names, gallery_revisions=revs)
+        trial = Candidate(
+            *args, sessions=("ap-laps", "ap-pairs"), gallery_revisions=revisions
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            save_manifest(Path(folder) / "plan.json", [trial])
+
+    def test_mixed_repeat_requires_both_originals_and_an_independent_file(self):
+        params = {
+            "platform": "ap",
+            "version": "v4",
+            "commit": "abcd123",
+            "studies": ("core",),
+            "direct": True,
+            "scale_commit": "ae7123b",
+            "mixed": ("scale",),
+            "repeats": ("scale",),
+            "repeat_scale_mixed": True,
+        }
+        for key in ("mixed", "repeats"):
+            with self.assertRaises(ValueError):
+                Candidate(**{**params, key: ()})
+        trial = Candidate(**params)
+        with tempfile.TemporaryDirectory() as folder:
+            plan = object.__new__(Inputs)
+            plan.root = Path(folder)
+            plan.digests = {}
+            base = trial.folder(plan.root)
+            (base / "repeat").mkdir(parents=True)
+            first = base / "ap-mixed-scale.tsv"
+            first.write_bytes(b"1")
+            second = base / "repeat" / first.name
+            second.write_bytes(b"1")
+            plan.mixed_log(trial, "scale", direct=False)
+            with self.assertRaises(ValueError):
+                plan.mixed_log(trial, "scale", direct=False, repeat=True)
+            second.write_bytes(b"2")
+            self.assertEqual(
+                plan.mixed_log(trial, "scale", direct=False, repeat=True), second
+            )
+            self.assertIn("v4/repeat/" + first.name, plan.digests)
+
     def test_public_plan_omits_device_folders_and_reloads_revisions(self):
         with tempfile.TemporaryDirectory() as d:
             a = Candidate(
@@ -20,12 +76,16 @@ class PlanTests(unittest.TestCase):
                 ("ap-pairs",),
                 direct=True,
                 independent=("fourth",),
-                repeats=("fourth",),
-                mixed=("third",),
+                scale_commit="abcdef0",
+                repeats=("fourth", "scale"),
+                mixed=("third", "scale"),
+                repeat_scale_mixed=True,
             )
             path = Path(d) / "plan.json"
             with self.assertRaises(ValueError):
-                save_manifest(path, [PhoneReplay(Path(d), "abc1234", "baseline-first")])
+                save_manifest(
+                    path, [PhoneReplay(Path(d), "abc1234", "baseline-first", "a" * 64)]
+                )
             self.assertFalse(path.exists())
             save_manifest(path, [a])
             self.assertEqual([a], list(load_manifest(path)))
@@ -108,9 +168,15 @@ class PlanTests(unittest.TestCase):
 
     def test_repeats_require_matching_first_run_and_separate_evidence(self):
         args = ("an", "v4", "abc1234", ("core", "fourth"))
-        for repeats in (("core",), ("third",), ("fourth", "fourth")):
+        for repeats in (("core",), ("third",), ("fourth", "fourth"), ("scale",)):
             with self.assertRaises(ValueError):
                 Candidate(*args, repeats=repeats)
+        with_scale = Candidate(
+            *args, scale_commit="edf1234", repeats=("scale", "fourth")
+        )
+        self.assertNotIn("scale", with_scale.independent)
+        with self.assertRaises(ValueError):
+            Candidate(*args, scale_commit="edf1234", independent=("scale",))
         c = Candidate(*args, repeats=("fourth",))
         with tempfile.TemporaryDirectory() as folder:
             plan = object.__new__(Inputs)

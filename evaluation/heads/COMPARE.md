@@ -32,13 +32,29 @@ node "$src/check_comparison.cjs" "$VIEW/comparison" chromium
 node "$src/check_comparison.cjs" "$VIEW/comparison" webkit
 ```
 
+## 개발 중간본 다시 만들기
+
+두 순서의 기기 재생을 포함한 1~3차 묶음과 [개발 부록](../../docs/results/heads-448-development.md)에 기록된 원본 로그를 준비한다. 이때 `FIRST_REPORT`는 해당 묶음의 `study-plan.json`과 `sha256.txt`가 있는 폴더다. 아래 명령은 최종 화면과 다른 `comparison-preview` 폴더만 새로 만들며 기존 결과를 덮어쓰지 않는다.
+
+```bash
+python "$src/make_interim.py" "$FIRST_REPORT" "$RUN" "$VIEW"
+(cd "$VIEW/comparison-preview" && shasum -a 256 -c sha256.txt)
+node "$src/check_comparison.cjs" "$VIEW/comparison-preview" chromium
+node "$src/check_comparison.cjs" "$VIEW/comparison-preview" webkit
+```
+
+중간본 전용 `interim_summary.csv`는 4B·4C의 공개 자료별 집계다. `interim_cases.csv`는 이름 오선택과 정상적인 등거리 보류를 포함해 본인 일치·명시적 거부 외의 모든 판정을 보존한다. 독립 시험의 분모에 합산하지 않는다.
+
 ## 입력과 판독 이력
 
 - 최초 판독은 `BASE/out/`에 보존한다. 1차 이후의 기존 방식 재실행은 `RUN/apple/ap-<study>-before.tsv`와 `RUN/android/an-<study>-before.tsv`에 저장한다.
 - 후보의 기본 파일명은 `ap-<study>.tsv` 또는 `an-<study>.tsv`다. 1차 후보만 각 플랫폼 폴더에 직접 두고 다른 후보는 `v2/`, `v3/`처럼 별도 디렉터리에 둔다. `locked`는 이전의 동적 등록 명단을 유지하고 인증만 비교한 `apple/provisional/locked-pairs.tsv`다.
 - 처음 보는 시험 묶음은 `independent`에 한 번만 지정한다. `partial`은 일부 시험만 재생했음을 표시한다. `direct`가 참이면 같은 프레임의 판정을 별도로 기록한 `-direct.tsv`가 필요하다. `repeats`는 같은 후보 폴더 아래 `repeat/`에 별도 로그를 둔다. 두 실행의 실제 등록·판정 순서를 확인한다.
+- 인원별 추가 실험은 `scale_commit`을 함께 기록한 경우에만 `repeats`에 `scale`을 지정할 수 있다. 이 실험은 공개 자료를 다시 이용하므로 `independent`에 넣을 수 없다. 첫 재생의 순서가 FHD·HD·광각이면 재검사는 광각·HD·FHD이고, HD·FHD·광각이면 광각·FHD·HD이다. 등록 인물과 촬영 시점의 순서는 두 경우 모두 바꾸지 않는다.
 - 추가 입력 폴더는 `RUN/<study>/<study>-<camera>/`다. 1·2차는 원래 등록 프레임과 바이트 단위로 대조한다. 규모군은 2차의 기존 장면도 재사용했다. 3차 이후 등록부터 다시 측정한다. [1차](../../docs/results/heads-448-plan.md), [2차](../../docs/results/heads-448-blind.md), [3차](../../docs/results/heads-448-third.md), [4차](../../docs/results/heads-448-fourth.md), [5차](../../docs/results/heads-448-fifth.md) 및 [실행 순서](../../docs/results/heads-448-order.md)를 참조한다.
 - 최초와 순서 변경 재생은 판단별 근거를 서로 대조하며 합산하지 않는다. 동일한 프레임 처리 시간까지 통째로 복사한 기록은 인정하지 않는다.
+- 여덟 명의 동적 등록을 추가로 검사했다면 Apple의 `sessions`에 `ap-pairs`와 `ap-laps`를 지정하고 `gallery_revisions` 배열에 등록 진단과 판정 사유 출력 커밋의 40자리 해시를 차례로 넣는다. 같은 후보의 `admission/gallery/`에 `orders.csv`, `duplicates.csv`, `scans.csv`, `causes.csv`를 모두 두어야 한다. 보류자를 포함한 명단과 정면 보완 명단을 분리하고 기존 판정과 다중 근거가 모두 일치한 결과를 우선 표시한다.
+- [별도 등록 실험](fusion/README.md)의 `C4c` 첫 동작은 같은 후보의 `admission/`에서 `summary.csv`, `distances.csv`, `unfinished.csv`를 검산한다. 이때 `sessions`에 `ap-laps`를 포함하고 `enrollment_commit`에 합성 깊이 보조 커밋의 40자리 해시를 지정한다. 15Hz와 30Hz는 같은 동작의 재생 자료다. 각 조건에서 완료한 인원은 최대 8명이므로 최근접 순위 방식의 P95가 최댓값이다. 평면·깊이 누락·RGB 재생이 하나라도 등록되면 해당 후보를 배포 불가로 표시한다.
 
 ### 입력을 다시 생성할 경우
 
@@ -64,7 +80,13 @@ Apple의 `supported` 계열은 정적 `Q`와 직접 비교 `D`를 함께 출력�
 
 혼합 관측 시험 `mixed`는 공개 개발 자료에서만 진행한다. 3차는 `ap-mixed.tsv` 또는 `an-mixed.tsv`, 다른 묶음은 `ap-mixed-<study>.tsv` 등이며 직접 비교군은 `-direct.tsv`다. 두 파일 모두 `X`행만 남긴다. Apple 직접 비교의 `Y`행은 첫 필드를 `X`로 바꾼다. 각 파일에 대해 원본 TSV 또는 gzip으로 압축한 `.tsv.gz` 중 하나만 둔다.
 
+`mixed_summary.csv`의 `scene`은 단독(`single`), 앞사람이 바뀐 다인 장면(`foreground`), 두 사람이 같은 거리에 있는 장면(`tie`)을 구분한다. 마지막 두 조건은 `stress`에서만 사용한다. 다인 장면의 교체 전후에 같은 사람이 배경에 남을 수 있다. 동일 거리에서는 정답 인물을 지정하지 않으며, 혼합 시험에서는 이름을 선택하면 모두 실패다. 특징 부족과 관측 불일치를 미등록자 명시 거부율에 합산하지 않는다.
+
+`repeat_scale_mixed`를 참으로 설정하려면 `repeats`와 `mixed` 양쪽에 `scale`을 지정하고, 원본과 같은 확장자로 `repeat/`에 인원별 혼합 로그를 추가한다. 정적 대조만 반복한 경우에는 지정하지 않는다. 두 실행은 `mixed_summary.csv`와 `repeat_mixed_summary.csv`로 분리한다. 후자의 `changed_candidate`와 `changed_direct` 열에는 카메라와 방문 쌍, 관측 위치, 명단별로 판정 사유 또는 선택 결과가 달라진 수를 기록한다.
+
 ## 수치 해석
+
+화면의 [4차 시험 전 오선택 기록](../../docs/results/heads-448-development.md)은 `development.md`로 함께 제공한다. 공개한 촬영 자료에서 안경과 교체 관측의 실패를 확인한 개발 중간본만 담았으며, 독립 자료나 재검사 결과에 합산하지 않는다.
 
 | 파일 | 확인하는 항목 |
 | --- | --- |
@@ -74,6 +96,12 @@ Apple의 `supported` 계열은 정적 `Q`와 직접 비교 `D`를 함께 출력�
 | `security.csv`, `incidents.csv`, `risk_groups.csv` | 전체 명단의 오선택, 개별 사례, 여러 명단에서 반복된 동일 사례 |
 | `scale_summary.csv`, `scale_mutual.csv` | 실제 등록된 인원, 단독 성공자를 합친 모의 명단, D와 O의 양방향 검사 |
 | `motion_enrollment.csv`, `motion_distances.csv` | 등록·방문 거리별 판정과 입력 시간. 영상 시점과 처리 시간을 구분 |
+| `motion_galleries.csv` | 동적 등록을 마친 명단별 방문 검사 |
+| `enrollment_light.csv`, `enrollment_unfinished.csv` | 첫 동작의 거리·조명별 등록과 표본을 모으지 못한 방향 |
+| `scenes.csv`, `scene_detail.csv`, `failure_phases.csv` | 등장인물·장면별 대조와 특징 확보 실패 단계 |
+| `gallery_summary.csv`, `gallery_orders.csv`, `gallery_duplicates.csv` | 8명 등록과 재등록 시도 및 명단별 대조 |
+| `gallery_scans.csv`, `gallery_causes.csv` | 두 판정의 일치 여부와 직접 대조에서 결론을 내리지 못한 사유 |
 | `direct_summary.csv`, `mixed_summary.csv`, `repeat_summary.csv` | 직접 대조의 변화, 관측 도중 인물이 바뀐 시험, 순서를 바꾼 재실행 |
+| `repeat_scale_summary.csv`, `repeat_scale_mutual.csv` | 재검사한 인원별 명단, D·O 단독 등록의 양방향 대조 |
 
 CSV는 `evidence.zip`에 묶여 있다. 비어 있는 선택 검사 파일은 생략한다. 실행한 범위는 `versions.csv`에서 확인한다. 명단에 없는 인물은 세 관측의 근거를 갖추고 명시적으로 거부한 경우만 성공이다. 동률, 판정 불가, 미완료와 명단 부재를 명시적 거부로 세지 않는다.
