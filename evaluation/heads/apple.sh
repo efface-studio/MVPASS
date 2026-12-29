@@ -9,6 +9,11 @@ shift 2
 extras=()
 case "$kind" in
   compare) entry=Compare ;;
+  paired|paired-check)
+    entry=fusion/CompareStudy
+    if [[ "$kind" == paired-check ]]; then entry=fusion/Checks; fi
+    extras=(evaluation/heads/fusion/{NativeDetail,PairedSampler,PairedMatch}.swift)
+    ;;
   motion) entry=Motion; extras=(evaluation/heads/{Depth,Session}.swift) ;;
   *) exit 2 ;;
 esac
