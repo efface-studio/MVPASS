@@ -5,7 +5,7 @@ struct PairedTemplate {
     private let references: [PairedView]
     private let centroidLength: Double
 
-    // Concatenate the two unit vectors with equal weights. Compute the norm
+    // Concatenate the four unit vectors with equal weights. Compute the norm
     // of their five-pose mean from its Gram matrix, keeping Vector opaque.
     init(_ references: [PairedView]) throws {
         guard references.count == 5 else { throw Retry("incomplete") }
@@ -20,24 +20,30 @@ struct PairedTemplate {
         originals = references.map(\.direct)
     }
 
-    func support(_ probe: PairedView) -> Double {
-        var sum = 0.0
-        var peak = -1.0
-        for view in references {
-            let cosine = probe.pairedCosine(view)
-            peak = max(peak, cosine)
-            sum += cosine
-        }
+    private func support(_ cosines: [Double]) -> Double {
         // The best pose contributes at most half. Similarity to the unit
         // centroid requires support across the other captured poses as well.
-        let centroid = sum / (Double(references.count) * centroidLength)
-        return (peak + min(1, max(-1, centroid))) / 2
+        let centroid = cosines.reduce(0, +) / (Double(references.count) * centroidLength)
+        return (min(1, cosines.max() ?? -1) + min(1, max(-1, centroid))) / 2
+    }
+
+    // Sum each pose's dot products before normalization. This is the unit
+    // mean of the visit measured against the same reference pose in all
+    // frames, not the mean of three independently maximized scores.
+    fileprivate func evaluate(_ probes: [PairedView], norm: Double) -> (frames: [Double], visit: Double) {
+        let comparisons = probes.map { probe in references.map { probe.pairedCosine($0) } }
+        let pooled = references.indices.map { i in
+            comparisons.reduce(0.0) { $0 + $1[i] } / norm
+        }
+        return (comparisons.map(support), support(pooled))
     }
 }
 
 extension PairedView {
     fileprivate func pairedCosine(_ other: PairedView) -> Double {
-        (direct.similarity(other.direct) + reflected.similarity(other.reflected)) / 2
+        let native = direct.similarity(other.direct) + reflected.similarity(other.reflected)
+        let low = lowDirect.similarity(other.lowDirect) + lowReflected.similarity(other.lowReflected)
+        return (native + low) / 4
     }
 }
 
@@ -51,8 +57,18 @@ struct PairedMatch {
             return PairedMatch(reason: "incomplete", index: nil, scores: [])
         }
         guard !gallery.isEmpty else { return PairedMatch(reason: "empty", index: nil, scores: []) }
-        let frames = probes.map { probe in gallery.map { $0.support(probe) } }
-        let scores = gallery.indices.map { i in frames.map { $0[i] }.sorted()[1] }
+        var squared = 0.0
+        for a in probes {
+            for b in probes { squared += a.pairedCosine(b) }
+        }
+        guard squared.isFinite, squared > .ulpOfOne else {
+            return PairedMatch(
+                reason: "changed", index: nil, scores: Array(repeating: 0, count: gallery.count))
+        }
+        let norm = sqrt(squared)
+        let comparison = gallery.map { $0.evaluate(probes, norm: norm) }
+        let frames = probes.indices.map { i in comparison.map { $0.frames[i] } }
+        let scores = comparison.map(\.visit)
         func reject(_ reason: String) -> PairedMatch {
             PairedMatch(reason: reason, index: nil, scores: scores)
         }
@@ -62,10 +78,12 @@ struct PairedMatch {
                 let b = probes[j]
                 let width = min(a.width, b.width)
                 let minimum = a.compact || b.compact ? 0.65 : LocalMatch.reference
-                guard abs(a.width - b.width) <= width * 0.35,
+                guard width.isFinite, width > 0, abs(a.width - b.width) <= width * 0.35,
                     hypot(a.center.x - b.center.x, a.center.y - b.center.y) <= width * 0.35,
                     a.direct.similarity(b.direct) >= minimum,
-                    a.reflected.similarity(b.reflected) >= minimum
+                    a.reflected.similarity(b.reflected) >= minimum,
+                    a.lowDirect.similarity(b.lowDirect) >= minimum,
+                    a.lowReflected.similarity(b.lowReflected) >= minimum
                 else { return reject("changed") }
             }
         }

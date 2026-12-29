@@ -122,10 +122,19 @@ struct NativeDetail: AlignmentRules {
         let h = CVPixelBufferGetHeight(image)
         let rules = NativeDetail()
         if let reason = rules.distance(face, width: w) { throw Retry(reason) }
+        func local(_ size: Int) throws -> [Face] {
+            let x = min(w - size, max(0, Int(face.center.x) - size / 2))
+            let y = min(h - size, max(0, Int(face.center.y) - size / 2))
+            return try region(image, left: x, top: y, size: size)
+        }
         let size = min(w, h, max(160, Int(ceil(3 * face.width))))
-        let x = min(w - size, max(0, Int(face.center.x) - size / 2))
-        let y = min(h - size, max(0, Int(face.center.y) - size / 2))
-        let detections = try region(image, left: x, top: y, size: size)
+        var detections = try local(size)
+        // A narrow window can miss a backlit subject. Restore context on
+        // a complete miss only. Never search past a conflicting observation.
+        let wider = min(w, h, Int(ceil(5 * face.width)))
+        if detections.isEmpty, wider > size { detections = try local(wider) }
+        let inner = max(128, Int(ceil(2 * face.width)))
+        if detections.isEmpty, inner < size { detections = try local(inner) }
         guard detections.count == 1, let other = detections.first,
             rules.distance(other, width: w) == nil,
             try coincides(face, other) || corroborated(face, other, image: image)
