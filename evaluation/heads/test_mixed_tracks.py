@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace as Item
 
 from compare_mixed import summary
-from mixed_tracks import MixedPlan, state
+from mixed_tracks import MixedPlan, scene_type, state
 
 
 def observations():
@@ -113,6 +113,61 @@ class NegativeTracks(unittest.TestCase):
             (counts["incomplete"], counts["unknown"], counts["with_features"]),
             (6, 0, 0),
         )
+
+    def test_stress_crowd_scope_comes_from_rendered_depth_and_subject(self):
+        front = Item(label="A", distance=1.0)
+        rear = Item(label="B", distance=1.8)
+        scene = Item(
+            subject="A", condition="pair-left", frames=[Item(people=(front, rear))]
+        )
+        self.assertEqual(scene_type("stress", scene), "foreground")
+        with self.assertRaises(ValueError):
+            scene_type("third", scene)
+        scene.condition = "tie-left"
+        with self.assertRaises(ValueError):
+            scene_type("stress", scene)
+        rear.distance = 1.0
+        self.assertEqual(scene_type("stress", scene), "tie")
+        scene.subject = "B"
+        with self.assertRaises(ValueError):
+            scene_type("stress", scene)
+
+    def test_split_crowds_do_not_inflate_single_person_coverage(self):
+        old = observations()
+        e = Item(plan={}, frames={}, rosters=old.rosters)
+        for n, label in enumerate(("A", "B")):
+            visit = old.plan["third-hd", f"{n + 1:05}"]
+            for i, (condition, depths) in enumerate(
+                (
+                    ("control", [1.0]),
+                    ("pair-right", [1.0, 1.8]),
+                    ("tie-left", [1.0, 1.0]),
+                )
+            ):
+                tag = f"{n * 3 + i:05}"
+                frames = tuple(
+                    Item(
+                        ms=f.ms,
+                        people=[
+                            Item(label=label if j == 0 else "C", distance=d)
+                            for j, d in enumerate(depths)
+                        ],
+                    )
+                    for f in visit.frames
+                )
+                e.plan["stress-hd", tag] = Item(
+                    **{**vars(visit), "condition": condition, "frames": frames}
+                )
+                for j in range(len(frames)):
+                    e.frames["stress-hd", f"{tag}_{j:04}"] = Item(extracted=True)
+        plan = MixedPlan(e, "stress")
+        votes = bytearray([ord("A")] * plan.size)
+        counts = [
+            summary(plan, votes, votes, scene=s)[0]
+            for s in ("single", "foreground", "tie")
+        ]
+        self.assertEqual([r["blocked"] for r in counts], [6, 6, 6])
+        self.assertEqual(sum(r["total"] for r in counts), plan.size)
 
     def test_no_undeclared_people_or_fresh_sets(self):
         e = observations()

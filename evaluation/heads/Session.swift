@@ -11,6 +11,12 @@ struct HeadSession {
     private(set) var samples: [Vector] = []
     private(set) var result: LocalMatch?
     private(set) var status = "unfinished"
+    #if MVPASS_NEUTRAL_CADENCE
+        private var cadence = NeutralCadence()
+    #endif
+    #if MVPASS_OMIT_UNUSED_VIEWS
+        private let isolated: Bool
+    #endif
     #if MVPASS_PAIRED_REPLAY
         let proof = CaptureProof()
         private let confirmation: [PairedTemplate]
@@ -25,6 +31,9 @@ struct HeadSession {
         #if MVPASS_PAIRED_REPLAY
             confirmation = roster.confirmation
         #endif
+        #if MVPASS_OMIT_UNUSED_VIEWS
+            isolated = roster.views.isEmpty && roster.ids.isEmpty && roster.confirmation.isEmpty
+        #endif
     }
 
     var directionCounts: [Int] {
@@ -38,6 +47,12 @@ struct HeadSession {
         let now = frame.ms + 1000
         let started = DispatchTime.now().uptimeNanoseconds
         var count = 0
+        #if MVPASS_NATIVE_VETO
+            var unfiltered: DepthEvidence?
+        #endif
+        #if MVPASS_NEUTRAL_CADENCE
+            var retained = true
+        #endif
         do {
             #if MVPASS_PAIRED_REPLAY
                 // Use the tip shared by Vision's median line and nasal ridge
@@ -67,10 +82,38 @@ struct HeadSession {
                         extract: extract)
                     if rgbFlow.status.step == .registered { samples = rgbFlow.samples }
                 } else {
+                    #if MVPASS_NATIVE_VETO
+                        // Read the native pixels with the side-view rule
+                        // from CircularEnrollment or AttendanceScan. Only
+                        // a label is written to the trace.
+                        if faces.count == 1, let face = faces.first, let pose = try? TrialPose(face) {
+                            try withVirtualSurface(grid) { surface in
+                                unfiltered = surface.captureEvidence(
+                                    face, rgb: rgb, sideView: abs(pose.offset) >= (enrolling ? 0.11 : 0.055))
+                            }
+                        }
+                    #endif
                     #if MVPASS_SURFACE_REPLAY
                         #if MVPASS_ENROLLMENT_SURFACE
-                            let surfaceGrid = NativeSurface.conditioned(
-                                grid, faces: faces, rgbWidth: rgb.width, rgbHeight: rgb.height)
+                            let surfaceGrid =
+                                enrolling
+                                ? NativeSurface.registration(grid, faces: faces, rgb: rgb)
+                                : NativeSurface.conditioned(
+                                    grid, faces: faces, rgbWidth: rgb.width, rgbHeight: rgb.height)
+                        #elseif MVPASS_NATIVE_VETO
+                            // The comparison arm changes only the scan. Keep
+                            // the native registration and motion challenge.
+                            let surfaceGrid: [Float]
+                            switch unfiltered {
+                            case .relief, .subtle, .uncertain:
+                                surfaceGrid =
+                                    enrolling
+                                    ? grid
+                                    : NativeSurface.conditioned(
+                                        grid, faces: faces, rgbWidth: rgb.width, rgbHeight: rgb.height)
+                            case .flat, .sparse, .tooSmall, .format, nil:
+                                surfaceGrid = grid
+                            }
                         #else
                             let surfaceGrid =
                                 enrolling
@@ -83,9 +126,27 @@ struct HeadSession {
                     #endif
                     try withVirtualSurface(surfaceGrid) { surface in
                         if enrolling {
-                            try capture.frame(
-                                faces, rgb: rgb, surface: surface, now: now,
-                                extract: extract)
+                            #if MVPASS_NEUTRAL_CADENCE
+                                #if MVPASS_OMIT_UNUSED_VIEWS
+                                    let allowDirectOnly = isolated && faces.count == 1
+                                #endif
+                                retained = try cadence.advance(
+                                    &capture, faces: faces, rgb: rgb, surface: surface, now: now
+                                ) { pixels, waiting in
+                                    #if MVPASS_OMIT_UNUSED_VIEWS
+                                        // This exposure was excluded before extraction. Run the
+                                        // original identity checks but build no discarded views.
+                                        if waiting && allowDirectOnly {
+                                            return try sampler.embedder.extract(pixels)
+                                        }
+                                    #endif
+                                    return try extract(pixels)
+                                }
+                            #else
+                                try capture.frame(
+                                    faces, rgb: rgb, surface: surface, now: now,
+                                    extract: extract)
+                            #endif
                             if capture.status.step == .registered { samples = capture.samples }
                         } else {
                             result = try scan.frame(
@@ -100,8 +161,14 @@ struct HeadSession {
                 // The original session only increments its vote count on
                 // accepted frames, even if it extracts extra RGB vectors.
                 let votes = progress.holding ? [33: 1, 66: 2][progress.percent] ?? 0 : 0
+                let verified = channel != .rgb || !rgbFlow.checkingPresence
+                #if MVPASS_NEUTRAL_CADENCE
+                    let acceptProof = verified && retained
+                #else
+                    let acceptProof = verified
+                #endif
                 proof.finishFrame(
-                    at: now, enrolling: enrolling, verified: channel != .rgb || !rgbFlow.checkingPresence,
+                    at: now, enrolling: enrolling, verified: acceptProof,
                     accepted: result == nil ? votes : 3)
                 if let verdict = result { result = proof.review(verdict, gallery: confirmation) }
             #endif
@@ -128,11 +195,18 @@ struct HeadSession {
             color
             ? rgbFlow.status.instruction : (enrolling ? capture.status.instruction : scan.status.instruction)
         let front = color ? rgbFlow.preparation?.percent ?? guide.frontPercent : guide.frontPercent
-        let detail =
+        let check =
             color
             ? (rgbFlow.challenge != nil ? "prompt" : "-")
             : (enrolling
                 ? capture.status.captureCheck ?? "-" : scan.depthCheck.map { String(describing: $0) } ?? "-")
+        #if MVPASS_NEUTRAL_CADENCE
+            let detail = retained ? check : "neutral-window"
+        #elseif MVPASS_NATIVE_VETO
+            let detail = check + "|raw=" + (unfiltered.map { String(describing: $0) } ?? "missing")
+        #else
+            let detail = check
+        #endif
         evidence(
             "T", frame.dataset, frame.key, channel.rawValue, source, frame.ms, count,
             enrolling ? front : -1, enrolling ? guide.percent : -1, detail, hint, decimal(elapsed))

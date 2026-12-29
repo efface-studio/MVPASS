@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import type { Device, Person, Permission } from "../src/lib/types";
+import type { Device, Person, Permission, Session } from "../src/lib/types";
 
 const button = (page:Page,name:string) => page.getByRole("button",{name,exact:true});
 
@@ -211,6 +211,44 @@ test("기관 최고 관리자는 로고와 강조색을 바꿀 수 없다",async
   await expect(page.locator(".brand-editor")).toHaveCount(0);
   await expect(page.getByLabel("강조색 코드")).toHaveCount(0);
   await expect(page.getByLabel("로고 파일")).toHaveCount(0);
+});
+
+test("한글 기관에서 접두사와 저장된 키오스크 아이디가 한글로 보인다",async({page})=>{
+  const name = "중구청소년센터";
+  const slug = new URL("https://" + name + ".example").hostname.split(".")[0];
+  await page.route("**/v1/admin/me",async route=>{
+    const response = await route.fetch();
+    const session: Session = await response.json();
+    await route.fulfill({response,json:{...session,slug}});
+  });
+  await page.route("**/v1/admin/devices/accounts",async route=>{
+    const body = route.request().postDataJSON();
+    expect(body.account.login).toBe("desk-01");
+    await route.fulfill({status:201,json:{device_id:crypto.randomUUID(),kiosk_login:slug+".desk-01"}});
+  });
+  await page.reload();
+  await page.getByRole("link",{name:/^키오스크/}).click();
+  await button(page,"계정 만들기").click();
+  const create = page.getByRole("dialog",{name:"키오스크 계정 만들기"});
+  await expect(create).toContainText(name+".");
+  await expect(create).not.toContainText("xn--");
+  await create.getByLabel("단말 이름").fill("안내 데스크");
+  await create.getByLabel("키오스크 아이디").fill("Desk-01");
+  for(const width of [320,390,768,1360]){
+    await page.setViewportSize({width,height:820});
+    await expect.poll(()=>create.locator(".kiosk-login-id").evaluate(element=>{
+      const input=element.querySelector("input");
+      return element.scrollWidth<=element.clientWidth+1 && !!input && input.clientWidth>=60;
+    })).toBe(true);
+  }
+  const password = crypto.randomUUID();
+  await create.getByLabel("비밀번호",{exact:true}).fill(password);
+  await create.getByLabel("비밀번호 확인").fill(password);
+  await create.getByRole("button",{name:"계정 만들기"}).click();
+  const saved = page.getByRole("dialog",{name:"키오스크 계정 저장 완료"});
+  await expect(saved.getByLabel("키오스크 아이디")).toHaveValue(name+".desk-01");
+  await expect(saved.getByRole("button",{name:/이전 앱용 아이디 복사/})).toBeVisible();
+  await expect(saved).not.toContainText("xn--");
 });
 
 test("관리자는 키오스크별 아이디를 만들고 비밀번호를 재설정할 수 있다", async ({page})=>{

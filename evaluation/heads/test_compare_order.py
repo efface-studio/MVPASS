@@ -3,23 +3,30 @@
 import unittest
 from types import SimpleNamespace
 
-from compare_order import INPUTS, certificate, input_hash
+from compare_order import (
+    CORE_ORDER,
+    INPUTS,
+    SCALE_INPUTS,
+    certificate,
+    exposure_order,
+    input_hash,
+)
 from decision import Query
 from protocol import probe, references
 
 
-def control(reverse=False):
+def control(reverse=False, study="set", cameras=INPUTS):
     e = SimpleNamespace(
-        study="set",
-        cameras=INPUTS,
+        study=study,
+        cameras=cameras,
         frames={},
         plan={},
         queries={},
         registrations={},
         rosters={},
     )
-    for cam in reversed(INPUTS) if reverse else INPUTS:
-        ds = f"set-{cam}"
+    for cam in reversed(cameras) if reverse else cameras:
+        ds = f"{study}-{cam}"
         v = next(references(cam, "A"))
         e.plan[ds, "00000"] = v
         e.plan[ds, "00001"] = probe(cam, "E", 1000, "front")
@@ -38,6 +45,31 @@ def control(reverse=False):
 
 
 class ReplayOrderTests(unittest.TestCase):
+    def test_reverse_core_requires_all_six_in_the_original_order(self):
+        first = control(False, "core", CORE_ORDER)
+        repeat = control(True, "core", CORE_ORDER)
+        self.assertEqual(exposure_order(first, False, initial=CORE_ORDER), CORE_ORDER)
+        self.assertEqual(
+            exposure_order(repeat, True, initial=CORE_ORDER), CORE_ORDER[::-1]
+        )
+        for wrong in (first, control(True, "core", INPUTS)):
+            with self.assertRaises(ValueError):
+                exposure_order(wrong, True, initial=CORE_ORDER)
+        with self.assertRaises(ValueError):
+            exposure_order(control(True, "core", INPUTS), True, initial=INPUTS)
+
+    def test_reversed_scale_follows_the_original_order_for_each_runner(self):
+        for order in SCALE_INPUTS:
+            replay = control(True, "scale", order)
+            self.assertEqual(exposure_order(replay, True, initial=order), order[::-1])
+            other = next(s for s in SCALE_INPUTS if s != order)
+            with self.assertRaises(ValueError):
+                exposure_order(replay, True, initial=other)
+            with self.assertRaises(ValueError):
+                exposure_order(control(False, "scale", order), True, initial=order)
+        with self.assertRaises(ValueError):
+            exposure_order(control(), False, initial=order)
+
     def setUp(self):
         self.digests = {f"set-{cam}": str(i) * 64 for i, cam in enumerate(INPUTS)}
         self.first = input_hash("set", self.digests, INPUTS)

@@ -175,6 +175,34 @@ class HeadStudyTest {
         assertTrue(broken.score.pooled < broken.minimum)
     }
 
+    @Test fun matchingMaskedRegionsAloneCannotOverrideWeakFullFaceEvidence() {
+        val dim = Vector.from(FloatArray(DIM).apply { this[0] = 0.6f; this[1] = 0.8f })
+        val visible = Vector.from(FloatArray(DIM).apply { this[0] = 0.8f; this[1] = 0.6f })
+        val pair = StudySides(direct, direct)
+        fun regions(brow: DoubleArray, soft: Vector, corrected: Vector, broad: Vector) = StudyRegions(
+            brow, doubleArrayOf(1.0), direct, broad, soft, corrected, broad, pair, pair)
+        val enrolled = StudySamples(List(5) {
+            view(it).copy(regions = regions(doubleArrayOf(1.0, 0.0), direct, direct, direct))
+        })
+        val support = StudySupport(enrolled)
+        fun vote(raw: Vector, corrected: Vector, soft: Vector, broad: Vector): StudyVote {
+            val poses = List(3) {
+                view(it, raw).copy(masked = direct, maskedMirrored = direct,
+                    regions = regions(doubleArrayOf(0.3, kotlin.math.sqrt(0.91)), soft, corrected, broad))
+            }
+            return support.compare(StudySamples(poses))
+        }
+        val confirmed = vote(dim, dim, direct, direct)
+        assertEquals(1.0, confirmed.score.frames.min(), 1e-6)
+        val dimOriginal = vote(dim, visible, visible, visible)
+        val dimCorrected = vote(visible, dim, visible, visible)
+        val maskedOnly = vote(dim, dim, direct, visible)
+        for (weak in listOf(dimOriginal, dimCorrected, maskedOnly)) {
+            assertTrue(weak.single)
+            assertTrue(weak.score.pooled < weak.minimum)
+        }
+    }
+
     @Test fun onlyTheCorrespondingTimeInTheSameSceneCanBeSubstituted() {
         fun sequence(name: String, vector: Vector, distance: Int = 950): HeadSequence {
             val frames = List(3) { i ->

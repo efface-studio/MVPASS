@@ -1,7 +1,17 @@
+import unicodedata
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
+
+from .tenant_address import address
 
 Label = Annotated[
     str,
@@ -131,9 +141,24 @@ class KioskReplacement(KioskAccount):
 
 class KioskLogin(Data):
     client: Literal["moveface"] | None = None
-    login: str = Field(pattern=r"^[a-z0-9-]{1,63}\.[a-z0-9][a-z0-9_-]{1,31}$")
+    login: str = Field(pattern=r"^[a-z0-9가-힣-]{1,63}\.[a-z0-9][a-z0-9_-]{1,31}$")
     password: str = Field(min_length=1, max_length=256, repr=False)
     platform: DevicePlatform
+
+    @field_validator("login", mode="before")
+    @classmethod
+    def compose_hangul(cls, value: object) -> object:
+        # A pasted label can contain up to three Jamo per Hangul syllable.
+        if isinstance(value, str) and len(value) <= 63 * 3 + 1 + 32:
+            return unicodedata.normalize("NFC", value)
+        return value
+
+    @field_validator("login")
+    @classmethod
+    def canonical_login(cls, value: str) -> str:
+        # Both spellings must reach the very same tenant, account and rate limit.
+        label, suffix = value.split(".")
+        return f"{address(label)}.{suffix}"
 
 
 class HelpRequest(Data):

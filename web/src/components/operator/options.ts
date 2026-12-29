@@ -48,12 +48,23 @@ export interface Change {
   org_id:string|null;
   action:string;
   created_at:string;
-  snapshot:null | {workspace:string;site_id:string|null;target_id:string|null;audit_id:string}
+  snapshot:null | {target_id:string;staff_login:string} | {workspace:string;site_id:string|null;target_id:string|null;audit_id:string}
     | {device_id:string;site_id:string;device:string;site:string;app_version:string|null;
     camera?: FaceCamera | null; previous_expires:number|null;expires:number|null} | {publication:number;platforms:string[];kind:"app"|"display"} | (Entitlements & {name:string;enabled:boolean;extras?:Feature[];slug?:string;subject?:string;
     admin_hours?:number;member_hours?:number;qr_seconds?:number;advance_days?:number});
 }
 export const actions:Record<string,string> = {
+  "excel.operators":"운영자 계정 Excel 저장",
+  "operator.joined":"운영자 초대 수락",
+  "operator.team_invite":"운영자 초대",
+  "operator.team_recover":"운영자 복구 코드 발급",
+  "operator.team_revoke":"운영자 코드 회수",
+  "operator.team_enable":"운영자 이용 재개",
+  "operator.team_disable":"운영자 이용 중지",
+  "operator.team_logout":"운영자 접속 종료",
+  "operator.team_promote":"운영 계정 관리 권한 부여",
+  "operator.team_demote":"운영 계정 관리 권한 해제",
+  "operator.team_review":"운영자 권한 검토",
   "excel.organizations":"기관 목록 Excel 저장","excel.administrators":"관리자 계정 Excel 저장",
   "excel.publications":"전체 발행 기록 Excel 저장","excel.trends":"기간별 통계 Excel 저장",
   "excel.approvals":"기기 승인 Excel 저장","excel.fleet":"업데이트 기기 Excel 저장","excel.features":"사용 기능 Excel 저장",
@@ -79,6 +90,7 @@ export type WorkspaceProps = {user:Operator; revision:number};
 export const tabs = [
   ["dashboard", "운영 현황", "홈", "업무"],
   ["inquiries", "도입 문의", "문의", "업무"],
+  ["users", "사용자 관리", "사용자", "업무"],
   ["approvals", "기기 승인", "기기 승인", "업무"],
   ["list", "기업·기관 관리", "기관", "기관 설정"],
   ["features", "등급·기능", "기능", "기관 설정"],

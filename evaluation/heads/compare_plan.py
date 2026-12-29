@@ -8,7 +8,7 @@ from pathlib import Path
 from camera import CAMERAS
 from campaign import SESSIONS
 from compare_order import confirm_input
-from compare_phone import device_run
+from compare_phone import device_runs
 from compare_rosters import FRESH
 from compare_trials import NOVEL
 from fixtures import verified_inputs
@@ -36,10 +36,53 @@ class Candidate:
     direct: bool = False
     independent: tuple[str, ...] = ()
     mixed: tuple[str, ...] = ()
+    repeat_scale_mixed: bool = False
+    gallery_revisions: tuple[str, ...] = ()
+    enrollment_commit: str | None = None
+    deferred_commit: str | None = None
+    continuation_commit: str | None = None
+    repeat_core_mixed: bool = False
 
     def __post_init__(self):
         check(self.platform in PLATFORMS, "platform")
         check(type(self.partial) is bool, "partial flag")
+        if self.enrollment_commit is not None:
+            check(
+                self.platform == "ap"
+                and "ap-laps" in self.sessions
+                and isinstance(self.enrollment_commit, str)
+                and re.fullmatch(r"[0-9a-f]{40}", self.enrollment_commit),
+                "requires Apple first-sweep registration revision",
+            )
+        if self.deferred_commit is not None:
+            check(
+                self.enrollment_commit
+                and isinstance(self.deferred_commit, str)
+                and self.deferred_commit != self.enrollment_commit
+                and re.fullmatch(r"[0-9a-f]{40}", self.deferred_commit),
+                "requires distinct deferred registration revision",
+            )
+        if self.continuation_commit is not None:
+            check(
+                self.enrollment_commit
+                and self.version == "v4"
+                and isinstance(self.continuation_commit, str)
+                and self.continuation_commit
+                not in (self.enrollment_commit, self.deferred_commit)
+                and re.fullmatch(r"[0-9a-f]{40}", self.continuation_commit),
+                "requires fourth series and separate continuation generator",
+            )
+        if self.gallery_revisions:
+            check(
+                self.platform == "ap"
+                and {"ap-pairs", "ap-laps"} <= set(self.sessions)
+                and len(self.gallery_revisions) == 2
+                and all(
+                    isinstance(v, str) and re.fullmatch(r"[0-9a-f]{40}", v)
+                    for v in self.gallery_revisions
+                ),
+                "requires Apple tracking and gallery revisions",
+            )
         check(
             len(self.independent) == len(set(self.independent))
             and set(self.independent) <= set(self.studies) & set(EXTRA),
@@ -60,10 +103,31 @@ class Candidate:
                 and not set(self.mixed) & set(self.independent),
                 "mixed controls require a matching development study",
             )
+        repeatable = set(self.studies) & set(FRESH)
+        if self.direct and "core" in self.studies:
+            repeatable.add("core")
+        if self.scale_commit:
+            repeatable.add("scale")
         check(
             len(self.repeats) == len(set(self.repeats))
-            and set(self.repeats) <= set(self.studies) & set(FRESH),
-            "repeat must follow the same fresh trial",
+            and set(self.repeats) <= repeatable,
+            "repeat must have a matching trial and a registered order",
+        )
+        check(
+            type(self.repeat_scale_mixed) is bool
+            and (
+                not self.repeat_scale_mixed
+                or "scale" in set(self.repeats) & set(self.mixed)
+            ),
+            "mixed repeat requires a first mixture and repeated scaling visit",
+        )
+        check(
+            type(self.repeat_core_mixed) is bool
+            and (
+                not self.repeat_core_mixed
+                or "core" in set(self.repeats) & set(self.mixed)
+            ),
+            "mixed repeat requires original mixtures and repeat core visits",
         )
         if self.scale_commit is not None:
             check(
@@ -133,7 +197,9 @@ def verify_release_order(candidates):
 
 
 class Inputs:
-    def __init__(self, original: Path, root: Path, candidates, phones=()):
+    def __init__(
+        self, original: Path, root: Path, candidates, phones=(), phone_builds=()
+    ):
         self.original = original
         self.root = root
         self.candidates = list(candidates)
@@ -148,14 +214,7 @@ class Inputs:
             "missing paired candidate",
         )
         self.digests = verified_inputs(original / "inputs")
-        self.phones = [
-            device_run(Path(folder), commit, self.digests) for folder, commit in phones
-        ]
-        check(
-            len({p.version for p in self.phones}) == len(self.phones),
-            "duplicate phone replay order",
-        )
-        check(len({p.commit for p in self.phones}) <= 1, "changed phone revision")
+        self.phones = device_runs(phones, self.digests, phone_builds)
         for study in EXTRA:
             if any(study in c.studies for c in self.candidates):
                 self.verify_extra(study)
@@ -224,10 +283,19 @@ class Inputs:
         self.digests[f"{version}/{path.name}"] = digest
         return path
 
-    def mixed_log(self, candidate, study, *, direct):
+    def mixed_log(self, candidate, study, *, direct, repeat=False):
         check(study in candidate.mixed, "undeclared mixed set")
         suffix = "" if study == "third" else "-" + study
         base = candidate.folder(self.root)
+        version = candidate.version
+        if repeat:
+            check(
+                (study == "scale" and candidate.repeat_scale_mixed)
+                or (study == "core" and candidate.repeat_core_mixed),
+                "undeclared mixed repeat",
+            )
+            base /= "repeat"
+            version += "/repeat"
         name = (
             candidate.platform
             + "-mixed"
@@ -239,9 +307,11 @@ class Inputs:
         check(len(options) == 1, f"expected one file for {name}")
         path = options[0]
         with path.open("rb") as stream:
-            self.digests[f"{candidate.version}/{path.name}"] = hashlib.file_digest(
-                stream, "sha256"
-            ).hexdigest()
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        if repeat:
+            first = self.digests.get(f"{candidate.version}/{path.name}")
+            check(first and first != digest, "missing or copied mixed pass")
+        self.digests[f"{version}/{path.name}"] = digest
         return path
 
     def static(self, platform):

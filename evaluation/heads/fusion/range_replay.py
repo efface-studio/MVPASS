@@ -8,10 +8,11 @@ import zlib
 from dataclasses import replace
 from pathlib import Path
 
+from PIL import Image
+
 from camera import CAMERAS
 from conditions import SCENES
 from motion import sequence
-from PIL import Image
 from scene import image
 from sensors import sample_depth
 
@@ -77,6 +78,15 @@ def visits(light, distances):
             yield replace(visit, mm=distance, condition=light, frames=tuple(frames))
 
 
+def render_sample(camera, step, label):
+    """Encode one physically rendered frame and its paired sensor sample."""
+    seed = int.from_bytes(hashlib.sha256(label.encode("ascii")).digest()[:8], "little")
+    pixels, depth = image(camera, step.people, step.light, seed, step.background, True)
+    buffer = io.BytesIO()
+    Image.fromarray(pixels).save(buffer, format="JPEG", quality=98, subsampling=0)
+    return buffer.getvalue(), sample_depth(depth, seed ^ 0x7A61, mode="mesh").tobytes()
+
+
 def render(root, light, distances):
     if light not in LIGHTS or not distances or len(set(distances)) != len(distances):
         raise ValueError("invalid study")
@@ -93,12 +103,7 @@ def render(root, light, distances):
         for i, step in enumerate(visit.frames):
             tag = f"{n:05}_{i:04}"
             label = f"admission/v1/{visit.mm}/{visit.subject}/{i}"
-            seed = int.from_bytes(hashlib.sha256(label.encode("ascii")).digest()[:8], "little")
-            pixels, depth = image(camera, step.people, step.light, seed, step.background, True)
-            buffer = io.BytesIO()
-            Image.fromarray(pixels).save(buffer, format="JPEG", quality=98, subsampling=0)
-            jpeg = buffer.getvalue()
-            grid = sample_depth(depth, seed ^ 0x7A61, mode="mesh").tobytes()
+            jpeg, grid = render_sample(camera, step, label)
             encoded = zlib.compress(grid, 1)
             allocated += sum(((len(b) + 4095) // 4096) * 4096 for b in (jpeg, encoded))
             if allocated > LIMIT:

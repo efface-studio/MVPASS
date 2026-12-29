@@ -83,7 +83,17 @@ def assemble(dest, update_assets=True):
     )
     for filename in ("viewer.css", "viewer.js", "results.js"):
         shutil.copyfile(LOCAL / filename, stage / filename)
-    shutil.copyfile(LOCAL / "viewer.html", dest / "index.html")
+    write_page(dest)
+
+
+def write_page(dest):
+    page = (LOCAL / "viewer.html").read_text(encoding="utf-8")
+    if (dest / "comparison/index.html").is_file():
+        page = page.replace(
+            "<!-- camera-comparison-link -->",
+            '<p class="fine"><a href="comparison/index.html"><strong>카메라별 변경 전후와 독립 검증 보기 →</strong></a></p>',
+        )
+    (dest / "index.html").write_text(page, encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -5,8 +5,16 @@ from itertools import groupby
 
 from camera import CAMERAS
 from observations import check
+from scale import SENSORS
 
 INPUTS = ("hd", "fhd", "upright", "wide", "five", "fast")
+
+# Both public core runs used the same camera sequence. Keep the visits fixed.
+CORE_ORDER = ("fast", "fhd", "five", "hd", "upright", "wide")
+CORE_PROOF = (
+    "c03587a9a184cdf76825ff69078a84cd5cad6f03938cbcb72d5ef250d3e59180",
+    "94e2d58436b20ee9ae462071f2d5141b63851003d2177b2f9cdcc0f5aa0ab77c",
+)
 
 # Input-only fingerprints, created before either team sees the reserved visits.
 RESERVES = {
@@ -17,6 +25,19 @@ RESERVES = {
     "fifth": (
         "f83f21c98de6b94e31ecbb6e26328adfa3ef6ad951dca4993be2d0474d9e7904",
         "b1ae82f2f6040899204d888ed3a460e04f2007f4b38b76a5dd30e5e8a830595d",
+    ),
+}
+
+# These are disclosed inputs, not additional holdouts. Both platforms use
+# the same photographs but their original command lines ordered them differently.
+SCALE_INPUTS = {
+    ("hd", "fhd", "wide"): (
+        "47131289a81d000bb5195576abff981f8cf5a624dde0a220d8485e2b875dae97",
+        "04def087d7d2d2a2e48ca53cf87b8814c63209c1b828e2121daa93fd171371d8",
+    ),
+    ("fhd", "hd", "wide"): (
+        "2f7f1a5fec6e1b680db6e85a817db629cf989e51afd5e68bf57e83ed94618341",
+        "099b91a55c50c3aa2e006ca2003f16f2ee923bda642d7e26efe82168f719ed07",
     ),
 }
 
@@ -45,17 +66,41 @@ def confirm_input(study, digests):
 
 def record_order(report, scope, evidence, *, direct=False, repeat=False):
     study = scope["study"]
-    if study not in RESERVES:
-        return
-    proof = certificate(
-        evidence, report.inputs.digests, repeat, RESERVES[study][int(repeat)]
-    )
     key = {
         "engine": scope["engine"],
         "version": scope["version"],
         "study": study,
         "direct": int(direct),
     }
+    if study == "scale":
+        # Always use the candidate's first pass, even for its direct control.
+        if repeat or direct:
+            previous = [
+                item
+                for item in report.rows["orders"]
+                if item["engine"] == key["engine"]
+                and item["version"] == key["version"]
+                and item["study"] == study
+                and not item["repeat"]
+                and not item["direct"]
+            ]
+            check(len(previous) == 1, "original gallery pass missing")
+            first = tuple(previous[0]["camera_order"].split(","))
+        else:
+            first = tuple(dict.fromkeys(ds.split("-")[-1] for ds, _ in evidence.frames))
+        check(first in SCALE_INPUTS, "invalid gallery order")
+        reserved = SCALE_INPUTS[first]
+    elif study == "core":
+        check(scope["engine"] in ("ap", "an"), "unexpected core recheck platform")
+        first, reserved = CORE_ORDER, CORE_PROOF
+    elif study in RESERVES:
+        first = INPUTS
+        reserved = RESERVES[study]
+    else:
+        return
+    proof = certificate(
+        evidence, report.inputs.digests, repeat, reserved[int(repeat)], initial=first
+    )
     report.append("orders", key, [proof])
 
 
@@ -68,10 +113,26 @@ def sequence(e, role):
     ]
 
 
-def exposure_order(e, repeat):
+def exposure_order(e, repeat, *, initial=INPUTS):
     """Both passes preserve enrollment order, pose order and the three timestamps."""
-    check(set(e.cameras) == set(INPUTS) == set(CAMERAS), "unexpected sensor list")
-    order = tuple(reversed(INPUTS)) if repeat else INPUTS
+    if e.study == "scale":
+        check(
+            initial in SCALE_INPUTS and set(e.cameras) == set(initial) == set(SENSORS),
+            "invalid scale sensors",
+        )
+    elif e.study == "core":
+        check(
+            (not repeat or initial == CORE_ORDER)
+            and len(initial) == len(CAMERAS)
+            and set(initial) == set(CAMERAS) == set(e.cameras),
+            "invalid core study sequence",
+        )
+    else:
+        check(
+            initial == INPUTS and set(e.cameras) == set(INPUTS) == set(CAMERAS),
+            "unexpected sensor list",
+        )
+    order = tuple(reversed(initial)) if repeat else initial
     expected = []
     for role in ("reference", "probe"):
         frames = sequence(e, role)
@@ -98,8 +159,8 @@ def exposure_order(e, repeat):
     return order
 
 
-def certificate(e, digests, repeat, expected):
-    order = exposure_order(e, repeat)
+def certificate(e, digests, repeat, expected, *, initial=INPUTS):
+    order = exposure_order(e, repeat, initial=initial)
     actual = input_hash(e.study, digests, order)
     check(actual == expected, "input fingerprint mismatch")
     registrations = [

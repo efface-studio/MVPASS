@@ -26,6 +26,68 @@ def qualified(hits, total):
     return int(100 * hits >= 95 * total) if total else None
 
 
+def gallery_scenes(evidence):
+    """Count each comparison once, retaining its scene and gallery origin."""
+    groups = defaultdict(list)
+    for query in evidence.queries.values():
+        source = query.source
+        method = source_kind(source)
+        camera = query.visit.profile
+        if source == f"{camera}-650":
+            scope = "primary"
+        elif source.split("-")[-2] == camera:
+            scope = "same"
+        else:
+            scope = "cross"
+        groups[query.visit.condition, method, scope].append(query)
+    for (scene, method, scope), rows in sorted(groups.items()):
+        counts = census(rows)
+        # Ambiguity and an explicit refusal have different meanings.
+        members = [q for q in rows if q.category == "member"]
+        held = census(members)
+        yield {
+            "scene": scene,
+            "method": method,
+            "scope": scope,
+            **counts,
+            "member_ambiguous": held["ambiguous"],
+            "member_changed": held["changed"],
+            "member_incomplete": held["incomplete"],
+        }
+
+
+def enrolled_visitors(evidence):
+    """Show genuine misses hidden when people are absent from the primary list.
+
+    A generated visit can be counted many times across galleries. A visit-level
+    failure here means none of the lists containing this subject matched them.
+    """
+    groups = defaultdict(list)
+    for (dataset, visit, source), query in evidence.queries.items():
+        if query.category == "member":
+            key = query.visit.subject, query.visit.condition
+            primary = source == f"{query.visit.profile}-650"
+            groups[key].append(((dataset, visit), primary, query))
+    for (subject, scene), rows in sorted(groups.items()):
+        scores = census(q for _, _, q in rows)
+        visits = {key for key, _, _ in rows}
+        matched = {key for key, _, q in rows if q.winner == subject}
+        primary = {key for key, main, _ in rows if main}
+        yield {
+            "subject": subject,
+            "scene": scene,
+            "visits": len(visits),
+            "primary_visits": len(primary),
+            "unmatched_visits": len(visits - matched),
+            "comparisons": scores["members"],
+            "correct": scores["correct"],
+            "rejected": scores["member_rejected"],
+            "held": scores["ambiguous"] + scores["changed"],
+            "incomplete": scores["incomplete"],
+            "wrong": scores["wrong_identity"],
+        }
+
+
 def split(evidence):
     """Each auxiliary decision is assigned exactly once, even when no faces match."""
     buckets = defaultdict(list)

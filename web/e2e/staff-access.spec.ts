@@ -15,6 +15,8 @@ test("직원이 초대를 수락하고 다른 브라우저 한 곳을 종료한 
   const login="staff-"+randomUUID().slice(0,8);
   const secret=randomUUID();
   const next=randomUUID();
+  // Precompile the other route before WebKit navigates away from the operator.
+  await page.request.get("/admin");
   await page.goto("/operator#list?q="+organization);
   await page.getByLabel("운영자 아이디").fill(operator);
   const field=page.getByLabel("비밀번호",{exact:true});
@@ -37,9 +39,12 @@ test("직원이 초대를 수락하고 다른 브라우저 한 곳을 종료한 
   const code=await modal.locator(".copy-value span").innerText();
   await modal.getByRole("button",exact("닫기")).last().click();
   await expect(page.locator(".op-admin-list").getByText(login)).toBeVisible();
+  const staff=await browser.newContext({baseURL,viewport:{width:360,height:740}});
   const other=await browser.newContext({baseURL});
   try {
-    await page.setViewportSize({width:360,height:740});
+    // Open the invitation without the issuing operator’s cookies, as a staff member would.
+    const page=await staff.newPage();
+    const modal=page.locator("dialog[open]");
     await page.goto("/admin");
     await button(page,"초대 수락 · 계정 복구").click();
     await modal.getByLabel("조직 코드").fill(organization);
@@ -78,5 +83,5 @@ test("직원이 초대를 수락하고 다른 브라우저 한 곳을 종료한 
     await button(modal,"변경 후 로그아웃").click();
     await expect(button(page,"로그인")).toBeVisible();
     await signin(page,next);
-  } finally {await other.close();}
+  } finally {await staff.close();await other.close();}
 });
