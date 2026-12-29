@@ -165,6 +165,8 @@ def workbook(filename: str, tables: list[tuple[str, list[str], list[list]]]):
 def table(name, records):
     check_limit(len(records))
     title, columns = TABLES[name]
+    if name in ("people", "administrators") and records and "org_address" in records[0]:
+        columns = {"기관명": "org_name", "기관 주소": "org_address", **columns}
     if name == "people" and records and "web_login" in records[0]:
         columns = {**columns, "회원 아이디": "web_login"}
     if name == "applications" and records:
@@ -204,7 +206,7 @@ def operator_file(ctx: Operator, name: str, records: list[dict], *, org_id: UUID
     return response
 
 
-def people(ctx, site, records):
+def prepare_people(records, site=None):
     for r in records:
         permissions = [p for p in r["permissions"] if not site or p["site_id"] == str(site)]
         r["sites"] = ", ".join(p["site_name"] for p in permissions)
@@ -212,6 +214,10 @@ def people(ctx, site, records):
             f"{p['site_name']} · {local(p['ends']):%Y-%m-%d %H:%M}" for p in permissions
         )
         r["active_sites"] = ", ".join(p["site_name"] for p in permissions if p["enabled"])
+
+
+def people(ctx, site, records):
+    prepare_people(records, site)
     return admin_file(ctx, "people", site, records)
 
 
@@ -239,6 +245,7 @@ INTERESTS = {
 SYSTEM_NAMES = {"android": "Android", "ipados": "iPadOS", "ios": "iOS·iPadOS", "windows": "Windows"}
 OPERATOR_ACTIONS = {
     "excel.organizations": "기관 목록 Excel 저장",
+    "excel.people": "사용자 Excel 저장",
     "excel.administrators": "관리자 계정 Excel 저장",
     "excel.publications": "전체 발행 기록 Excel 저장",
     "excel.approvals": "기기 승인 Excel 저장",
