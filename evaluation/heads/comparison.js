@@ -10,7 +10,8 @@
     if (content != null) node.append(content);
     return node;
   };
-  const engines = { ap: "Apple", an: "Android" };
+  const engines = { ap: "Apple · Mac", an: "Android", "iphone-replay": "iPhone 17 Pro" };
+  const orders = { "baseline-first": "기존 먼저", "candidate-first": "후보 먼저" };
   const cameras = {
     hd: "HD", fhd: "FHD", upright: "세로 FHD", wide: "광각 FHD", five: "5 MP", fast: "FHD 60fps",
   };
@@ -187,10 +188,10 @@
       ])));
   }
 
-  function audit(heading, render, list, version) {
+  function audit(heading, render, list, version, original = "original") {
     const target = id(heading);
     const candidate = list.filter(x => x.version === version);
-    const baseline = list.filter(x => x.version === "original");
+    const baseline = list.filter(x => x.version === original);
     target.replaceChildren();
     render(candidate, target);
     const expandable = el("details");
@@ -229,7 +230,10 @@
 
   function trialNote(candidate, trial) {
     const stage = trial.study;
-    const name = candidate.engine === "ap" ? "Mac에서 실행한 Apple 코드" : "Android 에뮬레이터";
+    const name = {
+      ap: "Mac에서 실행한 Apple 코드", an: "Android 에뮬레이터",
+      "iphone-replay": "iPhone 17 Pro에서 합성 이미지 재생",
+    }[candidate.engine];
     let role = "기존 6개 카메라 설정의 개발 자료";
     if (stage === "holdout") role = candidate.version === "v1" ? "처음 본 1차 검증 자료" : "이미 사용한 1차 자료 재검사";
     if (stage === "blind") role = "두 번째 미사용 검증 자료";
@@ -242,10 +246,12 @@
     const candidates = data.candidates.filter(c => c.engine === engine);
     const c = candidates.find(c => c.version === version) || candidates.at(-1);
     version = c.version;
-    const versions = Object.fromEntries(candidates.map(x => [x.version, "후보 " + x.version.slice(1)]));
+    const versions = Object.fromEntries(candidates.map(x => [x.version, orders[x.version] || "후보 " + x.version.slice(1)]));
     const choices = Object.fromEntries(data.candidates.map(x => [x.engine, engines[x.engine]]));
     const available = Object.fromEntries(c.panels.map(x => [x.study, samples[x.study]]));
     buttons("platform", choices, engine, value => { engine = value; version = undefined; update(); });
+    const isPhone = engine === "iphone-replay";
+    id("candidate").setAttribute("aria-label", isPhone ? "휴대전화 재생 순서" : "시험 후보");
     buttons("candidate", versions, version, value => { version = value; update(); });
     const trial = c.panels.find(x => x.study === sample) || c.panels[0];
     sample = trial.study;
@@ -258,16 +264,20 @@
     matrix(trial);
     diagnostics(trial);
     const platform = x => x.engine === engine;
-    const still = audit("safety", security, data.safety.filter(platform), version);
-    const dynamic = audit("dynamic", sessions, data.dynamic.filter(platform), version);
-    motionBreakdown(engine, version);
+    const still = audit("safety", security, data.safety.filter(platform), version, c.baseline);
+    const dynamic = isPhone ? 0 : audit("dynamic", sessions, data.dynamic.filter(platform), version);
+    if (isPhone) {
+      id("dynamic").replaceChildren(el("p", "이 휴대전화에서는 저장된 합성 입력으로 판정만 실행했어요. 전면 카메라 촬영과 실제 방문자의 움직임, 깊이, 연속 인증은 미검증이에요."));
+    } else {
+      motionBreakdown(engine, version);
+    }
     const missed = c.panels.reduce((acc, p) => acc + p.matrix.length - p.passed, 0);
     id("release").textContent = still + dynamic ? "배포 불가" : "배포 보류";
     const ranMotion = data.dynamic.some(x => platform(x) && x.version === version && x.total > 0);
     const risk = "전체 명단에서 오선택 " + n(still) + "건" +
       (ranMotion ? ", 연속 인증에서 " + n(dynamic) + "건을 확인했어요." : " · 연속 인증은 미검증이에요.");
     id("reason").textContent = risk + (missed ? " 이 후보의 전체 자료 중 " + missed + "칸이 95% 미만이에요." :
-      " 실기기 검증이 필요해요.");
+      " 실제 카메라 검증이 필요해요.");
   }
   id("dismiss").addEventListener("click", () => id("sheet").close());
   id("sheet").addEventListener("close", () => {

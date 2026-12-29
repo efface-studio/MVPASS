@@ -119,6 +119,8 @@ summary:hover { text-decoration: underline; text-underline-offset: 4px; }
   #results > section, #files { margin-top: 27px; }
   #security, #motion, #files { padding-top: 27px; }
   .switch button { padding-inline: 12px; }
+  #platform { width: 100%; display: grid; grid-template-columns: auto auto auto; }
+  #platform button { padding-inline: 4px; font-size: 13px; }
   .tabs { gap: 13px; }
   .tabs button { font-size: 14px; }
   .totals strong { font-size: 23px; }
