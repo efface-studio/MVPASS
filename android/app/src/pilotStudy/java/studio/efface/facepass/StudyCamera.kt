@@ -50,9 +50,13 @@ internal class StudyCamera {
             }
             // Reflections and the fixed low-pass filter commute. One filter pass suffices.
             filter.lowPass(inputs.rgb, low)
+            val normal = models.embed(inputs.rgb)
+            val mirrored = reflection(inputs.rgb, models)
+            val band = models.embed(low)
+            val bandMirror = reflection(low, models)
+            filter.attenuateEyes(low)
             val view = StudyView(
-                models.embed(inputs.rgb), reflection(inputs.rgb, models),
-                models.embed(low), reflection(low, models),
+                normal, mirrored, band, bandMirror, models.embed(low), reflection(low, models),
                 face.center, face.width, compact, inputs.signature()
             )
             inputs.presentation(source, width, height, face)

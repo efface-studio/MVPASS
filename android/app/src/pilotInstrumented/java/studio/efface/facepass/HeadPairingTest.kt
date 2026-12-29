@@ -15,7 +15,7 @@ class HeadPairingTest {
 
     private fun frame(i: Int, score: Double = 1.0, mirrored: Double = score) =
         StudyView(unit(score), unit(mirrored), unit(score), unit(mirrored),
-            Point(130.0, 105.0), 75.0, false, i.toLong())
+            unit(score), unit(mirrored), Point(130.0, 105.0), 75.0, false, i.toLong())
 
     private val roster = listOf(List(5) { frame(it + 10) })
     private fun assess(probes: List<StudyView>, records: List<List<StudyView>>) =
@@ -41,9 +41,28 @@ class HeadPairingTest {
         assertTrue(output.all { it == 0f })
     }
 
+    @Test fun eyeAttenuationOnlyChangesItsOwnPlanarBuffer() {
+        val pixels = FloatArray(PIXELS) { 255f }
+        StudyBand().attenuateEyes(pixels)
+        for (channel in 0..2) {
+            val base = channel * SIDE * SIDE
+            assertEquals(127.5f, pixels[base + 49 * SIDE], 0f)
+            assertEquals(191.25f, pixels[base + 63 * SIDE], 0f)
+            assertEquals(255f, pixels[base + 67 * SIDE], 0f)
+        }
+    }
+
+    @Test fun compactPoseDistributionsCanOnlyRaiseTheRequiredCosine() {
+        val tight = StudyTemplate(roster.single())
+        assertEquals(1.0, tight.required, 1e-7)
+        val visit = List(3) { frame(it, 0.87) }
+        assertEquals("unknown", StudyComparison.assess(visit, listOf(tight)).result.reason)
+    }
+
     @Test fun eachSpatialBandMustRemainStable() {
         for (bad in listOf(stable.last().copy(low = unit(0.2)),
-            stable.last().copy(lowMirrored = unit(0.2)))) {
+            stable.last().copy(lowMirrored = unit(0.2)), stable.last().copy(masked = unit(0.2)),
+            stable.last().copy(maskedMirrored = unit(0.2)))) {
             assertEquals("changed", assess(stable.take(2) + bad, roster).result.reason)
         }
     }
@@ -82,7 +101,14 @@ class HeadPairingTest {
 
     @Test fun transformedEvidenceCannotOverrideDirectRefusal() {
         val indirect = stable.map { it.copy(direct = unit(0.25)) }
-        val decision = assess(indirect, roster)
+        val records = listOf(List(5) { i ->
+            val pose = Vector.from(FloatArray(DIM).apply {
+                this[0] = 0.88f
+                this[i + 2] = sqrt(1f - this[0] * this[0])
+            })
+            frame(i + 10).copy(direct = pose, low = pose, mirrored = pose, lowMirrored = pose)
+        })
+        val decision = assess(indirect, records)
         assertTrue(decision.scores.single() > 0.75)
         assertEquals("ambiguous", decision.result.reason)
         assertNull(decision.result.index)

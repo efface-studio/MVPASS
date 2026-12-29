@@ -19,6 +19,23 @@ internal class StudyBand {
         }
     }
 
+    /** Suppress the row of the fitted eyes in a *separate* low-frequency view.
+     * Input color range is 0..255, with 127.5 as SFace's neutral midpoint.
+     */
+    fun attenuateEyes(low: FloatArray) {
+        require(low.size == PIXELS)
+        for (y in 0 until SIDE) {
+            val weight = ((kotlin.math.abs(y - 49) - 10) / 8f).coerceIn(0f, 1f)
+            if (weight == 1f) continue
+            for (channel in 0..2) {
+                val offset = (channel * SIDE + y) * SIDE
+                for (i in offset until offset + SIDE) {
+                    low[i] = 127.5f + (low[i] - 127.5f) * weight
+                }
+            }
+        }
+    }
+
     private fun filter(source: FloatArray, target: FloatArray, step: Int) {
         for (channel in 0..2) for (y in 2 until SIDE - 2) {
             val offset = (channel * SIDE + y) * SIDE
