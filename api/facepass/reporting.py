@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from . import sheets
 from .admin import page
+from .audit_labels import display_action
 from .auth import Admin, admin
 from .history import History, known_actions, ledger
 from .security import log_seal
@@ -253,10 +254,13 @@ def audits(
         result = page(ledger(ctx, site, filters, action, limit or 15, offset))
         return {**result, "actions": known_actions(ctx, site)}
     # Older clients consume an array and depend on its shape.
-    return ctx.conn.execute(
+    entries = ctx.conn.execute(
         """SELECT id,actor_id,action,target_id,site_id,created_at,
        EXISTS(SELECT FROM workspace_issuers i WHERE i.org_id=l.org_id AND i.id=l.actor_id)
            AS platform_actor FROM audit_logs l
        WHERE org_id=%s AND (%s::uuid IS NULL OR site_id=%s) ORDER BY created_at DESC LIMIT 100""",
         (ctx.org, site, site),
     ).fetchall()
+    for entry in entries:
+        entry["action"] = display_action(entry["action"])
+    return entries
