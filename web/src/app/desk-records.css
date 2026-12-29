@@ -155,7 +155,7 @@
 .desk-table td { height: var(--desk-row); color: #394252; line-height: 1.5; }
 .desk-table td:not(:has(.desk-pick)) { white-space: nowrap; }
 .desk-mobile-order { display: none; }
-.desk-shell .op-users :is(.op-scope,.op-team,.op-current-scope) { margin-top: 0; }
+.desk-shell .op-users :is(.op-team,.op-current-scope) { margin-top: 0; }
 .desk-table tbody tr { cursor: pointer; scroll-margin-top: 40px; }
 .desk-table tbody tr:hover { background: var(--row-hover); }
 .desk-table tr[aria-selected=true], .desk-table tbody tr[aria-selected=true]:hover { background: var(--desk-soft); }

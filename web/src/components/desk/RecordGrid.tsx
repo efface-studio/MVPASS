@@ -147,15 +147,16 @@ export function RecordGrid<T extends Identified>(props:GridProps<T>) {
       <div className="desk-cap">
         <h2 id={heading}>{title}</h2>
         {list && <span role="status">{list.total.toLocaleString()}{props.unit}</span>}
-        {onScreen && <button type="button" className="desk-clear" onClick={()=>select({scope,ids:[]})}>
-          {checked.length}개 선택 해제 <X size={13}/></button>}
+        {selection.ids.length>0 && <button type="button" className="desk-clear" onClick={()=>select({scope,ids:[]})}>
+          {selection.ids.length}개 선택 해제 <X size={13}/></button>}
       </div>
       <div className="desk-filters">
         {props.filters}
         {props.file && exportPath && <div className="desk-save">
-          <ExcelButton name={props.file+(onScreen?" 선택 항목":"")} path={exportPath} area="platform" disabled={!items?.length}/>
+          <ExcelButton name={props.file+(onScreen?" 선택 항목":"")} path={exportPath} area="platform" disabled={!items?.length || selection.ids.length!==checked.length}/>
         </div>}
       </div>
+      {list && selection.ids.length!==checked.length && <p role="alert" className="selection-notice">목록이 변경됐습니다. 선택을 해제하고 다시 선택해 주세요.</p>}
       {!list ? <Loading shape="table" error={props.error}/> : !items?.length ? <Empty>{props.empty}</Empty> :
       <div className="desk-scroll" role="region" aria-label={title+" 표"} tabIndex={0}>
         <div className="desk-mobile-order">

@@ -1,10 +1,12 @@
 import dynamic from "next/dynamic";
 import { DeskHeading } from "../desk/DeskHeading";
-import { useState, type ReactNode } from "react";
-import { ArrowLeftRight, ArrowUpRight, Building2, ChevronRight, Search } from "lucide-react";
+import { useEffect, type ReactNode } from "react";
+import { ArrowLeftRight, ArrowUpRight } from "lucide-react";
 import { tenantLabel } from "@/lib/tenantAddress";
 import { query, useResource } from "@/lib/api";
-import { Empty, Loading, Pager, Pill } from "../Shared";
+import { OrganizationList } from "./Directory";
+import { Picker } from "../Picker";
+import { Empty, Loading } from "../Shared";
 import { Administrators } from "./Controls";
 import OperatorTeam from "./OperatorTeam";
 import type { Customer, Details, WorkspaceProps } from "./options";
@@ -12,47 +14,43 @@ import type { Customer, Details, WorkspaceProps } from "./options";
 const DirectoryMembers = dynamic(()=>import("./DirectoryMembers"), {loading:()=> <Loading shape="table"/>});
 const views = {people:"기관 사용자",staff:"기관 관리자",team:"운영자"};
 type View = keyof typeof views;
-type DirectoryResponse = {items:Customer[]; total:number};
+type DirectoryResponse = {items:(Pick<Customer,"id"|"slug"|"name"> & {count:number})[]; more:boolean};
 
 function dest(view:string,org?:string) {
   return "#users"+query({view,org});
 }
 
-function SelectOrganization({revision,user,view}:WorkspaceProps & {view:View}) {
-  const [draft,edit] = useState("");
-  const [q,search] = useState("");
-  const [page,select] = useState(0);
-  const {data,error}=useResource<DirectoryResponse>("/organizations"+query({q,offset:page*25}),revision,0,"platform");
-  return <section aria-labelledby="scope-heading" className="op-scope">
-    <header className="staff-heading">
-      <h2 id="scope-heading">기관 선택 {data && <span role="status">{data.total.toLocaleString()}곳</span>}</h2>
-      <form role="search" aria-label="기관 찾기" onSubmit={e=>{e.preventDefault();search(draft.trim());select(0);}}>
-        <label className="search">
-          <Search size={16} aria-hidden/>
-          <input type="search" aria-label="기관 이름 또는 주소" placeholder="기관 이름 또는 주소" maxLength={80}
-            value={draft} onChange={e=>edit(e.target.value)}/>
-        </label>
-        <button type="submit" className="btn">검색</button>
-        {(q || draft) && <button type="button" className="link" onClick={()=>{edit("");search("");select(0);}}>초기화</button>}
-      </form>
-    </header>
-    {!data ? <Loading shape="table" error={error}/> : <>
-      {!data.items.length ? <Empty>조건에 맞는 기관이 없습니다.</Empty> :
-        <>
-        <div className="op-scope-labels" aria-hidden><span>기관명 / 주소</span><span>이용 등급</span><span>사용 기능</span><span>이용 상태</span></div>
-        <ul className="op-scope-list">{data.items.map(org=>
-          <li key={org.id}><a href={dest(view,org.id)}>
-            <Building2 size={20} aria-hidden/>
-            <div><strong>{org.name}</strong><small>{tenantLabel(org.slug)}.mvpass.kr</small></div>
-            <span className="op-scope-plan">{user.plans[org.plan]}</span>
-            <span className="op-scope-modules">{org.features.length}개</span>
-            <Pill tone={org.enabled?"good":"warn"}>{org.enabled?"이용 중":"일시 중지"}</Pill>
-            <ChevronRight size={18} aria-hidden/>
-          </a></li>)}
-        </ul></> }
-      <Pager total={data.total} page={page} size={25} set={select}/>
-    </>}
-  </section>;
+// Keep all account requests in a single audited workspace. Pin the default
+// organization in the URL before opening it so refreshes cannot switch tenants.
+function ScopePicker({view,selected,revision,org}:Pick<WorkspaceProps,"revision">&{
+  view:Exclude<View,"team">;selected?:string;org?:Customer;
+}) {
+  const {data,error}=useResource<DirectoryResponse>("/account-scopes"+query({view,current:selected}),revision,0,"platform");
+  const first=data?.items.find(row=>row.count>0)?.id??data?.items[0]?.id;
+  useEffect(()=>{
+    if (!selected && first) window.location.replace(dest(view,first));
+  },[first,selected,view]);
+  const all=dest(view,selected)+"&choose=1";
+  if (!selected) {
+    if ((!data && !error) || first) return <Loading shape="table"/>;
+    return <Empty>{error||"조회할 수 있는 기관이 없습니다."} <a className="link" href={all}>사용 기관 목록</a></Empty>;
+  }
+  const options=(data?.items??[]).map(row=>({
+    value:row.id,label:row.name+" · "+row.count.toLocaleString()+"명",
+  }));
+  if (org && !options.some(o=>o.value===selected)) options.unshift({
+    value:org.id,label:org.name,
+  });
+  return <div className="op-current-scope">
+    <div>{org&&<>
+      <Picker label="조회 기관" value={selected} options={options} disabled={options.length<2}
+        onChange={id=>{if (id!==selected) window.location.assign(dest(view,id));}}/>
+      <small>{tenantLabel(org.slug)}.mvpass.kr</small>
+    </>}</div>
+    <a className="btn" href={all}><ArrowLeftRight size={15} aria-hidden/>{data?.more?"전체 기관 검색":"사용 기관 목록"}</a>
+    {org?.enabled && <a className="link" href={"?workspace="+org.id+"#dashboard"}>기관 업무<ArrowUpRight size={16} aria-hidden/></a>}
+    {error&&<p role="alert">{error}</p>}
+  </div>;
 }
 
 type Props = WorkspaceProps & {filters:URLSearchParams; onSaved:(note:string)=>void};
@@ -61,7 +59,8 @@ export default function UserDirectory({filters,...props}:Props) {
   const view:View=value==="staff"||value==="team"?value:"people";
   const id=filters.get("org")??"";
   const selected=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id)?id:undefined;
-  const detail=useResource<Details>(selected&&view!=="team"?"/organizations/"+selected:null,props.revision,0,"platform");
+  const choosing=filters.get("choose")==="1";
+  const detail=useResource<Details>(selected&&!choosing&&view!=="team"?"/organizations/"+selected:null,props.revision,0,"platform");
   const org=detail.data?.organization;
   const heading=(actions?:ReactNode)=><>
     <DeskHeading title="사용자 관리">{actions}</DeskHeading>
@@ -71,15 +70,12 @@ export default function UserDirectory({filters,...props}:Props) {
   </>;
   return <div className="op-users desk-page">
     {view!=="team" && heading()}
-    {view==="team"? <OperatorTeam {...props} heading={heading}/> : !selected?
-      <SelectOrganization revision={props.revision} user={props.user} view={view}/> :
+    {view==="team"? <OperatorTeam {...props} heading={heading}/> : choosing?
+      <OrganizationList {...props} mode="list" filters={filters} accounts={view}/> :
+      id&&!selected?<Empty>기관 주소를 확인해 주세요. <a className="link" href={dest(view)+"&choose=1"}>기관 변경</a></Empty> :
       <>
-        <div className="op-current-scope">
-          <div>{org&&<><strong>{org.name}</strong><small>{tenantLabel(org.slug)}.mvpass.kr</small></>}</div>
-          <a className="btn" href={dest(view)}><ArrowLeftRight size={15} aria-hidden/>기관 변경</a>
-          {org?.enabled && <a className="link" href={"?workspace="+org.id+"#dashboard"}>기관 업무<ArrowUpRight size={16} aria-hidden/></a>}
-        </div>
-        {!org || org.id!==selected ? <Loading shape="table" error={detail.error}/> :
+        <ScopePicker revision={props.revision} view={view} org={org} selected={selected}/>
+        {!selected?null:!org || org.id!==selected ? <Loading shape="table" error={detail.error}/> :
           view==="staff"? <Administrators key={org.id} org={org} {...props}/> :
           !org.enabled||!org.features.includes("people")?<Empty>{org.enabled?"사용자 기능이 꺼져 있습니다.":"이용이 중지된 기관입니다."}
             <a className="link" href={"#"+org.id}>기관 설정</a></Empty> :

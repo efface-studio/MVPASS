@@ -38,7 +38,12 @@ const link=(row:Customer,mode:Mode)=>"#"+row.id+(mode==="list"?"":"/"+mode);
 const AddCustomer=()=> <a className="btn primary" href="#new"><Plus aria-hidden/>기관 추가</a>;
 const status=(row:Customer)=><Pill tone={row.enabled?"good":"warn"}>{row.enabled?"이용 중":"일시 중지"}</Pill>;
 
-function CompanyPanel({row,user,mode}:{row:Customer;user:Operator;mode:Mode}) {
+type Accounts = "people" | "staff";
+function directoryLink(row:Customer, view:Accounts) {
+  return "#users"+query({view,org:row.id});
+}
+
+function CompanyPanel({row,user,mode,accounts}:{row:Customer;user:Operator;mode:Mode;accounts?:Accounts}) {
   const added=extras(user.options,row.plan,row.features).length;
   return <>
     <RecordIdentity name={row.name} value={address(row)}/>
@@ -48,6 +53,11 @@ function CompanyPanel({row,user,mode}:{row:Customer;user:Operator;mode:Mode}) {
       <div><dt>사용 기능</dt><dd>{row.features.length}개{added>0&&<small>등급 외 {added}개</small>}</dd></div>
       <div><dt>등록일</dt><dd><time dateTime={row.created_at} title={"최근 변경 "+updated(row.updated_at)}>{dateText(row.created_at)}</time></dd></div>
     </dl>
+    {accounts==="people"&&(!row.enabled||!row.features.includes("people"))?
+      <p className="desk-paused">{!row.enabled?"이용이 중지된 기관입니다.":"사용자 기능이 꺼져 있습니다."}</p> :
+      accounts && <a className="btn primary desk-edit" href={directoryLink(row,accounts)}>
+      {accounts==="people"?"사용자 명단 보기":"관리자 명단 보기"}<ArrowRight aria-hidden/>
+    </a>}
     <a className="btn desk-edit" href={link(row,mode)}>
       <Pencil aria-hidden/>{mode==="list"?"기관 정보 수정":pageTitles[mode]+" 관리"}
     </a>
@@ -99,8 +109,8 @@ function Totals({data,user,select,pending,state,plan}:{data:Overview;user:Operat
   </>;
 }
 
-export function OrganizationList({user,revision,mode,filters,summary=false}:WorkspaceProps & {
-  mode:Mode;filters:URLSearchParams;summary?:boolean;
+export function OrganizationList({user,revision,mode,filters,summary=false,accounts}:WorkspaceProps & {
+  mode:Mode;filters:URLSearchParams;summary?:boolean;accounts?:Accounts;
 }) {
   const [page,setPage]=useState(0);
   const [draft,edit]=useState(filters.get("q")?.slice(0,80)??"");
@@ -152,17 +162,18 @@ export function OrganizationList({user,revision,mode,filters,summary=false}:Work
   if(summary) {
     top=overview.data ? <Totals data={overview.data} user={user} select={reset} pending={pending} state={enabled} plan={plan}/> :
       <Loading shape="dashboard" error={overview.error}/>;
-  } else {
+  } else if(!accounts) {
     top=<DeskHeading title={pageTitles[mode]}>{mode==="list"&&<AddCustomer/>}</DeskHeading>;
   }
-  return <div className={summary?"desk-content":"desk-content desk-page"}>
+  return <div className={summary||accounts?"desk-content":"desk-content desk-page"}>
     {top}
-    <RecordGrid title="기업·기관 목록" unit="곳" details="기관 상세" label={row=>row.name}
+    <RecordGrid title={accounts?"사용 기관 목록":"기업·기관 목록"} unit="곳" details="기관 상세" label={row=>row.name}
       className="desk-companies" list={data} all={overview.data?.total??data?.all_count} error={error}
       columns={columns} grid={grid} filters={bar} scope={path} page={page} move={setPage}
       file="기관 목록" sheet={"/organizations"+query({...criteria,excel:"true"})}
       empty={q||enabled||plan||feature?<>조건에 맞는 기관이 없습니다.<button type="button" className="link" onClick={()=>reset()}>검색 조건 초기화</button></>:"등록된 기관이 없습니다."}
-      inspect={row=><CompanyPanel row={row} mode={mode} user={user}/>} open={row=>window.location.assign(link(row,mode))}/>
+      inspect={row=><CompanyPanel row={row} mode={mode} user={user} accounts={accounts}/>}
+      open={row=>window.location.assign(accounts?directoryLink(row,accounts):link(row,mode))}/>
   </div>;
 }
 
