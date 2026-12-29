@@ -66,6 +66,30 @@ async function inspect(browser, width) {
     await press("platform", engine);
     await press("candidate", version);
     const candidate = x => x.engine === engine && x.version === version;
+    const phone = engine === "iphone-replay" && !!data.phoneProof;
+    assert.equal(await page.locator("#phone").isVisible(), phone);
+    if (phone) {
+      const evidence = data.phoneProof.filter(candidate);
+      const times = data.phoneTiming.filter(candidate);
+      assert.equal(evidence.length, 2);
+      assert.equal(times.length, 14);
+      for (const run of evidence) {
+        for (const [key, hash] of Object.entries(run)) {
+          if (key.endsWith("_sha256") || key === "build" || key === "judge" || (key === "runner" && hash)) {
+            assert.ok(proof.includes(hash));
+          }
+        }
+      }
+      const elapsed = times.find(t => t.side === "after" && t.camera === "all");
+      const first = page.locator("#phone-data table").first().locator("tbody tr");
+      assert.equal(await first.count(), 7);
+      const cells = await first.first().locator("td").allTextContents();
+      assert.equal(cells[0], String(elapsed.visits));
+      assert.equal(cells[2], elapsed.mean_ms.toFixed(1) + "ms");
+      assert.equal(cells[4], elapsed.p95_ms.toFixed(1) + "ms");
+      assert.equal(await page.locator("#phone-data details tbody tr").count(),
+        data.phoneProof.filter(x => x.side === "after" && x.build === evidence[0].build).length);
+    }
     const admissions = (data.admission || []).filter(candidate);
     const firstSweeps = (data.light || []).filter(candidate);
     assert.equal(await page.locator("#enrollment").isVisible(), !!firstSweeps.length);
