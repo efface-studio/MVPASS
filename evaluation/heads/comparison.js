@@ -535,6 +535,52 @@
     return {risk, note: risk ? " 대조 입력에서 등록된 사례가 " + n(risk) + "건 있어요." : ""};
   }
 
+  function captureOrder(current) {
+    const rows = data.sequence.filter(current);
+    const target = id("capture-comparison");
+    target.replaceChildren();
+    id("capture-order").hidden = !rows.length;
+    if (!rows.length) return {risk: 0, note: ""};
+    const select = role => rows.filter(x => x.role === role);
+    const other = select("other");
+    const samePerson = [...select("repeat"), ...select("alternate")];
+    target.append(el("p", "다른 사람의 추가 가능 횟수는 " + n(sum(other, "before_new")) + "회에서 " +
+      n(sum(other, "eligible_new")) + "회로 바뀌었어요. 같은 사람의 재등록은 " +
+      n(sum(samePerson, "attempts")) + "회 중 " + n(sum(samePerson, "duplicate_blocked")) +
+      "회 차단했어요.", "verdict"));
+    const groups = {other: "다른 사람", solo: "첫 등록", ascending: "8명 정순", descending: "8명 역순",
+      repeat: "동일인 · 같은 영상", alternate: "동일인 · 다른 거리"};
+    target.append(table("8명 · 0.65~2m · 가상 명단에서의 중복 확인",
+      ["등록 조건", "확인 항목", "촬영 중 판정", "촬영 후 판정", "후속 미완료"], Object.entries(groups).map(([role, name]) => {
+        const group = select(role);
+        const total = sum(group, "attempts");
+        const duplicate = role === "repeat" || role === "alternate";
+        return [name, duplicate ? "중복 차단" : "추가 가능",
+          ratio(sum(group, duplicate ? "before_duplicate" : "before_new"), total),
+          ratio(sum(group, duplicate ? "duplicate_blocked" : "eligible_new"), total), n(sum(group, "unfinished"))];
+      })));
+    const controls = rows.filter(x => x.role.startsWith("negative-"));
+    const details = el("details");
+    details.append(el("summary", "촬영 순서와 진행률 차이 보기"));
+    const attempts = data.changes.filter(x => current(x) && x.original !== "registered");
+    const poses = {front: "정면", left: "왼쪽", right: "오른쪽", up: "위", down: "아래",
+      "different-length": "길이 차이", none: "차이 없음", other: "기타"};
+    const marks = Object.entries(poses).map(([pose, name]) =>
+      [name, attempts.filter(x => x.first_divergence === pose).reduce((k, x) => k + Number(x.attempts), 0)])
+      .filter(([, value]) => value).map(([name, value]) => name + " " + n(value) + "회");
+    details.append(el("p", "기존 방식에서 다른 사람을 추가하지 못한 경우 중 유사하다는 판정은 " +
+      n(sum(other, "before_similar")) + "회, 수집 미완료는 " + n(sum(other, "before_unfinished")) + "회였어요." +
+      (marks.length ? " 두 방식의 촬영 과정이 처음 달라진 지점은 " + marks.join(", ") + "예요." : "")));
+    details.append(el("p", "후속 실험 " + n(sum(rows, "attempts")) + "회 중 진행률이 내려간 시도는 " +
+      n(sum(rows, "dropped")) + "회, 0으로 초기화된 시도는 " + n(sum(rows, "reset")) +
+      "회예요. 평면·깊이 누락·고정 RGB 재생 " + n(sum(controls, "attempts")) + "회 중 " +
+      n(sum(controls, "unfinished")) + "회가 미완료예요. 위변조 차단 성공으로 세지 않았어요."));
+    details.append(el("p", "추가 실험 " + rows[0].revision.slice(0, 12) + " · registration_sequence.csv"));
+    target.append(details);
+    const risk = sum(rows, "unsafe");
+    return {risk, note: risk ? " 중복 처리 오류나 조기 판정, 대조 입력 통과가 " + n(risk) + "건 있어요." : ""};
+  }
+
   function admissionReview(current) {
     const rows = data.admission.filter(current);
     const target = id("joint-review");
@@ -782,6 +828,7 @@
     const mixed = changingTrack(x => platform(x) && x.version === version);
     const gallery = admissionReview(x => platform(x) && x.version === version);
     const sweep = firstSweep(x => platform(x) && x.version === version);
+    const deferred = captureOrder(x => platform(x) && x.version === version);
     decisionReview(engine, version);
     const dynamic = isPhone ? 0 : audit("dynamic", sessions, data.dynamic.filter(platform), version);
     if (isPhone) {
@@ -794,13 +841,13 @@
     const missed = c.panels.reduce((acc, p) => acc + p.matrix.length - p.passed, fresh.missed);
     const repeats = data.repeats.filter(x => platform(x) && x.version === version);
     const repeated = sum(repeats, "blocked");
-    id("release").textContent = still + dynamic + repeated + mixed + gallery.risk + sweep.risk ? "배포 불가" : "배포 보류";
+    id("release").textContent = still + dynamic + repeated + mixed + gallery.risk + sweep.risk + deferred.risk ? "배포 불가" : "배포 보류";
     const ranMotion = data.dynamic.some(x => platform(x) && x.version === version && x.total > 0);
     const risk = "전체 명단에서 오선택 " + n(still) + "건" +
       (ranMotion ? ", 연속 인증에서 " + n(dynamic) + "건을 확인했어요." : " · 연속 인증은 미검증이에요.");
     const repeatNote = repeats.length ? " 동일 입력 재검사에서 오선택 " + n(repeated) + "건이에요." : "";
     const mixedNote = id("mixed").hidden ? "" : " 사람 교체 시험에서 " + n(mixed) + "건을 선택했어요.";
-    id("reason").textContent = risk + gallery.note + sweep.note + repeatNote + mixedNote + (missed ? " 주 명단에서 " + missed + "칸이 95% 미만이에요." :
+    id("reason").textContent = risk + gallery.note + sweep.note + deferred.note + repeatNote + mixedNote + (missed ? " 주 명단에서 " + missed + "칸이 95% 미만이에요." :
       " 실제 카메라 검증이 필요해요.") + (fresh.absent ? " 새 명단 " + fresh.absent + "칸은 미검증이에요." : "") + coverageNote;
   }
   id("dismiss").addEventListener("click", () => id("sheet").close());

@@ -114,9 +114,23 @@ async function inspect(browser, width) {
       assert.equal(await tables.first().locator("tbody tr").count(), 6);
       assert.equal(await tables.last().locator("tbody tr").count(), 30);
     }
+    const sequence = (data.sequence || []).filter(candidate);
+    assert.equal(await page.locator("#capture-order").isVisible(), !!sequence.length);
+    if (sequence.length) {
+      assert.equal(sequence.length, 36);
+      const other = sequence.filter(r => r.role === "other");
+      const value = field => other.reduce((s, row) => s + row[field], 0);
+      const cells = page.locator("#capture-comparison tbody tr").first().locator("td");
+      assert.equal(await cells.nth(1).textContent(), value("before_new") + " / " + value("attempts"));
+      assert.equal(await cells.nth(2).textContent(), value("eligible_new") + " / " + value("attempts"));
+      const info = page.locator("#capture-comparison details");
+      await info.locator("summary").click();
+      assert.ok((await info.textContent()).includes("위변조 차단 성공으로 세지 않았어요."));
+      await info.locator("summary").click();
+    }
     const blocked = [...data.safety, ...data.dynamic, ...data.repeats, ...data.mixed].some(x =>
       candidate(x) && x.blocked) || admissions.some(x => x.method !== "direct" && (x.wrong || x.duplicate_wrong)) ||
-      firstSweeps.some(x => x.control && x.registered);
+      firstSweeps.some(x => x.control && x.registered) || sequence.some(x => x.unsafe);
     assert.equal(await page.locator("#release").textContent(), blocked ? "배포 불가" : "배포 보류");
     assert.equal(await page.locator("#admission").isVisible(), !!admissions.length);
     if (admissions.length) {
