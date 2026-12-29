@@ -234,7 +234,9 @@
       " 실기기 검증이 필요해요.");
   }
   id("dismiss").addEventListener("click", () => id("sheet").close());
-  id("sheet").addEventListener("close", () => id("inline-detail").append(id("detail")));
+  id("sheet").addEventListener("close", () => {
+    if (!id("sheet").open) id("inline-detail").append(id("detail"));
+  });
   update();
   id("results").hidden = false;
   id("unavailable").hidden = true;
