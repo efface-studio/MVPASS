@@ -17,7 +17,7 @@
   };
   const groups = { member: "본인 일치", unseen: "미등록 거부", held: "보류자 거부", novel: "신규 거부" };
   const samples = { core: "기본 6조건", holdout: "1차 방문", blind: "2차 방문" };
-  const studies = { ...samples, third: "3차 새 명단", fourth: "4차 새 명단", scale: "인원별 추가 검사", extended: "확장 명단", stress: "조명·다인", bands: "거리 변화" };
+  const studies = { ...samples, third: "3차 새 명단", fourth: "4차 새 명단", fifth: "5차 신규 인물", scale: "인원별 추가 검사", extended: "확장 명단", stress: "조명·다인", bands: "거리 변화" };
   const poses = {
     front: "정면", right: "오른쪽", left: "왼쪽", up: "위", down: "아래", entry: "입구",
     spectacles: "안경", window: "옆빛", backlit: "역광", distant: "원거리",
@@ -219,6 +219,26 @@
     target.append(part);
   }
 
+  function orderDetails({engine, version}, study, target) {
+    const certificates = data.orders.filter(x => x.engine === engine && x.study === study &&
+      (x.version === "original" || x.version === version));
+    if (!certificates.length) return;
+    const audit = el("details", null, "orders");
+    audit.append(el("summary", "입력 순서와 명단 지문 확인"));
+    for (const key of new Set(certificates.map(x => x.camera_order))) {
+      const rows = certificates.filter(x => x.camera_order === key);
+      audit.append(el("p", key.split(",").map(k => cameras[k]).join(" → ")));
+      const label = x => x.version === "original" ? "기존" : x.direct ? "직접 대조" : "후보";
+      const brief = hash => el("code", hash.slice(0, 12));
+      audit.append(table(rows[0].repeat ? "순서 변경 재검사" : "첫 실행",
+        ["방식", "입력", "등록 순서", "명단", "판정"],
+        rows.map(x => [label(x), brief(x.input_order_sha256), brief(x.registration_order_sha256),
+          brief(x.rosters_sha256), brief(x.verdicts_sha256)])));
+    }
+    audit.append(el("p", "입력과 등록 순서는 재생 순서의 영향을 받아요. 명단과 판정은 정렬해 비교했어요. 이 화면에는 SHA-256의 앞 12자리를 표시해요. 전체 값은 결과 압축 파일의 orders.csv에 있어요."));
+    target.append(audit);
+  }
+
   function renderFresh(candidate, sample) {
     const { engine, version } = candidate;
     const all = data.fresh.filter(x => x.engine === engine && x.version === version);
@@ -239,6 +259,7 @@
     source.append(el("summary", "기존 방식이 등록한 명단과 결과"));
     newGalleries(data.fresh.filter(x => x.engine === engine && x.study === study && x.version === "original"), source);
     target.append(source);
+    orderDetails(candidate, study, target);
     const optics = el("details");
     optics.append(el("summary", "판정 전 입력 화질 검사"));
     optics.append(table("카메라별 방문 프레임의 기하와 밝기",
@@ -316,6 +337,52 @@
     target.append(rest);
   }
 
+  function coverage(current) {
+    const rows = data.coverage.filter(current);
+    const target = id("coverage-review");
+    target.replaceChildren();
+    id("coverage").hidden = !rows.length;
+    if (!rows.length) return "";
+    const labels = {
+      sequence: "순차", reverse: "역순", max: "최대", single: "단독",
+      seq: "인원별 순차", rev: "인원별 역순", pool: "임의 조합", back: "임의 역순",
+    };
+    function targetCell(x, group) {
+      const met = x[group + "_met"];
+      const missed = x[group + "_missed"];
+      return el("span", ratio(met, met + missed), missed ? "bad" : "");
+    }
+    for (const study of new Set(rows.map(x => x.study))) {
+      const selected = rows.filter(x => x.study === study);
+      target.append(table(studies[study], ["명단", "본인 충족", "거부 충족", "미검증", "보류·부족", "오선택"],
+        selected.map(x => [
+          labels[x.method] + (x.repeat ? " 재검사" : ""), targetCell(x, "member"), targetCell(x, "rejection"),
+          n(x.member_absent + x.rejection_absent), n(x.changed + x.ambiguous + x.incomplete + x.empty),
+          el("b", n(x.blocked), x.blocked ? "bad" : ""),
+        ])));
+    }
+    const missed = sum(rows, "member_missed") + sum(rows, "rejection_missed");
+    const absent = sum(rows, "member_absent") + sum(rows, "rejection_absent");
+    return (missed ? " 명단별 추가 점검에서 " + n(missed) + "개 집단이 미달했어요." : "") +
+      (absent ? " 추가 점검 " + n(absent) + "개 집단은 대상이 없어 미검증이에요." : "");
+  }
+
+  function changingTrack(current) {
+    const rows = data.mixed.filter(current);
+    id("mixed").hidden = !rows.length;
+    const target = id("track-review");
+    target.replaceChildren();
+    if (!rows.length) return 0;
+    target.append(table("사람이 바뀌었는데도 이름을 선택한 횟수",
+      ["검사", "혼합 입력", "명단 대조", "직접 대조", "후보", "새 오류"],
+      rows.map(x => [studies[x.study], n(x.tracks), n(x.total), n(x.direct_selected),
+        el("b", n(x.blocked), x.blocked ? "bad" : ""), n(x.introduced)])));
+    target.append(table("후보의 미선택 사유",
+      ["검사", "관측 불일치", "모호", "명시적 거부", "표본 부족", "명단 없음"],
+      rows.map(x => [studies[x.study], n(x.changed), n(x.ambiguous), n(x.unknown), n(x.incomplete), n(x.empty)])));
+    return sum(rows, "blocked");
+  }
+
   function decisionReview(engine, version) {
     const controls = data.direct.filter(x => x.engine === engine && x.version === version);
     id("decisions").hidden = !controls.length;
@@ -334,6 +401,60 @@
     target.append(el("p", "본인 회복·명시 거부·판정 보류는 직접 대조에서 틀렸던 건의 변화예요. 판정 보류는 정답에서 제외했어요. 오른쪽 두 열은 추가 검사에서 새로 잘못 선택된 건과 본인 일치를 잃은 건으로, 일부 사례가 양쪽에 포함될 수 있어요."));
   }
 
+  function distanceReview(rows, target) {
+    const same = x => x.engine === rows[0].engine && x.version === rows[0].version;
+    const enrollment = data.dynamicEnrollment.filter(same);
+    const distances = data.dynamicDistance.filter(same);
+    const galleries = data.dynamicGalleries.filter(same);
+    if (!enrollment.length && !distances.length) return;
+    const part = el("details", null, "distance-review");
+    const seconds = ms => ms == null ? "—" : (ms / 1000).toFixed(2) + "초";
+    const sourceNames = { reference: "정적 기준", capture: "순차", paired: "단독" };
+    const precise = (hits, count, met) => el("span", ratio(hits, count), met === 0 ? "bad" : "");
+    const below = distances.reduce((sum, row) => sum +
+      Number(row.member_target === 0) + Number(row.rejection_target === 0), 0);
+    part.append(el("summary", "거리별 등록과 인증 결과" + (below ? " · 95% 미달 " + n(below) + "개 집단" : "")));
+    part.append(el("p", "같은 영상을 여러 명단에 재생한 결과를 분리했어요. 입력 시간은 합성 영상 시작부터 마지막으로 사용한 프레임까지의 길이예요. 실제 기기 처리 속도는 별도 측정이 필요해요."));
+    for (const row of rows) {
+      const byStudy = x => x.study === row.study;
+      const attempts = enrollment.filter(byStudy);
+      const visits = distances.filter(byStudy);
+      const source = galleries.filter(byStudy);
+      const section = el("details");
+      section.append(el("summary", motion[row.study]));
+      if (attempts.length) {
+        section.append(table("등록 시도", ["거리", "완료", "중복 안내", "유사", "미완료", "기타", "완료 입력 P95"],
+          attempts.map(x => [x.enrollment_mm / 1000 + "m", ratio(x.registered, x.attempts),
+            n(x.already_enrolled), n(x.similar), n(x.unfinished), n(x.inconsistent + x.presentation),
+            seconds(x.success_p95_input_ms)])));
+      }
+      if (visits.length) {
+        if (source.some(x => x.gallery_type === "reference")) {
+          section.append(el("p", "정적 기준은 미리 만든 비교용 명단이에요. 이 영상에서 새 등록이 하나도 완료되지 않아도 비교용 명단으로 인증을 시도해요."));
+        }
+        const refs = table("명단과 등록 거리에 따른 거부", ["구성", "거리", "명단", "본인 일치", "미등록 거부", "타 후보 거부", "오선택"],
+          source.map(x => [sourceNames[x.gallery_type], x.enrollment_mm / 1000 + "m", n(x.sources),
+            ratio(x.correct, x.members), precise(x.unseen_refused, x.unseen, x.unseen_target),
+            precise(x.not_in_gallery_refused, x.not_in_gallery, x.not_in_gallery_target),
+            el("b", n(x.blocked), x.blocked ? "bad" : "")]));
+        refs.classList.add("by-gallery");
+        section.append(refs, el("p", "미등록은 등록에 참여하지 않은 E·F·K·L이에요. 타 후보는 등록 대상 중 해당 명단에 없는 사람이에요."));
+        const results = table("인증 시도", ["거리", "영상", "대조", "본인 일치", "명단 외 거부", "기타 보류", "미완료", "오선택"],
+          visits.map(x => [x.mm / 1000 + "m", n(x.recordings), n(x.total),
+            precise(x.correct, x.members, x.member_target), precise(x.explicit_unknown, x.nonmembers, x.rejection_target),
+            n(x.ambiguous + x.changed + x.presentation), n(x.unfinished), el("b", n(x.blocked), x.blocked ? "bad" : "")]));
+        results.classList.add("by-distance");
+        section.append(results);
+        section.append(table("감지와 올바른 판정까지의 영상 길이", ["거리", "검출된 대조", "본인 평균", "본인 P95", "거부 평균", "거부 P95"],
+          visits.map(x => [x.mm / 1000 + "m", ratio(x.trials_with_detection, x.total),
+            seconds(x.correct_mean_input_ms), seconds(x.correct_p95_input_ms),
+            seconds(x.refused_mean_input_ms), seconds(x.refused_p95_input_ms)])));
+      }
+      part.append(section);
+    }
+    target.append(part);
+  }
+
   function sessions(rows, target) {
     if (!rows.length) {
       target.append(el("p", "이 후보로 연속 등록·인증을 재생한 기록이 없어요. 아래에서 기존 방식의 결과를 볼 수 있어요."));
@@ -345,6 +466,7 @@
         ratio(x.correct, x.members), ratio(x.explicit_unknown, x.nonmembers), ratio(x.unfinished, x.total),
         x.total ? el("b", n(x.blocked), x.blocked ? "bad" : "") : "—",
       ])));
+    distanceReview(rows, target);
   }
 
   function audit(heading, render, list, version, original = "original") {
@@ -427,6 +549,8 @@
     diagnostics(trial);
     const platform = x => x.engine === engine;
     const still = audit("safety", security, data.safety.filter(platform), version, c.baseline);
+    const coverageNote = coverage(x => platform(x) && x.version === version);
+    const mixed = changingTrack(x => platform(x) && x.version === version);
     decisionReview(engine, version);
     const dynamic = isPhone ? 0 : audit("dynamic", sessions, data.dynamic.filter(platform), version);
     if (isPhone) {
@@ -439,13 +563,14 @@
     const missed = c.panels.reduce((acc, p) => acc + p.matrix.length - p.passed, fresh.missed);
     const repeats = data.repeats.filter(x => platform(x) && x.version === version);
     const repeated = sum(repeats, "blocked");
-    id("release").textContent = still + dynamic + repeated ? "배포 불가" : "배포 보류";
+    id("release").textContent = still + dynamic + repeated + mixed ? "배포 불가" : "배포 보류";
     const ranMotion = data.dynamic.some(x => platform(x) && x.version === version && x.total > 0);
     const risk = "전체 명단에서 오선택 " + n(still) + "건" +
       (ranMotion ? ", 연속 인증에서 " + n(dynamic) + "건을 확인했어요." : " · 연속 인증은 미검증이에요.");
     const repeatNote = repeats.length ? " 동일 입력 재검사에서 오선택 " + n(repeated) + "건이에요." : "";
-    id("reason").textContent = risk + repeatNote + (missed ? " 이 후보의 전체 자료 중 " + missed + "칸이 95% 미만이에요." :
-      " 실제 카메라 검증이 필요해요.") + (fresh.absent ? " 새 명단 " + fresh.absent + "칸은 미검증이에요." : "");
+    const mixedNote = id("mixed").hidden ? "" : " 사람 교체 시험에서 " + n(mixed) + "건을 선택했어요.";
+    id("reason").textContent = risk + repeatNote + mixedNote + (missed ? " 주 명단에서 " + missed + "칸이 95% 미만이에요." :
+      " 실제 카메라 검증이 필요해요.") + (fresh.absent ? " 새 명단 " + fresh.absent + "칸은 미검증이에요." : "") + coverageNote;
   }
   id("dismiss").addEventListener("click", () => id("sheet").close());
   id("sheet").addEventListener("close", () => {

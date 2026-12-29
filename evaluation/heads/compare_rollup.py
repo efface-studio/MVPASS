@@ -3,14 +3,17 @@
 from collections import defaultdict
 
 from camera import CAMERAS
+from compare_conditions import diagnose
 from compare_direct import comparison
 from compare_incidents import breakdown
-from compare_motion import align, change_rows, panels
+from compare_mixed import record_tracks
+from compare_motion import align, change_rows, panels, record_sessions
 from compare_order import record_order
 from compare_phone import add_device
 from compare_repeat import repeat_study
 from compare_rosters import FRESH, fresh, paired_fresh
 from compare_safety import audit_stills, motion_counts, read_motion
+from compare_scope import record_scope
 from compare_summary import cells, frame_rows, paired, visit_row
 from compare_trials import STAGES, cohorts, compare, registration_rows, verify_primary
 from compare_visibility import describe
@@ -133,8 +136,16 @@ class Report:
         snapshot, counts, incidents = still(path, study, raw=raw)
         if candidate and candidate.direct:
             self.direct(candidate, study, raw)
+        if candidate and study in candidate.mixed:
+            record_tracks(self, candidate, study, raw)
         self.safety(key, study, counts, incidents)
         scope = {**key, "study": study}
+        record_scope(self, scope, raw, counts)
+        if study in ("stress", "bands"):
+            scenarios, detail, issues = diagnose(raw)
+            self.append("scenes", scope, scenarios)
+            self.append("scene_detail", scope, detail)
+            self.append("failure_phases", scope, issues)
         if snapshot:
             self.append("registrations", scope, snapshot.registrations)
         if study in FRESH:
@@ -157,8 +168,12 @@ class Report:
         e = ScaleEvidence(self.inputs.source(c.platform, "scale", c))
         if c.direct:
             self.direct(c, "scale", e)
+        if "scale" in c.mixed:
+            record_tracks(self, c, "scale", e)
         self.append("registrations", {**c.key, "study": "scale"}, registration_rows(e))
-        self.safety(c.key, "scale", *audit_stills(e))
+        counts, incidents = audit_stills(e)
+        self.safety(c.key, "scale", counts, incidents)
+        record_scope(self, {**c.key, "study": "scale"}, e, counts)
         self.append("scale_groups", c.key, details(e))
         self.append("scale_summary", c.key, summaries(e))
         self.append("scale_mutual", c.key, mutual(e))
@@ -172,6 +187,7 @@ class Report:
             counts, incidents = motion_counts(clips)
             scope = {**key, "study": session}
             self.append("motion", scope, [counts])
+            record_sessions(self, scope, clips, counts)
             self.append("incidents", {**scope, "type": "motion"}, incidents)
             if candidate is None:
                 self._original_clips[session] = clips
@@ -281,12 +297,25 @@ class Report:
             if c.direct
         )
         check(len(self.rows["direct_summary"]) == expected, "lost direct control")
+        check(
+            len(self.rows["mixed_summary"])
+            == sum(len(c.mixed) for c in self.inputs.candidates)
+            and sum(r["blocked"] for r in self.rows["mixed_summary"])
+            == len(self.rows["mixed_incidents"]),
+            "lost mixed control",
+        )
 
     def web(self):
         return {
             "candidates": self.entries,
             "safety": self.rows["security"],
+            "coverage": self.rows["scope_summary"],
+            "scenes": self.rows["scenes"],
+            "mixed": self.rows["mixed_summary"],
             "dynamic": self.rows["motion"],
+            "dynamicDistance": self.rows["motion_distances"],
+            "dynamicEnrollment": self.rows["motion_enrollment"],
+            "dynamicGalleries": self.rows["motion_galleries"],
             "motionPanels": self.rows["motion_panels"],
             "risk": self.rows["risk"],
             "confusions": self.rows["risk_groups"],

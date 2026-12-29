@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { statSync } = require("node:fs");
+const { readFileSync, statSync } = require("node:fs");
 const { createRequire } = require("node:module");
 const { join, resolve } = require("node:path");
 const { pathToFileURL } = require("node:url");
@@ -33,13 +33,33 @@ async function inspect(browser, width) {
     assert.ok(statSync(join(folder, target.split("#")[0])).size, target);
   }
   const data = await page.evaluate(() => window.comparisonData);
+  const proof = readFileSync(join(folder,"verification.md"),"utf8");
+  assert.ok(proof.includes("미검증") && !/\/Users\/|\/private\/|file:\/\//.test(proof));
+  for (const run of data.orders) {
+    for (const [key, hash] of Object.entries(run)) {
+      if (key.endsWith("_sha256")) assert.ok(proof.includes(hash));
+    }
+  }
   for (const {engine, version, panels, independent = []} of data.candidates) {
     await press("platform", engine);
     await press("candidate", version);
-    const blocked = [...data.safety, ...data.dynamic, ...data.repeats].some(x =>
+    const blocked = [...data.safety, ...data.dynamic, ...data.repeats, ...data.mixed].some(x =>
       x.engine === engine && x.version === version && x.blocked);
     assert.equal(await page.locator("#release").textContent(), blocked ? "배포 불가" : "배포 보류");
     const candidate = x => x.engine === engine && x.version === version;
+    const distances = data.dynamicDistance.filter(candidate);
+    const gallery = data.dynamicGalleries.filter(candidate);
+    assert.equal(await page.locator("#dynamic > .distance-review .by-gallery tbody tr").count(), gallery.length);
+    const distanceRows = page.locator("#dynamic > .distance-review .by-distance tbody tr");
+    assert.equal(await distanceRows.count(), distances.length);
+    for (const motion of data.dynamic.filter(candidate)) {
+      const samples = distances.filter(x => x.study === motion.study);
+      const groups = gallery.filter(x => x.study === motion.study);
+      for (const k of ["correct", "total", "explicit_unknown", "blocked", "unfinished"]) {
+        assert.equal(samples.reduce((sum, row) => sum + row[k],0),motion[k]);
+        assert.equal(groups.reduce((sum, row) => sum + row[k],0),motion[k]);
+      }
+    }
     const rosters = data.fresh.filter(candidate);
     assert.equal(await page.locator("#fresh").isVisible(), !!rosters.length);
     for (const study of new Set(rosters.map(x => x.study))) {
@@ -52,6 +72,16 @@ async function inspect(browser, width) {
       assert.equal(await primary.locator("tbody tr").count(), 6);
       assert.equal(await primary.locator(".bad").count(), fresh.filter(x => x.meets_95 === 0).length);
       assert.equal(await page.locator("#rosters > details:last-child tbody tr").count(), 6);
+      const hashes = data.orders.filter(x => x.engine === engine && x.study === study &&
+        (x.version === "original" || x.version === version));
+      const codes = page.locator("#rosters > .orders code");
+      assert.equal(await codes.count(),hashes.length*4);
+      if (hashes.length) {
+        const short = await codes.allTextContents();
+        for (const x of hashes)
+          for (const key of ["input_order", "registration_order", "rosters", "verdicts"])
+            assert.ok(short.includes(x[key + "_sha256"].slice(0,12)));
+      }
       const repeats = data.repeats.filter(x => candidate(x) && x.study === study);
       const retry = page.locator("#rosters > details").filter({hasText:"한 번 더 실행"});
       assert.equal(await retry.count(), repeats.length);
@@ -65,6 +95,22 @@ async function inspect(browser, width) {
       }
     }
     const alerts = page.locator("#safety > p");
+    const mixed = data.mixed.filter(candidate);
+    assert.equal(await page.locator("#mixed").isVisible(), !!mixed.length);
+    assert.equal(await page.locator("#track-review tbody tr").count(), mixed.length*2);
+    for (const x of mixed) {
+      assert.equal(x.blocked, x.direct_selected - x.prevented + x.introduced);
+      assert.equal(x.total, x.blocked + x.changed + x.unknown + x.ambiguous + x.incomplete + x.empty);
+    }
+    const coverage = data.coverage.filter(candidate);
+    assert.equal(await page.locator("#coverage").isVisible(), !!coverage.length);
+    assert.equal(await page.locator("#coverage-review tr td:last-child").count(), coverage.length);
+    for (const row of [...data.safety.filter(candidate),...data.repeats.filter(candidate)]) {
+      const methods = coverage.filter(x => x.study === row.study && x.repeat === Number("changed_scores" in row));
+      if (!methods.length && engine === "iphone-replay") continue;
+      for (const k of ["total", "members", "nonmembers", "blocked"])
+        assert.equal(methods.reduce((sum, x) => sum + x[k], 0),row[k]);
+    }
     const direct = data.direct.filter(candidate);
     assert.equal(await page.locator("#decisions").isVisible(), !!direct.length);
     if (direct.length) {

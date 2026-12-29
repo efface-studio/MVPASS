@@ -9,10 +9,15 @@ shift 2
 extras=()
 support=0
 audit=0
+admission=0
+depth_enrollment=0
 case "$kind" in
   supported) support=1; kind=paired ;;
   supported-scale) support=1; kind=paired-scale ;;
   supported-motion) support=1; kind=surface-motion ;;
+  supported-admission) support=1; admission=1; kind=surface-motion ;;
+  supported-depth-admission) support=1; admission=1; kind=surface-motion; depth_enrollment=1 ;;
+  supported-depth-motion) support=1; kind=surface-motion; depth_enrollment=1 ;;
   supported-check) support=1; kind=region-check ;;
   supported-audit) support=1; audit=1; kind=paired ;;
   supported-scale-audit) support=1; audit=1; kind=paired-scale ;;
@@ -46,8 +51,13 @@ case "$kind" in
       extras+=(evaluation/heads/fusion/{SurfaceChecks,SurfaceNoiseChecks}.swift)
     fi
     if [[ "$kind" == surface-motion ]]; then extras+=(-DMVPASS_SURFACE_REPLAY); fi
+    if [[ "$depth_enrollment" == 1 ]]; then extras+=(-DMVPASS_ENROLLMENT_SURFACE); fi
     if [[ "$kind" == paired-motion || "$kind" == surface-motion ]]; then
       entry=Motion
+      if [[ "$admission" == 1 ]]; then
+        entry=fusion/EnrollmentAudit
+        extras+=(-DMVPASS_ENROLLMENT_AUDIT evaluation/heads/fusion/ExposureControl.swift)
+      fi
       extras+=(-DMVPASS_PAIRED_REPLAY evaluation/heads/{Depth,Session,fusion/CaptureProof}.swift)
     fi
     ;;

@@ -4,7 +4,7 @@ import kotlin.math.sqrt
 
 /** These channels compare *the same exposures*. They are not additional frames. */
 internal enum class StudyCue {
-    PRIMARY, BROW, NOSE, EYES, OVAL, WIDE, SOFT, LIGHT, LIGHT_WIDE;
+    PRIMARY, BROW, NOSE, EYES, OVAL, WIDE, SOFT, LIGHT, LIGHT_WIDE, EYE_PAIR, STRIP, LOWER;
 
     fun similarity(a: StudyView, b: StudyView): Double {
         val left = requireNotNull(a.regions)
@@ -19,6 +19,9 @@ internal enum class StudyCue {
             SOFT -> left.soft.similarity(right.soft)
             LIGHT -> left.corrected.similarity(right.corrected)
             LIGHT_WIDE -> left.correctedWide.similarity(right.correctedWide)
+            EYE_PAIR -> a.maskedSupport(b)
+            STRIP -> left.strip.similarity(right.strip)
+            LOWER -> left.lower.similarity(right.lower)
         }
     }
 
@@ -37,7 +40,10 @@ internal class StudySamples(val views: List<StudyView>) {
         sqrt(squared.coerceAtLeast(0.0))
     }
 
-    init { require(views.size in listOf(3, 5) && norms.all { it.isFinite() }) }
+    val usable = norms.all { it.isFinite() && it > 1e-6 } && views.all { view ->
+        StudyCue.BROW.similarity(view, view) > 1e-6 && StudyCue.NOSE.similarity(view, view) > 1e-6
+    }
+    init { require(views.size == 3 || views.size == 5) }
 
     fun length(cue: StudyCue): Double = norms[cue.ordinal] / views.size
 
@@ -64,6 +70,25 @@ internal class StudySamples(val views: List<StudyView>) {
 
 internal data class StudyScores(val pooled: Double, val frames: DoubleArray)
 
+/** Strong directional lighting can depress every masked view at once. The
+ * corrected branch must independently agree and may never raise raw support. */
+internal fun boundedSupport(
+    raw: Double, contrast: Double, masked: Double,
+    oval: Double, corrected: Double, maskedCorrected: Double
+): Double {
+    val lowContrast = contrast > 0 && contrast + TrialMatcher.SEPARATION < raw
+    val depressed = masked + TrialMatcher.SEPARATION < raw
+    val unmasked = minOf(raw, oval, corrected)
+    val corroboration = when {
+        lowContrast && maskedCorrected + TrialMatcher.SEPARATION < unmasked && unmasked >= 0.85 ->
+            unmasked
+        lowContrast && depressed && corrected >= 0.75 && oval >= 0.70 ->
+            (2 * raw + corrected) / 3
+        else -> (2 * raw + oval + corrected + maskedCorrected) / 5
+    }
+    return minOf(raw, corroboration)
+}
+
 internal class StudySupport(val reference: StudySamples) {
     init {
         require(reference.views.size == 5 && reference.views.none { it.compact })
@@ -73,6 +98,28 @@ internal class StudySupport(val reference: StudySamples) {
     private val occlusion = listOf(StudyCue.EYES, StudyCue.WIDE, StudyCue.LIGHT_WIDE)
     private val angularFloor = reference.length(StudyCue.PRIMARY).let { (2 * it * it - 1).coerceIn(0.75, 1.0) }
     private val auxiliaryFloor = occlusion.map { reference.length(it).let { r -> r * r } }.average()
+    private val directional = listOf(StudyCue.EYE_PAIR, StudyCue.STRIP, StudyCue.LOWER)
+    private val directionalFloor = directional.map { reference.length(it).let { r -> r * r } }.average()
+
+    /** When upper-face contrast has changed, require agreement of every
+     * orientation-averaged support and a separate translucent observation.
+     * A cutout alone, or a sample below the enrollment envelope, cannot vote.
+     */
+    private fun directionalSupport(
+        contrast: Double, measures: List<StudyScores>, primary: StudyScores
+    ): StudyScores? {
+        if (contrast <= 0 || contrast + 2 * TrialMatcher.SEPARATION >= primary.pooled) return null
+        val soft = measures[StudyCue.SOFT.ordinal]
+        if (soft.pooled < 0.75) return null
+        val scores = directional.map { measures[it.ordinal] }
+        if (scores.any { it.pooled < 0.85 || it.frames.min() < 0.80 }) return null
+        val combined = scores.map { it.pooled }.average()
+        if (combined < directionalFloor || combined - primary.pooled <= TrialMatcher.SEPARATION) return null
+        return StudyScores(combined, DoubleArray(3) { i ->
+            val average = scores.map { it.frames[i] }.average()
+            (average + soft.frames[i]) / 2
+        })
+    }
 
     fun compare(probes: StudySamples): StudyVote {
         require(probes.views.size == 3)
@@ -83,8 +130,6 @@ internal class StudySupport(val reference: StudySamples) {
             reference.originals.map { it.similarity(probes.originals[i]) }.sorted()[2]
         }
         val single = TrialMatcher.identify(probes.originals, listOf(reference.originals))
-        val corroboration = (2 * primary.pooled + value(StudyCue.OVAL) +
-            value(StudyCue.LIGHT) + value(StudyCue.LIGHT_WIDE)) / 5
         val auxiliary = occlusion.map(::value).average()
         val perFrame = DoubleArray(3) { i -> occlusion.map { measures[it.ordinal].frames[i] }.average() }
         // Upper-face changes can only use the auxiliary path with independently
@@ -93,10 +138,12 @@ internal class StudySupport(val reference: StudySamples) {
         val useAuxiliary = contrast > 0 && contrast + TrialMatcher.SEPARATION < primary.pooled &&
             auxiliary >= maxOf(0.85, auxiliaryFloor) && auxiliary - primary.pooled > TrialMatcher.SEPARATION &&
             perFrame.min() >= 0.80 && value(StudyCue.LIGHT_WIDE) >= 0.85 && value(StudyCue.SOFT) >= 0.75
-        val score = if (useAuxiliary) StudyScores(auxiliary,
+        val directionalScore = directionalSupport(contrast, measures, primary)
+        val score = directionalScore ?: if (useAuxiliary) StudyScores(auxiliary,
             DoubleArray(3) { (primary.frames[it] + perFrame[it]) / 2 })
-        else StudyScores(minOf(primary.pooled, corroboration), primary.frames)
-        val minimum = if (useAuxiliary) maxOf(angularFloor, 0.85) else angularFloor
+        else StudyScores(boundedSupport(primary.pooled, contrast, auxiliary,
+            value(StudyCue.OVAL), value(StudyCue.LIGHT), value(StudyCue.LIGHT_WIDE)), primary.frames)
+        val minimum = if (useAuxiliary || directionalScore != null) maxOf(angularFloor, 0.85) else angularFloor
         return StudyVote(single.index == 0, direct, primary, score, minimum)
     }
 }

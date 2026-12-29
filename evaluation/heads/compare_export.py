@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from compare_proof import document
 from observations import check
 from tables import save
 
@@ -36,9 +37,12 @@ def export(folder: Path, report):
             "repeats": ",".join(getattr(c, "repeats", ())),
             "direct": int(getattr(c, "direct", False)),
             "independent": ",".join(getattr(c, "independent", ())),
+            "mixed": ",".join(getattr(c, "mixed", ())),
         }
         for c in [*report.inputs.candidates, *report.inputs.phones]
     ]
+    with (folder / "verification.md").open("x", encoding="utf-8") as record:
+        record.write(document(report.rows, report.inputs.digests))
     with tempfile.TemporaryDirectory() as scratch:
         with ZipFile(folder / "evidence.zip", "x", compression=ZIP_DEFLATED) as archive:
             for name, rows in sorted(report.rows.items()):

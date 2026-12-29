@@ -1,0 +1,147 @@
+"""Human-readable counts and full order fingerprints; no embedded machine paths."""
+
+from compare_plan import PLATFORMS
+from observations import check
+
+ENGINES = {
+    "ap": "Apple · Mac",
+    "an": "Android 에뮬레이터",
+    "iphone-replay": "iPhone 17 Pro 합성 재생",
+}
+STUDIES = {"third": "3차", "fourth": "4차", "fifth": "5차"}
+HASHES = {
+    "input_order_sha256": "촬영 자료 순서",
+    "frame_order_sha256": "프레임 처리 순서",
+    "registration_order_sha256": "등록 시도 순서",
+    "registrations_sha256": "등록 결과 정렬",
+    "rosters_sha256": "명단 정렬",
+    "decision_order_sha256": "대조 순서",
+    "verdicts_sha256": "선택 결과 정렬",
+}
+
+
+def named(row):
+    role = {
+        "baseline-first": "기존 먼저",
+        "candidate-first": "후보 먼저",
+        "original": "기존",
+    }.get(row["version"], row["version"])
+    return ENGINES[row["engine"]] + " / " + role
+
+
+def blocked(rows):
+    total = sum(r["total"] for r in rows)
+    if not total:
+        return "미검증"
+    return f"{sum(r['blocked'] for r in rows):,} / {total:,}"
+
+
+def passed(values):
+    observed = [int(v) for v in values if v is not None]
+    if not observed:
+        return "미검증"
+    unavailable = len(values) - len(observed)
+    return f"{sum(observed)} / {len(observed)}" + (
+        f" (미검증 {unavailable})" if unavailable else ""
+    )
+
+
+def overview(rows):
+    yield "## 후보별 판정"
+    yield ""
+    yield "기준 충족 칸은 카메라와 집단별로 본인 일치 또는 명시적 거부가 95% 이상인 경우다. 다른 열은 명단마다 대조한 전체 횟수 중 오선택 건수를 표시한다. 실제 운영 시의 오인증 확률로 해석할 수 없다."
+    yield ""
+    yield "| 시험 | 기준 충족 칸 | 정적 오선택 | 순서 변경 오선택 | 혼합 입력 승인 | 연속 인증 오선택 |"
+    yield "| --- | ---: | ---: | ---: | ---: | ---: |"
+    for c in rows["versions"]:
+        if c["version"] == "locked":
+            continue
+
+        def select(table, key=(c["engine"], c["version"])):
+            return [
+                r for r in rows.get(table, []) if (r["engine"], r["version"]) == key
+            ]
+
+        targets = [r["after_meets_95"] for r in select("cells")] + [
+            r["meets_95"] for r in select("fresh_cells")
+        ]
+        scores = [
+            blocked(select(t))
+            for t in ("security", "repeat_summary", "mixed_summary", "motion")
+        ]
+        yield "| " + " | ".join([named(c), passed(targets), *scores]) + " |"
+    yield ""
+    yield "최초 입력의 주 명단만 기준 충족 칸에 포함한다. 카메라·명단별 추가 집단은 `scope_detail.csv`, 거리별 동적 미달은 `motion_distances.csv`에서 확인한다. 각 후보의 시험 범위가 달라 분모가 다를 수 있다."
+    yield ""
+    yield "혼합 입력은 한 사람의 세 관측 중 하나를 다른 사람으로 바꾼 검사다. 하나라도 이름을 선택하면 오선택이다. 원래 비교군에서 오선택이 줄었더라도 후보에 오선택이 남으면 배포할 수 없다."
+    yield ""
+    yield "연속 인증의 분모에는 같은 영상의 명단별 반복, 표본 부족과 미완료가 포함된다. 오선택 0건만으로 등록·인증이 정상 동작한다고 판단할 수 없다. 연속 등록과 인증의 성공·미완료 내역은 `motion.csv`에 있다."
+    yield ""
+
+
+def source_reference(row):
+    engine, version, study = row["engine"], row["version"], row["study"]
+    prefix = PLATFORMS[engine]
+    if version == "original":
+        check(not row["direct"] and not row["repeat"], "invalid original proof")
+        name = f"{engine}-{study}-before.tsv"
+        return f"{prefix}/{name}", f"original/{name}"
+    name = f"{engine}-{study}" + ("-direct" if row["direct"] else "") + ".tsv"
+    directory = ("" if version == "v1" else version + "/") + (
+        "repeat/" if row["repeat"] else ""
+    )
+    return f"{prefix}/{directory}{name}", f"{version}/" + (
+        "repeat/" if row["repeat"] else ""
+    ) + name
+
+
+def proofs(rows, digests):
+    for r in rows.get("orders", []):
+        path, source = source_reference(r)
+        role = (
+            "직접 대조"
+            if r["direct"]
+            else "기존 방식"
+            if r["version"] == "original"
+            else "후보"
+        )
+        step = "순서 변경" if r["repeat"] else "최초"
+        yield f"### {STUDIES[r['study']]} · {named(r)} · {step} · {role}"
+        yield ""
+        yield f"카메라 순서는 `{r['camera_order']}`이다. 원본의 시험 자료 기준 경로는 `{path}`이다."
+        yield ""
+        yield "| 비교 항목 | SHA-256 |"
+        yield "| --- | --- |"
+        yield f"| 원본 로그 | `{digests[source]}` |"
+        for field, label in HASHES.items():
+            yield f"| {label} | `{r[field]}` |"
+        yield ""
+
+
+def document(rows, digests):
+    lines = [
+        "# 합성 얼굴 대조 결과와 재현 기록",
+        "",
+        "[비교 화면](index.html) · [검사별 표](evidence.zip) · [파일 지문](sha256.txt)",
+        "",
+        "실제 카메라로 촬영한 방문자의 인증률과 영상·사진 공격 차단 성능은 미검증이다. 표본 부족, 미완료, 모호한 결과, 관측 불일치를 성공으로 세지 않았다.",
+        "",
+        *overview(rows),
+        "## 자료 구분",
+        "",
+        "시험 범위와 코드 버전은 `versions.csv`, 촬영 묶음과 판독 파일의 지문은 `fingerprints.csv`에 있다. 파일 경로는 시험 원본 보관 위치 기준이다. 사용자 장치 정보와 원본 얼굴 특징 벡터를 이 결과에 포함하지 않았다.",
+        "",
+        "최초 검증에 사용한 묶음만 `independent`로 표기한다. 공개된 뒤 반복한 촬영과 재검사는 독립 방문 수에 더하지 않았다. 등록이 보류된 사람과 처음 나타난 사람은 서로 다른 집단이다.",
+        "",
+    ]
+    if rows.get("orders"):
+        lines.extend(
+            [
+                "## 명단과 순서의 지문",
+                "",
+                "같은 시험에서 카메라 실행 순서를 바꾸면 순서 지문은 달라진다. 명단과 선택 결과는 정렬한 뒤 비교하므로 순서만 바뀌면 같은 값이 나온다. 원본 파일 내용은 처리 시간 때문에 달라질 수 있다.",
+                "",
+            ]
+        )
+        lines.extend(proofs(rows, digests))
+    return "\n".join(lines)

@@ -6,6 +6,7 @@ import Foundation
 struct RegionSupport {
     private enum Axis: Int, CaseIterable {
         case primary, upper, nose, band, broad, balancedBroad, translucent, oval, balanced
+        case lowDirect, lowReflected, pairedBand, pairedEyes, pairedLower
     }
 
     private struct Measures {
@@ -17,6 +18,15 @@ struct RegionSupport {
 
         var suppressed: Double {
             (self[.band] + self[.broad] + self[.balancedBroad]) / 3
+        }
+
+        var bilateral: Double {
+            (self[.pairedBand] + self[.pairedEyes] + self[.pairedLower]) / 3
+        }
+
+        var exposureFloor: Double {
+            let smoothed = (self[.lowDirect] + self[.lowReflected]) / 2
+            return min(smoothed, self[.oval], self[.balanced])
         }
 
         mutating func add(_ other: Measures) {
@@ -41,6 +51,15 @@ struct RegionSupport {
             result[.translucent] = x.translucent.similarity(y.translucent)
             result[.oval] = x.oval.similarity(y.oval)
             result[.balanced] = x.balanced.similarity(y.balanced)
+            result[.lowDirect] = a.lowDirect.similarity(b.lowDirect)
+            result[.lowReflected] = a.lowReflected.similarity(b.lowReflected)
+            result[.pairedBand] = (result[.band] + x.reflectedBand.similarity(y.reflectedBand)) / 2
+            result[.pairedEyes] =
+                (x.eyePair.direct.similarity(y.eyePair.direct)
+                    + x.eyePair.reversed.similarity(y.eyePair.reversed)) / 2
+            result[.pairedLower] =
+                (x.lowerPair.direct.similarity(y.lowerPair.direct)
+                    + x.lowerPair.reversed.similarity(y.lowerPair.reversed)) / 2
             return result
         }
     }
@@ -103,15 +122,21 @@ struct RegionSupport {
         let p = pooled[.primary]
         let gap = LocalMatch.separation
         let base = PairedTemplate.minimumSupport
-        let weakTexture = min(pooled[.upper], pooled[.nose]) + gap < p
+        let texture = min(pooled[.upper], pooled[.nose])
+        let weakTexture = texture + gap < p
         let suppressed = pooled.suppressed
         let eyeAxes: [Axis] = [.band, .broad, .balancedBroad]
         let n = Double(references.views.count)
-        let required =
-            eyeAxes.reduce(0.0) { sum, axis in
+        func enrollmentConsistency(_ axes: [Axis]) -> Double {
+            axes.reduce(0.0) { sum, axis in
                 let r = references.lengths[axis.rawValue] / n
                 return sum + r * r
-            } / Double(eyeAxes.count)
+            } / Double(axes.count)
+        }
+        let required = enrollmentConsistency(eyeAxes)
+        let symmetric: [Axis] = [.pairedBand, .pairedEyes, .pairedLower]
+        let mirrored = pooled.bilateral
+        let sixWay = (mirrored + suppressed) / 2
         primary = p
         rawFrames = frameScores.map { $0[.primary] }
 
@@ -119,6 +144,8 @@ struct RegionSupport {
         // widths and a partially transparent view. Never choose a different
         // mask per frame or award extra votes for the same observation.
         let occlusionFloor = 0.85
+        let bilateralFloor = max(template.requiredSupport, occlusionFloor)
+        let bilateralFrames = frameScores.map { ($0.bilateral + $0[.translucent]) / 2 }
         if weakTexture, suppressed >= max(required, occlusionFloor), suppressed - p > gap,
             pooled[.balancedBroad] >= occlusionFloor, pooled[.translucent] >= base,
             frameScores.allSatisfy({ $0.suppressed >= occlusionFloor - gap })
@@ -126,6 +153,31 @@ struct RegionSupport {
             score = suppressed
             frames = frameScores.map { ($0[.primary] + $0.suppressed) / 2 }
             minimum = max(template.requiredSupport, occlusionFloor)
+        } else if texture > 0, texture + 2 * gap < p,
+            pooled[.balancedBroad] >= occlusionFloor, pooled[.translucent] >= base,
+            mirrored > p + gap, mirrored >= max(bilateralFloor, enrollmentConsistency(symmetric)),
+            sixWay >= max(bilateralFloor, enrollmentConsistency(eyeAxes + symmetric)),
+            symmetric.allSatisfy({ axis in
+                pooled[axis] >= occlusionFloor
+                    && frameScores.allSatisfy { $0[axis] >= occlusionFloor - gap }
+            }),
+            bilateralFrames.allSatisfy({ $0 >= bilateralFloor - gap })
+        {
+            // A convincing pair of lookalikes can pass a lower-face-only
+            // comparison. All three symmetric signals and the independent
+            // checks above must agree with the enrollee's own variation.
+            score = sixWay
+            frames = bilateralFrames
+            minimum = bilateralFloor
+        } else if texture > 0, weakTexture, p >= base, p < template.requiredSupport,
+            pooled.exposureFloor >= max(base + gap, template.requiredSupport),
+            frameScores.allSatisfy({ $0[.primary] >= base - gap && $0.exposureFloor >= base })
+        {
+            // Only when every exposure-corrected, inner-face and smoothed
+            // observation agrees. Keep their minimum, never the best score.
+            score = pooled.exposureFloor
+            frames = frameScores.map(\.exposureFloor)
+            minimum = max(base + gap, template.requiredSupport)
         } else {
             // The normal path can only lower the primary score. With global
             // texture loss, require exposure and inner-face support before

@@ -68,6 +68,9 @@ struct Exposure {
 final class Decoder {
     private let context = CIContext(options: [.cacheIntermediates: false])
     private var target: CVPixelBuffer?
+    #if MVPASS_ENROLLMENT_AUDIT
+        var lighting: ExposureControl = .original
+    #endif
 
     func decode(_ exposure: Exposure) throws -> CVPixelBuffer {
         let url = exposure.path.appendingPathComponent(exposure.key + ".jpg")
@@ -80,7 +83,11 @@ final class Decoder {
             else { throw Retry("allocation") }
         }
         guard let target else { throw Retry("buffer") }
-        context.render(image, to: target)
+        #if MVPASS_ENROLLMENT_AUDIT
+            context.render(try lighting.render(image), to: target)
+        #else
+            context.render(image, to: target)
+        #endif
         return target
     }
 }

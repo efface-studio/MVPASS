@@ -79,10 +79,22 @@
         <h2 id="secure-heading">전체 명단 오선택 점검</h2>
         <p>같은 방문을 여러 명단과 대조한 횟수예요. 명단 구성·등록 순서·인원·참조 기기 차이를 함께 확인해요. 등록자가 다른 이름으로 선택되거나, 명단에 없는 사람 또는 가장 가까운 사람이 둘인 상황에서 이름을 하나라도 선택하면 배포를 중단해요.</p>
         <div id="safety"></div>
+        <details id="coverage" hidden>
+          <summary>명단별 95% 기준 충족 여부</summary>
+          <p>각 시험에서 방문 카메라와 비교할 명단을 하나씩 짝지었어요. 본인과 명단 외 방문자를 따로 나눠 각 집단의 95% 이상을 정확히 판정한 조합 수예요. 대상이 없는 조합은 미검증으로 남겼어요.</p>
+          <div id="coverage-review"></div>
+          <p>순차 명단에는 등록된 사람만 있어요. 단독·역순·최대 명단은 개인별 등록 결과와 등록 순서의 영향을 확인하는 데 썼어요. 임의 조합은 동시 등록되지 않은 사람도 모아 대조했어요. 전체 내역은 결과 압축 파일의 scope_detail.csv에서 확인할 수 있어요.</p>
+        </details>
         <details id="decisions" hidden>
           <summary>같은 프레임에서 추가 근거가 바꾼 판정</summary>
           <p>후보와 같은 검출 결과·등록 명단을 쓰고 판정 방법만 바꿨어요. 직접 대조는 개별 얼굴의 기본 특징만 사용하는 비교군이에요. 상단에서 따로 실행한 기존 방식과는 입력 처리 과정이 다를 수 있어요.</p>
           <div id="decision-review"></div>
+        </details>
+        <details id="mixed" hidden>
+          <summary>관측 도중 사람이 바뀌었을 때</summary>
+          <p>같은 카메라·장면·시각에 촬영한 두 사람의 합성 방문 기록에서 세 번의 관측 중 한 번만 사람이 바뀌도록 구성했어요. 한 명이라도 선택하면 실패예요.</p>
+          <div id="track-review"></div>
+          <p>한 가지 혼합 입력을 같은 카메라의 여러 명단으로 대조했어요. 변화 감지나 판정 보류를 정상 방문의 미등록자 거부 실적에 더하지 않았어요. 실제 영상의 추적과 위변조 방어는 별도 검증이 필요해요.</p>
         </details>
         <p>기존 기록 중 일부에는 역순·단독 명단이 없어 비교 횟수가 달라요. 표의 합계를 사람의 오인증 확률로 환산할 수 없어요.</p>
       </section>
@@ -108,6 +120,8 @@
         <a href="cells.csv" download>카메라별 결과</a>
         <a href="security.csv" download>전체 명단 점검</a>
         <a href="motion.csv" download>동적 검사</a>
+        <a href="verification.md" download>시험 결과와 명단 지문</a>
+        <a href="study-plan.json" download>재현 설정</a>
         <a href="sha256.txt">파일 지문</a>
       </div>
       <p id="build"></p>

@@ -1,0 +1,79 @@
+# 합성 얼굴 대조 재현
+
+[기존 측정](README.md)과 [원본 화면](VIEWER.md)을 먼저 준비한다. #448은 같은 입력을 여러 판정 방식으로 비교하는 독립 시험 도구다. 운영 사용자·출석 자료를 읽거나 카메라로 촬영하지 않는다. 실제 기기에서 합성 이미지를 재생했더라도 카메라로 촬영한 성적과는 구분한다.
+
+## 비교 화면 다시 만들기
+
+새 결과 화면을 만들 때는 원본 입력과 로그를 그대로 둔다. Bash에서 [기본 준비](README.md)를 마친 뒤 저장소 루트에서 실행한다.
+
+| 셸 변수 | 필요한 자료 |
+| --- | --- |
+| `BASE` | #444의 `inputs/`와 `out/`을 포함한 폴더 |
+| `RUN` | 추가 입력 및 Apple·Android 판독 로그 폴더 |
+| `PLAN` | 비교 화면의 재현 설정에서 받은 `study-plan.json` |
+| `VIEW` | `index.html`과 `assets/`가 있고 아직 `comparison/`은 없는 원본 뷰어 사본 |
+
+```bash
+set -euo pipefail
+umask 077
+export PYTHONPATH="$PWD/evaluation"
+src=evaluation/heads
+python -m unittest discover -s "$src" -p 'test_*.py'
+python "$src/make_comparison.py" "$BASE" "$RUN" "$PLAN" "$VIEW"
+(cd "$VIEW/comparison" && shasum -a 256 -c sha256.txt)
+```
+
+휴대전화는 개인 경로 유출을 막기 위해 설정 파일과 분리했다. 같은 두 실행을 포함하려면 위 `make_comparison.py` 명령 뒤에 `--phone "$FIRST" "$REV"`와 `--phone "$SECOND" "$REV"`를 추가한다. 두 폴더에는 해당 실행의 `run.json`, `report.json`, `before.tsv`, `after.tsv`가 필요하다. `REV`에는 해당 코드의 Git 커밋 해시를 넣는다. 두 폴더가 같은 재생 순서를 명시하거나 원본 입력 지문과 다르면 집계를 중단한다.
+
+웹 프로젝트의 Playwright와 해당 브라우저가 설치된 환경에서 다음 검사를 실행할 수 있다. 브라우저 실행 파일을 직접 지정하려면 마지막에 경로를 추가한다.
+
+```bash
+node "$src/check_comparison.cjs" "$VIEW/comparison" chromium
+node "$src/check_comparison.cjs" "$VIEW/comparison" webkit
+```
+
+## 입력과 판독 이력
+
+- 최초 판독은 `BASE/out/`에 보존한다. 1차 이후의 기존 방식 재실행은 `RUN/apple/ap-<study>-before.tsv`와 `RUN/android/an-<study>-before.tsv`에 저장한다.
+- 후보의 기본 파일명은 `ap-<study>.tsv` 또는 `an-<study>.tsv`다. 1차 후보만 각 플랫폼 폴더에 직접 두고 다른 후보는 `v2/`, `v3/`처럼 별도 디렉터리에 둔다. `locked`는 이전의 동적 등록 명단을 유지하고 인증만 비교한 `apple/provisional/locked-pairs.tsv`다.
+- 처음 보는 시험 묶음은 `independent`에 한 번만 지정한다. `partial`은 일부 시험만 재생했음을 표시한다. `direct`가 참이면 같은 프레임의 판정을 별도로 기록한 `-direct.tsv`가 필요하다. `repeats`는 같은 후보 폴더 아래 `repeat/`에 별도 로그를 둔다. 두 실행의 실제 등록·판정 순서를 확인한다.
+- 추가 입력 폴더는 `RUN/<study>/<study>-<camera>/`다. 1·2차는 원래 등록 프레임과 바이트 단위로 대조한다. 규모군은 2차의 기존 장면도 재사용했다. 3차 이후 등록부터 다시 측정한다. [1차](../../docs/results/heads-448-plan.md), [2차](../../docs/results/heads-448-blind.md), [3차](../../docs/results/heads-448-third.md), [4차](../../docs/results/heads-448-fourth.md), [5차](../../docs/results/heads-448-fifth.md) 및 [실행 순서](../../docs/results/heads-448-order.md)를 참조한다.
+- 최초와 순서 변경 재생은 판단별 근거를 서로 대조하며 합산하지 않는다. 동일한 프레임 처리 시간까지 통째로 복사한 기록은 인정하지 않는다.
+
+### 입력을 다시 생성할 경우
+
+이미 있는 원본을 덮어쓰지 않도록 새 작업 공간에서 진행한다. 기본 렌더링 재료와 `raster.dylib`는 `.local/heads`에 두고, 기존 카메라별 `core-*` 묶음은 `.local/heads/inputs`에서 읽을 수 있게 준비한다. 새 입력을 생성한 공간을 위 `RUN`으로 사용한다. 재생성한 입력의 지문이 기존과 다르면 같은 입력의 근거로 쓸 수 없다.
+
+```bash
+H="$PWD/.local/heads"
+for study in holdout blind scale; do
+  python "$src/make_holdout.py" --suite "$study"
+  python "$src/verify.py" "$H/$study/$study"-*
+done
+for camera in hd fhd upright wide five fast; do
+  python "$src/produce.py" third "$camera"
+done
+python "$src/verify.py" "$H"/third/third-*
+```
+
+### 판독 형식
+
+`F` 프레임, `R` 등록, `I` 단독 상태, `P` 등록 충돌, `O` 명단 순서 또는 `G` 인원별 명단, `Q` 방문 결정을 보존한다. 직접 비교군에서는 판정과 점수만 바꾼다. 두 파일의 추출 측정치, 등록 이력, 방문 키가 다르면 결과를 만들지 않는다. 동적 자료는 기록된 시점 전체가 필요하다.
+
+Apple의 `supported` 계열은 정적 `Q`와 직접 비교 `D`를 함께 출력한다. 두 방식에 공통 행을 각각 남기고 직접 비교 파일에서는 `D`의 첫 필드만 `Q`로 바꾼다. Android의 독립 에뮬레이터에서는 `android.sh`에 `HEAD_INPUTS`로 묶음의 부모 폴더를 지정할 수 있다. `HEAD_PAIRED=true`와 `HEAD_DIRECT_OUT`을 함께 주면 직접 비교 기록이 지정한 새 파일에 저장된다. JUnit 완료를 확인하고 원본을 보존한다.
+
+혼합 관측 시험 `mixed`는 공개 개발 자료에서만 진행한다. 3차는 `ap-mixed.tsv` 또는 `an-mixed.tsv`, 다른 묶음은 `ap-mixed-<study>.tsv` 등이며 직접 비교군은 `-direct.tsv`다. 두 파일 모두 `X`행만 남긴다. Apple 직접 비교의 `Y`행은 첫 필드를 `X`로 바꾼다. 각 파일에 대해 원본 TSV 또는 gzip으로 압축한 `.tsv.gz` 중 하나만 둔다.
+
+## 수치 해석
+
+| 파일 | 확인하는 항목 |
+| --- | --- |
+| `verification.md`, `orders.csv`, `fingerprints.csv` | 후보별 전체 건수, 선택 결과와 명단의 지문, 입력별 지문 |
+| `cells.csv`, `fresh_cells.csv` | 고정 명단과 신규 명단 각각의 카메라·집단별 일치 또는 명시적 거부 |
+| `scope_detail.csv`, `scope_summary.csv` | 방문 기기, 등록 거리와 명단별 95% 달성 여부. 본인과 명단 외 집단을 분리 |
+| `security.csv`, `incidents.csv`, `risk_groups.csv` | 전체 명단의 오선택, 개별 사례, 여러 명단에서 반복된 동일 사례 |
+| `scale_summary.csv`, `scale_mutual.csv` | 실제 등록된 인원, 단독 성공자를 합친 모의 명단, D와 O의 양방향 검사 |
+| `motion_enrollment.csv`, `motion_distances.csv` | 등록·방문 거리별 판정과 입력 시간. 영상 시점과 처리 시간을 구분 |
+| `direct_summary.csv`, `mixed_summary.csv`, `repeat_summary.csv` | 직접 대조의 변화, 관측 도중 인물이 바뀐 시험, 순서를 바꾼 재실행 |
+
+CSV는 `evidence.zip`에 묶여 있다. 비어 있는 선택 검사 파일은 생략한다. 실행한 범위는 `versions.csv`에서 확인한다. 명단에 없는 인물은 세 관측의 근거를 갖추고 명시적으로 거부한 경우만 성공이다. 동률, 판정 불가, 미완료와 명단 부재를 명시적 거부로 세지 않는다.
