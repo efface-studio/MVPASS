@@ -1,24 +1,37 @@
 """Render a separate immutable holdout, using the original enrollment input."""
 
+import argparse
 import hashlib
 import os
 import shutil
 import tempfile
 from pathlib import Path
 
+from blind import SEED as SECOND_SEED
 from PIL import Image
 
 from assets import HERE
 from camera import CAMERAS
-from holdout import SEED, holdout
+from holdout import SEED
 from observations import check
+from produce import visits
 from scene import image
 from verify import verify
 
 
-def create(root: Path, profile: str):
+def noise_key(suite, profile, visit, frame_no, tag):
+    if suite == "holdout":
+        return f"{SEED}/{profile}/{tag}".encode()
+    # Match the same raw noise field across the first four exposures.
+    key = f"{visit.subject}/{visit.mm}/{frame_no}"
+    return f"{SECOND_SEED}/{profile}/{key}".encode()
+
+
+def create(root: Path, profile: str, suite="holdout"):
+    if suite not in ("holdout", "blind"):
+        raise ValueError(suite)
     src = root / "inputs" / f"core-{profile}"
-    target = root / "holdout" / f"holdout-{profile}"
+    target = root / suite / f"{suite}-{profile}"
     if target.exists() or target.is_symlink():
         raise FileExistsError(target)
     verify(src)
@@ -28,7 +41,7 @@ def create(root: Path, profile: str):
         folder.mkdir()
         rgb_digest = hashlib.sha256()
         rows = []
-        for visit_no, visit in enumerate(holdout(profile)):
+        for visit_no, visit in enumerate(visits(suite, profile)):
             for i, step in enumerate(visit.frames):
                 tag = f"{visit_no:05}_{i:04}"
                 path = folder / f"{tag}.jpg"
@@ -39,7 +52,7 @@ def create(root: Path, profile: str):
                         reference.read_bytes() == path.read_bytes(), "enrollment drift"
                     )
                 else:
-                    entropy = f"{SEED}/{profile}/{tag}".encode()
+                    entropy = noise_key(suite, profile, visit, i, tag)
                     seed = int.from_bytes(
                         hashlib.sha256(entropy).digest()[:8], "little"
                     )
@@ -74,5 +87,8 @@ def create(root: Path, profile: str):
 
 if __name__ == "__main__":
     os.umask(0o077)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--suite", choices=("holdout", "blind"), default="holdout")
+    options = parser.parse_args()
     for name in CAMERAS:
-        create(HERE, name)
+        create(HERE, name, options.suite)
