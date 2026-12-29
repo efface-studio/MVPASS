@@ -4,6 +4,7 @@ import argparse
 import os
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 
 from admission_summary import table
@@ -164,7 +165,7 @@ def read(path):
                     check(sensor == "mesh" and progress[-1] == (3,) * 5, "incomplete capture")
                 if verdict in {"duplicate", "eligible", "ambiguous"}:
                     check(ready == "1", "premature identity comparison")
-                adjacent = list(zip(progress, progress[1:], strict=False))
+                adjacent = list(pairwise(progress))
                 dropped = any(any(a > b for a, b in zip(x, y, strict=True)) for x, y in adjacent)
                 reset = any(any(x) and not any(y) for x, y in adjacent)
                 check(not dropped or verdict == "interrupted", "continued after reset")
