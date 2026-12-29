@@ -9,6 +9,7 @@ from gallery_review import SIZE, non_negative, read
 from observations import check, number, unique
 
 RATES = {"laps-fhd": 15, "far-fhd": 15, "rate-fhd": 30}
+CONTINUED = {"far-laps-fhd": 15, "rate-laps-fhd": 30}
 LIGHTS = ("original", "dim", "bright", "sidelight", "backlit")
 CONTROL = ("plane", "absent", "rgb")
 SCENES = tuple(f"light-{x}" for x in LIGHTS) + tuple(f"negative-{x}" for x in CONTROL)
@@ -24,17 +25,17 @@ COLUMNS = {
 }
 
 
-def selected(rows):
+def selected(rows, rates):
     for row in rows:
         if row["mode"] == "C4c" and row["scenario"].startswith(("light-", "negative-")):
             dataset, scenario = row["dataset"], row["scenario"]
-            check(dataset in RATES and scenario in SCENES, "unknown enrollment input")
+            check(dataset in rates and scenario in SCENES, "unknown enrollment input")
             yield (dataset, scenario), row
 
 
-def unfinished(rows):
+def unfinished(rows, rates):
     visits = {}
-    for (dataset, scenario), row in selected(rows):
+    for (dataset, scenario), row in selected(rows, rates):
         mm = int(row["mm"])
         key = (dataset, scenario, mm)
         subject = plan(dataset).get(row["visit"])
@@ -58,22 +59,23 @@ def unfinished(rows):
     return visits
 
 
-def elapsed(row, completed):
+def elapsed(row, completed, end_ms):
     if not completed:
         check(row["median_ms"] == row["p95_ms"] == "", "time without completion")
         return None, None
     # Each group contains up to eight attempts. Its nearest-rank P95 is the maximum.
     check(ceil(completed * 0.95) == completed, "time group too large")
-    last = number(row["p95_ms"], 1, 5400)
+    last = number(row["p95_ms"], 1, end_ms)
     return number(row["median_ms"], 1, last), last
 
 
-def validate(tables):
-    gaps = unfinished(tables["unfinished"])
+def validate(tables, *, continued=False):
+    rates = CONTINUED if continued else RATES
+    gaps = unfinished(tables["unfinished"], rates)
     n_gaps = Counter(k[:3] for k in gaps)
     grouped = defaultdict(Counter)
     rows = {}
-    for pair, row in selected(tables["distances"]):
+    for pair, row in selected(tables["distances"], rates):
         dataset, scenario = pair
         mm = int(row["mm"])
         key = (*pair, mm)
@@ -89,14 +91,14 @@ def validate(tables):
             "reset count",
         )
         check(counts["unfinished"] == n_gaps[key], "unfinished count")
-        median, last = elapsed(row, counts["registered"])
+        median, last = elapsed(row, counts["registered"], 10200 if continued else 5400)
         grouped[pair].update(counts)
         unique(
             rows,
             key,
             {
                 "dataset": dataset,
-                "hz": RATES[dataset],
+                "hz": rates[dataset],
                 "scenario": scenario,
                 "mm": mm,
                 **counts,
@@ -108,9 +110,9 @@ def validate(tables):
                 else None,
             },
         )
-    expected = set(product(RATES, SCENES))
+    expected = set(product(rates, SCENES))
     totals = {}
-    for pair, row in selected(tables["summary"]):
+    for pair, row in selected(tables["summary"], rates):
         unique(totals, pair, non_negative(row, COUNTS))
     check(set(totals) == expected and grouped == totals, "summary mismatch")
     check(

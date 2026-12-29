@@ -1,13 +1,13 @@
 import unittest
 from itertools import product
 
-from enrollment_light import COUNTS, POSITIONS, RATES, SCENES, SIZE, validate
+from enrollment_light import CONTINUED, COUNTS, POSITIONS, RATES, SCENES, SIZE, validate
 from fusion.admission_trace import DISTANCES
 
 
-def inputs():
+def inputs(groups=RATES):
     rows = {"distances": [], "summary": [], "unfinished": []}
-    for dataset, scene in product(RATES, SCENES):
+    for dataset, scene in product(groups, SCENES):
         info = {"dataset": dataset, "scenario": scene, "mode": "C4c"}
         missed = int(dataset == "laps-fhd" and scene == "light-original")
         for key, amount in (("summary", 2 * SIZE), ("distances", SIZE)):
@@ -42,6 +42,22 @@ def inputs():
 
 
 class EnrollmentLight(unittest.TestCase):
+    def test_expanded_limit_is_for_separate_far_distance_sweeps_only(self):
+        first = inputs()
+        first["distances"][0]["p95_ms"] = "5500"
+        with self.assertRaises(ValueError):
+            validate(first)
+        more = inputs(CONTINUED)
+        more["distances"][0]["p95_ms"] = "10200"
+        with self.assertRaises(ValueError):
+            validate(more)
+        conditions, _ = validate(more, continued=True)
+        self.assertEqual(len(conditions), len(CONTINUED) * len(SCENES) * 2)
+        self.assertEqual(conditions[0]["p95_ms"], 10200)
+        more["distances"][0]["p95_ms"] = "10201"
+        with self.assertRaises(ValueError):
+            validate(more, continued=True)
+
     def test_skipped_action_is_not_a_completion(self):
         rows, gaps = validate(inputs())
         self.assertEqual(gaps[0]["lacking"], "up")
