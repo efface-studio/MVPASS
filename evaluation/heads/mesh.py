@@ -4,11 +4,125 @@ Metric right-handed space, +Y up and +Z towards the viewer. The origin is
 the midpoint between the eye centres. Texture coordinates use a top-left origin.
 """
 
+from dataclasses import dataclass
 from functools import lru_cache
 
 import numpy as np
 
 from assets import HERE
+
+
+@dataclass(frozen=True)
+class Subject:
+    skin: str
+    maturity: float  # interpolation between MakeHuman's young adult and old
+    ipd_mm: float
+    hair: str
+    brow: int
+    iris: str
+    shape: dict
+
+
+# Define identities independently of the detector and matcher. A-D are the
+# roster in the primary run. E and F are never added to that roster.
+SUBJECTS = {
+    "A": Subject(
+        "young_asian_female",
+        0.08,
+        61,
+        "long01",
+        5,
+        "brown",
+        {
+            "head-oval": 0.34,
+            "chin-width-decr": 0.22,
+            "nose-point-up": 0.21,
+            "mouth-angles-up": 0.15,
+            "eye-height2-incr": 0.16,
+            "cheek-volume-incr": 0.24,
+        },
+    ),
+    "B": Subject(
+        "middleage_caucasian_male",
+        0.48,
+        66,
+        "short04",
+        1,
+        "grey",
+        {
+            "head-rectangular": 0.5,
+            "chin-width-incr": 0.26,
+            "nose-curve-convex": 0.36,
+            "mouth-scale-horiz-incr": 0.29,
+            "eye-bag-incr": 0.21,
+            "eyebrows-angle-down": 0.14,
+        },
+    ),
+    "C": Subject(
+        "young_african_male",
+        0.13,
+        65,
+        "short01",
+        8,
+        "brown",
+        {
+            "head-diamond": 0.33,
+            "chin-height-incr": 0.24,
+            "nose-scale-horiz-incr": 0.16,
+            "mouth-upperlip-height-incr": 0.17,
+            "eye-scale-incr": 0.18,
+            "cheek-bones-incr": 0.3,
+        },
+    ),
+    "D": Subject(
+        "middleage_asian_female",
+        0.55,
+        63,
+        "ponytail01",
+        7,
+        "brownlight",
+        {
+            "head-round": 0.5,
+            "chin-height-decr": 0.34,
+            "nose-base-down": 0.21,
+            "mouth-scale-horiz-decr": 0.28,
+            "eye-corner1-up": 0.29,
+            "cheek-volume-incr": 0.31,
+        },
+    ),
+    "E": Subject(
+        "young_asian_male",
+        0.17,
+        64,
+        "short02",
+        3,
+        "brown",
+        {
+            "head-square": 0.42,
+            "chin-prominent-incr": 0.31,
+            "nose-scale-depth-incr": 0.28,
+            "mouth-scale-vert-decr": 0.14,
+            "eye-corner2-up": 0.29,
+            "eyebrows-trans-down": 0.14,
+        },
+    ),
+    "F": Subject(
+        "old_caucasian_female",
+        0.84,
+        62,
+        "short02",
+        11,
+        "bluegreen",
+        {
+            "head-triangular": 0.31,
+            "chin-width-decr": 0.26,
+            "nose-curve-concave": 0.3,
+            "mouth-lowerlip-height-decr": 0.15,
+            "eye-bag-height-incr": 0.31,
+            "cheek-bones-incr": 0.32,
+        },
+    ),
+}
 
 
 def obj(source, group=None):
@@ -33,3 +147,9 @@ def obj(source, group=None):
 @lru_cache
 def base():
     return obj((HERE / "data/3dobjs/base.obj").read_text(), "body")
+
+
+@lru_cache
+def morph(path):
+    values = np.loadtxt(HERE / "data/targets" / (path + ".target"), ndmin=2)
+    return values[:, 0].astype(np.int32), values[:, 1:]
