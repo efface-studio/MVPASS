@@ -13,7 +13,7 @@ from compare_phone import add_device
 from compare_repeat import record_repeat, repeat_study
 from compare_rosters import FRESH, fresh, paired_fresh
 from compare_safety import audit_stills, motion_counts, read_motion
-from compare_scope import gallery_scenes, record_scope
+from compare_scope import enrolled_visitors, gallery_scenes, record_scope
 from compare_summary import cells, frame_rows, paired, visit_row
 from compare_targets import record as record_targets
 from compare_trials import STAGES, cohorts, compare, registration_rows, verify_primary
@@ -176,6 +176,22 @@ class Report:
                 "scene coverage does not match primary or all comparisons",
             )
             self.append("fresh_scenes", scope, scenes)
+            visitors = list(enrolled_visitors(raw))
+            check(
+                sum(r["comparisons"] for r in visitors) == counts["members"]
+                and sum(r["primary_visits"] for r in visitors)
+                == sum(item["members"] for item in snapshot.cells)
+                and all(
+                    r["comparisons"]
+                    == sum(
+                        r[k]
+                        for k in ("correct", "rejected", "held", "incomplete", "wrong")
+                    )
+                    for r in visitors
+                ),
+                "incomplete cross-gallery member breakdown",
+            )
+            self.append("fresh_members", scope, visitors)
             self.append("fresh_cells", scope, snapshot.cells)
             self.append("fresh_visits", scope, snapshot.visits)
             self.append("fresh_frames", scope, snapshot.frames)
@@ -408,6 +424,7 @@ class Report:
             "confusions": self.rows["risk_groups"],
             "fresh": self.rows["fresh_cells"],
             "galleryScenes": self.rows["fresh_scenes"],
+            "galleryMembers": self.rows["fresh_members"],
             "developmentTargets": self.rows["target_studies"],
             "developmentSubsets": self.rows["target_subsets"],
             "repeats": self.rows["repeat_summary"],

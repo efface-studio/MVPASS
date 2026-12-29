@@ -56,6 +56,38 @@ def gallery_scenes(evidence):
         }
 
 
+def enrolled_visitors(evidence):
+    """Show genuine misses hidden when people are absent from the primary list.
+
+    A generated visit can be counted many times across galleries. A visit-level
+    failure here means none of the lists containing this subject matched them.
+    """
+    groups = defaultdict(list)
+    for (dataset, visit, source), query in evidence.queries.items():
+        if query.category == "member":
+            key = query.visit.subject, query.visit.condition
+            primary = source == f"{query.visit.profile}-650"
+            groups[key].append(((dataset, visit), primary, query))
+    for (subject, scene), rows in sorted(groups.items()):
+        scores = census(q for _, _, q in rows)
+        visits = {key for key, _, _ in rows}
+        matched = {key for key, _, q in rows if q.winner == subject}
+        primary = {key for key, main, _ in rows if main}
+        yield {
+            "subject": subject,
+            "scene": scene,
+            "visits": len(visits),
+            "primary_visits": len(primary),
+            "unmatched_visits": len(visits - matched),
+            "comparisons": scores["members"],
+            "correct": scores["correct"],
+            "rejected": scores["member_rejected"],
+            "held": scores["ambiguous"] + scores["changed"],
+            "incomplete": scores["incomplete"],
+            "wrong": scores["wrong_identity"],
+        }
+
+
 def split(evidence):
     """Each auxiliary decision is assigned exactly once, even when no faces match."""
     buckets = defaultdict(list)
