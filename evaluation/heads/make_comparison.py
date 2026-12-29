@@ -79,13 +79,15 @@ def save_manifest(path, candidates):
     check(list(load_manifest(path)) == items, "candidate plan could not round-trip")
 
 
-def package(original: Path, root: Path, candidates, viewer: Path, phones=()):
+def package(
+    original: Path, root: Path, candidates, viewer: Path, phones=(), phone_builds=()
+):
     target = viewer / "comparison"
     if target.exists() or target.is_symlink():
         raise FileExistsError(target)
     for name in ("index.html", "assets/mvpass.svg", "assets/PretendardVariable.woff2"):
         check((viewer / name).is_file(), "missing #444 archive")
-    report = Report(Inputs(original, root, candidates, phones))
+    report = Report(Inputs(original, root, candidates, phones, phone_builds))
     with tempfile.TemporaryDirectory(dir=viewer) as scratch:
         stage = Path(scratch) / "comparison"
         export(stage, report)
@@ -130,7 +132,19 @@ if __name__ == "__main__":
     parser.add_argument(
         "--phone", action="append", nargs=2, default=[], metavar=("LOGS", "REVISION")
     )
+    parser.add_argument(
+        "--phone-build",
+        action="append",
+        nargs=4,
+        default=[],
+        metavar=("SERIES", "REVISION", "RUNNER", "BUILD"),
+    )
     args = parser.parse_args()
     package(
-        args.original, args.study, load_manifest(args.manifest), args.viewer, args.phone
+        args.original,
+        args.study,
+        load_manifest(args.manifest),
+        args.viewer,
+        args.phone,
+        args.phone_build,
     )

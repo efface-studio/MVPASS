@@ -41,6 +41,10 @@ def export(folder: Path, report):
             "repeat_scale_mixed": int(getattr(c, "repeat_scale_mixed", False)),
             "gallery_revisions": ",".join(getattr(c, "gallery_revisions", ())),
             "enrollment_commit": getattr(c, "enrollment_commit", None),
+            "phone_series": getattr(c, "series", None),
+            "phone_order": getattr(c, "order", None),
+            "phone_build": getattr(c, "build", None),
+            "phone_runner": getattr(c, "runner", None),
         }
         for c in [*report.inputs.candidates, *report.inputs.phones]
     ]

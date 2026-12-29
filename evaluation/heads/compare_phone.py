@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from camera import CAMERAS
-from observations import check
+from observations import check, unique
 
 ENGINE = "iphone-replay"
 
@@ -16,11 +16,19 @@ ENGINE = "iphone-replay"
 class PhoneReplay:
     folder: Path
     commit: str
-    version: str
+    order: str
+    build: str
+    series: str = ""
+    runner: str | None = None
+    input_sequence: tuple[str, ...] = ()
     platform: str = ENGINE
     studies: tuple[str, ...] = ("core",)
     sessions: tuple[str, ...] = ()
     motion_commit: None = None
+
+    @property
+    def version(self):
+        return f"{self.series}-{self.order}" if self.series else self.order
 
     @property
     def key(self):
@@ -37,26 +45,89 @@ def validate_run(info, digests):
         "unexpected device recording",
     )
     check(info["inputs"] == {k: digests[k] for k in names}, "device JPEG fingerprints")
+    check(info.get("study", "core") == "core", "unexpected device study")
+    if "input_sequence" in info:
+        order = info["input_sequence"]
+        check(
+            isinstance(order, list)
+            and len(order) == len(names)
+            and set(order) == names,
+            "bad input sequence",
+        )
     check(info["frames_per_pass"] == 400 * len(names), "device frame count")
     return "candidate-first" if info["candidate_first"] else "baseline-first"
 
 
-def device_run(folder, revision, digests):
+def device_run(folder, revision, digests, *, series="", runner=None, build=None):
     check(re.fullmatch(r"[0-9a-f]{7,40}", revision), "device candidate revision")
     # Never forward the raw metadata, device name, OS, serial or local paths.
     info = json.loads((folder / "run.json").read_bytes())
-    version = validate_run(info, digests)
-    return PhoneReplay(folder, revision, version)
+    order = validate_run(info, digests)
+    check(re.fullmatch(r"[0-9a-f]{64}", info["build"]), "missing embedded build hash")
+    check(build is None or build == info["build"], "different embedded build")
+    return PhoneReplay(
+        folder,
+        revision,
+        order,
+        info["build"],
+        series,
+        runner,
+        tuple(info.get("input_sequence", ())),
+    )
+
+
+def device_runs(phones, digests, products=()):
+    """Every revision has a distinct label and its own before/after sequence."""
+    locks = {}
+    for label, revision, runner, build in products:
+        check(
+            re.fullmatch(r"[A-Z][1-9][0-9]?[a-z]?", label)
+            and re.fullmatch(r"[0-9a-f]{40}", revision)
+            and re.fullmatch(r"[0-9a-f]{40}", runner)
+            and re.fullmatch(r"[0-9a-f]{64}", build),
+            "invalid phone series",
+        )
+        unique(locks, revision, {"series": label, "runner": runner, "build": build})
+    check(
+        len({p["series"] for p in locks.values()})
+        == len({p["build"] for p in locks.values()})
+        == len(locks),
+        "duplicate phone label or build",
+    )
+    revisions = {commit for _, commit in phones}
+    check(
+        (not locks and len(revisions) <= 1) or revisions == set(locks),
+        "missing phone revision",
+    )
+    runs = [
+        device_run(Path(folder), commit, digests, **locks.get(commit, {}))
+        for folder, commit in phones
+    ]
+    check(len({p.version for p in runs}) == len(runs), "duplicate phone replay order")
+    check(len({p.build for p in runs}) == len(revisions), "changed phone build")
+    return runs
 
 
 def add_device(report, run):
     recorded = json.loads((run.folder / "report.json").read_bytes())
+    check(
+        recorded["run"] == json.loads((run.folder / "run.json").read_bytes()),
+        "inconsistent phone recording",
+    )
     snapshots = []
     baseline = run.version + "-original"
     for side, version in (("before", baseline), ("after", run.version)):
         path = run.folder / (side + ".tsv")
         with path.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        check(
+            not any(
+                digest == v
+                for k, v in report.inputs.digests.items()
+                if k.startswith(ENGINE + "/")
+            ),
+            "duplicate phone pass",
+        )
         report.inputs.digests[f"{ENGINE}/{run.version}/{side}.tsv"] = digest
         key = {"engine": ENGINE, "version": version}
         snapshots.append(report.static(key, path, "core"))
@@ -73,6 +144,8 @@ def add_device(report, run):
             **run.key,
             "baseline": baseline,
             "commit": run.commit,
+            "series": run.series,
+            "order": run.order,
             "motionCommit": None,
             "panels": [block],
         }

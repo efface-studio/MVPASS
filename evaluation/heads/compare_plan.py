@@ -8,7 +8,7 @@ from pathlib import Path
 from camera import CAMERAS
 from campaign import SESSIONS
 from compare_order import confirm_input
-from compare_phone import device_run
+from compare_phone import device_runs
 from compare_rosters import FRESH
 from compare_trials import NOVEL
 from fixtures import verified_inputs
@@ -166,7 +166,9 @@ def verify_release_order(candidates):
 
 
 class Inputs:
-    def __init__(self, original: Path, root: Path, candidates, phones=()):
+    def __init__(
+        self, original: Path, root: Path, candidates, phones=(), phone_builds=()
+    ):
         self.original = original
         self.root = root
         self.candidates = list(candidates)
@@ -181,14 +183,7 @@ class Inputs:
             "missing paired candidate",
         )
         self.digests = verified_inputs(original / "inputs")
-        self.phones = [
-            device_run(Path(folder), commit, self.digests) for folder, commit in phones
-        ]
-        check(
-            len({p.version for p in self.phones}) == len(self.phones),
-            "duplicate phone replay order",
-        )
-        check(len({p.commit for p in self.phones}) <= 1, "changed phone revision")
+        self.phones = device_runs(phones, self.digests, phone_builds)
         for study in EXTRA:
             if any(study in c.studies for c in self.candidates):
                 self.verify_extra(study)

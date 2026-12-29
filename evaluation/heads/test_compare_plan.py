@@ -83,7 +83,9 @@ class PlanTests(unittest.TestCase):
             )
             path = Path(d) / "plan.json"
             with self.assertRaises(ValueError):
-                save_manifest(path, [PhoneReplay(Path(d), "abc1234", "baseline-first")])
+                save_manifest(
+                    path, [PhoneReplay(Path(d), "abc1234", "baseline-first", "a" * 64)]
+                )
             self.assertFalse(path.exists())
             save_manifest(path, [a])
             self.assertEqual([a], list(load_manifest(path)))
