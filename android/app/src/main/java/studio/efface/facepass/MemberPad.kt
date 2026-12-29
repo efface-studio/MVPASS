@@ -7,6 +7,7 @@ internal class MemberPad(
 ) {
     private val numeric = fieldType in setOf("phone","secret","integer","number","eight_digits")
     private val full get() = secret || (fieldType != null && fieldType != "login")
+    private val enteringAddress get() = kiosk && !secret && '.' !in value
     private var replacing = fieldType == "integer" && initial.isNotEmpty()
     private val limit get() = when (fieldType) {
         "phone" -> 11
@@ -87,6 +88,7 @@ internal class MemberPad(
         }
         val controls = if (full) listOf("123", if (layout == Layout.SYMBOLS) "ABC" else "#+=",
             if (layout == Layout.HANGUL) "ABC" else "한글", "공백", if (fieldType == "long") "↵" else "!", "@", ".")
+            else if (enteringAddress) listOf("123", if (layout == Layout.HANGUL) "ABC" else "한글", ".", "-", "_")
             else listOf("123", ".", "-", "_")
         val letters = when (layout) {
             Layout.LETTERS -> listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").map {
@@ -116,15 +118,18 @@ internal class MemberPad(
             "ABC" -> layout = Layout.LETTERS
             "123" -> layout = Layout.DIGITS
             "#+=" -> if (full) layout = Layout.SYMBOLS
-            "한글" -> if (full) layout = Layout.HANGUL
+            "한글" -> if (full || enteringAddress) layout = Layout.HANGUL
             "⇧" -> { shifted = !shifted; return }
             "지우기" -> { raw = ""; value = "" }
             "⌫" -> { if (raw.isNotEmpty()) raw = raw.substring(0,raw.offsetByCodePoints(raw.length,-1)); value = compose(raw) }
             else -> {
                 val c = if (key == "공백") " " else if (key == "↵" && fieldType == "long") "\n" else key
-                if (c.length != 1 || (!full && !AttendanceOptions.validLogin(c))) return
-                val next = if (full) compose(raw + c) else value + c
+                if (c.length != 1) return
+                val jamo = enteringAddress && layout == Layout.HANGUL && (c[0] in initial || c[0] in vowels)
+                if (!full && !jamo && !AttendanceOptions.validLogin(c)) return
+                val next = if (full || enteringAddress) compose(raw + c) else value + c
                 if (next.length > limit) return
+                if (enteringAddress && c == ".") layout = Layout.LETTERS
                 raw += c
                 value = next
             }
