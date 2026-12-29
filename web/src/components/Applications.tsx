@@ -144,6 +144,10 @@ export function RequestDetails({ctx,row,close}: ManagementProps & {row:Applicati
         finally { busy(false); }
       }}>{loading?"확인 중":"연락처·상세 정보 확인"}</button>
     </>}
+    {!!contact?.companions?.length&&<div className="export-actions">
+      <span>동반자 {contact.companions.length}명</span>
+      <ExcelButton ctx={ctx} name="대관 동반자" path={endpoint(row)+"/companions.xlsx"}/>
+    </div>}
     {ctx.session.role!=="auditor"&&(row.notification==="member"||row.notification==="desk")&&<>
       <p>문자 알림은 발송되지 않습니다. 직접 참가자에게 안내한 뒤 완료로 표시해 주세요.</p>
       <button type="button" className="btn" disabled={loading} onClick={async()=>{
