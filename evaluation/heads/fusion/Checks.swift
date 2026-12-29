@@ -52,6 +52,16 @@ struct Checks {
         precondition(abs(score(Array(repeating: sample(c, d), count: 3)) - 0.6) < 1e-6)
         let tilted = sample(d, c)
         precondition(abs(score([first, tilted, first]) - 2.8 / sqrt(8.2)) < 1e-6)
+        let mirrored = try sample(axis(0.80, -0.60), axis(-0.60, 0.80))
+        let tight = try PairedTemplate([first, first, tilted, first, first])
+        let broad = try PairedTemplate([first, first, tilted, first, mirrored])
+        precondition(abs(tight.requiredSupport - 0.872) < 1e-6)
+        precondition(broad.requiredSupport == 0.75)
+        precondition(gallery.requiredSupport == 1)
+        // A lookalike with 0.80 support clears the global minimum, but not
+        // the additional condition for a tightly clustered registration.
+        check(Array(repeating: tilted, count: 3), [gallery], "unknown")
+        check(probes, [tight], "match", 0)
         check(probes, [], "empty")
         check([first, first], [gallery], "incomplete")
         check(probes, [gallery, second], "match", 0)
