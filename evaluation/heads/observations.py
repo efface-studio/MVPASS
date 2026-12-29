@@ -16,7 +16,18 @@ STUDIES = {
     "stress": ("fhd", "hd"),
     "bands": ("fhd",),
 }
-COLUMNS = {"F": 11, "R": 6, "Q": 8, "I": 4, "P": 8, "O": 4, "B": 5, "T": 12, "M": 10}
+COLUMNS = {
+    "F": 11,
+    "R": 6,
+    "Q": 8,
+    "I": 4,
+    "P": 8,
+    "O": 4,
+    "B": 5,
+    "T": 12,
+    "M": 10,
+    "D": 4,
+}
 
 
 def check(ok, reason):
