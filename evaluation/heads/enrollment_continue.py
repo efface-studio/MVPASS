@@ -10,6 +10,9 @@ from gallery_review import read
 from observations import check, unique
 
 TABLES = {**COLUMNS, "checksums": INDEX}
+FRONTAL = {
+    "front-times": "dataset,scenario,visit,mm,capture,ms1,ms2,ms3,timing,completed_and_continuous",
+}
 CLIPS = ("30hz-5.4s", "15hz-10.2s", "30hz-10.2s")
 
 
@@ -182,6 +185,81 @@ def paired(first, extended):
     return rows
 
 
+def front_marks(lines):
+    """Reconstruct the three frontal credits directly from verified T/D/E rows."""
+    observed = {}
+    front = 0
+    times = []
+    tick = None
+    for line in lines:
+        fields = line.split("\t")
+        if fields[0] == "T":
+            tick = int(fields[5])
+        elif fields[0] == "D":
+            count = int(fields[4].split(",")[0])
+            if count > front:
+                times.append(tick)
+            front = count
+        elif fields[0] == "E":
+            interrupted = int(fields[8]) > 0
+            if interrupted:
+                timing = "interrupted"
+                times = []
+            elif len(times) != 3:
+                timing = "incomplete"
+            elif (
+                max(times[2] - times[1], times[1] - times[0]) > 550
+                or times[2] - times[0] > 1200
+            ):
+                timing = "discontinuous"
+            else:
+                timing = "continuous"
+            key = (fields[1], fields[3], fields[2])
+            unique(
+                observed,
+                key,
+                (
+                    fields[5],
+                    *(str(t) for t in times),
+                    *("" for _ in range(3 - len(times))),
+                    timing,
+                ),
+            )
+            times = []
+            front = 0
+    return observed
+
+
+def join_times(captures, marks, evidence):
+    reported = {}
+    for row in marks:
+        if row["dataset"] in {"far-laps-fhd", "rate-laps-fhd"}:
+            unique(reported, (row["dataset"], row["scenario"], row["visit"]), row)
+    check(len(captures) == len(reported) == len(evidence), "missing frontal timing")
+    for row in captures:
+        key = (
+            "far-laps-fhd" if row["hz"] == 15 else "rate-laps-fhd",
+            row["scenario"],
+            row["visit"],
+        )
+        source = reported[key]
+        timing = source["timing"]
+        final = int(row["registered"] and timing == "continuous")
+        check(
+            (row["continued"], source["ms1"], source["ms2"], source["ms3"], timing)
+            == evidence[key]
+            and source["capture"] == row["continued"]
+            and int(source["mm"]) == row["mm"]
+            and source["completed_and_continuous"] == str(final),
+            "wrong frontal interval",
+        )
+        row.update(
+            front_timing=timing,
+            front_continuous=final,
+            front_times_ms="/".join(v for v in evidence[key][1:4] if v),
+        )
+
+
 def record(report, candidate):
     folder = candidate.folder(report.inputs.root) / "admission"
     raw = report.inputs.root / "apple" / "range" / "c4c"
@@ -196,9 +274,20 @@ def record(report, candidate):
         validate_traces(raw, first, False),
         validate_traces(raw / "twolaps", second, True),
     )
+    frontal, signed = read(folder, FRONTAL)
+    marks = front_marks(
+        line
+        for channel in ("half", "rate")
+        for scene in LIGHTS + CONTROL
+        for line in (raw / "twolaps" / channel / f"{scene}.tsv")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    )
+    join_times(results, frontal["front-times"], marks)
     prefix = f"{candidate.platform}/{candidate.version}/admission/"
     for name, digest in {
         **old,
+        **signed,
         **{"continued/" + k: v for k, v in new.items()},
     }.items():
         check(

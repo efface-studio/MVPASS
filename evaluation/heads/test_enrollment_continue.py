@@ -5,12 +5,42 @@ from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from enrollment_continue import paired, verify_file
+from enrollment_continue import front_marks, join_times, paired, verify_file
 from fusion.admission_trace import Attempt
 
 
 class ContinuedRegistration(unittest.TestCase):
     visit = (15, "light-original", 1500, "00000")
+
+    def test_late_frontal_observation_does_not_inflate_continuous_capture(self):
+        for third, expected in ((1150, "continuous"), (1151, "discontinuous")):
+            lines = []
+            for index, tick in enumerate((500, 600, third), 1):
+                lines.extend([f"T\ta\tb\tc\td\t{tick}", f"D\ta\tb\tc\t{index},0,0,0,0"])
+            lines.append(
+                "E\tfar-laps-fhd\t00000\tlight-original\t-\tregistered\tA\t6600\t0"
+            )
+            evidence = front_marks(lines)
+            row = self.compare(self.observed, self.completed)
+            mark = {
+                "dataset": "far-laps-fhd",
+                "scenario": "light-original",
+                "visit": "00000",
+                "mm": "1500",
+                "capture": "registered",
+                "ms1": "500",
+                "ms2": "600",
+                "ms3": str(third),
+                "timing": expected,
+                "completed_and_continuous": str(int(expected == "continuous")),
+            }
+            join_times([row], [mark], evidence)
+            self.assertEqual(row["front_continuous"], int(expected == "continuous"))
+            self.assertEqual(row["registered"], 1)
+            mark["ms3"] = "999"
+            with self.assertRaises(ValueError):
+                join_times([row], [mark], evidence)
+
     observed = Attempt(
         "far-fhd",
         "00000",
