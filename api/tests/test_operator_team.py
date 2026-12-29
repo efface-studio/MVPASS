@@ -2,12 +2,15 @@
 
 import os
 import secrets
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+import psycopg
 import pytest
 
 from facepass.manage import create_operator
+from facepass.platform_console import COOKIE
 from tests.test_platform_console import BASE
 from tests.test_sheets import opened
 from tests.test_staff_access import sign
@@ -72,7 +75,8 @@ def test_team_invite_requires_manager_confirmation_and_is_single_use(trial):
     user = credentials()
     form = {"login": user["login"], "verified": True, "current": auth[1]}
     assert t.http.post(PATH, json=form).status_code == 403
-    assert t.http.post(PATH, json=dict(form, verified=False), headers=auth[0]).status_code == 422
+    for flag in (False, 1, 1.0, "true"):
+        assert t.http.post(PATH, json=dict(form, verified=flag), headers=auth[0]).status_code == 422
     assert (
         t.http.post(
             PATH, json=dict(form, current=secrets.token_urlsafe()), headers=auth[0]
@@ -97,6 +101,8 @@ def test_team_invite_requires_manager_confirmation_and_is_single_use(trial):
     consume(t, user, code)
     consume(t, user, code, 400)
     other = sign(t, BASE, user)
+    audit = t.http.get(BASE + "/account/activity").json()["activity"]
+    assert [event["action"] for event in audit] == ["login", "operator.joined"]
     assert not find(t, user["login"])["can_manage"]
     assert t.http.get(PATH + "?excel=true").status_code == 403
     assert (
@@ -168,3 +174,57 @@ def test_manager_actions_revoke_sessions_and_audit_filtered_exports(trial):
     )
     sign(t, BASE, user, 401)
     sign(t, BASE, changed)
+
+
+def test_issuer_lost_authority_and_code_expired(trial):
+    t = trial
+    issuer, auth = create_manager(t)
+    target = credentials()
+    first = invite(t, auth, target)
+    row = find(t, target["login"])["items"][0]
+    with psycopg.connect(os.environ["FP_ADMIN_URL"]) as connection:
+        connection.execute(
+            "UPDATE control.team_handoffs SET expires_at=clock_timestamp() WHERE target=%s",
+            (row["id"],),
+        )
+    consume(t, target, first, 400)
+    second = action(t, auth, row, "invite")["code"]
+    _, other = create_manager(t)
+    action(t, other, find(t, issuer["login"])["items"][0], "demote")
+    consume(t, target, second, 400)
+    assert find(t, target["login"], status="expired")["total"] == 1
+
+
+def test_opposite_demotions_do_not_use_stale_authority(trial):
+    t = trial
+
+    def login():
+        me, (headers, secret) = create_manager(t)
+        row = find(t, me["login"])["items"][0]
+        return row, {**headers, "Cookie": COOKIE + "=" + t.http.cookies[COOKIE]}, secret
+
+    a, b = login(), login()
+
+    def demote(actor, subject):
+        row = subject[0]
+        res = t.http.put(
+            PATH + "/" + row["id"],
+            headers=actor[1],
+            json={
+                "verified": True,
+                "current": actor[2],
+                "action": "demote",
+                "revision": row["revision"],
+            },
+        )
+        return res.status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = [pool.submit(demote, a, b), pool.submit(demote, b, a)]
+    assert sorted(f.result() for f in results) == [200, 401]
+    with psycopg.connect(os.environ["FP_ADMIN_URL"]) as connection:
+        count = connection.execute(
+            "SELECT count(*) FROM control.operators WHERE account_manager AND id IN (%s,%s)",
+            (a[0]["id"], b[0]["id"]),
+        ).fetchone()[0]
+    assert count == 1
