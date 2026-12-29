@@ -133,6 +133,8 @@ struct NativeDetail: AlignmentRules {
         // a complete miss only. Never search past a conflicting observation.
         let wider = min(w, h, Int(ceil(5 * face.width)))
         if detections.isEmpty, wider > size { detections = try local(wider) }
+        let inner = max(128, Int(ceil(2 * face.width)))
+        if detections.isEmpty, inner < size { detections = try local(inner) }
         guard detections.count == 1, let other = detections.first,
             rules.distance(other, width: w) == nil,
             try coincides(face, other) || corroborated(face, other, image: image)
