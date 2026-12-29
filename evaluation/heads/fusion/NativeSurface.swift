@@ -47,10 +47,14 @@ enum NativeSurface {
     // axes and both diagonals. A tilted plane cancels in inverse depth and
     // a single bent axis cannot supply all four directions.
     private static func rawCrown(_ grid: [Float], x: Int, y: Int, span: Double) -> Bool {
+        crownHeights(grid, x: x, y: y, span: span) != nil
+    }
+
+    private static func crownHeights(_ grid: [Float], x: Int, y: Int, span: Double) -> [Double]? {
         let radius = Int((span / 2).rounded())
         let diagonal = Int((span / sqrt(8.0)).rounded())
         guard x > radius + 1, y > radius + 1, x < width - radius - 2, y < height - radius - 2
-        else { return false }
+        else { return nil }
 
         var heights = [Double]()
         for offset in [radius, width * radius, (width - 1) * diagonal, (width + 1) * diagonal] {
@@ -66,11 +70,12 @@ enum NativeSurface {
                     }
                 }
             }
-            guard measured.count >= 6 else { return false }
+            guard measured.count >= 6 else { return nil }
             heights.append(measured.sorted()[measured.count / 2])
         }
         heights.sort()
-        return (0.004...0.060).contains(heights[2]) && heights[0] >= 0.22 * heights[2]
+        guard (0.004...0.060).contains(heights[2]), heights[0] >= 0.22 * heights[2] else { return nil }
+        return heights
     }
 
     private static func filter(_ grid: [Float], columns: ClosedRange<Int>, rows: ClosedRange<Int>) -> [Float]
