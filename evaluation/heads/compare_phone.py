@@ -10,6 +10,7 @@ from metrics import summary
 
 from camera import CAMERAS
 from compare_order import certificate, input_hash
+from compare_safety import safety_status
 from evidence import Evidence
 from observations import check, unique
 
@@ -153,6 +154,33 @@ def device_proof(run, raw, digests):
     }
 
 
+def scored_digest(path, total):
+    """Include the exact serialized Q scores as well as the selected identity."""
+    with path.open("rb") as stream:
+        decisions = sorted(row for row in stream if row.startswith(b"Q\t"))
+    check(len(decisions) == total, "missing scored decision")
+    return hashlib.sha256(b"".join(decisions)).hexdigest()
+
+
+def exceptions(raw):
+    """One visit can be withheld against multiple reference rosters."""
+    for (dataset, visit, source), q in raw.queries.items():
+        verdict = safety_status(q)
+        if verdict in ("correct", "explicit_unknown"):
+            continue
+        yield {
+            "visit": dataset + "/" + visit,
+            "camera": q.visit.profile,
+            "mm": q.visit.mm,
+            "condition": q.visit.condition,
+            "subject": q.visit.subject,
+            "source": source,
+            "roster": q.ids,
+            "outcome": verdict,
+            "selected": q.winner,
+        }
+
+
 def add_device(report, run):
     recorded = json.loads((run.folder / "report.json").read_bytes())
     check(
@@ -178,6 +206,7 @@ def add_device(report, run):
         key = {"engine": ENGINE, "version": version}
         raw = Evidence(path, "core", tuple(CAMERAS))
         proof = device_proof(run, raw, report.inputs.digests)
+        proof["scored_sha256"] = scored_digest(path, len(raw.queries))
         if snapshots:
             check(
                 proof["frame_order_sha256"] == previous,
@@ -189,6 +218,14 @@ def add_device(report, run):
         report.append("phone_order", scope, [proof])
         report.append("phone_timing", scope, timing(snapshots[-1].comparisons))
         result = report.rows["security"][-1]
+        if side == "after":
+            missing = list(exceptions(raw))
+            check(
+                len(missing)
+                == result["total"] - result["correct"] - result["explicit_unknown"],
+                "unexpected device exception count",
+            )
+            report.append("phone_exceptions", scope, missing)
         check(
             {k: v for k, v in result.items() if k not in ("engine", "version", "study")}
             == recorded[side]["all_galleries"],

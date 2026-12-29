@@ -190,6 +190,7 @@ def phone_notes(rows, digests):
         yield "| 비교 항목 | SHA-256 |"
         yield "| --- | --- |"
         yield f"| 내장 빌드 지문 | `{r['build']}` |"
+        yield f"| 점수 포함 Q행 전체 정렬 | `{r['scored_sha256']}` |"
         yield f"| `{path}` | `{digests[path]}` |"
         for field, label in HASHES.items():
             yield f"| {label} | `{r[field]}` |"
