@@ -1,0 +1,77 @@
+"""Render one fixed, replayable test campaign in an ignored directory."""
+
+import argparse
+import hashlib
+import os
+
+from PIL import Image
+
+from assets import HERE
+from camera import CAMERAS
+from protocol import core
+from scene import image
+from sensors import sample_depth
+
+
+def visits(suite, profile):
+    if suite in ("core", "smoke"):
+        return core(profile, smoke=suite == "smoke")
+    raise ValueError(suite)
+
+
+def generate(suite, profile):
+    camera = CAMERAS[profile]
+    dest = HERE / "inputs" / f"{suite}-{profile}"
+    dest.mkdir(mode=0o700, parents=True, exist_ok=True)
+    rows = []
+    digest = hashlib.sha256()
+    depth_mode = "mesh" if profile == "fhd" else "-"
+    for sequence, visit in enumerate(visits(suite, profile)):
+        for i, step in enumerate(visit.frames):
+            tag = f"{sequence:05}_{i:04}"
+            seed = int.from_bytes(
+                hashlib.sha256(f"{suite}/{profile}/{tag}".encode()).digest()[:8],
+                "little",
+            )
+            rgb, z = image(
+                camera,
+                step.people,
+                step.light,
+                seed,
+                step.background,
+                depth_mode != "-",
+            )
+            photo = dest / (tag + ".jpg")
+            Image.fromarray(rgb).save(photo, quality=98, subsampling=0)
+            digest.update(photo.read_bytes())
+            if z is not None:
+                data = sample_depth(z, seed ^ 0x7A61, mode=depth_mode).tobytes()
+                (dest / (tag + ".mm")).write_bytes(data)
+                digest.update(data)
+            row = [
+                tag,
+                visit.mode,
+                profile,
+                visit.subject,
+                visit.mm,
+                visit.condition,
+                step.ms,
+                depth_mode,
+            ]
+            rows.append("\t".join(str(v) for v in row) + "\n")
+        if sequence % 10 == 0:
+            print(suite, profile, sequence, len(rows), flush=True)
+    index = "".join(rows).encode("ascii")
+    digest.update(index)
+    (dest / "frames.tsv").write_bytes(index)
+    (dest / "checksum").write_text(digest.hexdigest() + "\n")
+    print("ready", dest.name, len(rows), digest.hexdigest(), flush=True)
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("suite", choices=["smoke", "core"])
+    parser.add_argument("profile", choices=list(CAMERAS))
+    args = parser.parse_args()
+    generate(args.suite, args.profile)
