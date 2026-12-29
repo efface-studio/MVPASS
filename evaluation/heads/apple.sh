@@ -8,10 +8,12 @@ kind=$2
 shift 2
 extras=()
 support=0
+arc=0
 audit=0
 admission=0
 depth_enrollment=0
 case "$kind" in
+  angular) support=1; arc=1; kind=paired ;;
   supported) support=1; kind=paired ;;
   supported-scale) support=1; kind=paired-scale ;;
   supported-motion) support=1; kind=surface-motion ;;
@@ -34,6 +36,9 @@ case "$kind" in
     extras=(evaluation/heads/fusion/{NativeDetail,AlignedBand,PairedView,PairedSampler,PairedMatch}.swift)
     if [[ "$support" == 1 ]]; then
       extras+=(-DMVPASS_SUPPORT_REPLAY evaluation/heads/fusion/{RegionView,RegionSupport,RegionMatch,RegionTrack}.swift)
+      if [[ "$arc" == 1 ]]; then
+        extras+=(-DMVPASS_ARC_REPLAY evaluation/heads/fusion/{ObliqueProjection,ArcReference,ArcStudy}.swift)
+      fi
       if [[ "$audit" == 1 ]]; then
         extras+=(-DMVPASS_TRACK_AUDIT evaluation/heads/fusion/TrackAudit.swift)
       fi
