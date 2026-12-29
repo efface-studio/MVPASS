@@ -11,6 +11,7 @@ from compare_phone import add_device
 from compare_repeat import repeat_study
 from compare_rosters import FRESH, fresh, paired_fresh
 from compare_safety import audit_stills, motion_counts, read_motion
+from compare_scope import record_scope
 from compare_summary import cells, frame_rows, paired, visit_row
 from compare_trials import STAGES, cohorts, compare, registration_rows, verify_primary
 from compare_visibility import describe
@@ -135,6 +136,7 @@ class Report:
             self.direct(candidate, study, raw)
         self.safety(key, study, counts, incidents)
         scope = {**key, "study": study}
+        record_scope(self, scope, raw, counts)
         if snapshot:
             self.append("registrations", scope, snapshot.registrations)
         if study in FRESH:
@@ -158,7 +160,9 @@ class Report:
         if c.direct:
             self.direct(c, "scale", e)
         self.append("registrations", {**c.key, "study": "scale"}, registration_rows(e))
-        self.safety(c.key, "scale", *audit_stills(e))
+        counts, incidents = audit_stills(e)
+        self.safety(c.key, "scale", counts, incidents)
+        record_scope(self, {**c.key, "study": "scale"}, e, counts)
         self.append("scale_groups", c.key, details(e))
         self.append("scale_summary", c.key, summaries(e))
         self.append("scale_mutual", c.key, mutual(e))
@@ -286,6 +290,7 @@ class Report:
         return {
             "candidates": self.entries,
             "safety": self.rows["security"],
+            "coverage": self.rows["scope_summary"],
             "dynamic": self.rows["motion"],
             "motionPanels": self.rows["motion_panels"],
             "risk": self.rows["risk"],

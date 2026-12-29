@@ -7,6 +7,7 @@ from camera import CAMERAS
 from compare_order import record_order
 from compare_rosters import FRESH, fresh, paired_fresh
 from compare_safety import audit_stills, safety_status
+from compare_scope import record_scope
 from evidence import Evidence
 from observations import check
 from registries import validate_orders
@@ -78,6 +79,7 @@ def repeat_study(report, candidate, study, original_path: Path, original):
         report.direct(candidate, study, second, repeat=True)
     stats, changes = reproduction(first, second)
     counts, incidents = audit_stills(second)
+    record_scope(report, key, second, counts, repeat=True)
     report.append("repeat_summary", key, [{**stats, **counts}])
     report.append("repeat_decisions", key, changes)
     report.append("repeat_incidents", key, incidents)
