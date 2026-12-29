@@ -16,7 +16,7 @@ pkg=studio.efface.facepass
 directory=cache/synthetic-heads
 runner="$pkg.test/androidx.test.runner.AndroidJUnitRunner"
 (( $# > 0 )) || exit 2
-base="$PWD/.local/heads/inputs"
+base="${HEAD_INPUTS:-$PWD/.local/heads/inputs}"
 inputs=()
 for name in "$@"; do
   [[ "$name" =~ ^[a-z0-9-]{1,32}$ ]] || exit 2
