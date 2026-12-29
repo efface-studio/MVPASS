@@ -23,6 +23,12 @@ async function noOverflow(page:Page, widths=[320,390,760,1366]) {
       ".op-users, .op-scope, .op-team, .op-account-filters, .op-members, .staff-heading, dialog[open]",
     )].filter(n=>n.clientWidth>0 && n.scrollWidth>n.clientWidth+2).map(n=>n.className || n.tagName));
     expect(clipped, "width "+width).toEqual([]);
+    const excel=page.locator(".op-users :is(.people-list,.staff-heading) .excel-button").first();
+    if(await excel.isVisible()) {
+      const bounds=(await excel.boundingBox())!;
+      expect(bounds.width,"Excel width at "+width).toBeLessThan(100);
+      expect(bounds.height,"Excel height at "+width).toBeLessThanOrEqual(48);
+    }
     const rows=await page.getByRole("navigation",exact("계정 종류"))
       .getByRole("link").evaluateAll(links=>links.map(item=>item.getBoundingClientRect().top));
     expect(rows).toHaveLength(3);
@@ -42,7 +48,9 @@ test("사용자 관리에서 기관, 회원 아이디와 관리자 필터를 전
   const tenant:string[]=[];
   page.on("request", r=>{if(new URL(r.url()).pathname.startsWith("/v1/admin/")) tenant.push(r.method());});
   const nav=page.getByRole("navigation",exact("계정 종류"));
-  await expect(button(page,"조회 기관")).toBeVisible();
+  await expect(button(page,"조회 기관")).toHaveText("전체 기관");
+  await expect(page.locator(".all-accounts .person-identity").first()).toBeVisible();
+  await noOverflow(page);
   await link(page,"사용 기관 목록").click();
   const scope=page.getByLabel("기관명 또는 기관 주소");
   await scope.fill(organization!);
@@ -54,7 +62,11 @@ test("사용자 관리에서 기관, 회원 아이디와 관리자 필터를 전
   await expect(button(page,"1개 선택 해제")).toBeVisible();
   await choices.locator(".desk-pick").click();
   await link(page,"사용자 명단 보기").click();
-  await expect(page.locator(".op-current-scope")).toContainText(organization!);
+  await expect(page.locator(".desk-heading-actions")).toContainText(organization!);
+  await expect(page.locator(".directory-filters .op-scope-filter")).toBeVisible();
+  const excel=page.getByTitle("사용자 Excel 다운로드",{exact:true});
+  await expect(excel).toBeVisible();
+  expect((await excel.boundingBox())!.width).toBeLessThan(100);
   await expect(button(page,"회원 아이디 연결")).toBeVisible();
   await noOverflow(page);
   const name="관리시험"+randomUUID().slice(0,5);
@@ -115,6 +127,23 @@ test("사용자 관리에서 기관, 회원 아이디와 관리자 필터를 전
   await noOverflow(page);
   await link(nav,"기관 사용자").click();
   await expect(row).toBeVisible();
+  await button(page,"조회 기관").click();
+  await page.getByRole("option",exact("전체 기관")).click();
+  await expect(page.locator(".all-accounts")).toBeVisible();
+  await find.fill(login);
+  await find.press("Enter");
+  await expect(row).toContainText(organization!);
+  await row.getByRole("checkbox").check();
+  const [book]=await Promise.all([page.waitForEvent("download"),page.getByTitle("선택 사용자 Excel 다운로드").click()]);
+  expect(await book.failure()).toBeNull();
+  await row.locator(".person-identity").click();
+  await expect(form).toContainText(login);
+  await page.keyboard.press("Escape");
+  await link(nav,"기관 관리자").click();
+  await expect(button(page,"조회 기관")).toHaveText("전체 기관");
+  await expect(page.locator(".all-accounts .person-identity").first()).toBeVisible();
+  await noOverflow(page);
+  await link(nav,"기관 사용자").click();
   await link(page,"사용 기관 목록").click();
   await expect(scope).toBeVisible();
   await expect(row).toHaveCount(0);
