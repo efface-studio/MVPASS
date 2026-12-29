@@ -175,6 +175,10 @@ dialog:has(.policy-target) { width: min(660px,calc(100% - 28px)); }
 .policy-range input {text-align:center;padding-inline:3px;font-variant-numeric:tabular-nums;}
 .policy-block {padding:14px 0;border-top:1px solid var(--color-line);}
 .policy-block .icon {flex-shrink:0;}
+.policy-impact {list-style:none;margin:0;padding:0;max-height:min(45dvh,360px);overflow:auto;}
+.policy-impact li {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding-block:12px;border-bottom:1px solid var(--color-line);}
+.policy-impact strong {overflow-wrap:anywhere;}
+.policy-impact time {grid-column:1/-1;color:var(--color-muted);font-size:14px;font-variant-numeric:tabular-nums;}
 .policy-editor .btn {justify-self:start;}
 @media(max-width:510px){
   .policy-grid,.policy-target {grid-template-columns:minmax(0,1fr);}

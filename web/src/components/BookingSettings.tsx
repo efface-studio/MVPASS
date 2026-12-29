@@ -7,6 +7,7 @@ import { exampleRules, type RuleResult, type Rules } from "@/lib/booking";
 import type { ManagedAsset } from "@/lib/applications";
 import { enabledSites, SiteChoice, type ManagementProps } from "./ApplicationSettings";
 import { validateConditions } from "@/lib/conditions";
+import { BookingImpact, type Impact, type Review } from "./BookingImpact";
 import { CalendarEditor, validateCalendar } from "./CalendarEditor";
 import { PolicyPreview } from "./PolicyPreview";
 import { ConditionsEditor } from "./ConditionsEditor";
@@ -20,13 +21,14 @@ export function BookingSettings({ctx,close}:ManagementProps) {
   const [room,select]=useState("");
   const [edit,modify]=useState<Rules|null>(null);
   const [active,enable]=useState<boolean>();
+  const [review,inspect]=useState<Review>();
   const assets=useResource<ManagedAsset[]>("/resources"+query({site_id:site}),ctx.revision);
   const url="/booking-rules/"+site+query({resource_id:room});
   const {data,error}=useResource<RuleResult>(url,ctx.revision);
   const draft=edit??data?.settings??data?.inherited??exampleRules(data?.limit??0,30);
   const conditions=draft.conditions??{};
   const custom=active??!!data?.settings;
-  return <Modal title="예약 시간·제한 설정" close={close}
+  return <><Modal title="예약 시간·제한 설정" close={close}
     extra={custom&&data&&<PolicyPreview ctx={ctx} site={site} kind="room" assets={assets.data??[]} chosen={room} settings={draft} limit={data.limit}/>}
     onSave={data?async values=>{
     const rules=values.has("custom")?draft:null;
@@ -39,8 +41,15 @@ export function BookingSettings({ctx,close}:ManagementProps) {
         if((rules.walk_minimum??0)>rules.maximum)throw Error("최소 현장 이용 시간은 최대 이용 시간 이내로 입력하세요.");
       }
     }
-    await request(url,"PUT",{revision:data.revision,settings:rules},ctx.session.csrf);
-    close();ctx.refresh("대관 예약 설정을 저장했습니다.");
+    const body={revision:data.revision,settings:rules};
+    const load=(offset:number)=>request<Impact>("/booking-rules/"+site+"/conflicts"+query({resource_id:room,offset}),"POST",body,ctx.session.csrf);
+    const approve=async(keep_existing?:string)=>{
+      await request(url,"PUT",{...body,keep_existing},ctx.session.csrf);
+      close();ctx.refresh("대관 예약 설정을 저장했습니다.");
+    };
+    const initial=await load(0);
+    if(initial.total)inspect({initial,load,approve});
+    else await approve();
   }:undefined}>
     <div className="policy-target">
       <SiteChoice sites={sites} value={site} choose={s=>{choose(s);select("");modify(null);enable(undefined);}}/>
@@ -81,5 +90,7 @@ export function BookingSettings({ctx,close}:ManagementProps) {
           update={patch=>modify({...draft,conditions:{...conditions,...patch}})}/>
       </>}
     </section>:<Loading shape="form" error={error}/>}
-  </Modal>;
+  </Modal>
+    {review&&<BookingImpact review={review} close={()=>inspect(undefined)}/>}
+  </>;
 }
