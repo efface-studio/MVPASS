@@ -6,6 +6,7 @@ from camera import CAMERAS
 from compare_direct import comparison
 from compare_incidents import breakdown
 from compare_motion import align, change_rows, panels
+from compare_order import record_order
 from compare_phone import add_device
 from compare_repeat import repeat_study
 from compare_rosters import FRESH, fresh, paired_fresh
@@ -125,6 +126,7 @@ class Report:
         direct = evidence(path, study)
         scope = {**candidate.key, "study": study, "repeat": int(repeat)}
         comparison(self, scope, direct, raw)
+        record_order(self, scope, direct, direct=True, repeat=repeat)
 
     def static(self, key, path, study, candidate=None):
         raw = evidence(path, study)
@@ -136,6 +138,7 @@ class Report:
         if snapshot:
             self.append("registrations", scope, snapshot.registrations)
         if study in FRESH:
+            record_order(self, scope, raw)
             self.append("fresh_cells", scope, snapshot.cells)
             self.append("fresh_visits", scope, snapshot.visits)
             self.append("fresh_frames", scope, snapshot.frames)
@@ -291,6 +294,7 @@ class Report:
             "repeats": self.rows["repeat_summary"],
             "repeatCells": self.rows["repeat_cells"],
             "direct": self.rows["direct_summary"],
+            "orders": self.rows["orders"],
             "optics": self.rows["optics"],
             "visibility": self.rows["visibility"],
             "overlap": self.rows["overlap"],

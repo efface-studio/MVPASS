@@ -4,6 +4,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from camera import CAMERAS
+from compare_order import record_order
 from compare_rosters import FRESH, fresh, paired_fresh
 from compare_safety import audit_stills, safety_status
 from evidence import Evidence
@@ -72,6 +73,7 @@ def repeat_study(report, candidate, study, original_path: Path, original):
     validate_orders(first)
     validate_orders(second)
     repeat = fresh(second)
+    record_order(report, key, second, repeat=True)
     if candidate.direct:
         report.direct(candidate, study, second, repeat=True)
     stats, changes = reproduction(first, second)

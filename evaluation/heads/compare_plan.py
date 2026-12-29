@@ -7,6 +7,7 @@ from pathlib import Path
 
 from camera import CAMERAS
 from campaign import SESSIONS
+from compare_order import confirm_input
 from compare_phone import device_run
 from compare_rosters import FRESH
 from compare_trials import NOVEL
@@ -164,6 +165,7 @@ class Inputs:
                         (folder / name).read_bytes() == (core / name).read_bytes(),
                         "source enrollment JPEG changed",
                     )
+        confirm_input(study, self.digests)
 
     def source(self, platform, key, candidate=None, *, repeat=False, direct=False):
         check(

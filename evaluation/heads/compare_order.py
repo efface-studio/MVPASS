@@ -8,6 +8,14 @@ from observations import check
 
 INPUTS = ("hd", "fhd", "upright", "wide", "five", "fast")
 
+# Input-only fingerprints, created before either team sees the reserved visits.
+RESERVES = {
+    "fourth": (
+        "a38819924b8fa44ca92bcfe03055d0ae6de9ee2c9f6b81500c03044376c8d1d7",
+        "98189bf1ff813d1f82841d5c4d16545a33130b968eb9856ac29d29e6c7e8cd07",
+    ),
+}
+
 
 def fingerprint(rows):
     h = sha256()
@@ -19,6 +27,32 @@ def fingerprint(rows):
 
 def input_hash(study, digests, order):
     return fingerprint((f"{study}-{cam}", digests[f"{study}-{cam}"]) for cam in order)
+
+
+def confirm_input(study, digests):
+    if study not in RESERVES:
+        return
+    for repeat, order in enumerate([INPUTS, tuple(reversed(INPUTS))]):
+        check(
+            input_hash(study, digests, order) == RESERVES[study][repeat],
+            "unregistered input",
+        )
+
+
+def record_order(report, scope, evidence, *, direct=False, repeat=False):
+    study = scope["study"]
+    if study not in RESERVES:
+        return
+    proof = certificate(
+        evidence, report.inputs.digests, repeat, RESERVES[study][int(repeat)]
+    )
+    key = {
+        "engine": scope["engine"],
+        "version": scope["version"],
+        "study": study,
+        "direct": int(direct),
+    }
+    report.append("orders", key, [proof])
 
 
 def sequence(e, role):
