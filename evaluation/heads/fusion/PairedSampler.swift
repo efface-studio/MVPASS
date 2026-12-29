@@ -26,6 +26,38 @@ extension Sampler {
                 let quality = TrialAlignment()
                 var trackingWidth = face.width
                 let compact = !enrolling && (tiled || quality.distance(face, width: rgb.width) == "closer")
+                func record(_ pixels: inout [Float], compact: Bool) throws {
+                    defer {
+                        _ = pixels.withUnsafeMutableBytes { $0.initializeMemory(as: UInt8.self, repeating: 0) }
+                    }
+                    _ = try TrialQuality.score(pixels)
+                    result = try PairedView(
+                        face: face, pixels: pixels, model: embedder, compact: compact,
+                        trackingWidth: trackingWidth)
+                    ready = RGBPresence.Reading(faces[i])?.atRest == true
+                    score = decimal(Double(try pad.score(face, rgb)))
+                }
+                #if MVPASS_ARC_REPLAY
+                    // The extra reference stream is an explicit part of capture.
+                    // Never infer the probe's direction from its test label.
+                    let extra = enrolling && e.dataset.hasPrefix("arc-")
+                    if extra && n != 1 { throw Retry("crowd") }
+                    if !enrolling || extra, !tiled, n == 1,
+                        var turn = try ObliqueProjection.proposed(image, face: face, compact: compact)
+                    {
+                        let context = abs(turn.degrees) > 35
+                            && NativeDetail.eyeSpan(face) >= TrialAlignment.minimumEyeSpan
+                        (face, trackingWidth) = try NativeDetail.measured(
+                            face, image: image, includeContext: context,
+                            verifyPair: turn.verifyPair, ratios: turn.confirm)
+                        try turn.refine(face, imageWidth: rgb.width)
+                        if enrolling && turn.compact { throw Retry("closer") }
+                        face.yaw = turn.degrees
+                        var pixels = try rgb.align(face, turn, border: .sfaceContext)
+                        try record(&pixels, compact: turn.compact)
+                        return
+                    }
+                #endif
                 if compact {
                     guard n == 1 else { throw Retry("crowd") }
                     (face, trackingWidth) = try NativeDetail.measured(face, image: image)
@@ -38,15 +70,7 @@ extension Sampler {
                     compact
                     ? try rgb.align(face, NativeDetail(), border: .sfaceContext)
                     : try rgb.align(face, quality, border: enrolling ? .sfaceEnrollment : .sfaceContext)
-                defer {
-                    _ = pixels.withUnsafeMutableBytes { $0.initializeMemory(as: UInt8.self, repeating: 0) }
-                }
-                _ = try TrialQuality.score(pixels)
-                result = try PairedView(
-                    face: face, pixels: pixels, model: embedder, compact: compact,
-                    trackingWidth: trackingWidth)
-                ready = RGBPresence.Reading(faces[i])?.atRest == true
-                score = decimal(Double(try pad.score(face, rgb)))
+                try record(&pixels, compact: compact)
             }
         } catch let issue as Retry {
             guard issue.reason != "model" else { throw issue }
