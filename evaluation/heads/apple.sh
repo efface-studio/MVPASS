@@ -26,6 +26,7 @@ case "$kind" in
   supported) support=1; kind=paired ;;
   supported-scale) support=1; kind=paired-scale ;;
   supported-motion) support=1; kind=surface-motion ;;
+  native-veto-motion) support=1; native_veto=1; kind=surface-motion ;;
   supported-admission) support=1; admission=1; kind=surface-motion ;;
   supported-depth-admission) support=1; admission=1; kind=surface-motion; depth_enrollment=1 ;;
   supported-neutral-admission) support=1; admission=1; kind=surface-motion; depth_enrollment=1; cadence=1 ;;

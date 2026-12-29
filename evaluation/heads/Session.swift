@@ -83,15 +83,13 @@ struct HeadSession {
                     if rgbFlow.status.step == .registered { samples = rgbFlow.samples }
                 } else {
                     #if MVPASS_NATIVE_VETO
-                        // Read the same native pixels and side-view rule as
-                        // CircularEnrollment, independently of subsequent
-                        // conditioning. Only a label is written to the trace.
-                        if enrolling, faces.count == 1, let face = faces.first,
-                            let pose = try? TrialPose(face)
-                        {
+                        // Read the native pixels with the side-view rule
+                        // from CircularEnrollment or AttendanceScan. Only
+                        // a label is written to the trace.
+                        if faces.count == 1, let face = faces.first, let pose = try? TrialPose(face) {
                             try withVirtualSurface(grid) { surface in
                                 unfiltered = surface.captureEvidence(
-                                    face, rgb: rgb, sideView: abs(pose.offset) >= 0.11)
+                                    face, rgb: rgb, sideView: abs(pose.offset) >= (enrolling ? 0.11 : 0.055))
                             }
                         }
                     #endif
@@ -102,6 +100,20 @@ struct HeadSession {
                                 ? NativeSurface.registration(grid, faces: faces, rgb: rgb)
                                 : NativeSurface.conditioned(
                                     grid, faces: faces, rgbWidth: rgb.width, rgbHeight: rgb.height)
+                        #elseif MVPASS_NATIVE_VETO
+                            // The comparison arm changes only the scan. Keep
+                            // the native registration and motion challenge.
+                            let surfaceGrid: [Float]
+                            switch unfiltered {
+                            case .relief, .subtle, .uncertain:
+                                surfaceGrid =
+                                    enrolling
+                                    ? grid
+                                    : NativeSurface.conditioned(
+                                        grid, faces: faces, rgbWidth: rgb.width, rgbHeight: rgb.height)
+                            case .flat, .sparse, .tooSmall, .format, nil:
+                                surfaceGrid = grid
+                            }
                         #else
                             let surfaceGrid =
                                 enrolling
