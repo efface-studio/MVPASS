@@ -39,4 +39,4 @@ class ArcTests(unittest.TestCase):
 
     def test_unmeasured_cameras_are_not_silently_added(self):
         with self.assertRaises(ValueError):
-            list(sweep_references("wide"))
+            list(sweep_references("unspecified"))

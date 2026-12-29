@@ -4,13 +4,14 @@ from protocol import Exposure, Lighting, Placement, Pose, Visit
 
 SUBJECTS = "ABCDGHIJ"
 PROFILES = ("hd", "fhd")
+TRANSFER_CAMERAS = (*PROFILES, "wide", "five", "upright", "fast")
 STEPS = (20, 25, 30, 35, 40)
 
 
 def sweep_references(profile):
     # No identity labels, expected poses or rendered depth enter the detector.
     # Capture all five exposures in a single direction before the other side.
-    if profile not in PROFILES:
+    if profile not in TRANSFER_CAMERAS:
         raise ValueError("unsupported angular profile")
     for mm in (650, 1000):
         for subject in SUBJECTS:
