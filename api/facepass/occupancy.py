@@ -7,7 +7,7 @@ from uuid import UUID
 from fastapi import HTTPException
 
 from .db import Scope
-from .resource_policy import Conditions
+from .resource_policy import MAX_UNITS, Conditions
 
 
 @dataclass(frozen=True)
@@ -38,7 +38,7 @@ def occupied(
             (ctx.org, site, rooms, high, low),
         ):
             ref = block["resource_id"]
-            result[ref].append(Period(block["starts"], block["ends"], by_id[ref]["units"]))
+            result[ref].append(Period(block["starts"], block["ends"], MAX_UNITS))
     items = [key for key, asset in by_id.items() if asset["kind"] == "item"]
     if items:
         # A damaged/lost unit stays unavailable across future bookings and extensions.
@@ -121,7 +121,9 @@ def occupied(
             if not units:
                 continue
             if by_id[ref]["kind"] == "room" and not config.get("shared", False):
-                units = by_id[ref]["units"]
+                # An existing exclusive booking remains exclusive after a policy
+                # change, even if the room capacity becomes advisory or increases.
+                units = MAX_UNITS
             result[ref].append(Period(start, end, units))
     return result
 
@@ -145,7 +147,7 @@ def blocked(
 ) -> list[tuple[int, int]]:
     # Sweep once per schedule. Widen only intervals where the requested quantity
     # would exceed capacity, so adjacent independent loans still share stock.
-    allowed = asset["units"] - controls.reserve - count
+    allowed = controls.ceiling(asset["units"]) - count
     if asset["kind"] == "room" and not controls.shared:
         allowed = 0
     ticks: dict[int, int] = defaultdict(int)
@@ -184,14 +186,16 @@ def check_capacity(
         or resource["kind"] != kind
     ):
         raise HTTPException(409, "신청 가능한 대상을 다시 선택해 주세요")
-    if count > resource["units"]:
-        raise HTTPException(409, "수용 인원 또는 보유 수량을 초과합니다")
     rules = controls or Conditions()
+    if kind != "room" and rules.capacity_mode != "strict":
+        raise HTTPException(409, "보유 수량에 맞게 대여 설정을 확인해 주세요.")
+    if count > resource["units"] and rules.capacity_mode == "strict":
+        raise HTTPException(409, "수용 인원 또는 보유 수량을 초과합니다")
     rules.check_quantity(count, resource["units"])
     low, high = start - rules.before * 60, end + rules.after * 60
     periods = occupied(ctx, site, [resource], low, high, now, exclude)[resource["id"]]
     busy = peak(periods, low, high)
-    remaining = max(0, resource["units"] - rules.reserve - busy)
+    remaining = max(0, rules.ceiling(resource["units"]) - busy)
     if kind == "room":
         if busy and not rules.shared:
             raise HTTPException(409, "이미 대관이 확정된 시간입니다. 다른 시간을 선택해 주세요.")
@@ -199,3 +203,4 @@ def check_capacity(
             raise HTTPException(409, f"해당 시간에는 최대 {remaining}명까지 이용할 수 있습니다.")
     elif count > remaining:
         raise HTTPException(409, f"해당 기간에는 최대 {remaining}개까지 대여할 수 있습니다.")
+    return busy + count

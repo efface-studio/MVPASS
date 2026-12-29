@@ -213,9 +213,16 @@ def evaluate(
                 combined_units=quantity + (linked_count if linked else 0),
                 reserved_end=plan.ends,
             )
-        check_capacity(
+        total = check_capacity(
             ctx, site, asset, kind, count, plan.starts, plan.ends, now, exclude, controls=conditions
         )
+        if kind == "room" and conditions.review_excess and total > asset["units"]:
+            if walk_in:
+                raise HTTPException(
+                    409,
+                    "권장 인원을 초과해 담당자 승인 후 이용할 수 있습니다. 예약으로 신청해 주세요.",
+                )
+            plan.approved = False
     summary = rules.model_dump(mode="json", exclude_defaults=True)
     summary["scheduled"] = calendar is not None
     summary["verified"] = verified
