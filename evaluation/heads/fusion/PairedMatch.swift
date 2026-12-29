@@ -5,7 +5,7 @@ struct PairedTemplate {
     private let references: [PairedView]
     private let centroidLength: Double
 
-    // Concatenate the two unit vectors with equal weights. Compute the norm
+    // Concatenate the four unit vectors with equal weights. Compute the norm
     // of their five-pose mean from its Gram matrix, keeping Vector opaque.
     init(_ references: [PairedView]) throws {
         guard references.count == 5 else { throw Retry("incomplete") }
@@ -37,7 +37,9 @@ struct PairedTemplate {
 
 extension PairedView {
     fileprivate func pairedCosine(_ other: PairedView) -> Double {
-        (direct.similarity(other.direct) + reflected.similarity(other.reflected)) / 2
+        let native = direct.similarity(other.direct) + reflected.similarity(other.reflected)
+        let low = lowDirect.similarity(other.lowDirect) + lowReflected.similarity(other.lowReflected)
+        return (native + low) / 4
     }
 }
 
@@ -65,7 +67,9 @@ struct PairedMatch {
                 guard abs(a.width - b.width) <= width * 0.35,
                     hypot(a.center.x - b.center.x, a.center.y - b.center.y) <= width * 0.35,
                     a.direct.similarity(b.direct) >= minimum,
-                    a.reflected.similarity(b.reflected) >= minimum
+                    a.reflected.similarity(b.reflected) >= minimum,
+                    a.lowDirect.similarity(b.lowDirect) >= minimum,
+                    a.lowReflected.similarity(b.lowReflected) >= minimum
                 else { return reject("changed") }
             }
         }

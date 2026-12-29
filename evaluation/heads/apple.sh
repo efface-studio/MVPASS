@@ -12,7 +12,7 @@ case "$kind" in
   paired|paired-check)
     entry=fusion/CompareStudy
     if [[ "$kind" == paired-check ]]; then entry=fusion/Checks; fi
-    extras=(evaluation/heads/fusion/{NativeDetail,PairedView,PairedSampler,PairedMatch}.swift)
+    extras=(evaluation/heads/fusion/{NativeDetail,AlignedBand,PairedView,PairedSampler,PairedMatch}.swift)
     ;;
   motion) entry=Motion; extras=(evaluation/heads/{Depth,Session}.swift) ;;
   *) exit 2 ;;

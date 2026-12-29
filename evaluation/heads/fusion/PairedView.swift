@@ -5,6 +5,8 @@ import Foundation
 struct PairedView {
     let direct: Vector
     let reflected: Vector
+    let lowDirect: Vector
+    let lowReflected: Vector
     let center: Point
     let width: Double
     let compact: Bool
@@ -12,6 +14,7 @@ struct PairedView {
 
 extension PairedView {
     init(face: Face, pixels: [Float], model: Embedder, compact: Bool) throws {
+        guard pixels.count == pixelCount else { throw Retry("vector") }
         self.width = face.width
         self.center = face.center
         self.compact = compact
@@ -30,5 +33,14 @@ extension PairedView {
             }
         }
         reflected = try model.extract(flipped)
+        func low(_ source: [Float]) throws -> Vector {
+            var band = try AlignedBand.lowPass(source)
+            defer {
+                _ = band.withUnsafeMutableBytes { $0.initializeMemory(as: UInt8.self, repeating: 0) }
+            }
+            return try model.extract(band)
+        }
+        lowDirect = try low(pixels)
+        lowReflected = try low(flipped)
     }
 }
