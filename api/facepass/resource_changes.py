@@ -86,7 +86,7 @@ def slot_options(
         row["site_id"],
         query,
         source=source,
-        verified=row["member_user"] is not None,
+        member=row["member_user"],
         exclude=row["id"],
     )
 
@@ -231,6 +231,7 @@ def extend(ctx: Scope, row: dict, *, customer: bool):
         now,
         row["id"],
         controls=rules.model_copy(update={"before": 0}),
+        member=row["member_user"],
     )
     info["quote"] = resource_plan.price(rules, row["quantity"], until - started, affiliation)
     loan = row.get("rental")

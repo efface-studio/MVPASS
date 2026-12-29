@@ -441,7 +441,7 @@ def catalog(ctx: Member = Depends(online)):
 
 @router.post("/slots")
 def slots(data: booking_rules.Schedule, ctx: Member = Depends(online)):
-    return booking_rules.schedule(ctx, ctx.site, data, source="member", verified=True)
+    return booking_rules.schedule(ctx, ctx.site, data, source="member", member=ctx.actor)
 
 
 @router.post("/party")

@@ -209,6 +209,12 @@ def prepare(s: Session, kind: str, ref: str):
     ]
     fields[0].update(minimum=c.minimum, maximum=max_count, increment=c.step)
     details = [c.instructions]
+    if c.reopen_delay:
+        details.append(f"취소한 자리는 {c.reopen_delay}분 후에 다시 열립니다.")
+    if s.member and c.rebook_delay:
+        details.append(
+            f"직접 취소하면 같은 시간대에 {c.rebook_delay}분 후부터 다시 신청할 수 있습니다."
+        )
     actions = []
     args = {"kind": kind, "ref": ref}
     if loan:
@@ -414,7 +420,7 @@ def slots(
             from_day=from_day,
         ),
         source="kiosk",
-        verified=bool(s.member),
+        member=s.member,
     )
     picks = [
         start for start, end in result["slots"] if start > after and end - start >= minutes * 60

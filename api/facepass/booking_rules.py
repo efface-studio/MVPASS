@@ -220,9 +220,17 @@ def reservations(
     extra=None,
     linked_count=1,
     exclude=None,
+    member: UUID | None = None,
 ):
     inventory = occupancy.occupied(
-        ctx, site, [resource, linked] if linked else [resource], low, high, now, exclude
+        ctx,
+        site,
+        [resource, linked] if linked else [resource],
+        low,
+        high,
+        now,
+        exclude,
+        member=member,
     )
     busy = occupancy.blocked(inventory[resource["id"]], resource, query.quantity, controls)
     if linked:
@@ -267,6 +275,7 @@ def available_times(
     linked_count: int = 1,
     exclude: UUID | None = None,
     not_before: int = 0,
+    member: UUID | None = None,
 ):
     today = datetime.fromtimestamp(now, KST).date()
     cap = ctx.contract.advance_days
@@ -292,6 +301,7 @@ def available_times(
         extra=extra,
         linked_count=linked_count,
         exclude=exclude,
+        member=member,
     )
     reason = ""
     while day <= last:
@@ -374,11 +384,11 @@ def schedule(
     query: Schedule,
     *,
     source: Source = "public",
-    verified=False,
+    member: UUID | None = None,
     exclude: UUID | None = None,
 ):
     asset, rules, controls, linked, extra, linked_count = scheduled_resources(
-        ctx, site, query, source=source, verified=verified
+        ctx, site, query, source=source, verified=member is not None
     )
     return available_times(
         ctx,
@@ -392,6 +402,7 @@ def schedule(
         extra=extra,
         linked_count=linked_count,
         exclude=exclude,
+        member=member,
     )
 
 
@@ -405,4 +416,4 @@ def staff_slots(
         from .resource_policy import member_info
 
         member_info(ctx, site, member_id, epoch(), epoch())
-    return schedule(ctx, site, data, source="admin", verified=member_id is not None)
+    return schedule(ctx, site, data, source="admin", member=member_id)
