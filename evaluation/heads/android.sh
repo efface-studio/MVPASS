@@ -11,6 +11,7 @@ paired="${HEAD_PAIRED:-false}"
 [[ "$paired" == true || "$paired" == false ]] || exit 2
 case "$method" in
   compare) class=HeadReplayTest ;;
+  scale) class=HeadScaleTest ;;
   motion) class=HeadMotionTest ;;
   *) exit 2 ;;
 esac
