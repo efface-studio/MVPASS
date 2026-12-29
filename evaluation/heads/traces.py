@@ -22,6 +22,7 @@ class Step:
 @dataclass(frozen=True)
 class Clip:
     visit: Visit
+    visit_id: str
     mode: str
     source: str
     before: str
@@ -201,6 +202,7 @@ def trace(path, study, mode, solo=False, paired=False):
             key,
             Clip(
                 visit,
+                tag,
                 mode,
                 src,
                 before,
