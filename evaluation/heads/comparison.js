@@ -405,9 +405,11 @@
     const same = x => x.engine === rows[0].engine && x.version === rows[0].version;
     const enrollment = data.dynamicEnrollment.filter(same);
     const distances = data.dynamicDistance.filter(same);
+    const galleries = data.dynamicGalleries.filter(same);
     if (!enrollment.length && !distances.length) return;
     const part = el("details", null, "distance-review");
     const seconds = ms => ms == null ? "—" : (ms / 1000).toFixed(2) + "초";
+    const sourceNames = { reference: "정적 기준", capture: "순차", paired: "단독" };
     const precise = (hits, count, met) => el("span", ratio(hits, count), met === 0 ? "bad" : "");
     const below = distances.reduce((sum, row) => sum +
       Number(row.member_target === 0) + Number(row.rejection_target === 0), 0);
@@ -417,6 +419,7 @@
       const byStudy = x => x.study === row.study;
       const attempts = enrollment.filter(byStudy);
       const visits = distances.filter(byStudy);
+      const source = galleries.filter(byStudy);
       const section = el("details");
       section.append(el("summary", motion[row.study]));
       if (attempts.length) {
@@ -426,6 +429,16 @@
             seconds(x.success_p95_input_ms)])));
       }
       if (visits.length) {
+        if (source.some(x => x.gallery_type === "reference")) {
+          section.append(el("p", "정적 기준은 미리 만든 비교용 명단이에요. 이 영상에서 새 등록이 하나도 완료되지 않아도 비교용 명단으로 인증을 시도해요."));
+        }
+        const refs = table("명단과 등록 거리에 따른 거부", ["구성", "거리", "명단", "본인 일치", "미등록 거부", "타 후보 거부", "오선택"],
+          source.map(x => [sourceNames[x.gallery_type], x.enrollment_mm / 1000 + "m", n(x.sources),
+            ratio(x.correct, x.members), precise(x.unseen_refused, x.unseen, x.unseen_target),
+            precise(x.not_in_gallery_refused, x.not_in_gallery, x.not_in_gallery_target),
+            el("b", n(x.blocked), x.blocked ? "bad" : "")]));
+        refs.classList.add("by-gallery");
+        section.append(refs, el("p", "미등록은 등록에 참여하지 않은 E·F·K·L이에요. 타 후보는 등록 대상 중 해당 명단에 없는 사람이에요."));
         const results = table("인증 시도", ["거리", "영상", "대조", "본인 일치", "명단 외 거부", "기타 보류", "미완료", "오선택"],
           visits.map(x => [x.mm / 1000 + "m", n(x.recordings), n(x.total),
             precise(x.correct, x.members, x.member_target), precise(x.explicit_unknown, x.nonmembers, x.rejection_target),
