@@ -528,6 +528,53 @@ test("장소별 예약 시간, 제한 구간과 모바일 즉시 확정·취소"
   await visitor.close();
 });
 
+test("시작 시각을 30분 간격으로 열고 이용 시간은 45분이나 90분으로 제한한다",async({page,browser})=>{
+  const place="활동 교실";
+  await asset(page,"장소",place);
+  const url=await portal(page);
+  await button(page,"장소 대관").click();
+  const label="예약 시간·제한 설정";
+  const editor=dialog(page,label);
+  async function open(){
+    await button(page,label).click();
+    await button(editor,"적용 범위").click();
+    await page.getByRole("option",{name:place,exact:true}).click();
+  }
+  await open();
+  await editor.getByLabel("이 장소에 별도 규칙 적용").check();
+  await expect(button(editor,"예약 시작 간격")).toHaveText("예약 단위와 동일");
+  await button(editor,"예약 단위").click();
+  await page.getByRole("option",{name:"45분",exact:true}).click();
+  await button(editor,"예약 시작 간격").click();
+  await page.getByRole("option",{name:"30분",exact:true}).click();
+  await editor.getByLabel("당일 예약 허용").uncheck();
+  await editor.getByLabel("최대 이용 시간 (분)").fill("90");
+  await expect(editor).toContainText("운영 시작부터 30분마다 예약을 시작할 수 있고, 이용 시간은 45분씩");
+  await button(editor,"저장").click();
+  await expect(editor).toHaveCount(0);
+  await open();
+  await expect(button(editor,"예약 시작 간격")).toHaveText("30분");
+  await expect(button(editor,"예약 단위")).toHaveText("45분");
+  await page.keyboard.press("Escape");
+  const visitor=await browser.newPage({viewport:{width:360,height:764}});
+  try{
+    await visitor.goto(url);
+    await button(visitor,"장소 대관").click();
+    await button(visitor,"대관 장소").click();
+    await visitor.getByRole("option",{name:new RegExp(place)}).click();
+    await expect(visitor.locator(".booking-guidance")).toContainText("시작 30분 간격 · 이용 45분 단위");
+    await button(visitor,"시작 시간").click();
+    await expect(visitor.getByRole("option").nth(1)).toContainText("09:30");
+    await visitor.getByRole("option").nth(1).click();
+    await button(visitor,"종료 시간").click();
+    await expect(visitor.getByRole("option")).toHaveCount(2);
+    await expect(visitor.getByRole("option").first()).toContainText("10:15");
+    await expect(visitor.getByRole("option").last()).toContainText("11:00");
+  }finally{
+    await visitor.close();
+  }
+});
+
 test("현장 입장 종료 기준과 남은 시간의 하한을 장소마다 관리한다",async({page})=>{
   const place="시간표 확인실";
   await asset(page,"장소",place);
