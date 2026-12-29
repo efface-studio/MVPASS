@@ -83,6 +83,23 @@ enum NativeSurface {
     /// Use one fixed translation for the entire measured grid. No predicted
     /// depth, interpolated returns, frame history or edited RGB landmarks.
     static func registration(_ grid: [Float], faces: [Face], rgb: RgbFrame) -> [Float] {
+        #if MVPASS_NATIVE_VETO
+            // Test the native decision before any spatial operation. A
+            // negative or unusable observation must reach the original
+            // track unchanged so it resets the run of positive surfaces.
+            guard grid.count == width * height, rgb.width == 1920, rgb.height == 1080,
+                faces.count == 1, let target = faces.first, target.marks.count == 5,
+                let observedPose = try? TrialPose(target)
+            else { return grid }
+            let native = grid.withUnsafeBufferPointer {
+                DepthSurface(width: width, height: height, stride: width, pixels: $0)
+                    .captureEvidence(target, rgb: rgb, sideView: abs(observedPose.offset) >= 0.11)
+            }
+            switch native {
+            case .flat, .sparse, .tooSmall, .format: return grid
+            case .uncertain, .subtle, .relief: break
+            }
+        #endif
         let measured = conditioned(grid, faces: faces, rgbWidth: rgb.width, rgbHeight: rgb.height)
         guard grid.count == width * height, rgb.width == 1920, rgb.height == 1080,
             faces.count == 1, let face = faces.first, face.marks.count == 5,

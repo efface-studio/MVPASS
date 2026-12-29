@@ -15,6 +15,13 @@ gaps=0
 depth_enrollment=0
 cadence=0
 residual=0
+native_veto=0
+case "$kind" in
+  native-veto-front-signal|native-veto-depth-admission|native-veto-check)
+    native_veto=1
+    kind="residual-${kind#native-veto-}"
+    ;;
+esac
 case "$kind" in
   supported) support=1; kind=paired ;;
   supported-scale) support=1; kind=paired-scale ;;
@@ -74,6 +81,7 @@ case "$kind" in
     if [[ "$kind" == surface-motion ]]; then extras+=(-DMVPASS_SURFACE_REPLAY); fi
     if [[ "$depth_enrollment" == 1 ]]; then extras+=(-DMVPASS_ENROLLMENT_SURFACE); fi
     if [[ "$residual" == 1 ]]; then extras+=(-DMVPASS_RESIDUAL_STUDY); fi
+    if [[ "$native_veto" == 1 ]]; then extras+=(-DMVPASS_NATIVE_VETO); fi
     if [[ "$cadence" != 0 ]]; then
       extras+=(-DMVPASS_NEUTRAL_CADENCE evaluation/heads/fusion/{NeutralCadence,NeutralAdmission}.swift)
       if [[ "$cadence" == 2 ]]; then extras+=(-DMVPASS_OMIT_UNUSED_VIEWS); fi
