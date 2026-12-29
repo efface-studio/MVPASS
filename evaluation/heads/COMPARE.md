@@ -80,6 +80,8 @@ Apple의 `supported` 계열은 정적 `Q`와 직접 비교 `D`를 함께 출력�
 
 `mixed_summary.csv`의 `scene`은 단독(`single`), 앞사람이 바뀐 다인 장면(`foreground`), 두 사람이 같은 거리에 있는 장면(`tie`)을 구분한다. 마지막 두 조건은 `stress`에서만 사용한다. 다인 장면의 교체 전후에 같은 사람이 배경에 남을 수 있다. 동일 거리에서는 정답 인물을 지정하지 않으며, 혼합 시험에서는 이름을 선택하면 모두 실패다. 특징 부족과 관측 불일치를 미등록자 명시 거부율에 합산하지 않는다.
 
+`repeat_scale_mixed`를 참으로 설정하려면 `repeats`와 `mixed` 양쪽에 `scale`을 지정하고, 원본과 같은 확장자로 `repeat/`에 인원별 혼합 로그를 추가한다. 정적 대조만 반복한 경우에는 지정하지 않는다. 두 실행은 `mixed_summary.csv`와 `repeat_mixed_summary.csv`로 분리한다. 후자의 `changed_candidate`와 `changed_direct` 열에는 카메라와 방문 쌍, 관측 위치, 명단별로 판정 사유 또는 선택 결과가 달라진 수를 기록한다.
+
 ## 수치 해석
 
 화면의 [4차 시험 전 오선택 기록](../../docs/results/heads-448-development.md)은 `development.md`로 함께 제공한다. 공개한 촬영 자료에서 안경과 교체 관측의 실패를 확인한 개발 중간본만 담았으며, 독립 자료나 재검사 결과에 합산하지 않는다.

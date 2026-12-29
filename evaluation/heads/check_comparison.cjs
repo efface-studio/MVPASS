@@ -129,6 +129,14 @@ async function inspect(browser, width) {
     for (const x of mixed) {
       assert.equal(x.blocked, x.direct_selected - x.prevented + x.introduced);
       assert.equal(x.total, x.blocked + x.changed + x.unknown + x.ambiguous + x.incomplete + x.empty);
+      if ("changed_candidate" in x) {
+        const first = mixed.find(y => y.study === x.study && !("changed_candidate" in y));
+        assert.equal(x.total, first.total);
+        for (const k of ["changed_candidate", "changed_direct"]) {
+          assert.ok(Number.isInteger(x[k]) && x[k] >= 0 && x[k] <= x.total);
+        }
+        assert.ok((await page.locator("#track-review").textContent()).includes("역순으로 다시 실행"));
+      }
     }
     const crowd = mixed.filter(x => x.study === "stress");
     if (crowd.length) {

@@ -448,7 +448,8 @@
     target.replaceChildren();
     if (!rows.length) return 0;
     const stress = {single: "추가 조건 · 단독", foreground: "앞사람 교체", tie: "같은 거리의 두 사람"};
-    const label = x => x.study === "stress" ? stress[x.scene] : studies[x.study];
+    const label = x => x.study === "stress" ? stress[x.scene] : studies[x.study] +
+      ("changed_candidate" in x ? " 재검사" : "");
     target.append(table("사람이 바뀌었는데도 이름을 선택한 횟수",
       ["검사", "혼합 입력", "명단 대조", "직접 대조", "후보", "새 오류"],
       rows.map(x => [label(x), n(x.tracks), n(x.total), n(x.direct_selected),
@@ -458,6 +459,11 @@
       rows.map(x => [label(x), n(x.changed), n(x.ambiguous), n(x.unknown), n(x.incomplete), n(x.empty)])));
     if (rows.some(x => x.scene === "tie")) {
       target.append(el("p", "두 사람이 같은 거리에 서 있으면 앞사람을 특정할 수 없어요. 이때 판정을 멈춘 경우도 미등록자를 거부한 횟수에서 제외했어요."));
+    }
+    for (const x of rows.filter(r => "changed_candidate" in r)) {
+      target.append(el("p", "인원별 혼합 관측을 역순으로 다시 실행했어요. " + n(x.total) +
+        "건 중 첫 실행과 대조 결과가 달라진 경우는 직접 대조 " + n(x.changed_direct) +
+        "건, 후보 " + n(x.changed_candidate) + "건이에요. 두 실행을 별개 방문으로 세지 않았어요."));
     }
     return sum(rows, "blocked");
   }
