@@ -161,11 +161,11 @@
     }
   }
 
-  function rosterScores(current, target) {
+  function rosterScores(current, target, fields = Object.keys(groups)) {
     const main = [];
     for (const [camera, name] of Object.entries(cameras)) {
       const cells = current.filter(x => x.camera === camera);
-      const scores = Object.keys(groups).map(key => {
+      const scores = fields.map(key => {
         const x = cells.find(item => item.cohort === key);
         if (x.meets_95 == null) return "미검증";
         const label = [percent(x.hits, x.total), "(" + ratio(x.hits, x.total) + ")"].join(" ");
@@ -177,7 +177,7 @@
     const counted = current.filter(x => x.meets_95 != null).length;
     target.append(table("카메라별 기준 충족 " + ratio(passed, counted) + "칸" +
       (current.length === counted ? "" : " · 미검증 " + (current.length - counted) + "칸"),
-      ["입력", "명단", ...Object.values(groups)], main));
+      ["입력", "명단", ...fields.map(key => groups[key])], main));
   }
   function newGalleries(current, target) {
     rosterScores(current, target);
@@ -211,7 +211,15 @@
       [[n(result.total), ratio(result.correct, result.members), ratio(result.explicit_unknown, result.nonmembers),
         n(result.ambiguous + result.incomplete + result.changed + result.empty),
         el("b", n(result.blocked), result.blocked ? "bad" : "")]]));
-    if (result.study !== "scale") rosterScores(data.repeatCells.filter(matches), part);
+    if (result.study === "core") {
+      const selected = data.repeatCore.filter(matches).map(x => ({
+        camera: x.camera, cohort: x.cohort, roster: "AC",
+        hits: x.after_correct, total: x.after_total, meets_95: x.after_meets_95,
+      }));
+      rosterScores(selected, part, ["member", "unseen", "held"]);
+    } else if (result.study !== "scale") {
+      rosterScores(data.repeatCells.filter(matches), part);
+    }
     part.append(el("p", "두 실행에서 공통으로 확인한 대조 " + n(result.paired_queries) + "건 중 점수가 달라진 경우는 " +
       n(result.changed_scores) + "건이에요. 명단 추가·누락까지 포함해 판정이나 명단이 바뀐 대조는 " +
       n(result.changed_decisions) + "건, 처리 시간을 제외한 분석 기록이 달라진 프레임은 " +
@@ -237,6 +245,16 @@
     }
     audit.append(el("p", "입력과 등록 순서는 재생 순서의 영향을 받아요. 명단과 판정은 정렬해 비교했어요. 이 화면에는 SHA-256의 앞 12자리를 표시해요. 전체 값은 결과 압축 파일의 orders.csv에 있어요."));
     target.append(audit);
+  }
+
+  function coreRepeat(candidate, study) {
+    const target = id("core-repeat");
+    target.replaceChildren();
+    const matches = x => x.engine === candidate.engine && x.version === candidate.version && x.study === "core";
+    target.hidden = study !== "core" || !data.repeats.some(matches);
+    if (target.hidden) return;
+    repeatBreakdown(matches, target);
+    orderDetails(candidate, "core", target);
   }
 
   function renderFresh(candidate, sample) {
@@ -864,6 +882,7 @@
     summary(trial);
     matrix(trial);
     diagnostics(trial);
+    coreRepeat(c, sample);
     deviceStats(c);
     const platform = x => x.engine === engine;
     const still = audit("safety", security, data.safety.filter(platform), version, c.baseline);

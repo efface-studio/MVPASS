@@ -296,6 +296,17 @@ async function inspect(browser, width) {
       const cells = page.locator("#rates button");
       assert.equal(await page.locator("#rates tbody tr").count(), 6);
       assert.equal(await cells.count(), trial.study === "core" ? 18 : 24);
+      const rerun = (data.repeatCore || []).filter(candidate);
+      const visible = trial.study === "core" && !!rerun.length;
+      assert.equal(await page.locator("#core-repeat").isVisible(), visible);
+      if (visible) {
+        assert.equal(rerun.length,18);
+        const repeated = page.locator("#core-repeat details").first();
+        const counts = await repeated.locator("table").nth(1).locator("tbody tr td b").allTextContents();
+        assert.equal(counts.length,18);
+        rerun.forEach((row,index) => assert.ok(counts[index].includes(row.after_correct + " / " + row.after_total)));
+        assert.equal(await page.locator("#core-repeat .orders code").count(), 16);
+      }
       assert.equal(await page.locator("#threshold").textContent(),
         "95% 이상 " + trial.passed + " / " + trial.matrix.length + "칸");
       const text = await page.locator("#rates button small").allTextContents();
