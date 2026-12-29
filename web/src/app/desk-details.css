@@ -143,7 +143,38 @@
   .desk-shell .workarea dialog > form > .fields > label { font-size: 13px; }
   .desk-shell .workarea dialog > form > footer .btn { min-width: 76px; padding-inline: 15px; }
 }
+.desk-shell .people-list .people-mobile-select { display: none; }
+/* Reserve the width of the two-digit selection count before the first check. */
+@media (min-width: 761px) {
+  .desk-shell .people-list .list-buttons .excel-button { min-width: 158px; }
+}
+@media (min-width: 941px) {
+  .desk-shell .people-list .list-buttons .excel-button { min-width: 145px; }
+  .desk-shell .people-list .people-summary { min-width: 160px; }
+}
+.desk-shell .people-list label.people-select {
+  display: flex; flex-direction: row; align-items: center; gap: 12px; cursor: pointer;
+  font: inherit; color: inherit; margin: 0;
+}
+.desk-shell .people-list .people-select > span { min-width: 0; }
+.desk-shell .people-list .record-list tr[data-picked] { cursor: pointer; }
+.desk-shell .people-list .record-list tr[data-picked=true] > td { background-color: var(--desk-soft); }
+.desk-shell .people-list .selection-notice { padding: 0 var(--column-space) 12px; font-size: 13px; }
+.desk-shell .people-summary { display: flex; align-items: center; gap: 10px; min-height: var(--control); margin-inline-start: auto; }
+.desk-shell .people-summary .desk-clear { min-height: var(--control); white-space: nowrap; }
+@container (max-width: 690px) {
+  .desk-shell .people-list th .people-select { display: none; }
+  .desk-shell .people-list label.people-mobile-select {
+    display: flex; align-items: center; flex-direction: row; gap: 12px; padding: 0 16px;
+    min-height: 46px; font-size: 14px; background: var(--table-head); cursor: pointer;
+  }
+  .desk-shell .people-list td .people-select { min-height: 44px; }
+  .desk-shell .people-list .record-list tbody tr { border-top-color: #b7c2d1; }
+  .desk-shell .people-list .record-list tr[data-picked=true] { background-color: var(--desk-soft); }
+}
 @container (min-width: 691px) {
+  .desk-shell .workarea .people-list .record-list :is(th,td) { border-block-start-color: #cbd3df; }
+  .desk-shell .workarea .people-list .record-list tr[data-picked=true] > td:first-child { box-shadow: inset 3px 0 var(--color-sea); }
   .desk-shell .workarea .record-list td { height: var(--desk-row); padding-block: 8px; }
   .desk-shell .workarea .record-list :is(th,td):first-child { padding-left: var(--column-space); }
   .desk-shell .workarea .record-list :is(th,td):last-child { padding-right: var(--column-space); }
@@ -163,7 +194,8 @@
   .desk-shell .workarea .people-list .directory-filters .pick-trigger span {
     white-space: normal; overflow-wrap: anywhere; word-break: keep-all;
   }
-  .desk-shell .workarea .people-list .list-count { align-self: center; }
+  .desk-shell .workarea .people-summary { grid-column: 1 / -1; margin: 0; min-height: 42px; }
+  .desk-shell .workarea .people-summary .desk-clear { min-height: 42px; }
   .desk-shell .workarea .op-current-scope > div { flex: 1 0 100%; }
   .desk-shell .workarea .op-current-scope .link { margin-left: auto; }
 }

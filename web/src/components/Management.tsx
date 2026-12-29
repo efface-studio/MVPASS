@@ -1,7 +1,8 @@
 import "./account-access.css";
 import PasswordField from "./member/PasswordField";
 import { DirectoryImport } from "./DirectoryImport";
-import { ExcelButton } from "./ExcelButton";
+import { canExport, ExcelButton } from "./ExcelButton";
+import { pickedQuery, SelectPage } from "./desk/PageSelection";
 import { AccountFields, AccountSaved, readAccount, type KioskReceipt } from "./KioskAccount";
 import { CallHistory } from "./StaffCalls";
 import { AppDownloads } from "./AppDownloads";
@@ -281,7 +282,21 @@ export function People({ ctx, initial = "", add, panel, focus }: {
   const size = 20;
   const showLogin = ctx.session.role === "owner" && can(ctx.session,"member");
   const criteria={q,enabled,face,expiry,site_id:ctx.site,account:showLogin ? account : undefined};
-  const data = useResource<Page<Person>>("/people"+query({...criteria,limit:size,offset:page*size}),ctx.revision,10000);
+  const path="/people"+query({...criteria,limit:size,offset:page*size});
+  const data = useResource<Page<Person>>(path,ctx.revision,10000);
+  const selectable=canExport(ctx);
+  const scope=ctx.session.org_id+path;
+  const [selection,setSelection]=useState<{scope:string; ids:string[]}>({scope,ids:[]});
+  if (selection.scope!==scope) setSelection({scope,ids:[]});
+  const items=data.data?.items??[];
+  const picked=selection.ids;
+  const current=items.filter(row=>picked.includes(row.id));
+  const stale=picked.length!==current.length;
+  const pageCheck=selectable && <SelectPage total={items.length} selected={current.length}
+    change={on=>setSelection({scope,ids:on?items.map(row=>row.id):[]})}/>;
+  function toggle(id:string) {
+    setSelection(prev=>({scope,ids:prev.ids.includes(id)?prev.ids.filter(key=>key!==id):[...prev.ids,id]}));
+  }
   const details = data.data?.items.find(p=>p.id===selected);
   const owner = ctx.session.role === "owner", writer = ctx.session.role !== "auditor";
   const active = enabledSites(ctx).length>0;
@@ -292,7 +307,10 @@ export function People({ ctx, initial = "", add, panel, focus }: {
       <label className="search"><Search size={16}/><input type="search" name="q" placeholder={showLogin ? "이름, 소속, 번호, 아이디" : "이름, 소속, 사용자 번호"} aria-label="사용자 검색" value={draft} onChange={e=>editSearch(e.target.value)} maxLength={80}/></label><button className="btn">검색</button>
     </form>
     <div className="list-buttons">
-      <ExcelButton ctx={ctx} name="사용자" path={"/people"+query({...criteria,excel:"true"})}/>
+      <ExcelButton ctx={ctx} name={picked.length?"선택 사용자":"사용자"}
+        selectionLabel={picked.length?picked.length+"명 선택":undefined}
+        disabled={!items.length || stale}
+        path={"/people"+query({...criteria,excel:"true"})+pickedQuery(picked)}/>
       {owner&&active&&<button type="button" className="btn" aria-haspopup="dialog" onClick={()=>importing(true)}>일괄 등록</button>}
       {accounts&&<button className="btn" onClick={()=>showAccounts(true)}>회원 웹 관리</button>}
       {settings&&<button className="btn" onClick={()=>editForm(true)}>회원가입 항목 설정</button>}
@@ -314,16 +332,34 @@ export function People({ ctx, initial = "", add, panel, focus }: {
       {(enabled || face || expiry || q || account!=="all") && <button className="link" type="button" onClick={()=>{
         editSearch("");setSearch("");setEnabled("");setFace("");setExpiry("");setAccount("all");setPage(0);
       }}>초기화</button>}
-      {data.data && <span className="list-count" role="status">총 <b>{data.data.total.toLocaleString()}명</b></span>}
+      {data.data && <div className="people-summary">
+        {picked.length>0 && <button className="desk-clear" type="button"
+          onClick={()=>setSelection({scope,ids:[]})}>{picked.length}명 선택 해제</button>}
+        <span className="list-count" role="status">총 <b>{data.data.total.toLocaleString()}명</b>
+          {picked.length>0 && <span className="sr-only"> 중 {picked.length}명 선택</span>}
+        </span>
+      </div>}
     </div>
+    {data.data && stale && <p role="alert" className="selection-notice">목록이 변경됐습니다. 선택을 해제하고 다시 선택해 주세요.</p>}
     <div className="surface">
     {!data.data ? <Loading error={data.error}/> : !data.data.items.length ? <Empty>조건에 맞는 사용자가 없습니다.</Empty> :
-      <div className="table-scroll" role="region" tabIndex={0} aria-label="사용자 표"><table className="record-list"><thead><tr>
-        <th>사용자</th><th>소속</th><th>사업장</th>{can(ctx.session,"face") && <th>얼굴 등록</th>}<th>상태</th><th>관리</th>
+      <div className="table-scroll" role="region" tabIndex={0} aria-label="사용자 표">
+      {selectable && <label className="people-mobile-select">{pageCheck}현재 페이지 전체 선택</label>}
+      <table className="record-list"><thead><tr>
+        <th scope="col">{selectable?<label className="people-select">{pageCheck}사용자</label>:"사용자"}</th><th>소속</th><th>사업장</th>{can(ctx.session,"face") && <th>얼굴 등록</th>}<th>상태</th><th>관리</th>
       </tr></thead><tbody>{data.data.items.map(person => {
         const memberships = person.permissions.filter(p => !ctx.site || p.site_id === ctx.site);
-        return <tr key={person.id}><td data-label="사용자"><b>{person.name}</b><small>{person.employee_no}</small>
-          {person.web_login && <small>아이디 {person.web_login}</small>}</td><td data-label="소속">{person.affiliation || "—"}</td>
+        const checked=picked.includes(person.id);
+        const identity=<span><b>{person.name}</b><small>{person.employee_no}</small>
+          {person.web_login && <small>아이디 {person.web_login}</small>}</span>;
+        return <tr key={person.id} data-picked={selectable?checked:undefined} onClick={event=>{
+          if (selectable && event.target instanceof Element &&
+            !event.target.closest("label,input,button,select,a") && !window.getSelection()?.toString()) toggle(person.id);
+        }}>
+          <td data-label="사용자">{selectable?<label className="people-select">
+            <input className="row-select" type="checkbox" checked={checked} onChange={()=>toggle(person.id)}
+              aria-label={person.name+" "+person.employee_no+" 선택"}/>{identity}
+          </label>:identity}</td><td data-label="소속">{person.affiliation || "—"}</td>
           <td data-label="사업장">{memberships.length ? memberships.map(p => <span className="member" key={p.site_id}>{p.site_name}{!p.enabled && " · 이용 중지"}{expiry && <small>{localDate(p.ends).replace("T"," ")} 종료</small>}</span>) : "소속 없음"}</td>
           {can(ctx.session,"face") && <td data-label="얼굴 등록"><FaceRegistration memberships={memberships}/></td>}
           <td data-label="상태"><State current={person.enabled}/></td>
