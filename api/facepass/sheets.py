@@ -132,6 +132,8 @@ def workbook(filename: str, tables: list[tuple[str, list[str], list[list]]]):
 def table(name, records):
     check_limit(len(records))
     title, columns = TABLES[name]
+    if name == "people" and records and "web_login" in records[0]:
+        columns = {**columns, "회원 아이디": "web_login"}
     if name == "applications" and records:
         kinds = {row["kind"] for row in records}
         omit = set()
