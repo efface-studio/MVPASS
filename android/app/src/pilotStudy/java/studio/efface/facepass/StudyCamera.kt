@@ -6,7 +6,8 @@ import com.google.mlkit.vision.face.FaceDetector
 /** One worker, no retained camera planes. The caller owns the models and the image.
  * No attendance, identity store, challenge completion, or security decision here.
  */
-internal class StudyCamera {
+internal class StudyCamera(corroborated: Boolean = false) {
+    private val regions = if (corroborated) StudyRegionSampler() else null
     private val inputs = TrialInputs()
     private val flipped = FloatArray(PIXELS)
     private val low = FloatArray(PIXELS)
@@ -54,10 +55,11 @@ internal class StudyCamera {
             val mirrored = reflection(inputs.rgb, models)
             val band = models.embed(low)
             val bandMirror = reflection(low, models)
+            val extra = regions?.measure(low, models::embed)
             filter.attenuateEyes(low)
             val view = StudyView(
                 normal, mirrored, band, bandMirror, models.embed(low), reflection(low, models),
-                face.center, face.width, compact, inputs.signature()
+                face.center, face.width, compact, inputs.signature(), extra
             )
             inputs.presentation(source, width, height, face)
             return Reading(view, pose.restHint == null, models.assess(inputs.bgr))
