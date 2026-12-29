@@ -20,6 +20,7 @@ extension Sampler {
                 n = faces.count
                 guard let i = RGBSession.foreground(faces), !tiled || n == 1
                 else { throw Retry(n == 0 ? "none" : "crowd") }
+                var windows = NativeDetail.Windows(image)
                 var face = faces[i]
                 center = Int(face.center.x.rounded())
                 width = Int(face.width.rounded())
@@ -48,7 +49,7 @@ extension Sampler {
                         let context = abs(turn.degrees) > 35
                             && NativeDetail.eyeSpan(face) >= TrialAlignment.minimumEyeSpan
                         (face, trackingWidth) = try NativeDetail.measured(
-                            face, image: image, includeContext: context,
+                            face, windows: &windows, includeContext: context,
                             verifyPair: turn.verifyPair, ratios: turn.comparisonRatios)
                         try turn.refine(face, imageWidth: rgb.width)
                         if enrolling && turn.compact { throw Retry("closer") }
@@ -60,7 +61,7 @@ extension Sampler {
                 #endif
                 if compact {
                     guard n == 1 else { throw Retry("crowd") }
-                    (face, trackingWidth) = try NativeDetail.measured(face, image: image)
+                    (face, trackingWidth) = try NativeDetail.measured(face, windows: &windows)
                 } else if let issue = quality.distance(face, width: rgb.width) {
                     throw Retry(issue)
                 }

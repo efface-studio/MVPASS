@@ -135,38 +135,60 @@ struct NativeDetail: AlignmentRules {
         return trackingWidth(face, other, third)
     }
 
+    /// Confined to one decoded exposure. An exact repeat of a rectangle is
+    /// one observation, even when two geometry checks need the same crop.
+    struct Windows {
+        let image: CVPixelBuffer
+        private var prior: (left: Int, top: Int, side: Int, observations: [Face])?
+
+        init(_ image: CVPixelBuffer) {
+            self.image = image
+        }
+
+        mutating func read(_ face: Face, size: Int) throws -> [Face] {
+            let w = CVPixelBufferGetWidth(image), h = CVPixelBufferGetHeight(image)
+            guard size > 0, size <= min(w, h),
+                (0..<Double(w)).contains(face.center.x), (0..<Double(h)).contains(face.center.y)
+            else { throw Retry("landmarks") }
+            let left = min(w - size, max(0, Int(face.center.x) - size / 2))
+            let top = min(h - size, max(0, Int(face.center.y) - size / 2))
+            if let prior, prior.left == left, prior.top == top, prior.side == size {
+                return prior.observations
+            }
+            let observed = try region(image, left: left, top: top, size: size)
+            prior = (left, top, size, observed)
+            return observed
+        }
+    }
+
     /// Re-measure all five points locally. Preserve native framing and confidence.
     static func measured(
-        _ face: Face, image: CVPixelBuffer, includeContext: Bool = false,
+        _ face: Face, windows: inout Windows, includeContext: Bool = false,
         verifyPair: (Face, Face) throws -> Void = { _, _ in },
         ratios: (Face) throws -> (offset: Double, vertical: Double) = { current in
             let pose = try TrialPose(current)
             return (pose.offset, pose.vertical)
         }
     ) throws -> (face: Face, trackingWidth: Double) {
+        let image = windows.image
         let w = CVPixelBufferGetWidth(image)
         let h = CVPixelBufferGetHeight(image)
         let rules = NativeDetail()
         if let reason = rules.distance(face, width: w) { throw Retry(reason) }
-        func local(_ size: Int) throws -> [Face] {
-            let x = min(w - size, max(0, Int(face.center.x) - size / 2))
-            let y = min(h - size, max(0, Int(face.center.y) - size / 2))
-            return try region(image, left: x, top: y, size: size)
-        }
         let span = includeContext ? 4.0 : 3.0
         var size = min(w, h, max(160, Int(ceil(span * face.width))))
-        var detections = try local(size)
+        var detections = try windows.read(face, size: size)
         // A narrow window can miss a backlit subject. Restore context on
         // a complete miss only. Never search past a conflicting observation.
         let wider = min(w, h, Int(ceil(5 * face.width)))
         if detections.isEmpty, wider > size {
             size = wider
-            detections = try local(size)
+            detections = try windows.read(face, size: size)
         }
         let inner = max(128, Int(ceil(2 * face.width)))
         if detections.isEmpty, inner < size {
             size = inner
-            detections = try local(size)
+            detections = try windows.read(face, size: size)
         }
         guard detections.count == 1, let other = detections.first,
             rules.distance(other, width: w) == nil
