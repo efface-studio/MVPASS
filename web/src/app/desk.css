@@ -1,5 +1,6 @@
 @import "./desk-records.css";
 @import "./desk-reports.css";
+@import "./desk-details.css";
 
 /* Authenticated workspaces only. Tenant branding supplies --color-sea. */
 .desk-shell {
@@ -236,13 +237,15 @@
     position: absolute; left: 50%; transform: translateX(-50%); width: min(32vw,490px); margin: 0;
   }
 }
-@media (min-width: 1450px) {
+@media (min-width: 1240px) {
   .desk-shell:not(.op-shell)[data-placement=side] .topbar .directory-search {
-    position: absolute; left: 46%; transform: translateX(-50%); width: min(27vw,460px);
+    position: absolute; left: 46%; transform: translateX(-50%); width: clamp(265px,calc(68vw - 600px),460px);
   }
 }
 @media (min-width: 941px) and (max-width: 1449px) {
   .desk-shell:not(.op-shell) .tools .account-tool > :is(b,svg), .desk-shell .topbar .tools .help-tool { display: none; }
+}
+@media (min-width: 941px) and (max-width: 1239px) {
   .desk-shell[data-placement=top] .topbar .tools .directory-search,
   .desk-shell:not(.op-shell) .topbar .tools .directory-search {
     width: 31px; padding: 0; justify-content: center; background: none; border-color: transparent;
