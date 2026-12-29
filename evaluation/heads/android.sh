@@ -16,6 +16,7 @@ paired="${HEAD_PAIRED:-false}"
 case "$method" in
   compare) class=HeadReplayTest ;;
   scale) class=HeadScaleTest ;;
+  mixed) class=HeadMixedTest ;;
   motion) class=HeadMotionTest ;;
   *) exit 2 ;;
 esac
@@ -24,6 +25,12 @@ if [[ -n "$direct" ]]; then
   [[ "$paired" == true && "$method" != motion && -d "$(dirname "$direct")" ]] || exit 2
   [[ ! -L "$direct" && ( ! -e "$direct" || ( -f "$direct" && ! -s "$direct" ) ) ]] || exit 2
   additional="-e corroborated true"
+fi
+record=Q
+if [[ "$method" == mixed ]]; then
+  [[ -n "$direct" ]] || exit 2
+  additional="$additional -e mixed true"
+  record=X
 fi
 pkg=studio.efface.facepass
 directory=cache/synthetic-heads
@@ -64,7 +71,7 @@ grep -q '^OK (1 test)' "$log" || { tail -30 "$log" >&2; exit 1; }
 grep '^OK (' "$log" >&2
 if [[ -n "$direct" ]]; then
   adb exec-out run-as "$pkg" cat "$directory/$method-direct.tsv" > "$scratch/direct.tsv"
-  grep -q $'^Q\t' "$scratch/direct.tsv"
+  grep -q "^${record}"$'\t' "$scratch/direct.tsv"
   if [[ ! -e "$direct" ]]; then
     (set -C; : > "$direct")
   fi
