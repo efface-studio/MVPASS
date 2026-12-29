@@ -10,6 +10,7 @@ import { errorText, query, request, useResource } from "@/lib/api";
 import { allowed, can } from "@/lib/features";
 import { origin } from "@/lib/publicSite";
 import type { Context, Device, Filter, Session, Site, Tab } from "@/lib/types";
+import { DeskHeading } from "./desk/DeskHeading";
 import { WindowStrip, WorkspaceFrame } from "./desk/WorkspaceFrame";
 import { Loading } from "./Shared";
 import { HeaderMenu, useMenuPlacement, WorkspaceNavigation } from "./WorkspaceNavigation";
@@ -116,16 +117,15 @@ export default function Workspace({ session, demo, signOut, operatorCsrf }: { se
     <div className="workarea">
       <WindowStrip items={items} current={tab} navigate={go}/>
       <main id="content" tabIndex={-1} ref={main}>
-        <div className="page-title"><div><h1>{name}</h1>
-          {tab === "dashboard" && <span className="muted">{new Intl.DateTimeFormat("ko-KR", { dateStyle: "full", timeZone: "Asia/Seoul" }).format(new Date())}</span>}
-        </div>
-        {site && <button type="button" className="mobile-site" onClick={showMenu} aria-label="사업장 변경">
-          <Building2 size={15}/><span>{locations.find(s => s.id === site)?.name}</span>
-        </button>}
-        {tab === "dashboard" && session.role !== "auditor" && locations.length > 0 && can(session,"reservation","manual") && <div className="quick">
-          {can(session,"reservation")&&<button className="btn" onClick={()=>go("bookings",{add:true})}><CalendarDays/>예약 등록</button>}
-          {can(session,"manual")&&<button className="btn primary" onClick={()=>go("visits",{add:true})}><UserRoundCheck/>직접 출석 확인</button>}
-        </div>}</div>
+        <DeskHeading title={name ?? "기관 관리"}>
+          {site && <button type="button" className="mobile-site" onClick={showMenu} aria-label="사업장 변경">
+            <Building2 size={15}/><span>{locations.find(s => s.id === site)?.name}</span>
+          </button>}
+          {tab === "dashboard" && session.role !== "auditor" && locations.length > 0 && can(session,"reservation","manual") && <div className="quick">
+            {can(session,"reservation")&&<button className="btn" onClick={()=>go("bookings",{add:true})}><CalendarDays/>예약 등록</button>}
+            {can(session,"manual")&&<button className="btn primary" onClick={()=>go("visits",{add:true})}><UserRoundCheck/>직접 출석 확인</button>}
+          </div>}
+        </DeskHeading>
         {(sites.error || devices.error) && <Loading error={sites.error || devices.error} />}
         {ready && can(session, "kiosk") && <StaffCalls ctx={ctx} />}
         {sites.data && ready && <div key={site + tab + navigation}>
