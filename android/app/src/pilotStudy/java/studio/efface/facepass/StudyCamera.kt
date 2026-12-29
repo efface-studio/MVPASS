@@ -9,6 +9,15 @@ import com.google.mlkit.vision.face.FaceDetector
 internal class StudyCamera {
     private val inputs = TrialInputs()
     private val flipped = FloatArray(PIXELS)
+    private val low = FloatArray(PIXELS)
+    private val filter = StudyBand()
+
+    private fun reflection(source: FloatArray, models: TrialModels): Vector {
+        for (row in 0 until SIDE * 3) for (x in 0 until SIDE) {
+            flipped[row * SIDE + x] = source[(row + 1) * SIDE - 1 - x]
+        }
+        return models.embed(flipped)
+    }
 
     data class Reading(val view: StudyView, val resting: Boolean, val presentation: Float)
 
@@ -39,16 +48,21 @@ internal class StudyCamera {
                 compact = true
                 StudyDetail.refined(detector, mesh, inputs, source, width, height, selected)
             }
-            val direct = models.embed(inputs.rgb)
-            // SFace's input layout on Android is planar (CHW).
-            for (row in 0 until SIDE * 3) for (x in 0 until SIDE) {
-                flipped[row * SIDE + x] = inputs.rgb[(row + 1) * SIDE - 1 - x]
-            }
-            val view = StudyView(direct, models.embed(flipped), face.center, face.width,
-                compact, inputs.signature())
+            // Reflections and the fixed low-pass filter commute. One filter pass suffices.
+            filter.lowPass(inputs.rgb, low)
+            val normal = models.embed(inputs.rgb)
+            val mirrored = reflection(inputs.rgb, models)
+            val band = models.embed(low)
+            val bandMirror = reflection(low, models)
+            filter.attenuateEyes(low)
+            val view = StudyView(
+                normal, mirrored, band, bandMirror, models.embed(low), reflection(low, models),
+                face.center, face.width, compact, inputs.signature()
+            )
             inputs.presentation(source, width, height, face)
             return Reading(view, pose.restHint == null, models.assess(inputs.bgr))
         } finally {
+            low.fill(0f)
             flipped.fill(0f)
             inputs.clear()
         }

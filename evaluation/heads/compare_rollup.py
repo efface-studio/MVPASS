@@ -3,11 +3,19 @@
 from collections import defaultdict
 
 from camera import CAMERAS
-from compare_safety import audit_motion, audit_stills
+from compare_incidents import breakdown
+from compare_motion import align, change_rows, panels
+from compare_phone import add_device
+from compare_rosters import fresh, paired_fresh
+from compare_safety import audit_stills, motion_counts, read_motion
 from compare_summary import cells, frame_rows, paired, visit_row
 from compare_trials import STAGES, cohorts, compare, verify_primary
+from compare_visibility import describe
 from evidence import Evidence
+from frame_quality import campaign as optical_campaign
+from frame_quality import summary as optical_summary
 from observations import check
+from optical_overlap import Exposure
 from registries import validate_orders
 
 
@@ -71,6 +79,10 @@ def still(path, study):
     if study in STAGES:
         e = Evidence(path, study, tuple(CAMERAS))
         snapshot = verify_primary(e)
+    elif study == "third":
+        e = Evidence(path, study, tuple(CAMERAS))
+        validate_orders(e)
+        snapshot = fresh(e)
     else:
         e = Evidence(path, study)
         validate_orders(e)
@@ -84,7 +96,9 @@ class Report:
         self.inputs = inputs
         self.entries = []
         self.rows = defaultdict(list)
+        self._original_clips = {}
         self._build()
+        self._original_clips.clear()
 
     def append(self, table, key, rows):
         self.rows[table].extend({**key, **row} for row in rows)
@@ -93,17 +107,37 @@ class Report:
         snapshot, counts, incidents = still(path, study)
         scope = {**key, "study": study}
         self.append("security", scope, [counts])
+        totals, groups = breakdown(incidents)
+        self.append("risk", scope, [totals])
+        self.append("risk_groups", scope, groups)
         self.append("incidents", {**scope, "type": "static"}, incidents)
         if snapshot:
             self.append("registrations", scope, snapshot.registrations)
+        if study == "third":
+            self.append("fresh_cells", scope, snapshot.cells)
+            self.append("fresh_visits", scope, snapshot.visits)
+            self.append("fresh_frames", scope, snapshot.frames)
+            self.append("fresh_scores", scope, snapshot.scores)
         return snapshot
 
     def dynamic(self, key, candidate=None):
         for session, path in self.inputs.dynamic(key["engine"], candidate):
-            counts, incidents = audit_motion(path, session)
+            clips = read_motion(path, session)
+            counts, incidents = motion_counts(clips)
             scope = {**key, "study": session}
             self.append("motion", scope, [counts])
             self.append("incidents", {**scope, "type": "motion"}, incidents)
+            if candidate is None:
+                self._original_clips[session] = clips
+            else:
+                sample = list(align(self._original_clips[session], clips))
+                if key["version"] == "locked":
+                    check(
+                        sample and all(panel == "shared" for panel, _, _ in sample),
+                        "diagnostic enrollment changed",
+                    )
+                self.append("motion_changes", scope, change_rows(sample))
+                self.append("motion_panels", scope, panels(sample))
 
     def paired(self, candidate, stage, before, after):
         rows = compare(candidate.platform, stage, before, after)
@@ -130,12 +164,54 @@ class Report:
             panels = []
             for stage in c.studies:
                 after = self.static(c.key, self.inputs.source(engine, stage, c), stage)
-                if after:
+                if stage == "third":
+                    self.append(
+                        "fresh_changes",
+                        c.key,
+                        paired_fresh(originals[engine][stage], after),
+                    )
+                elif after:
                     panels.append(
                         self.paired(c, stage, originals[engine][stage], after)
                     )
             self.dynamic(c.key, c)
-            self.entries.append({**c.key, "commit": c.commit, "panels": panels})
+            if c.version != "locked":
+                self.entries.append(
+                    {
+                        **c.key,
+                        "commit": c.commit,
+                        "motionCommit": (c.motion_commit or c.commit)
+                        if c.sessions
+                        else None,
+                        "panels": panels,
+                    }
+                )
+        for replay in self.inputs.phones:
+            add_device(self, replay)
+        if self.rows["fresh_cells"]:
+            exposure = Exposure()
+            self.rows["optical_frames"] = list(
+                optical_campaign(self.inputs.root, "third", exposure=exposure)
+            )
+            self.rows["optics"] = list(optical_summary(self.rows["optical_frames"]))
+            self.rows["overlap"] = list(exposure.summary())
+            check(
+                len(self.rows["overlap"]) == len(CAMERAS) * 4
+                and all(
+                    row["within_pairs"] == 30 and row["between_pairs"] == 135
+                    for row in self.rows["overlap"]
+                ),
+                "missing or duplicated exposure pair",
+            )
+            self.rows["visibility"] = list(
+                describe(self.rows["fresh_visits"], self.rows["optical_frames"])
+            )
+            check(
+                len(self.rows["optical_frames"]) == 1080
+                and sum(r["visits"] for r in self.rows["visibility"])
+                == 2 * len(self.rows["fresh_visits"]),
+                "incomplete image quality diagnostics",
+            )
         actual = sum(
             r["blocked"] for table in ("motion", "security") for r in self.rows[table]
         )
@@ -146,4 +222,11 @@ class Report:
             "candidates": self.entries,
             "safety": self.rows["security"],
             "dynamic": self.rows["motion"],
+            "motionPanels": self.rows["motion_panels"],
+            "risk": self.rows["risk"],
+            "confusions": self.rows["risk_groups"],
+            "fresh": self.rows["fresh_cells"],
+            "optics": self.rows["optics"],
+            "visibility": self.rows["visibility"],
+            "overlap": self.rows["overlap"],
         }

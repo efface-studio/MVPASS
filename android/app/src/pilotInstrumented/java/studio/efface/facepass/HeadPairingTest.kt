@@ -14,12 +14,58 @@ class HeadPairingTest {
     })
 
     private fun frame(i: Int, score: Double = 1.0, mirrored: Double = score) =
-        StudyView(unit(score), unit(mirrored), Point(130.0, 105.0), 75.0, false, i.toLong())
+        StudyView(unit(score), unit(mirrored), unit(score), unit(mirrored),
+            unit(score), unit(mirrored), Point(130.0, 105.0), 75.0, false, i.toLong())
 
     private val roster = listOf(List(5) { frame(it + 10) })
     private fun assess(probes: List<StudyView>, records: List<List<StudyView>>) =
         StudyComparison.assess(probes, records.map(::StudyTemplate))
     private val stable = List(3) { frame(it) }
+
+    @Test fun lowBandKeepsChannelsDistinctAndLeavesEdgesUnmodified() {
+        val input = FloatArray(PIXELS)
+        val output = FloatArray(PIXELS)
+        val center = SIDE * SIDE + SIDE * (SIDE / 2) + SIDE / 2
+        input[center] = 128f
+        input[0] = 13f
+        val filter = StudyBand()
+        filter.lowPass(input, output)
+        assertEquals(128f, input[center], 0f)
+        assertEquals(18f, output[center], 0f)
+        assertEquals(12f, output[center + SIDE], 0f)
+        assertEquals(8f, output[center - SIDE - 1], 0f)
+        assertEquals(13f, output[0], 0f)
+        assertEquals(141f, output.sum(), 0f)
+        input.fill(0f)
+        filter.lowPass(input, output)
+        assertTrue(output.all { it == 0f })
+    }
+
+    @Test fun eyeAttenuationOnlyChangesItsOwnPlanarBuffer() {
+        val pixels = FloatArray(PIXELS) { 255f }
+        StudyBand().attenuateEyes(pixels)
+        for (channel in 0..2) {
+            val base = channel * SIDE * SIDE
+            assertEquals(127.5f, pixels[base + 49 * SIDE], 0f)
+            assertEquals(191.25f, pixels[base + 63 * SIDE], 0f)
+            assertEquals(255f, pixels[base + 67 * SIDE], 0f)
+        }
+    }
+
+    @Test fun compactPoseDistributionsCanOnlyRaiseTheRequiredCosine() {
+        val tight = StudyTemplate(roster.single())
+        assertEquals(1.0, tight.required, 1e-7)
+        val visit = List(3) { frame(it, 0.87) }
+        assertEquals("unknown", StudyComparison.assess(visit, listOf(tight)).result.reason)
+    }
+
+    @Test fun eachSpatialBandMustRemainStable() {
+        for (bad in listOf(stable.last().copy(low = unit(0.2)),
+            stable.last().copy(lowMirrored = unit(0.2)), stable.last().copy(masked = unit(0.2)),
+            stable.last().copy(maskedMirrored = unit(0.2)))) {
+            assertEquals("changed", assess(stable.take(2) + bad, roster).result.reason)
+        }
+    }
 
     @Test fun requiresThreeIndependentObservations() {
         val one = assess(stable.take(1), roster)
@@ -49,6 +95,21 @@ class HeadPairingTest {
     @Test fun singleStrongFrameDoesNotCountAsRejection() {
         val probes = listOf(frame(0), frame(1, 0.65), frame(2, 0.63))
         val decision = assess(probes, roster)
+        assertEquals("ambiguous", decision.result.reason)
+        assertNull(decision.result.index)
+    }
+
+    @Test fun transformedEvidenceCannotOverrideDirectRefusal() {
+        val indirect = stable.map { it.copy(direct = unit(0.25)) }
+        val records = listOf(List(5) { i ->
+            val pose = Vector.from(FloatArray(DIM).apply {
+                this[0] = 0.88f
+                this[i + 2] = sqrt(1f - this[0] * this[0])
+            })
+            frame(i + 10).copy(direct = pose, low = pose, mirrored = pose, lowMirrored = pose)
+        })
+        val decision = assess(indirect, records)
+        assertTrue(decision.scores.single() > 0.75)
         assertEquals("ambiguous", decision.result.reason)
         assertNull(decision.result.index)
     }

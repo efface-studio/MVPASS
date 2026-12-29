@@ -9,6 +9,7 @@ from PIL import Image
 
 from assets import HERE
 from bands import sweep
+from blind import blind
 from camera import CAMERAS
 from conditions import changes
 from crowd import groups
@@ -20,6 +21,8 @@ from sensors import sample_depth
 
 
 def visits(suite, profile):
+    if suite == "blind":
+        return blind(profile)
     if suite == "holdout":
         return holdout(profile)
     if suite in ("core", "smoke", "extended"):

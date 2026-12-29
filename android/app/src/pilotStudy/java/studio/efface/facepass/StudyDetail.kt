@@ -15,6 +15,7 @@ import kotlin.math.roundToInt
  */
 internal object StudyDetail {
     private fun supports(face: Face): Boolean {
+        if (face.marks.size != 5) return false
         val eyes = face.eyeSpan ?: return false
         // Individual compact measurements are provisional. All three must be present,
         // distinct, spatially consistent and pass both orientations in StudyComparison.
@@ -23,17 +24,17 @@ internal object StudyDetail {
             eyes * 2.5 >= 35.24 && eyes * eyes * 3 >= 26 * 26
     }
 
-    fun refined(
-        detector: FaceDetector, mesh: TrialLandmarks, inputs: TrialInputs, source: TrialPixels,
-        w: Int, h: Int, initial: TrialDetection
-    ): TrialPose {
-        val face = initial.face
-        if (!supports(face)) throw Retry("closer")
-        val side = minOf(w, h, maxOf(160, ceil(maxOf(face.width, face.height) * 3).toInt()))
+    private data class Crop(val x: Int, val y: Int, val side: Int, val detection: TrialDetection)
+
+    private fun search(
+        detector: FaceDetector, source: TrialPixels, face: Face, w: Int, h: Int, side: Int
+    ): Crop? {
         val x0 = (face.center.x - side * 0.5).roundToInt().coerceIn(0, w - side)
         val y0 = (face.center.y - side * 0.5).roundToInt().coerceIn(0, h - side)
         val pixels = IntArray(side * side) { source.argb(x0 + it % side, y0 + it / side) }
-        val tile = Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888)
+        val tile = try {
+            Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888)
+        } finally { pixels.fill(0) }
         val found = try {
             val local = detector.locate(InputImage.fromBitmap(tile, 0), source, null)
             if (local.isNotEmpty()) local else {
@@ -49,12 +50,27 @@ internal object StudyDetail {
                     }
                 } finally { zoom.recycle() }
             }
-        } finally {
-            tile.recycle()
-            pixels.fill(0)
-        }
-        if (found.size != 1) throw Retry(if (found.isEmpty()) "landmarks" else "crowd")
-        val nearby = found.single()
+        } finally { tile.recycle() }
+        if (found.isEmpty()) return null
+        if (found.size != 1) throw Retry("crowd")
+        return Crop(x0, y0, side, found.single())
+    }
+
+    fun refined(
+        detector: FaceDetector, mesh: TrialLandmarks, inputs: TrialInputs, source: TrialPixels,
+        w: Int, h: Int, initial: TrialDetection
+    ): TrialPose {
+        val face = initial.face
+        if (!supports(face)) throw Retry("closer")
+        // Change context only if the detector saw nobody. A crowd, conflicting
+        // landmarks or failed geometry cannot advance to another crop.
+        val span = maxOf(face.width, face.height)
+        val sides = listOf(3, 5, 2).map { scale ->
+            minOf(w, h, minOf(640, maxOf(160, ceil(span * scale).toInt())))
+        }.distinct()
+        val (x0, y0, side, nearby) = sides.firstNotNullOfOrNull {
+            search(detector, source, face, w, h, it)
+        } ?: throw Retry("landmarks")
         val crop = nearby.face
         if (!supports(crop)) throw Retry("closer")
         fun restore(point: Point) = Point(point.x + x0, point.y + y0)

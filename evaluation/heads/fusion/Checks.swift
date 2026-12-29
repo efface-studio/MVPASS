@@ -15,6 +15,19 @@ struct Checks {
         precondition(band[middle] == 18 && band[middle + 3] == 12)
         precondition(band[middle + 3 * side] == 12 && band[middle + 1] == 0)
         precondition(band.reduce(0, +) == 128 && impulse[middle] == 128)
+        var contrast = [Float](repeating: -1, count: pixelCount)
+        try AlignedBand.attenuateEyewear(&contrast)
+        for channel in 0..<3 {
+            precondition(contrast[3 * side * 52 + channel] == 0)
+            precondition(contrast[3 * side * 35 + channel] == -0.5)
+            precondition(contrast[3 * side * 63 + channel] == -0.5)
+            precondition(contrast[3 * side * 67 + channel] == -1)
+        }
+        var truncated: [Float] = []
+        do {
+            try AlignedBand.attenuateEyewear(&truncated)
+            preconditionFailure("truncated auxiliary band")
+        } catch let r as Retry { precondition(r.reason == "vector") }
         func axis(_ x: Float, _ y: Float) throws -> Vector {
             try Vector([x, y] + [Float](repeating: 0, count: dim - 2))
         }
@@ -28,6 +41,7 @@ struct Checks {
         {
             PairedView(
                 direct: direct, reflected: reflected, lowDirect: direct, lowReflected: reflected,
+                eyeAttenuated: direct,
                 center: Point(x: x, y: 100), width: 80, compact: small)
         }
         let first = sample(a, b)
@@ -52,6 +66,34 @@ struct Checks {
         precondition(abs(score(Array(repeating: sample(c, d), count: 3)) - 0.6) < 1e-6)
         let tilted = sample(d, c)
         precondition(abs(score([first, tilted, first]) - 2.8 / sqrt(8.2)) < 1e-6)
+        let mirrored = try sample(axis(0.80, -0.60), axis(-0.60, 0.80))
+        let tight = try PairedTemplate([first, first, tilted, first, first])
+        let broad = try PairedTemplate([first, first, tilted, first, mirrored])
+        precondition(abs(tight.requiredSupport - 0.872) < 1e-6)
+        precondition(broad.requiredSupport == 0.75)
+        precondition(gallery.requiredSupport == 1)
+        // A lookalike with 0.80 support clears the global minimum, but not
+        // the additional condition for a tightly clustered registration.
+        check(Array(repeating: tilted, count: 3), [gallery], "unknown")
+        check(probes, [tight], "match", 0)
+        // An orthogonal perturbation leaves the auxiliary cue independent
+        // of the full-view score. It cannot promote a weak primary frame.
+        func perturbed(_ cosine: Float, witness: Vector) throws -> PairedView {
+            let tail = [sqrt(1 - cosine * cosine)] + [Float](repeating: 0, count: dim - 3)
+            let native = try Vector([cosine, 0] + tail)
+            let mirror = try Vector([0, cosine] + tail)
+            return PairedView(
+                direct: native, reflected: mirror, lowDirect: native, lowReflected: mirror,
+                eyeAttenuated: witness, center: first.center, width: first.width, compact: false)
+        }
+        let corroborated = try perturbed(0.72, witness: a)
+        let unstable = try perturbed(0.72, witness: c)
+        let poorPrimary = try perturbed(0.68, witness: a)
+        check(Array(repeating: corroborated, count: 3), [broad], "match", 0)
+        check(Array(repeating: corroborated, count: 3), [tight], "unknown")
+        check(Array(repeating: poorPrimary, count: 3), [broad], "unknown")
+        check([corroborated, unstable, corroborated], [broad], "unknown")
+        check([first, try perturbed(1, witness: e), first], [broad], "changed")
         check(probes, [], "empty")
         check([first, first], [gallery], "incomplete")
         check(probes, [gallery, second], "match", 0)
@@ -68,6 +110,7 @@ struct Checks {
         check(Array(repeating: sample(a, e), count: 3), [gallery], "unknown")
         let inconsistentBand = PairedView(
             direct: a, reflected: b, lowDirect: e, lowReflected: b,
+            eyeAttenuated: a,
             center: first.center, width: first.width, compact: false)
         check([first, inconsistentBand, first], [gallery], "changed")
         check(Array(repeating: inconsistentBand, count: 3), [gallery], "unknown")
@@ -85,6 +128,16 @@ struct Checks {
         var poor = narrow
         poor.originalEyeSpan = 10
         precondition(NativeDetail().distance(poor, width: 120) == "closer")
+        func crop(_ width: Double, x: Double = 60, eye: Double = 52) -> Face {
+            var points = narrow.marks
+            points[0] = Point(x: eye, y: 55)
+            return Face(center: Point(x: x, y: 60), width: width, yaw: 0, marks: points)
+        }
+        // A measured scale disagreement is corrected only if the five points
+        // and original eye span agree. A different track still blocks fusion.
+        precondition(NativeDetail.trackingWidth(narrow, crop(68), crop(69)) == 68)
+        precondition(NativeDetail.trackingWidth(narrow, crop(68), crop(69, eye: 50)) == 50)
+        precondition(NativeDetail.trackingWidth(narrow, crop(68), crop(69, x: 68)) == nil)
         print("paired checks passed")
     }
 }

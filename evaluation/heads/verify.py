@@ -21,7 +21,7 @@ def verify(directory: Path) -> str:
     digest = hashlib.sha256()
     index = (directory / "frames.tsv").read_bytes()
     rows = iter(index.decode("ascii").splitlines())
-    has_depth = name == "fhd" and suite not in ("stress", "bands", "holdout")
+    has_depth = name == "fhd" and suite not in ("stress", "bands", "holdout", "blind")
     for visit_id, visit in enumerate(visits(suite, name)):
         for i, step in enumerate(visit.frames):
             tag = f"{visit_id:05}_{i:04}"

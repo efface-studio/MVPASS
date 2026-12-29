@@ -29,10 +29,11 @@ def export(folder: Path, report):
         {
             **c.key,
             "commit": c.commit,
+            "motion_commit": (c.motion_commit or c.commit) if c.sessions else None,
             "static": ",".join(c.studies),
             "motion": ",".join(c.sessions),
         }
-        for c in report.inputs.candidates
+        for c in [*report.inputs.candidates, *report.inputs.phones]
     ]
     with tempfile.TemporaryDirectory() as scratch:
         with ZipFile(folder / "evidence.zip", "x", compression=ZIP_DEFLATED) as archive:

@@ -19,7 +19,7 @@ struct Exposure {
                 options: .regularExpression) != nil,
             ["reference", "probe", "enroll", "scan"].contains(cells[1]),
             ["hd", "fhd", "upright", "wide", "fast", "five"].contains(cells[2]),
-            cells[3].count == 1, "ABCDEFGHIJKLMNOP".contains(cells[3]),
+            cells[3].count == 1, "ABCDEFGHIJKLMNOPQR".contains(cells[3]),
             let mm = Int(cells[4]), (400...4000).contains(mm),
             let time = Int64(cells[6]), time >= 0,
             ["-", "mesh", "plane", "absent"].contains(cells[7])

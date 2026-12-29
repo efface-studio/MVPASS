@@ -7,13 +7,15 @@ from pathlib import Path
 
 from camera import CAMERAS
 from campaign import SESSIONS
+from compare_phone import device_run
 from compare_trials import NOVEL
 from fixtures import verified_inputs
 from observations import STUDIES, check
 from verify import verify
 
 PLATFORMS = {"ap": "apple", "an": "android"}
-CHECKS = ("core", "holdout", "blind", "extended", "stress", "bands")
+EXTRA = (*NOVEL, "third")
+CHECKS = ("core", *EXTRA, "extended", "stress", "bands")
 
 
 @dataclass(frozen=True)
@@ -23,15 +25,39 @@ class Candidate:
     commit: str
     studies: tuple[str, ...]
     sessions: tuple[str, ...] = ()
+    motion_commit: str | None = None
+    partial: bool = False
 
     def __post_init__(self):
         check(self.platform in PLATFORMS, "platform")
-        check(re.fullmatch(r"v[1-9][0-9]*", self.version), "candidate id")
+        check(type(self.partial) is bool, "partial flag")
+        check(
+            self.version == "locked" or re.fullmatch(r"v[1-9][0-9]*", self.version),
+            "candidate id",
+        )
         check(re.fullmatch(r"[0-9a-f]{7,40}", self.commit), "revision")
+        if self.motion_commit is not None:
+            check(
+                self.sessions and re.fullmatch(r"[0-9a-f]{7,40}", self.motion_commit),
+                "motion revision",
+            )
+        if self.version == "locked":
+            check(
+                self.platform == "ap"
+                and not self.partial
+                and not self.studies
+                and self.sessions == ("ap-pairs",),
+                "expected the frozen enrollment-only ablation",
+            )
+            return
         check(
             len(self.studies) == len(set(self.studies))
             and set(self.studies) <= set(CHECKS)
-            and "core" in self.studies,
+            and (
+                ("core" not in self.studies and bool(set(self.studies) & set(NOVEL)))
+                if self.partial
+                else "core" in self.studies
+            ),
             "invalid static study list",
         )
         check(
@@ -53,7 +79,7 @@ class Candidate:
 
 
 class Inputs:
-    def __init__(self, original: Path, root: Path, candidates):
+    def __init__(self, original: Path, root: Path, candidates, phones=()):
         self.original = original
         self.root = root
         self.candidates = list(candidates)
@@ -61,8 +87,21 @@ class Inputs:
         check(
             keys and len(keys) == len(self.candidates), "duplicate or missing candidate"
         )
+        check(
+            ("ap", "locked") not in keys
+            or any(p == "ap" and v != "locked" for p, v in keys),
+            "missing paired candidate",
+        )
         self.digests = verified_inputs(original / "inputs")
-        for study in NOVEL:
+        self.phones = [
+            device_run(Path(folder), commit, self.digests) for folder, commit in phones
+        ]
+        check(
+            len({p.version for p in self.phones}) == len(self.phones),
+            "duplicate phone replay order",
+        )
+        check(len({p.commit for p in self.phones}) <= 1, "changed phone revision")
+        for study in EXTRA:
             if any(study in c.studies for c in self.candidates):
                 self.verify_extra(study)
 
@@ -70,6 +109,8 @@ class Inputs:
         for camera in CAMERAS:
             folder = self.root / study / f"{study}-{camera}"
             self.digests[folder.name] = verify(folder)
+            if study == "third":
+                continue
             core = self.original / "inputs" / f"core-{camera}"
             for i in range(8):
                 for j in range(5):
@@ -81,15 +122,19 @@ class Inputs:
 
     def source(self, platform, key, candidate=None):
         if candidate is None:
-            if key in NOVEL:
+            if key in EXTRA:
                 path = self.root / PLATFORMS[platform] / f"{platform}-{key}-before.tsv"
             else:
                 path = self.original / "out" / f"{platform}-{key}.tsv"
             version = "original"
         else:
             check(candidate.platform == platform, "platform mismatch")
-            path = candidate.folder(self.root) / f"{platform}-{key}.tsv"
             version = candidate.version
+            if version == "locked":
+                check(key == "pairs", "unexpected diagnostic run")
+                path = self.root / "apple/provisional/locked-pairs.tsv"
+            else:
+                path = candidate.folder(self.root) / f"{platform}-{key}.tsv"
         with path.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
         self.digests[f"{version}/{path.name}"] = digest

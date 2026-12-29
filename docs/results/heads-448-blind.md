@@ -9,9 +9,11 @@
 
 ## 봉인한 시험 정의
 
-두 번째 합성 방문의 생성기 5개를 별도 경로에 먼저 확정했다. 아래 명령으로 만든 명세의 SHA-256은 `e3b9ad9cec97ca6be5cb77b2a06b1e73790d6a6650ceb60e3c2fc2ca052126b6`이다. 후보 고정 후 공개한 생성기로 검증할 수 있다.
+두 번째 합성 방문의 생성기 5개를 별도 경로에 먼저 확정했다. 명세의 SHA-256은 `e3b9ad9cec97ca6be5cb77b2a06b1e73790d6a6650ceb60e3c2fc2ca052126b6`이다. 두 플랫폼 후보가 고정된 뒤 `9e72186`에 5개를 모두 공개했다. 아래 명령으로 이후의 가져오기 순서 정리나 추가 시험과 구분해 확인할 수 있다.
 
 ```sh
-cd evaluation/heads
-shasum -a 256 blind.py mesh.py produce.py make_holdout.py verify.py | shasum -a 256
+for file in blind.py mesh.py produce.py make_holdout.py verify.py; do
+  digest=$(git show "9e72186:evaluation/heads/$file" | shasum -a 256 | cut -d' ' -f1)
+  printf '%s  %s\n' "$digest" "$file"
+done | shasum -a 256
 ```

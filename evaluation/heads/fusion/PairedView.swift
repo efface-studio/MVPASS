@@ -7,15 +7,16 @@ struct PairedView {
     let reflected: Vector
     let lowDirect: Vector
     let lowReflected: Vector
+    let eyeAttenuated: Vector
     let center: Point
     let width: Double
     let compact: Bool
 }
 
 extension PairedView {
-    init(face: Face, pixels: [Float], model: Embedder, compact: Bool) throws {
+    init(face: Face, pixels: [Float], model: Embedder, compact: Bool, trackingWidth: Double? = nil) throws {
         guard pixels.count == pixelCount else { throw Retry("vector") }
-        self.width = face.width
+        self.width = trackingWidth ?? face.width
         self.center = face.center
         self.compact = compact
         direct = try model.extract(pixels)
@@ -33,14 +34,19 @@ extension PairedView {
             }
         }
         reflected = try model.extract(flipped)
-        func low(_ source: [Float]) throws -> Vector {
-            var band = try AlignedBand.lowPass(source)
-            defer {
-                _ = band.withUnsafeMutableBytes { $0.initializeMemory(as: UInt8.self, repeating: 0) }
-            }
-            return try model.extract(band)
+        var band = try AlignedBand.lowPass(pixels)
+        defer {
+            _ = band.withUnsafeMutableBytes { $0.initializeMemory(as: UInt8.self, repeating: 0) }
         }
-        lowDirect = try low(pixels)
-        lowReflected = try low(flipped)
+        lowDirect = try model.extract(band)
+        var mirroredBand = try AlignedBand.lowPass(flipped)
+        defer {
+            _ = mirroredBand.withUnsafeMutableBytes { $0.initializeMemory(as: UInt8.self, repeating: 0) }
+        }
+        lowReflected = try model.extract(mirroredBand)
+        // The auxiliary view shares the same crop, timestamp, and model.
+        // Reuse the aligned band only after keeping its unaltered embedding.
+        try AlignedBand.attenuateEyewear(&band)
+        eyeAttenuated = try model.extract(band)
     }
 }
