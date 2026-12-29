@@ -68,11 +68,16 @@ struct HeadSession {
                     if rgbFlow.status.step == .registered { samples = rgbFlow.samples }
                 } else {
                     #if MVPASS_SURFACE_REPLAY
-                        let surfaceGrid =
-                            enrolling
-                            ? grid
-                            : NativeSurface.conditioned(
+                        #if MVPASS_ENROLLMENT_SURFACE
+                            let surfaceGrid = NativeSurface.conditioned(
                                 grid, faces: faces, rgbWidth: rgb.width, rgbHeight: rgb.height)
+                        #else
+                            let surfaceGrid =
+                                enrolling
+                                ? grid
+                                : NativeSurface.conditioned(
+                                    grid, faces: faces, rgbWidth: rgb.width, rgbHeight: rgb.height)
+                        #endif
                     #else
                         let surfaceGrid = grid
                     #endif
