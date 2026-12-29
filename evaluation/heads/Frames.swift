@@ -19,7 +19,7 @@ struct Exposure {
                 options: .regularExpression) != nil,
             ["reference", "probe", "enroll", "scan"].contains(cells[1]),
             ["hd", "fhd", "upright", "wide", "fast", "five"].contains(cells[2]),
-            cells[3].count == 1, "ABCDEF".contains(cells[3]),
+            cells[3].count == 1, "ABCDEFGHIJKL".contains(cells[3]),
             let mm = Int(cells[4]), (400...4000).contains(mm),
             let time = Int64(cells[6]), time >= 0,
             ["-", "mesh", "plane", "absent"].contains(cells[7])
@@ -44,7 +44,7 @@ struct Exposure {
             let batch = groups[key]!
             let first = batch[0]
             guard batch.count <= 600, first.ms == 0,
-                first.task != "reference" || (batch.count == 5 && "ABCD".contains(first.subject)),
+                first.task != "reference" || (batch.count == 5 && "ABCDGHIJ".contains(first.subject)),
                 first.task != "probe" || batch.count == 3,
                 batch.enumerated().allSatisfy({ i, e in
                     e.key == key + String(format: "_%04d", i) && e.camera == first.camera
