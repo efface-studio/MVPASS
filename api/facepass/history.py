@@ -10,6 +10,7 @@ from fastapi import HTTPException, Query
 
 from .audit_labels import ACTIONS
 from .auth import Admin
+from .tenant_address import display_kiosk, kiosk_term
 
 KST = ZoneInfo("Asia/Seoul")
 SearchText = Query("", max_length=100, pattern=r"^[^\x00-\x1f\x7f]*$")
@@ -49,6 +50,7 @@ def ledger(ctx: Admin, site: UUID | None, filters: History, action: str, limit: 
         "owner": ctx.role == "owner",
         "kiosk": ctx.contract.has("kiosk"),
         "slug": ctx.slug,
+        "account": kiosk_term(filters.term),
         "action": action,
         "limit": limit,
         "offset": offset,
@@ -82,14 +84,18 @@ def ledger(ctx: Admin, site: UUID | None, filters: History, action: str, limit: 
              OR strpos(lower(j.site_name),%(q)s)>0))
           OR (%(by)s IN ('any','record') AND strpos(j.id::text,%(q)s)>0)
           OR (%(by)s IN ('any','actor') AND
-             strpos(lower(concat_ws(chr(31),j.actor_id,j.actor_name,j.actor_kiosk)),%(q)s)>0)
+             (strpos(lower(concat_ws(chr(31),j.actor_id,j.actor_name,j.actor_kiosk)),%(q)s)>0
+              OR strpos(j.actor_kiosk,%(account)s)>0))
           OR (%(by)s IN ('any','target') AND
-             strpos(lower(concat_ws(chr(31),j.target_id,j.target_name,j.target_kiosk)),%(q)s)>0)
+             (strpos(lower(concat_ws(chr(31),j.target_id,j.target_name,j.target_kiosk)),%(q)s)>0
+              OR strpos(j.target_kiosk,%(account)s)>0))
         ORDER BY j.created_at DESC,j.id DESC LIMIT %(limit)s OFFSET %(offset)s""",
         params,
     ).fetchall()
     for row in rows:
         row["title"] = ACTIONS.get(row["action"], row["action"])
+        for key in ("actor_kiosk", "target_kiosk"):
+            row[key] = display_kiosk(row[key])
     return rows
 
 

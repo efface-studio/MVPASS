@@ -4,12 +4,14 @@ import {announceSessionChange,sessionEvent,syncSessionClock,type Area} from "./s
 
 export const workspaceEndpoint = (org: string) => "/organizations/" + encodeURIComponent(org) + "/workspace";
 
-// A workspace is opened in a separate document. Credentials stay in this
-// document's memory and never follow a link or another browser tab.
+// The full workspace and the operator's member view each bind only one
+// organization. Never fall back to a tenant cookie after releasing that proof.
 type Workspace = { org: string; proof: string; csrf: string };
 let activeWorkspace: Readonly<Workspace> | undefined;
+let workspaceDocument = false;
 export function bindWorkspace(value: Workspace) {
   if (activeWorkspace) throw new Error("이미 관리 중인 기관이 있습니다.");
+  workspaceDocument = true;
   activeWorkspace = value;
   return () => { if (activeWorkspace === value) activeWorkspace = undefined; };
 }
@@ -17,6 +19,9 @@ export function bindWorkspace(value: Workspace) {
 function destination(area: Area, path: string, headers: Headers, method = "GET", csrf?: string) {
   const workspace = area === "admin" && activeWorkspace;
   if (!workspace) {
+    if (area === "admin" && workspaceDocument) {
+      throw new Error("기관 업무가 종료되었습니다. 기관을 다시 선택해 주세요.");
+    }
     if (csrf) headers.set("X-CSRF", csrf);
     return "/v1/" + area + path;
   }

@@ -1,8 +1,9 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { tenantLabel } from "@/lib/tenantAddress";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Building2, ClipboardList, CloudUpload, Home, Inbox, KeyRound, Layers3, LogOut, Menu, Plus, RefreshCw, ScanFace, Settings2, ShieldCheck, UserCircle2, X } from "lucide-react";
+import { ArrowLeft, Building2, ClipboardList, CloudUpload, Home, Inbox, KeyRound, Layers3, LogOut, Menu, Plus, RefreshCw, ScanFace, Settings2, ShieldCheck, UserCircle2, UsersRound, X } from "lucide-react";
 import { errorText, request, useResource } from "@/lib/api";
 import { Brand, focusDialogTrigger, Loading, Pill } from "../Shared";
 import { HeaderMenu, useMenuPlacement, WorkspaceNavigation } from "../WorkspaceNavigation";
@@ -21,7 +22,8 @@ import { AccessSettings, Administrators, History } from "./Controls";
 import { MyAccount } from "./MyAccount";
 import { tabs, type Tab, type Customer, type Details, type Operator } from "./options";
 
-const icons={dashboard:Home,inquiries:Inbox,list:Building2,features:Layers3,access:Settings2,staff:ShieldCheck,approvals:ScanFace,oauth:KeyRound,ota:CloudUpload,changes:ClipboardList,account:UserCircle2};
+const UserDirectory=dynamic(()=>import("./UserDirectory"),{loading:()=> <Loading shape="table"/>});
+const icons={dashboard:Home,users:UsersRound,inquiries:Inbox,list:Building2,features:Layers3,access:Settings2,staff:ShieldCheck,approvals:ScanFace,oauth:KeyRound,ota:CloudUpload,changes:ClipboardList,account:UserCircle2};
 const sections=[["list","기본 정보·기능"],["branding","로고·강조색"],["access","주소·이용 정책"],["staff","관리자·사업장"],["approvals","기기 승인"],["changes","변경 이력"]] as const;
 function route(hash:string){
   const [path="",search]=hash.slice(1).split("?");
@@ -134,6 +136,7 @@ export default function Workspace({user,exit}:{user:Operator;exit:()=>void}) {
             </div>
           </>}
         </>:tab==="dashboard"||tab==="features"?<OverviewPage {...props} key={hash} features={tab==="features"} initialTrends={filters.get("view")==="trends"}/>:
+          tab==="users"?<UserDirectory key={hash} {...props} filters={filters} onSaved={reload}/>:
           tab==="approvals"?<FaceApprovals key={hash} {...props} initialDevice={filters.get("device")} initialStatus={filters.get("status")} onSaved={reload}/>:tab==="inquiries"?<Inquiries key={hash} {...props} initialReceipt={filters.get("receipt")} initialStatus={filters.get("status")}/>:tab==="oauth"?<SocialSettings {...props}/>:tab==="ota"?<Updates {...props}/>:tab==="changes"?<History {...props}/>:tab==="account"?<MyAccount {...props} logout={logout} exit={leave} onChanged={reload}/>:
             <OrganizationList {...props} key={hash} mode={tab} filters={filters}/>}
       </main>

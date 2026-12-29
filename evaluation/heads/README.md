@@ -131,3 +131,12 @@ python evaluation/heads/export_metrics.py "$H/metrics"
 - [첫 측정 결과와 해석](../../docs/results/heads-444.md)
 - [3D 모델 파일과 오프라인 뷰어 만들기](VIEWER.md)
 - [후보별 대조와 독립 시험 재현](COMPARE.md)
+
+## 명단과 고정 영상의 추가 검증
+
+[부록 및 실기기 자료 준비 확인표](../../docs/results/heads-444-appendix.md)에 사용한 표는 아래와 같이 만든다. 저장된 `metrics`의 판독 로그 6개와 원래의 공개 메시가 필요하다. 카메라나 인증 모델을 다시 실행하지 않는다. 다른 실험에서 생성한 표에는 이 결과 문서를 그대로 붙이지 않는다.
+
+```bash
+export PYTHONPATH="$PWD/evaluation"
+python evaluation/heads/export_audit.py "$H/metrics" "$H/metrics/audit"
+```

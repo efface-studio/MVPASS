@@ -28,7 +28,8 @@ const platformTerms: Partial<Record<PlatformTab,string>> = {
   dashboard:"서비스 운영 대시보드 오늘 현황",
   inquiries:"도입 상담 문의 내역 문의 관리 접수번호",
   approvals:"키오스크 승인 단말 승인 기기 등록 승인 무결성 승인 얼굴 인증 승인 무브페이스",
-  list:"조직 회사 기관 목록 기관 검색 기관 업무 기관별 사용자 관리 기관 회원 관리 로고 강조색 브랜딩",
+  users:"기관 사용자 기관별 사용자 관리 기관 회원 관리 회원 아이디 회원 계정 운영자 계정",
+  list:"조직 회사 기관 목록 기관 검색 기관 업무 로고 강조색 브랜딩",
   features:"기능 설정 이용 등급 요금제 모듈 사용 기능",
   access:"기관 주소 도메인 서브도메인 로그인 유지 세션 설정 QR 유효 시간",
   staff:"조직 관리자 기관 관리자 계정 관리자 로그인 사업장 지점",
@@ -125,6 +126,12 @@ function platformActions(user: Operator, term: string): Match[] {
   const rows: Match[] = [];
   if (matches(term,"새 기관 등록","기관 추가 조직 생성 기업 등록 신규 기관")) {
     rows.push({key:"new",title:"기관 등록",hint:"새 기업·기관",icon:Building2,visit:jump("new")});
+  }
+  if (matches(term,"운영자 계정 관리","운영자 초대 운영자 추가 운영자 권한 접속 종료 운영자 목록 권한 검토")) {
+    rows.push({key:"team",title:"운영자 계정 관리",hint:"사용자 관리",icon:UserRoundCheck,visit:jump("users?view=team")});
+  }
+  if (matches(term,"기관 관리자 권한","직원 초대 관리자 초대 관리자 권한")) {
+    rows.push({key:"user-staff",title:"기관 관리자 권한",hint:"사용자 관리",icon:UserRoundPlus,visit:jump("users?view=staff")});
   }
   for (const [status,label] of Object.entries(approvalStates)) {
     if (matches(term,label,"기기 "+label)) rows.push({key:"approval-"+status,title:"기기 "+label,

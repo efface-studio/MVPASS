@@ -1,4 +1,6 @@
 import { cameraLabels } from "@/lib/faceApproval";
+import { Picker } from "../Picker";
+import AccountFilters, { blanks } from "./AccountFilters";
 import { ExcelButton } from "../ExcelButton";
 import { StaffCodes, adminRoles, type StaffTask, type Administrator, type PendingCode } from "./StaffCodes";
 import { useHistorySearch } from "@/lib/audit";
@@ -15,27 +17,35 @@ import { actions, labels, updated, type Change, type Customer, type Operator, ty
 
 type ControlProps=WorkspaceProps & {org:Customer;onSaved:(message:string)=>void};
 type AccountAction="disable"|"enable"|"logout";
-type OrganizationData={admins:Administrator[];sites:{id:string;name:string;location:string;enabled:boolean}[]};
+type OrganizationData={owners?:number;admins:Administrator[];sites:{id:string;name:string;location:string;enabled:boolean}[]};
 const adminActions={disable:"이용 중지",enable:"이용 재개",logout:"강제 로그아웃"};
 
 export function Administrators({user,org,revision,onSaved}:ControlProps) {
   const endpoint="/organizations/"+org.id+"/administrators";
   const [task,manage]=useState<StaffTask>();
   const pending=useResource<PendingCode[]>("/organizations/"+org.id+"/staff-codes",revision,60000,"platform");
-  const {data,error}=useResource<OrganizationData>(endpoint,revision,0,"platform");
+  const [filters,select]=useState(blanks);
+  const {q,status,role,site_id,connected}=filters;
+  const params={q,enabled:status,role,site_id,connected};
+  const {data,error}=useResource<OrganizationData>(endpoint+query(params),revision,0,"platform");
   const [target,set]=useState<{admin:Administrator;action:AccountAction}>();
-  if(!data)return <Loading error={error}/>;
-  const owners=data.admins.filter(a=>a.enabled&&a.role==="owner").length;
+  const owners=data?.owners ?? data?.admins.filter(a=>a.enabled&&a.role==="owner").length;
   return <div className="op-settings">
     <section className="op-block">
-      <div className="staff-heading"><h2>관리자 계정 <span>{data.admins.length}개</span></h2>
+      <div className="staff-heading"><h2>관리자 계정 {data && <span role="status">{data.admins.length}개</span>}</h2>
         <div className="export-actions">
-          <ExcelButton area="platform" name="관리자 계정" path={endpoint+"?excel=true"}/>
+          <ExcelButton area="platform" name="관리자 계정" path={endpoint+query({...params,excel:"true"})}/>
           <button className="btn primary" disabled={!org.enabled} aria-haspopup="dialog" onClick={()=>manage({action:"invite"})}>직원 초대</button>
         </div>
       </div>
       <p>이용 중지 시 해당 관리자의 모든 세션이 종료됩니다. 활성 조직 관리자는 최소 한 명이 필요합니다.</p>
-      <ul className="op-admin-list">{data.admins.map(admin=>{
+      <AccountFilters label="아이디, 사업장 검색" roles={adminRoles} statuses={{true:"이용 중",false:"중지"}}
+        value={filters} onChange={select}>
+        <Picker label="담당 사업장" value={site_id} onChange={site_id=>select({...filters,site_id})}
+          options={[{value:"",label:"모든 사업장"},...(data?.sites ?? []).map(s=>({value:s.id,label:s.name}))]}/>
+      </AccountFilters>
+      {!data ? <Loading error={error} shape="table"/> : !data.admins.length ?
+        <Empty>조건에 맞는 관리자가 없습니다.</Empty> : <ul className="op-admin-list">{data.admins.map(admin=>{
         const oneOwner=admin.role==="owner"&&admin.enabled&&owners===1;
         return <li key={admin.id}>
           <div><strong>{admin.login}</strong> <Pill tone={admin.enabled?"good":"warn"}>{admin.enabled?"이용 중":"중지"}</Pill>
@@ -48,9 +58,9 @@ export function Administrators({user,org,revision,onSaved}:ControlProps) {
               aria-haspopup="dialog" onClick={()=>set({admin,action:admin.enabled?"disable":"enable"})}>{admin.enabled?"이용 중지":"이용 재개"}</button>
           </div>
         </li>;
-      })}</ul>
+      })}</ul>}
     </section>
-    {task&&<StaffCodes task={task} org={org} sites={data.sites} csrf={user.csrf} close={()=>manage(undefined)}
+    {task&&data&&<StaffCodes task={task} org={org} sites={data.sites} csrf={user.csrf} close={()=>manage(undefined)}
       saved={message=>{manage(undefined);onSaved(message);}}/>}
     {!pending.data?<Loading shape="line" error={pending.error}/>:pending.data.length>0&&<section className="op-block">
       <h2>사용 대기 중인 코드 <span>{pending.data.length}개</span></h2>
@@ -59,14 +69,14 @@ export function Administrators({user,org,revision,onSaved}:ControlProps) {
         <button className="btn" aria-haspopup="dialog" onClick={()=>manage({action:"revoke",target:item})}>코드 회수</button>
       </li>)}</ul>
     </section>}
-    <section className="op-block">
+    {data&&<section className="op-block">
       <h2>사업장 <span>{data.sites.length}곳</span></h2>
       <ul className="op-admin-list">{data.sites.map(site=><li key={site.id}>
         <div><strong>{site.name}</strong>{site.location&&<small>{site.location}</small>}</div>
         <Pill tone={site.enabled?"good":"warn"}>{site.enabled?"이용 중":"중지"}</Pill>
       </li>)}</ul>
       {!data.sites.length&&<Empty>등록된 사업장이 없습니다.</Empty>}
-    </section>
+    </section>}
     {target&&<Modal title={"관리자 "+adminActions[target.action]} save={adminActions[target.action]} close={()=>set(undefined)}
       danger={target.action!=="enable"} onSave={async()=>{
         await request(endpoint+"/"+target.admin.id,"PUT",{revision:org.revision,action:target.action},user.csrf,undefined,"platform");
@@ -162,7 +172,13 @@ function ChangeDetails({entry, user, close}: {entry: Change; user: Operator; clo
         <dt>변경 시각</dt><dd><time dateTime={created_at}>{updated(created_at)}</time></dd>
       </dl>
     </section>
-    {record && ("workspace" in record ? <section className="inspector-section">
+    {record && ("staff_login" in record ? <section className="inspector-section">
+      <h3>변경 대상</h3>
+      <dl className="details">
+        <dt>운영자 아이디</dt><dd>{record.staff_login}</dd>
+        <dt>계정 ID</dt><dd><CopyValue label="운영자 계정 ID" value={record.target_id}/></dd>
+      </dl>
+    </section> : "workspace" in record ? <section className="inspector-section">
       <h3>기관 업무 기록</h3>
       <dl className="details">
         {record.site_id && <><dt>사업장 ID</dt><dd><CopyValue label="사업장 ID" value={record.site_id}/></dd></>}
@@ -245,7 +261,7 @@ export function History({org,user,revision}:WorkspaceProps & {org?:Customer}) {
         <ul className="op-journal">{data.items.map(entry=>{
           const {id,action,created_at,login,name,snapshot:s}=entry;
           const title=s && "workspace" in s ? entry.workspace_title ?? s.workspace : actions[action]??action;
-          const target = s && "workspace" in s ? "기관 업무" : s && "device_id" in s ? s.site+" · "+s.device :
+          const target = s && "staff_login" in s ? s.staff_login : s && "workspace" in s ? "기관 업무" : s && "device_id" in s ? s.site+" · "+s.device :
             s && "publication" in s ? (s.kind==="app"?"앱":"환영 화면")+" #"+s.publication :
             action==="address" && s?.subject ? tenantLabel(s.subject) : s?.subject ?? "";
           return <li key={id}>

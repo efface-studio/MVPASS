@@ -1,0 +1,93 @@
+"""Verify account projections, administrative filters and scope boundaries."""
+
+import os
+import secrets
+from uuid import UUID
+
+import pytest
+
+from facepass.manage import create_admin
+from tests.support import ADMIN, Trial
+from tests.test_operator_workspace import enter, path
+from tests.test_platform_console import BASE, staff
+from tests.test_sheets import opened
+from tests.test_web_members import Browser
+
+control = pytest.mark.skipif(not os.getenv("FP_CONTROL_URL"), reason="운영자 테스트 설정 필요")
+
+
+def linked(t):
+    web = Browser(t, "library42").active()
+    t.admin(
+        "PUT",
+        f"/people/{web.person}",
+        {"employee_no": "P-011", "name": "시험 회원", "enabled": True},
+    )
+    return web.person
+
+
+def test_web_login_requires_organization_owner_and_respects_selected_site(trial):
+    t = trial
+    person = linked(t)
+    assert all("web_login" not in p for p in t.admin("GET", "/people")["items"])
+    assert not t.admin("GET", "/people?q=library42")["items"]
+    selected = t.admin("GET", "/people?account=all&q=LIBRARY42")
+    assert selected["total"] == 1 and selected["items"][0]["id"] == person
+    assert selected["items"][0]["web_login"] == "library42"
+    assert [p["id"] for p in t.admin("GET", "/people?account=unlinked")["items"]] == [t.person]
+    other = t.admin("POST", "/sites", {"name": "분관"}, 201)["id"]
+    t.admin("PUT", f"/people/{person}/sites/{other}", t.permission, 204)
+    assert t.admin("GET", f"/people?account=linked&site_id={other}")["total"] == 0
+    assert t.admin("GET", f"/people?account=all&site_id={other}")["items"][0]["web_login"] is None
+    assert "회원 아이디" not in opened(t.http.get(ADMIN + "/people?excel=true"))[0]
+    t.admin("GET", "/people?account=invalid", status=422)
+    for role in ("manager", "auditor"):
+        password = secrets.token_urlsafe(20)
+        create_admin(t.slug, role, password, role, UUID(t.site))
+        t.login(role, password)
+        t.admin("GET", "/people?account=all", status=403)
+        t.admin("GET", "/people?account=unlinked&excel=true", status=403)
+
+
+@control
+def test_same_web_login_different_organizations_and_scoped_workbook(trial):
+    first = linked(trial)
+    other = Trial(trial.http, trial.cfg, trial.authority)
+    second = linked(other)
+    assert first != second
+    headers = staff(trial)
+    for t, person in [(trial, first), (other, second)]:
+        scoped = enter(t, headers)
+        endpoint = path(t.org) + "/people?account=linked&q=library42"
+        result = t.http.get(endpoint, headers=scoped).json()
+        assert result["total"] == 1 and result["items"][0]["id"] == person
+        labels, n = opened(t.http.get(endpoint + "&excel=true", headers=scoped))
+        assert n == 1 and "회원 아이디" in labels and "library42" in labels
+        assert "P-011" in labels
+
+
+@control
+def test_staff_filters_share_the_same_export_and_unfiltered_owner_guard(trial):
+    t = trial
+    headers = staff(t)
+    endpoint = BASE + f"/organizations/{t.org}/administrators"
+    password = secrets.token_urlsafe(20)
+    create_admin(t.slug, "localdesk", password, "manager", UUID(t.site))
+    create_admin(t.slug, "auditing", secrets.token_urlsafe(20), "auditor", UUID(t.site))
+    t.login("localdesk", password)
+    filters = f"?role=manager&site_id={t.site}&q=Desk&connected=true&enabled=true"
+    result = t.http.get(endpoint + filters, headers=headers).json()
+    assert result["owners"] == 1
+    assert [a["login"] for a in result["admins"]] == ["localdesk"]
+    labels, n = opened(t.http.get(endpoint + filters + "&excel=true", headers=headers))
+    assert n == 1 and "localdesk" in labels and "auditing" not in labels
+    assert not t.http.get(endpoint + filters.replace("manager", "auditor"), headers=headers).json()[
+        "admins"
+    ]
+    assert [
+        a["login"]
+        for a in t.http.get(endpoint + "?role=auditor&connected=false", headers=headers).json()[
+            "admins"
+        ]
+    ] == ["auditing"]
+    assert t.http.get(endpoint + "?role=invalid", headers=headers).status_code == 422

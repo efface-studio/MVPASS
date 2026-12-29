@@ -42,7 +42,7 @@ def check():
         if os.getenv("FP_CONTROL_URL"):
             login = "browser-" + secrets.token_hex(12)
             password = secrets.token_urlsafe(30)
-            create_operator(login, password)
+            create_operator(login, password, account_manager=True)
             env.update(FP_TEST_CONTROL_LOGIN=login, FP_TEST_CONTROL_PASSWORD=password)
         with TestClient(create_app(cfg), base_url=origin) as client:
             t = Trial(client, cfg, authority)

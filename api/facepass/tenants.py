@@ -1,6 +1,5 @@
 """Public customer addresses. Only a single registered label selects a tenant."""
 
-import re
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -10,25 +9,9 @@ from psycopg import Connection
 from . import branding
 from .db import bind, connection
 from .features import contract_for
+from .tenant_address import address
 
 router = APIRouter(prefix="/v1/tenant", tags=["기관 주소"])
-RESERVED = frozenset(("admin", "www", "api", "devices", "mail"))
-LABEL = re.compile(r"[a-z0-9가-힣](?:[a-z0-9가-힣-]{0,61}[a-z0-9가-힣])?")
-
-
-def address(value: str) -> str:
-    # Do not let IDNA mappings turn alternate punctuation into extra labels.
-    label = value.strip().lower()
-    if not LABEL.fullmatch(label):
-        raise ValueError("기관 주소를 확인하세요.")
-    try:
-        code = label.encode("idna")
-        text = code.decode("idna")
-    except UnicodeError as exc:
-        raise ValueError("기관 주소를 확인하세요.") from exc
-    if not LABEL.fullmatch(text) or text in RESERVED or len(code) > 63:
-        raise ValueError("기관 주소를 확인하세요.")
-    return code.decode("ascii")
 
 
 def tenant(request: Request, *, allow_main: bool = False) -> str | None:

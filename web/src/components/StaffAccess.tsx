@@ -39,10 +39,10 @@ export function ActivateAccount({area,slug}:{area:"admin"|"platform";slug?:strin
   const admin=area==="admin";
   return <>
     <button type="button" className="sign-assist" aria-haspopup="dialog" onClick={()=>{complete(false);toggle(true);}}>
-      {admin?"초대 수락 · 계정 복구":"계정 복구"}
+      초대 수락 · 계정 복구
     </button>
     {done && <p role="status" className="notice">비밀번호가 설정되었습니다. 새 비밀번호로 로그인하세요.</p>}
-    {open && <Modal title={admin?"초대 수락 및 계정 복구":"운영자 계정 복구"} close={()=>toggle(false)}
+    {open && <Modal title={admin?"초대 수락 및 계정 복구":"운영자 초대 수락 및 계정 복구"} close={()=>toggle(false)}
       save="비밀번호 설정" onSave={async form=>{
         const org=slug ?? textField(form,"organization");
         const data={
@@ -53,7 +53,7 @@ export function ActivateAccount({area,slug}:{area:"admin"|"platform";slug?:strin
         toggle(false); complete(true);
       }}>
       <div className="staff-fields">
-        <p>{admin?"서비스 운영자에게 본인 확인 후 받은 코드를 입력하세요. 초대 코드는 24시간, 비밀번호 재설정 코드는 15분 동안 유효합니다.":"서버 관리자가 본인 확인 후 발급한 일회용 복구 코드를 입력하세요. 발급 후 15분 동안 유효합니다."}</p>
+        <p>{admin?"서비스 운영자에게 본인 확인 후 받은 코드를 입력하세요. 초대 코드는 24시간, 비밀번호 재설정 코드는 15분 동안 유효합니다.":"본인 확인 후 받은 일회용 초대 또는 복구 코드를 입력하세요. 코드는 발급된 뒤 15분 동안만 사용할 수 있습니다."}</p>
         {admin && !slug && <label>조직 코드<input name="organization" autoComplete="organization" required maxLength={64}/></label>}
         <label>{admin?"관리자 아이디":"운영자 아이디"}<input name="login" required autoComplete="username" maxLength={64}/></label>
         <label>일회용 코드<input name="code" maxLength={100} autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} required/></label>

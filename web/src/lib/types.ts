@@ -41,6 +41,7 @@ export interface Permission {
 }
 
 export interface Person {
+  web_login?: string | null;
   id: string;
   name: string;
   employee_no: string;

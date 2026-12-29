@@ -6,7 +6,7 @@ const reserved = new Set(["admin","www","api","devices","mail"]);
 const addressPattern = /^[a-z0-9가-힣](?:[a-z0-9가-힣-]{0,61}[a-z0-9가-힣])?$/;
 
 // Display only the alphabet accepted by the tenant API. Preserve DNS labels
-// for authentication, URL comparison and device logins.
+// for request routing and comparisons. Only the account prefix is localized.
 export function tenantLabel(slug: string) {
   if (!slug.startsWith("xn--") || !addressPattern.test(slug)) return slug;
   try {
@@ -19,6 +19,12 @@ export function tenantLabel(slug: string) {
     // Leave invalid or unsupported labels in ASCII.
   }
   return slug;
+}
+
+export function kioskLabel(login: string) {
+  const dot = login.indexOf(".");
+  if (dot <= 0 || login.lastIndexOf(".") !== dot) return login;
+  return tenantLabel(login.slice(0, dot)) + login.slice(dot);
 }
 
 export function tenantLink(url: string) {

@@ -109,16 +109,20 @@ def create_admin(
         return org
 
 
-def create_operator(login: str, password: str):
+def create_operator(login: str, password: str, *, account_manager: bool = False):
     if not re.fullmatch(r"[a-zA-Z0-9._-]{1,64}", login) or not valid_password(login, password):
         raise ValueError(
             f"운영자 아이디와 아이디가 아닌 {MIN_PASSWORD_LENGTH}~256자의 비밀번호가 필요합니다."
         )
     digest = PasswordHasher().hash(password)
     with psycopg.connect(os.environ["FP_ADMIN_URL"]) as db:
+        db.execute("SELECT pg_advisory_xact_lock(7714461)")
         operator = db.execute(
-            "INSERT INTO control.operators(login,password_hash) VALUES (%s,%s) RETURNING id",
-            (login, digest),
+            """INSERT INTO control.operators(login,password_hash,account_manager)
+             VALUES (%s,%s,%s OR NOT EXISTS (
+                SELECT FROM control.operators WHERE enabled AND account_manager))
+             RETURNING id""",
+            (login, digest, account_manager),
         ).fetchone()[0]
         db.execute(
             "INSERT INTO control.changes(operator_id,action) VALUES(%s,'operator.created')",
@@ -211,6 +215,9 @@ def main():
     commands.add_parser("migrate")
     platform = commands.add_parser("platform", help="MVPASS 서비스 운영자 등록")
     platform.add_argument("login")
+    platform.add_argument(
+        "--account-manager", action="store_true", help="다른 운영자 계정 관리 허용"
+    )
     recover = commands.add_parser(
         "operator-recovery", help="본인 확인 후 운영자 로그인 복구 코드 발급"
     )
@@ -278,7 +285,7 @@ def main():
         if getpass.getpass("비밀번호 확인 ") != password:
             raise ValueError("두 비밀번호가 다릅니다")
         if args.command == "platform":
-            create_operator(args.login, password)
+            create_operator(args.login, password, account_manager=args.account_manager)
             print("MVPASS 운영자를 등록했습니다.")
             return
         create_admin(
