@@ -20,6 +20,11 @@ struct HeadSession {
         scan = AttendanceScan(gallery: roster.views)
     }
 
+    var directionCounts: [Int] {
+        let progress = channel == .rgb ? rgbFlow.guide : capture.guide
+        return [progress.front] + RotationGuide.turns.map { progress.counts[$0] ?? 0 }
+    }
+
     mutating func observe(_ frame: Exposure, source: String, sampler: Sampler) throws {
         let image = try sampler.decoder.decode(frame)
         let grid = channel == .rgb ? [] : try channel.load(frame)
