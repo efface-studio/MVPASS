@@ -13,6 +13,7 @@ from . import (
     desk_center,
     desk_clubs,
     desk_envelope,
+    desk_party,
     forms,
     resource_changes,
     terminal_members,
@@ -37,6 +38,8 @@ SERVICE_NOTES = {
 
 def home(s: Session):
     t = s.t
+    if t.contract.has("room"):
+        desk_party.clear(s)
     opts = []
     if t.contract.has("frontdesk"):
         _, cfg = visits.config(t, t.site)
@@ -415,6 +418,10 @@ ROUTES = {
     "slots": intake.slots,
     "calendar": intake.calendar_page,
     "form": intake.form,
+    "party_role": desk_party.roles,
+    "party_fields": desk_party.fields,
+    "party_save": intake.next_guest,
+    "party_review": desk_party.review,
     "submit": intake.submit,
 }
 

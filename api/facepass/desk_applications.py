@@ -11,6 +11,7 @@ from . import (
     applications,
     booking_rules,
     desk_calendar,
+    desk_party,
     event_queue,
     forms,
     rentals,
@@ -187,6 +188,10 @@ def prepare(s: Session, kind: str, ref: str):
     t = s.t
     row, c, calendar, loan, _ = asset(s, kind, ref)
     max_count = c.request_limit(row["units"])
+    roster = calendar.roster if kind == "room" and calendar else None
+    if roster:
+        roster.require_available(s.t)
+        max_count = min(max_count, roster.maximum + 1)
     if loan:
         max_count = min(max_count, loan.max_quantity)
     if max_count < c.minimum:
@@ -194,7 +199,7 @@ def prepare(s: Session, kind: str, ref: str):
     limit_text = f"최대 {max_count}"
     if c.capacity_mode == "advisory":
         limit_text = f"권장 {row['units']}명"
-        if c.capacity_ceiling or c.maximum:
+        if c.capacity_ceiling or c.maximum or roster:
             limit_text += f" · 최대 {max_count}명"
         if c.review_excess:
             limit_text += " · 권장 초과 시 승인 필요"
@@ -209,6 +214,12 @@ def prepare(s: Session, kind: str, ref: str):
     ]
     fields[0].update(minimum=c.minimum, maximum=max_count, increment=c.step)
     details = [c.instructions]
+    if roster:
+        details.append(
+            "이용 인원에 신청자 한 명을 포함해 주세요. 동반자 정보는 시간 선택 후 입력합니다."
+        )
+        if roster.mode != "simple":
+            details.append("동반 회원은 회원 웹에서 이 공간의 참여 번호를 준비해 주세요.")
     if c.reopen_delay:
         details.append(f"취소한 자리는 {c.reopen_delay}분 후에 다시 열립니다.")
     if s.member and c.rebook_delay:
@@ -349,6 +360,8 @@ def choose(
     row, c, calendar, loan, _ = asset(s, kind, ref)
     qty = number(values.get("quantity", ""), "인원 또는 수량")
     c.check_quantity(qty, row["units"])
+    if kind == "room" and calendar and calendar.roster and qty > calendar.roster.maximum + 1:
+        raise HTTPException(422, f"동반자는 최대 {calendar.roster.maximum}명입니다.")
     if loan and qty > loan.max_quantity:
         raise HTTPException(422, "1회 대여 수량을 확인해 주세요.")
     linked = None
@@ -399,6 +412,8 @@ def calendar_page(
 ):
     row, c, calendar, loan, _ = asset(s, kind, ref)
     c.check_quantity(quantity, row["units"])
+    if kind == "room" and calendar and calendar.roster and quantity > calendar.roster.maximum + 1:
+        raise HTTPException(422, f"동반자는 최대 {calendar.roster.maximum}명입니다.")
     if (loan and not calendar) or (
         calendar and not calendar.minimum_minutes <= minutes <= calendar.maximum
     ):
@@ -503,6 +518,13 @@ def questions(s: Session, form: dict):
     return fields
 
 
+def next_guest(s: Session, **kwargs):
+    result, args = desk_party.save(s, **kwargs)
+    if args:
+        return form(s, **args)
+    return result
+
+
 def form(
     s: Session,
     kind: str,
@@ -513,6 +535,7 @@ def form(
     minutes=0,
     walk=False,
     boundary=False,
+    draft: dict | None = None,
 ):
     t = s.t
     t.contract.require(kind)
@@ -552,6 +575,25 @@ def form(
             args["wait"] = True
     else:
         row, rules, calendar, loan, revision = asset(s, kind, ref)
+        if kind == "room" and calendar and calendar.roster and quantity > 1:
+            settings = policy_digest(calendar, loan, None)
+            if not draft:
+                return desk_party.begin(s, calendar.roster, settings, dict(args, boundary=boundary))
+            verified = desk_party.completed(s, draft, ref, quantity, settings)
+            if len(verified.entries) != quantity - 1:
+                raise HTTPException(409, desk_party.EXPIRED)
+            details.append(f"동반자 {quantity - 1}명 입력 완료")
+            agreements.append(
+                field(
+                    "party_confirmed",
+                    "동반자에게 정보 제공을 허락받았습니다.",
+                    "check",
+                    hint="명단을 확인한 후 신청해 주세요.",
+                )
+            )
+            args.update(draft=draft)
+        elif draft:
+            raise HTTPException(409, "대관 규칙이 바뀌었습니다. 장소를 다시 선택해 주세요.")
         title = row["name"]
         definition = forms.site_form(t, t.site, kind)
         details.append(f"{'이용 인원' if kind == 'room' else '수량'} {quantity}")
@@ -631,7 +673,8 @@ def form(
             [
                 s.action(
                     "대기 신청" if args.get("wait") else "신청하기", "submit", submit=True, **args
-                )
+                ),
+                *([s.action("동반자 수정", "party_review", draft=draft)] if draft else []),
             ],
             "\n".join(filter(None, details)),
             fields,
@@ -665,6 +708,7 @@ def submit(
     linked_agreement=None,
     policy=None,
     walk_until: int | None = None,
+    draft: dict | None = None,
 ):
     t = s.t
     values = s.values
@@ -673,6 +717,7 @@ def submit(
         ("agreement", agreement),
         ("linked_agreement", linked_agreement),
         ("wait", wait),
+        ("party_confirmed", draft),
     ):
         if required and values.get(key) != "확인":
             raise HTTPException(422, "필수 동의 항목을 확인해 주세요.")
@@ -695,6 +740,7 @@ def submit(
     data = applications.Submission(
         kind=kind,
         nonce=s.nonce,
+        roster=desk_party.completed(s, draft, ref, quantity, policy) if draft else None,
         resource_id=None if event else ref,
         event_id=ref if event else None,
         wait=wait,
@@ -711,6 +757,8 @@ def submit(
     row = applications.submit(
         t, t.site, data, "kiosk", member=s.member, walk_in=walk, walk_until=walk_until
     )
+    if draft:
+        desk_party.clear(s)
     ticket = ""
     if not s.member:
         ticket = s.ticket("2")
