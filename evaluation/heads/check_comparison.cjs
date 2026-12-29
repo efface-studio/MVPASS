@@ -183,6 +183,11 @@ async function inspect(browser, width) {
       const primary = page.locator("#rosters > .scroll").first();
       assert.equal(await primary.locator("tbody tr").count(), 6);
       assert.equal(await primary.locator(".bad").count(), fresh.filter(x => x.meets_95 === 0).length);
+      if (study === "fourth") {
+        const first = page.locator("#rosters > details").first();
+        const rows = await first.locator("table").last().locator("tbody th[scope='row']").allTextContents();
+        assert.deepEqual(rows.sort(), ["가까이·측광", "안경", "약광·회전", "원거리·상하 기울기"].sort());
+      }
       assert.equal(await page.locator("#rosters > details:last-child tbody tr").count(), 6);
       const hashes = data.orders.filter(x => x.engine === engine && x.study === study &&
         (x.version === "original" || x.version === version));

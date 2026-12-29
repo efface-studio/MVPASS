@@ -185,7 +185,10 @@
     extra.append(el("summary", "얼굴 크기와 장면에 따른 차이"));
     const rows = data.visibility.filter(x => x.version === current[0].version &&
       x.engine === current[0].engine && x.study === current[0].study);
-    const names = { near: "가까이", far: "멀리", reading: "안경", sidelight: "측광" };
+    const names = {
+      near: "가까이", far: "멀리", reading: "안경", sidelight: "측광",
+      offset: "가까이·측광", eyewear: "안경", dusk: "약광·회전", above: "원거리·상하 기울기",
+    };
     for (const metric of ["projection", "scene"]) {
       const filtered = rows.filter(x => x.axis === metric);
       const isSize = metric === "projection";
