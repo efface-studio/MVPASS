@@ -28,6 +28,26 @@
 | Apple 코드 · Mac | 372/720 | 202 | 720/720 | 0 |
 | Android 에뮬레이터 | 385/720 | 194 | 720/720 | 0 |
 
+기본 6조건은 첫 판독의 카메라 순서를 뒤집어 각각 한 번 더 재생했다. 양쪽 모두 다시 720/720건을 맞혔다. 추가 명단까지 포함한 60,480건에서 Apple 4C는 본인 13,796/13,800건, 명단 밖 명시 거부 46,680/46,680건이었다. Android 4D는 본인 13,680/13,680건, 명단 밖 명시 거부 46,800/46,800건이었다. 두 실행 간 명단·점수·판정 변화와 오선택은 각 플랫폼에서 모두 0건이었다.
+
+<details>
+<summary>기본 6조건 재검사 지문</summary>
+
+Apple의 재검사는 [독립 시험 전 검산표](heads-448-development.md)에 포함됐다. Android는 같은 동결본으로 독립 5차가 끝난 뒤에 추가 재생했다. 아래는 Android 4D의 원본과 역순 결과 SHA-256이다. 첫 두 줄은 촬영 순서에 따른 등록 시도 지문이며, 명단과 판정은 정렬 후 해시가 같은지 확인했다.
+
+```text
+095232da5988b24de05e5486c7a923015c946e1ab16204b234fd1547b4154095  fast,fhd,five,hd,upright,wide
+a8005500a935eb7c6ffaed4f7c25bca35b9243b42348b0710ac68693799ca63d  wide,upright,hd,five,fhd,fast
+1ec6e8475d4d52a60c6a5893e188a55bab9a42a8f964f82594df59050dfb34f4  rosters
+db02d949dc984f4037b22add1f71b24ab39bb52f2367fb90a17306ee52ffd609  verdicts
+6cbe80a34debe4e24c5e084a229b26af459a7e786783e3ce729cd52d70a9ab04  android/v4/an-core.tsv
+0cde93c84b4c8b74f1bc53be0b817b3aba40103c857d1ae1b2832dc9ea05f759  android/v4/an-core-direct.tsv
+07a64d5107aac8bd792e085191d0db25660a864a8b999babb622bdb7ca4e3a66  android/v4/repeat/an-core.tsv
+397620697d34aad05c2d2b16e6ec42ce334d08b1b8c4e49968873793fe8222da  android/v4/repeat/an-core-direct.tsv
+```
+
+</details>
+
 모든 개발 묶음과 명단을 합치면 결과가 달라진다. 아래는 사용자 요청에 따라 사후에 99.8% 이상인 묶음을 세어 본 결과다. 단독·순차·역순·최대 명단과 단독 성공자들을 모은 별도 진단 명단을 모두 포함한다. 같은 방문을 여러 명단에서 재사용했기 때문에 사람 수와 다르다.
 
 | 첫 판독 | 본인 일치 | 명단 밖 명시 거부 | 전체 정답 | 동률 별도 | 오선택 |
