@@ -39,6 +39,26 @@ async function inspect(browser, width) {
     const blocked = [...data.safety, ...data.dynamic].some(x =>
       x.engine === engine && x.version === version && x.blocked);
     assert.equal(await page.locator("#release").textContent(), blocked ? "배포 불가" : "배포 보류");
+    const candidate = x => x.engine === engine && x.version === version;
+    const fresh = data.fresh.filter(candidate);
+    assert.equal(await page.locator("#fresh").isVisible(), !!fresh.length);
+    if (fresh.length) {
+      assert.equal(fresh.length, 24);
+      const primary = page.locator("#rosters > .scroll").first();
+      assert.equal(await primary.locator("tbody tr").count(), 6);
+      assert.equal(await primary.locator(".bad").count(), fresh.filter(x => x.meets_95 === 0).length);
+      for (const row of data.visibility.filter(candidate)) {
+        assert.equal(row.members + row.nonmembers, row.visits);
+      }
+    }
+    const alerts = page.locator("#safety > p");
+    const incidents = data.risk.filter(x => candidate(x) && x.selections);
+    assert.equal(await alerts.count(), incidents.length);
+    for (const [i, risk] of incidents.entries()) {
+      const text = await alerts.nth(i).textContent();
+      assert.ok(text.includes("방문 " + risk.unique_visits.toLocaleString("ko-KR") + "회"));
+      assert.ok(text.includes("명단 " + risk.sources.toLocaleString("ko-KR") + "개"));
+    }
     for (const trial of panels) {
       await press("sample", trial.study);
       const cells = page.locator("#rates button");
@@ -68,6 +88,7 @@ async function inspect(browser, width) {
         document.documentElement.scrollWidth > innerWidth ||
         Array.from(document.querySelectorAll("div.scroll")).some(n => n.scrollWidth > n.clientWidth)
       );
+      assert.ok(!(await page.locator("body").innerText()).match(/undefined|NaN|Infinity/));
       assert.ok(!overflow, "overflow at " + width + "px on " + trial.study);
     }
   }
