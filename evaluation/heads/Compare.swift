@@ -42,7 +42,7 @@ struct Compare {
             if test.rosters.isEmpty { throw Retry("missing-reference") }
             if task == "reference" {
                 for source in test.orders.keys.sorted() {
-                    for (name, roster) in test.orders[source]!.alternatives(source: source) {
+                    for (name, roster) in try test.orders[source]!.alternatives(source: source) {
                         test.rosters[name] = roster
                     }
                 }

@@ -31,14 +31,14 @@ struct Order {
         return (options, valid)
     }
 
-    func alternatives(source: String) -> [String: Roster] {
+    func alternatives(source: String) throws -> [String: Roster] {
         let ids = candidates.keys.sorted()
+        guard ids.count <= 8 else { throw Retry("order-size") }
         let isolated = isolated(source: source)
         var options = isolated.options
         let valid = isolated.valid
         // At most eight distinct subjects. Exhaust every subset of the five-view
         // sets to show a reproducible upper bound, not a recommended ordering.
-        precondition(ids.count <= 8)
         var best = Roster()
         for mask in 0..<(1 << valid.count) where mask.nonzeroBitCount > best.ids.count {
             var attempt = Roster()

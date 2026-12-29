@@ -41,7 +41,7 @@ struct CompareStudy {
                 }
                 let groups = try ScalePlan.plans(source: name, ids: ids, order: order, original: original)
             #else
-                var alternatives = order.alternatives(source: name)
+                var alternatives = try order.alternatives(source: name)
                 alternatives[name] = original
                 let groups = alternatives.mapValues(\.ids)
             #endif

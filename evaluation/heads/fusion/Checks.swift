@@ -146,6 +146,12 @@ struct Checks {
         let first = Array(repeating: a, count: 5)
         let different = Array(repeating: b, count: 5)
         let order = Order(candidates: ["one": first, "two": first, "three": different, "short": [a]])
+        let oversized = Order(
+            candidates: Dictionary(uniqueKeysWithValues: (0..<9).map { ("case-\($0)", first) }))
+        do {
+            _ = try oversized.alternatives(source: "bounds")
+            preconditionFailure("exhaustive order search must have a bound")
+        } catch let r as Retry { precondition(r.reason == "order-size") }
         let ids = ["one", "two", "three", "short"]
         let eligible = Set(ids.dropLast())
         let forward = try ScalePlan.snapshots(
