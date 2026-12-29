@@ -67,7 +67,7 @@ export function BookingSlots({resource,policy,load,quantity=1,kind="room",linked
   const notice=!starts.length&&<p role="status" className="notice">{quantity<1?"신청 인원·수량을 입력하세요.":error||result?.reason||
     (result?"이 날짜에는 예약할 수 있는 시간이 없어요.":"예약 가능한 시간을 확인하고 있습니다.")}</p>;
   const guidance=policy&&<p className="booking-guidance">
-    <strong>{policy.automatic?(review??"즉시 확정"):"담당자 승인 후 확정"}</strong> · {policy.interval}분 단위 · 최소 {policy.minimum||policy.interval}분 · 최대 {policy.maximum}분<br/>
+    <strong>{policy.automatic?(review??"즉시 확정"):"담당자 승인 후 확정"}</strong> · {policy.start_interval&&policy.start_interval!==policy.interval&&<>시작 {policy.start_interval}분 간격 · 이용 </>}{policy.interval}분 단위 · 최소 {policy.minimum||policy.interval}분 · 최대 {policy.maximum}분<br/>
     {policy.advance_days?policy.advance_days+"일 전 "+clock(policy.release_at??0)+"부터 신청":"당일만 신청"} · {policy.same_day?(policy.cutoff===1440?"당일 신청 가능":"당일 "+clock(policy.cutoff)+" 마감"):"당일 신청 불가"}<br/>
     {policy.notice>0&&"신청은 시작 "+policy.notice+"분 전까지 · "}{cancelable?"취소는 시작 "+(policy.cancel_notice>0?policy.cancel_notice+"분 ":"")+"전까지":"취소는 담당자에게 문의하세요."}
   </p>;
