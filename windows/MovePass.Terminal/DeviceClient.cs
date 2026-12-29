@@ -81,7 +81,7 @@ public sealed class DeviceClient(DeviceIdentity identity, ECDsa key, HttpClient 
         MaxResponseContentBufferSize = MaxResponseBytes
     };
 
-    public static bool IsKioskLogin(string id) => Regex.IsMatch(id, @"\A[a-zA-Z0-9-]{1,63}\.[a-zA-Z0-9][a-zA-Z0-9_-]{1,31}\z");
+    public static bool IsKioskLogin(string id) => Regex.IsMatch(id, @"\A[a-zA-Z0-9가-힣](?:[a-zA-Z0-9가-힣-]{0,61}[a-zA-Z0-9가-힣])?\.[a-zA-Z0-9][a-zA-Z0-9_-]{1,31}\z");
 
     public static async Task<(DeviceIdentity Identity, string Code)> LoginKioskAsync(
         HttpClient client, string id, string password, CancellationToken cancel)

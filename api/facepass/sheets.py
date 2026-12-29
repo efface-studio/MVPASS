@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException, Response
 
 from .features import FEATURES, PLANS
+from .tenant_address import display_kiosk, display_slug
 
 if TYPE_CHECKING:
     from .auth import Admin
@@ -320,10 +321,12 @@ TABLES = {
         "기기 승인",
         {
             "기관명": "organization",
-            "기관 주소": "slug",
+            "기관 주소": lambda r: display_slug(r["slug"]) if r["slug"] else None,
             "사업장": "site",
             "기기 이름": "device",
-            "키오스크 아이디": lambda r: r["slug"] + "." + r["login"] if r["login"] else None,
+            "키오스크 아이디": lambda r: (
+                display_slug(r["slug"]) + "." + r["login"] if r["login"] else None
+            ),
             "운영체제": label("platform", {"ios": "iOS", "ipados": "iPadOS", "android": "Android"}),
             "앱": label("moveface", {True: "무브페이스", False: "무브패스"}),
             "앱 버전": "app_version",
@@ -436,7 +439,7 @@ TABLES = {
         {
             "사업장": SITE,
             "기기 이름": "name",
-            "키오스크 아이디": "kiosk_login",
+            "키오스크 아이디": lambda r: display_kiosk(r["kiosk_login"]),
             "운영체제": label(
                 "platform",
                 {"ios": "iOS", "ipados": "iPadOS", "windows": "Windows", "android": "Android"},
@@ -662,7 +665,7 @@ TABLES = {
         "기관 목록",
         {
             "기관명": "name",
-            "기관 주소": "slug",
+            "기관 주소": lambda r: display_slug(r["slug"]) if r["slug"] else None,
             "요금제": label("plan", PLANS),
             "상태": STATUS,
             "사용 기능": lambda r: ", ".join(
@@ -690,7 +693,7 @@ TABLES = {
             "처리 일시": date_cell("created_at"),
             "담당자": "login",
             "기관명": "name",
-            "기관 주소": "slug",
+            "기관 주소": lambda r: display_slug(r["slug"]) if r["slug"] else None,
             "작업": lambda r: r.get("workspace_title") or operator_action(r),
             "기록 번호": "id",
             "기관 감사 기록 ID": lambda r: (r.get("snapshot") or {}).get("audit_id"),

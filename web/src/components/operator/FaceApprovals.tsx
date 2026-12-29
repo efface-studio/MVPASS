@@ -42,7 +42,7 @@ function expiry(seconds: number) {
   return value.endsWith("T00:00") ? localDate(seconds - 1).slice(0, 10) : value.replace("T", " ");
 }
 function account(item: Device) {
-  return item.login ? item.slug + "." + item.login : tenantLabel(item.slug) + ".mvpass.kr";
+  return tenantLabel(item.slug) + "." + (item.login ?? "mvpass.kr");
 }
 function appLabel(item: Device) {
   if (!item.moveface && item.reason === "connect") return "앱 연결 전";

@@ -5,6 +5,7 @@ import { allowed, can } from "@/lib/features";
 import { approvalLabel, approvalReasons, cameraLabels, type FaceApproval } from "@/lib/faceApproval";
 import { deviceStatus, deviceTone, healthText } from "@/lib/deviceStatus";
 import type { Context, Device } from "@/lib/types";
+import { kioskLabel } from "@/lib/tenantAddress";
 import { CopyValue } from "../CopyValue";
 import { Modal, Pill } from "../Shared";
 import { commands, devicePlatforms, purposes, type Command } from "./options";
@@ -81,7 +82,7 @@ export function DeviceDetails({ctx, device: d, close, command}: Props) {
         <Pill tone={deviceTone(d)}>{status}</Pill></div>
       <dl className="details">
         <dt>키오스크 아이디</dt>
-        <dd>{d.kiosk_login ? <CopyValue label="키오스크 아이디" value={d.kiosk_login}/> : "계정 없음"}</dd>
+        <dd>{d.kiosk_login ? <CopyValue label="키오스크 아이디" value={kioskLabel(d.kiosk_login)}/> : "계정 없음"}</dd>
         <dt>운영체제 · 앱</dt>
         <dd>{devicePlatforms[d.platform]}{d.app_version && " · " + app + " " + d.app_version.replace(/^moveface-/, "")}</dd>
         <dt>마지막 통신</dt>
