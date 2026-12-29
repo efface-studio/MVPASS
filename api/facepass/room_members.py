@@ -1,0 +1,139 @@
+"""Single-use companion confirmations. Proof is scoped to a member session and room."""
+
+import secrets
+from dataclasses import dataclass
+from uuid import UUID
+
+from fastapi import HTTPException
+
+from . import resource_policy
+from .db import Scope
+from .member_access import LIVE
+from .room_party import NOTICE, Consent, Policy, Roster
+
+
+def proof(ctx: Scope, site: UUID, room: UUID, code: str) -> bytes:
+    return ctx.cfg.mac("room-invitation", ctx.org.bytes + site.bytes + room.bytes + code.encode())
+
+
+def issue(ctx: Scope, account: UUID, session: bytes, data: Consent, now: int, expiry: int):
+    if not data.agree or not ctx.site:
+        raise HTTPException(422, "동반 참여와 정보 제공에 동의해 주세요.")
+    code = f"{secrets.randbelow(10**12):012}"
+    expires = min(now + 900, expiry)
+    if expires <= now:
+        raise HTTPException(401, "회원으로 다시 로그인해 주세요.")
+    ctx.conn.execute(
+        """INSERT INTO room_invitations(
+           org_id,site_id,resource_id,account_id,session_digest,proof,role,notice,issued_at,expires_at
+           ) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+           ON CONFLICT(org_id,site_id,resource_id,account_id) DO UPDATE SET
+           session_digest=excluded.session_digest, proof=excluded.proof, role=excluded.role,
+           notice=excluded.notice, issued_at=excluded.issued_at, expires_at=excluded.expires_at""",
+        (
+            ctx.org,
+            ctx.site,
+            data.resource_id,
+            account,
+            session,
+            proof(ctx, ctx.site, data.resource_id, code),
+            data.role,
+            NOTICE,
+            now,
+            expires,
+        ),
+    )
+    ctx.audit("room.party_code", data.resource_id, ctx.site)
+    return {"code": code, "expires_at": expires}
+
+
+@dataclass(frozen=True)
+class Verified:
+    user: UUID
+    name: str
+    issued: int
+    notice: str
+
+
+def redeem(
+    ctx: Scope, site: UUID, room: UUID, roster: Roster, applicant: UUID | None, now: int
+) -> dict[str, Verified]:
+    offered = {entry.code: entry.role for entry in roster.entries if entry.code}
+    if not offered:
+        return {}
+    ctx.contract.require("member")
+    keys = {proof(ctx, site, room, code): code for code in offered}
+    # Consume only in the same transaction as the final reservation. A failed
+    # time/roster check rolls back every deletion. Acquire locks in a stable order.
+    matches = ctx.conn.execute(
+        """SELECT i.proof,i.role,i.issued_at,i.notice,u.name,u.id AS user_id
+          FROM room_invitations i JOIN web_members m ON
+          (i.org_id,i.site_id,i.account_id)=(m.org_id,m.site_id,m.id) """
+        + LIVE
+        + """ AND s.digest=i.session_digest AND i.site_id=%(site)s AND i.resource_id=%(room)s
+         AND i.expires_at>%(now)s AND i.proof=ANY(%(proofs)s::bytea[]) AND i.notice=%(notice)s
+         ORDER BY i.account_id FOR UPDATE OF i FOR SHARE OF m,p,u""",
+        dict(org=ctx.org, site=site, room=room, now=now, proofs=list(keys), notice=NOTICE),
+    ).fetchall()
+    result = {}
+    for row in matches:
+        code = keys[row["proof"]]
+        if offered[code] == row["role"] and row["user_id"] != applicant:
+            result[code] = Verified(row["user_id"], row["name"], row["issued_at"], row["notice"])
+    if len(result) != len(offered) or len({m.user for m in result.values()}) != len(offered):
+        raise HTTPException(422, "동반 참여 번호와 역할을 확인하거나 새 번호를 받아 주세요.")
+    ctx.conn.execute(
+        """DELETE FROM room_invitations WHERE org_id=%s AND site_id=%s AND resource_id=%s
+           AND proof=ANY(%s::bytea[])""",
+        (ctx.org, site, room, list(keys)),
+    )
+    return result
+
+
+def check(
+    ctx: Scope,
+    site: UUID,
+    asset: dict,
+    start: int,
+    end: int,
+    now: int,
+    rules: resource_policy.Conditions,
+    options: Policy,
+    users: list[UUID],
+    exclude: UUID | None = None,
+):
+    for user in sorted(users):
+        data = resource_policy.member_info(
+            ctx, site, user, now, end if rules.require_valid_until_end else now
+        )
+        if rules.groups and data["affiliation"] not in rules.groups:
+            raise HTTPException(409, "동반 회원의 이용 자격을 확인해 주세요.")
+        if options.count_quota:
+            resource_policy.check_quota(
+                ctx, site, asset, user, rules.quota, 1, start, end, now, exclude
+            )
+
+
+def answers(roster: Roster, verified: dict[str, Verified]) -> list[dict]:
+    # Never store the pass itself or a login in a form answer or an export.
+    rows = []
+    for item in roster.entries:
+        if item.code:
+            rows.append(dict(role=item.role, member=True, name=verified[item.code].name))
+        else:
+            rows.append(dict(member=False, **item.model_dump(exclude_none=True, exclude={"code"})))
+    return rows
+
+
+def record(ctx: Scope, site: UUID, ref: UUID, members: dict[str, Verified], options: Policy):
+    if not members:
+        return
+    with ctx.conn.cursor() as cursor:
+        cursor.executemany(
+            """INSERT INTO room_members(org_id,site_id,application_id,user_id,charge_quota,joined_at,notice)
+               VALUES(%s,%s,%s,%s,%s,%s,%s)""",
+            [
+                (ctx.org, site, ref, m.user, options.count_quota, m.issued, m.notice)
+                for m in members.values()
+            ],
+        )

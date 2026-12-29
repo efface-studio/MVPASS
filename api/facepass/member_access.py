@@ -19,6 +19,22 @@ ACTIVE = """
 """
 
 
+LIVE = (
+    """ JOIN member_sessions s ON
+    (s.org_id,s.site_id,s.account_id)=(m.org_id,m.site_id,m.id)
+    """
+    + ACTIVE
+    + """
+    AND (s.oauth_provider IS NULL OR (
+        s.oauth_epoch=o.oauth_epoch AND ('oauth_'||s.oauth_provider)=ANY(o.features)
+        AND EXISTS (SELECT 1 FROM oauth_available a
+            WHERE a.provider=s.oauth_provider AND a.revision=s.oauth_revision)))
+    AND s.login_epoch=o.login_epoch AND s.expires_at>%(now)s
+    AND s.issued_at+o.member_hours*3600>%(now)s
+"""
+)
+
+
 class LoginTaken(HTTPException):
     def __init__(self):
         super().__init__(409, "이미 사용 중인 회원 아이디입니다. 다른 아이디를 입력해 주세요.")

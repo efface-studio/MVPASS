@@ -12,10 +12,10 @@ from fastapi.responses import JSONResponse
 from psycopg import Connection
 from pydantic import Field
 
-from . import applications, booking_rules, center_members, center_spaces
+from . import applications, booking_rules, center_members, center_spaces, room_members, room_party
 from .auth import client_name, dummy, passwords, session_hash
 from .db import Scope, bind, connection, needed
-from .member_access import ACTIVE
+from .member_access import ACTIVE, LIVE
 from .membership import enrich, resolve_scope
 from .schema import Code, Data, valid_password
 from .security import epoch
@@ -68,22 +68,6 @@ class Member(Scope):
             "visit_purposes": self.contract.purposes,
             "expires_at": self.expires,
         }
-
-
-LIVE = (
-    """ JOIN member_sessions s ON
-    (s.org_id,s.site_id,s.account_id)=(m.org_id,m.site_id,m.id)
-    """
-    + ACTIVE
-    + """
-    AND (s.oauth_provider IS NULL OR (
-        s.oauth_epoch=o.oauth_epoch AND ('oauth_'||s.oauth_provider)=ANY(o.features)
-        AND EXISTS (SELECT 1 FROM oauth_available a
-            WHERE a.provider=s.oauth_provider AND a.revision=s.oauth_revision)))
-    AND s.login_epoch=o.login_epoch AND s.expires_at>%(now)s
-    AND s.issued_at+o.member_hours*3600>%(now)s
-"""
-)
 
 
 def session(ctx: Scope, digest: bytes, *, change_password: bool = False) -> Member:
@@ -442,6 +426,49 @@ def catalog(ctx: Member = Depends(online)):
 @router.post("/slots")
 def slots(data: booking_rules.Schedule, ctx: Member = Depends(online)):
     return booking_rules.schedule(ctx, ctx.site, data, source="member", member=ctx.actor)
+
+
+@router.get("/companion-rooms")
+def companion_rooms(ctx: Member = Depends(member)):
+    # Member intake need not be enabled when a guest applies on a terminal.
+    if ctx.contract.has("facility_visit") or not all(
+        ctx.contract.has(key) for key in ("room", "room_rules", "member")
+    ):
+        return {"items": []}
+    rooms = ctx.conn.execute(
+        """SELECT id,name,kind FROM resources
+        WHERE org_id=%s AND site_id=%s AND kind='room' AND enabled AND NOT archived
+        ORDER BY name,id""",
+        (ctx.org, ctx.site),
+    ).fetchall()
+    booking_rules.describe(ctx, ctx.site, rooms)
+    return {
+        "items": [
+            {"id": r["id"], "name": r["name"], "count_quota": roster["count_quota"]}
+            for r in rooms
+            if (roster := r.get("booking", {}).get("roster")) and roster["mode"] != "simple"
+        ]
+    }
+
+
+@router.post("/companion-pass")
+def companion_pass(data: room_party.Consent, ctx: Member = Depends(member)):
+    ctx.contract.require("member", "room", "room_rules")
+    applications.public_limit(ctx, ctx.site)
+    room = booking_rules.room(ctx, ctx.site, data.resource_id, enabled=True)
+    rules = booking_rules.effective(ctx, ctx.site, room["id"])
+    if not rules or not rules.roster or "member" not in rules.roster.methods(data.role):
+        raise HTTPException(409, "이 공간에서는 회원 참여 번호를 사용하지 않습니다.")
+    return room_members.issue(ctx, ctx.account, ctx.digest, data, epoch(), ctx.expires)
+
+
+@router.delete("/companion-pass/{room}", status_code=204)
+def revoke_companion_pass(room: UUID, ctx: Member = Depends(member)):
+    ctx.conn.execute(
+        "DELETE FROM room_invitations WHERE org_id=%s AND site_id=%s AND account_id=%s AND resource_id=%s AND session_digest=%s",
+        (ctx.org, ctx.site, ctx.account, room, ctx.digest),
+    )
+    ctx.audit("room.party_revoked", room, ctx.site)
 
 
 @router.post("/party")
