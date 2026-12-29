@@ -32,6 +32,19 @@ node "$src/check_comparison.cjs" "$VIEW/comparison" chromium
 node "$src/check_comparison.cjs" "$VIEW/comparison" webkit
 ```
 
+## 개발 중간본 다시 만들기
+
+두 순서의 기기 재생을 포함한 1~3차 묶음과 [개발 부록](../../docs/results/heads-448-development.md)에 기록된 원본 로그를 준비한다. 이때 `FIRST_REPORT`는 해당 묶음의 `study-plan.json`과 `sha256.txt`가 있는 폴더다. 아래 명령은 최종 화면과 다른 `comparison-preview` 폴더만 새로 만들며 기존 결과를 덮어쓰지 않는다.
+
+```bash
+python "$src/make_interim.py" "$FIRST_REPORT" "$RUN" "$VIEW"
+(cd "$VIEW/comparison-preview" && shasum -a 256 -c sha256.txt)
+node "$src/check_comparison.cjs" "$VIEW/comparison-preview" chromium
+node "$src/check_comparison.cjs" "$VIEW/comparison-preview" webkit
+```
+
+중간본 전용 `interim_summary.csv`는 4B·4C의 공개 자료별 집계다. `interim_cases.csv`는 이름 오선택과 정상적인 등거리 보류를 포함해 본인 일치·명시적 거부 외의 모든 판정을 보존한다. 독립 시험의 분모에 합산하지 않는다.
+
 ## 입력과 판독 이력
 
 - 최초 판독은 `BASE/out/`에 보존한다. 1차 이후의 기존 방식 재실행은 `RUN/apple/ap-<study>-before.tsv`와 `RUN/android/an-<study>-before.tsv`에 저장한다.

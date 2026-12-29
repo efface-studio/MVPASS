@@ -37,6 +37,26 @@ async function inspect(browser, width) {
   assert.ok(proof.includes("미검증") && !/\/Users\/|\/private\/|file:\/\//.test(proof));
   const history = readFileSync(join(folder,"development.md"),"utf8");
   assert.ok(history.includes("개발 중간본") && !/\/Users\/|\/private\/|file:\/\//.test(history));
+  if (await page.locator("#interim").count()) {
+    const panel = page.locator("#interim");
+    const copy = await panel.textContent();
+    for (const phrase of ["개발 중간 결과", "배포 승인에 사용 불가", "실제 사람과 카메라", "미검증"]) {
+      assert.ok(copy.includes(phrase));
+    }
+    const rows = await panel.locator("table").first().locator("tbody tr").all();
+    assert.equal(rows.length, 2);
+    let outside = 0;
+    for (const row of rows) {
+      const [n, selected, rejected, held, missing] = (await row.locator("td").allTextContents()).map(x => Number(x.replaceAll(",", "")));
+      assert.equal(n,selected + rejected + held + missing);
+      outside += selected;
+    }
+    assert.equal((await page.locator("#interim-title .bad").textContent()).replaceAll(",", ""), outside + "건");
+    await panel.locator("summary").click();
+    assert.equal(await panel.locator("details tbody tr").count(), 10);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    await panel.locator("summary").click();
+  }
   for (const run of data.orders) {
     for (const [key, hash] of Object.entries(run)) {
       if (key.endsWith("_sha256")) assert.ok(proof.includes(hash));
