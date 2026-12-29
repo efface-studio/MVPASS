@@ -42,13 +42,18 @@ test("사용자 관리에서 기관, 회원 아이디와 관리자 필터를 전
   const tenant:string[]=[];
   page.on("request", r=>{if(new URL(r.url()).pathname.startsWith("/v1/admin/")) tenant.push(r.method());});
   const nav=page.getByRole("navigation",exact("계정 종류"));
-  const scope=page.getByLabel("기관 이름 또는 주소");
+  await expect(button(page,"조회 기관")).toBeVisible();
+  await link(page,"사용 기관 목록").click();
+  const scope=page.getByLabel("기관명 또는 기관 주소");
   await scope.fill(organization!);
   await scope.press("Enter");
-  const choices=page.locator(".op-scope-list li");
+  const choices=page.locator(".op-users .desk-table tbody tr");
   await expect(choices).toHaveCount(1);
   await noOverflow(page);
-  await choices.getByRole("link").click();
+  await choices.getByRole("checkbox").check();
+  await expect(button(page,"1개 선택 해제")).toBeVisible();
+  await choices.locator(".desk-pick").click();
+  await link(page,"사용자 명단 보기").click();
   await expect(page.locator(".op-current-scope")).toContainText(organization!);
   await expect(button(page,"회원 아이디 연결")).toBeVisible();
   await noOverflow(page);
@@ -76,6 +81,12 @@ test("사용자 관리에서 기관, 회원 아이디와 관리자 필터를 전
   await find.press("Enter");
   const row=page.locator(".record-list tbody tr").filter({hasText:name});
   await expect(row).toContainText("아이디 "+login);
+  await row.getByRole("checkbox").check();
+  await row.locator(".person-identity").click();
+  await expect(form).toContainText(login);
+  await expect(form).toContainText(organization!);
+  await page.keyboard.press("Escape");
+  await expect(row.getByRole("checkbox")).toBeChecked();
   await button(row,"이력").click();
   await button(page,"사용자 목록").click();
   await expect(row).toBeVisible();
@@ -87,10 +98,24 @@ test("사용자 관리에서 기관, 회원 아이디와 관리자 필터를 전
   await page.getByRole("option",exact("조직 관리자")).click();
   await expect(page.locator(".op-admin-list").first()).toContainText("owner");
   await expect(button(page,"이용 중지")).toBeDisabled();
+  const staff=page.locator(".staff-accounts li").first();
+  await staff.getByRole("checkbox").check();
+  await staff.locator(".staff-identity").click();
+  await expect(form).toContainText("기관 관리자 정보");
+  await expect(form).toContainText(organization!);
+  await noOverflow(page);
+  await page.keyboard.press("Escape");
+  const [download,request]=await Promise.all([
+    page.waitForEvent("download"),
+    page.waitForRequest(r=>r.url().includes("/administrators?")&&r.url().includes("excel=true")),
+    page.getByTitle("관리자 계정 Excel 다운로드").click(),
+  ]);
+  expect(new URL(request.url()).searchParams.getAll("picked")).toHaveLength(1);
+  await expect(download.failure()).resolves.toBeNull();
   await noOverflow(page);
   await link(nav,"기관 사용자").click();
   await expect(row).toBeVisible();
-  await link(page,"기관 변경").click();
+  await link(page,"사용 기관 목록").click();
   await expect(scope).toBeVisible();
   await expect(row).toHaveCount(0);
   expect(tenant).toEqual([]);
