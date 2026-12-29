@@ -1,6 +1,7 @@
 """Recorded trajectories independent of the unpredictable camera challenge."""
 
 import math
+from dataclasses import replace
 
 from camera import CAMERAS
 from protocol import ROOM, Exposure, Visit
@@ -27,23 +28,39 @@ def sweep(t):
     )
 
 
-def sequence(profile, short=False):
+def repeat_sweep(t):
+    # A second natural attempt in the opposite direction after returning to
+    # centre. Preserve the complete first attempt including its timestamps.
+    if t <= 5.4:
+        return sweep(t)
+    pose = sweep(t - 4.8)
+    return replace(pose, yaw=-pose.yaw, roll=-pose.roll)
+
+
+def sequence(profile, short=False, repeat=False):
     camera = CAMERAS[profile]
     for mm in (650,) if short else (650, 1000):
         for visitor in ATTEMPTS:
             capture = []
-            for i in range(82):
+            for i in range(154 if repeat else 82):
                 ms = camera.stamp(i * (camera.fps // 15))
                 t = ms / 1000
                 p = Placement(
                     visitor,
                     mm / 1000 + 0.004 * math.cos(t * 3),
-                    sweep(t),
+                    repeat_sweep(t) if repeat else sweep(t),
                     0.003 * math.sin(t * 2),
                     0.003 * math.cos(t * 3),
                 )
                 capture.append(Exposure(ms, (p,), Lighting()))
-            yield Visit("enroll", profile, visitor, mm, "sweep", tuple(capture))
+            yield Visit(
+                "enroll",
+                profile,
+                visitor,
+                mm,
+                "repeat" if repeat else "sweep",
+                tuple(capture),
+            )
     for visitor in VISITORS:
         for mm in (1000,) if short else (500, 1000, 1500, 2000):
             capture = []
