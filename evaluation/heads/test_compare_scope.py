@@ -1,0 +1,46 @@
+"""Coverage by physically attempted, isolated and diagnostic configurations."""
+
+import unittest
+from types import SimpleNamespace
+
+from compare_scope import qualified, source_kind, split
+from decision import Query
+from protocol import probe
+
+
+class SourceScopeTests(unittest.TestCase):
+    def test_keeps_real_attempts_and_controls_in_disjoint_bins(self):
+        for source, label in [
+            ("hd-650", "sequence"),
+            ("seq-15-hd-650", "seq"),
+            ("rev-15-hd-650", "rev"),
+            ("single-A-hd-650", "single"),
+            ("reverse-wide-1000", "reverse"),
+            ("max-hd-650", "max"),
+            ("back-1-wide-650", "back"),
+            ("pool-15-fhd-650", "pool"),
+        ]:
+            self.assertEqual(source_kind(source), label)
+        for source in ("unregistered-hd-650", "ext-650", "wide-800"):
+            with self.assertRaises(ValueError):
+                source_kind(source)
+
+    def test_diagnostic_success_does_not_rescue_failed_registration(self):
+        v = probe("hd", "A", 900, "front")
+        samples = [
+            Query(v, "single-A-hd-650", "A", "ambiguous", "-", (0.6,)),
+            Query(v, "pool-2-fhd-650", "AC", "match", "A", (0.8, 0.5)),
+            Query(v, "hd-650", "C", "incomplete", "-", ()),
+            Query(v, "reverse-fhd-650", "C", "match", "C", (0.7,)),
+        ]
+        rows, total = split(SimpleNamespace(queries=dict(enumerate(samples))))
+        self.assertEqual(sum(r["total"] for r in total), 4)
+        by_name = {r["method"]: r for r in rows}
+        self.assertEqual(by_name["pool"]["member_target"], 1)
+        self.assertEqual(by_name["single"]["member_target"], 0)
+        self.assertEqual(by_name["sequence"]["rejection_target"], 0)
+        self.assertIsNone(by_name["sequence"]["member_target"])
+        self.assertEqual(by_name["reverse"]["scope"], "cross")
+        self.assertEqual(by_name["reverse"]["blocked"], 1)
+        self.assertEqual(qualified(19, 20), 1)
+        self.assertEqual(qualified(18, 20), 0)
