@@ -134,8 +134,9 @@ class Report:
         comparison(self, scope, direct, raw)
         record_order(self, scope, direct, direct=True, repeat=repeat)
 
-    def static(self, key, path, study, candidate=None):
-        raw = evidence(path, study)
+    def static(self, key, path, study, candidate=None, *, raw=None):
+        if raw is None:
+            raw = evidence(path, study)
         snapshot, counts, incidents = still(path, study, raw=raw)
         if candidate and candidate.direct:
             self.direct(candidate, study, raw)
@@ -354,6 +355,8 @@ class Report:
             "dynamicEnrollment": self.rows["motion_enrollment"],
             "dynamicGalleries": self.rows["motion_galleries"],
             "admission": self.rows["gallery_summary"],
+            "phoneProof": self.rows["phone_order"],
+            "phoneTiming": self.rows["phone_timing"],
             "light": self.rows["enrollment_light"],
             "lacking": self.rows["enrollment_unfinished"],
             "motionPanels": self.rows["motion_panels"],

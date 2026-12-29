@@ -6,7 +6,11 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from metrics import summary
+
 from camera import CAMERAS
+from compare_order import certificate, input_hash
+from evidence import Evidence
 from observations import check, unique
 
 ENGINE = "iphone-replay"
@@ -108,6 +112,47 @@ def device_runs(phones, digests, products=()):
     return runs
 
 
+def timing(trials):
+    """One duration per visit, summing three frame-processing times."""
+    grouped = {label: [] for label in CAMERAS}
+    for (camera, _), trial in trials.items():
+        check(len(trial.frames) == 3, "phone triplet incomplete")
+        grouped[camera].append(sum(frame.ms for frame in trial.frames))
+    check(
+        all(len(values) == 120 for values in grouped.values()),
+        "phone camera denominator",
+    )
+    grouped["all"] = [ms for group in grouped.values() for ms in group]
+    for label, values in grouped.items():
+        stats = summary(values)
+        yield {
+            "camera": label,
+            "visits": stats["n"],
+            "mean_ms": stats["mean"],
+            "p95_ms": stats["p95"],
+        }
+
+
+def device_proof(run, raw, digests):
+    observed = tuple(dict.fromkeys(ds for ds, _ in raw.frames))
+    order = run.input_sequence or observed
+    check(observed == order, "frames disagree with phone sequence")
+    cameras = tuple(study.removeprefix("core-") for study in order)
+    proof = certificate(
+        raw, digests, False, input_hash("core", digests, cameras), initial=cameras
+    )
+    del proof["repeat"]
+    return {
+        "series": run.series,
+        "judge": run.commit,
+        "runner": run.runner,
+        "build": run.build,
+        "pass_order": run.order,
+        "order_source": "declared" if run.input_sequence else "observed",
+        **proof,
+    }
+
+
 def add_device(report, run):
     recorded = json.loads((run.folder / "report.json").read_bytes())
     check(
@@ -115,6 +160,7 @@ def add_device(report, run):
         "inconsistent phone recording",
     )
     snapshots = []
+    previous = None
     baseline = run.version + "-original"
     for side, version in (("before", baseline), ("after", run.version)):
         path = run.folder / (side + ".tsv")
@@ -130,7 +176,18 @@ def add_device(report, run):
         )
         report.inputs.digests[f"{ENGINE}/{run.version}/{side}.tsv"] = digest
         key = {"engine": ENGINE, "version": version}
-        snapshots.append(report.static(key, path, "core"))
+        raw = Evidence(path, "core", tuple(CAMERAS))
+        proof = device_proof(run, raw, report.inputs.digests)
+        if snapshots:
+            check(
+                proof["frame_order_sha256"] == previous,
+                "phone before/after order differs",
+            )
+        previous = proof["frame_order_sha256"]
+        snapshots.append(report.static(key, path, "core", raw=raw))
+        scope = {**run.key, "side": side}
+        report.append("phone_order", scope, [proof])
+        report.append("phone_timing", scope, timing(snapshots[-1].comparisons))
         result = report.rows["security"][-1]
         check(
             {k: v for k, v in result.items() if k not in ("engine", "version", "study")}

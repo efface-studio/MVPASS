@@ -110,6 +110,13 @@ def exposure_order(e, repeat, *, initial=INPUTS):
             initial in SCALE_INPUTS and set(e.cameras) == set(initial) == set(SENSORS),
             "invalid scale sensors",
         )
+    elif e.study == "core":
+        check(
+            not repeat
+            and len(initial) == len(CAMERAS)
+            and set(initial) == set(CAMERAS) == set(e.cameras),
+            "invalid phone study sequence",
+        )
     else:
         check(
             initial == INPUTS and set(e.cameras) == set(INPUTS) == set(CAMERAS),

@@ -4,12 +4,39 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 from camera import CAMERAS
-from compare_phone import device_runs, validate_run
+from compare_phone import device_proof, device_runs, timing, validate_run
 
 
 class PhoneInputTests(unittest.TestCase):
+    def test_triplet_elapsed_is_a_visit_sum_and_nearest_rank(self):
+        trials = {
+            (cam, i): SimpleNamespace(
+                frames=[SimpleNamespace(ms=ms) for ms in (20, 30, i)]
+            )
+            for cam in CAMERAS
+            for i in range(120)
+        }
+        rows = list(timing(trials))
+        self.assertEqual(len(rows), 7)
+        self.assertEqual(
+            rows[-1], {"camera": "all", "visits": 720, "mean_ms": 109.5, "p95_ms": 163}
+        )
+        trials["hd", 0].frames.pop()
+        with self.assertRaises(ValueError):
+            list(timing(trials))
+        del trials["hd", 0]
+        with self.assertRaises(ValueError):
+            list(timing(trials))
+
+    def test_declared_order_must_match_observed_frame_order(self):
+        run = SimpleNamespace(input_sequence=("core-wide", "core-hd"))
+        raw = SimpleNamespace(frames=[("core-hd", 1), ("core-wide", 2)])
+        with self.assertRaisesRegex(ValueError, "phone sequence"):
+            device_proof(run, raw, {})
+
     def setUp(self):
         self.inputs = {f"core-{p}": str(i) for i, p in enumerate(CAMERAS)}
         self.info = {
