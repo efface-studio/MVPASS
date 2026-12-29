@@ -67,6 +67,7 @@ node "$src/check_comparison.cjs" "$VIEW/comparison-preview" webkit
 - 인원별 추가 실험은 `scale_commit`을 함께 기록한 경우에만 `repeats`에 `scale`을 지정할 수 있다. 이 실험은 공개 자료를 다시 이용하므로 `independent`에 넣을 수 없다. 첫 재생의 순서가 FHD·HD·광각이면 재검사는 광각·HD·FHD이고, HD·FHD·광각이면 광각·FHD·HD이다. 등록 인물과 촬영 시점의 순서는 두 경우 모두 바꾸지 않는다.
 - 추가 입력 폴더는 `RUN/<study>/<study>-<camera>/`다. 1·2차는 원래 등록 프레임과 바이트 단위로 대조한다. 규모군은 2차의 기존 장면도 재사용했다. 3차 이후 등록부터 다시 측정한다. [1차](../../docs/results/heads-448-plan.md), [2차](../../docs/results/heads-448-blind.md), [3차](../../docs/results/heads-448-third.md), [4차](../../docs/results/heads-448-fourth.md), [5차](../../docs/results/heads-448-fifth.md) 및 [실행 순서](../../docs/results/heads-448-order.md)를 참조한다.
 - 최초와 순서 변경 재생은 판단별 근거를 서로 대조하며 합산하지 않는다. 동일한 프레임 처리 시간까지 통째로 복사한 기록은 인정하지 않는다.
+- Android 개발용 기본 6종은 직접 대조도 기록한 경우에만 `repeats`에 `core`를 넣는다. 첫 순서는 `fast fhd five hd upright wide`, 재검사는 `wide upright hd five fhd fast`다. 이 재검사는 4·5차의 처음 보는 방문과 분리한다. 기존 실행과 재검사 양쪽의 촬영 순서별 SHA-256은 [compare_order.py](compare_order.py)의 `CORE_PROOF`로 대조한다. 재검사를 실행하면 `repeat/an-core.tsv`와 `repeat/an-core-direct.tsv`를 함께 남긴다.
 - 여덟 명의 동적 등록을 추가로 검사했다면 Apple의 `sessions`에 `ap-pairs`와 `ap-laps`를 지정하고 `gallery_revisions` 배열에 등록 진단과 판정 사유 출력 커밋의 40자리 해시를 차례로 넣는다. 같은 후보의 `admission/gallery/`에 `orders.csv`, `duplicates.csv`, `scans.csv`, `causes.csv`를 모두 두어야 한다. 보류자를 포함한 명단과 정면 보완 명단을 분리하고 기존 판정과 다중 근거가 모두 일치한 결과를 우선 표시한다.
 - [별도 등록 실험](fusion/README.md)의 `C4c` 첫 동작은 같은 후보의 `admission/`에서 `summary.csv`, `distances.csv`, `unfinished.csv`를 검산한다. 이때 `sessions`에 `ap-laps`를 포함하고 `enrollment_commit`에 합성 깊이 보조 커밋의 40자리 해시를 지정한다. 15Hz와 30Hz는 같은 동작의 재생 자료다. 각 조건에서 완료한 인원은 최대 8명이므로 최근접 순위 방식의 P95가 최댓값이다. 평면·깊이 누락·RGB 재생이 하나라도 등록되면 해당 후보를 배포 불가로 표시한다.
 - 촬영을 마친 뒤 중복을 검사하는 실험은 `deferred_commit`에 후속 실험의 40자리 커밋 해시를 지정한다. 첫 동작의 `admission/checksums.csv`와 `admission/deferred/{checksums,outcomes,first-change}.csv`를 둔다. 공통 입력·기존 판독의 지문과 실제 방문별 집계를 대조한다. 동일인 재등록 차단, 다른 사람을 추가할 수 있는 경우, 평면·깊이 누락·RGB 고정 재생을 별개로 해석한다.
@@ -121,6 +122,7 @@ Apple의 `supported` 계열은 정적 `Q`와 직접 비교 `D`를 함께 출력�
 | `gallery_summary.csv`, `gallery_orders.csv`, `gallery_duplicates.csv` | 8명 등록과 재등록 시도 및 명단별 대조 |
 | `gallery_scans.csv`, `gallery_causes.csv` | 두 판정의 일치 여부와 직접 대조에서 결론을 내리지 못한 사유 |
 | `direct_summary.csv`, `mixed_summary.csv`, `repeat_summary.csv` | 직접 대조의 변화, 관측 도중 인물이 바뀐 시험, 순서를 바꾼 재실행 |
+| `repeat_core_cells.csv`, `repeat_core_visits.csv`, `repeat_core_registrations.csv` | Android 기본 6종 재검사에 한해 첫 후보 실행과 역순 재실행을 대조한 주 명단의 18개 조건, 방문 및 등록 기록 |
 | `repeat_scale_summary.csv`, `repeat_scale_mutual.csv` | 재검사한 인원별 명단, D·O 단독 등록의 양방향 대조 |
 
 CSV는 `evidence.zip`에 묶여 있다. 비어 있는 선택 검사 파일은 생략한다. 실행한 범위는 `versions.csv`에서 확인한다. 명단에 없는 인물은 세 관측의 근거를 갖추고 명시적으로 거부한 경우만 성공이다. 동률, 판정 불가, 미완료와 명단 부재를 명시적 거부로 세지 않는다.
