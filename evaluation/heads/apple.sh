@@ -25,6 +25,7 @@ case "$kind" in
   supported-neutral-cost) support=1; admission=1; kind=surface-motion; depth_enrollment=1; cadence=2 ;;
   supported-front-signal) support=1; admission=4; kind=surface-motion; depth_enrollment=1 ;;
   residual-front-signal) support=1; admission=4; kind=surface-motion; depth_enrollment=1; residual=1 ;;
+  residual-depth-admission) support=1; admission=1; kind=surface-motion; depth_enrollment=1; residual=1 ;;
   residual-check) kind=paired-check; residual=1 ;;
   supported-gallery) support=1; admission=2; kind=surface-motion; depth_enrollment=1 ;;
   supported-deferred) support=1; admission=3; kind=surface-motion; depth_enrollment=1 ;;
