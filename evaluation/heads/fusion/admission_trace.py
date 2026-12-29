@@ -14,7 +14,13 @@ OUTCOMES = (
     "presentation",
     "duplicate-not-detected",
 )
-DISTANCES = {"laps-fhd": (650, 1000), "far-fhd": (1500, 2000), "rate-fhd": (1500, 2000)}
+DISTANCES = {
+    "laps-fhd": (650, 1000),
+    "far-fhd": (1500, 2000),
+    "rate-fhd": (1500, 2000),
+    "far-laps-fhd": (1500, 2000),
+    "rate-laps-fhd": (1500, 2000),
+}
 
 
 def check(valid, issue):
@@ -138,7 +144,7 @@ def load(path):
                 source.removeprefix("negative-") if source.startswith("negative-") else "mesh"
             )
             check(sensor == expected, "sensor")
-            expected_ms = round(index * 1000 / (30 if dataset == "rate-fhd" else 15))
+            expected_ms = round(index * 1000 / (30 if dataset.startswith("rate-") else 15))
             check(int(ms) == expected_ms, "unexpected capture interval")
             pending = (dataset, frame, source)
             tick = int(ms)
@@ -161,7 +167,9 @@ def load(path):
             check((int(elapsed), int(regress), int(reset)) == (tick, drops, clears), "progress")
             check(previous == counts(final), "last direction counts")
             if state == "unfinished":
-                check(tick == (10200 if dataset == "laps-fhd" else 5400), "truncated attempt")
+                check(
+                    tick == (10200 if dataset.endswith("laps-fhd") else 5400), "truncated attempt"
+                )
             check(
                 start
                 and end
