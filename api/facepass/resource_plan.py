@@ -223,7 +223,7 @@ def evaluate(
     affiliation = example_group
     companions = []
     if roster and policy_roster and preview is None:
-        plan.companions = room_members.redeem(ctx, site, ref, roster, member, now)
+        plan.companions = room_members.redeem(ctx, site, ref, roster, member, now, policy_roster)
         companions = [user.user for user in plan.companions.values()]
     elif editing and policy_roster:
         companions = [

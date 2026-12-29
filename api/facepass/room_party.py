@@ -94,6 +94,7 @@ class Consent(Data):
     resource_id: UUID
     role: Role
     agree: StrictBool
+    count_quota: StrictBool
 
 
 def validate(policy: Policy | None, roster: Roster | None, quantity: int):

@@ -10,13 +10,27 @@ from . import resource_policy
 from .db import Scope
 from .member_access import LIVE
 from .room_party import NOTICE, Consent, Policy, Roster
+from .security import canonical
 
 
-def proof(ctx: Scope, site: UUID, room: UUID, code: str) -> bytes:
-    return ctx.cfg.mac("room-invitation", ctx.org.bytes + site.bytes + room.bytes + code.encode())
+def proof(ctx: Scope, site: UUID, room: UUID, code: str, options: Policy) -> bytes:
+    return ctx.cfg.mac(
+        "room-invitation",
+        ctx.org.bytes
+        + site.bytes
+        + room.bytes
+        + code.encode()
+        + canonical(options.model_dump(mode="json")),
+    )
 
 
-def issue(ctx: Scope, account: UUID, session: bytes, data: Consent, now: int, expiry: int):
+def issue(
+    ctx: Scope, account: UUID, session: bytes, data: Consent, now: int, expiry: int, options: Policy
+):
+    if data.count_quota != options.count_quota:
+        raise HTTPException(
+            409, "개인 한도 적용 조건이 바뀌었습니다. 페이지를 새로 열고 다시 확인해 주세요."
+        )
     if not data.agree or not ctx.site:
         raise HTTPException(422, "동반 참여와 정보 제공에 동의해 주세요.")
     code = f"{secrets.randbelow(10**12):012}"
@@ -36,7 +50,7 @@ def issue(ctx: Scope, account: UUID, session: bytes, data: Consent, now: int, ex
             data.resource_id,
             account,
             session,
-            proof(ctx, ctx.site, data.resource_id, code),
+            proof(ctx, ctx.site, data.resource_id, code, options),
             data.role,
             NOTICE,
             now,
@@ -56,13 +70,19 @@ class Verified:
 
 
 def redeem(
-    ctx: Scope, site: UUID, room: UUID, roster: Roster, applicant: UUID | None, now: int
+    ctx: Scope,
+    site: UUID,
+    room: UUID,
+    roster: Roster,
+    applicant: UUID | None,
+    now: int,
+    options: Policy,
 ) -> dict[str, Verified]:
     offered = {entry.code: entry.role for entry in roster.entries if entry.code}
     if not offered:
         return {}
     ctx.contract.require("member")
-    keys = {proof(ctx, site, room, code): code for code in offered}
+    keys = {proof(ctx, site, room, code, options): code for code in offered}
     # Consume only in the same transaction as the final reservation. A failed
     # time/roster check rolls back every deletion. Acquire locks in a stable order.
     matches = ctx.conn.execute(

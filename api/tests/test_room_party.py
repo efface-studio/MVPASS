@@ -48,8 +48,12 @@ def reservation(t, key, ref, *entries, hour=10):
     return d
 
 
-def confirm(b, ref, role="adult"):
-    issued = b.send("POST", "companion-pass", {"resource_id": ref, "role": role, "agree": True})
+def confirm(b, ref, role="adult", quota=False):
+    issued = b.send(
+        "POST",
+        "companion-pass",
+        {"resource_id": ref, "role": role, "agree": True, "count_quota": quota},
+    )
     assert len(issued["code"]) == 12 and issued["code"].isdigit()
     assert epoch() < issued["expires_at"] <= epoch() + 900
     return {"role": role, "code": issued["code"]}
@@ -118,8 +122,18 @@ def test_member_pass_session_room_role_privacy_and_single_use(trial):
     room_config(t, base, {"mode": "simple"})
     options(t, False, False)
     assert {r["id"] for r in b.send("GET", "companion-rooms")["items"]} == {ref, other}
-    b.send("POST", "companion-pass", {"resource_id": ref, "role": "adult", "agree": False}, 422)
-    b.send("POST", "companion-pass", {"resource_id": base, "role": "adult", "agree": True}, 409)
+    b.send(
+        "POST",
+        "companion-pass",
+        {"resource_id": ref, "role": "adult", "count_quota": False, "agree": False},
+        422,
+    )
+    b.send(
+        "POST",
+        "companion-pass",
+        {"resource_id": base, "role": "adult", "count_quota": False, "agree": True},
+        409,
+    )
     old = confirm(b, ref)
     b.send("DELETE", "companion-pass/" + ref, expect=204)
     apply(t, "submit", reservation(t, key, ref, old), 422)
@@ -164,6 +178,24 @@ def test_member_pass_session_room_role_privacy_and_single_use(trial):
         ).fetchone()
 
 
+def test_policy_change_invalidates_unspent_permissions(trial):
+    t = trial
+    ref = resource(t)
+    b = Browser(t).active()
+    key = portal(t)
+    room_config(t, ref, {"mode": "members"})
+    entry = confirm(b, ref)
+    room_config(t, ref, {"mode": "members", "count_quota": True}, revision=1)
+    b.send(
+        "POST",
+        "companion-pass",
+        {"resource_id": ref, "role": "adult", "agree": True, "count_quota": False},
+        409,
+    )
+    apply(t, "submit", reservation(t, key, ref, entry), 422)
+    apply(t, "submit", reservation(t, key, ref, confirm(b, ref, quota=True)), 201)
+
+
 def test_consumption_is_atomic_under_failure_and_race(trial):
     t = trial
     ref = resource(t)
@@ -195,13 +227,13 @@ def test_member_companion_may_also_consume_site_quota(trial):
     opts = {"audience": "members", "quota": {"scope": "site", "weekly": 1}}
     room_config(t, ref, {"mode": "members", "count_quota": True}, opts)
     room_config(t, other, None, opts)
-    entry = confirm(guest, ref)
+    entry = confirm(guest, ref, quota=True)
     t.http.cookies.delete(COOKIE)  # the applicant uses a different browser
     owner = Browser(t, "owner-1").active()
     owner.send("POST", "applications", reservation(t, None, ref, entry), 201)
     guest.login()
     guest.send("POST", "applications", reservation(t, None, other, hour=13), 409)
-    replacement = confirm(guest, ref)
+    replacement = confirm(guest, ref, quota=True)
     t.http.cookies.delete(COOKIE)
     owner2 = Browser(t, "owner-2").active()
     owner2.send("POST", "applications", reservation(t, None, ref, replacement, hour=14), 409)

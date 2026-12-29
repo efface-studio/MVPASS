@@ -459,7 +459,9 @@ def companion_pass(data: room_party.Consent, ctx: Member = Depends(member)):
     rules = booking_rules.effective(ctx, ctx.site, room["id"])
     if not rules or not rules.roster or "member" not in rules.roster.methods(data.role):
         raise HTTPException(409, "이 공간에서는 회원 참여 번호를 사용하지 않습니다.")
-    return room_members.issue(ctx, ctx.account, ctx.digest, data, epoch(), ctx.expires)
+    return room_members.issue(
+        ctx, ctx.account, ctx.digest, data, epoch(), ctx.expires, rules.roster
+    )
 
 
 @router.delete("/companion-pass/{room}", status_code=204)
