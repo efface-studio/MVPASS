@@ -26,8 +26,19 @@ class Candidate:
 
     def __post_init__(self):
         check(self.platform in PLATFORMS, "platform")
-        check(re.fullmatch(r"v[1-9][0-9]*", self.version), "candidate id")
+        check(
+            self.version == "locked" or re.fullmatch(r"v[1-9][0-9]*", self.version),
+            "candidate id",
+        )
         check(re.fullmatch(r"[0-9a-f]{7,40}", self.commit), "revision")
+        if self.version == "locked":
+            check(
+                self.platform == "ap"
+                and not self.studies
+                and self.sessions == ("ap-pairs",),
+                "expected the frozen enrollment-only ablation",
+            )
+            return
         check(
             len(self.studies) == len(set(self.studies))
             and set(self.studies) <= set(CHECKS)
@@ -61,6 +72,11 @@ class Inputs:
         check(
             keys and len(keys) == len(self.candidates), "duplicate or missing candidate"
         )
+        check(
+            ("ap", "locked") not in keys
+            or any(p == "ap" and v != "locked" for p, v in keys),
+            "missing paired candidate",
+        )
         self.digests = verified_inputs(original / "inputs")
         for study in NOVEL:
             if any(study in c.studies for c in self.candidates):
@@ -88,8 +104,12 @@ class Inputs:
             version = "original"
         else:
             check(candidate.platform == platform, "platform mismatch")
-            path = candidate.folder(self.root) / f"{platform}-{key}.tsv"
             version = candidate.version
+            if version == "locked":
+                check(key == "pairs", "unexpected diagnostic run")
+                path = self.root / "apple/provisional/locked-pairs.tsv"
+            else:
+                path = candidate.folder(self.root) / f"{platform}-{key}.tsv"
         with path.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
         self.digests[f"{version}/{path.name}"] = digest

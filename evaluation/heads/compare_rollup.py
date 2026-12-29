@@ -112,6 +112,11 @@ class Report:
                 self._original_clips[session] = clips
             else:
                 sample = list(align(self._original_clips[session], clips))
+                if key["version"] == "locked":
+                    check(
+                        sample and all(panel == "shared" for panel, _, _ in sample),
+                        "diagnostic enrollment changed",
+                    )
                 self.append("motion_changes", scope, change_rows(sample))
                 self.append("motion_panels", scope, panels(sample))
 
@@ -145,7 +150,8 @@ class Report:
                         self.paired(c, stage, originals[engine][stage], after)
                     )
             self.dynamic(c.key, c)
-            self.entries.append({**c.key, "commit": c.commit, "panels": panels})
+            if c.version != "locked":
+                self.entries.append({**c.key, "commit": c.commit, "panels": panels})
         actual = sum(
             r["blocked"] for table in ("motion", "security") for r in self.rows[table]
         )
