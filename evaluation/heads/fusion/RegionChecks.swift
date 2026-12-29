@@ -41,6 +41,14 @@ struct RegionChecks {
         check([], [enrolled], "incomplete")
         check(probes, [], "empty")
         check([first, first, other], [enrolled], "changed")
+        // Every single pair is above 0.80. The sudden change, in any slot,
+        // still makes these three frames unsuitable for identification.
+        let intruder = try view(unit(0.92))
+        for i in probes.indices {
+            var mixed = probes
+            mixed[i] = intruder
+            check(mixed, [enrolled], "changed")
+        }
         check([other, other, other], [enrolled], "unknown")
         check(probes, [enrolled, enrolled], "ambiguous")
         check(probes, [enrolled], "match", 0)
