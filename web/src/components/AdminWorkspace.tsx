@@ -10,7 +10,8 @@ import { errorText, query, request, useResource } from "@/lib/api";
 import { allowed, can } from "@/lib/features";
 import { origin } from "@/lib/publicSite";
 import type { Context, Device, Filter, Session, Site, Tab } from "@/lib/types";
-import { focusDialogTrigger, Loading } from "./Shared";
+import { WindowStrip, WorkspaceFrame } from "./desk/WorkspaceFrame";
+import { Loading } from "./Shared";
 import { HeaderMenu, useMenuPlacement, WorkspaceNavigation } from "./WorkspaceNavigation";
 import { Performance } from "./Performance";
 import { Dashboard, HistoryPage, AuditPage } from "./Reports";
@@ -100,7 +101,8 @@ export default function Workspace({ session, demo, signOut, operatorCsrf }: { se
   };
   const showMenu = () => drawer.current?.showModal();
   return <OrganizationBrand name={session.organization} branding={brand.data}>
-    <div className={session.platform ? "shell managed-shell" : "shell"} data-placement={layout.placement} onClickCapture={focusDialogTrigger}>
+    <WorkspaceFrame className={session.platform ? "managed-shell" : ""} placement={layout.placement}
+      current={name ?? ""} roleName={session.platform ? "서비스 운영자" : session.role === "owner" ? "기관 관리자" : session.role === "manager" ? "사업장 관리자" : "조회 담당자"}>
     <a href="#content" className="skip">본문으로 이동</a>
     <WorkspaceBar items={items} ctx={ctx} showMenu={showMenu} logout={logout} ready={ready}>
       <HeaderMenu items={items} current={tab} navigate={go} layout={layout}/>
@@ -112,6 +114,7 @@ export default function Workspace({ session, demo, signOut, operatorCsrf }: { se
       <button className="btn" onClick={() => { drawer.current?.close(); void logout(); }}>로그아웃</button>
     </WorkspaceNavigation>
     <div className="workarea">
+      <WindowStrip items={items} current={tab} navigate={go}/>
       <main id="content" tabIndex={-1} ref={main}>
         <div className="page-title"><div><h1>{name}</h1>
           {tab === "dashboard" && <span className="muted">{new Intl.DateTimeFormat("ko-KR", { dateStyle: "full", timeZone: "Asia/Seoul" }).format(new Date())}</span>}
@@ -143,5 +146,5 @@ export default function Workspace({ session, demo, signOut, operatorCsrf }: { se
       </main>
     </div>
     {notice && <div className="toast" role="status">{notice}</div>}
-  </div></OrganizationBrand>;
+  </WorkspaceFrame></OrganizationBrand>;
 }

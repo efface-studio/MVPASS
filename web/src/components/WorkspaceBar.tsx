@@ -11,6 +11,7 @@ import { can } from "@/lib/features";
 import { origin } from "@/lib/publicSite";
 import type { Context, Tab } from "@/lib/types";
 import type { MenuItem } from "./WorkspaceNavigation";
+import { AccountLabel, DeskActions } from "./desk/WorkspaceFrame";
 import { UnifiedSearch } from "./UnifiedSearch";
 import { Brand } from "./Shared";
 import { ToolPopup } from "./ConsoleTools";
@@ -52,6 +53,7 @@ export function WorkspaceBar({ ctx, showMenu, logout, ready, items, children }: 
     {children}
     <div className="tools">
       <UnifiedSearch key={ctx.session.org_id+ctx.site} area="admin" ctx={ctx} items={items}/>
+      <DeskActions/>
       <button className="tool-button refresh-tool" onClick={() => ctx.refresh()} aria-label="새로고침" data-tip="새로고침"><RefreshCw /></button>
       {can(session,"kiosk")&&<ToolPopup label="단말 알림" icon={<><Bell/>{alerts.length > 0 && <span className="rail-count">{alerts.length}</span>}</>}>
         {!ready ? <p>단말 정보를 확인할 수 없습니다.</p> : alerts.length === 0
@@ -71,7 +73,7 @@ export function WorkspaceBar({ ctx, showMenu, logout, ready, items, children }: 
           {can(session,"manual")&&<button className="tool-choice" onClick={() => go("visits",{add:true})}><UserRoundCheck />직접 출석 확인</button>}
           {can(session,"kiosk")&&<button className="tool-choice" onClick={() => go("devices",{add:true})}><Tablet />키오스크 등록</button>}
         </ToolPopup>}
-      <ToolPopup label="내 계정" className="account-tool" icon={<span className="avatar">{session.login.charAt(0).toUpperCase()}</span>}>
+      <ToolPopup label="내 계정" className="account-tool" icon={<AccountLabel login={session.login}/>}>
         <div className="profile"><b>{session.login}</b><small>{session.organization} · {account}</small></div>
         {!session.platform && <>
           <small>로그인 만료 {stamp(session.expires_at)}</small>

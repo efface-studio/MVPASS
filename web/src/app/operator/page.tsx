@@ -10,6 +10,7 @@ import "../console.css";
 import "./workspace.css";
 import "./account.css";
 import "./users.css";
+import "../desk.css";
 
 export const metadata = {
   title:"MVPASS · 서비스 운영자",
