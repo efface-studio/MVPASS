@@ -11,6 +11,10 @@ struct Motion {
         var last: Int64 = 0
         for frame in visit {
             try autoreleasepool { try session.observe(frame, source: source, sampler: sampler) }
+            if source.hasPrefix("solo-") {
+                let readings = session.directionCounts.map(String.init).joined(separator: ",")
+                evidence("D", frame.dataset, frame.key, readings)
+            }
             last = frame.ms
             if session.status != "unfinished" { break }
         }
@@ -54,6 +58,19 @@ struct Motion {
 
     static func main() throws {
         let args = CommandLine.arguments
+        if args.count == 3, args[1] == "solo" {
+            // Historical controls for a first-time user, with an entirely empty
+            // gallery on every attempt. No comparison or import into another run.
+            let test = try Motion(sampler: Sampler())
+            let clips = try Exposure.schedule(URL(fileURLWithPath: args[2]))
+            let enrollments = clips.filter { $0[0].task == "enroll" }
+            guard !enrollments.isEmpty else { throw Retry("no-enrollments") }
+            for visit in enrollments {
+                var isolated = Roster()
+                try test.replay(visit, .mesh, source: "solo-" + String(visit[0].range), roster: &isolated)
+            }
+            return
+        }
         guard args.count >= 4, let mode = Observation(rawValue: args[1]) else { throw Retry("mode") }
         let clips = try args.dropFirst(2).flatMap { try Exposure.schedule(URL(fileURLWithPath: $0)) }
         try Motion(sampler: Sampler()).run(clips, mode: mode)
