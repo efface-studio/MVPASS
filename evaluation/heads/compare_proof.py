@@ -330,6 +330,45 @@ def gallery_notes(items):
     yield ""
 
 
+def target_notes(rows):
+    yield "## 개발 자료에서 99.8% 목표 확인"
+    yield ""
+    yield "첫 판독에서 본인과 명단 밖 방문자의 명시적 거부를 각각 집계했다. 거리 동률은 정답률에서 분리하되 오선택 점검에 포함한다. 모호·불일치·미완료는 분모에 남긴다. 같은 방문을 여러 명단에 대조한 결과로, 실사용자의 인증률은 미검증이다."
+    yield ""
+    yield "두 플랫폼에서 공개한 여덟 묶음만 집계했다. 4·5차 독립 시험 및 반복 재생은 뺐다. 성적을 확인한 뒤 99.8% 이상인 묶음만 선별하면 선택 편향이 발생한다. 전체 판단에는 선별 전 결과를 사용한다."
+    yield ""
+    yield "| 플랫폼 | 선별 기준 | 묶음 | 전체 정답 | 본인 일치 | 명단 외 명시 거부 | 동률 | 오선택 |"
+    yield "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |"
+    for r in rows:
+        engine = {"ap": "Apple 4C", "an": "Android 4D", "combined": "두 플랫폼"}[
+            r["engine"]
+        ]
+        label = {
+            "all": "선별 전",
+            "met_total": "전체 99.8% 이상",
+            "met_both": "둘 다 99.8% 이상",
+        }[r["subset"]]
+        counts = [
+            f"{r[a]:,}/{r[b]:,}" if r[b] else "미검증"
+            for a, b in (
+                ("included", "available"),
+                ("hits", "eligible"),
+                ("correct", "members"),
+                ("explicit_unknown", "nonmembers"),
+            )
+        ]
+        yield (
+            "| "
+            + " | ".join(
+                [engine, label, *counts, f"{r['ties']:,}", f"{r['blocked']:,}"]
+            )
+            + " |"
+        )
+    yield ""
+    yield "세부 자료는 `target_studies.csv`에서 묶음별로, `target_rosters.csv`에서 명단별로 확인할 수 있다. 정답 수에 500을 곱한 값이 분모에 499를 곱한 값 이상일 때만 통과다."
+    yield ""
+
+
 def document(rows, digests):
     lines = [
         "# 합성 얼굴 대조 결과와 재현 기록",
@@ -346,6 +385,8 @@ def document(rows, digests):
         "최초 검증에 사용한 묶음만 `independent`로 표기한다. 공개된 뒤 반복한 촬영과 재검사는 독립 방문 수에 더하지 않았다. 등록이 보류된 사람과 처음 나타난 사람은 서로 다른 집단이다.",
         "",
     ]
+    if rows.get("target_subsets"):
+        lines.extend(target_notes(rows["target_subsets"]))
     if rows.get("phone_order"):
         lines.extend(phone_notes(rows, digests))
     if rows.get("enrollment_light"):
