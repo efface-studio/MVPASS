@@ -85,6 +85,16 @@ struct Checks {
         var poor = narrow
         poor.originalEyeSpan = 10
         precondition(NativeDetail().distance(poor, width: 120) == "closer")
+        func crop(_ width: Double, x: Double = 60, eye: Double = 52) -> Face {
+            var points = narrow.marks
+            points[0] = Point(x: eye, y: 55)
+            return Face(center: Point(x: x, y: 60), width: width, yaw: 0, marks: points)
+        }
+        // A measured scale disagreement is corrected only if the five points
+        // and original eye span agree. A different track still blocks fusion.
+        precondition(NativeDetail.trackingWidth(narrow, crop(68), crop(69)) == 68)
+        precondition(NativeDetail.trackingWidth(narrow, crop(68), crop(69, eye: 50)) == 50)
+        precondition(NativeDetail.trackingWidth(narrow, crop(68), crop(69, x: 68)) == nil)
         print("paired checks passed")
     }
 }
