@@ -82,6 +82,8 @@ final class ReplayLog {
             }
             times[name] = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
             guard log.frames == count else { throw Retry("missing-frames") }
+            // A scale pass can end at e.g. 873 frames between UI refreshes.
+            if !count.isMultiple(of: 10) { log.update(count) }
             try log.lines.write(to: staging.appendingPathComponent(name + ".tsv"), options: .atomic)
         }
         let meta: [String: Any] = [
