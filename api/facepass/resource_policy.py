@@ -273,15 +273,22 @@ def quota_history(
     exclude: UUID | None = None,
 ):
     return ctx.conn.execute(
-        """SELECT kind,resource_id,linked_id,starts,ends,state,quantity,finished_at,conditions,rental,settled,linked_settled
-           FROM applications WHERE org_id=%s AND site_id=%s AND member_user=%s
+        """SELECT kind,resource_id,linked_id,starts,ends,state,
+                  CASE WHEN member_user=%s THEN quantity ELSE 1 END AS quantity,
+                  finished_at,conditions,rental,settled,linked_settled
+           FROM applications a WHERE org_id=%s AND site_id=%s AND
+            (member_user=%s OR EXISTS (
+                SELECT FROM room_members rm WHERE (rm.org_id,rm.site_id,rm.application_id)=(a.org_id,a.site_id,a.id)
+                AND rm.user_id=%s AND rm.charge_quota))
            AND kind IN ('room','item') AND state NOT IN ('declined','canceled')
            AND id IS DISTINCT FROM %s::uuid AND
               (state='in_use' OR (state IN ('pending','approved') AND coalesce(deadline,pickup_until,ends)>%s)
                 OR (state='completed' AND ((starts>=%s AND starts<%s) OR finished_at>%s)))""",
         (
+            person,
             ctx.org,
             site,
+            person,
             person,
             exclude,
             now,

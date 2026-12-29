@@ -22,6 +22,8 @@ from . import (
     rentals,
     resource_plan,
     resource_policy,
+    room_members,
+    room_party,
     sheets,
 )
 from .admin import page
@@ -85,6 +87,7 @@ class Contact(Data):
 
 class Submission(Data):
     party: center_spaces.Party | None = None
+    roster: room_party.Roster | None = Field(default=None, repr=False)
     wait: bool = Field(default=False, strict=True)
     nonce: Digest
     kind: Kind
@@ -102,6 +105,8 @@ class Submission(Data):
 
     @model_validator(mode="after")
     def valid(self):
+        if self.roster and (self.party or self.kind != "room"):
+            raise ValueError("공간 대관에 맞는 동반자 명단을 입력하세요.")
         if self.wait and not self.event_id:
             raise ValueError("행사에서만 대기 신청이 가능합니다.")
         if self.rental:
@@ -793,7 +798,7 @@ def submit(
     digest = receipt_hash(ctx, site, data.nonce)
     body = data.model_dump(mode="json", exclude={"key"})
     # A replay of a request from before the form migration must keep its hash.
-    for key in ("agreement", "linked_agreement", "member_id", "wait", "party"):
+    for key in ("agreement", "linked_agreement", "member_id", "wait", "party", "roster"):
         if not body.get(key):
             body.pop(key, None)
     if walk_in:
@@ -900,11 +905,15 @@ def submit(
             walk_in=walk_in,
             boundary=walk_until is not None,
             expected_end=walk_until,
+            roster=data.roster,
             now=now,
         )
         rental, pickup_until, started_at = decision.rental, decision.pickup, decision.started
         starts, ends, automatic = decision.starts, decision.ends, decision.approved
         cancel_until, conditions, deadline = decision.cancel, decision.snapshot, decision.deadline
+        if data.roster:
+            contact["companions"] = room_members.answers(data.roster, decision.companions or {})
+            contact["party_notice"] = room_party.NOTICE
         if center_room:
             if not automatic or not conditions:
                 raise HTTPException(409, "센터 공통 규정을 확인해 주세요.")
@@ -982,6 +991,14 @@ def submit(
     ).fetchone()
     if center_room:
         center_spaces.record(ctx, site, ref, participants)
+    elif data.roster and decision.companions:
+        room_members.record(
+            ctx,
+            site,
+            ref,
+            decision.companions,
+            room_party.Policy.model_validate(conditions["roster"]),
+        )
     ctx.audit(
         {
             "public": "application.received",

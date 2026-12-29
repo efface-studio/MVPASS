@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import HTTPException
 
-from . import booking_rules, rentals, timetable
+from . import booking_rules, rentals, room_members, room_party, timetable
 from . import resource_policy as policy
 from .db import Scope
 from .occupancy import check_capacity
@@ -23,6 +23,7 @@ class Plan:
     cancel: int | None = None
     rental: dict | None = None
     snapshot: dict | None = None
+    companions: dict[str, room_members.Verified] | None = None
 
 
 def controls(snapshot: dict | None) -> Conditions:
@@ -90,6 +91,7 @@ def evaluate(
     walk_in: bool = False,
     boundary: bool = False,
     expected_end: int | None = None,
+    roster: room_party.Roster | None = None,
 ) -> Plan:
     ref = resource["id"]
     kind = resource["kind"]
@@ -137,6 +139,19 @@ def evaluate(
                 409, "신청 중 종료 시각이 바뀌었습니다. 이용 시간을 다시 선택해 주세요."
             )
         plan.starts, plan.ends, plan.started = starts, ends, now
+    policy_roster = room.roster if room else None
+    if policy_roster:
+        policy_roster.require_available(ctx)
+        if quantity > policy_roster.maximum + 1:
+            raise HTTPException(422, f"동반자는 최대 {policy_roster.maximum}명입니다.")
+    if editing:
+        saved = (editing.get("conditions") or {}).get("roster")
+        if saved != (policy_roster.model_dump(mode="json") if policy_roster else None):
+            raise HTTPException(409, "동반자 규칙이 바뀌었습니다. 새로 신청해 주세요.")
+        if saved and quantity != editing["quantity"]:
+            raise HTTPException(409, "동반자 명단과 함께 인원을 변경해 주세요.")
+    elif preview is None:
+        room_party.validate(policy_roster, roster, quantity)
     if not room and not item:
         if editing:
             raise HTTPException(409, "이용 규칙이 바뀌었습니다. 담당자에게 문의해 주세요.")
@@ -206,8 +221,36 @@ def evaluate(
             editing.get("conditions") or {}
         ).get("review_changes", True)
     affiliation = example_group
+    companions = []
+    if roster and policy_roster and preview is None:
+        plan.companions = room_members.redeem(ctx, site, ref, roster, member, now)
+        companions = [user.user for user in plan.companions.values()]
+    elif editing and policy_roster:
+        companions = [
+            row["user_id"]
+            for row in ctx.conn.execute(
+                """SELECT user_id FROM room_members WHERE org_id=%s AND site_id=%s AND application_id=%s""",
+                (ctx.org, site, editing["id"]),
+            )
+        ]
+        if len(companions) != (editing.get("conditions") or {}).get("party_verified", 0):
+            raise HTTPException(409, "동반 회원 자격이 바뀌었습니다. 참여 명단을 확인해 주세요.")
+    for person in sorted([*companions, *([member] if member else [])]):
+        policy.member_lock(ctx, site, person)
+    if companions and policy_roster:
+        room_members.check(
+            ctx,
+            site,
+            resource,
+            plan.starts,
+            plan.ends,
+            now,
+            rules,
+            policy_roster,
+            companions,
+            exclude,
+        )
     if member:
-        policy.member_lock(ctx, site, member)
         through = (
             plan.ends
             if rules.require_valid_until_end or linked_rules.require_valid_until_end
@@ -259,6 +302,12 @@ def evaluate(
             plan.approved = False
     summary = rules.model_dump(mode="json", exclude_defaults=True)
     summary["scheduled"] = calendar is not None
+    if policy_roster:
+        summary["roster"] = policy_roster.model_dump(mode="json")
+        summary["party_verified"] = len(companions)
+        summary["change_quantity"] = False
+        if not rules.change_time:
+            summary["change_count"] = 0
     if walk_in:
         summary["walk_in"] = True
         summary["walk_end"] = "boundary" if boundary else "duration"
