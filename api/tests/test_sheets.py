@@ -209,6 +209,30 @@ def test_platform_permissions_detail_privacy_and_tenant_delegation(trial):
     )
 
 
+def test_audit_device_link_uses_the_same_public_code_in_filters_and_excel(trial, app):
+    from tests.test_moveface import connect
+    from tests.test_visits import make_service
+
+    t = make_service(trial)
+    connect(t, app)
+    uri = ADMIN + "/audit"
+    display = "device.face_compare"
+    title = "얼굴 대조 기기 연결"
+    entries = t.http.get(uri).json()
+    assert display in {entry["action"] for entry in entries}
+    assert "moveface" not in str(entries)
+    filtered = t.http.get(uri, params={"action": display}).json()
+    assert filtered["total"] == 1 and filtered["actions"][display] == title
+    assert "moveface" not in str(filtered)
+    for q in (display, title):
+        assert t.http.get(uri, params={"q": q}).json()["items"] == filtered["items"]
+    assert t.http.get(uri, params={"q": "moveface"}).json()["total"] == 0
+    # Existing saved filters can still retrieve the original event without exposing its old code.
+    assert t.http.get(uri, params={"action": "device.moveface"}).json() == filtered
+    labels, n = opened(t.http.get(uri, params={"action": display, "excel": True}))
+    assert n == 1 and display in labels and title in labels and "moveface" not in str(labels)
+
+
 @pytest.mark.skipif(not os.getenv("FP_CONTROL_URL"), reason="운영자 테스트 DB 필요")
 def test_moveface_approval_dates_and_no_key(trial, app):
     from tests.test_moveface import HELLO, connect
