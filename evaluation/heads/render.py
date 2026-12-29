@@ -20,7 +20,8 @@ class Object(ct.Structure):
 
 class Projection(ct.Structure):
     _fields_ = [("width", ct.c_int), ("height", ct.c_int)] + [
-        (s, ct.c_float) for s in ("cx", "cy", "focal", "distance", "exposure", "fill")
+        (s, ct.c_float)
+        for s in ("cx", "cy", "focal", "distance", "exposure", "fill", "x", "y")
     ]
 
 
@@ -167,6 +168,7 @@ def draw(
     light=Lighting(),
     shift=(0, 0),
     samples=1,
+    offset=(0, 0),
 ):
     if (
         distance < 0.4
@@ -213,6 +215,7 @@ def draw(
         distance,
         light.exposure,
         light.fill,
+        *offset,
     )
     library()(
         objects,

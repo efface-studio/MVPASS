@@ -78,10 +78,10 @@ struct Light {
 
 struct Camera {
     int width, height;
-    float cx, cy, focal, distance, exposure, fill;
+    float cx, cy, focal, distance, exposure, fill, x, y;
     V project(V p) const {
         float inv = 1 / (distance - p.z);
-        return {cx + focal * p.x * inv, cy - focal * p.y * inv, inv};
+        return {cx + focal * (p.x + x) * inv, cy - focal * (p.y + y) * inv, inv};
     }
 };
 
@@ -90,7 +90,7 @@ inline uint8_t encode(float value) {
 }
 
 inline RGBA shade(int type, V tex, V pos, V normal, const Light &light, const Camera &cam) {
-    V view = (V{0, 0, cam.distance} - pos).unit();
+    V view = (V{-cam.x, -cam.y, cam.distance} - pos).unit();
     if (normal.dot(view) < 0)
         normal = normal * (-1);
     const bool skin = type == Skin, hair = type == Hair;
