@@ -388,6 +388,7 @@ test("운영자는 임의 기관에 시설 운영 예시를 적용하고 개별 
   await page.locator(".op-rules").getByLabel("화요일",{exact:true}).uncheck();
   await button(page,"예약 단위").click();
   await page.getByRole("option",{name:"30분",exact:true}).click();
+  await page.getByRole("group",{name:"기관 관리자가 선택할 수 있는 단위"}).getByLabel("15분").check();
   await button(page,"기관·단체·센터").click();
   await expect(registration).toBeChecked();
   await expect(option(page,"시설 실적 CSV")).not.toBeChecked();
@@ -404,6 +405,7 @@ test("운영자는 임의 기관에 시설 운영 예시를 적용하고 개별 
   await page.getByText("공간 예약 요일과 시간",{exact:true}).click();
   await expect(page.locator(".op-rules").getByLabel("화요일",{exact:true})).not.toBeChecked();
   await expect(button(page,"예약 단위")).toHaveText("30분");
+  await expect(page.getByRole("group",{name:"기관 관리자가 선택할 수 있는 단위"}).getByLabel("15분")).toBeChecked();
   await page.getByLabel("거주지 기준 지역").fill("연수구");
   await button(page,"변경 사항 저장").click();
   await expect(heading(page,"기업·기관 관리")).toBeVisible();

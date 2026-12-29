@@ -19,6 +19,7 @@ from facepass.main import create_app
 from facepass.manage import create_operator, migrate
 from tests.support import Trial, settings
 from tests.test_applications import portal, resource
+from tests.test_center_intervals import delegate
 from tests.test_center_members import child, enable, join
 from tests.test_center_spaces import space
 from tests.test_center_stats import visit
@@ -61,6 +62,7 @@ def check():
         with TestClient(create_app(cfg), base_url=origin) as client:
             center = Trial(client, cfg, authority)
             enable(center)
+            delegate(center, [15, 30])
             other = center.admin("POST", "/sites", {"name": "창작 지점"}, 201)["id"]
             for site in (center.site, other):
                 portal(center, site)
