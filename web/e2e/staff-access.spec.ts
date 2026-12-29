@@ -26,7 +26,8 @@ test("직원이 초대를 수락하고 다른 브라우저 한 곳을 종료한 
   await button(page,"입력 내용 숨기기").click();
   await field.fill(password);
   await button(page,"로그인").click();
-  await page.locator(".op-workspaces .op-row[href]").click();
+  await page.locator(".desk-companies .desk-pick").click();
+  await page.getByRole("link",exact("기관 정보 수정")).click();
   await page.getByRole("link",exact("관리자·사업장")).click();
   await button(page,"직원 초대").click();
   const modal=page.locator("dialog[open]");
