@@ -1,5 +1,6 @@
 "use client";
 
+import { RoomPartyFields } from "./RoomPartyFields";
 import { roomLimit, type Channel } from "@/lib/conditions";
 import { useServiceTime } from "./useServiceTime";
 import { useState, type ReactNode } from "react";
@@ -48,14 +49,17 @@ function assetLabel(asset: Asset, unit: string) {
 
 function RoomFields({asset,load,channel}:{asset:Asset;load:LoadSlots;channel:Channel}){
   const r=asset.conditions;
-  const {advisory,maximum,limited}=roomLimit(asset.units,r);
+  const {advisory,maximum:limit,limited}=roomLimit(asset.units,r);
+  const roster=asset.booking?.roster;
+  const maximum=roster?Math.min(limit,roster.maximum+1):limit;
   const [quantity,set]=useState(r?.minimum??1);
   const [minutes,choose]=useState(0);
   return <>
     <label>이용 인원<input name="quantity" type="number" inputMode="numeric" min={r?.minimum??1} max={maximum}
       step={r?.step??1} required defaultValue={r?.minimum??1} onChange={e=>{set(Number(e.target.value));choose(0);}}/>
-      <small>{advisory&&"권장 "+asset.units+"명 · "}최소 {r?.minimum??1}명{limited&&" · 최대 "+maximum+"명"}{(r?.step??1)>1&&" · "+r?.step+"명 단위"}</small></label>
+      <small>{advisory&&"권장 "+asset.units+"명 · "}최소 {r?.minimum??1}명{(limited||roster)&&" · 최대 "+maximum+"명"}{(r?.step??1)>1&&" · "+r?.step+"명 단위"}</small></label>
     <BookingSlots channel={channel} review={approvalNotice(asset,quantity)} key={quantity} resource={asset.id} policy={asset.booking} load={load} quantity={quantity} onMinutes={choose} cancelable={r?.allow_cancel!==false}/>
+    <RoomPartyFields policy={roster} quantity={quantity}/>
     <FeeNotice asset={asset} quantity={quantity} minutes={minutes}/>
   </>;
 }

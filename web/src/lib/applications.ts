@@ -1,3 +1,4 @@
+import { readRoster, type Companion } from "./roomParty";
 import type { PortalOptions } from "./servicePolicy";
 import type { Branding } from "./branding";
 import { readAnswers, type Answer, type EventItem, type FormDefinition } from "./forms";
@@ -136,6 +137,7 @@ export interface ApplicationCounts {
   overdue: number;
 }
 export interface Applicant {
+  companions?:Companion[];
   answers?:Answer[];
   name: string;
   affiliation: string;
@@ -197,5 +199,5 @@ export function readSubmission(data: FormData, kind: Kind, nonce: string) {
   if (!data.has("agree")) throw Error("개인정보 수집·이용 동의를 확인해 주세요.");
   const agreement=textField(data,"agreement")||undefined;
   const linked_agreement=textField(data,"linked_agreement")||undefined;
-  return { kind, nonce, wait:data.has("wait")||undefined, agreement, linked_agreement, resource_id, event_id, starts, ends, rental, quantity, contact, form:readAnswers(data), consent: consentVersion };
+  return { kind, nonce, roster:kind==="room"?readRoster(data,quantity):undefined, wait:data.has("wait")||undefined, agreement, linked_agreement, resource_id, event_id, starts, ends, rental, quantity, contact, form:readAnswers(data), consent: consentVersion };
 }
