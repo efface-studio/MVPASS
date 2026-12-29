@@ -166,6 +166,12 @@
       el("b", n(x.blocked), x.blocked ? "bad" : ""),
     ]);
     target.append(table("모든 보조 명단을 포함한 대조 건수", ["검사", "전체", "명단 외", "명단 외 선택", "본인 혼동", "동률 선택", "차단 합계"], dots));
+    const rest = el("details");
+    rest.append(el("summary", "정답과 판정 보류 내역"));
+    rest.append(table("전체 명단의 정답, 판정 보류와 누락", ["검사", "본인 일치", "명단 외 거부", "본인 거부", "모호·불일치", "표본 부족", "동률 보류"],
+      current.map(x => [studies[x.study], ratio(x.correct, x.members), ratio(x.explicit_unknown, x.nonmembers),
+        n(x.member_rejected), n(x.ambiguous + x.changed), n(x.incomplete), n(x.tie_unselected)])));
+    target.append(rest);
   }
 
   function sessions(rows, target) {
@@ -194,6 +200,33 @@
     return sum(candidate, "blocked");
   }
 
+  function motionBreakdown(engine, version) {
+    const target = id("dynamic");
+    const filters = { shared: "공통", added: "추가", lost: "제외", roster_changed: "구성 변경" };
+    const rows = data.motionPanels.filter(x => x.engine === engine && x.version === version);
+    if (rows.length) {
+      const part = el("details");
+      part.open = true;
+      part.append(el("summary", "같은 영상·명단으로 비교"));
+      part.append(el("p", "방문 영상과 등록 명단이 모두 같은 경우만 공통으로 표시해요. 새로 등록한 사람이나 구성이 바뀐 명단은 따로 확인하세요."));
+      part.append(table("명단 구성별 동적 대조", ["검사", "명단", "방식", "방문", "본인 일치", "명단 외 거부", "미완료", "차단 합계"],
+        rows.map(x => [
+          motion[x.study], filters[x.scope] + " " + x.sources, x.side === "before" ? "기존" : "후보",
+          n(x.total), ratio(x.correct, x.members), ratio(x.explicit_unknown, x.nonmembers), n(x.unfinished),
+          el("b", n(x.blocked), x.blocked ? "bad" : ""),
+        ])));
+      target.append(part);
+    }
+    const control = data.dynamic.filter(x => x.engine === engine && x.version === "locked");
+    if (control.length) {
+      const part = el("details");
+      part.append(el("summary", "기존 등록 절차를 고정한 별도 실험"));
+      part.append(el("p", "기존에 등록한 명단을 그대로 유지하고 인증 단계에서만 보조 판정을 적용한 결과예요. 후보의 집계와 구분했어요."));
+      sessions(control, part);
+      target.append(part);
+    }
+  }
+
   function trialNote(candidate, trial) {
     const stage = trial.study;
     const name = candidate.engine === "ap" ? "Mac에서 실행한 Apple 코드" : "Android 에뮬레이터";
@@ -218,13 +251,16 @@
     sample = trial.study;
     buttons("sample", available, sample, value => { sample = value; update(); });
     id("scope").textContent = trialNote(c, trial);
-    id("build").textContent = [engines[engine], versions[version], c.commit.slice(0, 12)].join(" · ");
+    const build = [engines[engine], versions[version], "정적 " + c.commit.slice(0, 12)];
+    if (c.motionCommit) build.push("동적 " + c.motionCommit.slice(0, 12));
+    id("build").textContent = build.join(" · ");
     summary(trial);
     matrix(trial);
     diagnostics(trial);
     const platform = x => x.engine === engine;
     const still = audit("safety", security, data.safety.filter(platform), version);
     const dynamic = audit("dynamic", sessions, data.dynamic.filter(platform), version);
+    motionBreakdown(engine, version);
     const missed = c.panels.reduce((acc, p) => acc + p.matrix.length - p.passed, 0);
     id("release").textContent = still + dynamic ? "배포 불가" : "배포 보류";
     const ranMotion = data.dynamic.some(x => platform(x) && x.version === version && x.total > 0);
