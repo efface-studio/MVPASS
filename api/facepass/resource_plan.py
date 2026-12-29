@@ -88,6 +88,8 @@ def evaluate(
     preview: booking_rules.Rules | rentals.Rules | None = None,
     example_group: str | None = None,
     walk_in: bool = False,
+    boundary: bool = False,
+    expected_end: int | None = None,
 ) -> Plan:
     ref = resource["id"]
     kind = resource["kind"]
@@ -126,7 +128,14 @@ def evaluate(
             or editing
         ):
             raise HTTPException(409, "현재 이 장소는 현장에서 바로 이용할 수 없습니다.")
-        starts, ends = now, now + (ends - starts)
+        starts, ends = (
+            now,
+            room.immediate_end(now, ends - starts, ctx.contract.advance_days, boundary=boundary),
+        )
+        if expected_end is not None and ends != expected_end:
+            raise HTTPException(
+                409, "신청 중 종료 시각이 바뀌었습니다. 이용 시간을 다시 선택해 주세요."
+            )
         plan.starts, plan.ends, plan.started = starts, ends, now
     if not room and not item:
         if editing:
@@ -186,7 +195,8 @@ def evaluate(
                     raise HTTPException(409, "연계 물품의 예약 단위가 다릅니다.")
                 timetable.validate(extra.calendar, starts, ends, now, ctx.contract.advance_days)
     if calendar:
-        timetable.validate(calendar, starts, ends, now, ctx.contract.advance_days, walk_in=walk_in)
+        if not walk_in:
+            timetable.validate(calendar, starts, ends, now, ctx.contract.advance_days)
         plan.approved = calendar.automatic
         plan.cancel = (
             starts - max(calendar.cancel_notice, extra.calendar.cancel_notice if extra else 0) * 60
@@ -249,6 +259,9 @@ def evaluate(
             plan.approved = False
     summary = rules.model_dump(mode="json", exclude_defaults=True)
     summary["scheduled"] = calendar is not None
+    if walk_in:
+        summary["walk_in"] = True
+        summary["walk_end"] = "boundary" if boundary else "duration"
     summary["verified"] = verified
     summary["quote"] = price(
         rules, quantity, duration, affiliation, linked_rules if linked else None, linked_count

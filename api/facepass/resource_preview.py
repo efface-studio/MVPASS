@@ -31,6 +31,7 @@ class Scenario(Data):
 
 class Room(Scenario):
     walk_in: StrictBool = False
+    boundary: StrictBool | None = None
     kind: Literal["room"]
     settings: booking_rules.Rules
 
@@ -123,6 +124,11 @@ def preview(
             now=now,
             preview=rules,
             walk_in=walk_in,
+            boundary=walk_in
+            and isinstance(data, Room)
+            and (
+                data.boundary if data.boundary is not None else data.settings.walk_end == "boundary"
+            ),
             example_group=data.affiliation if data.verified else None,
         )
 

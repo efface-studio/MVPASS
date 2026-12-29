@@ -26,6 +26,36 @@ class Rules(Calendar):
     walk_in: bool = Field(default=False, strict=True)
     conditions: Conditions = Field(default_factory=Conditions)
 
+    walk_end: Literal["duration", "boundary", "choice"] = "duration"
+    walk_minimum: Minute = 0
+
+    def immediate_end(self, now: int, seconds: int, cap: int, *, boundary: bool) -> int:
+        """Derive the actual end from the current site's opening, including exception days."""
+        if not self.walk_in or not self.same_day or not self.automatic or self.notice:
+            raise HTTPException(409, "현재 이 장소는 현장에서 바로 이용할 수 없습니다.")
+        if self.walk_end != "choice" and (self.walk_end == "boundary") != boundary:
+            raise HTTPException(409, "종료 방식이 바뀌었습니다. 이용 시간을 다시 선택해 주세요.")
+        day = datetime.fromtimestamp(now, KST).date()
+        hours, reason = window(self, day, now, cap)
+        if not hours:
+            raise HTTPException(422, reason)
+        opening = midnight(day) + hours.start * 60
+        if now < opening:
+            raise HTTPException(422, "운영 시간이 시작된 후 이용할 수 있습니다.")
+        if (
+            seconds % (self.interval * 60)
+            or not self.minimum_minutes * 60 <= seconds <= self.maximum * 60
+        ):
+            raise HTTPException(422, "최소 이용 시간과 시간 단위를 확인해 주세요.")
+        elapsed = (now - opening) % (self.interval * 60) if boundary else 0
+        until = now + seconds - elapsed
+        if until - now < self.walk_minimum * 60:
+            raise HTTPException(
+                409, f"지금은 최소 {self.walk_minimum}분을 이용할 수 있도록 시간을 선택해 주세요."
+            )
+        self.operating(now, until)
+        return until
+
 
 class Edit(Data):
     revision: int = Field(ge=0, strict=True)
@@ -105,6 +135,8 @@ def read(site: UUID, resource_id: UUID | None = None, ctx: Admin = Depends(admin
 def validate_settings(ctx: Scope, site: UUID, resource_id: UUID | None, rules: Rules):
     if rules.walk_in:
         ctx.contract.require("frontdesk")
+        if rules.walk_minimum > rules.maximum:
+            raise HTTPException(422, "최소 현장 이용 시간은 최대 이용 시간 이하로 설정하세요.")
         if (
             not rules.same_day
             or not rules.automatic
