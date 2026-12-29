@@ -1,11 +1,39 @@
 """Guard the provenance boundary between candidates and extra controls."""
 
+import tempfile
 import unittest
+from pathlib import Path
 
-from compare_plan import Candidate
+from compare_plan import Candidate, Inputs
 
 
 class PlanTests(unittest.TestCase):
+    def test_repeats_require_matching_first_run_and_separate_evidence(self):
+        args = ("an", "v4", "abc1234", ("core", "fourth"))
+        for repeats in (("core",), ("third",), ("fourth", "fourth")):
+            with self.assertRaises(ValueError):
+                Candidate(*args, repeats=repeats)
+        c = Candidate(*args, repeats=("fourth",))
+        with tempfile.TemporaryDirectory() as folder:
+            plan = object.__new__(Inputs)
+            plan.root = Path(folder)
+            plan.digests = {}
+            base = c.folder(plan.root)
+            (base / "repeat").mkdir(parents=True)
+            name = "an-fourth.tsv"
+            (base / name).write_bytes(b"run1")
+            (base / "repeat" / name).write_bytes(b"run1")
+            self.assertEqual(plan.source("an", "fourth", c), base / name)
+            with self.assertRaises(ValueError):
+                plan.source("an", "fourth", c, repeat=True)
+            with self.assertRaises(ValueError):
+                plan.source("an", "core", c, repeat=True)
+            (base / "repeat" / name).write_bytes(b"run2")
+            self.assertEqual(
+                plan.source("an", "fourth", c, repeat=True), base / "repeat" / name
+            )
+            self.assertEqual(set(plan.digests), {"v4/" + name, "v4/repeat/" + name})
+
     def test_supplementary_registration_count_run_requires_its_own_revision(self):
         with self.assertRaises(ValueError):
             Candidate("ap", "v3", "abc1234", ("core",), scale_commit="invalid")

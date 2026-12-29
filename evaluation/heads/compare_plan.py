@@ -30,10 +30,16 @@ class Candidate:
     motion_commit: str | None = None
     partial: bool = False
     scale_commit: str | None = None
+    repeats: tuple[str, ...] = ()
 
     def __post_init__(self):
         check(self.platform in PLATFORMS, "platform")
         check(type(self.partial) is bool, "partial flag")
+        check(
+            len(self.repeats) == len(set(self.repeats))
+            and set(self.repeats) <= set(self.studies) & set(FRESH),
+            "repeat must follow the same fresh trial",
+        )
         if self.scale_commit is not None:
             check(
                 self.version != "locked"
@@ -133,7 +139,11 @@ class Inputs:
                         "source enrollment JPEG changed",
                     )
 
-    def source(self, platform, key, candidate=None):
+    def source(self, platform, key, candidate=None, *, repeat=False):
+        check(
+            not repeat or (candidate is not None and key in candidate.repeats),
+            "unplanned repeat",
+        )
         if candidate is None:
             if key in EXTRA:
                 path = self.root / PLATFORMS[platform] / f"{platform}-{key}-before.tsv"
@@ -148,8 +158,14 @@ class Inputs:
                 path = self.root / "apple/provisional/locked-pairs.tsv"
             else:
                 path = candidate.folder(self.root) / f"{platform}-{key}.tsv"
+        if repeat:
+            version += "/repeat"
+            path = path.parent / "repeat" / path.name
         with path.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        if repeat:
+            first = self.digests[f"{candidate.version}/{path.name}"]
+            check(digest != first, "duplicate repeat log including frame times")
         self.digests[f"{version}/{path.name}"] = digest
         return path
 
