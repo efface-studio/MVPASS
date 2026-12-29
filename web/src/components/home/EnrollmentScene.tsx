@@ -4,6 +4,7 @@ import { words, type Language } from "@/lib/publicLocale";
 import { useRef } from "react";
 import { Info, X } from "lucide-react";
 import { useScrollFilm } from "./useScrollFilm";
+import { useInteractive } from "./useInteractive";
 import { count, overall, percent, selected, tablet } from "./comparisonResults";
 
 export function EnrollmentScene({lang = "ko"}: {lang?: Language}) {
@@ -68,6 +69,7 @@ export function EnrollmentScene({lang = "ko"}: {lang?: Language}) {
   ];
   const scene = useRef<HTMLElement>(null);
   useScrollFilm(scene, "enroll");
+  const interactive = useInteractive();
   const method = useRef<HTMLDialogElement>(null);
   const tabletDetails = useRef<HTMLDetailsElement>(null);
   const showResults = () => {
@@ -103,7 +105,7 @@ export function EnrollmentScene({lang = "ko"}: {lang?: Language}) {
             <span>{t(`${runs}건 테스트 중`, `${runs} tests`, `${runs} 次测试`, `${runs}件のテスト結果`)}</span>{" "}
             <span className="mp-rate-value">
               <strong>{percent(selected)}</strong> {rateLabel}
-              <button type="button" aria-label={methodTitle} aria-haspopup="dialog"
+              <button type="button" disabled={!interactive} aria-label={methodTitle} aria-haspopup="dialog"
                 onClick={showResults}><Info size={17} aria-hidden/></button>
             </span>
             <small>{scope}<br/>{allLabel} {percent(overall)} · {t(`${count(overall.total)}건`, `${count(overall.total)} tests`, `${count(overall.total)} 次`, `${count(overall.total)}件`)}</small>
