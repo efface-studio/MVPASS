@@ -139,7 +139,8 @@ export function textField(form: FormData, name: string) {
 export const segment = (id: string) => encodeURIComponent(id);
 
 type SheetOptions = { area?: "admin"|"platform" } |
-  {csrf:string;selection:{ids:string[];site_id?:string;day?:string}};
+  {csrf:string;selection:{ids:string[];site_id?:string;day?:string} |
+    {programs:{name:string;team:number;target:number|null;field:string;project:string}[]}};
 export async function exportSheet(path: string, name: string, options:SheetOptions={}) {
   const headers = new Headers();
   const selected="selection" in options;

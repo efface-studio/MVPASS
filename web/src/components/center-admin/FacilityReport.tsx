@@ -1,13 +1,13 @@
 "use client";
 
-import { ExcelButton } from "../ExcelButton";
+import { ExcelButton, ExcelLabel, canExport } from "../ExcelButton";
 import {useState} from "react";
 import {Download} from "lucide-react";
 import { errorText, exportSheet, localDate, query, useResource } from "@/lib/api";
 import type { Context } from "@/lib/types";
 import { Picker } from "../Picker";
 import { CalendarField } from "../CalendarField";
-import { Empty, Loading } from "../Shared";
+import { Empty, Loading, Modal } from "../Shared";
 
 interface Group {
   level:"all"|"site"|"category"|"room"; site:string|null; site_id:string|null;
@@ -17,6 +17,7 @@ interface Group {
 interface Version {key:string;current:boolean;area:string;age_limits:number[];total:number}
 interface Report {
   bands:string[];rows:Group[];start:string;end:string;policies:Version[];
+  programs:string[];teams:string[];
   selected:string;area:string;format:"center"|"general";
 }
 function id(row:Group){
@@ -31,6 +32,56 @@ function label(row:Group,scoped:boolean){
   }
 }
 const fmt=(value:number)=>value.toLocaleString("ko-KR");
+
+function IntegratedReport({ctx,report,site}:{ctx:Context;report:Report;site:string}) {
+  const [open,show]=useState(false);
+  const {programs,teams,start,end,selected}=report;
+  const [assignments,assign]=useState<Record<string,string>>({});
+  const options=teams.map((label,i)=>({label,value:String(i)}));
+  const invalid=start.slice(0,4)!==end.slice(0,4)?"한 연도 안에서 조회해 주세요.":
+    programs.length>120?"프로그램이 120개 이하가 되도록 기간 또는 사업장을 조정해 주세요.":"";
+  const teamFor=(name:string)=>Object.hasOwn(assignments,name)?assignments[name]:"0";
+  return <>
+    <button type="button" className="btn excel-button" aria-haspopup="dialog"
+      disabled={!programs.length} onClick={()=>show(true)}><ExcelLabel/> 통합 실적</button>
+    {open&&<Modal title="통합 실적관리" close={()=>show(false)} save="Excel 다운로드"
+      onSave={invalid?undefined:async form=>{
+        const selection={programs:programs.map((name,i)=>({
+          name,team:Number(teamFor(name)),
+          field:String(form.get("field-"+i)??""),project:String(form.get("project-"+i)??""),
+          target:form.get("target-"+i)?Number(form.get("target-"+i)):null,
+        }))};
+        await exportSheet("/center/workbook"+query({site_id:site,start,end,policy:selected}),
+          "통합실적관리_"+start+"_"+end+".xlsx",{csrf:ctx.session.csrf,selection});
+        show(false);
+      }}>
+      <div><strong>{ctx.sites.find(s=>s.id===site)?.name??"전체 지점"} · {programs.length}개 프로그램</strong>
+        <p>{start} ~ {end}</p></div>
+      {invalid?<p role="alert" className="notice">{invalid}</p>:<>
+        <p>조회한 기간의 시설 이용 인원만 포함합니다. 월·연간 누계는 조회 시작일부터 계산합니다. 연간 실적은 1월 1일부터 조회해 주세요.</p>
+        {programs.length>1&&<label>담당 팀 일괄 지정
+          <Picker label="담당 팀 일괄 지정" value="" placeholder="팀 선택" options={options}
+            onChange={value=>assign(Object.fromEntries(programs.map(name=>[name,value])))}/>
+        </label>}
+        {programs.map((name,i)=><fieldset key={name} className="yc-program-team">
+          <legend>{name}</legend>
+          <label>담당 팀<Picker label={name+" 담당 팀"} options={options} value={teamFor(name)}
+            onChange={value=>assign(previous=>({...previous,[name]:value}))}/></label>
+          <label>연간 목표 인원 (선택)
+            <input type="number" min={0} max={999999999} step={1} inputMode="numeric" placeholder="명"
+              name={"target-"+i}/>
+          </label>
+          <details>
+            <summary>분야 및 사업 설정</summary>
+            <label>분야<input name={"field-"+i} maxLength={80} defaultValue="시설 이용"/></label>
+            <label>사업<input name={"project-"+i} maxLength={80} defaultValue="공간 이용"/></label>
+          </details>
+        </fieldset>)}
+        <p>팀별 입력 시트와 전체실적, 대시보드, 기준정보, 검증 시트를 한 파일로 저장합니다.</p>
+      </>}
+    </Modal>}
+  </>;
+}
 
 export function FacilityReport({ctx}:{ctx:Context}){
   const [today]=useState(()=>localDate(Date.now()/1000).slice(0,10));
@@ -59,9 +110,14 @@ export function FacilityReport({ctx}:{ctx:Context}){
     </div>
     <div className="surface yc-panel">
       <div className="yc-controls">
-        <label>시작일<CalendarField label="실적 시작일" name="start" defaultValue={start} onChange={day=>{from(day);fail("");choose("");setPolicy("");}} required/></label>
+        <label>시작일<CalendarField label="실적 시작일" name="start" value={start} onChange={day=>{from(day);fail("");choose("");setPolicy("");}} required/></label>
         <label>종료일<CalendarField label="실적 종료일" name="end" defaultValue={end} onChange={day=>{to(day);fail("");choose("");setPolicy("");}} required/></label>
+        {result.data?.format==="center"&&end&&<button type="button" className="btn"
+          onClick={()=>{from(end.slice(0,4)+"-01-01");fail("");choose("");setPolicy("");}}>
+          {end.slice(0,4)}년 1월 1일부터</button>}
         {csv&&<div className="export-actions">
+          {canExport(ctx)&&result.data?.format==="center"&&result.data.programs&&
+            <IntegratedReport key={site+result.data.selected+start+end} ctx={ctx} site={site} report={result.data}/>}
           <ExcelButton ctx={ctx} name={"시설이용실적_"+start+"_"+end} path={"/center/stats"+query({site_id:site,start,end,policy:result.data?.selected,output:"xlsx"})} disabled={!focus?.total||!valid||waiting}/>
           <button type="button" onClick={download} className="btn primary" disabled={!focus?.total||!valid||waiting}>
             <Download/>{waiting?"내려받는 중":result.data?.format==="center"?"센터 양식 CSV":"실적 CSV"}</button>
