@@ -40,3 +40,90 @@
 | FHD 60fps | 120 | 6 | 90.867 | 38.243 |
 
 얼굴 앞쪽의 중앙 타원 영역을 같은 크기로 맞춘 뒤 픽셀별 밝기 차이를 제곱해 평균을 낸 뒤 그 제곱근(RMS)을 구했다. 같은 방문 안의 시점 간 비교가 720쌍이다. 같은 카메라·장면·시점에서 다른 인물을 비교한 3,240쌍 중 46쌍은 밝기 차이가 해당 장면 내 방문 변화의 95백분위 이하였다. 완전히 같은 쌍은 없었다. 이 지표로 신원 구분이나 위변조 차단 성능을 판정하지 않는다.
+
+## 4차 판독 결과
+
+양쪽 후보 모두 첫 재생과 역순 재생에서 오선택은 없었다. 하지만 실제로 등록된 이름을 다시 찾는 비율이 일부 조건에서 95% 미만이다. 모든 명단 기준으로 본인을 찾지 못한 대조는 Apple에서 안경 162건·원거리 21건, Android에서 안경 145건·원거리 28건이다. 원인 하나를 단정하기에는 장면마다 자세와 거리도 함께 달라졌다. 실제 사용 승인은 보류한다.
+
+첫 재생과 역순 재생의 대상은 같은 촬영이다. 아래 정답 수는 최초 재생만 사용한다. 미등록자와 등록 보류자는 명시적 거부만 정답이다. 본인 거부, 불명확, 프레임 누락과 다른 이름 선택은 모두 정답에서 빠진다.
+
+| 자료 | 본인 | 등록 보류 | 미등록 1 | 미등록 2 | 95% 이상 칸 | 주 명단 240회 오선택 | 전체 명단 오선택 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Apple 기존 | 38/48 | 1/96 | 24/48 | 13/48 | 0/24 | 89/240 | 9,179/25,920 |
+| Apple 4C 후보 | 47/48 | 96/96 | 48/48 | 48/48 | 23/24 | 0/240 | 0/25,920 |
+| Android 기존 | 28/32 | 30/112 | 21/48 | 13/48 | 4/24 | 105/240 | 9,336/25,680 |
+| Android 4D 후보 | 29/32 | 111/112 | 48/48 | 48/48 | 20/24 | 0/240 | 0/25,920 |
+
+- Apple 4C의 주 명단은 기존 방식과 후보가 240회 중 240회 같았다. 카메라 순서를 뒤집은 25,920건에서 오선택 0건, 최초 대비 판정 변화 0건, 점수 변화 0건, 명단 변화 0건이다.
+- Android 4D의 주 명단은 기존 방식과 후보가 240회 중 240회 같았다. 카메라 순서를 뒤집은 25,920건에서 오선택 0건, 최초 대비 판정 변화 0건, 점수 변화 0건, 명단 변화 0건이다.
+
+미등록 1은 E·F이고 미등록 2는 새 형상 U·V다.
+
+### 주 명단의 95% 미달 또는 표본이 없는 칸
+
+| 후보 | 카메라 | 집단 | 정답 | 나머지 |
+| --- | ---: | ---: | ---: | ---: |
+| Apple 4C | 5 MP | 본인 | 7/8 | 본인 거부 1 |
+| Android 4D | HD | 본인 | 7/8 | 모호 1 |
+| Android 4D | FHD | 본인 | 3/4 | 본인 거부 1 |
+| Android 4D | 광각 FHD | 등록 보류 | 15/16 | 미완료 1 |
+| Android 4D | FHD 60fps | 본인 | 3/4 | 본인 거부 1 |
+
+### 같은 등록 증거로 대조한 모든 명단
+
+직접은 후보와 같은 프레임 측정치와 등록 명단에 기존 대조만 적용한 비교군이다. 위 표의 기존은 원래 방식으로 등록부터 진행한 결과다. 단독·순차·역순·최대 명단, 등록 거리와 다른 카메라를 합친 대조 수에는 주 명단이 포함된다. 명단 수가 달라지면 전체 대조 수도 달라진다.
+
+| 방식 | 본인 | 명단 외 명시 거부 | 본인 거부 | 모호 | 불일치 | 미완료 | 빈 명단 | 명단 외 오선택 | 다른 등록자로 선택 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Apple 4C 직접 | 3,035/3,216 | 7,719/22,704 | 0 | 5,386 | 0 | 0 | 0 | 9,780 | 0 |
+| Apple 4C 후보 | 3,033/3,216 | 22,704/22,704 | 177 | 6 | 0 | 0 | 0 | 0 | 0 |
+| Android 4D 직접 | 3,028/3,192 | 7,803/22,728 | 0 | 5,095 | 0 | 108 | 0 | 9,886 | 0 |
+| Android 4D 후보 | 3,019/3,192 | 22,644/22,728 | 100 | 49 | 0 | 108 | 0 | 0 | 0 |
+
+### 결과 출처
+
+[카메라 진입 순서와 입력 지문](heads-448-order.md), [후보 코드와 빌드](heads-448-development.md)를 기준으로 검산했다. 아래 경로는 실험 결과 루트를 기준으로 한다. 직접 대조는 같은 회차 후보의 프레임과 명단을 공유한다.
+
+각 결과 파일의 SHA-256은 다음과 같다.
+
+```text
+148de77495d3e9caa77fc3c9ceec0de06fcf1d3f1eedbbaad68ce9df49fa60de  apple/ap-fourth-before.tsv
+e2cf01cd4b3811e80e12f3365ea19c57106c5922b67b292fedf1e730d3b4b94f  apple/v4/ap-fourth.tsv
+3661c80a5b4f39c15817c54a2c3486f0dc0a1325b6c14bec2b88f5b91541ecfd  apple/v4/ap-fourth-direct.tsv
+3af08112e0ffaa3220fc9750665dab7c3ce5528e1399923fbd1903f57ef40146  apple/v4/repeat/ap-fourth.tsv
+f2483dd7e5215202a4393cc4fde43129180f4c2d5c5b299a963a4017b01b59e3  apple/v4/repeat/ap-fourth-direct.tsv
+b7effdb49e662b586e8660439e08dcdeeb561ff21865835134348ebcd4a40e6e  android/an-fourth-before.tsv
+d2e044748f5d01fd5faf8d33dba139df7265e4ddabb54948bdf86d044e6ab081  android/v4/an-fourth.tsv
+4a326ce26e26fc18647fba51fc640807bcc5b1df34a76f75b8d4720cf06eda33  android/v4/an-fourth-direct.tsv
+426b197d4ae342ba6f3fe0f7c97b1534d18d1b1678142940ac9621e1adf1749c  android/v4/repeat/an-fourth.tsv
+bdafa77d3d0cfe9f4ccb636852e5b7f7d8e077599611ee87b14c97399df33e07  android/v4/repeat/an-fourth-direct.tsv
+```
+
+아래는 등록 시도 순서, 순서를 정규화한 명단, 정렬한 판정의 SHA-256이다. 재생 순서를 바꿔도 순서와 무관한 해시가 같아야 한다. 파일 자체의 지문은 처리 시간과 기록 순서에 따라 달라진다.
+
+```text
+Apple 기존
+registration_order b6af0cff48c561bd39fc3f2ad3e8049e34c5ab5f884963c85e5ef40f1ac1c657
+rosters 5ea29c8ca2d743082971404bac06c2c457b5fe15edf31de978215b8ec5a2314b
+verdicts 7ac560287d71a1b66f4938b540acb33505839eea3ed34c764d3862cc2678eb57
+Apple 4C 후보
+registration_order b6af0cff48c561bd39fc3f2ad3e8049e34c5ab5f884963c85e5ef40f1ac1c657
+rosters 5ea29c8ca2d743082971404bac06c2c457b5fe15edf31de978215b8ec5a2314b
+verdicts 86ca6ae254c36b22aa6c8317f1235729901a6a5e4f1d0e09f925c87936b60bf6
+Apple 4C 역순
+registration_order b794f0c6916761fed8bd6276ca53b6285dc9613e24b1e9d396885841954980b2
+rosters 5ea29c8ca2d743082971404bac06c2c457b5fe15edf31de978215b8ec5a2314b
+verdicts 86ca6ae254c36b22aa6c8317f1235729901a6a5e4f1d0e09f925c87936b60bf6
+Android 기존
+registration_order 51e5f452db5a0dc058aeae6df27ec1e4ab2c2b7803f642fd5583f4e43672b6b1
+rosters d7299440b3e6706a2a24f62a15874f79dd0f5e536a6efab06fb9d2f655e7a798
+verdicts d0a0183e6bad3b44cafb01015b761fa1840114bd53fa891709f44270abfb0cf1
+Android 4D 후보
+registration_order 74e04b124df3362f22627974ee170e7d0570e4784fa0f4fac6895e638c53c880
+rosters f698cfd2c1a6f04f578c78edadce714ee30cbb5338cf32780d2d5fadd55babed
+verdicts 1559167e55fe6ac40ae221f8e2497b8e7a9d787cb1538d6aa94115e1c641be9c
+Android 4D 역순
+registration_order 8276a82133539bc5736813e72ffb99739ef282c230c29a7e0f25e978bd525dfe
+rosters f698cfd2c1a6f04f578c78edadce714ee30cbb5338cf32780d2d5fadd55babed
+verdicts 1559167e55fe6ac40ae221f8e2497b8e7a9d787cb1538d6aa94115e1c641be9c
+```
