@@ -13,6 +13,8 @@ from blind import blind
 from camera import CAMERAS
 from conditions import changes
 from crowd import groups
+from fifth import fifth
+from fifth_specs import SEED as FIFTH_SEED
 from fourth import SEED as FOURTH_SEED
 from fourth import fourth
 from holdout import holdout
@@ -28,6 +30,8 @@ from third import third
 def visits(suite, profile):
     if suite == "fourth":
         return fourth(profile)
+    if suite == "fifth":
+        return fifth(profile)
     if suite == "scale":
         return scale(profile)
     if suite == "third":
@@ -53,7 +57,7 @@ def visits(suite, profile):
 
 def generate(suite, profile, *, root=HERE):
     camera = CAMERAS[profile]
-    fresh = suite in ("third", "fourth")
+    fresh = suite in ("third", "fourth", "fifth")
     dest = root / (suite if fresh else "inputs") / f"{suite}-{profile}"
     dest.mkdir(mode=0o700, parents=True, exist_ok=not fresh)
     rows = []
@@ -78,6 +82,8 @@ def generate(suite, profile, *, root=HERE):
                 base = THIRD_SEED
             if suite == "fourth":
                 base = FOURTH_SEED
+            if suite == "fifth":
+                base = FIFTH_SEED
             seed = int.from_bytes(
                 hashlib.sha256(f"{base}/{profile}/{tag}".encode()).digest()[:8],
                 "little",
@@ -133,6 +139,7 @@ if __name__ == "__main__":
             "bands",
             "third",
             "fourth",
+            "fifth",
         ],
     )
     parser.add_argument("profile", choices=list(CAMERAS))
