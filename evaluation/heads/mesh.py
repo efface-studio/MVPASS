@@ -6,8 +6,11 @@ the midpoint between the eye centres. Texture coordinates use a top-left origin.
 
 from dataclasses import dataclass
 from functools import lru_cache
+from io import BytesIO
+from zipfile import ZipFile
 
 import numpy as np
+from PIL import Image
 
 from assets import HERE
 
@@ -309,3 +312,74 @@ def make_mesh(role, points, cells, uv, texture, subdivide=False):
         texture,
         *(points[1:] - points[0]),
     )
+
+
+def head(label, fringe=False):
+    s = SUBJECTS[label]
+    poses, origin, unit = shape(s)
+    parts = []
+    with ZipFile(HERE / "official.zip") as archive:
+
+        def rgba(name):
+            with Image.open(BytesIO(archive.read(name))) as raw:
+                return np.asarray(raw.convert("RGBA"))
+
+        _, cells, coords = base()
+        xyz = (poses - origin) * unit
+        # The source is a full generic mesh. Neither render nor export a body.
+        keep = xyz[0, cells, 1].min(1) > -0.15
+        keep &= (xyz[0, cells, 1].max(1) > -0.122) | (
+            np.abs(xyz[0, cells, 0]).max(1) < 0.061
+        )
+        used, indices = np.unique(cells[keep], return_inverse=True)
+        (skin,) = [
+            name
+            for name in archive.namelist()
+            if name.startswith(f"skins/{s.skin}/") and name.endswith(".png")
+        ]
+        parts.append(
+            make_mesh(
+                "skin",
+                xyz[:, used],
+                indices.reshape(-1, 4),
+                coords[keep],
+                rgba(skin),
+                True,
+            )
+        )
+        for role, path, texture in [
+            ("eyes", "eyes/high-poly", f"eyes/materials/{s.iris}_eye.png"),
+            ("teeth", "teeth/teeth_base", "teeth/teeth_base/teeth.png"),
+            ("brows", f"eyebrows/eyebrow{s.brow:03}", None),
+            ("lashes", "eyelashes/eyelashes01", None),
+            ("hair", "hair/bob01" if fringe else f"hair/{s.hair}", None),
+        ]:
+            key = path + "/" + path.split("/")[-1]
+
+            def get(suffix, role=role, key=key):
+                if role == "eyes":
+                    return (HERE / "data" / (key + suffix)).read_text()
+                return archive.read(key + suffix).decode("utf8")
+
+            verts, cells, uv = obj(get(".obj"))
+            placed = fit(get(".mhclo"), poses)
+            if placed.shape[1] != len(verts):
+                raise ValueError(key)
+            if texture is None:
+                (file,) = [
+                    row.split()[1]
+                    for row in get(".mhmat").splitlines()
+                    if row.startswith("diffuseTexture ")
+                ]
+                texture = path + "/" + file
+            parts.append(
+                make_mesh(
+                    role,
+                    (placed - origin) * unit,
+                    cells,
+                    uv,
+                    rgba(texture),
+                    role == "eyes",
+                )
+            )
+    return parts
