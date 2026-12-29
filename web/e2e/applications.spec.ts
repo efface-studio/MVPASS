@@ -947,6 +947,84 @@ test("수집 항목 미리보기와 미수집 연락처가 실제 모바일 대�
   await expect(page.getByRole("dialog")).not.toContainText("preview@example.org");
 });
 
+test("동반자 규칙과 일회용 참여 번호를 모바일 신청서와 관리자 명단에 반영한다",async({page,browser})=>{
+  const place="동반 신청 세미나실";
+  await asset(page,"장소",place);
+  const url=await portal(page);
+  await button(page,"장소 대관").click();
+  const label="예약 시간·제한 설정";
+  const editor=dialog(page,label);
+  await button(page,label).click();
+  await button(editor,"적용 범위").click();
+  await page.getByRole("option",{name:place,exact:true}).click();
+  await editor.getByLabel("이 장소에 별도 규칙 적용").check();
+  await editor.getByLabel("당일 예약 허용").uncheck();
+  await editor.locator("summary").filter({hasText:"동반자 명단"}).click();
+  await button(editor,"동반자 확인 방법").click();
+  await page.getByRole("option",{name:"회원·비회원 혼합"}).click();
+  await editor.getByLabel("최대 동반자 수").fill("3");
+  await editor.getByLabel("인솔자는 회원 확인 필수").check();
+  await editor.getByRole("group",{name:"청소년 수집 항목"}).getByLabel("이름").check();
+  await page.setViewportSize({width:360,height:780});
+  expect(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await button(editor,"저장").click();
+  await expect(editor).toHaveCount(0);
+  await page.setViewportSize({width:1280,height:840});
+  const companion=await approvedMember(page,browser);
+  const user=await browser.newPage({viewport:{width:360,height:780}});
+  try{
+    await button(companion,"동반 참여 번호").click();
+    const pass=dialog(companion,"동반 참여 번호");
+    await button(pass,"동반 참여 역할").click();
+    await companion.getByRole("option",{name:"인솔자",exact:true}).click();
+    await pass.getByRole("checkbox").check();
+    await button(pass,"번호 발급").click();
+    await expect(pass.getByRole("button",{name:"미사용 번호 취소"})).toBeVisible();
+    const code=(await pass.locator("strong").innerText()).replace(/\s/g,"");
+    expect(code).toMatch(/^\d{12}$/);
+    await user.goto(url);
+    await button(user,"장소 대관").click();
+    await button(user,"대관 장소").click();
+    await user.getByRole("option",{name:new RegExp(place)}).click();
+    const quantity=user.locator('[name="quantity"]');
+    await expect(quantity).toHaveAttribute("max","4");
+    await quantity.fill("4");
+    await user.locator("[name=guest_2_name]").fill("삭제할 이름");
+    await quantity.fill("3");
+    await expect(user.locator("[name=guest_2_name]")).toHaveCount(0);
+    await button(user,"동반자 1 역할").click();
+    await user.getByRole("option",{name:"인솔자",exact:true}).click();
+    await expect(user.locator("[name=guest_0_name]")).toHaveCount(0);
+    await user.locator("[name=guest_0_code]").fill(code);
+    await button(user,"동반자 2 역할").click();
+    await user.getByRole("option",{name:"청소년",exact:true}).click();
+    await user.locator("[name=guest_1_name]").fill("신청 동반인");
+    await button(user,"동반자 2 연령대").click();
+    await user.getByRole("option",{name:"13~15세"}).click();
+    await user.locator("[name=party_confirmed]").check();
+    for(const label of ["시작 시간","종료 시간"]){
+      await button(user,label).click();
+      await user.getByRole("option").first().click();
+    }
+    await fill(user,"동반 신청 확인용",false);
+    await user.locator("[name=agree]").check();
+    expect(await user.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+    await button(user,"장소 대관 신청").click();
+    await expect(user.getByRole("heading",{name:/장소 대관 · (승인 대기|승인)/})).toBeVisible();
+    await page.getByRole("link",{name:"신청 관리",exact:true}).click();
+    await button(page,"장소 대관").click();
+    const row=page.getByRole("row").filter({hasText:"동반 신청 확인용"});
+    await button(row,"상세").click();
+    await expect(page.getByRole("dialog")).not.toContainText("신청 동반인");
+    await button(page,"연락처·상세 정보 확인").click();
+    for(const text of ["신청 동반인","13~15세","인솔자","회원 확인","홍길동"])
+      await expect(page.getByRole("dialog")).toContainText(text);
+    for(const text of ["삭제할 이름",code])await expect(page.getByRole("dialog")).not.toContainText(text);
+  }finally{
+    await user.close();await companion.close();
+  }
+});
+
 async function approvedMember(page:Page,browser:Browser|BrowserContext,login="reader"+Date.now(),password=crypto.randomUUID(),track=false){
   await page.getByRole("link",{name:"사용자",exact:true}).click();
   // Also exercise the required field when running this test without the editor suite.
