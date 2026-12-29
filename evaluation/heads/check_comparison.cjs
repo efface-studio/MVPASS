@@ -40,14 +40,19 @@ async function inspect(browser, width) {
       x.engine === engine && x.version === version && x.blocked);
     assert.equal(await page.locator("#release").textContent(), blocked ? "배포 불가" : "배포 보류");
     const candidate = x => x.engine === engine && x.version === version;
-    const fresh = data.fresh.filter(candidate);
-    assert.equal(await page.locator("#fresh").isVisible(), !!fresh.length);
-    if (fresh.length) {
+    const rosters = data.fresh.filter(candidate);
+    assert.equal(await page.locator("#fresh").isVisible(), !!rosters.length);
+    for (const study of new Set(rosters.map(x => x.study))) {
+      const fresh = rosters.filter(x => x.study === study);
+      await press("roster-study", study);
+      const status = await page.locator("#roster-status").textContent();
+      assert.equal(status.includes("처음"), ({third:"v3", fourth:"v4"})[study] === version);
       assert.equal(fresh.length, 24);
       const primary = page.locator("#rosters > .scroll").first();
       assert.equal(await primary.locator("tbody tr").count(), 6);
       assert.equal(await primary.locator(".bad").count(), fresh.filter(x => x.meets_95 === 0).length);
-      for (const row of data.visibility.filter(candidate)) {
+      assert.equal(await page.locator("#rosters > details:last-child tbody tr").count(), 6);
+      for (const row of data.visibility.filter(x => candidate(x) && x.study === study)) {
         assert.equal(row.members + row.nonmembers, row.visits);
       }
     }
