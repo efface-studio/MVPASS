@@ -433,13 +433,18 @@
     const target = id("track-review");
     target.replaceChildren();
     if (!rows.length) return 0;
+    const stress = {single: "추가 조건 · 단독", foreground: "앞사람 교체", tie: "같은 거리의 두 사람"};
+    const label = x => x.study === "stress" ? stress[x.scene] : studies[x.study];
     target.append(table("사람이 바뀌었는데도 이름을 선택한 횟수",
       ["검사", "혼합 입력", "명단 대조", "직접 대조", "후보", "새 오류"],
-      rows.map(x => [studies[x.study], n(x.tracks), n(x.total), n(x.direct_selected),
+      rows.map(x => [label(x), n(x.tracks), n(x.total), n(x.direct_selected),
         el("b", n(x.blocked), x.blocked ? "bad" : ""), n(x.introduced)])));
     target.append(table("후보의 미선택 사유",
       ["검사", "관측 불일치", "모호", "명시적 거부", "표본 부족", "명단 없음"],
-      rows.map(x => [studies[x.study], n(x.changed), n(x.ambiguous), n(x.unknown), n(x.incomplete), n(x.empty)])));
+      rows.map(x => [label(x), n(x.changed), n(x.ambiguous), n(x.unknown), n(x.incomplete), n(x.empty)])));
+    if (rows.some(x => x.scene === "tie")) {
+      target.append(el("p", "두 사람이 같은 거리에 서 있으면 앞사람을 특정할 수 없어요. 이때 판정을 멈춘 경우도 미등록자를 거부한 횟수에서 제외했어요."));
+    }
     return sum(rows, "blocked");
   }
 

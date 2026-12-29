@@ -108,6 +108,12 @@ async function inspect(browser, width) {
       assert.equal(x.blocked, x.direct_selected - x.prevented + x.introduced);
       assert.equal(x.total, x.blocked + x.changed + x.unknown + x.ambiguous + x.incomplete + x.empty);
     }
+    const crowd = mixed.filter(x => x.study === "stress");
+    if (crowd.length) {
+      assert.deepEqual(crowd.map(x => x.scene).sort(), ["foreground", "single", "tie"]);
+      const text = await page.locator("#track-review").textContent();
+      for (const label of ["단독", "앞사람 교체", "같은 거리의 두 사람"]) assert.ok(text.includes(label));
+    }
     const coverage = data.coverage.filter(candidate);
     assert.equal(await page.locator("#coverage").isVisible(), !!coverage.length);
     assert.equal(await page.locator("#coverage-review tr td:last-child").count(), coverage.length);
