@@ -70,8 +70,8 @@ export function BookingSettings({ctx,close}:ManagementProps) {
               <Numeric label="최소 현장 이용 시간 (분)" value={draft.walk_minimum} max={draft.maximum}
                 change={walk_minimum=>modify({...draft,walk_minimum})}/>
             </div>
-            <p>{draft.walk_end==="boundary"?"현재 시간대에 남은 시간만 첫 칸으로 계산합니다.":draft.walk_end==="choice"?
-              "입장 시각부터 계산하거나, 지금 이용할 수 있는 첫 칸의 남은 시간부터 계산할 수 있습니다.":"신청이 끝난 시각부터 선택한 시간만큼 이용합니다."}
+            <p>{draft.walk_end==="boundary"?"예약 시간표의 직전 시작 시각부터 이용 시간을 계산합니다.":draft.walk_end==="choice"?
+              "입장 시각과 예약 시간표의 직전 시작 시각 중에서 계산 기준을 선택할 수 있습니다.":"신청이 끝난 시각부터 선택한 시간만큼 이용합니다."}
               {" "}최소 시간을 0으로 두면 1분 미만도 허용합니다. 다음 예약과 준비·정리 시간은 보호합니다.</p>
             <p>키오스크 접수, 당일 예약, 즉시 확정을 켜고 사전 마감을 0분으로 설정하세요.</p>
           </>}

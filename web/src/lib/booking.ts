@@ -2,6 +2,7 @@ export interface Hours { start:number; end:number }
 export interface Block extends Hours { day:string; reason:string }
 export interface Booking {
   interval:number;
+  start_interval?:number|null;
   minimum?:number;
   release_at?:number;
   first_day?:string|null;

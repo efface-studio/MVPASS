@@ -58,6 +58,7 @@ function OptionalDay({label,value,change}:{label:string;value?:string|null;chang
 }
 
 interface Props { draft:Calendar;limit:number;update:(patch:Partial<Calendar>)=>void;hoursOnly?:boolean }
+const intervals=[5,10,15,20,30,45,60,90,120,180,240].map(n=>({value:String(n),label:n+"분"}));
 export function CalendarEditor({draft,limit,update,hoursOnly=false}:Props){
   const [epoch,rekey]=useState(0);
   const {breaks=[],closures=[],special=[]}=draft;
@@ -77,7 +78,10 @@ export function CalendarEditor({draft,limit,update,hoursOnly=false}:Props){
       <h3>이용 시간과 신청 마감</h3>
       <div className="policy-grid">
         <label>예약 단위<Picker label="예약 단위" value={String(draft.interval)}
-          options={[5,10,15,20,30,45,60,90,120,180,240].map(n=>({value:String(n),label:n+"분"}))} onChange={v=>update({interval:Number(v)})}/></label>
+          options={intervals} onChange={v=>update({interval:Number(v)})}/></label>
+        <label>예약 시작 간격<Picker label="예약 시작 간격" value={String(draft.start_interval??"follow")}
+          options={[{value:"follow",label:"예약 단위와 동일"},...intervals]}
+          onChange={v=>update({start_interval:v==="follow"?null:Number(v)})}/></label>
         <Numeric label="최소 이용 시간 (분)" max={1440} value={draft.minimum} change={minimum=>update({minimum})}/>
         <Numeric label="최대 이용 시간 (분)" min={1} max={1440} value={draft.maximum} change={maximum=>update({maximum})}/>
         <Numeric label="사전 예약 기간 (일)" max={limit} value={draft.advance_days} change={advance_days=>update({advance_days})}/>
@@ -86,7 +90,8 @@ export function CalendarEditor({draft,limit,update,hoursOnly=false}:Props){
         <Numeric label="취소 마감 (시작 몇 분 전)" max={525600} value={draft.cancel_notice} change={cancel_notice=>update({cancel_notice})}/>
         {draft.same_day&&<label>당일 예약 마감<Time label="당일 예약 마감" value={draft.cutoff} set={cutoff=>update({cutoff})} end/></label>}
       </div>
-      <p>최소 시간이 0이면 예약 단위를 따릅니다. 최대 {limit}일 전부터 신청할 수 있습니다. 마감이 0분이면 시작 전까지 가능합니다.</p>
+      <p>운영 시작부터 {draft.start_interval??draft.interval}분마다 예약을 시작할 수 있고, 이용 시간은 {draft.interval}분씩 늘어납니다.
+        {" "}최소 시간이 0이면 예약 단위를 따릅니다. 최대 {limit}일 전부터 신청할 수 있습니다. 마감이 0분이면 시작 전까지 가능합니다.</p>
       <Toggle value={draft.same_day} change={same_day=>update({same_day})}>당일 예약 허용</Toggle>
       <Toggle value={draft.automatic} change={automatic=>update({automatic})}>담당자 승인 없이 즉시 확정</Toggle>
     </>}
