@@ -522,6 +522,20 @@ TABLES = {
             "완료": date_cell("completed_at"),
         },
     ),
+    "room_companions": (
+        "대관 동반자",
+        {
+            "대관 장소": "place",
+            "시작": date_cell("starts"),
+            "종료": date_cell("ends"),
+            "순번": "position",
+            "역할": "role",
+            "확인 방법": "method",
+            "이름": "name",
+            "연령대": "band",
+            "연락처": "phone",
+        },
+    ),
     "applications": (
         "이용 신청",
         {

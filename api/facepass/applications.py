@@ -1273,6 +1273,40 @@ def handle(site_id: UUID, ref: UUID, data: Change, ctx: Admin = Depends(admin)):
     return transition(ctx, row, data.action, reason=data.reason)
 
 
+@router.get("/v1/admin/applications/{site_id}/{ref}/companions.xlsx")
+def companion_sheet(site_id: UUID, ref: UUID, ctx: Admin = Depends(admin)):
+    sheets.require(ctx)
+    ctx.contract.require("room", "room_rules")
+    ctx.allow_site(site_id)
+    active_site(ctx, site_id)
+    row = needed(
+        ctx.conn.execute(
+            """SELECT org_id,site_id,id,kind,resource_name,starts,ends,contact_box
+       FROM applications WHERE org_id=%s AND site_id=%s AND id=%s AND kind='room'""",
+            (ctx.org, site_id, ref),
+        ).fetchone()
+    )
+    contact = needed(read_contact(ctx, row, epoch()))
+    roster = needed(contact.get("companions"))
+    records = [
+        {
+            "place": row["resource_name"],
+            "starts": row["starts"],
+            "ends": row["ends"],
+            "position": i,
+            "role": room_party.ROLES[item["role"]],
+            "method": "회원 확인" if item["member"] else "간편 입력",
+            "name": item.get("name"),
+            "band": room_party.BANDS.get(item.get("band")),
+            "phone": item.get("phone"),
+        }
+        for i, item in enumerate(roster, 1)
+    ]
+    output = sheets.table("room_companions", records)
+    ctx.audit("excel.room_companions", ref, site_id)
+    return output
+
+
 @router.post("/v1/admin/applications/{site_id}/{ref}/contact")
 def reveal_contact(site_id: UUID, ref: UUID, ctx: Admin = Depends(admin)):
     ctx.contract.require_any(*KINDS)

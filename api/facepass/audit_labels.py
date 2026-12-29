@@ -16,6 +16,7 @@ ACTIONS = {
     "excel.sites": "사업장 Excel 저장",
     "excel.devices": "키오스크 Excel 저장",
     "excel.calls": "직원 호출 Excel 저장",
+    "excel.room_companions": "대관 동반자 명단 Excel 저장",
     "excel.applications": "이용 신청 Excel 저장",
     "excel.work": "처리할 신청 Excel 저장",
     "excel.resources": "장소·물품 Excel 저장",
