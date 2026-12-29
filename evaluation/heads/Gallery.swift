@@ -16,4 +16,27 @@ struct Roster {
         return "registered"
     }
 
+    func assess(_ probes: [Vector], source: String, visit: Exposure) {
+        let match: String
+        var decision = "-"
+        var scores: [String] = []
+        if probes.count != 3 {
+            match = "incomplete"
+        } else if views.isEmpty {
+            match = "empty"
+        } else {
+            let result = LocalMatch.identify(probes, gallery: views)
+            match = String(describing: result.reason)
+            if let winner = result.index { decision = ids[winner] }
+            // Continuous diagnostic for 1:1 analysis only. Never used to make
+            // an identification decision or substitute for the 3-frame vote.
+            scores = views.map { record in
+                let votes = probes.map { LocalMatch.support($0, against: record).majority }
+                return decimal(votes.sorted()[1])
+            }
+        }
+        evidence(
+            "Q", visit.dataset, visit.visit, source, labels, match, decision,
+            scores.isEmpty ? "-" : scores.joined(separator: ","))
+    }
 }
