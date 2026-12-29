@@ -1,9 +1,11 @@
 import Foundation
 
 struct PairedTemplate {
+    static let minimumSupport = 0.75
     let originals: [Vector]
     private let references: [PairedView]
     private let centroidLength: Double
+    let requiredSupport: Double
 
     // Concatenate the four unit vectors with equal weights. Compute the norm
     // of their five-pose mean from its Gram matrix, keeping Vector opaque.
@@ -16,6 +18,10 @@ struct PairedTemplate {
         let length = sqrt(sum) / Double(references.count)
         guard length.isFinite, length > 0 else { throw Retry("vector") }
         centroidLength = length
+        // The mean cosine to the unit centroid is its pre-normalization
+        // length r. Use cos(2 acos(r)) as a conservative, label-independent
+        // veto for tight templates. Never widen the original acceptance cone.
+        requiredSupport = max(Self.minimumSupport, min(1, 2 * length * length - 1))
         self.references = references
         originals = references.map(\.direct)
     }
@@ -89,18 +95,22 @@ struct PairedMatch {
         }
         // Stronger supplementary gate for this fixture study only. The
         // original direct-orientation matcher must still pass independently.
-        let required = 0.75
         guard let best = scores.indices.max(by: { scores[$0] < scores[$1] }) else {
             return reject("empty")
         }
-        if scores[best] < required {
-            let conflicting = frames.contains { frame in frame.contains { $0 >= required } }
+        if scores[best] < gallery[best].requiredSupport {
+            // Do not fall through to a lower-scoring identity with a wider
+            // cone. A conflict with any credible frame remains unresolved.
+            let conflicting = gallery.indices.contains { i in
+                let required = gallery[i].requiredSupport
+                return scores[i] >= required || frames.contains { $0[i] >= required }
+            }
             return reject(conflicting ? "ambiguous" : "unknown")
         }
         let candidate = LocalMatch.identify(probes.map(\.direct), gallery: gallery.map(\.originals))
         guard candidate.index == best else { return reject("ambiguous") }
         for frame in frames {
-            guard frame[best] >= required - LocalMatch.separation,
+            guard frame[best] >= PairedTemplate.minimumSupport - LocalMatch.separation,
                 frame.indices.allSatisfy({ $0 == best || frame[best] - frame[$0] >= LocalMatch.separation })
             else { return reject("ambiguous") }
         }
