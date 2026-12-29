@@ -69,6 +69,7 @@ p { font-size: 15px; color: var(--muted); margin: 9px 0 14px; line-height: 1.7; 
 #threshold { color: var(--blue); font-weight: 660; }
 .legend { margin: 4px 0 10px; }
 .scroll { max-width: 100%; overflow-x: auto; }
+.orders code { font-size: 12px; }
 table { width: 100%; font-size: 14px; border-collapse: collapse; }
 caption { font-size: 16px; font-weight: 670; text-align: left; margin: 10px 0; }
 th, td { text-align: right; padding: 11px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }

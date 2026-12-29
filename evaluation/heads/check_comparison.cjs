@@ -52,6 +52,16 @@ async function inspect(browser, width) {
       assert.equal(await primary.locator("tbody tr").count(), 6);
       assert.equal(await primary.locator(".bad").count(), fresh.filter(x => x.meets_95 === 0).length);
       assert.equal(await page.locator("#rosters > details:last-child tbody tr").count(), 6);
+      const hashes = data.orders.filter(x => x.engine === engine && x.study === study &&
+        (x.version === "original" || x.version === version));
+      const codes = page.locator("#rosters > .orders code");
+      assert.equal(await codes.count(),hashes.length*4);
+      if (hashes.length) {
+        const short = await codes.allTextContents();
+        for (const x of hashes)
+          for (const key of ["input_order", "registration_order", "rosters", "verdicts"])
+            assert.ok(short.includes(x[key + "_sha256"].slice(0,12)));
+      }
       const repeats = data.repeats.filter(x => candidate(x) && x.study === study);
       const retry = page.locator("#rosters > details").filter({hasText:"한 번 더 실행"});
       assert.equal(await retry.count(), repeats.length);

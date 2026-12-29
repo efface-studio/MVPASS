@@ -219,6 +219,26 @@
     target.append(part);
   }
 
+  function orderDetails({engine, version}, study, target) {
+    const certificates = data.orders.filter(x => x.engine === engine && x.study === study &&
+      (x.version === "original" || x.version === version));
+    if (!certificates.length) return;
+    const audit = el("details", null, "orders");
+    audit.append(el("summary", "입력 순서와 명단 지문 확인"));
+    for (const key of new Set(certificates.map(x => x.camera_order))) {
+      const rows = certificates.filter(x => x.camera_order === key);
+      audit.append(el("p", key.split(",").map(k => cameras[k]).join(" → ")));
+      const label = x => x.version === "original" ? "기존" : x.direct ? "직접 대조" : "후보";
+      const brief = hash => el("code", hash.slice(0, 12));
+      audit.append(table(rows[0].repeat ? "순서 변경 재검사" : "첫 실행",
+        ["방식", "입력", "등록 순서", "명단", "판정"],
+        rows.map(x => [label(x), brief(x.input_order_sha256), brief(x.registration_order_sha256),
+          brief(x.rosters_sha256), brief(x.verdicts_sha256)])));
+    }
+    audit.append(el("p", "입력과 등록 순서는 재생 순서의 영향을 받아요. 명단과 판정은 정렬해 비교했어요. 이 화면에는 SHA-256의 앞 12자리를 표시해요. 전체 값은 결과 압축 파일의 orders.csv에 있어요."));
+    target.append(audit);
+  }
+
   function renderFresh(candidate, sample) {
     const { engine, version } = candidate;
     const all = data.fresh.filter(x => x.engine === engine && x.version === version);
@@ -239,6 +259,7 @@
     source.append(el("summary", "기존 방식이 등록한 명단과 결과"));
     newGalleries(data.fresh.filter(x => x.engine === engine && x.study === study && x.version === "original"), source);
     target.append(source);
+    orderDetails(candidate, study, target);
     const optics = el("details");
     optics.append(el("summary", "판정 전 입력 화질 검사"));
     optics.append(table("카메라별 방문 프레임의 기하와 밝기",
