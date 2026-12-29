@@ -233,13 +233,16 @@ def rescue(data: Claim, request: Request):
         ).fetchone()
         if tries["attempts"] > 8:
             raise HTTPException(429, "잠시 후 다시 시도하세요.")
-        if (
-            op
-            and conn.execute(
+        proof = session_hash(data.code.strip())
+        if op and (
+            conn.execute(
                 """DELETE FROM control.operator_codes WHERE operator_id=%s AND digest=%s
-           AND expires_at>clock_timestamp()""",
-                (op["id"], session_hash(data.code.strip())),
+                AND expires_at>clock_timestamp()""",
+                (op["id"], proof),
             ).rowcount
+            or conn.execute(
+                "SELECT control.use_team_handoff(%s,%s) AS used", (op["id"], proof)
+            ).fetchone()["used"]
         ):
             conn.execute(
                 "UPDATE control.operators SET password_hash=%s WHERE id=%s",

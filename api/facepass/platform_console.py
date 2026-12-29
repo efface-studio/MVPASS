@@ -146,7 +146,7 @@ def operator(
     raw = request.cookies.get(COOKIE, "")
     row = conn.execute(
         """SELECT o.id,o.login,s.expires_at FROM control.sessions s JOIN control.operators o ON o.id=s.operator_id
-        WHERE s.digest=%s AND s.expires_at>now() AND o.enabled""",
+        WHERE s.digest=%s AND s.expires_at>now() AND o.enabled AND NOT o.awaiting_activation""",
         (session_hash(raw),),
     ).fetchone()
     if not row:
@@ -171,7 +171,7 @@ def login(data: Login, request: Request, response: Response):
     cfg = request.app.state.settings
     with pool(request).connection() as conn:
         row = conn.execute(
-            "SELECT id,login,password_hash FROM control.operators WHERE login=%s AND enabled FOR SHARE",
+            "SELECT id,login,password_hash FROM control.operators WHERE login=%s AND enabled AND NOT awaiting_activation FOR SHARE",
             (data.login,),
         ).fetchone()
         bucket = cfg.mac("platform-login", row["id"].bytes if row else b"unknown")
