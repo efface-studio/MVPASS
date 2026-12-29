@@ -7,11 +7,17 @@ struct PairedTemplate {
     private let centroidLength: Double
     private let auxiliaryLength: Double
     let requiredSupport: Double
+    #if MVPASS_SUPPORT_REPLAY
+        let regions: RegionSupport.Group
+    #endif
 
     // Concatenate the four unit vectors with equal weights. Compute the norm
     // of their five-pose mean from its Gram matrix, keeping Vector opaque.
     init(_ references: [PairedView]) throws {
         guard references.count == 5 else { throw Retry("incomplete") }
+        #if MVPASS_SUPPORT_REPLAY
+            regions = try RegionSupport.Group(references)
+        #endif
         var sum = 0.0
         var auxiliary = 0.0
         for a in references {
@@ -80,7 +86,7 @@ struct PairedTemplate {
 }
 
 extension PairedView {
-    fileprivate func pairedCosine(_ other: PairedView) -> Double {
+    func pairedCosine(_ other: PairedView) -> Double {
         let native = direct.similarity(other.direct) + reflected.similarity(other.reflected)
         let low = lowDirect.similarity(other.lowDirect) + lowReflected.similarity(other.lowReflected)
         return (native + low) / 4
