@@ -136,7 +136,13 @@ struct NativeDetail: AlignmentRules {
     }
 
     /// Re-measure all five points locally. Preserve native framing and confidence.
-    static func measured(_ face: Face, image: CVPixelBuffer) throws -> (face: Face, trackingWidth: Double) {
+    static func measured(
+        _ face: Face, image: CVPixelBuffer, includeContext: Bool = false,
+        ratios: (Face) throws -> (offset: Double, vertical: Double) = { current in
+            let pose = try TrialPose(current)
+            return (pose.offset, pose.vertical)
+        }
+    ) throws -> (face: Face, trackingWidth: Double) {
         let w = CVPixelBufferGetWidth(image)
         let h = CVPixelBufferGetHeight(image)
         let rules = NativeDetail()
@@ -146,7 +152,8 @@ struct NativeDetail: AlignmentRules {
             let y = min(h - size, max(0, Int(face.center.y) - size / 2))
             return try region(image, left: x, top: y, size: size)
         }
-        var size = min(w, h, max(160, Int(ceil(3 * face.width))))
+        let span = includeContext ? 4.0 : 3.0
+        var size = min(w, h, max(160, Int(ceil(span * face.width))))
         var detections = try local(size)
         // A narrow window can miss a backlit subject. Restore context on
         // a complete miss only. Never search past a conflicting observation.
@@ -171,8 +178,8 @@ struct NativeDetail: AlignmentRules {
         } else {
             throw Retry("landmarks")
         }
-        let a = try TrialPose(face)
-        let b = try TrialPose(other)
+        let a = try ratios(face)
+        let b = try ratios(other)
         guard abs(a.offset - b.offset) <= 0.12, abs(a.vertical - b.vertical) <= 0.12
         else { throw Retry("landmarks") }
         let mean = zip(face.marks, other.marks).map { p, q in
