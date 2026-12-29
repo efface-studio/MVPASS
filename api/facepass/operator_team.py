@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from psycopg.types.json import Jsonb
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from . import sheets
 from .auth import passwords, session_hash
@@ -29,6 +29,13 @@ KST = ZoneInfo("Asia/Seoul")
 class Identity(Data):
     current: str = Field(min_length=1, max_length=256, repr=False)
     verified: Literal[True]
+
+    @field_validator("verified", mode="before")
+    @classmethod
+    def explicit_confirmation(cls, value: object) -> Literal[True]:
+        if value is not True:
+            raise ValueError("대상 계정을 확인해 주세요.")
+        return True
 
 
 class Invite(Identity):
