@@ -40,15 +40,23 @@ def first_action(hints, poses):
     check(all(h in INSTRUCTIONS or h in OTHER for h in hints), "unclassified prompt")
     index = next((i for i, h in enumerate(hints) if h in INSTRUCTIONS), None)
     if index is None:
-        return "none", None, None
+        return "none", None, None, None, None
     action = INSTRUCTIONS[hints[index]]
     # Physical front-camera orientation was not measured. Count both signs.
     reflected = {"left": "right", "right": "left"}.get(action, action)
     later = [channels(p) for p in poses[index + 1 :]]
+    # Hint i is an output, so frame i cannot respond. The last exposure
+    # under that hint is the first one that produces a different output.
+    n = next(
+        (j + 1 for j, h in enumerate(hints[index + 1 :]) if h != hints[index]),
+        len(later),
+    )
     return (
         action,
         int(any(x[action] for x in later)),
         int(any(x[reflected] for x in later)),
+        int(any(x[action] for x in later[:n])),
+        int(any(x[reflected] for x in later[:n])),
     )
 
 
@@ -58,7 +66,9 @@ def prompt_rows(clips_by_run):
             check(c.mode == "rgb", "non-rgb recording")
             hints = [step.hint for step in c.history]
             poses = [frame.people[0].pose for frame in c.visit.frames[: len(hints)]]
-            action, direct, reflected = first_action(hints, poses)
+            action, direct, reflected, active, active_mirror = first_action(
+                hints, poses
+            )
             yield {
                 "run": run,
                 "visit": c.visit_id,
@@ -69,6 +79,8 @@ def prompt_rows(clips_by_run):
                 "first_action": action,
                 "present_later": direct,
                 "present_later_if_mirrored": reflected,
+                "during_first_hint": active,
+                "during_first_hint_if_mirrored": active_mirror,
                 "result": c.result,
             }
 
