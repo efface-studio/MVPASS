@@ -36,7 +36,14 @@ class Clip:
         return Query(self.visit, self.source, self.before, self.result, self.winner, ())
 
 
-def trace(path, study, mode, solo=False):
+def trace(path, study, mode, solo=False, paired=False):
+    check(not (paired and solo), "invalid campaign")
+
+    def enrollment_source(v):
+        if paired:
+            return f"paired-{v.subject}-{v.mm}"
+        return ("solo-" if solo else "capture-") + str(v.mm)
+
     camera = "hd" if study == "short" else "fhd"
     plan = schedule(study, [camera])
     history = defaultdict(list)
@@ -86,7 +93,7 @@ def trace(path, study, mode, solo=False):
         enrolling = visit.mode == "enroll"
         if enrolling:
             check(
-                src == ("solo-" if solo else "capture-") + str(visit.mm),
+                src == enrollment_source(visit),
                 "incorrect registration distance",
             )
         else:
@@ -205,6 +212,8 @@ def trace(path, study, mode, solo=False):
             for i in range(len(c.history))
         }
         check(directions.keys() == expected, "incomplete sector progress")
+    elif paired:
+        check(not fixed and not references, "unexpected reference")
     else:
         check(
             set(fixed) == set("ABCDGHIJ") and galleries["reference-650"] != "-",
@@ -217,7 +226,7 @@ def trace(path, study, mode, solo=False):
     for (_, key), v in plan.items():
         if v.mode == "enroll":
             check(
-                (("solo-" if solo else "capture-") + str(v.mm), key) in clips,
+                (enrollment_source(v), key) in clips,
                 "missing registration",
             )
         elif not solo:
