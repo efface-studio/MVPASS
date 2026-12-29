@@ -153,3 +153,48 @@ def base():
 def morph(path):
     values = np.loadtxt(HERE / "data/targets" / (path + ".target"), ndmin=2)
     return values[:, 0].astype(np.int32), values[:, 1:]
+
+
+def shape(subject):
+    _, family, sex = subject.skin.split("_")
+    neutral = base()[0].copy()
+
+    def apply(dest, name, weight):
+        indices, delta = morph(name)
+        dest[indices] += delta * weight
+
+    for stage, weight in [("young", 1 - subject.maturity), ("old", subject.maturity)]:
+        apply(neutral, f"macrodetails/{family}-{sex}-{stage}", weight)
+    for name, weight in subject.shape.items():
+        group = name.split("-")[0]
+        if group in ("eye", "cheek"):
+            for side in ("r", "l"):
+                apply(
+                    neutral,
+                    f"{'eyes' if group == 'eye' else group}/{side}-{name}",
+                    weight,
+                )
+        else:
+            apply(neutral, f"{group}/{name}", weight)
+    poses = [neutral]
+    for motions in [
+        {"eye-left-closure": 1.0, "eye-right-closure": 1.0},
+        {
+            "mouth-corner-puller": 0.7,
+            "mouth-upward-retraction": 0.25,
+            "eye-right-slit": 0.09,
+            "eye-left-slit": 0.09,
+        },
+        {"mouth-open": 0.65},
+    ]:
+        posed = neutral.copy()
+        for name, weight in motions.items():
+            apply(posed, f"expression/units/{family}/{name}", weight)
+        poses.append(posed)
+    left = neutral[14598:14670].mean(axis=0)
+    right = neutral[14670:14742].mean(axis=0)
+    return (
+        np.array(poses),
+        (left + right) / 2,
+        subject.ipd_mm * 0.001 / np.linalg.norm(left - right),
+    )
