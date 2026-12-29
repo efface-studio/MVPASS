@@ -100,6 +100,8 @@ class Conditions(Data):
     arrive_before: Buffer = 0
     arrive_after: Buffer = 0
     allow_cancel: StrictBool = True
+    reopen_delay: Buffer = 0
+    rebook_delay: Buffer = 0
     change_count: int = Field(default=0, ge=0, le=99, strict=True)
     change_notice: Minutes = 0
     change_time: StrictBool = True
@@ -136,6 +138,13 @@ class Conditions(Data):
             raise ValueError("연장 횟수와 1회 연장 시간을 함께 설정하세요.")
         if self.arrive_before > self.before:
             raise ValueError("미리 입장하려면 해당 시간만큼 준비 시간을 확보하세요.")
+        if self.rebook_delay:
+            if self.audience == "guests":
+                raise ValueError("같은 회원의 재신청 제한은 회원 신청을 받을 때만 가능합니다.")
+            if self.rebook_delay <= self.reopen_delay or not self.allow_cancel:
+                raise ValueError(
+                    "직접 취소를 허용하고 회원의 재신청 대기를 전체 대기보다 길게 설정하세요."
+                )
         if self.audience == "guests" and (self.groups or self.quota.enabled or self.cost.discount):
             raise ValueError("비회원 전용 설정에 회원 한도나 소속을 지정할 수 없습니다.")
         return self
