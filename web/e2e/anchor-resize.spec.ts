@@ -68,14 +68,18 @@ test("기기 연동 영상 바로 다음에 얼굴 등록 안내가 이어진다
     await expect(page.locator(".mp-menu")).toBeEnabled();
     const enrollment = page.locator("#desk + #kiosk");
     await expect(enrollment.locator("#kiosk-title")).toBeAttached();
-    await expect(enrollment.locator(".mp-match-rate strong")).toHaveText("99.85%");
-    await expect(enrollment.locator(".mp-match-rate")).toContainText("25,272");
+    await expect(enrollment.locator(".mp-match-rate strong")).toHaveText("99.967%");
+    await expect(enrollment.locator(".mp-match-rate")).toContainText("264,624");
     await expect(enrollment.locator(".mp-match-rate small")).toContainText(/3D/);
-    await expect(enrollment.locator(".mp-match-rate small")).toContainText(/갤럭시|Galaxy/);
+    await expect(enrollment.locator(".mp-match-rate small")).toContainText("99.8%");
+    await expect(enrollment.locator(".mp-match-rate small")).toContainText("97.571%");
     const details = enrollment.locator(".mp-match-rate-method");
     await expect(details).toContainText("25,235 / 25,272");
     await expect(details).toContainText("Android");
-    await expect(details).toContainText("37");
+    for (const number of ["264,537 / 264,624", "422,301 / 432,816", "2,112", "87", "99.85%"]) {
+      await expect(details).toContainText(number);
+    }
+    await expect(details.locator("summary")).toContainText(/갤럭시|Galaxy/);
     await expect(enrollment).not.toContainText("98.3%");
     await expect(page.locator('#attendance, a[href$="#attendance"], a[href$="#member-login"], .mp-auth-anchor')).toHaveCount(0);
     await expect(page.locator('.mp-rail a[href="#desk"] + a[href="#kiosk"]')).toHaveCount(1);
