@@ -33,6 +33,7 @@ def export(folder: Path, report):
             "static": ",".join(c.studies),
             "motion": ",".join(c.sessions),
             "scale_commit": getattr(c, "scale_commit", None),
+            "repeats": ",".join(getattr(c, "repeats", ())),
         }
         for c in [*report.inputs.candidates, *report.inputs.phones]
     ]

@@ -6,6 +6,7 @@ from camera import CAMERAS
 from compare_incidents import breakdown
 from compare_motion import align, change_rows, panels
 from compare_phone import add_device
+from compare_repeat import repeat_study
 from compare_rosters import FRESH, fresh, paired_fresh
 from compare_safety import audit_stills, motion_counts, read_motion
 from compare_summary import cells, frame_rows, paired, visit_row
@@ -187,13 +188,16 @@ class Report:
                 self.dynamic(key)
             panels = []
             for stage in c.studies:
-                after = self.static(c.key, self.inputs.source(engine, stage, c), stage)
+                path = self.inputs.source(engine, stage, c)
+                after = self.static(c.key, path, stage)
                 if stage in FRESH:
                     self.append(
                         "fresh_changes",
                         {**c.key, "study": stage},
                         paired_fresh(originals[engine][stage], after),
                     )
+                    if stage in c.repeats:
+                        repeat_study(self, c, stage, path, after)
                 elif after:
                     panels.append(
                         self.paired(c, stage, originals[engine][stage], after)
@@ -244,6 +248,11 @@ class Report:
             r["blocked"] for table in ("motion", "security") for r in self.rows[table]
         )
         check(len(self.rows["incidents"]) == actual, "lost unsafe decision")
+        check(
+            sum(r["blocked"] for r in self.rows["repeat_summary"])
+            == len(self.rows["repeat_incidents"]),
+            "lost unsafe repeat decision",
+        )
 
     def web(self):
         return {
@@ -254,6 +263,8 @@ class Report:
             "risk": self.rows["risk"],
             "confusions": self.rows["risk_groups"],
             "fresh": self.rows["fresh_cells"],
+            "repeats": self.rows["repeat_summary"],
+            "repeatCells": self.rows["repeat_cells"],
             "optics": self.rows["optics"],
             "visibility": self.rows["visibility"],
             "overlap": self.rows["overlap"],
