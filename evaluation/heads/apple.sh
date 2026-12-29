@@ -8,11 +8,14 @@ kind=$2
 shift 2
 extras=()
 support=0
+audit=0
 case "$kind" in
   supported) support=1; kind=paired ;;
   supported-scale) support=1; kind=paired-scale ;;
   supported-motion) support=1; kind=surface-motion ;;
   supported-check) support=1; kind=region-check ;;
+  supported-audit) support=1; audit=1; kind=paired ;;
+  supported-scale-audit) support=1; audit=1; kind=paired-scale ;;
 esac
 case "$kind" in
   compare) entry=Compare ;;
@@ -22,6 +25,9 @@ case "$kind" in
     extras=(evaluation/heads/fusion/{NativeDetail,AlignedBand,PairedView,PairedSampler,PairedMatch}.swift)
     if [[ "$support" == 1 ]]; then
       extras+=(-DMVPASS_SUPPORT_REPLAY evaluation/heads/fusion/{RegionView,RegionSupport,RegionMatch,RegionTrack}.swift)
+      if [[ "$audit" == 1 ]]; then
+        extras+=(-DMVPASS_TRACK_AUDIT evaluation/heads/fusion/TrackAudit.swift)
+      fi
       case "$kind" in
         region-check) entry=fusion/RegionChecks; extras+=(-DMVPASS_SUPPORT_TEST) ;;
         paired|paired-scale) extras+=(-DMVPASS_DIRECT_TRACE) ;;

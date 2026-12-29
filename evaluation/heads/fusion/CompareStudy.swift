@@ -54,13 +54,22 @@ struct CompareStudy {
             }
         }
         galleries.sort { $0.0 < $1.0 }
+        #if MVPASS_TRACK_AUDIT
+            var audit = TrackAudit()
+        #endif
         for batch in visits where batch[0].task != "reference" {
             let e = batch[0]
             guard e.task == "probe" else { throw Retry("expected-comparison") }
             let probe = try sample(batch)
+            #if MVPASS_TRACK_AUDIT
+                try audit.insert(batch, probes: probe, galleries: galleries)
+            #endif
             for (name, ids, gallery) in galleries {
                 #if MVPASS_SUPPORT_REPLAY
                     let r = RegionMatch.assess(probe, against: gallery)
+                    #if MVPASS_TRACK_AUDIT
+                        try audit.reverse(probe, ids: ids, gallery: gallery, original: r)
+                    #endif
                     #if MVPASS_DIRECT_TRACE
                         Roster.record(
                             probe.map(\.direct), ids: ids, views: gallery.map(\.originals),
@@ -75,5 +84,8 @@ struct CompareStudy {
                     r.scores.isEmpty ? "-" : r.scores.map(decimal).joined(separator: ","))
             }
         }
+        #if MVPASS_TRACK_AUDIT
+            evidence("Z", audit.orderChecks, audit.replacements, audit.comparisons)
+        #endif
     }
 }
