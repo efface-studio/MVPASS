@@ -200,7 +200,7 @@ export function AuditPage({ ctx }: { ctx: Context }) {
     </>;
   }
 
-  return <section aria-label="최근 관리 작업">
+  return <section aria-label="최근 관리 작업" className="desk-register">
     <div className="list-tools export-row">
       <span className="list-count" role="status">{data && <>총 <b>{data.total.toLocaleString()}건</b> · </>}한국 시간 기준</span>
       <ExcelButton ctx={ctx} name="감사 기록" disabled={state.pending || !data} path={"/audit"+query({...params,excel:"true"})}/>

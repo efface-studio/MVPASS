@@ -243,6 +243,7 @@ export function History({org,user,revision}:WorkspaceProps & {org?:Customer}) {
   const {data,error}=useResource<{items:Change[];total:number}>("/changes"+query({...params,offset:page*25}),revision,0,"platform");
   return <>
     {!org&&<div className="op-title"><div><h1>변경 이력</h1><p>기관 업무와 설정 변경, 운영자 접속 기록을 확인하세요.</p></div></div>}
+    <section className="desk-register" aria-label="변경 이력 목록">
     <div className="op-tools"><div role="group" aria-label="기록 구분">
       {[["","전체"],["customer","기관 설정"],["workspace","기관 업무"],["account","계정 관리"],...(!org?[["session","운영자 접속"]]:[])].map(([key="",text])=>
         <button key={key} aria-pressed={key===type} onClick={()=>{choose(key);setPage(0);}}>{text}</button>)}
@@ -277,6 +278,7 @@ export function History({org,user,revision}:WorkspaceProps & {org?:Customer}) {
       </div>
       <Pager total={data.total} page={page} size={25} set={setPage}/>
     </>:<Empty>표시할 기록이 없습니다.</Empty>}
+    </section>
     {detail && <ChangeDetails entry={detail} user={user} close={()=>inspect(undefined)}/>}
   </>;
 }
