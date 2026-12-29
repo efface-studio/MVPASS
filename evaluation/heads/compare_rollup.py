@@ -372,6 +372,15 @@ class Report:
             == len(self.rows["repeat_mixed_incidents"]),
             "lost mixed repeat",
         )
+        if any("fifth" in c.studies for c in self.inputs.candidates):
+            from compare_codes import separate
+            from fifth_specs import SLOTS
+            from identity_split import audit
+
+            # Compare the raw slot IDs first. Publish distinct synthetic names
+            # only after all scores, reproducibility and safety checks are final.
+            self.rows["identity_split"] = list(audit())
+            separate(self.rows, "fifth", SLOTS)
 
     def web(self):
         return {
@@ -388,6 +397,7 @@ class Report:
             "phoneProof": self.rows["phone_order"],
             "phoneTiming": self.rows["phone_timing"],
             "phoneExceptions": self.rows["phone_exceptions"],
+            "identitySplit": self.rows["identity_split"],
             "light": self.rows["enrollment_light"],
             "lacking": self.rows["enrollment_unfinished"],
             "sequence": self.rows["registration_sequence"],
