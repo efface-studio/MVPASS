@@ -6,7 +6,7 @@ from camera import CAMERAS
 from compare_incidents import breakdown
 from compare_motion import align, change_rows, panels
 from compare_phone import add_device
-from compare_rosters import fresh, paired_fresh
+from compare_rosters import FRESH, fresh, paired_fresh
 from compare_safety import audit_stills, motion_counts, read_motion
 from compare_summary import cells, frame_rows, paired, visit_row
 from compare_trials import STAGES, cohorts, compare, registration_rows, verify_primary
@@ -88,7 +88,7 @@ def still(path, study):
     if study in STAGES:
         e = Evidence(path, study, tuple(CAMERAS))
         snapshot = verify_primary(e)
-    elif study == "third":
+    elif study in FRESH:
         e = Evidence(path, study, tuple(CAMERAS))
         validate_orders(e)
         snapshot = fresh(e)
@@ -118,7 +118,7 @@ class Report:
         scope = {**key, "study": study}
         if snapshot:
             self.append("registrations", scope, snapshot.registrations)
-        if study == "third":
+        if study in FRESH:
             self.append("fresh_cells", scope, snapshot.cells)
             self.append("fresh_visits", scope, snapshot.visits)
             self.append("fresh_frames", scope, snapshot.frames)
@@ -188,10 +188,10 @@ class Report:
             panels = []
             for stage in c.studies:
                 after = self.static(c.key, self.inputs.source(engine, stage, c), stage)
-                if stage == "third":
+                if stage in FRESH:
                     self.append(
                         "fresh_changes",
-                        c.key,
+                        {**c.key, "study": stage},
                         paired_fresh(originals[engine][stage], after),
                     )
                 elif after:
@@ -215,30 +215,31 @@ class Report:
                 )
         for replay in self.inputs.phones:
             add_device(self, replay)
-        if self.rows["fresh_cells"]:
+        for study in FRESH:
+            visits = [v for v in self.rows["fresh_visits"] if v["study"] == study]
+            if not visits:
+                continue
             exposure = Exposure()
-            self.rows["optical_frames"] = list(
-                optical_campaign(self.inputs.root, "third", exposure=exposure)
-            )
-            self.rows["optics"] = list(optical_summary(self.rows["optical_frames"]))
-            self.rows["overlap"] = list(exposure.summary())
+            frames = list(optical_campaign(self.inputs.root, study, exposure=exposure))
+            overlap = list(exposure.summary())
             check(
-                len(self.rows["overlap"]) == len(CAMERAS) * 4
+                len(overlap) == len(CAMERAS) * 4
                 and all(
                     row["within_pairs"] == 30 and row["between_pairs"] == 135
-                    for row in self.rows["overlap"]
+                    for row in overlap
                 ),
                 "missing or duplicated exposure pair",
             )
-            self.rows["visibility"] = list(
-                describe(self.rows["fresh_visits"], self.rows["optical_frames"])
-            )
+            visibility = list(describe(visits, frames))
             check(
-                len(self.rows["optical_frames"]) == 1080
-                and sum(r["visits"] for r in self.rows["visibility"])
-                == 2 * len(self.rows["fresh_visits"]),
+                len(frames) == 1080
+                and sum(r["visits"] for r in visibility) == 2 * len(visits),
                 "incomplete image quality diagnostics",
             )
+            self.append("optical_frames", {"study": study}, frames)
+            self.append("optics", {"study": study}, optical_summary(frames))
+            self.append("overlap", {"study": study}, overlap)
+            self.append("visibility", {"study": study}, visibility)
         actual = sum(
             r["blocked"] for table in ("motion", "security") for r in self.rows[table]
         )

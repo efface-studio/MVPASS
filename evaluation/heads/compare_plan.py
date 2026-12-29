@@ -8,6 +8,7 @@ from pathlib import Path
 from camera import CAMERAS
 from campaign import SESSIONS
 from compare_phone import device_run
+from compare_rosters import FRESH
 from compare_trials import NOVEL
 from fixtures import verified_inputs
 from observations import STUDIES, check
@@ -15,7 +16,7 @@ from scale import SENSORS
 from verify import verify
 
 PLATFORMS = {"ap": "apple", "an": "android"}
-EXTRA = (*NOVEL, "third")
+EXTRA = (*NOVEL, *FRESH)
 CHECKS = ("core", *EXTRA, "extended", "stress", "bands")
 
 
@@ -121,7 +122,7 @@ class Inputs:
         for camera in CAMERAS:
             folder = self.root / study / f"{study}-{camera}"
             self.digests[folder.name] = verify(folder)
-            if study == "third":
+            if study in FRESH:
                 continue
             core = self.original / "inputs" / f"core-{camera}"
             for i in range(8):
