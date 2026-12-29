@@ -55,10 +55,46 @@ def distance_rows(clips):
         }
 
 
+def scan_groups(clips):
+    """Separate controls, sequential enrollment and isolated galleries by distance."""
+    groups = defaultdict(list)
+    for c in index(clips).values():
+        category, mm = c.source.split("-")[0], c.source.split("-")[-1]
+        check(
+            category in {"capture", "reference", "paired"} and mm in {"650", "1000"},
+            "unsupported motion reference",
+        )
+        groups[category, int(mm)].append(c)
+    for (category, mm), items in sorted(groups.items()):
+        queries = [c.query() for c in items]
+        row = {
+            "gallery_type": category,
+            "enrollment_mm": mm,
+            "sources": len({c.source for c in items}),
+            "recordings": len({c.visit_id for c in items}),
+            **census(queries),
+        }
+        for kind in ("unseen", "not_in_gallery"):
+            q = [probe for probe in queries if probe.category == kind]
+            stats = census(q)
+            row[kind] = len(q)
+            row[kind + "_refused"] = stats["explicit_unknown"]
+            row[kind + "_wrong"] = stats["false_selection"]
+            row[kind + "_target"] = qualified(stats["explicit_unknown"], len(q))
+        check(
+            row["unseen"] + row["not_in_gallery"] == row["nonmembers"]
+            and row["unseen_refused"] + row["not_in_gallery_refused"]
+            == row["explicit_unknown"],
+            "unexplained motion population",
+        )
+        yield row
+
+
 def record_sessions(report, key, clips, expected):
     runs = SimpleNamespace(motion={key["study"]: clips})
     registration = list(attempts(runs))
     measured = list(distance_rows(clips))
+    groups = list(scan_groups(clips))
     for k in ("registered", "within_5s"):
         check(
             sum(r[k] for r in registration) == expected[k],
@@ -78,8 +114,10 @@ def record_sessions(report, key, clips, expected):
         "unfinished",
     ):
         check(sum(r[k] for r in measured) == expected[k], "motion visit mismatch")
+        check(sum(r[k] for r in groups) == expected[k], "motion gallery mismatch")
     report.append("motion_enrollment", key, registration)
     report.append("motion_distances", key, measured)
+    report.append("motion_galleries", key, groups)
 
 
 def align(original, candidate):

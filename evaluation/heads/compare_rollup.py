@@ -308,6 +308,7 @@ class Report:
             "dynamic": self.rows["motion"],
             "dynamicDistance": self.rows["motion_distances"],
             "dynamicEnrollment": self.rows["motion_enrollment"],
+            "dynamicGalleries": self.rows["motion_galleries"],
             "motionPanels": self.rows["motion_panels"],
             "risk": self.rows["risk"],
             "confusions": self.rows["risk_groups"],
