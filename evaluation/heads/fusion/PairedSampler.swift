@@ -49,7 +49,7 @@ extension Sampler {
                             && NativeDetail.eyeSpan(face) >= TrialAlignment.minimumEyeSpan
                         (face, trackingWidth) = try NativeDetail.measured(
                             face, image: image, includeContext: context,
-                            verifyPair: turn.verifyPair, ratios: turn.confirm)
+                            verifyPair: turn.verifyPair, ratios: turn.comparisonRatios)
                         try turn.refine(face, imageWidth: rgb.width)
                         if enrolling && turn.compact { throw Retry("closer") }
                         face.yaw = turn.degrees

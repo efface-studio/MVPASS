@@ -66,6 +66,32 @@ struct ProjectionChecks {
             try geometry.verifyPair(face(), face(angle: -yaw))
             precondition((try? geometry.verifyPair(face(angle: -yaw), face(angle: -yaw))) == nil)
             precondition((try? geometry.verifyPair(face(angle: .nan), face(angle: .nan))) == nil)
+            // Noisy local landmarks cannot rescue a poor primary or consensus.
+            func measured(_ length: Double, offset: Double = 0.37, confidence: Float = 1) -> Face {
+                let axis = 30.0
+                let group = [
+                    Point(x: -0.5, y: 0), Point(x: 0.5, y: 0),
+                    Point(x: sign * offset, y: length / 2),
+                    Point(x: -0.41 + sign * 0.06, y: length),
+                    Point(x: 0.41 + sign * 0.06, y: length),
+                ]
+                return face(
+                    scale: 1, points: group.map { Point(x: $0.x * axis, y: ($0.y - 0.6) * axis) },
+                    angle: 34 * sign, confidence: confidence)
+            }
+            let large = measured(1.28)
+            let small = measured(1.24)
+            var boundary = try ObliqueProjection(face: large, reference: large, compact: false)
+            try boundary.verifyPair(large, small)
+            _ = try boundary.comparisonRatios(small)
+            try boundary.refine(measured(1.26), imageWidth: 512)
+            precondition((try? boundary.confirm(small)) == nil)
+            precondition((try? boundary.verifyPair(small, large)) == nil)
+            precondition((try? boundary.verifyPair(large, measured(1.18))) == nil)
+            precondition((try? boundary.verifyPair(large, measured(1.24, confidence: 0.94))) == nil)
+            precondition((try? boundary.verifyPair(large, measured(1.24, offset: 0.44))) == nil)
+            precondition((try? boundary.verifyPair(large, measured(1.24, offset: -0.37))) == nil)
+            precondition((try? boundary.refine(measured(1.249), imageWidth: 512)) == nil)
         }
         let disagreement = ArcEvidence(interior: 0.58, partial: 0.81)
         let agreement = ArcEvidence(interior: 0.82, partial: 0.83)

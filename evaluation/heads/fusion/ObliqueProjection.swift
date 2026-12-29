@@ -27,7 +27,7 @@ struct ObliqueProjection: AlignmentRules {
         let length: Double
         let arc: Double
 
-        init(_ face: Face) throws {
+        init(_ face: Face, comparison: Bool = false) throws {
             guard let offset = face.noseOffset, let confidence = face.confidence,
                 (0.90...1).contains(confidence), face.width.isFinite, face.width > 0
             else { throw Retry("landmarks") }
@@ -43,7 +43,12 @@ struct ObliqueProjection: AlignmentRules {
             let length = (v(p[3]) + v(p[4])) * 0.5
             let t = v(p[2]) / length
             let arc = offset - lip * t
-            guard (1.25...1.95).contains(length), (0.35...1.55).contains(u(p[4]) - u(p[3])),
+            // Full frame and final consensus must both support the pose.
+            // An intermediate crop can be off by one native pixel at each
+            // endpoint. It has to pass the ordinary five-point checks too.
+            let roundoff = comparison ? min(0.08, 2 / sqrt(norm)) : 0
+            if length < 1.25 && comparison { _ = try TrialPose(face) }
+            guard ((1.25 - roundoff)...1.95).contains(length), (0.35...1.55).contains(u(p[4]) - u(p[3])),
                 (0.18...0.82).contains(t), abs(v(p[3]) - v(p[4])) < 0.42,
                 abs(atan2(dy, dx)) <= 54 * .pi / 180,
                 face.pitch.map({ $0.isFinite && abs($0) <= 36 }) ?? true,
@@ -121,6 +126,17 @@ struct ObliqueProjection: AlignmentRules {
     /// correct marks. Require a corroborating landmark detector reading in
     /// addition to *both* signed nose reliefs and the separate rectangle yaw.
     func verifyPair(_ primary: Face, _ local: Face) throws {
+        let start = try Shape(primary)
+        let end = try Shape(local, comparison: true)
+        if end.length < 1.25 {
+            guard abs(start.length - end.length) <= 0.08,
+                abs(start.offset - end.offset) <= 0.06,
+                abs(start.vertical - end.vertical) <= 0.06,
+                start.angle * end.angle > 0,
+                let primaryConfidence = primary.confidence, let localConfidence = local.confidence,
+                min(primaryConfidence, localConfidence) >= 0.95
+            else { throw Retry("landmarks") }
+        }
         guard
             [primary.yaw, local.yaw].contains(where: {
                 $0.isFinite && abs($0) >= 10 && $0 * degrees > 0
@@ -139,8 +155,12 @@ struct ObliqueProjection: AlignmentRules {
         }
     }
 
-    func confirm(_ face: Face) throws -> (offset: Double, vertical: Double) {
-        let shape = try Shape(face)
+    func comparisonRatios(_ face: Face) throws -> (offset: Double, vertical: Double) {
+        try confirm(face, comparison: true)
+    }
+
+    func confirm(_ face: Face, comparison: Bool = false) throws -> (offset: Double, vertical: Double) {
+        let shape = try Shape(face, comparison: comparison)
         guard abs(shape.angle - degrees) <= 18, abs(shape.arc * cos(degrees * .pi / 180)) <= 0.55
         else { throw Retry("landmarks") }
         _ = try RgbFrame.transform(face, self)
