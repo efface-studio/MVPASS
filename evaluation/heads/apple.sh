@@ -7,12 +7,28 @@ lib=$(cd "$1" && pwd)
 kind=$2
 shift 2
 extras=()
+support=0
+case "$kind" in
+  supported) support=1; kind=paired ;;
+  supported-scale) support=1; kind=paired-scale ;;
+  supported-motion) support=1; kind=surface-motion ;;
+  supported-check) support=1; kind=region-check ;;
+esac
 case "$kind" in
   compare) entry=Compare ;;
-  paired|paired-check|paired-motion|paired-scale|surface-motion)
+  paired|paired-check|paired-motion|paired-scale|surface-motion|region-check)
     entry=fusion/CompareStudy
     if [[ "$kind" == paired-check ]]; then entry=fusion/Checks; fi
     extras=(evaluation/heads/fusion/{NativeDetail,AlignedBand,PairedView,PairedSampler,PairedMatch}.swift)
+    if [[ "$support" == 1 ]]; then
+      extras+=(-DMVPASS_SUPPORT_REPLAY evaluation/heads/fusion/{RegionView,RegionSupport,RegionMatch}.swift)
+      case "$kind" in
+        region-check) entry=fusion/RegionChecks; extras+=(-DMVPASS_SUPPORT_TEST) ;;
+        paired|paired-scale) extras+=(-DMVPASS_DIRECT_TRACE) ;;
+      esac
+    elif [[ "$kind" == region-check ]]; then
+      exit 2
+    fi
     if [[ "$kind" == paired-scale || "$kind" == paired-check ]]; then
       extras+=(evaluation/heads/fusion/ScalePlan.swift)
     fi
