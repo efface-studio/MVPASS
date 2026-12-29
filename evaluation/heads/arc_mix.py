@@ -50,7 +50,7 @@ class Trace:
     def verify(self, evidence, direct_path, selected_path):
         if self.totals is None and not self.pairs and self.pending is None:
             return None
-        plan = MixedPlan(evidence, "stress")
+        plan = MixedPlan(evidence, evidence.study)
         orders = sum(
             len(evidence.rosters[name]) > 1 and evidence.rosters[name] != "-"
             for _, _, name in evidence.queries

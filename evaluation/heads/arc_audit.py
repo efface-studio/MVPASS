@@ -5,8 +5,9 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from arc_log import ArcLog
+from arc_log import ArcLog, scenario
 from evidence import Evidence
+from oblique import PAIRINGS
 from observations import check
 from registries import validate_orders
 
@@ -63,8 +64,8 @@ def selected(replay):
                         [
                             q
                             for q in turns
-                            if (q.visit.profile, q.visit.mm, q.visit.condition)
-                            == (profile, distance, "yaw-" + hand)
+                            if (q.visit.profile, q.visit.mm) == (profile, distance)
+                            and q.visit.condition.split("-")[1] == hand
                         ]
                     )
     return split
@@ -100,6 +101,8 @@ def report(log, before=None, repeat=None):
     extra = log.extra.values()
     results = {
         "scope": "synthetic static identity comparison only",
+        "study": arm.study,
+        "cameras": arm.cameras,
         "enrollment": dict(Counter(x[-1] for x in log.registrations.values())),
         "rotation_frames": [sum(x.extracted for x in extra), len(extra)],
         "introduced_swaps": sum(n for n, _ in log.swaps.values()),
@@ -125,14 +128,15 @@ def report(log, before=None, repeat=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
+    parser.add_argument("--pair", choices=tuple(PAIRINGS))
     parser.add_argument("--baseline", type=Path)
     parser.add_argument("--repeat", type=Path)
     parser.add_argument("--require-mixtures", action="store_true")
     args = parser.parse_args()
     result = report(
-        ArcLog(args.input),
-        Evidence(args.baseline, "stress") if args.baseline else None,
-        ArcLog(args.repeat) if args.repeat else None,
+        ArcLog(args.input, args.pair),
+        Evidence(args.baseline, *scenario(args.pair)) if args.baseline else None,
+        ArcLog(args.repeat, args.pair) if args.repeat else None,
     )
     if args.require_mixtures:
         check("mixed_controls" in result, "missing mixed study")

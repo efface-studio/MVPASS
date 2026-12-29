@@ -1,5 +1,6 @@
 from unittest import TestCase
 
+from arc_log import scenario
 from camera import CAMERAS
 from oblique import PAIRINGS, POSES
 from produce import visits
@@ -7,6 +8,13 @@ from protocol import references
 
 
 class TransferTests(TestCase):
+    def test_no_implicit_pooling(self):
+        self.assertEqual(scenario(None), ("stress", ("hd", "fhd")))
+        for key, pair in PAIRINGS.items():
+            self.assertEqual(scenario(key), ("oblique", pair))
+        with self.assertRaises(ValueError):
+            scenario("best")
+
     def test_profiles_and_probes(self):
         self.assertCountEqual((p for pair in PAIRINGS.values() for p in pair), CAMERAS)
         for pair in PAIRINGS.values():

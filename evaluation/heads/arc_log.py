@@ -4,13 +4,14 @@ from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from arc import PROFILES, SUBJECTS
+from arc import PROFILES, SUBJECTS, TRANSFER_CAMERAS
 from arc_mix import Trace
 from evidence import Evidence
+from oblique import PAIRINGS
 from observations import check, read_frame, schedule, unique
 from registries import validate_orders
 
-SOURCES = {f"{profile}-{mm}" for profile in PROFILES for mm in (650, 1000)}
+SOURCES = {f"{profile}-{mm}" for profile in TRANSFER_CAMERAS for mm in (650, 1000)}
 REGISTER = {(src, who) for src in SOURCES for who in SUBJECTS}
 SWAPS = {
     (src, who, other, direction)
@@ -53,9 +54,17 @@ def stage_row(row):
     return (src, who), (*counts, status)
 
 
+def scenario(pair):
+    if pair is None:
+        return "stress", PROFILES
+    check(pair in PAIRINGS, "unknown transfer pairing")
+    return "oblique", PAIRINGS[pair]
+
+
 class ArcLog:
-    def __init__(self, path: Path):
-        plan = schedule("arc", PROFILES)
+    def __init__(self, path: Path, pair=None):
+        study, cameras = scenario(pair)
+        plan = schedule("arc", cameras)
         self.extra = {}
         self.registrations = {}
         self.swaps = {}
@@ -101,8 +110,8 @@ class ArcLog:
                         check(kind in {"F", "R", "I", "P", "O"}, "unknown event")
                         s.write(line)
                         d.write(line)
-            self.candidate = Evidence(supported, "stress")
-            self.direct = Evidence(direct, "stress")
+            self.candidate = Evidence(supported, study, cameras)
+            self.direct = Evidence(direct, study, cameras)
             self.mixtures = trace.verify(self.candidate, raw, accepted)
         validate_orders(self.candidate)
         check(self.candidate.rosters == self.direct.rosters, "direct roster")
@@ -110,8 +119,11 @@ class ArcLog:
         self.check_counts()
 
     def check_counts(self):
-        check(self.registrations.keys() == REGISTER, "missing confirmation")
-        check(self.swaps.keys() == SWAPS, "missing substitution")
+        cameras = set(self.candidate.cameras)
+        expected = {k for k in REGISTER if k[0].split("-")[0] in cameras}
+        subsets = {k for k in SWAPS if k[:2] in expected}
+        check(self.registrations.keys() == expected, "missing confirmation")
+        check(self.swaps.keys() == subsets, "missing substitution")
         scheduled = {k for k, v in self.candidate.plan.items() if v.mode == "probe"}
         check(self.paths.keys() == scheduled, "missing path choice")
         counts = Counter()
