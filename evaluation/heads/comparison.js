@@ -441,6 +441,42 @@
       (absent ? " 추가 점검 " + n(absent) + "개 집단은 대상이 없어 미검증이에요." : "");
   }
 
+  function deviceStats(c) {
+    const target = id("phone-data");
+    target.replaceChildren();
+    id("phone").hidden = c.engine !== "iphone-replay";
+    if (id("phone").hidden) return;
+    const active = x => x.version === c.version;
+    const proof = data.phoneProof.find(x => active(x) && x.side === "after");
+    const times = data.phoneTiming.filter(active);
+    const ms = value => value.toFixed(1) + "ms";
+    const rows = ["all", ...Object.keys(cameras)].map(camera => {
+      const samples = times.filter(x => x.camera === camera);
+      const a = samples.find(x => x.side === "before");
+      const b = samples.find(x => x.side === "after");
+      return [cameras[camera] || "전체", n(b.visits), ms(a.mean_ms), ms(b.mean_ms), ms(a.p95_ms), ms(b.p95_ms)];
+    });
+    const label = [c.series, orders[c.order]].filter(Boolean).join(" · ");
+    target.append(table(label + " · 3프레임 처리 시간 합계",
+      ["입력","방문","기존 평균","후보 평균","기존 P95","후보 P95"], rows));
+    const extra = el("details");
+    extra.append(el("summary", "같은 빌드의 재현성 확인"));
+    const runs = data.phoneProof.filter(x => x.side === "after" && x.build === proof.build);
+    const status = runs.length < 2 ? "두 번째 재생은 미검증이에요." :
+      runs.every(x => x.verdicts_sha256 === proof.verdicts_sha256 && x.rosters_sha256 === proof.rosters_sha256) ?
+        "같은 빌드에서 다시 실행해도 명단과 전체 방문 판정이 같았어요." :
+        "같은 빌드의 두 실행에서 명단이나 판정이 달라졌어요.";
+    extra.append(el("p", status + " 실행별 방문 수를 합산하지 않았어요."));
+    extra.append(table("실행별 후보 판정", ["실행", "카메라 순서", "명단", "전체 판정"], runs.map(x => [
+      orders[x.pass_order], x.camera_order.split(",").map(k => cameras[k]).join(" → "),
+      el("code", x.rosters_sha256.slice(0, 12)), el("code", x.verdicts_sha256.slice(0, 12)),
+    ])));
+    extra.append(el("p", "판정 소스 " + proof.judge.slice(0, 12) + " · 계측 소스 " +
+      (proof.runner?.slice(0, 12) || "미기재") + " · 내장 빌드 지문 " + proof.build.slice(0, 12) +
+      ". 전체 지문은 재현 기록에서 확인할 수 있어요."));
+    target.append(extra);
+  }
+
   function firstSweep(current) {
     const rows = data.light.filter(current);
     const target = id("first-sweep");
@@ -707,7 +743,8 @@
     const candidates = data.candidates.filter(c => c.engine === engine);
     const c = candidates.find(c => c.version === version) || candidates.at(-1);
     version = c.version;
-    const versions = Object.fromEntries(candidates.map(x => [x.version, orders[x.version] ||
+    const versions = Object.fromEntries(candidates.map(x => [x.version, x.order ?
+      [x.series, orders[x.order]].filter(Boolean).join(" · ") :
       "후보 " + x.version.slice(1) + (x.panels.some(p => p.study === "core") ? "" : " (부분)")]));
     const choices = Object.fromEntries(data.candidates.map(x => [x.engine, engines[x.engine]]));
     const available = Object.fromEntries(c.panels.map(x => [x.study, samples[x.study]]));
@@ -726,6 +763,7 @@
     summary(trial);
     matrix(trial);
     diagnostics(trial);
+    deviceStats(c);
     const platform = x => x.engine === engine;
     const still = audit("safety", security, data.safety.filter(platform), version, c.baseline);
     hardCases(c);

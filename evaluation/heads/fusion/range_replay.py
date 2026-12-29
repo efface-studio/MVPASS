@@ -8,10 +8,11 @@ import zlib
 from dataclasses import replace
 from pathlib import Path
 
+from PIL import Image
+
 from camera import CAMERAS
 from conditions import SCENES
 from motion import sequence
-from PIL import Image
 from scene import image
 from sensors import sample_depth
 

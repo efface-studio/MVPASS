@@ -357,6 +357,7 @@ class Report:
             "admission": self.rows["gallery_summary"],
             "phoneProof": self.rows["phone_order"],
             "phoneTiming": self.rows["phone_timing"],
+            "phoneExceptions": self.rows["phone_exceptions"],
             "light": self.rows["enrollment_light"],
             "lacking": self.rows["enrollment_unfinished"],
             "motionPanels": self.rows["motion_panels"],

@@ -23,7 +23,21 @@ python "$src/make_comparison.py" "$BASE" "$RUN" "$PLAN" "$VIEW"
 (cd "$VIEW/comparison" && shasum -a 256 -c sha256.txt)
 ```
 
-휴대전화는 개인 경로 유출을 막기 위해 설정 파일과 분리했다. 같은 두 실행을 포함하려면 위 `make_comparison.py` 명령 뒤에 `--phone "$FIRST" "$REV"`와 `--phone "$SECOND" "$REV"`를 추가한다. 두 폴더에는 해당 실행의 `run.json`, `report.json`, `before.tsv`, `after.tsv`가 필요하다. `REV`에는 해당 코드의 Git 커밋 해시를 넣는다. 두 폴더가 같은 재생 순서를 명시하거나 원본 입력 지문과 다르면 집계를 중단한다.
+휴대전화는 개인 경로 유출을 막기 위해 설정 파일과 분리했다. 같은 판정 코드로 수행한 두 실행을 포함하려면 위 `make_comparison.py` 명령 뒤에 `--phone "$FIRST" "$REV"`와 `--phone "$SECOND" "$REV"`를 추가한다. 두 폴더에는 해당 실행의 `run.json`, `report.json`, `before.tsv`, `after.tsv`가 필요하다. `REV`에는 판정 코드의 Git 커밋 해시를 넣는다. 같은 후보에서 이미 사용한 재생 순서·로그가 발견되거나 원본 입력 지문과 다르면 집계를 중단한다.
+
+V2와 C4c를 함께 볼 때는 아래처럼 부른다. 각 `--phone-build`는 표시 이름, 판정 코드 커밋, 계측 코드 커밋, 단말 실행 기록에 내장된 빌드 지문 순이다. 내장 빌드 지문은 실행 파일 전체의 해시와 다를 수 있다. `V2_FIRST`와 `C4_FIRST`는 기존 방식을 먼저 재생한 폴더, `V2_SECOND`와 `C4_SECOND`는 후보를 먼저 재생한 폴더다. 추가 실행이 아직 없다면 해당 `--phone` 인자만 생략한다.
+
+```bash
+v2=8ddbb978a549f9b6b2e3b6efcc8398e47b473ac9
+c4=4d441adb172eb0f85322061c7105af5cf25e9379
+python "$src/make_comparison.py" "$BASE" "$RUN" "$PLAN" "$VIEW" \
+  --phone-build V2 "$v2" 14cb425efe943ea9c52dfd518bd2c064c2405652 7c3786644dc0e03d54cb74763885b10e75a767946a6be534bd0594effb31c561 \
+  --phone-build C4c "$c4" d613ddec6bdeac15aba5ae51998fe98cd3f851b4 23d6b2a0007597bf38e926e3c1543b0eb2ff0372a6ab5405381e0a9452bf487e \
+  --phone "$V2_FIRST" "$v2" --phone "$V2_SECOND" "$v2" \
+  --phone "$C4_FIRST" "$c4" --phone "$C4_SECOND" "$c4"
+```
+
+기기에 같은 이미지를 재생한 두 번의 결과는 개별적으로 기록한다. `phone_timing.csv`는 방문마다 세 프레임의 처리 시간을 합한 뒤 카메라별 120회 및 전체 720회에서 평균과 최근접 순위 P95를 구한 결과다. 실제 인증 속도는 미검증이다. `phone_order.csv`에서 소스와 빌드, 카메라 순서, 등록 명단, 최종 판정의 지문을 비교할 수 있다. V2의 카메라 순서는 프레임 로그에서 읽고, C4c에서는 실행 기록의 순서와 일치해야 한다.
 
 웹 프로젝트의 Playwright와 해당 브라우저가 설치된 환경에서 다음 검사를 실행할 수 있다. 브라우저 실행 파일을 직접 지정하려면 마지막에 경로를 추가한다.
 

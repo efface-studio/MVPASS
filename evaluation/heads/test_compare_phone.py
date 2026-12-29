@@ -7,10 +7,22 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from camera import CAMERAS
-from compare_phone import device_proof, device_runs, timing, validate_run
+from compare_phone import device_proof, device_runs, scored_digest, timing, validate_run
 
 
 class PhoneInputTests(unittest.TestCase):
+    def test_scored_proof_preserves_the_exact_value_and_ignores_order(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "sample.tsv"
+            path.write_bytes(b"Q\tB\t0.200\nF\t1\nQ\tA\t0.300\n")
+            first = scored_digest(path, 2)
+            path.write_bytes(b"Q\tA\t0.300\nQ\tB\t0.200\n")
+            self.assertEqual(first, scored_digest(path, 2))
+            path.write_bytes(b"Q\tA\t0.301\nQ\tB\t0.200\n")
+            self.assertNotEqual(first, scored_digest(path, 2))
+            with self.assertRaises(ValueError):
+                scored_digest(path, 3)
+
     def test_triplet_elapsed_is_a_visit_sum_and_nearest_rank(self):
         trials = {
             (cam, i): SimpleNamespace(

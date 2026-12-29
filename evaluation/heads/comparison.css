@@ -70,6 +70,7 @@ p { font-size: 15px; color: var(--muted); margin: 9px 0 14px; line-height: 1.7; 
 .legend { margin: 4px 0 10px; }
 .scroll { max-width: 100%; overflow-x: auto; }
 .orders code { font-size: 12px; }
+#phone-data details tr td:nth-child(2) { white-space: normal; line-height: 1.5; }
 table { width: 100%; font-size: 14px; border-collapse: collapse; }
 caption { font-size: 16px; font-weight: 670; text-align: left; margin: 10px 0; }
 th, td { text-align: right; padding: 11px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -119,6 +120,7 @@ summary:hover { text-decoration: underline; text-underline-offset: 4px; }
   h2 { font-size: 21px; }
   #results > section, #files { margin-top: 27px; }
   #fresh, #security, #sizes, #motion, #files { padding-top: 27px; }
+  #phone-data details tr td:nth-child(2) { grid-column: 1 / -1; }
   .switch button { padding-inline: 12px; }
   #platform { width: 100%; display: grid; grid-template-columns: auto auto auto; }
   #platform button { padding-inline: 4px; font-size: 13px; }
