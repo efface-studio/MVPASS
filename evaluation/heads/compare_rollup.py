@@ -15,6 +15,7 @@ from compare_rosters import FRESH, fresh, paired_fresh
 from compare_safety import audit_stills, motion_counts, read_motion
 from compare_scope import gallery_scenes, record_scope
 from compare_summary import cells, frame_rows, paired, visit_row
+from compare_targets import record as record_targets
 from compare_trials import STAGES, cohorts, compare, registration_rows, verify_primary
 from compare_visibility import describe
 from enrollment_continue import record as record_continuation
@@ -307,6 +308,7 @@ class Report:
                         "panels": panels,
                     }
                 )
+        record_targets(self)
         for replay in self.inputs.phones:
             add_device(self, replay)
         for study in FRESH:
@@ -396,6 +398,8 @@ class Report:
             "confusions": self.rows["risk_groups"],
             "fresh": self.rows["fresh_cells"],
             "galleryScenes": self.rows["fresh_scenes"],
+            "developmentTargets": self.rows["target_studies"],
+            "developmentSubsets": self.rows["target_subsets"],
             "repeats": self.rows["repeat_summary"],
             "repeatCells": self.rows["repeat_cells"],
             "repeatCore": self.rows["repeat_core_cells"],
