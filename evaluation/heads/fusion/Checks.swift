@@ -76,6 +76,24 @@ struct Checks {
         // the additional condition for a tightly clustered registration.
         check(Array(repeating: tilted, count: 3), [gallery], "unknown")
         check(probes, [tight], "match", 0)
+        // An orthogonal perturbation leaves the auxiliary cue independent
+        // of the full-view score. It cannot promote a weak primary frame.
+        func perturbed(_ cosine: Float, witness: Vector) throws -> PairedView {
+            let tail = [sqrt(1 - cosine * cosine)] + [Float](repeating: 0, count: dim - 3)
+            let native = try Vector([cosine, 0] + tail)
+            let mirror = try Vector([0, cosine] + tail)
+            return PairedView(
+                direct: native, reflected: mirror, lowDirect: native, lowReflected: mirror,
+                eyeAttenuated: witness, center: first.center, width: first.width, compact: false)
+        }
+        let corroborated = try perturbed(0.72, witness: a)
+        let unstable = try perturbed(0.72, witness: c)
+        let poorPrimary = try perturbed(0.68, witness: a)
+        check(Array(repeating: corroborated, count: 3), [broad], "match", 0)
+        check(Array(repeating: corroborated, count: 3), [tight], "unknown")
+        check(Array(repeating: poorPrimary, count: 3), [broad], "unknown")
+        check([corroborated, unstable, corroborated], [broad], "unknown")
+        check([first, try perturbed(1, witness: e), first], [broad], "changed")
         check(probes, [], "empty")
         check([first, first], [gallery], "incomplete")
         check(probes, [gallery, second], "match", 0)
