@@ -29,7 +29,9 @@ extension Sampler {
                 let compact = !enrolling && (tiled || quality.distance(face, width: rgb.width) == "closer")
                 func record(_ pixels: inout [Float], compact: Bool) throws {
                     defer {
-                        _ = pixels.withUnsafeMutableBytes { $0.initializeMemory(as: UInt8.self, repeating: 0) }
+                        _ = pixels.withUnsafeMutableBytes {
+                            $0.initializeMemory(as: UInt8.self, repeating: 0)
+                        }
                     }
                     _ = try TrialQuality.score(pixels)
                     result = try PairedView(
@@ -41,12 +43,16 @@ extension Sampler {
                 #if MVPASS_ARC_REPLAY
                     // The extra reference stream is an explicit part of capture.
                     // Never infer the probe's direction from its test label.
+                    if compact && n == 1 {
+                        face = try NativeDetail.recenter(face, windows: &windows)
+                    }
                     let extra = enrolling && e.dataset.hasPrefix("arc-")
                     if extra && n != 1 { throw Retry("crowd") }
                     if !enrolling || extra, n == 1,
                         var turn = try ObliqueProjection.proposed(image, face: face, compact: compact)
                     {
-                        let context = abs(turn.degrees) > 35
+                        let context =
+                            abs(turn.degrees) > 35
                             && NativeDetail.eyeSpan(face) >= TrialAlignment.minimumEyeSpan
                         (face, trackingWidth) = try NativeDetail.measured(
                             face, windows: &windows, includeContext: context,
