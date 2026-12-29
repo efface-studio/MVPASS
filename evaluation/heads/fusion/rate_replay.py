@@ -41,13 +41,15 @@ def full_rate(clip):
         yield replace(base, ms=ms, people=(subject,))
 
 
-def prepare_clip(clip, key, parent, target):
+def prepare_clip(clip, key, parent, target, *, through_ms=None):
     """Link original samples and render only the missing physical exposures."""
     target.mkdir(mode=0o700)
     signature = hashlib.sha256()
     rows = []
     size = 0
     for frame, step in enumerate(full_rate(clip)):
+        if through_ms is not None and step.ms > through_ms:
+            break
         tag = f"{key}_{frame:04}"
         if frame % 2 == 0:
             old = f"{key}_{frame // 2:04}"
