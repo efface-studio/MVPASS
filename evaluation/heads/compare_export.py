@@ -29,6 +29,7 @@ def export(folder: Path, report):
         {
             **c.key,
             "commit": c.commit,
+            "motion_commit": (c.motion_commit or c.commit) if c.sessions else None,
             "static": ",".join(c.studies),
             "motion": ",".join(c.sessions),
         }

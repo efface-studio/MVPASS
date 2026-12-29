@@ -151,7 +151,16 @@ class Report:
                     )
             self.dynamic(c.key, c)
             if c.version != "locked":
-                self.entries.append({**c.key, "commit": c.commit, "panels": panels})
+                self.entries.append(
+                    {
+                        **c.key,
+                        "commit": c.commit,
+                        "motionCommit": (c.motion_commit or c.commit)
+                        if c.sessions
+                        else None,
+                        "panels": panels,
+                    }
+                )
         actual = sum(
             r["blocked"] for table in ("motion", "security") for r in self.rows[table]
         )

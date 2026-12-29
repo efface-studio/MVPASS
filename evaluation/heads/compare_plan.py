@@ -23,6 +23,7 @@ class Candidate:
     commit: str
     studies: tuple[str, ...]
     sessions: tuple[str, ...] = ()
+    motion_commit: str | None = None
 
     def __post_init__(self):
         check(self.platform in PLATFORMS, "platform")
@@ -31,6 +32,11 @@ class Candidate:
             "candidate id",
         )
         check(re.fullmatch(r"[0-9a-f]{7,40}", self.commit), "revision")
+        if self.motion_commit is not None:
+            check(
+                self.sessions and re.fullmatch(r"[0-9a-f]{7,40}", self.motion_commit),
+                "motion revision",
+            )
         if self.version == "locked":
             check(
                 self.platform == "ap"
