@@ -64,6 +64,7 @@ class HeadReplayTest {
     @Test fun compare() {
         val inputs = headSets()
         val rosters = sortedMapOf<String, HeadRoster>()
+        val orders = sortedMapOf<String, HeadOrder>()
         File(inputs.first().parentFile, "compare.tsv").bufferedWriter().use { out ->
             FaceDetection.getClient(kioskDetectorOptions()).use { detector ->
                 TrialLandmarks(Replay.context).use { mesh ->
@@ -76,6 +77,8 @@ class HeadReplayTest {
                                 val values = batch.mapNotNull { sample(it, detector, mesh, models, out) }
                                 if (task == "reference") {
                                     val source = e.camera + "-" + e.distance
+                                    val order = orders.getOrPut(source) { HeadOrder() }
+                                    require(order.candidates.put(e.subject, values) == null)
                                     val roster = rosters.getOrPut(source) { HeadRoster() }
                                     val status = roster.register(e.subject, values)
                                     out.evidence("R", e.dir.name, e.visit, source, roster.labels, status)
@@ -85,6 +88,9 @@ class HeadReplayTest {
                                 if (e.visit.toInt() % 10 == 0) out.flush()
                             }
                             check(rosters.isNotEmpty())
+                            if (task == "reference") {
+                                orders.forEach { (source, order) -> rosters.putAll(order.alternatives(source, out)) }
+                            }
                         }
                     }
                 }
