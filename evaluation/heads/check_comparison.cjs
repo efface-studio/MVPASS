@@ -95,6 +95,12 @@ async function inspect(browser, width) {
       }
     }
     const alerts = page.locator("#safety > p");
+    const scenes = data.scenes.filter(candidate);
+    assert.equal(await page.locator("#hard-cases > .scroll tbody tr").count(), scenes.length);
+    for (const row of scenes) {
+      assert.equal(row.frames, row.total * 3);
+      assert.equal(row.frames, row.extracted + row.no_face + row.landmarks + row.closer + row.crowd + row.other_phase);
+    }
     const mixed = data.mixed.filter(candidate);
     assert.equal(await page.locator("#mixed").isVisible(), !!mixed.length);
     assert.equal(await page.locator("#track-review tbody tr").count(), mixed.length*2);

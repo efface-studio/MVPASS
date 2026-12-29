@@ -337,6 +337,66 @@
     target.append(rest);
   }
 
+  const sceneLabels = {
+    ...poses, fringe: "앞머리 가림", smile: "미소", "roll-left": "왼쪽 기울임", "roll-right": "오른쪽 기울임",
+    "yaw-left": "왼쪽 45°", "yaw-right": "오른쪽 45°", "side-light": "측광", bright: "밝은 빛",
+    "pair-left": "2명 · 좌", "pair-right": "2명 · 우", "group-left": "3명 · 좌", "group-right": "3명 · 우",
+    "tie-left": "동률 · 좌", "tie-right": "동률 · 우",
+  };
+  function sensitivity(current, target) {
+    if (!current.length) {
+      target.append(el("p", "이 후보로 추가 장면을 재생한 기록은 없어요."));
+      return;
+    }
+    const number = (x, y, ok) => el("span", ratio(x, y), ok === 0 ? "bad" : "");
+    const label = x => {
+      if (x.axis === "scene") return sceneLabels[x.group];
+      if (x.axis === "distance") return Number(x.group) / 1000 + "m";
+      return x.group === "missing" ? "미측정" : x.group + "px";
+    };
+    for (const [axis, name] of Object.entries({scene: "회전·환경·다인", width: "검출한 얼굴 폭", distance: "카메라와의 거리"})) {
+      const rows = current.filter(x => x.axis === axis);
+      if (!rows.length) {
+        target.append(el("p", name + " · 미검증"));
+        continue;
+      }
+      target.append(table(name, ["조건", "방문", "본인 일치", "명단 외 거부", "미완료", "오선택"],
+        rows.map(x => [label(x), n(x.total), number(x.correct, x.members, x.member_target),
+          number(x.explicit_unknown, x.nonmembers, x.rejection_target),
+          n(x.incomplete), el("b", n(x.blocked), x.blocked ? "bad" : "")])));
+      if (axis === "scene") {
+        const tie = rows.filter(x => x.ties);
+        const crowd = rows.filter(x => x.nearest || x.other_position || x.missing_position);
+        target.append(el("p", "앞사람이 한 명인 다인 촬영에서 가장 가까운 얼굴을 " +
+          ratio(sum(crowd, "nearest"), sum(crowd, "frames")) + "장 선택했어요. 가장 가까운 사람이 두 명인 " +
+          n(sum(tie, "ties")) + "회에서는 이름을 " + n(sum(tie, "tie_selection")) + "번 선택했어요."));
+      }
+      const failures = rows.filter(x => x.extracted < x.frames);
+      if (failures.length) {
+        const phase = el("details");
+        phase.append(el("summary", name + " · 특징을 얻지 못한 프레임"));
+        phase.append(table("카메라가 기록한 중단 단계", ["조건", "실패 / 전체", "미검출", "특징점", "거리", "다인", "기타"],
+          failures.map(x => [label(x), ratio(x.frames - x.extracted, x.frames),
+            n(x.no_face), n(x.landmarks), n(x.closer), n(x.crowd), n(x.other_phase)])));
+        target.append(phase);
+      }
+    }
+  }
+
+  function hardCases({engine,version}) {
+    const all = data.scenes.filter(x => x.engine === engine);
+    const target = id("hard-cases");
+    id("conditions-review").hidden = !all.length;
+    target.replaceChildren();
+    if (!all.length) return;
+    const rows = all.filter(x => x.version === version);
+    sensitivity(rows, target);
+    const before = el("details");
+    before.append(el("summary", "기존 방식의 추가 검사"));
+    sensitivity(all.filter(x => x.version === "original"), before);
+    target.append(before);
+  }
+
   function coverage(current) {
     const rows = data.coverage.filter(current);
     const target = id("coverage-review");
@@ -549,6 +609,7 @@
     diagnostics(trial);
     const platform = x => x.engine === engine;
     const still = audit("safety", security, data.safety.filter(platform), version, c.baseline);
+    hardCases(c);
     const coverageNote = coverage(x => platform(x) && x.version === version);
     const mixed = changingTrack(x => platform(x) && x.version === version);
     decisionReview(engine, version);
