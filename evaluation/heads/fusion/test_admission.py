@@ -2,6 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from admission_order import compare, replay
 from admission_summary import aggregate, diagnose, summarize
 from admission_trace import Attempt, load, plan, verify_plan
 
@@ -70,6 +71,26 @@ class AdmissionValidation(unittest.TestCase):
 
 
 class EnrollmentOverlap(unittest.TestCase):
+    def test_mutual_match_and_unseen_pair_consistency(self):
+        strong = ((1,) * 25, (1,) * 25, (1,) * 5, (1,) * 5)
+        weak = ((0,) * 25, (0,) * 25, (0,) * 5, (0,) * 5)
+        matrix = {(x, y): strong for x in "abc" for y in "abc"}
+        self.assertEqual(compare("a", ["b"], matrix), ("strong-overlap", "b"))
+        self.assertEqual(compare("a", ["b", "c"], matrix), ("ambiguous", None))
+        matrix["a", "b"] = weak
+        self.assertEqual(compare("a", ["b"], matrix), ("ambiguous", None))
+        matrix["b", "a"] = weak
+        self.assertEqual(compare("a", ["b"], matrix), ("low-overlap", None))
+        self.assertEqual(compare("z", ["a"], matrix), ("incomplete", None))
+
+    def test_order_controls_preserve_denominators_even_when_nothing_is_complete(self):
+        rows = list(replay("far-fhd", {}))
+        self.assertEqual(len(rows), 12)
+        for _, _, _, scenario, size, low, strong, held, incomplete, wrong in rows:
+            self.assertEqual(size, 8 if scenario == "new" else 0)
+            self.assertEqual(size, incomplete)
+            self.assertEqual(low + strong + held + wrong, 0)
+
     def test_strong_overlap_requires_all_five_supported_views(self):
         strong = ((1,) * 25, (1,) * 25, (1,) * 5, (1,) * 5)
         matrix = {("a", "a"): strong, ("b", "b"): strong, ("a", "b"): strong}
