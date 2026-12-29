@@ -422,6 +422,49 @@ test("물품별 수령 규칙과 연계 품목을 모바일로 신청하고 함�
   await visitor.close();
 });
 
+test("권장 인원과 실제 수용 상한을 나누고 초과 신청만 승인 대기로 보낸다",async({page,browser})=>{
+  const place="한도 확인실";
+  await asset(page,"장소",place);
+  const url=await portal(page);
+  await button(page,"장소 대관").click();
+  const label="예약 시간·제한 설정";
+  await button(page,label).click();
+  const editor=dialog(page,label);
+  await button(editor,"적용 범위").click();
+  await page.getByRole("option",{name:place,exact:true}).click();
+  await editor.getByLabel("이 장소에 별도 규칙 적용").check();
+  await editor.getByLabel("담당자 승인 없이 즉시 확정").check();
+  await editor.locator("summary").filter({hasText:"인원과 전후 준비 시간"}).click();
+  await button(editor,"인원 기준").click();
+  await page.getByRole("option",{name:"권장 인원으로 안내",exact:true}).click();
+  await editor.getByLabel("수용 상한 (명)").fill("8");
+  await editor.getByLabel("신청 인원이 권장 인원을 넘으면 담당자 승인").check();
+  for(const width of [1366,768,390,320]){
+    await page.setViewportSize({width,height:832});
+    expect(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  }
+  await button(editor,"저장").click();
+  await expect(editor).toHaveCount(0);
+  const visitor=await browser.newPage({viewport:{width:360,height:764}});
+  try {
+    await visitor.goto(url);
+    await button(visitor,"장소 대관").click();
+    await button(visitor,"대관 장소").click();
+    await visitor.getByRole("option",{name:place+" · 권장 4명"}).click();
+    const amount=visitor.locator('input[name="quantity"]');
+    await expect(amount).toHaveAttribute("max","8");
+    await amount.fill("4");
+    await expect(visitor.locator(".booking-guidance")).toContainText("즉시 확정");
+    await amount.fill("5");
+    await expect(visitor.locator(".booking-guidance")).toContainText("담당자 승인 후 확정");
+    await amount.fill("9");
+    expect(await amount.evaluate(el=>(el as HTMLInputElement).validity.rangeOverflow)).toBe(true);
+    expect(await visitor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  } finally {
+    await visitor.close();
+  }
+});
+
 test("장소별 예약 시간, 제한 구간과 모바일 즉시 확정·취소",async({page,browser})=>{
   const place="예약 시간 검증실";
   await asset(page,"장소",place);
