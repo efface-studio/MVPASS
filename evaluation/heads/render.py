@@ -1,8 +1,11 @@
 """Metric, perspective 3D rendering with independently projected surface depth."""
 
 from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
+
+from mesh import Mesh, head
 
 
 @dataclass(frozen=True)
@@ -31,3 +34,93 @@ class Lighting:
     key: tuple = (-0.5, 0.55, 0.85)
     exposure: float = 1.03
     fill: float = 0.52
+
+
+def tube(role, xyz, rgb):
+    m, n, _ = xyz.shape
+    i, j = np.meshgrid(np.arange(m - 1), np.arange(n), indexing="ij")
+    a, b = i * n + j, i * n + (j + 1) % n
+    f = np.stack((a, b, b + n, a, b + n, a + n), axis=2).reshape(-1, 3).astype(np.int32)
+    points = np.ascontiguousarray(xyz.reshape(-1, 3), np.float32)
+    return Mesh(
+        role,
+        points,
+        f,
+        np.zeros((len(f), 3, 2), np.float32),
+        np.uint8([[(*rgb, 255)]]),
+        *([np.zeros_like(points)] * 3),
+    )
+
+
+def collar():
+    rings = []
+    theta = np.linspace(0, 2 * np.pi, 96, endpoint=False)
+    for y, rx, rz in [
+        (-0.118, 0.064, 0.074),
+        (-0.123, 0.066, 0.078),
+        (-0.14, 0.068, 0.081),
+        (-0.15, 0.113, 0.093),
+        (-0.17, 0.171, 0.11),
+        (-0.195, 0.204, 0.103),
+        (-0.28, 0.232, 0.123),
+        (-0.58, 0.23, 0.13),
+        (-1.2, 0.24, 0.14),
+    ]:
+        rings.append(
+            np.stack(
+                (
+                    rx * np.sin(theta),
+                    np.full_like(theta, y),
+                    rz * np.cos(theta) - 0.055,
+                ),
+                axis=-1,
+            )
+        )
+    return tube("cloth", np.array(rings), (57, 76, 96))
+
+
+def spectacles(parts):
+    eyes = next(m for m in parts if m.role == "eyes").xyz
+    d = eyes[eyes[:, 0] > 0, 0].mean()
+    z = eyes[:, 2].max() + 0.012
+    t = np.linspace(0, 2 * np.pi, 80)
+    a = np.linspace(0, 2 * np.pi, 10, endpoint=False)
+    frames = []
+    for side in (1, -1):
+        rim = []
+        for k in t:
+            x = side * d + (0.025 + 0.0016 * np.cos(a)) * np.cos(k)
+            y = -0.002 + (0.019 + 0.0016 * np.cos(a)) * np.sin(k)
+            rim.append(np.stack((x, y, z + 0.0016 * np.sin(a)), axis=1))
+        frames.append(tube("frame", np.array(rim), (41, 37, 33)))
+        arm = [
+            np.stack(
+                (
+                    side * (d + 0.025 + 0.014 * k) + 0.0017 * np.cos(a),
+                    0.007 + 0.0017 * np.sin(a),
+                    np.full_like(a, z - 0.104 * k),
+                ),
+                axis=1,
+            )
+            for k in (0, 0.25, 0.9, 1)
+        ]
+        frames.append(tube("frame", np.array(arm), (35, 35, 35)))
+    bridge = [
+        np.stack(
+            (
+                np.full_like(a, x),
+                0.004 + 0.0015 * np.cos(a) - 24 * x * x,
+                z + 0.0015 * np.sin(a),
+            ),
+            axis=1,
+        )
+        for x in np.linspace(-0.011, 0.011, 18)
+    ]
+    frames.append(tube("frame", np.array(bridge), (41, 37, 33)))
+    return frames
+
+
+@lru_cache(maxsize=6)
+def model(label, fringe=False):
+    parts = head(label, fringe)
+    return parts + [collar()], spectacles(parts)
