@@ -78,6 +78,65 @@ enum NativeSurface {
         return heights
     }
 
+    /// A small depth grid rounds the aligned RGB landmark to one sensor cell.
+    /// Only an uncertain compact surface can request a registration correction.
+    /// Use one fixed translation for the entire measured grid. No predicted
+    /// depth, interpolated returns, frame history or edited RGB landmarks.
+    static func registration(_ grid: [Float], faces: [Face], rgb: RgbFrame) -> [Float] {
+        let measured = conditioned(grid, faces: faces, rgbWidth: rgb.width, rgbHeight: rgb.height)
+        guard grid.count == width * height, rgb.width == 1920, rgb.height == 1080,
+            faces.count == 1, let face = faces.first, face.marks.count == 5,
+            let pose = try? TrialPose(face)
+        else { return measured }
+
+        let tip = face.marks[2]
+        let a = face.marks[0]
+        let b = face.marks[1]
+        let scale = Double(width) / Double(rgb.width)
+        let span = hypot(b.x - a.x, b.y - a.y) * scale
+        let raw = face.originalEyeSpan.map { $0 * scale } ?? span
+        let x = (tip.x + 0.08 * (b.y - a.y)) * scale
+        let y = (tip.y - 0.08 * (b.x - a.x)) * scale
+        guard (10..<14).contains(span), (10..<14).contains(raw), abs(span - raw) <= 0.10 * span,
+            (0..<Double(width)).contains(x), (0..<Double(height)).contains(y)
+        else { return measured }
+        let prior = measured.withUnsafeBufferPointer {
+            DepthSurface(width: width, height: height, stride: width, pixels: $0)
+                .captureEvidence(face, rgb: rgb, sideView: abs(pose.offset) >= 0.11)
+        }
+        // Flat, sparse, missing, already usable and motion-only inputs
+        // remain unchanged. Never search for a position that passes a gate.
+        guard prior == .uncertain else { return measured }
+
+        func relief(_ dx: Int, _ dy: Int) -> Double {
+            let u = Int(x.rounded()) + dx
+            let v = Int(y.rounded()) + dy
+            guard rawCrown(grid, x: u, y: v, span: span),
+                let heights = crownHeights(measured, x: u, y: v, span: span)
+            else { return 0 }
+            // Prefer the original pixel unless the robust average rises by
+            // more than half a millimetre per axis (depth quantization).
+            let cost = 0.0005 * Double(abs(dx) + abs(dy))
+            return heights.reduce(0, +) / Double(heights.count) - cost
+        }
+        var best = (x: 0, y: 0, value: relief(0, 0))
+        for dy in -1...1 {
+            for dx in -1...1 where dx != 0 || dy != 0 {
+                let value = relief(dx, dy)
+                if value > best.value { best = (dx, dy, value) }
+            }
+        }
+        guard best.value >= 0.004, best.x != 0 || best.y != 0 else { return measured }
+        var aligned = [Float](repeating: 0, count: grid.count)
+        for row in max(0, -best.y)..<min(height, height - best.y) {
+            let src = (row + best.y) * width + best.x
+            for col in max(0, -best.x)..<min(width, width - best.x) {
+                aligned[row * width + col] = measured[src + col]
+            }
+        }
+        return aligned
+    }
+
     private static func filter(_ grid: [Float], columns: ClosedRange<Int>, rows: ClosedRange<Int>) -> [Float]
     {
         var output = grid
