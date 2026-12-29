@@ -1,14 +1,13 @@
 /* The list and the controls operating on it share one boundary. Keep
    popovers and dialog portals outside any clipped scrolling region. */
-.desk-shell .workarea :is(.people-list,.device-list,.desk-register,.op-scope,.op-current-scope) {
+.desk-shell .workarea :is(.people-list,.device-list,.desk-register,.op-current-scope) {
   min-width: 0; border: 1px solid var(--desk-stroke); border-radius: var(--section-radius); background: white;
 }
 .desk-shell .workarea :is(.people-list,.device-list,.desk-register) > :is(.surface,.op-directory) {
   border: 0; border-radius: 0 0 var(--section-radius) var(--section-radius);
 }
 .desk-shell .workarea :is(.people-list,.device-list) > .list-tools,
-.desk-shell .workarea .desk-register > :is(.approval-filters,.inquiry-tools),
-.desk-shell .workarea .op-scope .staff-heading {
+.desk-shell .workarea .desk-register > :is(.approval-filters,.inquiry-tools) {
   padding: 14px var(--column-space); margin: 0; gap: 9px;
 }
 .desk-shell .workarea .desk-register > :is(.list-tools,.op-tools,.history-filters,.op-filter-row) {
@@ -57,33 +56,8 @@
 .desk-shell .workarea .pending-filter[aria-pressed=true] {
   color: var(--color-sea); background: white; border-color: currentColor; box-shadow: inset 0 0 0 .5px currentColor;
 }
-.desk-shell .workarea .op-scope { container: scope / inline-size; }
-.desk-shell .workarea .op-scope .staff-heading h2 { font-size: 15px; }
-.desk-shell .op-scope .staff-heading h2 span { color: var(--color-sea); font-size: 13px; }
-.desk-shell .op-scope .op-scope-labels,
-.desk-shell .op-scope .op-scope-list a {
-  display: grid; grid-template-columns: 22px minmax(0,2fr) minmax(0,1fr) minmax(0,.75fr) minmax(94px,.8fr) 20px;
-  align-items: center; gap: 12px; padding: 10px var(--column-space); font-size: 13px; border-radius: 0;
-}
-.desk-shell .op-scope .op-scope-labels {
-  font-size: 12px; font-weight: 600; line-height: 17px; color: var(--desk-muted); background: var(--table-head);
-}
-.desk-shell .op-scope .op-scope-labels > span:first-child { grid-column: 1/3; }
-.desk-shell .op-scope li:last-child { border-bottom: 0; }
-.desk-shell .op-scope-list a { min-height: var(--desk-row); outline-offset: -3px; }
-.desk-shell .op-scope-list li:last-child a { border-radius: 0 0 7px 7px; }
-.desk-shell .op-scope .op-scope-list a:is(:hover,:focus-visible) { background: var(--row-hover); }
-.desk-shell .op-scope-list small { font-size: 12px; }
 .desk-shell .workarea .op-current-scope { margin-bottom: var(--desk-space); padding: 14px var(--column-space); gap: 12px; }
 .desk-shell .op-current-scope strong { font-size: 15px; }
-@container scope (max-width: 690px) {
-  .desk-shell .op-scope .op-scope-labels, .desk-shell .op-scope-modules { display: none; }
-  .desk-shell .op-scope .op-scope-list a { grid-template-columns: minmax(0,1fr) auto auto; gap: 3px 12px; }
-  .desk-shell .op-scope-list a > svg:first-child { display: none; }
-  .desk-shell .op-scope-plan { grid-row: 2; color: var(--desk-muted); font-size: 12px; }
-  .desk-shell .op-scope-list .pill, .desk-shell .op-scope-list a > svg:last-child { grid-row: 1/3; }
-  .desk-shell .op-scope .staff-heading > form { width: 100%; }
-}
 @media (min-width: 941px) {
   .desk-shell .workarea { --control: 34px; font-size: 13px; }
   .desk-shell .workarea .stack { gap: var(--desk-space); }
@@ -152,11 +126,19 @@
   .desk-shell .people-list .list-buttons .excel-button { min-width: 145px; }
   .desk-shell .people-list .people-summary { min-width: 160px; }
 }
-.desk-shell .people-list label.people-select {
+.desk-shell .people-list .people-select {
   display: flex; flex-direction: row; align-items: center; gap: 12px; cursor: pointer;
   font: inherit; color: inherit; margin: 0;
 }
-.desk-shell .people-list .people-select > span { min-width: 0; }
+.desk-shell .people-select > label, .op-shell .staff-accounts > li > label {
+  display: grid; place-items: center; min-height: 36px; margin: 0; cursor: pointer;
+}
+.desk-shell .person-identity, .op-shell .staff-identity {
+  min-width: 0; max-width: 100%; text-align: left; overflow-wrap: anywhere; color: inherit; font: inherit;
+}
+.desk-shell .person-identity:is(:hover,:focus-visible) b, .op-shell .staff-identity:is(:hover,:focus-visible) strong {
+  color: var(--color-sea); text-decoration: underline; text-underline-offset: 3px;
+}
 .desk-shell .people-list .record-list tr[data-picked] { cursor: pointer; }
 .desk-shell .people-list .record-list tr[data-picked=true] > td { background-color: var(--desk-soft); }
 .desk-shell .people-list .selection-notice { padding: 0 var(--column-space) 12px; font-size: 13px; }

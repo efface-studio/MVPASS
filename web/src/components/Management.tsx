@@ -353,13 +353,15 @@ export function People({ ctx, initial = "", add, panel, focus }: {
         const identity=<span><b>{person.name}</b><small>{person.employee_no}</small>
           {person.web_login && <small>아이디 {person.web_login}</small>}</span>;
         return <tr key={person.id} data-picked={selectable?checked:undefined} onClick={event=>{
-          if (selectable && event.target instanceof Element &&
-            !event.target.closest("label,input,button,select,a") && !window.getSelection()?.toString()) toggle(person.id);
+          if (!(event.target instanceof Element) || event.target.closest("label,input,button,select,a") || window.getSelection()?.toString()) return;
+          if (ctx.session.platform) select(person.id);
+          else if (selectable) toggle(person.id);
         }}>
-          <td data-label="사용자">{selectable?<label className="people-select">
-            <input className="row-select" type="checkbox" checked={checked} onChange={()=>toggle(person.id)}
-              aria-label={person.name+" "+person.employee_no+" 선택"}/>{identity}
-          </label>:identity}</td><td data-label="소속">{person.affiliation || "—"}</td>
+          <td data-label="사용자"><div className="people-select">
+            {selectable&&<label><input className="row-select" type="checkbox" checked={checked} onChange={()=>toggle(person.id)}
+              aria-label={person.name+" "+person.employee_no+" 선택"}/></label>}
+            <button type="button" className="person-identity" aria-haspopup="dialog" onClick={()=>select(person.id)}>{identity}</button>
+          </div></td><td data-label="소속">{person.affiliation || "—"}</td>
           <td data-label="사업장">{memberships.length ? memberships.map(p => <span className="member" key={p.site_id}>{p.site_name}{!p.enabled && " · 이용 중지"}{expiry && <small>{localDate(p.ends).replace("T"," ")} 종료</small>}</span>) : "소속 없음"}</td>
           {can(ctx.session,"face") && <td data-label="얼굴 등록"><FaceRegistration memberships={memberships}/></td>}
           <td data-label="상태"><State current={person.enabled}/></td>

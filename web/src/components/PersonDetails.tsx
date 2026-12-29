@@ -1,4 +1,5 @@
 import { Building2, ChevronDown, ChevronRight, History, ScanFace, ShieldAlert, UserRoundCheck } from "lucide-react";
+import { tenantLabel } from "@/lib/tenantAddress";
 import { localDate } from "@/lib/api";
 import { allowed, can } from "@/lib/features";
 import type { Context, Permission, Person } from "@/lib/types";
@@ -41,6 +42,8 @@ export function PersonDetails({ctx,person,close,command,answers}: Props) {
     <section className="inspector-section">
       <h3>사용자 정보<Pill tone={person.enabled ? "good" : ""}>{person.enabled ? "활성" : "중지"}</Pill></h3>
       <dl className="details">
+        {session.platform&&<><dt>기관</dt><dd>{session.organization}<small>{tenantLabel(session.slug)}.mvpass.kr</small></dd></>}
+        {owner&&can(session,"member")&&<><dt>회원 아이디</dt><dd>{person.web_login||"미연결"}</dd></>}
         <dt>사용자 번호</dt><dd><CopyValue label="사용자 번호" value={person.employee_no}/></dd>
         {can(session,"audit") && <><dt>대상 ID</dt><dd><CopyValue label="대상 ID" value={person.id}/></dd></>}
         <dt>소속</dt><dd>{person.affiliation || "소속 없음"}</dd>
