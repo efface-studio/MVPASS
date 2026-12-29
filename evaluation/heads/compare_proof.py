@@ -225,6 +225,46 @@ def enrollment_notes(items):
     yield ""
 
 
+def sequence_notes(items):
+    yield "## 다섯 방향 촬영을 마친 뒤 중복을 검사하면"
+    yield ""
+    yield "동일한 8명의 합성 영상에서 촬영 중 중복 검사와 촬영 후 중복 검사를 비교했다. 새 사람은 가상 명단에 추가 가능한 횟수, 같은 사람은 중복 등록을 차단한 횟수다. 실제 회원 등록·출석을 수행하지 않았다."
+    yield ""
+    labels = {
+        "solo": "첫 등록",
+        "other": "이미 한 명이 있을 때 다른 사람",
+        "ascending": "여덟 명 정순",
+        "descending": "여덟 명 역순",
+        "repeat": "같은 사람 · 같은 영상",
+        "alternate": "같은 사람 · 다른 거리",
+    }
+    for key in sorted({(named(x), x["revision"]) for x in items}):
+        subset = [x for x in items if (named(x), x["revision"]) == key]
+        yield f"### {key[0]} · 추가 판독 `{key[1]}`"
+        yield ""
+        yield "| 경우 | 촬영 중 판정 | 촬영 후 판정 | 촬영 후 판정에서 미완료 |"
+        yield "| --- | ---: | ---: | ---: |"
+        for item, name in labels.items():
+            group = [x for x in subset if x["role"] == item]
+            total = sum(x["attempts"] for x in group)
+            first = sum(x["before_new"] + x["before_duplicate"] for x in group)
+            second = sum(x["eligible_new"] + x["duplicate_blocked"] for x in group)
+            left = sum(x["unfinished"] for x in group)
+            yield f"| {name} | {first} / {total} | {second} / {total} | {left} |"
+        yield ""
+        controls = [x for x in subset if x["role"].startswith("negative-")]
+        yield (
+            f"평면·깊이 누락·RGB 재생 {sum(x['attempts'] for x in controls)}회 중 "
+            f"{sum(x['unfinished'] for x in controls)}회는 미완료로 명시적 거절에 포함하지 않았다. "
+            f"촬영 후 판정 전체 {sum(x['attempts'] for x in subset)}회 중 진행률이 하락한 시도 "
+            f"{sum(x['dropped'] for x in subset)}회, 0으로 초기화한 시도 {sum(x['reset'] for x in subset)}회, "
+            f"잘못된 중복 처리·조기 판정·대조 입력 통과는 총 {sum(x['unsafe'] for x in subset)}회다."
+        )
+        yield ""
+    yield "역할별 결과는 `registration_sequence.csv`, 촬영 과정에서 처음 차이가 난 방향은 `registration_change.csv`, 공통 입력과 판독 결과의 지문은 `registration_source.csv`에 있다."
+    yield ""
+
+
 def gallery_notes(items):
     names = {"front": "정면 보완", "base": "다각도", "pool": "강제 조합"}
     method = {
@@ -270,6 +310,8 @@ def document(rows, digests):
         lines.extend(phone_notes(rows, digests))
     if rows.get("enrollment_light"):
         lines.extend(enrollment_notes(rows["enrollment_light"]))
+    if rows.get("registration_sequence"):
+        lines.extend(sequence_notes(rows["registration_sequence"]))
     if rows.get("gallery_summary"):
         lines.extend(gallery_notes(rows["gallery_summary"]))
     if rows.get("orders"):
