@@ -15,7 +15,8 @@ internal data class HeadFrame(
     companion object {
         private val tag = Regex("[0-9]{5}_[0-9]{4}")
 
-        fun schedule(dir: File): List<List<HeadFrame>> {
+        fun schedule(dir: File, scale: Boolean = false): List<List<HeadFrame>> {
+            if (scale) require(dir.name.startsWith("scale-"))
             val rows = File(dir, "frames.tsv").readLines().map { row ->
                 val r = row.split('\t')
                 require(r.size == 8 && tag.matches(r[0]) && r[1] in listOf("reference", "probe", "scan", "enroll"))
@@ -27,7 +28,7 @@ internal data class HeadFrame(
             return rows.groupBy { it.visit }.toSortedMap().values.onEach { batch ->
                 val first = batch.first()
                 require(batch.size <= 600 && first.ms == 0L)
-                require(first.task != "reference" || (batch.size == 5 && first.subject in "ABCDGHIJ"))
+                require(first.task != "reference" || (batch.size == 5 && (scale || first.subject in "ABCDGHIJ")))
                 require(first.task != "probe" || batch.size == 3)
                 batch.forEachIndexed { i, e ->
                     require(e.key == first.visit + "_" + i.toString().padStart(4, '0'))
