@@ -134,7 +134,9 @@ def load(path):
                 current = (dataset, key, source)
             check(pending is None and current == (dataset, key, source), "sequence")
             check(frame == f"{key}_{index:04}" and int(ms) > tick, "nonmonotonic frame")
-            expected = source.removeprefix("negative-") if source.startswith("negative-") else "mesh"
+            expected = (
+                source.removeprefix("negative-") if source.startswith("negative-") else "mesh"
+            )
             check(sensor == expected, "sensor")
             expected_ms = round(index * 1000 / (30 if dataset == "rate-fhd" else 15))
             check(int(ms) == expected_ms, "unexpected capture interval")
@@ -144,6 +146,10 @@ def load(path):
             _, dataset, frame, source, raw = columns
             check(pending == (dataset, frame, source), "missing observation")
             samples = counts(raw)
+            check(
+                sum(max(0, b - a) for a, b in zip(previous, samples, strict=True)) <= 1,
+                "duplicate frame credit",
+            )
             drops += int(any(a > b for a, b in zip(previous, samples, strict=True)))
             clears += int(not any(samples) and any(previous))
             previous = samples
@@ -156,6 +162,13 @@ def load(path):
             check(previous == counts(final), "last direction counts")
             if state == "unfinished":
                 check(tick == (10200 if dataset == "laps-fhd" else 5400), "truncated attempt")
+            check(
+                start
+                and end
+                and ("-" not in start or start == "-")
+                and ("-" not in end or end == "-"),
+                "gallery code",
+            )
             events.append(
                 Attempt(
                     dataset,
