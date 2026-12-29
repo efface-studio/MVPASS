@@ -10,7 +10,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 
-from . import sheets
+from . import facility_book, sheets
 from .auth import Admin, admin
 from .service_policy import DEFAULT_LIMITS
 from .timetable import midnight
@@ -105,6 +105,13 @@ def report_labels(limits, center):
     ]
 
 
+def usage_note(r, area):
+    return (
+        f"{r['site']} · {r['category']} · {r['room']} / 실인원 {r['people']}명 / "
+        f"{area} {r['local']}명 · 타 지역 {r['total'] - r['local']}명"
+    )
+
+
 def csv_file(rows, start: date, end: date, area, labels, center, *, excel=False):
     stream = io.StringIO(newline="")
     writer = csv.writer(stream)
@@ -149,10 +156,7 @@ def csv_file(rows, start: date, end: date, area, labels, center, *, excel=False)
                 ]
             )
             continue
-        detail = (
-            f"{r['site']} · {r['category']} · {r['room']} / 실인원 {r['people']}명 / "
-            f"{area} {r['local']}명 · 타 지역 {r['total'] - r['local']}명"
-        )
+        detail = usage_note(r, area)
         write(
             [
                 r["day"].isoformat(),
@@ -180,23 +184,7 @@ def csv_file(rows, start: date, end: date, area, labels, center, *, excel=False)
     )
 
 
-@router.get("/stats")
-def report(
-    start: date,
-    end: date,
-    site_id: UUID | None = None,
-    output: Literal["json", "csv", "xlsx"] = "json",
-    policy: str | None = None,
-    ctx: Admin = Depends(admin),
-):
-    ctx.contract.require("facility_report", "room")
-    if output in ("csv", "xlsx"):
-        ctx.contract.require("facility_csv")
-    if output == "xlsx":
-        sheets.require(ctx)
-    site = ctx.allow_site(site_id)
-    if not 0 <= (end - start).days < 366 or start.year < 1970 or end.year > 2100:
-        raise HTTPException(422, "조회 기간은 1일부터 366일까지 선택해 주세요.")
+def report_scope(ctx, site, start, end, policy):
     args = {"org": ctx.org, "site": site, "start": midnight(start), "stop": midnight(end) + 86400}
     rules = ctx.contract.operations
     versions = ctx.conn.execute(
@@ -229,6 +217,57 @@ def report(
     args.update(area=chosen["area"], limits=list(limits))
     center = rules.report_format == "center" and tuple(limits) == DEFAULT_LIMITS
     labels = report_labels(limits, center)
+    return args, policies, chosen, center, labels
+
+
+@router.post("/workbook")
+def workbook(
+    plan: facility_book.Plan,
+    start: date,
+    end: date,
+    policy: str,
+    site_id: UUID | None = None,
+    ctx: Admin = Depends(admin),
+):
+    ctx.contract.require("facility_report", "room", "facility_csv")
+    sheets.require(ctx)
+    site = ctx.allow_site(site_id)
+    if not 1970 <= start.year <= 2100 or start.year != end.year or start > end:
+        raise HTTPException(422, "같은 연도 안에서 조회 기간을 선택해 주세요.")
+    args, _, chosen, center, _ = report_scope(ctx, site, start, end, policy)
+    if not center:
+        raise HTTPException(422, "통합 실적은 센터 양식의 연령 구간을 사용하는 기록만 지원합니다.")
+    rows = ctx.conn.execute(BY_DAY + " LIMIT 10001", args).fetchall()
+    sheets.check_limit(len(rows))
+    records = []
+    for row in rows:
+        cross = counts(row)
+        if sum(cross) != row["total"]:
+            raise HTTPException(409, "연령 또는 성별 집계가 일치하지 않습니다.")
+        records.append([row["day"], row["program"], usage_note(row, chosen["area"]), *cross])
+    response = facility_book.integrated(ctx.organization, start, end, records, plan)
+    ctx.audit("excel.facility", site, site)
+    return response
+
+
+@router.get("/stats")
+def report(
+    start: date,
+    end: date,
+    site_id: UUID | None = None,
+    output: Literal["json", "csv", "xlsx"] = "json",
+    policy: str | None = None,
+    ctx: Admin = Depends(admin),
+):
+    ctx.contract.require("facility_report", "room")
+    if output in ("csv", "xlsx"):
+        ctx.contract.require("facility_csv")
+    if output == "xlsx":
+        sheets.require(ctx)
+    site = ctx.allow_site(site_id)
+    if not 0 <= (end - start).days < 366 or start.year < 1970 or end.year > 2100:
+        raise HTTPException(422, "조회 기간은 1일부터 366일까지 선택해 주세요.")
+    args, policies, chosen, center, labels = report_scope(ctx, site, start, end, policy)
     if output == "xlsx":
         ctx.audit("excel.facility", site, site)
         return csv_file(
@@ -244,6 +283,19 @@ def report(
         ctx.audit("center.export", site, site)
         return csv_file(ctx.conn.execute(BY_DAY, args), start, end, chosen["area"], labels, center)
     rows = ctx.conn.execute(ROLLUP, args).fetchall()
+    programs = []
+    if (
+        center
+        and ctx.contract.has("facility_csv")
+        and ctx.contract.has("xlsx")
+        and ctx.role != "auditor"
+    ):
+        programs = [
+            r["program"]
+            for r in ctx.conn.execute(
+                SOURCE + " SELECT DISTINCT program FROM visits ORDER BY program LIMIT 121", args
+            )
+        ]
     for row in rows:
         row["cross"] = counts(row)
     return {
@@ -251,6 +303,8 @@ def report(
         "selected": chosen["key"],
         "area": chosen["area"],
         "format": "center" if center else "general",
+        "programs": programs,
+        "teams": facility_book.TEAMS if programs else [],
         "bands": labels,
         "rows": rows,
         "start": start,
