@@ -119,6 +119,8 @@ Apple 4C와 Android 4D의 최초 실행에서 기본 6종, 1·2·3차, 확장, �
 
 화면의 [4차 시험 전 오선택 기록](../../docs/results/heads-448-development.md)은 `development.md`로 함께 제공한다. 개발 중 안경과 교체 관측에서 드러난 실패, 최종 동결한 두 후보의 공개 자료 검산과 파일 지문을 담았다. 이 수치는 독립 자료나 재검사 결과에 합산하지 않는다.
 
+[누적 등록과 원거리 실험](../../docs/results/heads-448-appendix.md)은 `registration-research.md`에서 별도로 볼 수 있다. Android의 등록 순서 대입과 Apple의 원거리 촬영·방문 재생은 별도 개발 자료에 해당한다. 선택한 후보의 성적이나 독립 시험에 포함하지 않는다.
+
 | 파일 | 확인하는 항목 |
 | --- | --- |
 | `verification.md`, `orders.csv`, `fingerprints.csv` | 후보별 전체 건수, 선택 결과와 명단의 지문, 입력별 지문 |

@@ -37,6 +37,13 @@ async function inspect(browser, width) {
   assert.ok(proof.includes("미검증") && !/\/Users\/|\/private\/|file:\/\//.test(proof));
   const history = readFileSync(join(folder,"development.md"),"utf8");
   assert.ok(history.includes("개발 중간본") && !/\/Users\/|\/private\/|file:\/\//.test(history));
+  if (await page.locator('a[href="registration-research.md"][download]').count()) {
+    const research = readFileSync(join(folder, "registration-research.md"), "utf8");
+    assert.ok(["합성 입력", "미검증", "Android", "Apple"].every(term => research.includes(term)));
+    assert.ok(!/\/Users\/|\/private\/|file:\/\//.test(research));
+  } else {
+    assert.ok(await page.locator("#interim").count(), "missing follow-up study");
+  }
   if (await page.locator("#interim").count()) {
     const panel = page.locator("#interim");
     const copy = await panel.textContent();

@@ -102,6 +102,10 @@ def package(
             CODE.parents[1] / "docs/results/heads-448-development.md",
             stage / "development.md",
         )
+        shutil.copyfile(
+            CODE.parents[1] / "docs/results/heads-448-appendix.md",
+            stage / "registration-research.md",
+        )
         for extension in ("html", "css", "js"):
             name = "comparison." + extension
             shutil.copyfile(
