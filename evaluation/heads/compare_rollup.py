@@ -5,6 +5,7 @@ from collections import defaultdict
 from camera import CAMERAS
 from compare_direct import comparison
 from compare_incidents import breakdown
+from compare_mixed import record_tracks
 from compare_motion import align, change_rows, panels
 from compare_order import record_order
 from compare_phone import add_device
@@ -134,6 +135,8 @@ class Report:
         snapshot, counts, incidents = still(path, study, raw=raw)
         if candidate and candidate.direct:
             self.direct(candidate, study, raw)
+        if candidate and study in candidate.mixed:
+            record_tracks(self, candidate, study, raw)
         self.safety(key, study, counts, incidents)
         scope = {**key, "study": study}
         record_scope(self, scope, raw, counts)
@@ -159,6 +162,8 @@ class Report:
         e = ScaleEvidence(self.inputs.source(c.platform, "scale", c))
         if c.direct:
             self.direct(c, "scale", e)
+        if "scale" in c.mixed:
+            record_tracks(self, c, "scale", e)
         self.append("registrations", {**c.key, "study": "scale"}, registration_rows(e))
         counts, incidents = audit_stills(e)
         self.safety(c.key, "scale", counts, incidents)
@@ -285,12 +290,20 @@ class Report:
             if c.direct
         )
         check(len(self.rows["direct_summary"]) == expected, "lost direct control")
+        check(
+            len(self.rows["mixed_summary"])
+            == sum(len(c.mixed) for c in self.inputs.candidates)
+            and sum(r["blocked"] for r in self.rows["mixed_summary"])
+            == len(self.rows["mixed_incidents"]),
+            "lost mixed control",
+        )
 
     def web(self):
         return {
             "candidates": self.entries,
             "safety": self.rows["security"],
             "coverage": self.rows["scope_summary"],
+            "mixed": self.rows["mixed_summary"],
             "dynamic": self.rows["motion"],
             "motionPanels": self.rows["motion_panels"],
             "risk": self.rows["risk"],
