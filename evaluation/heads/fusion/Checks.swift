@@ -1,0 +1,68 @@
+import Foundation
+
+/// Deterministic unit-vector fixtures. Do not load a model, camera or registry.
+@main
+struct Checks {
+    static func main() throws {
+        func axis(_ x: Float, _ y: Float) throws -> Vector {
+            try Vector([x, y] + [Float](repeating: 0, count: dim - 2))
+        }
+        let a = try axis(1, 0)
+        let b = try axis(0, 1)
+        let c = try axis(0.60, 0.80)
+        let d = try axis(0.80, 0.60)
+        let e = try axis(-1, 0)
+        func sample(_ direct: Vector, _ reflected: Vector, x: Double = 100, small: Bool = false)
+            -> PairedView
+        {
+            PairedView(
+                direct: direct, reflected: reflected, center: Point(x: x, y: 100), width: 80, compact: small)
+        }
+        let first = sample(a, b)
+        let other = sample(b, a)
+        let gallery = try PairedTemplate(Array(repeating: first, count: 5))
+        let second = try PairedTemplate(Array(repeating: other, count: 5))
+        let probes = [first, first, first]
+        func check(
+            _ probes: [PairedView], _ gallery: [PairedTemplate], _ reason: String, _ index: Int? = nil
+        ) {
+            let result = PairedMatch.assess(probes, against: gallery)
+            precondition(result.reason == reason && result.index == index)
+        }
+        do {
+            _ = try PairedTemplate([first, first, first])
+            preconditionFailure("partial enrollment")
+        } catch let r as Retry { precondition(r.reason == "incomplete") }
+        precondition(abs(gallery.support(first) - 1) < 1e-6)
+        precondition(abs(gallery.support(sample(c, d)) - 0.6) < 1e-6)
+        check(probes, [], "empty")
+        check([first, first], [gallery], "incomplete")
+        check(probes, [gallery, second], "match", 0)
+        check(probes, [second, gallery], "match", 1)
+        check(probes, [gallery, gallery], "ambiguous")
+        check(probes, [second], "unknown")
+        check([first, other, first], [gallery], "changed")
+        check([first, sample(a, b, x: 150), first], [gallery], "changed")
+        check([first, sample(c, d, small: true), first], [gallery], "changed")
+        // A strong vote cannot be turned into a definite rejection by a weak majority.
+        let weak = sample(c, d)
+        check([first, weak, weak], [gallery], "ambiguous")
+        // The direct matcher would approve these. The auxiliary channel can veto.
+        check(Array(repeating: sample(a, e), count: 3), [gallery], "unknown")
+        // The paired score is high but a direct rival blocks the old matcher.
+        let competitor = try PairedTemplate(Array(repeating: sample(c, e), count: 5))
+        check(probes, [gallery, competitor], "ambiguous")
+        let narrow = Face(
+            center: Point(x: 60, y: 60), width: 50, yaw: 0,
+            marks: [
+                Point(x: 52, y: 55), Point(x: 68, y: 55), Point(x: 60, y: 64),
+                Point(x: 53, y: 74), Point(x: 67, y: 74),
+            ])
+        precondition(TrialAlignment().distance(narrow, width: 120) == "closer")
+        precondition(NativeDetail().distance(narrow, width: 120) == nil)
+        var poor = narrow
+        poor.originalEyeSpan = 10
+        precondition(NativeDetail().distance(poor, width: 120) == "closer")
+        print("paired checks passed")
+    }
+}
