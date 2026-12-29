@@ -10,6 +10,9 @@ struct RegionView {
     let translucent: Vector
     let balanced: Vector
     let balancedBroad: Vector
+    let reflectedBand: Vector
+    let eyePair: (direct: Vector, reversed: Vector)
+    let lowerPair: (direct: Vector, reversed: Vector)
 
     #if MVPASS_SUPPORT_TEST
         init(texture: [Double], inner: Vector, suppressed: Vector, translucent: Vector) {
@@ -19,6 +22,9 @@ struct RegionView {
             balanced = inner
             broad = suppressed
             balancedBroad = suppressed
+            reflectedBand = suppressed
+            eyePair = (suppressed, suppressed)
+            lowerPair = (suppressed, suppressed)
             self.translucent = translucent
         }
     #endif
@@ -82,6 +88,30 @@ struct RegionView {
         }
         broad = try attenuation(band, radius: 14, halfWidth: 36, feather: 8, amount: 1)
         translucent = try attenuation(band, radius: 12, halfWidth: 35, feather: 5, amount: 0.5)
+
+        // The other orientation is still the same measured frame. Compute
+        // each projection in both orientations, always from the low-pass
+        // crop, without storing any image after feature extraction.
+        var reversed = [Float](repeating: 0, count: pixelCount)
+        defer {
+            _ = reversed.withUnsafeMutableBytes { $0.initializeMemory(as: UInt8.self, repeating: 0) }
+        }
+        for y in 0..<side {
+            for x in 0..<side {
+                let i = (y * side + x) * 3
+                let j = (y * side + side - 1 - x) * 3
+                for c in 0..<3 { reversed[i + c] = band[j + c] }
+            }
+        }
+        func projectRows(_ input: [Float], _ signedDistance: (Int) -> Int) throws -> Vector {
+            try project(input) { _, y in Float(max(0, min(8, signedDistance(y)))) / 8 }
+        }
+        func pair(_ signedDistance: (Int) -> Int) throws -> (Vector, Vector) {
+            (try projectRows(band, signedDistance), try projectRows(reversed, signedDistance))
+        }
+        reflectedBand = try projectRows(reversed) { abs($0 - 49) - 10 }
+        eyePair = try pair { abs($0 - 52) - 16 }
+        lowerPair = try pair { $0 - 62 }
 
         // Sample exposure in the central face only. Bound the correction so
         // flat backgrounds or clipped highlights cannot create new detail.
