@@ -439,6 +439,9 @@ test("권장 인원과 실제 수용 상한을 나누고 초과 신청만 승인
   await page.getByRole("option",{name:"권장 인원으로 안내",exact:true}).click();
   await editor.getByLabel("수용 상한 (명)").fill("8");
   await editor.getByLabel("신청 인원이 권장 인원을 넘으면 담당자 승인").check();
+  await editor.locator("summary").filter({hasText:"취소와 변경"}).click();
+  await editor.getByLabel("취소 후 재개방까지 (분)").fill("5");
+  await editor.getByLabel("같은 회원의 재신청 대기 (분)").fill("20");
   for(const width of [1366,768,390,320]){
     await page.setViewportSize({width,height:832});
     expect(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
@@ -451,6 +454,8 @@ test("권장 인원과 실제 수용 상한을 나누고 초과 신청만 승인
     await button(visitor,"장소 대관").click();
     await button(visitor,"대관 장소").click();
     await visitor.getByRole("option",{name:place+" · 권장 4명"}).click();
+    await expect(visitor.getByText("취소한 자리는 5분 후에 다시 열려요.")).toBeVisible();
+    await expect(visitor.getByText("회원이 직접 취소하면 같은 시간대에 20분 후부터 다시 신청할 수 있어요.")).toBeVisible();
     const amount=visitor.locator('input[name="quantity"]');
     await expect(amount).toHaveAttribute("max","8");
     await amount.fill("4");
