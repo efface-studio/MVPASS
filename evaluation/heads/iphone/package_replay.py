@@ -7,26 +7,48 @@ import shutil
 from pathlib import Path
 
 from camera import CAMERAS
+from scale import SENSORS
 from verify import verify
 
+# Only the disclosed development sets. Never package a sealed holdout.
+STUDIES = {
+    "core": (tuple(CAMERAS), 400),
+    "third": (tuple(CAMERAS), 180),
+    "scale": (SENSORS, 291),
+}
 
-def collect(app: Path, local: Path, profiles: list[str]) -> dict[str, str]:
+
+def collect(
+    app: Path,
+    local: Path,
+    profiles: list[str],
+    study: str = "core",
+    inputs: Path | None = None,
+) -> dict[str, str]:
+    if study not in STUDIES:
+        raise ValueError("지원하는 시험 종류를 지정하세요.")
+    cameras, frames = STUDIES[study]
     if (
         not profiles
         or len(set(profiles)) != len(profiles)
-        or set(profiles) - set(CAMERAS)
+        or set(profiles) - set(cameras)
     ):
         raise ValueError("지원하는 카메라 이름을 중복 없이 지정하세요.")
+    root = (
+        inputs
+        if inputs is not None
+        else local / "heads" / ("inputs" if study == "core" else study)
+    )
     index = {}
     for profile in profiles:
-        name = "core-" + profile
-        src = local / "heads/inputs" / name
+        name = f"{study}-{profile}"
+        src = root / name
         index[name] = verify(src)
         dst = app / "Inputs" / name
         dst.mkdir(parents=True)
         schedule = src / "frames.tsv"
         rows = schedule.read_text(encoding="ascii").splitlines()
-        if len(rows) != 400:
+        if len(rows) != frames:
             raise ValueError("카메라별 기준 프레임 수가 다릅니다.")
         shutil.copyfile(schedule, dst / schedule.name)
         for line in rows:
@@ -37,12 +59,14 @@ def collect(app: Path, local: Path, profiles: list[str]) -> dict[str, str]:
     return index
 
 
-def package(app: Path, profiles: list[str]):
+def package(
+    app: Path, profiles: list[str], study: str = "core", inputs: Path | None = None
+):
     exe = app / "MovePassReplay"
     if app.suffix != ".app" or not exe.is_file() or set(app.iterdir()) != {exe}:
         raise ValueError("새로 빌드한 측정용 앱을 지정하세요.")
     local = Path(".local")
-    index = collect(app, local, profiles)
+    index = collect(app, local, profiles, study, inputs)
     for name in (
         "lab/face_recognition_sface_2021dec_int8.onnx",
         "lab/ORT-LICENSE.txt",
@@ -72,6 +96,7 @@ def package(app: Path, profiles: list[str]):
         "UIRequiredDeviceCapabilities": ["arm64"],
         "ReplaySource": source,
         "ReplayInputs": index,
+        "ReplayStudy": study,
     }
     (app / "Info.plist").write_bytes(plistlib.dumps(info))
 
@@ -79,6 +104,8 @@ def package(app: Path, profiles: list[str]):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("app", type=Path)
+    parser.add_argument("--study", choices=tuple(STUDIES), default="core")
+    parser.add_argument("--inputs", type=Path)
     parser.add_argument("profiles", choices=sorted(CAMERAS), nargs="+")
     args = parser.parse_args()
-    package(args.app, args.profiles)
+    package(args.app, args.profiles, args.study, args.inputs)
