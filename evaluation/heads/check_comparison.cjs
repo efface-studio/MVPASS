@@ -36,7 +36,7 @@ async function inspect(browser, width) {
   for (const {engine, version, panels} of data.candidates) {
     await press("platform", engine);
     await press("candidate", version);
-    const blocked = [...data.safety, ...data.dynamic].some(x =>
+    const blocked = [...data.safety, ...data.dynamic, ...data.repeats].some(x =>
       x.engine === engine && x.version === version && x.blocked);
     assert.equal(await page.locator("#release").textContent(), blocked ? "배포 불가" : "배포 보류");
     const candidate = x => x.engine === engine && x.version === version;
@@ -52,6 +52,14 @@ async function inspect(browser, width) {
       assert.equal(await primary.locator("tbody tr").count(), 6);
       assert.equal(await primary.locator(".bad").count(), fresh.filter(x => x.meets_95 === 0).length);
       assert.equal(await page.locator("#rosters > details:last-child tbody tr").count(), 6);
+      const repeats = data.repeats.filter(x => candidate(x) && x.study === study);
+      const retry = page.locator("#rosters > details").filter({hasText:"한 번 더 실행"});
+      assert.equal(await retry.count(), repeats.length);
+      if (repeats.length) {
+        assert.equal(await retry.locator("table").last().locator("tbody tr").count(), 6);
+        assert.equal(await retry.locator("table").first().locator("td").last().textContent(),
+          repeats[0].blocked.toLocaleString("ko-KR"));
+      }
       for (const row of data.visibility.filter(x => candidate(x) && x.study === study)) {
         assert.equal(row.members + row.nonmembers, row.visits);
       }

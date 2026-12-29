@@ -162,7 +162,7 @@
     }
   }
 
-  function newGalleries(current, target) {
+  function rosterScores(current, target) {
     const main = [];
     for (const [camera, name] of Object.entries(cameras)) {
       const cells = current.filter(x => x.camera === camera);
@@ -179,6 +179,9 @@
     target.append(table("카메라별 기준 충족 " + ratio(passed, counted) + "칸" +
       (current.length === counted ? "" : " · 미검증 " + (current.length - counted) + "칸"),
       ["입력", "명단", ...Object.values(groups)], main));
+  }
+  function newGalleries(current, target) {
+    rosterScores(current, target);
     const extra = el("details");
     extra.append(el("summary", "얼굴 크기와 장면에 따른 차이"));
     const rows = data.visibility.filter(x => x.version === current[0].version &&
@@ -198,6 +201,25 @@
     target.append(extra);
   }
 
+  function repeatBreakdown(matches, target) {
+    const result = data.repeats.find(matches);
+    if (!result) return;
+    const part = el("details");
+    part.open = true;
+    part.append(el("summary", "동일한 입력을 한 번 더 실행한 결과"));
+    part.append(el("p", "같은 후보와 합성 사진으로 재현성을 확인했어요. 첫 실행과 두 번째 실행의 방문 수는 합치지 않았어요."));
+    part.append(table("두 번째 실행 · 전체 명단", ["대조 수", "본인 일치", "명단 외 거부", "보류·부족", "오선택"],
+      [[n(result.total), ratio(result.correct, result.members), ratio(result.explicit_unknown, result.nonmembers),
+        n(result.ambiguous + result.incomplete + result.changed + result.empty),
+        el("b", n(result.blocked), result.blocked ? "bad" : "")]]));
+    rosterScores(data.repeatCells.filter(matches), part);
+    part.append(el("p", "두 실행에서 공통으로 확인한 대조 " + n(result.paired_queries) + "건 중 점수가 달라진 경우는 " +
+      n(result.changed_scores) + "건이에요. 명단 추가·누락까지 포함해 판정이나 명단이 바뀐 대조는 " +
+      n(result.changed_decisions) + "건, 처리 시간을 제외한 분석 기록이 달라진 프레임은 " +
+      ratio(result.changed_frames, result.frames) + "장이에요."));
+    target.append(part);
+  }
+
   function renderFresh(engine, version, sample) {
     const all = data.fresh.filter(x => x.engine === engine && x.version === version);
     id("fresh").hidden = !all.length;
@@ -212,6 +234,7 @@
     const target = id("rosters");
     target.replaceChildren();
     newGalleries(current, target);
+    repeatBreakdown(x => x.engine === engine && x.version === version && x.study === study, target);
     const source = el("details");
     source.append(el("summary", "기존 방식이 등록한 명단과 결과"));
     newGalleries(data.fresh.filter(x => x.engine === engine && x.study === study && x.version === "original"), source);
@@ -289,7 +312,7 @@
     rest.append(el("summary", "정답과 판정 보류 내역"));
     rest.append(table("전체 명단의 정답, 판정 보류와 누락", ["검사", "본인 일치", "명단 외 거부", "본인 거부", "모호·불일치", "표본 부족", "동률 보류"],
       current.map(x => [studies[x.study], ratio(x.correct, x.members), ratio(x.explicit_unknown, x.nonmembers),
-        n(x.member_rejected), n(x.ambiguous + x.changed), n(x.incomplete), n(x.tie_unselected)])));
+      n(x.member_rejected), n(x.ambiguous + x.changed), n(x.incomplete), n(x.tie_unselected)])));
     target.append(rest);
   }
 
@@ -395,11 +418,14 @@
     const fresh = renderFresh(engine, version);
     growth(engine, version);
     const missed = c.panels.reduce((acc, p) => acc + p.matrix.length - p.passed, fresh.missed);
-    id("release").textContent = still + dynamic ? "배포 불가" : "배포 보류";
+    const repeats = data.repeats.filter(x => platform(x) && x.version === version);
+    const repeated = sum(repeats, "blocked");
+    id("release").textContent = still + dynamic + repeated ? "배포 불가" : "배포 보류";
     const ranMotion = data.dynamic.some(x => platform(x) && x.version === version && x.total > 0);
     const risk = "전체 명단에서 오선택 " + n(still) + "건" +
       (ranMotion ? ", 연속 인증에서 " + n(dynamic) + "건을 확인했어요." : " · 연속 인증은 미검증이에요.");
-    id("reason").textContent = risk + (missed ? " 이 후보의 전체 자료 중 " + missed + "칸이 95% 미만이에요." :
+    const repeatNote = repeats.length ? " 동일 입력 재검사에서 오선택 " + n(repeated) + "건이에요." : "";
+    id("reason").textContent = risk + repeatNote + (missed ? " 이 후보의 전체 자료 중 " + missed + "칸이 95% 미만이에요." :
       " 실제 카메라 검증이 필요해요.") + (fresh.absent ? " 새 명단 " + fresh.absent + "칸은 미검증이에요." : "");
   }
   id("dismiss").addEventListener("click", () => id("sheet").close());
