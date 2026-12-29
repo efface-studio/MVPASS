@@ -82,6 +82,9 @@ struct CompareStudy {
                 evidence(
                     "Q", e.dataset, e.visit, name, ids.isEmpty ? "-" : ids.joined(), r.reason, selection,
                     r.scores.isEmpty ? "-" : r.scores.map(decimal).joined(separator: ","))
+                #if MVPASS_GAPS
+                    try GalleryGaps.record(probe, gallery: gallery, result: r)
+                #endif
             }
         }
         #if MVPASS_TRACK_AUDIT

@@ -11,6 +11,7 @@ support=0
 audit=0
 admission=0
 causes=0
+gaps=0
 depth_enrollment=0
 case "$kind" in
   supported) support=1; kind=paired ;;
@@ -27,6 +28,8 @@ case "$kind" in
   supported-check) support=1; kind=region-check ;;
   supported-audit) support=1; audit=1; kind=paired ;;
   supported-scale-audit) support=1; audit=1; kind=paired-scale ;;
+  supported-gaps) support=1; gaps=1; kind=paired ;;
+  supported-scale-gaps) support=1; gaps=1; kind=paired-scale ;;
 esac
 case "$kind" in
   compare) entry=Compare ;;
@@ -38,6 +41,9 @@ case "$kind" in
       extras+=(-DMVPASS_SUPPORT_REPLAY evaluation/heads/fusion/{RegionView,RegionSupport,RegionMatch,RegionTrack}.swift)
       if [[ "$audit" == 1 ]]; then
         extras+=(-DMVPASS_TRACK_AUDIT evaluation/heads/fusion/TrackAudit.swift)
+      fi
+      if [[ "$gaps" == 1 ]]; then
+        extras+=(-DMVPASS_GAPS evaluation/heads/fusion/GalleryGaps.swift)
       fi
       case "$kind" in
         region-check) entry=fusion/RegionChecks; extras+=(-DMVPASS_SUPPORT_TEST) ;;
@@ -67,7 +73,7 @@ case "$kind" in
         entry=fusion/AdmissionGallery
         extras+=(-DMVPASS_GALLERY_AUDIT -DMVPASS_ENROLLMENT_AUDIT evaluation/heads/fusion/{AdmissionEvidence,ExposureControl}.swift)
         if [[ "$causes" == 1 ]]; then
-          extras+=(-DMVPASS_GALLERY_CAUSES evaluation/heads/fusion/GalleryReasons.swift)
+          extras+=(-DMVPASS_GALLERY_CAUSES evaluation/heads/fusion/{GalleryReasons,GalleryGaps}.swift)
         fi
       fi
       extras+=(-DMVPASS_PAIRED_REPLAY evaluation/heads/{Depth,Session,fusion/CaptureProof}.swift)

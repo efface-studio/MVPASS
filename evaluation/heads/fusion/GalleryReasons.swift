@@ -56,13 +56,8 @@ struct GalleryReasons {
 
         // Quantify whether *every* frame still has the original 0.05 gap
         // against the largest rival peak, not just the rival median.
-        guard let winner = supported.index, gallery.count > 1 else {
-            peakMargin = nil
-            majorityMargin = nil
-            return
-        }
-        let rivals = gallery.indices.filter { $0 != winner }
-        peakMargin = raw.flatMap { row in rivals.map { row[winner].majority - row[$0].peak } }.min()
-        majorityMargin = raw.flatMap { row in rivals.map { row[winner].majority - row[$0].majority } }.min()
+        let gaps = GalleryGaps(rows: raw, winner: supported.index)
+        peakMargin = gaps.peak
+        majorityMargin = gaps.majority
     }
 }
