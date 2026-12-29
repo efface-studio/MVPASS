@@ -513,7 +513,8 @@ test("장소별 예약 시간, 제한 구간과 모바일 즉시 확정·취소"
   await button(visitor,"시작 시간").click();
   await visitor.getByRole("option").first().click();
   await button(visitor,"종료 시간").click();
-  await expect(visitor.getByRole("option")).toHaveCount(2);
+  await expect(visitor.getByRole("option")).toHaveCount(4);
+  await expect(visitor.getByRole("option").first()).toContainText("30분");
   await visitor.getByRole("option").last().click();
   expect(await visitor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await fill(visitor,"예약 가능 시간",false);
@@ -525,6 +526,37 @@ test("장소별 예약 시간, 제한 구간과 모바일 즉시 확정·취소"
   await visitor.getByRole("dialog").getByRole("button",{name:"신청 취소",exact:true}).click();
   await expect(visitor.getByRole("heading",{name:"장소 대관 · 취소"})).toBeVisible();
   await visitor.close();
+});
+
+test("현장 입장 종료 기준과 남은 시간의 하한을 장소마다 관리한다",async({page})=>{
+  const place="시간표 확인실";
+  await asset(page,"장소",place);
+  await button(page,"장소 대관").click();
+  const label="예약 시간·제한 설정";
+  const editor=dialog(page,label);
+  async function open(){
+    await button(page,label).click();
+    await button(editor,"적용 범위").click();
+    await page.getByRole("option",{name:place,exact:true}).click();
+  }
+  await open();
+  await editor.getByLabel("이 장소에 별도 규칙 적용").check();
+  await expect(button(editor,"예약 단위")).toHaveText("30분");
+  await editor.getByLabel("담당자 승인 없이 즉시 확정").check();
+  await editor.getByLabel("키오스크에서 빈 장소 즉시 이용 허용").check();
+  await button(editor,"이용 종료 기준").click();
+  await page.getByRole("option",{name:"이용자가 두 방식 중 선택",exact:true}).click();
+  await editor.getByLabel("최소 현장 이용 시간 (분)").fill("10");
+  for(const width of [1366,768,390,320]){
+    await page.setViewportSize({width,height:820});
+    expect(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  }
+  await button(editor,"저장").click();
+  await expect(editor).toHaveCount(0);
+  await open();
+  await expect(button(editor,"이용 종료 기준")).toHaveText("이용자가 두 방식 중 선택");
+  await expect(editor.getByLabel("최소 현장 이용 시간 (분)")).toHaveValue("10");
+  await page.keyboard.press("Escape");
 });
 
 test("규칙을 저장하기 전 가상 신청의 수량과 비용을 확인하고 다음 가능 시간을 선택한다",async({page,browser})=>{
@@ -541,6 +573,8 @@ test("규칙을 저장하기 전 가상 신청의 수량과 비용을 확인하�
   await button(editor,"적용 범위").click();
   await page.getByRole("option",{name:room,exact:true}).click();
   await editor.getByLabel("이 장소에 별도 규칙 적용").check();
+  await button(editor,"예약 단위").click();
+  await page.getByRole("option",{name:"60분",exact:true}).click();
   await editor.getByLabel("당일 예약 허용").uncheck();
   await editor.getByLabel("담당자 승인 없이 즉시 확정").check();
   await editor.getByLabel("일요일",{exact:true}).check();
