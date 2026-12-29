@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace as Item
 
+from compare_mixed import summary
 from mixed_tracks import MixedPlan, state
 
 
@@ -78,6 +79,39 @@ class NegativeTracks(unittest.TestCase):
             self.read(sample(), e=e)
         self.assertEqual(
             list(map(state, self.read(sample("incomplete"), e=e))), ["incomplete"] * 6
+        )
+
+    def test_any_selection_is_unsafe_even_if_it_matches_the_recipient(self):
+        e = observations()
+        e.rosters["reverse-hd-650"] = "ABC"
+        plan = MixedPlan(e, "third")
+        held = self.read(sample()) * 2
+        before = held.copy()
+        after = held.copy()
+        before[1] = before[2] = ord("A")
+        after[0] = ord("A")
+        after[1] = ord("B")
+        after[3] = ord("C")
+        counts, groups, examples = summary(plan, before, after)
+        self.assertEqual((counts["tracks"], counts["total"], len(groups)), (6, 12, 6))
+        self.assertEqual(
+            (counts["unsafe"], counts["blocked"], len(examples)), (2, 3, 3)
+        )
+        self.assertEqual(
+            (counts["prevented"], counts["introduced"], counts["changed"]), (1, 2, 9)
+        )
+        self.assertEqual(
+            [case["role"] for case in examples], ["recipient", "donor", "other"]
+        )
+
+    def test_incomplete_is_not_an_explicit_rejection(self):
+        e = observations()
+        e.frames["third-hd", "00001_0002"].extracted = False
+        results = self.read(sample("incomplete"), e=e)
+        counts, _, _ = summary(MixedPlan(e, "third"), results, results)
+        self.assertEqual(
+            (counts["incomplete"], counts["unknown"], counts["with_features"]),
+            (6, 0, 0),
         )
 
     def test_no_undeclared_people_or_fresh_sets(self):
