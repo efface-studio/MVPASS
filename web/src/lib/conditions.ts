@@ -24,6 +24,7 @@ export interface Conditions {
   shared?:boolean;before?:number;after?:number;
   hold_pending?:boolean;review_minutes?:number;arrive_before?:number;arrive_after?:number;
   allow_cancel?:boolean;
+  reopen_delay?:number;rebook_delay?:number;
   change_count?:number;change_notice?:number;change_time?:boolean;change_quantity?:boolean;review_changes?:boolean;
   self_start?:boolean;self_finish?:boolean;extension_count?:number;extension_minutes?:number;
   extension_window?:number;self_extend?:boolean;overdue_grace?:number;
@@ -55,6 +56,10 @@ export function roomLimit(units:number,r?:Conditions){
 }
 
 export function validateConditions(r:Conditions,kind:"room"|"item",units?:number){
+  if(kind==="room"&&r.rebook_delay){
+    if(r.audience==="guests"||r.allow_cancel===false)throw Error("회원의 직접 취소를 허용할 때 재신청 대기를 설정할 수 있습니다.");
+    if(r.rebook_delay<=(r.reopen_delay??0))throw Error("같은 회원의 재신청 대기는 전체 대기 시간보다 길게 설정하세요.");
+  }
   if(kind==="room"&&r.capacity_mode==="advisory"){
     if(r.reserve&&!r.capacity_ceiling)throw Error("예비 자리를 두려면 수용 상한을 입력하세요.");
     if(r.capacity_ceiling){

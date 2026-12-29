@@ -65,7 +65,18 @@ export function ConditionsEditor({ctx,site,kind,rules:r,instant=false,automatic,
       <p>유예 시간은 지연 집계에만 반영됩니다. 직원 확인이 필요한 경우 직접 처리 옵션을 해제하세요.</p>
     </Section>
     <Section title="취소와 변경" status={(r.allow_cancel===false?"직원만 취소":"직접 취소 가능")+(r.change_count?" · 변경 "+r.change_count+"회":"")}>
-      <Toggle value={r.allow_cancel!==false} change={allow_cancel=>update({allow_cancel})}>신청자 직접 취소 허용</Toggle>
+      <Toggle value={r.allow_cancel!==false} change={allow_cancel=>update(allow_cancel?{allow_cancel}:{allow_cancel,rebook_delay:0})}>신청자 직접 취소 허용</Toggle>
+      {room&&<>
+        <div className="policy-grid">
+          <Numeric label="취소 후 재개방까지 (분)" max={1440} value={r.reopen_delay}
+            change={reopen_delay=>update({reopen_delay})}/>
+          {r.allow_cancel!==false&&r.audience!=="guests"&&
+            <Numeric label="같은 회원의 재신청 대기 (분)" max={1440} value={r.rebook_delay}
+              change={rebook_delay=>update({rebook_delay})}/>}
+        </div>
+        <p>취소한 자리만 {r.reopen_delay?r.reopen_delay+"분 뒤에":"바로"} 다시 열립니다. 대기 중인 신청이 자리를 확보하지 않았다면 취소해도 다른 예약에는 영향이 없습니다.</p>
+        {!!r.rebook_delay&&<p role="status">회원이 직접 취소하면 취소 시점부터 {r.rebook_delay}분 동안 같은 장소의 겹치는 시간에 다시 신청할 수 없습니다. 직원이 취소한 경우에는 전체 대기 시간만 적용됩니다.</p>}
+      </>}
       {!instant?<>
         <Numeric label="변경 가능 횟수" value={r.change_count} max={99} change={change_count=>update({change_count})}/>
         {!!r.change_count&&<>
