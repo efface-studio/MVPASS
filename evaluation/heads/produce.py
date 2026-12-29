@@ -12,6 +12,7 @@ from bands import sweep
 from camera import CAMERAS
 from conditions import changes
 from crowd import groups
+from holdout import holdout
 from motion import sequence as movement
 from protocol import core, references
 from scene import image
@@ -19,6 +20,8 @@ from sensors import sample_depth
 
 
 def visits(suite, profile):
+    if suite == "holdout":
+        return holdout(profile)
     if suite in ("core", "smoke", "extended"):
         return core(profile, smoke=suite == "smoke", extended=suite == "extended")
     if suite == "bands":
