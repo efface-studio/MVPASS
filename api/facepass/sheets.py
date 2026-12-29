@@ -23,6 +23,10 @@ FETCH_ROWS = MAX_ROWS + 1
 ZONE = ZoneInfo("Asia/Seoul")
 
 
+def app_version(value: str | None):
+    return value.removeprefix("moveface-") if value else None
+
+
 def check_limit(length: int):
     if length > MAX_ROWS:
         raise HTTPException(422, "검색 조건이나 기간을 좁혀 10,000건 이하로 내려받으세요.")
@@ -361,8 +365,8 @@ TABLES = {
                 display_slug(r["slug"]) + "." + r["login"] if r["login"] else None
             ),
             "운영체제": label("platform", {"ios": "iOS", "ipados": "iPadOS", "android": "Android"}),
-            "앱": label("moveface", {True: "무브페이스", False: "무브패스"}),
-            "앱 버전": "app_version",
+            "앱": label("moveface", {True: "출석 미기록", False: "무브패스"}),
+            "앱 버전": lambda r: app_version(r["app_version"]),
             "인증 방식": label(
                 "camera",
                 {
@@ -400,7 +404,7 @@ TABLES = {
             ),
             "연결": label("online", {True: "온라인", False: "오프라인"}),
             "최근 접속": date_cell("last_seen"),
-            "앱 버전": lambda r: r["version"] or r["app_version"],
+            "앱 버전": lambda r: app_version(r["version"] or r["app_version"]),
             "빌드": "build",
             "환영 화면 번호": "display_revision",
             "앱 발행 번호": "app_revision",
@@ -494,7 +498,7 @@ TABLES = {
             "네트워크": lambda r: (
                 ("온라인" if r["online"] else "오프라인") if r["state"] == "paired" else None
             ),
-            "앱 버전": "app_version",
+            "앱 버전": lambda r: app_version(r["app_version"]),
             "마지막 연결": date_cell("last_seen"),
         },
     ),

@@ -203,7 +203,8 @@ def platform_search(q: Term, offset: Offset = 0, ctx: Operator = Depends(operato
                WHERE device_id::text=%(q)s OR slug=%(slug)s OR
                  strpos(slug||'.'||login,%(account)s)>0 OR
                  lower(translate(concat_ws(chr(31),organization,site,device,slug,slug||'.'||login,
-                    app_version,CASE WHEN moveface THEN '무브페이스' ELSE '무브패스' END),
+                    regexp_replace(app_version,'^moveface-','','i'),
+                    CASE WHEN moveface THEN '출석 미기록' ELSE '무브패스' END),
                     ' ·ㆍ','')) LIKE ALL(%(words)s)
                ORDER BY (lower(coalesce(slug||'.'||login,''))=%(account)s) DESC,
                 device,device_id LIMIT %(limit)s OFFSET %(offset)s""",

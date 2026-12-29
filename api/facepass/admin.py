@@ -538,7 +538,7 @@ def replace_device(device_id: UUID, data: KioskReplacement, ctx: Admin = Depends
     if data.platform == "windows" and row["purpose"] != "attendance":
         raise HTTPException(422, "Windows 키오스크는 출석 체크만 지원합니다.")
     if row["moveface"] and data.platform != "ios":
-        raise HTTPException(422, "무브페이스는 전용 iOS 기기로만 교체할 수 있습니다.")
+        raise HTTPException(422, "이 계정에는 전용 iOS 기기만 연결할 수 있습니다.")
     require_new_password(row["password_hash"], data.password)
     # Retire the old identity and any grants before exposing the new login.
     # Both changes, including the forced wipe, roll back if creation fails.

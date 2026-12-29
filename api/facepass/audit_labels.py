@@ -99,7 +99,7 @@ ACTIONS = {
     "local.retired": "단말 등록 해제",
     "local.attended": "단말 출석 동기화",
     "device.local_sync": "출석 동기화 설정",
-    "device.moveface": "무브페이스 연결",
+    "device.moveface": "얼굴 대조 기기 연결",
     "install.issued": "앱 설치 링크 발급",
     "install.shared": "앱 설치 링크 다시 보기",
     "install.revoked": "앱 설치 링크 회수",
