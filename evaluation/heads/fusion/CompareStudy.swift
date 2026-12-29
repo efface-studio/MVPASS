@@ -59,7 +59,16 @@ struct CompareStudy {
             guard e.task == "probe" else { throw Retry("expected-comparison") }
             let probe = try sample(batch)
             for (name, ids, gallery) in galleries {
-                let r = PairedMatch.assess(probe, against: gallery)
+                #if MVPASS_SUPPORT_REPLAY
+                    let r = RegionMatch.assess(probe, against: gallery)
+                    #if MVPASS_DIRECT_TRACE
+                        Roster.record(
+                            probe.map(\.direct), ids: ids, views: gallery.map(\.originals),
+                            source: name, visit: e, row: "D")
+                    #endif
+                #else
+                    let r = PairedMatch.assess(probe, against: gallery)
+                #endif
                 let selection = r.index.map { ids[$0] } ?? "-"
                 evidence(
                     "Q", e.dataset, e.visit, name, ids.isEmpty ? "-" : ids.joined(), r.reason, selection,

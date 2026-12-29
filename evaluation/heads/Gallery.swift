@@ -21,6 +21,12 @@ struct Roster {
     }
 
     func assess(_ probes: [Vector], source: String, visit: Exposure) {
+        Self.record(probes, ids: ids, views: views, source: source, visit: visit, row: "Q")
+    }
+
+    static func record(
+        _ probes: [Vector], ids: [String], views: [[Vector]], source: String, visit: Exposure, row: String
+    ) {
         let match: String
         var decision = "-"
         var scores: [String] = []
@@ -40,7 +46,7 @@ struct Roster {
             }
         }
         evidence(
-            "Q", visit.dataset, visit.visit, source, labels, match, decision,
+            row, visit.dataset, visit.visit, source, ids.isEmpty ? "-" : ids.joined(), match, decision,
             scores.isEmpty ? "-" : scores.joined(separator: ","))
     }
 }
