@@ -12,12 +12,12 @@ struct EnrollmentAudit {
     }
 
     private func measure(
-        _ clip: [Exposure], source: String, initial: Roster
+        _ clip: [Exposure], source: String, initial: Roster, mode: Observation = .mesh
     ) throws -> Roster {
         guard let first = clip.first, first.task == "enroll",
             initial.confirmation.count == initial.views.count
         else { throw Retry("schedule") }
-        var session = HeadSession(.mesh, enrolling: true, roster: initial)
+        var session = HeadSession(mode, enrolling: true, roster: initial)
         var last: Int64 = 0
         var previous = session.directionCounts
         var regressions = 0
@@ -113,6 +113,17 @@ struct EnrollmentAudit {
         guard args.count == 3 else { throw Retry("mode") }
         let visits = try Exposure.schedule(URL(fileURLWithPath: args[2]))
         let audit = try EnrollmentAudit(sampler: Sampler())
+        if let mode = Observation(rawValue: args[1]), mode != .mesh {
+            // Keep the engine's own random RGB challenge. The clip is never
+            // adapted in response, unlike a cooperative participant.
+            let enrollments = visits.filter { $0.first?.task == "enroll" }
+            guard !enrollments.isEmpty else { throw Retry("schedule") }
+            for visit in enrollments {
+                _ = try audit.measure(
+                    visit, source: "negative-" + mode.rawValue, initial: Roster(), mode: mode)
+            }
+            return
+        }
         if let light = ExposureControl(rawValue: args[1]) {
             audit.sampler.decoder.lighting = light
             let enrollments = visits.filter { $0.first?.task == "enroll" }
