@@ -2,7 +2,7 @@ import { useId, useRef, useState, useSyncExternalStore, type PointerEvent, type 
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 
 const minimum = 88;
-const expanded = 220;
+const expanded = 164;
 const maximum = 420;
 const clamp = (value: number, max: number) => Math.max(minimum, Math.min(max, Math.round(value)));
 
@@ -28,14 +28,13 @@ export function WorkspaceRail({operator, allMenus, children}: {
   const viewport = useSyncExternalStore(subscribe, viewportWidth, () => 0);
   const wide = viewport >= 1160;
   const max = wide ? Math.min(maximum, viewport - 900) : Math.min(180, Math.max(120, viewport - 852));
-  const automatic = wide ? Math.min(Math.max(300, viewport * .231), 348, viewport - 940)
-    : Math.min(120, viewport - 852);
+  const automatic = wide ? (viewport >= 1750 ? 228 : 208) : Math.min(120, viewport - 852);
   const [saved, setSaved] = useState(() => readWidth(key));
   const [collapsed, collapse] = useState(false);
   const [preview, setPreview] = useState<number | null>(null);
   const drag = useRef<{ pointer: number; start: number; width: number } | null>(null);
   const width = clamp(preview ?? (collapsed ? 120 : saved ?? automatic), max);
-  const compact = width < expanded;
+  const compact = !wide || width < expanded;
 
   function save(value: number | null) {
     collapse(false);
