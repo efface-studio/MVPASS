@@ -5,6 +5,7 @@ import Foundation
 struct GalleryGaps {
     let peak: Double?
     let majority: Double?
+    let comparablePeak: Double?
 
     init(
         rows: [[(majority: Double, peak: Double)]], winner: Int?
@@ -12,11 +13,13 @@ struct GalleryGaps {
         guard let winner, let first = rows.first, first.count > 1 else {
             peak = nil
             majority = nil
+            comparablePeak = nil
             return
         }
         let rivals = first.indices.filter { $0 != winner }
         peak = rows.flatMap { row in rivals.map { row[winner].majority - row[$0].peak } }.min()
         majority = rows.flatMap { row in rivals.map { row[winner].majority - row[$0].majority } }.min()
+        comparablePeak = rows.flatMap { row in rivals.map { row[winner].peak - row[$0].peak } }.min()
     }
 
     static func record(
@@ -35,9 +38,10 @@ struct GalleryGaps {
             gallery.map { LocalMatch.support(probe.direct, against: $0.originals) }
         }
         let gaps = Self(rows: rows, winner: winner)
-        guard let peak = gaps.peak, let majority = gaps.majority,
-            peak.isFinite, majority.isFinite, majority >= LocalMatch.separation, peak <= majority
+        guard let peak = gaps.peak, let majority = gaps.majority, let pair = gaps.comparablePeak,
+            peak.isFinite, majority.isFinite, pair.isFinite,
+            majority >= LocalMatch.separation, peak <= majority, peak <= pair
         else { throw Retry("invalid-margin") }
-        evidence("W", peak >= LocalMatch.separation ? "preserved" : "narrow", peak, majority)
+        evidence("W", peak >= LocalMatch.separation ? "preserved" : "narrow", peak, majority, pair)
     }
 }
