@@ -24,10 +24,11 @@ extension Sampler {
                 center = Int(face.center.x.rounded())
                 width = Int(face.width.rounded())
                 let quality = TrialAlignment()
+                var trackingWidth = face.width
                 let compact = !enrolling && (tiled || quality.distance(face, width: rgb.width) == "closer")
                 if compact {
                     guard n == 1 else { throw Retry("crowd") }
-                    face = try NativeDetail.measured(face, image: image)
+                    (face, trackingWidth) = try NativeDetail.measured(face, image: image)
                 } else if let issue = quality.distance(face, width: rgb.width) {
                     throw Retry(issue)
                 }
@@ -41,7 +42,9 @@ extension Sampler {
                     _ = pixels.withUnsafeMutableBytes { $0.initializeMemory(as: UInt8.self, repeating: 0) }
                 }
                 _ = try TrialQuality.score(pixels)
-                result = try PairedView(face: face, pixels: pixels, model: embedder, compact: compact)
+                result = try PairedView(
+                    face: face, pixels: pixels, model: embedder, compact: compact,
+                    trackingWidth: trackingWidth)
                 ready = RGBPresence.Reading(faces[i])?.atRest == true
                 score = decimal(Double(try pad.score(face, rgb)))
             }

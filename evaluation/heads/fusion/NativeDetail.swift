@@ -102,22 +102,41 @@ struct NativeDetail: AlignmentRules {
         return zip(a.marks, b.marks).allSatisfy { u, v in hypot(u.x - v.x, u.y - v.y) <= 0.08 * span }
     }
 
-    private static func corroborated(_ face: Face, _ other: Face, image: CVPixelBuffer) throws -> Bool {
-        guard anchors(face, other) else { return false }
+    // The individual rectangles can jump when the detector changes scale.
+    // Allow a median for tracking only if all three independent measurements
+    // agree on facial anchors and eye scale. Never replace the physical span
+    // used for resolution, alignment, presentation checks, or diagnostics.
+    static func trackingWidth(_ face: Face, _ other: Face, _ third: Face) -> Double? {
+        guard anchors(face, other), anchors(face, third), coincides(other, third) else { return nil }
+        let spans = [eyeSpan(face), eyeSpan(other), eyeSpan(third)]
+        guard let lo = spans.min(), let hi = spans.max(), lo > 0, hi <= 1.10 * lo else {
+            return face.width
+        }
+        return [face.width, other.width, third.width].sorted()[1]
+    }
+
+    private static func corroboratedWidth(
+        _ face: Face, _ other: Face, image: CVPixelBuffer, priorSize: Int
+    ) throws
+        -> Double?
+    {
+        guard anchors(face, other) else { return nil }
         let w = CVPixelBufferGetWidth(image)
         let h = CVPixelBufferGetHeight(image)
-        let size = min(w, h, max(240, Int(ceil(4 * face.width))))
+        var size = min(w, h, max(240, Int(ceil(4 * face.width))))
+        if size == priorSize { size = min(w, h, size + Int(ceil(face.width))) }
+        guard size != priorSize else { return nil }
         let x = min(w - size, max(0, Int(face.center.x) - size / 2))
         let y = min(h - size, max(0, Int(face.center.y) - size / 2))
         let detections = try region(image, left: x, top: y, size: size)
         guard detections.count == 1, let third = detections.first,
             NativeDetail().distance(third, width: w) == nil
-        else { return false }
-        return coincides(other, third) && anchors(face, third)
+        else { return nil }
+        return trackingWidth(face, other, third)
     }
 
     /// Re-measure all five points locally. Preserve native framing and confidence.
-    static func measured(_ face: Face, image: CVPixelBuffer) throws -> Face {
+    static func measured(_ face: Face, image: CVPixelBuffer) throws -> (face: Face, trackingWidth: Double) {
         let w = CVPixelBufferGetWidth(image)
         let h = CVPixelBufferGetHeight(image)
         let rules = NativeDetail()
@@ -127,18 +146,31 @@ struct NativeDetail: AlignmentRules {
             let y = min(h - size, max(0, Int(face.center.y) - size / 2))
             return try region(image, left: x, top: y, size: size)
         }
-        let size = min(w, h, max(160, Int(ceil(3 * face.width))))
+        var size = min(w, h, max(160, Int(ceil(3 * face.width))))
         var detections = try local(size)
         // A narrow window can miss a backlit subject. Restore context on
         // a complete miss only. Never search past a conflicting observation.
         let wider = min(w, h, Int(ceil(5 * face.width)))
-        if detections.isEmpty, wider > size { detections = try local(wider) }
+        if detections.isEmpty, wider > size {
+            size = wider
+            detections = try local(size)
+        }
         let inner = max(128, Int(ceil(2 * face.width)))
-        if detections.isEmpty, inner < size { detections = try local(inner) }
+        if detections.isEmpty, inner < size {
+            size = inner
+            detections = try local(size)
+        }
         guard detections.count == 1, let other = detections.first,
-            rules.distance(other, width: w) == nil,
-            try coincides(face, other) || corroborated(face, other, image: image)
+            rules.distance(other, width: w) == nil
         else { throw Retry(detections.count > 1 ? "crowd" : "landmarks") }
+        let width: Double
+        if coincides(face, other) {
+            width = face.width
+        } else if let consensus = try corroboratedWidth(face, other, image: image, priorSize: size) {
+            width = consensus
+        } else {
+            throw Retry("landmarks")
+        }
         let a = try TrialPose(face)
         let b = try TrialPose(other)
         guard abs(a.offset - b.offset) <= 0.12, abs(a.vertical - b.vertical) <= 0.12
@@ -146,10 +178,11 @@ struct NativeDetail: AlignmentRules {
         let mean = zip(face.marks, other.marks).map { p, q in
             Point(x: (p.x + q.x) / 2, y: (p.y + q.y) / 2)
         }
-        return Face(
+        let aligned = Face(
             center: face.center, width: face.width, yaw: face.yaw, marks: mean,
             height: face.height, pitch: face.pitch, confidence: face.confidence,
             originalEyeSpan: min(eyeSpan(face), eyeSpan(other), face.originalEyeSpan ?? .infinity),
             expression: face.expression)
+        return (aligned, width)
     }
 }

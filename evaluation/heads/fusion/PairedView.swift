@@ -13,9 +13,9 @@ struct PairedView {
 }
 
 extension PairedView {
-    init(face: Face, pixels: [Float], model: Embedder, compact: Bool) throws {
+    init(face: Face, pixels: [Float], model: Embedder, compact: Bool, trackingWidth: Double? = nil) throws {
         guard pixels.count == pixelCount else { throw Retry("vector") }
-        self.width = face.width
+        self.width = trackingWidth ?? face.width
         self.center = face.center
         self.compact = compact
         direct = try model.extract(pixels)
