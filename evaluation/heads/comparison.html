@@ -54,7 +54,12 @@
         </div>
         <p class="legend">각 칸은 기존 방식 → 시험 후보 순서예요. 숫자를 선택하면 아래에서 세부 판정을 볼 수 있어요.</p>
         <div id="rates"></div>
-        <section class="detail" id="detail" aria-labelledby="celltitle" aria-live="polite"></section>
+        <div id="inline-detail">
+          <section class="detail" id="detail" aria-labelledby="celltitle" aria-live="polite"></section>
+        </div>
+        <dialog id="sheet" aria-labelledby="celltitle">
+          <button type="button" id="dismiss">닫기</button>
+        </dialog>
         <div id="conditions"></div>
         <details>
           <summary>프레임 처리와 등록 확인</summary>

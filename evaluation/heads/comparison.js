@@ -1,0 +1,241 @@
+"use strict";
+
+(() => {
+  const data = window.comparisonData;
+  if (!data?.candidates?.length) return;
+  const id = key => document.getElementById(key);
+  const el = (tag, content, cls) => {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (content != null) node.append(content);
+    return node;
+  };
+  const engines = { ap: "Apple", an: "Android" };
+  const cameras = {
+    hd: "HD", fhd: "FHD", upright: "세로 FHD", wide: "광각 FHD", five: "5 MP", fast: "FHD 60fps",
+  };
+  const groups = { member: "본인 일치", unseen: "미등록 거부", held: "보류자 거부", novel: "신규 거부" };
+  const samples = { core: "기본 6조건", holdout: "1차 방문", blind: "2차 방문" };
+  const studies = { ...samples, extended: "확장 명단", stress: "조명·다인", bands: "거리 변화" };
+  const poses = {
+    front: "정면", right: "오른쪽", left: "왼쪽", up: "위", down: "아래", entry: "입구",
+    spectacles: "안경", window: "옆빛", backlit: "역광", distant: "원거리",
+    control: "정면 기준", glasses: "안경", backlight: "역광", dim: "약광", turn: "먼 거리·회전",
+  };
+  const motion = {
+    "ap-rgb": "RGB · FHD", "an-motion": "RGB · FHD", "ap-short": "RGB · HD", "an-short": "RGB · HD",
+    "ap-mesh": "합성 깊이", "ap-absent": "깊이 누락", "ap-plane": "평면 깊이", "ap-laps": "연장 동작",
+    "ap-solo": "단독 등록", "ap-pairs": "단독 명단별 대조",
+  };
+  const n = x => x.toLocaleString("ko-KR");
+  const percent = (x, y) => (100 * x / y).toFixed(1).replace(/\.0$/, "") + "%";
+  const ratio = (x, y) => y ? n(x) + " / " + n(y) : "—";
+  const paired = (x, key) => ratio(x["before_" + key], x.before_total) + " → " + ratio(x["after_" + key], x.after_total);
+  const sum = (list, key) => list.reduce((x, item) => x + item[key], 0);
+
+  function buttons(groupId, items, selected, change) {
+    const group = id(groupId);
+    group.replaceChildren();
+    Object.entries(items).forEach(([key, label]) => {
+      const button = el("button", label);
+      button.type = "button";
+      button.dataset.value = key;
+      button.setAttribute("aria-pressed", String(key === selected));
+      button.addEventListener("click", () => {
+        if (key === selected) return;
+        change(key);
+        group.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+      });
+      group.append(button);
+    });
+  }
+
+  function table(title, headings, rows) {
+    const wrapper = el("div", null, "scroll");
+    const out = el("table");
+    out.append(el("caption", title));
+    const head = out.createTHead().insertRow();
+    for (const text of headings) {
+      const cell = el("th", text);
+      cell.scope = "col";
+      head.append(cell);
+    }
+    const body = out.createTBody();
+    for (const row of rows) {
+      const line = body.insertRow();
+      row.forEach((content, col) => {
+        const cell = el(col === 0 ? "th" : "td", content);
+        if (col === 0) cell.scope = "row";
+        cell.dataset.name = headings[col];
+        line.append(cell);
+      });
+    }
+    wrapper.append(out);
+    return wrapper;
+  }
+
+  function summary(section) {
+    const s = section.summary;
+    const main = el("div", null, "totals");
+    for (const row of section.cohorts) {
+      const cell = el("div");
+      cell.append(el("b", groups[row.cohort] + " · " + row.subjects.split("").join("·")));
+      const before = el("span", percent(row.before_correct, row.before_total));
+      const after = el("strong", percent(row.after_correct, row.after_total));
+      cell.append(before, el("span", "→"), after, el("small", paired(row, "correct")));
+      main.append(cell);
+    }
+    id("overview").replaceChildren(main);
+    id("threshold").textContent = "95% 이상 " + section.passed + " / " + section.matrix.length + "칸";
+    const stats = [
+      ["특징 추출", ratio(s.before_extracted, s.before_frames), ratio(s.after_extracted, s.after_frames)],
+      ["위변조 점수 기록", ratio(s.before_pad_scores, s.before_frames), ratio(s.after_pad_scores, s.after_frames)],
+      ...["mean", "p95"].map((key, index) => [index ? "프레임 P95" : "프레임 평균", ...["before", "after"].map(side =>
+        s[side + "_frame_ms_" + key].toFixed(2) + " ms")]),
+    ];
+    id("frames").replaceChildren(table("같은 방문의 분석 프레임", ["기록", "기존", "후보"], stats));
+  }
+
+  function details(cell) {
+    const panel = id("detail");
+    const title = el("h4", cameras[cell.camera] + " · " + groups[cell.cohort] + " (" + cell.subjects.split("").join("·") + ")");
+    title.id = "celltitle";
+    const cases = [["정답", "correct"], ["오선택", "wrong_identity"], ["본인 거부", "rejected_member"],
+      ["모호", "ambiguous"], ["불일치", "changed"], ["표본 부족", "incomplete"]];
+    const stats = el("dl");
+    for (const [name, key] of cases) {
+      const pair = el("div");
+      pair.append(el("dt", name), el("dd", cell["before_" + key] + " → " + cell["after_" + key]));
+      stats.append(pair);
+    }
+    panel.replaceChildren(title, stats, el("p", "전체 " + cell.after_total + "회 중 새로 맞힌 방문 " +
+      cell.gained + "회 · 새로 틀린 방문 " + cell.lost + "회 · 두 번 모두 실패 " + cell.still_wrong + "회"));
+  }
+
+  function matrix(section) {
+    const initial = section.matrix.reduce((x, y) => y.after_rate < x.after_rate ? y : x);
+    const rows = [];
+    for (const [camera, label] of Object.entries(cameras)) {
+      const row = [label];
+      for (const group of section.cohorts) {
+        const x = section.matrix.find(item => item.camera === camera && item.cohort === group.cohort);
+        const a = percent(x.before_correct, x.before_total);
+        const b = percent(x.after_correct, x.after_total);
+        const btn = el("button", null, x.after_meets_95 ? "ok" : "low");
+        btn.type = "button";
+        btn.setAttribute("aria-pressed", String(x === initial));
+        btn.setAttribute("aria-controls", "detail");
+        const status = x.after_meets_95 ? "기준 충족" : "기준 미달";
+        btn.setAttribute("aria-label", [label, groups[group.cohort], "기존 " + a, "후보 " + b, status].join(", "));
+        btn.append(el("span", a + " → "), el("b", b), el("small", ratio(x.after_correct, x.after_total) + (x.after_meets_95 ? "" : " 미달")));
+        btn.addEventListener("click", () => {
+          id("rates").querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
+          btn.setAttribute("aria-pressed", "true");
+          details(x);
+          if (window.matchMedia("(max-width: 740px)").matches) {
+            id("sheet").prepend(id("detail"));
+            id("sheet").showModal();
+          }
+        });
+        row.push(btn);
+      }
+      rows.push(row);
+    }
+    id("rates").replaceChildren(table("기존 대비 후보 정답률과 후보 정답 수",
+      ["입력", ...section.cohorts.map(x => groups[x.cohort])], rows));
+    details(initial);
+  }
+  function diagnostics(section) {
+    const region = id("conditions");
+    const axes = section.study === "core" ? [["자세", section.scenes], ["거리", section.distances]]
+      : [["장면", section.scenes]];
+    region.replaceChildren();
+    for (const [label, items] of axes) {
+      region.append(table(label + "별 전체 방문", [label, "기존 정답", "후보 정답", "오선택", "보류·부족"],
+        items.map(x => [
+          label === "거리" ? n(x.label / 1000) + "m" : poses[x.label],
+          ratio(x.before_correct, x.before_total), ratio(x.after_correct, x.after_total),
+          x.after_wrong_identity, x.after_ambiguous + x.after_changed + x.after_incomplete,
+        ])));
+    }
+  }
+
+  function security(current, target) {
+    const dots = current.map(x => [
+      studies[x.study], n(x.total), n(x.nonmembers), n(x.false_selection), n(x.wrong_identity), n(x.tie_selection),
+      el("b", n(x.blocked), x.blocked ? "bad" : ""),
+    ]);
+    target.append(table("모든 보조 명단을 포함한 대조 건수", ["검사", "전체", "명단 외", "명단 외 선택", "본인 혼동", "동률 선택", "차단 합계"], dots));
+  }
+
+  function sessions(rows, target) {
+    if (!rows.length) {
+      target.append(el("p", "이 후보로 연속 등록·인증을 재생한 기록이 없어요. 아래에서 기존 방식의 결과를 볼 수 있어요."));
+      return;
+    }
+    target.append(table("합성 영상에 따른 등록과 인증", ["입력", "등록 완료", "5초 내 등록", "본인 일치", "명단 외 거부", "인증 미완료", "차단 합계"],
+      rows.map(x => [
+        motion[x.study], ratio(x.registered, x.enrollment), ratio(x.within_5s, x.enrollment),
+        ratio(x.correct, x.members), ratio(x.explicit_unknown, x.nonmembers), ratio(x.unfinished, x.total),
+        x.total ? el("b", n(x.blocked), x.blocked ? "bad" : "") : "—",
+      ])));
+  }
+
+  function audit(heading, render, list, version) {
+    const target = id(heading);
+    const candidate = list.filter(x => x.version === version);
+    const baseline = list.filter(x => x.version === "original");
+    target.replaceChildren();
+    render(candidate, target);
+    const expandable = el("details");
+    expandable.append(el("summary", "기존 방식의 기록"));
+    render(baseline, expandable);
+    target.append(expandable);
+    return sum(candidate, "blocked");
+  }
+
+  function trialNote(candidate, trial) {
+    const stage = trial.study;
+    const name = candidate.engine === "ap" ? "Mac에서 실행한 Apple 코드" : "Android 에뮬레이터";
+    let role = "기존 6개 카메라 설정의 개발 자료";
+    if (stage === "holdout") role = candidate.version === "v1" ? "처음 본 1차 검증 자료" : "이미 사용한 1차 자료 재검사";
+    if (stage === "blind") role = "두 번째 미사용 검증 자료";
+    return [name, role, "방문 " + n(trial.summary.after_total) + "회", "0.65m 등록"].join(" · ");
+  }
+
+  let engine = data.candidates[0].engine;
+  let version, sample = "core";
+  function update() {
+    const candidates = data.candidates.filter(c => c.engine === engine);
+    const c = candidates.find(c => c.version === version) || candidates.at(-1);
+    version = c.version;
+    const versions = Object.fromEntries(candidates.map(x => [x.version, "후보 " + x.version.slice(1)]));
+    const choices = Object.fromEntries(data.candidates.map(x => [x.engine, engines[x.engine]]));
+    const available = Object.fromEntries(c.panels.map(x => [x.study, samples[x.study]]));
+    buttons("platform", choices, engine, value => { engine = value; version = undefined; update(); });
+    buttons("candidate", versions, version, value => { version = value; update(); });
+    const trial = c.panels.find(x => x.study === sample) || c.panels[0];
+    sample = trial.study;
+    buttons("sample", available, sample, value => { sample = value; update(); });
+    id("scope").textContent = trialNote(c, trial);
+    id("build").textContent = [engines[engine], versions[version], c.commit.slice(0, 12)].join(" · ");
+    summary(trial);
+    matrix(trial);
+    diagnostics(trial);
+    const platform = x => x.engine === engine;
+    const still = audit("safety", security, data.safety.filter(platform), version);
+    const dynamic = audit("dynamic", sessions, data.dynamic.filter(platform), version);
+    const missed = c.panels.reduce((acc, p) => acc + p.matrix.length - p.passed, 0);
+    id("release").textContent = still + dynamic ? "배포 불가" : "배포 보류";
+    const ranMotion = data.dynamic.some(x => platform(x) && x.version === version && x.total > 0);
+    const risk = "전체 명단에서 오선택 " + n(still) + "건" +
+      (ranMotion ? ", 연속 인증에서 " + n(dynamic) + "건을 확인했어요." : " · 연속 인증은 미검증이에요.");
+    id("reason").textContent = risk + (missed ? " 이 후보의 전체 자료 중 " + missed + "칸이 95% 미만이에요." :
+      " 실기기 검증이 필요해요.");
+  }
+  id("dismiss").addEventListener("click", () => id("sheet").close());
+  id("sheet").addEventListener("close", () => id("inline-detail").append(id("detail")));
+  update();
+  id("results").hidden = false;
+  id("unavailable").hidden = true;
+})();
