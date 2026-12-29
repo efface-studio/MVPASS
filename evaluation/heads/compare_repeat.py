@@ -74,6 +74,20 @@ def repeat_study(report, candidate, study, original_path: Path, original):
     validate_orders(first)
     validate_orders(second)
     repeat = fresh(second)
+    record_repeat(report, candidate, study, first, second)
+    report.append("repeat_cells", key, repeat.cells)
+    report.append("repeat_primary", key, paired_fresh(original, repeat))
+    report.append("repeat_registrations", key, repeat.registrations)
+    report.append("repeat_frames", key, repeat.frames)
+    report.append("repeat_scores", key, repeat.scores)
+
+
+def record_repeat(report, candidate, study, first, second):
+    key = {**candidate.key, "study": study}
+    check(
+        study in candidate.repeats and study == first.study == second.study,
+        "unexpected repeat",
+    )
     record_order(report, key, second, repeat=True)
     if candidate.direct:
         report.direct(candidate, study, second, repeat=True)
@@ -83,8 +97,3 @@ def repeat_study(report, candidate, study, original_path: Path, original):
     report.append("repeat_summary", key, [{**stats, **counts}])
     report.append("repeat_decisions", key, changes)
     report.append("repeat_incidents", key, incidents)
-    report.append("repeat_cells", key, repeat.cells)
-    report.append("repeat_primary", key, paired_fresh(original, repeat))
-    report.append("repeat_registrations", key, repeat.registrations)
-    report.append("repeat_frames", key, repeat.frames)
-    report.append("repeat_scores", key, repeat.scores)

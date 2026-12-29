@@ -10,7 +10,7 @@ from compare_mixed import record_tracks
 from compare_motion import align, change_rows, panels, record_sessions
 from compare_order import record_order
 from compare_phone import add_device
-from compare_repeat import repeat_study
+from compare_repeat import record_repeat, repeat_study
 from compare_rosters import FRESH, fresh, paired_fresh
 from compare_safety import audit_stills, motion_counts, read_motion
 from compare_scope import record_scope
@@ -177,12 +177,27 @@ class Report:
         counts, incidents = audit_stills(e)
         self.safety(c.key, "scale", counts, incidents)
         record_scope(self, {**c.key, "study": "scale"}, e, counts)
-        self.append("scale_groups", c.key, details(e))
-        self.append("scale_summary", c.key, summaries(e))
-        self.append("scale_mutual", c.key, mutual(e))
-        self.append("scale_decisions", c.key, certificates(e))
-        self.append("scale_pairs", c.key, pairs(e))
-        self.append("scale_frames", c.key, evidence_frames(e))
+        self.scale_tables(c, e)
+        if "scale" in c.repeats:
+            repeated = ScaleEvidence(
+                self.inputs.source(c.platform, "scale", c, repeat=True)
+            )
+            record_repeat(self, c, "scale", e, repeated)
+            self.append(
+                "repeat_scale_registrations", c.key, registration_rows(repeated)
+            )
+            self.scale_tables(c, repeated, prefix="repeat_")
+
+    def scale_tables(self, c, e, *, prefix=""):
+        for name, build in (
+            ("groups", details),
+            ("summary", summaries),
+            ("mutual", mutual),
+            ("decisions", certificates),
+            ("pairs", pairs),
+            ("frames", evidence_frames),
+        ):
+            self.append(f"{prefix}scale_{name}", c.key, build(e))
 
     def dynamic(self, key, candidate=None):
         for session, path in self.inputs.dynamic(key["engine"], candidate):
@@ -290,7 +305,9 @@ class Report:
         )
         check(len(self.rows["incidents"]) == actual, "lost unsafe decision")
         check(
-            sum(r["blocked"] for r in self.rows["repeat_summary"])
+            len(self.rows["repeat_summary"])
+            == sum(len(c.repeats) for c in self.inputs.candidates)
+            and sum(r["blocked"] for r in self.rows["repeat_summary"])
             == len(self.rows["repeat_incidents"]),
             "lost unsafe repeat decision",
         )
@@ -334,4 +351,6 @@ class Report:
             "overlap": self.rows["overlap"],
             "scale": self.rows["scale_summary"],
             "mutual": self.rows["scale_mutual"],
+            "repeatScale": self.rows["repeat_scale_summary"],
+            "repeatMutual": self.rows["repeat_scale_mutual"],
         }

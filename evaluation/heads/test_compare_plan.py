@@ -108,9 +108,15 @@ class PlanTests(unittest.TestCase):
 
     def test_repeats_require_matching_first_run_and_separate_evidence(self):
         args = ("an", "v4", "abc1234", ("core", "fourth"))
-        for repeats in (("core",), ("third",), ("fourth", "fourth")):
+        for repeats in (("core",), ("third",), ("fourth", "fourth"), ("scale",)):
             with self.assertRaises(ValueError):
                 Candidate(*args, repeats=repeats)
+        with_scale = Candidate(
+            *args, scale_commit="edf1234", repeats=("scale", "fourth")
+        )
+        self.assertNotIn("scale", with_scale.independent)
+        with self.assertRaises(ValueError):
+            Candidate(*args, scale_commit="edf1234", independent=("scale",))
         c = Candidate(*args, repeats=("fourth",))
         with tempfile.TemporaryDirectory() as folder:
             plan = object.__new__(Inputs)

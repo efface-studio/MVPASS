@@ -60,9 +60,12 @@ class Candidate:
                 and not set(self.mixed) & set(self.independent),
                 "mixed controls require a matching development study",
             )
+        repeatable = set(self.studies) & set(FRESH)
+        if self.scale_commit:
+            repeatable.add("scale")
         check(
             len(self.repeats) == len(set(self.repeats))
-            and set(self.repeats) <= set(self.studies) & set(FRESH),
+            and set(self.repeats) <= repeatable,
             "repeat must follow the same fresh trial",
         )
         if self.scale_commit is not None:
