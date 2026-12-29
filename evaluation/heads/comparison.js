@@ -710,7 +710,7 @@
       target.append(el("p", "두 사람이 같은 거리에 서 있으면 앞사람을 특정할 수 없어요. 이때 판정을 멈춘 경우도 미등록자를 거부한 횟수에서 제외했어요."));
     }
     for (const x of rows.filter(r => "changed_candidate" in r)) {
-      target.append(el("p", "인원별 혼합 관측을 역순으로 다시 실행했어요. " + n(x.total) +
+      target.append(el("p", studies[x.study] + " 혼합 관측을 카메라 역순으로 다시 실행했어요. " + n(x.total) +
         "건 중 첫 실행과 대조 결과가 달라진 경우는 직접 대조 " + n(x.changed_direct) +
         "건, 후보 " + n(x.changed_candidate) + "건이에요. 두 실행을 별개 방문으로 세지 않았어요."));
     }
