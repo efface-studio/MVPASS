@@ -13,6 +13,7 @@ import numpy as np
 from PIL import Image
 
 from assets import HERE
+from fifth_specs import PEOPLE, traits
 
 
 @dataclass(frozen=True)
@@ -597,7 +598,15 @@ MATERIALS = {
 }
 
 
+FIFTH = {}
+for label, (skin, other, fraction, age, ipd, hair, brows, iris) in PEOPLE.items():
+    FIFTH[label] = Subject(skin, age, ipd, hair, brows, iris, traits(label))
+    MATERIALS[label] = (other, fraction)
+
+
 def resident(label):
+    if label in FIFTH:
+        return FIFTH[label]
     if label in FOURTH:
         return FOURTH[label]
     return HOLDOUT_SUBJECTS[label] if label in HOLDOUT_SUBJECTS else SUBJECTS[label]
