@@ -31,6 +31,20 @@ def controls(snapshot: dict | None) -> Conditions:
     )
 
 
+def cancellation_window(row: dict, rules: Conditions, now: int, public: bool) -> dict:
+    """Reopen only seats actually held. Keep deadlines fixed across subsequent edits."""
+    if row["kind"] != "room" or not (
+        row["state"] == "approved" or (row["state"] == "pending" and rules.hold_pending)
+    ):
+        return {}
+    window = {}
+    if rules.reopen_delay:
+        window["reopen_at"] = now + rules.reopen_delay * 60
+    if public and row.get("member_user") and rules.rebook_delay:
+        window["rebook_at"] = now + rules.rebook_delay * 60
+    return window
+
+
 def arrival(info: dict | None, starts: int, ends: int):
     late = (info or {}).get("arrive_after", 0)
     return min(ends, starts + late * 60) if late else None
@@ -117,7 +131,7 @@ def evaluate(
     if not room and not item:
         if editing:
             raise HTTPException(409, "이용 규칙이 바뀌었습니다. 담당자에게 문의해 주세요.")
-        check_capacity(ctx, site, resource, kind, quantity, starts, ends, now)
+        check_capacity(ctx, site, resource, kind, quantity, starts, ends, now, member=member)
         return plan
     verified = member is not None or (preview is not None and example_group is not None)
     rules = item.conditions if item else room.conditions
@@ -214,7 +228,17 @@ def evaluate(
                 reserved_end=plan.ends,
             )
         total = check_capacity(
-            ctx, site, asset, kind, count, plan.starts, plan.ends, now, exclude, controls=conditions
+            ctx,
+            site,
+            asset,
+            kind,
+            count,
+            plan.starts,
+            plan.ends,
+            now,
+            exclude,
+            controls=conditions,
+            member=member,
         )
         if kind == "room" and conditions.review_excess and total > asset["units"]:
             if walk_in:

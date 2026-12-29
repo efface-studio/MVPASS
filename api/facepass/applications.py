@@ -397,7 +397,11 @@ def kiosk_intake(data: Intake, t: Terminal = Depends(terminal)):
     if data.schedule:
         try:
             slots = booking_rules.schedule(
-                t, t.site, data.schedule, source="kiosk", verified=account is not None
+                t,
+                t.site,
+                data.schedule,
+                source="kiosk",
+                member=account["user_id"] if account else None,
             )
         except HTTPException as exc:
             if exc.status_code not in (404, 409, 422):
@@ -1185,9 +1189,13 @@ def transition(
             row["id"],
             controls=rules,
         )
+    release = (
+        resource_plan.cancellation_window(row, rules, now, public) if action == "cancel" else {}
+    )
     updated = ctx.conn.execute(
         """UPDATE applications SET state=%s,updated_at=%s,ends=%s,starts=%s,pickup_until=%s,deadline=%s,version=version+1,
            decline_reason=%s,
+           conditions=CASE WHEN %s THEN conditions || %s ELSE conditions END,
            started_at=CASE WHEN %s THEN %s ELSE started_at END,
            finished_at=CASE WHEN %s THEN %s ELSE finished_at END,
            contact_box=CASE WHEN %s THEN NULL ELSE contact_box END
@@ -1200,6 +1208,8 @@ def transition(
             pickup,
             deadline,
             (reason or "contact") if action == "decline" else None,
+            bool(release),
+            Jsonb(release),
             action in ("start", "attend"),
             now,
             action in ("finish", "attend"),
