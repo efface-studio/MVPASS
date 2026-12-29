@@ -22,6 +22,6 @@ clang++ -O3 -std=c++17 -I"$headers" -c ipad/Pilot/Presentation.cpp -o "$work/pad
 swiftc -O -DMVPASS_DEVICE_BENCH -DMVPASS_FACE_TRIAL -import-objc-header ipad/Pilot/FaceModels.h \
     ipad/Sources/FacePassCore/Engine.swift ipad/Lab/{TrialFlow,TrialAttendance,Embedder}.swift \
     ipad/Pilot/{CircularEnrollment,RGBInput,RGBPresence,RelativeDepth,PresentationCheck,RGBSession,PresentationModel}.swift \
-    "$work/Vision.swift" evaluation/heads/{Frames,Gallery}.swift "evaluation/heads/$entry.swift" \
+    "$work/Vision.swift" evaluation/heads/{Frames,Gallery,Order}.swift "evaluation/heads/$entry.swift" \
     "$work/pad.o" "$work/embed.o" -L"$lib" -lonnxruntime -lc++ -Xlinker -rpath -Xlinker "$work" -o "$work/run"
 "$work/run" "$@"

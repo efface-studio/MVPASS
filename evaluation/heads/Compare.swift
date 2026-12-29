@@ -6,6 +6,7 @@ final class Comparison {
     let embedder: Embedder
     let pad: PresentationModel
     var rosters: [String: Roster] = [:]
+    var orders: [String: Order] = [:]
 
     init() throws {
         embedder = try Embedder()
@@ -60,6 +61,8 @@ final class Comparison {
         let vectors = try batch.compactMap { frame in try autoreleasepool { try sample(frame) } }
         if e.task == "reference" {
             let name = "\(e.camera)-\(e.range)"
+            if orders[name]?.candidates[e.subject] != nil { throw Retry("duplicate-reference") }
+            orders[name, default: Order()].candidates[e.subject] = vectors
             let status = rosters[name, default: Roster()].register(e.subject, vectors)
             evidence("R", e.dataset, e.visit, name, rosters[name]!.labels, status)
         } else {
@@ -84,6 +87,13 @@ struct Compare {
                 try test.run(batch)
             }
             if test.rosters.isEmpty { throw Retry("missing-reference") }
+            if task == "reference" {
+                for source in test.orders.keys.sorted() {
+                    for (name, roster) in test.orders[source]!.alternatives(source: source) {
+                        test.rosters[name] = roster
+                    }
+                }
+            }
         }
     }
 }
