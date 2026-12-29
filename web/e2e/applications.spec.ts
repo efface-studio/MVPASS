@@ -528,6 +528,64 @@ test("장소별 예약 시간, 제한 구간과 모바일 즉시 확정·취소"
   await visitor.close();
 });
 
+test("시간을 줄일 때 겹치는 기존 예약은 별도 확인 후 보존한다",async({page,browser})=>{
+  const place="일정 변경 검증실";
+  await asset(page,"장소",place);
+  const url=await portal(page);
+  await button(page,"장소 대관").click();
+  const label="예약 시간·제한 설정";
+  const editor=dialog(page,label);
+  async function open(){
+    await button(page,label).click();
+    await button(editor,"적용 범위").click();
+    await page.getByRole("option",{name:place,exact:true}).click();
+  }
+  await open();
+  await editor.getByLabel("이 장소에 별도 규칙 적용").check();
+  await editor.getByLabel("담당자 승인 없이 즉시 확정").check();
+  await editor.getByLabel("당일 예약 허용").uncheck();
+  await button(editor,"저장").click();
+  await expect(editor).toHaveCount(0);
+  const visitor=await browser.newPage({viewport:{width:360,height:764}});
+  try{
+    await visitor.goto(url);
+    await button(visitor,"장소 대관").click();
+    await button(visitor,"대관 장소").click();
+    await visitor.getByRole("option",{name:new RegExp(place)}).click();
+    await button(visitor,"시작 시간").click();
+    await visitor.getByRole("option").first().click();
+    await button(visitor,"종료 시간").click();
+    await visitor.getByRole("option").first().click();
+    await fill(visitor,"기존 예약 지킴",false);
+    await visitor.getByRole("checkbox").check();
+    await button(visitor,"장소 대관 신청").click();
+    await expect(visitor.getByRole("heading",{name:"장소 대관 · 승인"})).toBeVisible();
+    await open();
+    await expect(editor.getByLabel("이 장소에 별도 규칙 적용")).toBeChecked();
+    for(const input of await editor.locator(".policy-week input[aria-label$='요일 시작']").all())await input.fill("11:00");
+    await page.setViewportSize({width:320,height:720});
+    const review=dialog(page,"기존 예약과 겹칩니다");
+    await button(editor,"저장").click();
+    await expect(review).toContainText(place);
+    await expect(review).not.toContainText("기존 예약 지킴");
+    expect(await review.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+    await button(review,"취소").click();
+    await expect(editor.getByLabel("월요일 시작")).toHaveValue("11:00");
+    await button(editor,"저장").click();
+    await button(review,"예약 유지하고 저장").click();
+    await expect(review.getByRole("alert")).toContainText("기존 예약 유지 여부");
+    await review.getByRole("checkbox").check();
+    await button(review,"예약 유지하고 저장").click();
+    await expect(review).toHaveCount(0);
+    await expect(editor).toHaveCount(0);
+    await button(visitor,"신청 취소").click();
+    await button(visitor.getByRole("dialog"),"신청 취소").click();
+    await expect(visitor.getByRole("heading",{name:"장소 대관 · 취소"})).toBeVisible();
+  }finally{
+    await visitor.close();
+  }
+});
+
 test("수요일 휴게 기간 중 한 주만 풀고 다른 요일과 중복 예외를 막는다",async({page})=>{
   const place="수요일 세미나실";
   await asset(page,"장소",place);
