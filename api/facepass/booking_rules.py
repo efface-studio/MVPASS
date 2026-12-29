@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from psycopg.types.json import Jsonb
 from pydantic import Field
 
-from . import booking_impact, center_intervals, occupancy, rentals
+from . import booking_impact, center_intervals, occupancy, rentals, room_party
 from . import center_spaces as center
 from .auth import Admin, admin
 from .db import Scope, needed
@@ -24,6 +24,7 @@ router = APIRouter(prefix="/v1/admin", tags=["대관 운영 규칙"])
 
 
 class Rules(Calendar):
+    roster: room_party.Policy | None = None
     walk_in: bool = Field(default=False, strict=True)
     conditions: Conditions = Field(default_factory=Conditions)
 
@@ -172,6 +173,10 @@ def read(site: UUID, resource_id: UUID | None = None, ctx: Admin = Depends(admin
 
 
 def validate_settings(ctx: Scope, site: UUID, resource_id: UUID | None, rules: Rules):
+    if rules.roster:
+        rules.roster.require_available(ctx)
+        if rules.roster.maximum + 1 < rules.conditions.minimum:
+            raise HTTPException(422, "신청 최소 인원과 동반자 한도를 확인해 주세요.")
     if rules.walk_in:
         ctx.contract.require("frontdesk")
         if rules.walk_minimum > rules.maximum:
@@ -465,6 +470,10 @@ def scheduled_resources(
         rules = effective(ctx, site, ref)
         if not rules:
             raise HTTPException(409, "대관 설정이 바뀌었습니다. 신청 화면을 다시 열어 주세요.")
+        if rules.roster:
+            rules.roster.require_available(ctx)
+            if query.quantity > rules.roster.maximum + 1:
+                raise HTTPException(422, f"동반자는 최대 {rules.roster.maximum}명입니다.")
         controls = rules.conditions
     else:
         asset = rentals.item(ctx, site, ref, enabled=True)
