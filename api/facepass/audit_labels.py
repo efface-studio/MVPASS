@@ -33,6 +33,7 @@ ACTIONS = {
     "performance.excel": "실적 Excel 저장",
     "item.rules_updated": "물품별 대여 조건 변경",
     "item.rules_reset": "물품별 대여 조건 해제",
+    "room.party_updated": "대관 동반자 변경",
     "room.party_code": "동반 참여 번호 발급",
     "room.party_revoked": "동반 참여 번호 취소",
     "room.interval_set": "센터 예약 시간 단위 변경",

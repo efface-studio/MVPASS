@@ -697,6 +697,12 @@ def read_contact(ctx: Admin, row: dict, now: int):
     return stored_contact(ctx, row, now)
 
 
+def seal_contact(ctx: Scope, site: UUID, ref: UUID, kind: str, contact: dict) -> bytes:
+    nonce = os.urandom(12)
+    aad = contact_aad(ctx.org, site, ref, kind)
+    return nonce + contact_cipher(ctx.cfg, ctx.org, site).encrypt(nonce, canonical(contact), aad)
+
+
 def stored_contact(ctx: Scope, row: dict, now: int):
     box = row["contact_box"]
     if not box or row["ends"] + KEEP <= now:
@@ -948,9 +954,7 @@ def submit(
     if answers:
         contact["answers"] = answers
     ref = uuid4()
-    nonce = os.urandom(12)
-    aad = contact_aad(ctx.org, site, ref, data.kind)
-    box = nonce + contact_cipher(ctx.cfg, ctx.org, site).encrypt(nonce, canonical(contact), aad)
+    box = seal_contact(ctx, site, ref, data.kind, contact)
     row = ctx.conn.execute(
         """INSERT INTO applications(org_id,site_id,id,kind,resource_id,resource_name,starts,ends,
             quantity,state,source,receipt_hash,request_hash,contact_box,consent_version,submitted_at,updated_at,intake_device_id,

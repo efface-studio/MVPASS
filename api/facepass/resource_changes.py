@@ -8,7 +8,16 @@ from psycopg import Connection
 from psycopg.types.json import Jsonb
 from pydantic import Field, model_validator
 
-from . import applications, booking_rules, members, rentals, resource_plan, resource_policy
+from . import (
+    applications,
+    booking_rules,
+    members,
+    rentals,
+    resource_plan,
+    resource_policy,
+    room_members,
+    room_party,
+)
 from .auth import Admin, admin
 from .db import Scope, connection, needed
 from .forms import active_site
@@ -21,13 +30,16 @@ router = APIRouter(tags=["이용 시간 및 수량 변경"])
 
 class Adjustment(Data):
     version: int = Field(ge=1, strict=True)
-    action: Literal["change", "extend", "start", "finish"]
+    action: Literal["change", "extend", "start", "finish", "roster"]
+    roster: room_party.Roster | None = Field(default=None, repr=False)
     starts: Stamp | None = None
     ends: Stamp | None = None
     quantity: applications.Units | None = None
 
     @model_validator(mode="after")
     def inputs(self):
+        if (self.action == "roster") != (self.roster is not None):
+            raise ValueError("동반자 명단을 확인해 주세요.")
         if self.action == "change":
             if (
                 not self.starts
@@ -246,6 +258,71 @@ def extend(ctx: Scope, row: dict, *, customer: bool):
     return applications.summary(result, now)
 
 
+def replace_roster(
+    ctx: Scope, row: dict, roster: room_party.Roster, source: resource_policy.Source
+):
+    site = row["site_id"]
+    previous = row["conditions"]
+    if row["kind"] != "room" or not previous.get("roster") or row["quantity"] < 2:
+        raise HTTPException(409, "이 예약에는 변경 가능한 동반자 명단이 없습니다.")
+    asset = applications.resource_lock(ctx, site, row["resource_id"])
+    now = epoch()
+    if (
+        not asset["enabled"]
+        or asset["archived"]
+        or applications.status(row, now) not in ("approved", "pending")
+        or now >= row["starts"]
+    ):
+        raise HTTPException(409, "이용 시작 전 유효한 예약에서만 명단을 변경할 수 있습니다.")
+    rules = booking_rules.effective(ctx, site, asset["id"])
+    if not rules or not rules.roster or rules.roster.model_dump(mode="json") != previous["roster"]:
+        raise HTTPException(409, "동반자 규칙이 바뀌었습니다. 담당자에게 문의해 주세요.")
+    options = rules.roster
+    if not options.allow_updates:
+        raise HTTPException(409, "동반자 명단 변경을 허용하지 않는 예약입니다.")
+    if source != "admin" and now >= row["starts"] - options.change_notice * 60:
+        raise HTTPException(
+            409, "직접 명단을 변경할 수 있는 기한이 지났습니다. 담당자에게 문의해 주세요."
+        )
+    options.require_available(ctx)
+    room_party.validate(options, roster, row["quantity"])
+    contact = needed(applications.stored_contact(ctx, row, now))
+    confirmed = room_members.redeem(
+        ctx, site, asset["id"], roster, row["member_user"], now, options
+    )
+    users = [person.user for person in confirmed.values()]
+    for user in sorted(users):
+        resource_policy.member_lock(ctx, site, user)
+    room_members.check(
+        ctx,
+        site,
+        asset,
+        row["starts"],
+        row["ends"],
+        now,
+        rules.conditions,
+        options,
+        users,
+        row["id"],
+    )
+    contact.update(
+        companions=room_members.answers(roster, confirmed), party_notice=room_party.NOTICE
+    )
+    sealed = applications.seal_contact(ctx, site, row["id"], row["kind"], contact)
+    ctx.conn.execute(
+        "DELETE FROM room_members WHERE org_id=%s AND site_id=%s AND application_id=%s",
+        (ctx.org, site, row["id"]),
+    )
+    room_members.record(ctx, site, row["id"], confirmed, options)
+    changed = ctx.conn.execute(
+        """UPDATE applications SET contact_box=%s,conditions=%s,
+      updated_at=%s,version=version+1 WHERE org_id=%s AND site_id=%s AND id=%s RETURNING *""",
+        (sealed, Jsonb(dict(previous, party_verified=len(users))), now, ctx.org, site, row["id"]),
+    ).fetchone()
+    ctx.audit("room.party_updated", row["id"], site)
+    return applications.summary(changed, now)
+
+
 def adjust(ctx: Scope, row: dict, data: Adjustment, source: resource_policy.Source):
     ctx.contract.require(row["kind"])
     if row["kind"] == "room" and ((row.get("conditions") or {}).get("center")):
@@ -261,6 +338,8 @@ def adjust(ctx: Scope, row: dict, data: Adjustment, source: resource_policy.Sour
     if data.action in ("start", "finish"):
         return applications.transition(ctx, row, data.action, public=source != "admin")
     ctx.contract.require(row["kind"] + "_rules")
+    if data.roster:
+        return replace_roster(ctx, row, data.roster, source)
     if data.action == "extend":
         return extend(ctx, row, customer=source != "admin")
     return reschedule(ctx, row, data, source)
