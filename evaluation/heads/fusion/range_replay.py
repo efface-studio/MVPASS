@@ -19,6 +19,42 @@ LIGHTS = ("control", "dim", "bright", "side-light", "backlit")
 LIMIT = 300 * 1024 * 1024
 
 
+def verify(root):
+    """Recompute checksums over the encoded image, native grid and schedule."""
+    data = (root / "frames.tsv").read_bytes()
+    plan = data.decode("ascii").splitlines()
+    expected = (root / "clips.tsv").read_text(encoding="ascii").splitlines()
+    whole = hashlib.sha256()
+    offset = 0
+    for number, row in enumerate(expected):
+        key, mm, person, count, signature = row.split("\t")
+        if key != f"{number:05}" or int(count) != 82:
+            raise ValueError("clip sequence")
+        single = hashlib.sha256()
+        for frame in range(int(count)):
+            tag = f"{key}_{frame:04}"
+            if offset >= len(plan):
+                raise ValueError("missing frame")
+            entry = plan[offset].split("\t")
+            if len(entry) != 8 or entry[:5] != [tag, "enroll", "fhd", person, mm]:
+                raise ValueError("frame sequence")
+            image_bytes = (root / f"{tag}.jpg").read_bytes()
+            grid = zlib.decompress((root / f"{tag}.z").read_bytes())
+            if len(grid) != 640 * 360 * 2:
+                raise ValueError("depth dimensions")
+            for digest in (single, whole):
+                digest.update(image_bytes)
+                digest.update(grid)
+            offset += 1
+        if single.hexdigest() != signature:
+            raise ValueError("clip checksum")
+    whole.update(data)
+    target = (root / "checksum").read_text(encoding="ascii").strip()
+    if not expected or offset != len(plan) or whole.hexdigest() != target:
+        raise ValueError("dataset checksum")
+    return len(expected), offset, target
+
+
 def visits(light, distances):
     """Keep the original timing, projection, oval motion and millimetre jitter."""
     settings = SCENES[light]
