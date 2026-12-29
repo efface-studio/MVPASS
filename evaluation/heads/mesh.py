@@ -198,3 +198,36 @@ def shape(subject):
         (left + right) / 2,
         subject.ipd_mm * 0.001 / np.linalg.norm(left - right),
     )
+
+
+def fit(source, poses):
+    """Fit the asset's vertex bindings to each morphed base, including eyelids."""
+    scale = np.ones((len(poses), 3))
+    bindings = []
+    reading = False
+    for line in source.splitlines():
+        args = line.split()
+        if not args or args[0].startswith("#"):
+            continue
+        if args[0] in ("x_scale", "y_scale", "z_scale"):
+            axis = "xyz".index(args[0][0])
+            scale[:, axis] = abs(
+                poses[:, int(args[1]), axis] - poses[:, int(args[2]), axis]
+            ) / float(args[3])
+        elif args[0] == "verts":
+            reading = True
+        elif reading:
+            if not args[0].isdecimal():
+                if bindings:
+                    break
+                continue
+            bindings.append(args)
+    if all(len(row) == 1 for row in bindings):
+        return poses[:, [int(row[0]) for row in bindings]]
+    data = np.asarray(bindings, float)
+    if data.shape[1] != 9:
+        raise ValueError("Unsupported hm08 binding format")
+    points = poses[:, data[:, :3].astype(int)]
+    return (points * data[None, :, 3:6, None]).sum(2) + data[None, :, 6:] * scale[
+        :, None, :
+    ]
