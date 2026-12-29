@@ -3,11 +3,13 @@
 import argparse
 import hashlib
 import os
+import zlib
 
 from PIL import Image
 
 from assets import HERE
 from camera import CAMERAS
+from motion import sequence as movement
 from protocol import core
 from scene import image
 from sensors import sample_depth
@@ -16,6 +18,8 @@ from sensors import sample_depth
 def visits(suite, profile):
     if suite in ("core", "smoke", "extended"):
         return core(profile, smoke=suite == "smoke", extended=suite == "extended")
+    if suite in ("motion", "short"):
+        return movement(profile, short=suite == "short")
     raise ValueError(suite)
 
 
@@ -46,7 +50,10 @@ def generate(suite, profile):
             digest.update(photo.read_bytes())
             if z is not None:
                 data = sample_depth(z, seed ^ 0x7A61, mode=depth_mode).tobytes()
-                (dest / (tag + ".mm")).write_bytes(data)
+                if visit.mode in ("scan", "enroll"):
+                    (dest / (tag + ".z")).write_bytes(zlib.compress(data, 1))
+                else:
+                    (dest / (tag + ".mm")).write_bytes(data)
                 digest.update(data)
             row = [
                 tag,
@@ -71,7 +78,9 @@ def generate(suite, profile):
 if __name__ == "__main__":
     os.umask(0o077)
     parser = argparse.ArgumentParser()
-    parser.add_argument("suite", choices=["smoke", "core", "extended"])
+    parser.add_argument(
+        "suite", choices=["smoke", "core", "extended", "motion", "short"]
+    )
     parser.add_argument("profile", choices=list(CAMERAS))
     args = parser.parse_args()
     generate(args.suite, args.profile)
