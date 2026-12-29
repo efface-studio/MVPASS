@@ -33,7 +33,7 @@ async function inspect(browser, width) {
     assert.ok(statSync(join(folder, target.split("#")[0])).size, target);
   }
   const data = await page.evaluate(() => window.comparisonData);
-  for (const {engine, version, panels} of data.candidates) {
+  for (const {engine, version, panels, independent = []} of data.candidates) {
     await press("platform", engine);
     await press("candidate", version);
     const blocked = [...data.safety, ...data.dynamic, ...data.repeats].some(x =>
@@ -46,7 +46,7 @@ async function inspect(browser, width) {
       const fresh = rosters.filter(x => x.study === study);
       await press("roster-study", study);
       const status = await page.locator("#roster-status").textContent();
-      assert.equal(status.includes("처음"), ({third:"v3", fourth:"v4"})[study] === version);
+      assert.equal(status.includes("처음"), independent.includes(study));
       assert.equal(fresh.length, 24);
       const primary = page.locator("#rosters > .scroll").first();
       assert.equal(await primary.locator("tbody tr").count(), 6);
@@ -65,6 +65,20 @@ async function inspect(browser, width) {
       }
     }
     const alerts = page.locator("#safety > p");
+    const direct = data.direct.filter(candidate);
+    assert.equal(await page.locator("#decisions").isVisible(), !!direct.length);
+    if (direct.length) {
+      const details = page.locator("#decision-review table");
+      assert.equal(await details.count(), 2);
+      const both = await details.first().locator("tbody td:last-child").allTextContents();
+      assert.deepEqual(both, direct.map(x => x.direct_blocked.toLocaleString("ko-KR") + " → " +
+        x.candidate_blocked.toLocaleString("ko-KR")));
+      assert.equal(await details.last().locator("tbody tr").count(), direct.length);
+      for (const x of direct) {
+        assert.equal(x.direct_total, x.candidate_total);
+        assert.equal(x.to_hold + x.to_correct + x.to_rejection, x.stopped);
+      }
+    }
     const sizes = data.scale.filter(candidate);
     assert.equal(await page.locator("#sizes").isVisible(), !!sizes.length);
     if (sizes.length) {
@@ -86,6 +100,7 @@ async function inspect(browser, width) {
     }
     for (const trial of panels) {
       await press("sample", trial.study);
+      assert.equal((await page.locator("#scope").textContent()).includes("처음"), independent.includes(trial.study));
       const cells = page.locator("#rates button");
       assert.equal(await page.locator("#rates tbody tr").count(), 6);
       assert.equal(await cells.count(), trial.study === "core" ? 18 : 24);

@@ -17,7 +17,6 @@
   };
   const groups = { member: "본인 일치", unseen: "미등록 거부", held: "보류자 거부", novel: "신규 거부" };
   const samples = { core: "기본 6조건", holdout: "1차 방문", blind: "2차 방문" };
-  const rosterVersion = { third: "v3", fourth: "v4" };
   const studies = { ...samples, third: "3차 새 명단", fourth: "4차 새 명단", scale: "인원별 추가 검사", extended: "확장 명단", stress: "조명·다인", bands: "거리 변화" };
   const poses = {
     front: "정면", right: "오른쪽", left: "왼쪽", up: "위", down: "아래", entry: "입구",
@@ -220,14 +219,15 @@
     target.append(part);
   }
 
-  function renderFresh(engine, version, sample) {
+  function renderFresh(candidate, sample) {
+    const { engine, version } = candidate;
     const all = data.fresh.filter(x => x.engine === engine && x.version === version);
     id("fresh").hidden = !all.length;
     if (!all.length) return { missed: 0, absent: 0 };
     const choices = Object.fromEntries(all.map(x => [x.study, studies[x.study]]));
     const study = sample || Object.keys(choices).at(-1);
-    buttons("roster-study", choices, study, key => renderFresh(engine, version, key));
-    const independent = version === rosterVersion[study];
+    buttons("roster-study", choices, study, key => renderFresh(candidate, key));
+    const independent = candidate.independent.includes(study);
     id("roster-status").textContent = studies[study] + (independent ?
       " · 후보를 고정한 후 처음 확인한 자료예요." : " · 이전 검증에 쓴 자료를 다시 확인했어요.");
     const current = all.filter(x => x.study === study);
@@ -316,6 +316,24 @@
     target.append(rest);
   }
 
+  function decisionReview(engine, version) {
+    const controls = data.direct.filter(x => x.engine === engine && x.version === version);
+    id("decisions").hidden = !controls.length;
+    const target = id("decision-review");
+    target.replaceChildren();
+    if (!controls.length) return;
+    const label = x => studies[x.study] + (x.repeat ? " 재검사" : "");
+    const trend = (x, k) => n(x["direct_" + k]) + " → " + n(x["candidate_" + k]);
+    target.append(table("직접 대조 → 후보 판정", ["검사", "대조", "본인 일치", "명단 외 거부", "오선택"],
+      controls.map(x => [label(x), n(x.direct_total), trend(x, "correct"), trend(x, "explicit_unknown"),
+        el("b", trend(x, "blocked"), x.candidate_blocked ? "bad" : "")])));
+    target.append(table("기존 오선택의 변화와 새로 생긴 오류",
+      ["검사", "본인 회복", "명시 거부", "판정 보류", "새 오선택", "본인 일치 손실"],
+      controls.map(x => [label(x), n(x.to_correct), n(x.to_rejection), n(x.to_hold),
+        el("b", n(x.introduced), x.introduced ? "bad" : ""), n(x.member_loss)])));
+    target.append(el("p", "본인 회복·명시 거부·판정 보류는 직접 대조에서 틀렸던 건의 변화예요. 판정 보류는 정답에서 제외했어요. 오른쪽 두 열은 추가 검사에서 새로 잘못 선택된 건과 본인 일치를 잃은 건으로, 일부 사례가 양쪽에 포함될 수 있어요."));
+  }
+
   function sessions(rows, target) {
     if (!rows.length) {
       target.append(el("p", "이 후보로 연속 등록·인증을 재생한 기록이 없어요. 아래에서 기존 방식의 결과를 볼 수 있어요."));
@@ -376,8 +394,8 @@
       "iphone-replay": "iPhone 17 Pro에서 합성 이미지 재생",
     }[candidate.engine];
     let role = "기존 6개 카메라 설정의 개발 자료";
-    if (stage === "holdout") role = candidate.version === "v1" ? "처음 본 1차 검증 자료" : "이미 사용한 1차 자료 재검사";
-    if (stage === "blind") role = candidate.version === "v2" ? "처음 본 2차 검증 자료" : "이미 사용한 2차 자료 재검사";
+    if (stage === "holdout") role = candidate.independent.includes(stage) ? "처음 본 1차 검증 자료" : "이미 사용한 1차 자료 재검사";
+    if (stage === "blind") role = candidate.independent.includes(stage) ? "처음 본 2차 검증 자료" : "이미 사용한 2차 자료 재검사";
     if (!candidate.panels.some(p => p.study === "core")) role += " · 기본 6조건 미검증";
     return [name, role, "방문 " + n(trial.summary.after_total) + "회", "0.65m 등록"].join(" · ");
   }
@@ -409,13 +427,14 @@
     diagnostics(trial);
     const platform = x => x.engine === engine;
     const still = audit("safety", security, data.safety.filter(platform), version, c.baseline);
+    decisionReview(engine, version);
     const dynamic = isPhone ? 0 : audit("dynamic", sessions, data.dynamic.filter(platform), version);
     if (isPhone) {
       id("dynamic").replaceChildren(el("p", "이 휴대전화에서는 저장된 합성 입력으로 판정만 실행했어요. 전면 카메라 촬영과 실제 방문자의 움직임, 깊이, 연속 인증은 미검증이에요."));
     } else {
       motionBreakdown(engine, version);
     }
-    const fresh = renderFresh(engine, version);
+    const fresh = renderFresh(c);
     growth(engine, version);
     const missed = c.panels.reduce((acc, p) => acc + p.matrix.length - p.passed, fresh.missed);
     const repeats = data.repeats.filter(x => platform(x) && x.version === version);
