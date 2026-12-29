@@ -41,3 +41,16 @@ class SignalChangesTests(unittest.TestCase):
         events = list(changes(control, study))
         self.assertEqual(events[0][-4:], ("uncertain", "subtle", "uncertain", "subtle"))
         self.assertEqual(events[1][-4:], ("subtle", "subtle", "subtle", "relief"))
+
+    def test_native_rejection_must_end_the_temporal_streak(self):
+        key = "00000", "bright", 200
+        for value in ("flat", "sparse", "tooSmall", "format"):
+            before = {key: ("1", value, "subtle", "relief")}
+            after = {key: ("1", value, value, value)}
+            self.assertEqual(len(list(changes(before, after, native_veto=True))), 1)
+            for broken in (before, {key: ("1", value, value, "relief")}):
+                with self.assertRaisesRegex(ValueError, "veto lost"):
+                    list(changes(before, broken, native_veto=True))
+        good = {key: ("1", "subtle", "subtle", "relief")}
+        with self.assertRaisesRegex(ValueError, "spatial change"):
+            list(changes(good, {key: ("1", "subtle", "relief", "relief")}, native_veto=True))
