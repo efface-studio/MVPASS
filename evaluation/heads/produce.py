@@ -5,11 +5,11 @@ import hashlib
 import os
 import zlib
 
-from blind import blind
 from PIL import Image
 
 from assets import HERE
 from bands import sweep
+from blind import blind
 from camera import CAMERAS
 from conditions import changes
 from crowd import groups

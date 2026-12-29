@@ -7,10 +7,10 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from blind import SEED as SECOND_SEED
 from PIL import Image
 
 from assets import HERE
+from blind import SEED as SECOND_SEED
 from camera import CAMERAS
 from holdout import SEED
 from observations import check
