@@ -8,6 +8,9 @@ struct PairedView {
     let lowDirect: Vector
     let lowReflected: Vector
     let eyeAttenuated: Vector
+    #if MVPASS_SUPPORT_REPLAY
+        let regions: RegionView
+    #endif
     let center: Point
     let width: Double
     let compact: Bool
@@ -44,6 +47,9 @@ extension PairedView {
             _ = mirroredBand.withUnsafeMutableBytes { $0.initializeMemory(as: UInt8.self, repeating: 0) }
         }
         lowReflected = try model.extract(mirroredBand)
+        #if MVPASS_SUPPORT_REPLAY
+            regions = try RegionView(band: band, model: model)
+        #endif
         // The auxiliary view shares the same crop, timestamp, and model.
         // Reuse the aligned band only after keeping its unaltered embedding.
         try AlignedBand.attenuateEyewear(&band)
