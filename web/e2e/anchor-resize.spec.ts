@@ -59,6 +59,31 @@ for (const width of [390, 1440]) {
   });
 }
 
+test("얼굴 대조 상세는 스크립트 준비 직후 첫 클릭에 열리고 닫힌다", async ({page})=>{
+  await page.setViewportSize({width:360,height:800});
+  await page.emulateMedia({reducedMotion:"reduce"});
+  let release!:()=>void;
+  const ready=new Promise<void>(resolve=>{release=resolve;});
+  await page.route("**/_next/static/**/*.js*",async route=>{
+    await ready;
+    await route.continue();
+  });
+  const trigger=page.locator("#kiosk .mp-match-rate button");
+  try{
+    await page.goto("/en/#kiosk",{waitUntil:"commit"});
+    await expect(trigger).toBeAttached();
+    await expect(trigger).toBeDisabled();
+  }finally{
+    release();
+  }
+  await expect(trigger).toBeEnabled();
+  await trigger.click();
+  const dialog=page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button",{name:"Close",exact:true}).click();
+  await expect(dialog).toBeHidden();
+});
+
 test("기기 연동 영상 바로 다음에 얼굴 등록 안내가 이어진다", async ({ page }) => {
   const locales = ["", "/en", "/zh", "/ja"];
   // Compile each localized entry before comparing the anchors in WebKit.
