@@ -1,0 +1,149 @@
+"""Build the offline comparison from checked logs, keeping cohorts disjoint."""
+
+from collections import defaultdict
+
+from camera import CAMERAS
+from compare_safety import audit_motion, audit_stills
+from compare_summary import cells, frame_rows, paired, visit_row
+from compare_trials import STAGES, cohorts, compare, verify_primary
+from evidence import Evidence
+from observations import check
+from registries import validate_orders
+
+
+def by_condition(items, field):
+    groups = defaultdict(list)
+    for x in items:
+        groups[getattr(x.before.visit, field)].append(x)
+    return [{"label": key, **paired(group)} for key, group in groups.items()]
+
+
+def panel(items):
+    camera_stats = list(cells(items))
+    sample = items[0]
+    cohort_stats = [
+        {
+            "cohort": group,
+            "subjects": subjects,
+            **paired([x for x in items if x.cohort == group]),
+        }
+        for group, subjects in cohorts(sample.study).items()
+    ]
+    return {
+        "study": sample.study,
+        "summary": paired(items),
+        "cohorts": cohort_stats,
+        "matrix": camera_stats,
+        "passed": sum(x["after_meets_95"] for x in camera_stats),
+        "scenes": by_condition(items, "condition"),
+        "distances": by_condition(items, "mm"),
+    }
+
+
+def conditions(items):
+    """Paired control and treatment outcomes for each of the same visits."""
+    pairs = defaultdict(dict)
+    for x in items:
+        v = x.before.visit
+        pairs[v.profile, v.subject][v.condition] = x
+    for (camera, subject), scenes in pairs.items():
+        check(
+            set(scenes) == {"control", "backlight", "glasses", "dim", "turn"},
+            "uncounted control",
+        )
+        control = scenes["control"]
+        for scene, item in scenes.items():
+            if scene == "control":
+                continue
+            if scene != "turn":
+                check(
+                    item.before.visit.mm == control.before.visit.mm, "changed distance"
+                )
+            row = {"camera": camera, "subject": subject, "scene": scene}
+            for prefix, x in [("control", control), ("exposure", item)]:
+                stats = visit_row(x)
+                for name in ("visit", "before_verdict", "after_verdict"):
+                    row[f"{prefix}_{name}"] = stats[name]
+            yield row
+
+
+def still(path, study):
+    if study in STAGES:
+        e = Evidence(path, study, tuple(CAMERAS))
+        snapshot = verify_primary(e)
+    else:
+        e = Evidence(path, study)
+        validate_orders(e)
+        snapshot = None
+    counts, incidents = audit_stills(e)
+    return snapshot, counts, incidents
+
+
+class Report:
+    def __init__(self, inputs):
+        self.inputs = inputs
+        self.entries = []
+        self.rows = defaultdict(list)
+        self._build()
+
+    def append(self, table, key, rows):
+        self.rows[table].extend({**key, **row} for row in rows)
+
+    def static(self, key, path, study):
+        snapshot, counts, incidents = still(path, study)
+        scope = {**key, "study": study}
+        self.append("security", scope, [counts])
+        self.append("incidents", {**scope, "type": "static"}, incidents)
+        if snapshot:
+            self.append("registrations", scope, snapshot.registrations)
+        return snapshot
+
+    def dynamic(self, key, candidate=None):
+        for session, path in self.inputs.dynamic(key["engine"], candidate):
+            counts, incidents = audit_motion(path, session)
+            scope = {**key, "study": session}
+            self.append("motion", scope, [counts])
+            self.append("incidents", {**scope, "type": "motion"}, incidents)
+
+    def paired(self, candidate, stage, before, after):
+        rows = compare(candidate.platform, stage, before, after)
+        key = candidate.key
+        block = panel(rows)
+        self.append("cells", key, block["matrix"])
+        self.append("visits", key, map(visit_row, rows))
+        self.append("frames", key, frame_rows(rows))
+        if stage == "blind":
+            self.append("controls", key, conditions(rows))
+        return block
+
+    def _build(self):
+        originals = {}
+        for c in self.inputs.candidates:
+            engine = c.platform
+            if engine not in originals:
+                key = {"engine": engine, "version": "original"}
+                originals[engine] = {
+                    study: self.static(key, path, study)
+                    for study, path in self.inputs.static(engine)
+                }
+                self.dynamic(key)
+            panels = []
+            for stage in c.studies:
+                after = self.static(c.key, self.inputs.source(engine, stage, c), stage)
+                if after:
+                    panels.append(
+                        self.paired(c, stage, originals[engine][stage], after)
+                    )
+            self.dynamic(c.key, c)
+            self.entries.append({**c.key, "commit": c.commit, "panels": panels})
+        actual = sum(
+            r["blocked"] for table in ("motion", "security") for r in self.rows[table]
+        )
+        check(len(self.rows["incidents"]) == actual, "lost unsafe decision")
+
+    def web(self):
+        return {
+            "candidates": self.entries,
+            "safety": self.rows["security"],
+            "dynamic": self.rows["motion"],
+        }
