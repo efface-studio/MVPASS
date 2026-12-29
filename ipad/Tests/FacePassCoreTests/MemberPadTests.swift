@@ -60,6 +60,30 @@ final class MemberPadTests: XCTestCase {
         }
     }
 
+    func testKoreanTenantOnConnectionPadOnly() {
+        var pad = MemberPad(connecting:true)
+        XCTAssertTrue(pad.rows.last!.contains("한글"))
+        pad.press("한글")
+        "ㅈㅜㅇㄱㅜㅊㅓㅇㅅㅗㄴㅕㄴㅅㅔㄴㅌㅓ".forEach { pad.press(String($0)) }
+        XCTAssertEqual(pad.display,"중구청소년센터")
+        pad.press("⌫")
+        pad.press("ㅓ")
+        pad.press(".")
+        XCTAssertEqual(pad.layout,.letters)
+        XCTAssertFalse(pad.rows.last!.contains("한글"))
+        pad.press("한글")
+        XCTAssertEqual(pad.layout,.letters)
+        "lobby_1".forEach { pad.press(String($0)) }
+        XCTAssertEqual(pad.display,"중구청소년센터.lobby_1")
+        XCTAssertTrue(pad.ready)
+        pad.advance()
+        pad.back()
+        XCTAssertTrue(pad.ready)
+        var member = MemberPad()
+        member.press("한글")
+        XCTAssertEqual(member.layout,.letters)
+    }
+
     func testKioskAccountFormsAndClearing() {
         var pad = MemberPad(connecting:true)
         "youth".forEach { pad.press(String($0)) }
