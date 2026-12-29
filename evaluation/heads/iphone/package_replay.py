@@ -11,7 +11,11 @@ from verify import verify
 
 
 def collect(app: Path, local: Path, profiles: list[str]) -> dict[str, str]:
-    if not profiles or len(set(profiles)) != len(profiles) or set(profiles) - set(CAMERAS):
+    if (
+        not profiles
+        or len(set(profiles)) != len(profiles)
+        or set(profiles) - set(CAMERAS)
+    ):
         raise ValueError("지원하는 카메라 이름을 중복 없이 지정하세요.")
     index = {}
     for profile in profiles:
