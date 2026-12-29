@@ -165,7 +165,7 @@ def changes(
             strpos(lower(concat_ws(chr(31),c.action,c.snapshot->>'workspace')),%(q)s)>0))
         OR (%(by)s IN ('any','actor') AND strpos(lower(o.login),%(q)s)>0)
         OR (%(by)s IN ('any','target') AND strpos(lower(concat_ws(chr(31),g.name,g.slug,c.org_id,
-           c.snapshot->>'target_id',c.snapshot->>'device_id',c.snapshot->>'site_id',
+           c.snapshot->>'target_id',c.snapshot->>'staff_login',c.snapshot->>'device_id',c.snapshot->>'site_id',
            c.snapshot->>'site',c.snapshot->>'device')),%(q)s)>0)
         OR (%(by)s IN ('any','record') AND strpos(concat_ws(chr(31),c.id,c.snapshot->>'audit_id'),%(q)s)>0)
         ))"""
