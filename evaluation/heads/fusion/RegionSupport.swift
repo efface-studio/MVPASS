@@ -169,6 +169,15 @@ struct RegionSupport {
             score = sixWay
             frames = bilateralFrames
             minimum = bilateralFloor
+        } else if texture > 0, weakTexture, p >= base, p < template.requiredSupport,
+            pooled.exposureFloor >= max(base + gap, template.requiredSupport),
+            frameScores.allSatisfy({ $0[.primary] >= base - gap && $0.exposureFloor >= base })
+        {
+            // Only when every exposure-corrected, inner-face and smoothed
+            // observation agrees. Keep their minimum, never the best score.
+            score = pooled.exposureFloor
+            frames = frameScores.map(\.exposureFloor)
+            minimum = max(base + gap, template.requiredSupport)
         } else {
             // The normal path can only lower the primary score. With global
             // texture loss, require exposure and inner-face support before
