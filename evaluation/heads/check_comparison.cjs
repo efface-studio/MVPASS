@@ -146,6 +146,36 @@ async function inspect(browser, width) {
       candidate(x) && x.blocked) || admissions.some(x => x.method !== "direct" && (x.wrong || x.duplicate_wrong)) ||
       firstSweeps.some(x => x.control && x.registered) || sequence.some(x => x.unsafe) || extra.some(x => x.unsafe);
     assert.equal(await page.locator("#release").textContent(), blocked ? "배포 불가" : "배포 보류");
+    const sets = data.developmentTargets.filter(candidate);
+    const targets = page.locator("#dev-target");
+    assert.equal(await targets.isVisible(), !!sets.length);
+    assert.equal(await page.locator("#target-jump").isVisible(), !!sets.length);
+    if (sets.length) {
+      assert.equal(sets.length, 8);
+      assert.ok(sets.every(x => !independent.includes(x.study) && !["fourth", "fifth"].includes(x.study)));
+      const rows = targets.locator("table").first().locator("tbody tr");
+      assert.equal(await rows.count(), sets.length + 1);
+      const displayed = await rows.evaluateAll(items => items.map(
+        item => Array.from(item.querySelectorAll(".score"), score => score.textContent)));
+      for (let i = 0; i < sets.length; i++) {
+        const x = sets[i];
+        assert.equal(x.total, x.eligible + x.ties);
+        const values = [[x.hits, x.eligible], [x.correct, x.members], [x.explicit_unknown, x.nonmembers]];
+        for (const [j, [hits, total]] of values.entries()) {
+          assert.ok(displayed[i][j].includes(hits * 500 >= total * 499 ? "충족" : "미달"));
+        }
+      }
+      await targets.locator("summary").click();
+      assert.ok((await targets.locator("details").textContent()).includes("선택 편향"));
+      for (const x of data.developmentSubsets.filter(x => [engine, "combined"].includes(x.engine))) {
+        const eligible = data.developmentTargets.filter(r => r.engine === x.engine || x.engine === "combined");
+        const selected = eligible.filter(r => x.subset === "all" || r[x.subset]);
+        assert.equal(x.included, selected.length);
+        assert.equal(x.eligible, selected.reduce((n, row) => n + row.eligible, 0));
+      }
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      await targets.locator("summary").click();
+    }
     assert.equal(await page.locator("#admission").isVisible(), !!admissions.length);
     if (admissions.length) {
       assert.equal(admissions.length, 9);

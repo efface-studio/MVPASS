@@ -51,6 +51,12 @@ p { font-size: 15px; color: var(--muted); margin: 9px 0 14px; line-height: 1.7; 
 .switch button:hover:not([aria-pressed="true"]) { color: var(--blue); background: white; }
 .verdict { gap: 6px 16px; background: #fff6ed; padding: 14px 18px; border-left: 3px solid #cc6616; color: #76390a; font-size: 14px; }
 .verdict strong { font-size: 16px; }
+#dev-target { padding-top: 28px; border-top: 1px solid var(--line); }
+#dev-target small { display: block; font-size: 12px; }
+#dev-target .score { font-weight: 650; }
+#dev-target .scroll { margin-bottom: 18px; }
+#dev-target details { margin-top: 14px; }
+#target-jump { font-size: 14px; }
 #results > section, #files { margin-top: 38px; }
 #fresh, #security, #sizes, #motion, #files { padding-block: 38px 0; border-top: 1px solid var(--line); }
 .tabs { margin-top: 20px; gap: 22px; border-bottom: 1px solid var(--line); }
@@ -145,6 +151,7 @@ summary:hover { text-decoration: underline; text-underline-offset: 4px; }
   .detail { padding: 16px; }
 }
 @media (max-width: 370px) {
+  #dev-target tbody tr { grid-template-columns: 1fr; }
   .detail dl { grid-template-columns: repeat(2, 1fr); }
   .totals { grid-template-columns: 1fr; }
   .totals > div { padding: 0; border: 0; }

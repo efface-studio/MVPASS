@@ -366,6 +366,52 @@
     orderDetails({engine, version}, "scale", second);
   }
 
+  function developmentTargets({ engine, version }) {
+    const rows = data.developmentTargets.filter(x => x.engine === engine && x.version === version);
+    const target = id("target-body");
+    target.replaceChildren();
+    id("dev-target").hidden = !rows.length;
+    id("target-jump").hidden = !rows.length;
+    if (!rows.length) return;
+    const score = (hits, total, met) => {
+      if (!total) return "미검증";
+      const value = (100 * hits / total).toFixed(3).replace(/\.?0+$/, "");
+      const label = el("span", value + "% · " + (met ? "충족" : "미달"), met ? "score" : "score bad");
+      label.append(el("small", ratio(hits, total)));
+      return label;
+    };
+    const scores = x => [score(x.hits, x.eligible, x.met_total), score(x.correct, x.members, x.met_member),
+      score(x.explicit_unknown, x.nonmembers, x.met_outside)];
+    const headings = ["전체", "본인 일치", "명단 밖 거부"];
+    const totals = data.developmentSubsets.filter(x => x.engine === engine);
+    const all = totals.find(x => x.subset === "all");
+    const name = engines[engine] + (engine === "ap" ? " 4C" : " 4D");
+    const overall = data.developmentSubsets.find(x => x.engine === "combined" && x.subset === "all");
+    if (overall && overall.eligible) {
+      const rate = (100 * overall.hits / overall.eligible).toFixed(2);
+      target.append(el("p", "두 플랫폼 합계는 " + rate + "% (" + ratio(overall.hits, overall.eligible) +
+        ")이고, 거리 동률 " + n(overall.ties) + "건은 따로 확인했어요.", "target-total"));
+    }
+    target.append(table(name + " · 첫 판독", ["개발 묶음", ...headings, "동률", "오선택"],
+      [...rows.map(x => [studies[x.study], ...scores(x), n(x.ties), n(x.blocked)]),
+        ["전체 합계", ...scores(all), n(all.ties), n(all.blocked)]]));
+    target.append(el("p", "충족 표시는 반올림 전 99.8% 이상일 때만 나와요. 동률일 때 잘못 선택한 " +
+      n(all.tie_selection) + "건도 오선택에 포함했어요. 명단별 기록은 전체 CSV 묶음의 target_rosters.csv에서 볼 수 있어요."));
+    const selected = el("details");
+    selected.append(el("summary", "목표를 달성한 묶음만 고르면 어떻게 달라지나요?"));
+    selected.append(el("p", "성적을 확인한 뒤 조건에 맞는 묶음만 골라 합치면 선택 편향이 생겨요. 선별한 값으로 전체 성능이나 실제 인증률을 설명할 수 없어요."));
+    const conditions = { all: "선별 전", met_total: "전체 99.8% 이상", met_both: "둘 다 99.8% 이상" };
+    for (const key of [engine, "combined"]) {
+      const subset = data.developmentSubsets.filter(x => x.engine === key);
+      if (subset.length) {
+        selected.append(table(key === engine ? name : "Apple 4C와 Android 4D 합산",
+          ["선별 조건", "묶음", ...headings, "동률", "오선택"], subset.map(x =>
+            [conditions[x.subset], ratio(x.included, x.available), ...scores(x), n(x.ties), n(x.blocked)])));
+      }
+    }
+    target.append(selected);
+  }
+
   function security(current, target) {
     const dots = current.map(x => [
       studies[x.study], n(x.total), n(x.nonmembers), n(x.false_selection), n(x.wrong_identity), n(x.tie_selection),
@@ -887,6 +933,7 @@
     version = c.version;
     const versions = Object.fromEntries(candidates.map(x => [x.version, x.order ?
       [x.series, orders[x.order]].filter(Boolean).join(" · ") :
+      x.version === "v4" ? "후보 " + (x.engine === "ap" ? "4C" : "4D") :
       "후보 " + x.version.slice(1) + (x.panels.some(p => p.study === "core") ? "" : " (부분)")]));
     const choices = Object.fromEntries(data.candidates.map(x => [x.engine, engines[x.engine]]));
     const available = Object.fromEntries(c.panels.map(x => [x.study, samples[x.study]]));
@@ -907,6 +954,7 @@
     diagnostics(trial);
     coreRepeat(c, sample);
     deviceStats(c);
+    developmentTargets(c);
     const platform = x => x.engine === engine;
     const still = audit("safety", security, data.safety.filter(platform), version, c.baseline);
     hardCases(c);
