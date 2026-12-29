@@ -126,7 +126,37 @@ enum NativeSurface {
                 if value > best.value { best = (dx, dy, value) }
             }
         }
-        guard best.value >= 0.004, best.x != 0 || best.y != 0 else { return measured }
+        #if MVPASS_RESIDUAL_STUDY
+            // One extra spatial pass on measured pixels only. Keep the
+            // original detector, depth test and time history. Do not select
+            // among multiple outputs by checking which one would be accepted.
+            func residual(_ surface: [Float], dx: Int, dy: Int) -> [Float] {
+                let u = Int(x.rounded())
+                let v = Int(y.rounded())
+                let radius = Int((2 * span).rounded(.up))
+                guard u > radius, u + radius < width - 1, v > radius, v + radius < height - 1,
+                    rawCrown(grid, x: u + dx, y: v + dy, span: span),
+                    rawCrown(surface, x: u, y: v, span: span)
+                else { return surface }
+                func uncertain(_ values: [Float]) -> Bool {
+                    values.withUnsafeBufferPointer {
+                        DepthSurface(width: width, height: height, stride: width, pixels: $0)
+                            .captureEvidence(face, rgb: rgb, sideView: abs(pose.offset) >= 0.11)
+                            == .uncertain
+                    }
+                }
+                guard uncertain(grid), uncertain(surface) else { return surface }
+                return filter(
+                    surface, columns: (u - radius)...(u + radius), rows: (v - radius)...(v + radius))
+            }
+        #endif
+        guard best.value >= 0.004, best.x != 0 || best.y != 0 else {
+            #if MVPASS_RESIDUAL_STUDY
+                return residual(measured, dx: 0, dy: 0)
+            #else
+                return measured
+            #endif
+        }
         var aligned = [Float](repeating: 0, count: grid.count)
         for row in max(0, -best.y)..<min(height, height - best.y) {
             let src = (row + best.y) * width + best.x
@@ -134,7 +164,11 @@ enum NativeSurface {
                 aligned[row * width + col] = measured[src + col]
             }
         }
-        return aligned
+        #if MVPASS_RESIDUAL_STUDY
+            return residual(aligned, dx: best.x, dy: best.y)
+        #else
+            return aligned
+        #endif
     }
 
     private static func filter(_ grid: [Float], columns: ClosedRange<Int>, rows: ClosedRange<Int>) -> [Float]
