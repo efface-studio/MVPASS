@@ -27,7 +27,7 @@ const usage:Record<Feature,{on:Screen[];text:string}>={
   facility_blocks:{on:channels,text:"담당자가 행사나 대관 등으로 사용할 수 없는 날짜와 시간을 지정합니다."},
   facility_report:{on:["admin"],text:"실제 이용자 수를 지점·분류·공간별로 조회하고 연령·성별·거주지별로 집계합니다."},
   facility_correct:{on:["admin"],text:"기관 최고 관리자가 이용이 끝난 기록을 고치고 수정 이력과 사유를 남깁니다."},
-  facility_csv:{on:["admin"],text:"시설 이용 실적을 일반 또는 지정 서식 CSV로 저장합니다."},
+  facility_csv:{on:["admin"],text:"시설 이용 실적을 CSV로 저장합니다. Excel도 허용하면 청소년센터 지정 양식에서 통합 실적관리를 내려받을 수 있습니다."},
   people:{on:["admin"],text:"회원 정보와 사업장별 이용 권한을 관리합니다."},
   member:{on:["web","admin"],text:"회원이 가입·로그인하고 관리자가 가입을 승인합니다."},
   kiosk:{on:["kiosk","admin"],text:"기기를 연결하고 사용 상태를 관리합니다."},

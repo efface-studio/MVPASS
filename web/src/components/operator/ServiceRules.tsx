@@ -107,7 +107,7 @@ export function ServiceRules({selected,rules,update,advanceDays}:Props){
       </details>
       <details>
         <summary>연령 구간과 실적 양식</summary>
-        <label>{has("facility_csv")?"CSV 양식":"실적 집계 기준"}<Picker label={has("facility_csv")?"CSV 양식":"실적 집계 기준"} value={rules.report_format} onChange={value=>{
+        <label>{has("facility_csv")?"실적 파일 양식":"실적 집계 기준"}<Picker label={has("facility_csv")?"실적 파일 양식":"실적 집계 기준"} value={rules.report_format} onChange={value=>{
           if(value==="center")merge({report_format:"center",age_limits:[7,13,16,19,24]});
           else merge({report_format:"general"});
         }} options={[{value:"general",label:"일반 양식 · 지점 및 공간별 상세 실적"},{value:"center",label:"청소년센터 지정 양식 · 22열"}]}/></label>
@@ -117,7 +117,7 @@ export function ServiceRules({selected,rules,update,advanceDays}:Props){
             readOnly={rules.report_format==="center"} value={Number.isNaN(limit)?"":limit}
             onChange={e=>merge({age_limits:rules.age_limits.map((n,j)=>j===i?e.target.valueAsNumber:n)})}/></label>
         )}</div>
-        {rules.report_format==="center"&&<p className="op-hint">지정 양식의 구간은 고정입니다. 구간을 바꾸려면 일반 양식을 선택하세요.</p>}
+        {rules.report_format==="center"&&<p className="op-hint">지정 양식은 연령 구간이 고정됩니다. 시설 실적 CSV와 Excel 권한이 있으면 15개 시트의 통합 실적관리 파일도 받을 수 있습니다. 구간을 바꾸려면 일반 양식을 선택하세요.</p>}
         {limitsProblem&&<p role="alert" className="notice error">연령 구간은 낮은 나이부터 겹치지 않게 입력하세요.</p>}
       </details>
     </>}
