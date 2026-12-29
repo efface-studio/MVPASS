@@ -97,7 +97,7 @@ def overview(rows):
     for r in rows.get("repeat_mixed_summary", []):
         yield ""
         yield (
-            f"{named(r)}의 인원별 혼합 관측을 다른 카메라 순서로 별도 재검사했다. "
+            f"{named(r)}의 {STUDIES[r['study']]} 혼합 관측을 다른 카메라 순서로 별도 재검사했다. "
             f"{r['total']:,}건 중 오선택은 {r['blocked']:,}건이다. 최초 실행과 비교해 "
             f"판정이 달라진 경우는 직접 대조 {r['changed_direct']:,}건, 후보 {r['changed_candidate']:,}건이다."
         )

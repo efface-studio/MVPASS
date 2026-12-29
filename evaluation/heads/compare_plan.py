@@ -41,6 +41,7 @@ class Candidate:
     enrollment_commit: str | None = None
     deferred_commit: str | None = None
     continuation_commit: str | None = None
+    repeat_core_mixed: bool = False
 
     def __post_init__(self):
         check(self.platform in PLATFORMS, "platform")
@@ -119,6 +120,14 @@ class Candidate:
                 or "scale" in set(self.repeats) & set(self.mixed)
             ),
             "mixed repeat requires a first mixture and repeated scaling visit",
+        )
+        check(
+            type(self.repeat_core_mixed) is bool
+            and (
+                not self.repeat_core_mixed
+                or "core" in set(self.repeats) & set(self.mixed)
+            ),
+            "mixed repeat requires original mixtures and repeat core visits",
         )
         if self.scale_commit is not None:
             check(
@@ -281,7 +290,8 @@ class Inputs:
         version = candidate.version
         if repeat:
             check(
-                study == "scale" and candidate.repeat_scale_mixed,
+                (study == "scale" and candidate.repeat_scale_mixed)
+                or (study == "core" and candidate.repeat_core_mixed),
                 "undeclared mixed repeat",
             )
             base /= "repeat"

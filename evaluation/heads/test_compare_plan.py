@@ -10,6 +10,27 @@ from make_comparison import load_manifest, save_manifest
 
 
 class PlanTests(unittest.TestCase):
+    def test_core_mixture_replay_must_have_a_full_comparison(self):
+        common = ("ap", "v4", "abcdef7", ("core",))
+        for mixed, repeat in (((), ("core",)), (("core",), ())):
+            with self.assertRaises(ValueError):
+                Candidate(
+                    *common,
+                    direct=True,
+                    mixed=mixed,
+                    repeats=repeat,
+                    repeat_core_mixed=True,
+                )
+        case = Candidate(
+            *common,
+            direct=True,
+            mixed=("core",),
+            repeats=("core",),
+            repeat_core_mixed=True,
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            save_manifest(Path(folder) / "case.json", [case])
+
     def test_core_replay_requires_a_control_and_does_not_count_as_holdout(self):
         for engine, direct, reserved in (
             ("ap", False, ()),

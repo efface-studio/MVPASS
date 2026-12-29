@@ -4,6 +4,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from camera import CAMERAS
+from compare_mixed import record_tracks
 from compare_order import record_order
 from compare_rosters import FRESH, fresh, paired_fresh
 from compare_safety import audit_stills, safety_status
@@ -77,6 +78,9 @@ def repeat_study(report, candidate, study, original_path: Path, original):
         check(candidate.direct, "core replay requires a direct control")
         new = verify_primary(second)
         record_repeat(report, candidate, study, first, second)
+        if candidate.repeat_core_mixed:
+            initial = record_tracks(report, candidate, study, first)
+            record_tracks(report, candidate, study, second, first=initial)
         paired = compare(candidate.platform, study, original, new)
         report.append("repeat_core_cells", key, cells(paired))
         report.append("repeat_core_visits", key, map(visit_row, paired))

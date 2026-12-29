@@ -145,7 +145,11 @@ class Report:
             record_order(self, {**key, "study": study}, raw)
         if candidate and candidate.direct:
             self.direct(candidate, study, raw)
-        if candidate and study in candidate.mixed:
+        if (
+            candidate
+            and study in candidate.mixed
+            and not (study == "core" and candidate.repeat_core_mixed)
+        ):
             record_tracks(self, candidate, study, raw)
         self.safety(key, study, counts, incidents)
         scope = {**key, "study": study}
@@ -346,7 +350,10 @@ class Report:
         )
         check(
             len(self.rows["repeat_mixed_summary"])
-            == sum(c.repeat_scale_mixed for c in self.inputs.candidates)
+            == sum(
+                c.repeat_scale_mixed + c.repeat_core_mixed
+                for c in self.inputs.candidates
+            )
             and sum(r["blocked"] for r in self.rows["repeat_mixed_summary"])
             == len(self.rows["repeat_mixed_incidents"]),
             "lost mixed repeat",

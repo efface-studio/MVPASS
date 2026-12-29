@@ -39,6 +39,7 @@ def export(folder: Path, report):
             "independent": ",".join(getattr(c, "independent", ())),
             "mixed": ",".join(getattr(c, "mixed", ())),
             "repeat_scale_mixed": int(getattr(c, "repeat_scale_mixed", False)),
+            "repeat_core_mixed": int(getattr(c, "repeat_core_mixed", False)),
             "gallery_revisions": ",".join(getattr(c, "gallery_revisions", ())),
             "enrollment_commit": getattr(c, "enrollment_commit", None),
             "deferred_commit": getattr(c, "deferred_commit", None),

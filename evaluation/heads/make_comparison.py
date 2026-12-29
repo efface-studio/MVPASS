@@ -34,6 +34,7 @@ def load_manifest(path):
                 "enrollment_commit",
                 "deferred_commit",
                 "continuation_commit",
+                "repeat_core_mixed",
             }
             == {"platform", "version", "commit", "studies", "sessions"},
             "manifest fields",
@@ -70,6 +71,7 @@ def load_manifest(path):
             desc.get("enrollment_commit"),
             desc.get("deferred_commit"),
             desc.get("continuation_commit"),
+            desc.get("repeat_core_mixed", False),
         )
 
 
