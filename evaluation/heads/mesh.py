@@ -268,6 +268,38 @@ HOLDOUT_SUBJECTS = {
             "cheek-bones-incr": 0.33,
         },
     ),
+    "O": Subject(
+        "old_asian_female",
+        0.76,
+        62,
+        "ponytail01",
+        5,
+        "brown",
+        {
+            "head-diamond": 0.22,
+            "chin-width-decr": 0.32,
+            "nose-curve-convex": 0.27,
+            "mouth-scale-horiz-decr": 0.16,
+            "eye-corner2-down": 0.20,
+            "cheek-volume-incr": 0.21,
+        },
+    ),
+    "P": Subject(
+        "old_african_male",
+        0.81,
+        65,
+        "short02",
+        3,
+        "brownlight",
+        {
+            "head-oval": 0.38,
+            "chin-prominent-incr": 0.26,
+            "nose-scale-horiz-incr": 0.24,
+            "mouth-scale-vert-decr": 0.27,
+            "eye-height2-decr": 0.22,
+            "cheek-bones-incr": 0.30,
+        },
+    ),
 }
 
 
