@@ -56,7 +56,8 @@ test("기기 승인 날짜는 한국 기준으로 계산하고 저장 직전 변
   await expect(modal.getByRole("alert")).toHaveText(/새로고침/);
   await modal.getByRole("button", { name: "취소" }).click();
   await page.reload();
-  await expect(page.getByText("무브페이스 1.0-13")).toBeVisible();
+  await expect(page.getByText(/1\.0-13 · 출석 미기록/)).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(/무브페이스|moveface-/i);
   expect(writes).toBe(1);
 });
 
