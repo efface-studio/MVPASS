@@ -17,6 +17,22 @@ bash evaluation/heads/iphone/build.sh "$bundle" hd fhd five fast upright wide
 
 `build.sh`는 별도 앱을 서명 전 상태로 만든다. 권한이 있는 개발 팀의 개발용 프로비저닝 프로파일과 인증서로 `studio.efface.facepass.headreplay`만 서명해 테스트 기기에 설치한다. 앱, 입력 이미지, 개인 인증서와 측정 기록은 저장소 밖에 둔다. 무브패스와 무브페이스의 번들, 키체인과 회원 DB를 사용하지 않는다.
 
+## 추가 개발 자료
+
+한 번의 빌드에는 한 종류의 자료만 넣는다. 프로필 이름은 모든 옵션 뒤에 지정한다. 입력 경로 바로 아래에 `third-hd`나 `scale-fhd` 같은 폴더가 있어야 한다. 두 실험 모두 이미 공개된 개발 자료를 사용한다.
+
+```sh
+third="$out/third/MovePassReplay.app"
+scale="$out/scale/MovePassReplay.app"
+bash evaluation/heads/iphone/build.sh "$third" --study third --inputs "$third_inputs" hd fhd five fast upright wide
+bash evaluation/heads/iphone/build.sh "$scale" --study scale --inputs "$scale_inputs" hd fhd wide
+```
+
+- `third`는 카메라별 180장으로, 여섯 조건에서 등록 시도 72건과 주 명단 대조 240건을 구분한다.
+- `scale`은 카메라별 291장이다. 세 조건의 방문 216건에 각각 117개 명단을 적용한다. 순차 등록·역순 등록, 한 명씩 등록한 명단과 진단용 조합을 포함해 25,272회다. 임의로 묶은 명단을 실제 등록 성공으로 세지 않는다.
+- `--candidate-first`를 사용하면 두 방식의 순서와 카메라 파일 처리 순서가 함께 바뀐다. 한 카메라 안에서는 등록 순서, 방문 순서, 각 방문의 노출 순서를 유지한다.
+- 분석 명령의 마지막 두 경로를 각 빌드와 해당 입력 경로로 바꾼다. 시험 종류, 입력 파일 지문, 실제 처리 순서와 두 방식의 명단이 일치해야 한다. 개발 중 프로필 하나만 넣은 확인용 빌드로는 전체 결과를 발행할 수 없다.
+
 ## 측정
 
 1. 무브패스 측정을 열고 ‘개선 후보 먼저 측정’을 끈 뒤 ‘측정 시작’을 누른다. 화면을 전면에 유지한다.
@@ -27,7 +43,7 @@ bash evaluation/heads/iphone/build.sh "$bundle" hd fhd five fast upright wide
 python evaluation/heads/audit_replay.py "$run" "$bundle" .local/heads/inputs > "$out/report.json"
 ```
 
-`run`에는 복사한 디렉터리의 경로를 지정한다. 두 번째 절차에서는 출력 파일명도 바꾼다. 분석 도구는 여섯 조건 전부의 입력 지문, 실행 파일 표식, 앱 식별자와 기록 구성을 확인한다. 이 확인은 서명이나 원격 무결성 검증을 대신하지 않는다.
+`run`에는 복사한 디렉터리의 경로를 지정한다. 두 번째 절차에서는 출력 파일명도 바꾼다. 분석 도구는 해당 시험의 전체 입력 지문, 실행 파일 표식, 앱 식별자와 기록 구성을 확인한다. 이 확인은 서명이나 원격 무결성 검증을 대신하지 않는다.
 
 ## 해석
 
