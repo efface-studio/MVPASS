@@ -21,7 +21,7 @@ case "$kind" in
     if [[ "$kind" == paired-check ]]; then entry=fusion/Checks; fi
     extras=(evaluation/heads/fusion/{NativeDetail,AlignedBand,PairedView,PairedSampler,PairedMatch}.swift)
     if [[ "$support" == 1 ]]; then
-      extras+=(-DMVPASS_SUPPORT_REPLAY evaluation/heads/fusion/{RegionView,RegionSupport,RegionMatch}.swift)
+      extras+=(-DMVPASS_SUPPORT_REPLAY evaluation/heads/fusion/{RegionView,RegionSupport,RegionMatch,RegionTrack}.swift)
       case "$kind" in
         region-check) entry=fusion/RegionChecks; extras+=(-DMVPASS_SUPPORT_TEST) ;;
         paired|paired-scale) extras+=(-DMVPASS_DIRECT_TRACE) ;;

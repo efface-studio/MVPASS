@@ -10,7 +10,7 @@ enum RegionMatch {
         case "match", "ambiguous", "unknown": break
         default: return paired
         }
-        guard let group = try? RegionSupport.Group(probes) else {
+        guard RegionTrack.consistent(probes), let group = try? RegionSupport.Group(probes) else {
             return PairedMatch(reason: "changed", index: nil, scores: paired.scores)
         }
         let values = gallery.map { RegionSupport(probes: group, template: $0) }
