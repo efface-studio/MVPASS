@@ -18,9 +18,13 @@ from motion import sequence as movement
 from protocol import core, references
 from scene import image
 from sensors import sample_depth
+from third import SEED as THIRD_SEED
+from third import third
 
 
 def visits(suite, profile):
+    if suite == "third":
+        return third(profile)
     if suite == "blind":
         return blind(profile)
     if suite == "holdout":
@@ -40,14 +44,16 @@ def visits(suite, profile):
     raise ValueError(suite)
 
 
-def generate(suite, profile):
+def generate(suite, profile, *, root=HERE):
     camera = CAMERAS[profile]
-    dest = HERE / "inputs" / f"{suite}-{profile}"
-    dest.mkdir(mode=0o700, parents=True, exist_ok=True)
+    dest = root / ("third" if suite == "third" else "inputs") / f"{suite}-{profile}"
+    dest.mkdir(mode=0o700, parents=True, exist_ok=suite != "third")
     rows = []
     digest = hashlib.sha256()
     depth_mode = (
-        "mesh" if profile == "fhd" and suite not in ("stress", "bands") else "-"
+        "mesh"
+        if profile == "fhd" and suite not in ("stress", "bands", "third")
+        else "-"
     )
     for sequence, visit in enumerate(visits(suite, profile)):
         for i, step in enumerate(visit.frames):
@@ -60,6 +66,8 @@ def generate(suite, profile):
             )
             if suite == "laps":
                 base = "motion"
+            if suite == "third":
+                base = THIRD_SEED
             seed = int.from_bytes(
                 hashlib.sha256(f"{base}/{profile}/{tag}".encode()).digest()[:8],
                 "little",
@@ -113,6 +121,7 @@ if __name__ == "__main__":
             "stress",
             "laps",
             "bands",
+            "third",
         ],
     )
     parser.add_argument("profile", choices=list(CAMERAS))
