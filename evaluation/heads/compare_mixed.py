@@ -3,7 +3,7 @@
 from collections import Counter, defaultdict
 
 from compare_scope import source_kind
-from mixed_tracks import HELD, MixedPlan, state
+from mixed_tracks import HELD, MixedPlan, scenes, state
 from observations import check
 
 FIELDS = (
@@ -19,13 +19,17 @@ FIELDS = (
 )
 
 
-def summary(plan, baseline, candidate):
+def summary(plan, baseline, candidate, *, scene=None):
     check(len(baseline) == len(candidate) == plan.size, "misaligned track results")
     by_position = defaultdict(Counter)
     events = []
     tracks = Counter()
     ways = {src: source_kind(src) for src in plan.evidence.rosters}
+    expected = 0
     for (dataset, recipient, insert, index), track in plan.tracks.items():
+        if scene is not None and track.scene != scene:
+            continue
+        expected += len(plan.sources[track.camera])
         receiving = plan.evidence.plan[dataset, recipient]
         added = plan.evidence.plan[dataset, insert]
         direct_hit = selected = False
@@ -96,7 +100,8 @@ def summary(plan, baseline, candidate):
         )
     total = {k: sum(g[k] for g in groups) for k in FIELDS}
     check(
-        plan.size == total["total"] and len(events) == total["blocked"], "mixed count"
+        expected == total["total"] > 0 and len(events) == total["blocked"],
+        "mixed count",
     )
     return {**tracks, **total}, groups, events
 
@@ -107,8 +112,12 @@ def record_tracks(report, candidate, study, evidence):
         plan.read(report.inputs.mixed_log(candidate, study, direct=value))
         for value in (True, False)
     )
-    total, groups, events = summary(plan, direct, selected)
-    key = {**candidate.key, "study": study}
-    report.append("mixed_summary", key, [total])
-    report.append("mixed_detail", key, groups)
-    report.append("mixed_incidents", key, events)
+    count = 0
+    for scene in scenes(study):
+        total, groups, events = summary(plan, direct, selected, scene=scene)
+        key = {**candidate.key, "study": study, "scene": scene}
+        report.append("mixed_summary", key, [total])
+        report.append("mixed_detail", key, groups)
+        report.append("mixed_incidents", key, events)
+        count += total["total"]
+    check(count == plan.size, "lost mixed scene")

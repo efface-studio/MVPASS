@@ -20,6 +20,7 @@ from compare_visibility import describe
 from evidence import Evidence
 from frame_quality import campaign as optical_campaign
 from frame_quality import summary as optical_summary
+from mixed_tracks import scenes as mixed_scenes
 from observations import check
 from optical_overlap import Exposure
 from registries import validate_orders
@@ -299,7 +300,9 @@ class Report:
         check(len(self.rows["direct_summary"]) == expected, "lost direct control")
         check(
             len(self.rows["mixed_summary"])
-            == sum(len(c.mixed) for c in self.inputs.candidates)
+            == sum(
+                len(mixed_scenes(s)) for c in self.inputs.candidates for s in c.mixed
+            )
             and sum(r["blocked"] for r in self.rows["mixed_summary"])
             == len(self.rows["mixed_incidents"]),
             "lost mixed control",
