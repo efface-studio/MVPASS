@@ -19,7 +19,7 @@ struct Exposure {
                 options: .regularExpression) != nil,
             ["reference", "probe", "enroll", "scan"].contains(cells[1]),
             ["hd", "fhd", "upright", "wide", "fast", "five"].contains(cells[2]),
-            cells[3].count == 1, "ABCDEFGHIJKLMNOPQR".contains(cells[3]),
+            cells[3].count == 1, "ABCDEFGHIJKLMNOPQRSTUV".contains(cells[3]),
             let mm = Int(cells[4]), (400...4000).contains(mm),
             let time = Int64(cells[6]), time >= 0,
             ["-", "mesh", "plane", "absent"].contains(cells[7])
@@ -42,9 +42,9 @@ struct Exposure {
         #if MVPASS_SCALE_REPLAY
             guard rows.allSatisfy({ dir.lastPathComponent == "scale-" + $0.camera })
             else { throw Retry("scale-fixture") }
-            let referenceLabels = "ABCDEFGHIJKLMNOPQR"
+            let referenceLabels = "ABCDEFGHIJKLMNOPQRSTUV"
         #else
-            let referenceLabels = "ABCDGHIJ"
+            let referenceLabels = "ABCDGHIJSTUV"
         #endif
         let groups = Dictionary(grouping: rows, by: \.visit)
         return try groups.keys.sorted().map { key in
