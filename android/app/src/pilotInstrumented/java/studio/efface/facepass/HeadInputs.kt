@@ -20,7 +20,7 @@ internal data class HeadFrame(
                 val r = row.split('\t')
                 require(r.size == 8 && tag.matches(r[0]) && r[1] in listOf("reference", "probe", "scan", "enroll"))
                 require(r[2] in listOf("hd", "fhd", "upright", "wide", "fast", "five"))
-                require(r[3].length == 1 && r[3] in "ABCDEFGHIJKL" && r[4].toInt() in 400..4000)
+                require(r[3].length == 1 && r[3] in "ABCDEFGHIJKLMN" && r[4].toInt() in 400..4000)
                 HeadFrame(dir, r[0], r[1], r[2], r[3], r[4].toInt(), r[5], r[6].toLong())
             }
             require(rows.size in 1..100_000)
