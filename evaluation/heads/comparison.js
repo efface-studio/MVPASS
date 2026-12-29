@@ -561,7 +561,13 @@
     }
     target.append(table("빈 명단 · 원거리 등록에서 연장한 영상",
       ["거리 · 관측 빈도", "5초 이내", "추가 완료", "총 완료", "미완료", "완료 P95"], lines));
-    target.append(el("p", "앞서 측정한 1.5m와 2m 영상을 연장했어요. P95는 완료된 시도의 영상 경과 시간이에요. 빈 명단에 등록할 때의 결과라 다음 실험의 중복 검사와 시간 간격 요건은 따로 확인해야 해요."));
+    const late = normal.filter(x => x.registered && !x.front_continuous);
+    const lighting = {"light-dim": "약광", "light-backlit": "역광", "light-bright": "밝게",
+      "light-original": "기본", "light-sidelight": "측광"};
+    const offsets = late.map(x => n(x.mm / 1000) + "m " + x.hz + "Hz " + lighting[x.scenario]);
+    target.append(el("p", "1.5m와 2m에서 촬영을 마치고 정면 표본 간격까지 충족한 경우는 " +
+      n(sum(normal, "front_continuous")) + "회예요." + (late.length ? " " + offsets.join(", ") +
+        "에서 정면 관측이 끊겼어요." : "") + " 빈 명단에서 촬영을 마친 뒤 중복 검사는 별도 실험으로 진행했어요. P95는 완료된 시도의 영상 경과 시간이에요.", "timing"));
     const failed = normal.filter(x => x.unfinished);
     if (failed.length) {
       const directions = {front: "정면", left: "왼쪽", right: "오른쪽", up: "위", down: "아래"};

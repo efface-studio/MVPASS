@@ -228,10 +228,10 @@ def enrollment_notes(items):
 def continuation_notes(items):
     yield "## 같은 등록 세션에서 고개를 한 번 더 돌린 결과"
     yield ""
-    yield "기존 빈 명단 등록에서 원거리 영상만 연장했다. 같은 시도의 5초 내 완료와 총 10.2초 안에 끝난 경우를 나눴다. 연장 결과는 첫 동작의 분모에 더하지 않는다. P95는 완료된 시도의 영상 경과 시간이다. 촬영 후 중복 검사에 적용하는 표본 간격 요건은 여기서 검증하지 않았다."
+    yield "기존 빈 명단 등록에서 원거리 영상만 연장했다. 같은 시도의 5초 내 완료와 총 10.2초 안에 끝난 경우를 나눴다. 연장 결과는 첫 동작의 분모에 더하지 않는다. P95는 완료된 시도의 영상 경과 시간이다. 정면 간격은 촬영 완료 중 정면 세 표본의 시각 요건까지 충족한 수다. 후속 중복 검사는 별도 실험이다."
     yield ""
-    yield "| 시험 | 연장 생성기 | 거리 | 관측 빈도 | 5초 안에 완료 | 두 번째 회전에서 추가 | 총 완료 | 미완료 | P95 |"
-    yield "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
+    yield "| 시험 | 연장 생성기 | 거리 | 관측 빈도 | 5초 안에 완료 | 두 번째 회전에서 추가 | 총 완료 | 정면 간격 충족 | 미완료 | P95 |"
+    yield "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
     cases = [r for r in items if not r["control"]]
 
     def group(r):
@@ -247,7 +247,8 @@ def continuation_notes(items):
         yield (
             f"| {person} | `{revision[:8]}` | {mm / 1000:g}m | {hz}Hz | "
             f"{sum(r['within_5s'] for r in batch)} / {len(batch)} | {sum(r['added'] for r in batch)} | "
-            f"{len(times)} / {len(batch)} | {sum(r['unfinished'] for r in batch)} | {p95} |"
+            f"{len(times)} / {len(batch)} | {sum(r['front_continuous'] for r in batch)} / {len(batch)} | "
+            f"{sum(r['unfinished'] for r in batch)} | {p95} |"
         )
     yield ""
     negative = [x for x in items if x["control"]]

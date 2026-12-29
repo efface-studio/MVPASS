@@ -124,6 +124,8 @@ async function inspect(browser, width) {
       const count = k => normal.filter(row => row[k]).length;
       assert.ok(text.includes("5초 안에 끝난 건 " + count("within_5s") + "회"));
       assert.ok(text.includes("총 " + count("registered") + "회"));
+      const timing = await page.locator("#extra-sweep .timing").textContent();
+      assert.ok(timing.includes("충족한 경우는 " + count("front_continuous") + "회"));
       assert.equal(await page.locator("#extra-sweep tbody tr").count(), 4);
     }
     const sequence = (data.sequence || []).filter(candidate);
