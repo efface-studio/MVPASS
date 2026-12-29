@@ -1,0 +1,112 @@
+"""Explicit candidate manifests. Never silently substitute or drop a failed run."""
+
+import hashlib
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+from camera import CAMERAS
+from campaign import SESSIONS
+from compare_trials import NOVEL
+from fixtures import verified_inputs
+from observations import STUDIES, check
+from verify import verify
+
+PLATFORMS = {"ap": "apple", "an": "android"}
+CHECKS = ("core", "holdout", "blind", "extended", "stress", "bands")
+
+
+@dataclass(frozen=True)
+class Candidate:
+    platform: str
+    version: str
+    commit: str
+    studies: tuple[str, ...]
+    sessions: tuple[str, ...] = ()
+
+    def __post_init__(self):
+        check(self.platform in PLATFORMS, "platform")
+        check(re.fullmatch(r"v[1-9][0-9]*", self.version), "candidate id")
+        check(re.fullmatch(r"[0-9a-f]{7,40}", self.commit), "revision")
+        check(
+            len(self.studies) == len(set(self.studies))
+            and set(self.studies) <= set(CHECKS)
+            and "core" in self.studies,
+            "invalid static study list",
+        )
+        check(
+            len(self.sessions) == len(set(self.sessions))
+            and all(
+                s in SESSIONS and s.startswith(self.platform + "-")
+                for s in self.sessions
+            ),
+            "invalid dynamic study list",
+        )
+
+    def folder(self, root):
+        base = root / PLATFORMS[self.platform]
+        return base if self.version == "v1" else base / self.version
+
+    @property
+    def key(self):
+        return {"engine": self.platform, "version": self.version}
+
+
+class Inputs:
+    def __init__(self, original: Path, root: Path, candidates):
+        self.original = original
+        self.root = root
+        self.candidates = list(candidates)
+        keys = {(c.platform, c.version) for c in self.candidates}
+        check(
+            keys and len(keys) == len(self.candidates), "duplicate or missing candidate"
+        )
+        self.digests = verified_inputs(original / "inputs")
+        for study in NOVEL:
+            if any(study in c.studies for c in self.candidates):
+                self.verify_extra(study)
+
+    def verify_extra(self, study):
+        for camera in CAMERAS:
+            folder = self.root / study / f"{study}-{camera}"
+            self.digests[folder.name] = verify(folder)
+            core = self.original / "inputs" / f"core-{camera}"
+            for i in range(8):
+                for j in range(5):
+                    name = f"{i:05}_{j:04}.jpg"
+                    check(
+                        (folder / name).read_bytes() == (core / name).read_bytes(),
+                        "source enrollment JPEG changed",
+                    )
+
+    def source(self, platform, key, candidate=None):
+        if candidate is None:
+            if key in NOVEL:
+                path = self.root / PLATFORMS[platform] / f"{platform}-{key}-before.tsv"
+            else:
+                path = self.original / "out" / f"{platform}-{key}.tsv"
+            version = "original"
+        else:
+            check(candidate.platform == platform, "platform mismatch")
+            path = candidate.folder(self.root) / f"{platform}-{key}.tsv"
+            version = candidate.version
+        with path.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        self.digests[f"{version}/{path.name}"] = digest
+        return path
+
+    def static(self, platform):
+        studies = set(STUDIES) - {"smoke"}
+        for c in self.candidates:
+            if c.platform == platform:
+                studies.update(c.studies)
+        for study in CHECKS:
+            if study in studies:
+                yield study, self.source(platform, study)
+
+    def dynamic(self, platform, candidate=None):
+        sessions = SESSIONS if candidate is None else candidate.sessions
+        for session in sessions:
+            engine, key = session.split("-", 1)
+            if engine == platform:
+                yield session, self.source(engine, key, candidate)
