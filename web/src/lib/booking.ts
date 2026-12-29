@@ -15,8 +15,14 @@ export interface Booking {
   cancel_notice:number;
   automatic:boolean;
 }
+export interface WeeklyBreak extends Hours {
+  weekday:number;
+  first?:string|null;
+  last?:string|null;
+  exceptions?:string[];
+}
 export interface Calendar extends Booking {
-  breaks?:(Hours & {weekday:number})[];
+  breaks?:WeeklyBreak[];
   special?:{day:string;hours:Hours|null;skip_breaks?:boolean}[];
   closures?:{first:string;last:string;reason?:string}[];
   weekly:(Hours|null)[];
