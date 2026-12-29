@@ -41,6 +41,12 @@ def expire(pool, control):
                 "DELETE FROM center_drafts WHERE org_id=%s AND expires_at<=%s", (row["id"], now)
             )
             conn.execute(
+                "DELETE FROM room_invitations WHERE org_id=%s AND expires_at<=%s", (row["id"], now)
+            )
+            conn.execute(
+                "DELETE FROM room_party_drafts WHERE org_id=%s AND expires_at<=%s", (row["id"], now)
+            )
+            conn.execute(
                 "DELETE FROM desk_results WHERE org_id=%s AND expires<=%s", (row["id"], now)
             )
             removed += conn.execute(
