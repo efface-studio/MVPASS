@@ -27,6 +27,19 @@ struct ProjectionChecks {
             func passes(_ primary: Face, _ second: Face) -> Bool {
                 (try? ObliqueProjection(face: primary, reference: second, compact: false)) != nil
             }
+            let straight = face(points: points, angle: 0)
+            let ordinary = try TrialPose(straight)
+            precondition(ObliqueProjection.transition(straight, pose: ordinary, compact: false) == nil)
+            var moderate = points
+            moderate[2] = Point(x: points[2].x + sign * 0.26 * span, y: points[2].y)
+            let partial = face(points: moderate, angle: 25 * sign)
+            let moving = try TrialPose(partial)
+            let projected = ObliqueProjection.transition(partial, pose: moving, compact: true)
+            precondition(projected?.compact == true)
+            let value = (projected?.degrees ?? 0) * sign
+            precondition(value > 0 && value < 30)
+            let damaged = face(points: Array(moderate.dropLast()))
+            precondition(ObliqueProjection.transition(damaged, pose: moving, compact: true) == nil)
             let reference = face(points: [], confidence: 0.78)
             var geometry = try ObliqueProjection(face: face(), reference: reference, compact: false)
             precondition(abs(geometry.degrees - yaw) < 1.5)
