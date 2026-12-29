@@ -138,6 +138,32 @@ struct Checks {
         precondition(NativeDetail.trackingWidth(narrow, crop(68), crop(69)) == 68)
         precondition(NativeDetail.trackingWidth(narrow, crop(68), crop(69, eye: 50)) == 50)
         precondition(NativeDetail.trackingWidth(narrow, crop(68), crop(69, x: 68)) == nil)
+        try checkAdmissionGroups(a, b)
         print("paired checks passed")
+    }
+
+    private static func checkAdmissionGroups(_ a: Vector, _ b: Vector) throws {
+        let first = Array(repeating: a, count: 5)
+        let different = Array(repeating: b, count: 5)
+        let order = Order(candidates: ["one": first, "two": first, "three": different, "short": [a]])
+        let ids = ["one", "two", "three", "short"]
+        let eligible = Set(ids.dropLast())
+        let forward = try ScalePlan.snapshots(
+            ids, order: order, eligible: eligible, reverse: false, sizes: [2, 4])
+        let reverse = try ScalePlan.snapshots(
+            ids, order: order, eligible: eligible, reverse: true, sizes: [2, 4])
+        precondition(forward.count == 4 && reverse.count == 4)
+        // Duplicates cannot coexist in a real roster. Incomplete templates
+        // cannot enter either a real roster or the hypothetical comparison.
+        precondition(forward[0].method == "seq" && forward[0].members == ["one"])
+        precondition(forward[1].method == "pool" && forward[1].members == ["one", "two"])
+        precondition(forward[2].members == ["one", "three"])
+        precondition(forward[3].members == ["one", "two", "three"])
+        precondition(reverse[2].method == "rev" && reverse[2].members == ["three", "two"])
+        precondition(reverse[3].method == "back" && reverse[3].members == ["three", "two", "one"])
+        do {
+            _ = try ScalePlan.snapshots(ids, order: order, eligible: eligible, reverse: false)
+            preconditionFailure("short gallery sweep")
+        } catch let r as Retry { precondition(r.reason == "scale-sequence") }
     }
 }
