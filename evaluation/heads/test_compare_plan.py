@@ -10,6 +10,48 @@ from make_comparison import load_manifest, save_manifest
 
 
 class PlanTests(unittest.TestCase):
+    def test_core_replay_requires_android_control_and_does_not_count_as_holdout(self):
+        for engine, direct, reserved in (
+            ("ap", True, ()),
+            ("an", False, ()),
+            ("an", True, ("core",)),
+        ):
+            with self.assertRaises(ValueError):
+                Candidate(
+                    engine,
+                    "v4",
+                    "abcdef7",
+                    ("core",),
+                    direct=direct,
+                    repeats=("core",),
+                    independent=reserved,
+                )
+        trial = Candidate(
+            "an", "v4", "abcdef7", ("core",), direct=True, repeats=("core",)
+        )
+        self.assertFalse(trial.independent)
+        with tempfile.TemporaryDirectory() as folder:
+            plan = object.__new__(Inputs)
+            plan.digests = {}
+            plan.root = Path(folder)
+            source = trial.folder(plan.root)
+            (source / "repeat").mkdir(parents=True)
+            for control, name in ((False, "an-core.tsv"), (True, "an-core-direct.tsv")):
+                initial = source / name
+                followup = source / "repeat" / name
+                initial.write_bytes(b"unit fixture")
+                self.assertEqual(
+                    plan.source("an", "core", trial, direct=control), initial
+                )
+                followup.write_bytes(initial.read_bytes())
+                with self.assertRaises(ValueError):
+                    plan.source("an", "core", trial, direct=control, repeat=True)
+                followup.write_bytes(b"second test fixture")
+                self.assertEqual(
+                    plan.source("an", "core", trial, direct=control, repeat=True),
+                    followup,
+                )
+
     def test_continuation_is_tied_to_a_frozen_first_sweep(self):
         args = ("ap", "v4", "123abce", ("core",), ("ap-laps",))
         for base, generator in (

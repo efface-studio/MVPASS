@@ -141,6 +141,8 @@ class Report:
         if raw is None:
             raw = evidence(path, study)
         snapshot, counts, incidents = still(path, study, raw=raw)
+        if candidate and study == "core" and study in candidate.repeats:
+            record_order(self, {**key, "study": study}, raw)
         if candidate and candidate.direct:
             self.direct(candidate, study, raw)
         if candidate and study in candidate.mixed:
@@ -259,12 +261,12 @@ class Report:
                         {**c.key, "study": stage},
                         paired_fresh(originals[engine][stage], after),
                     )
-                    if stage in c.repeats:
-                        repeat_study(self, c, stage, path, after)
                 elif after:
                     panels.append(
                         self.paired(c, stage, originals[engine][stage], after)
                     )
+                if stage in c.repeats:
+                    repeat_study(self, c, stage, path, after)
             self.dynamic(c.key, c)
             if c.scale_commit:
                 self.scale(c)
@@ -376,6 +378,7 @@ class Report:
             "fresh": self.rows["fresh_cells"],
             "repeats": self.rows["repeat_summary"],
             "repeatCells": self.rows["repeat_cells"],
+            "repeatCore": self.rows["repeat_core_cells"],
             "direct": self.rows["direct_summary"],
             "orders": self.rows["orders"],
             "optics": self.rows["optics"],
