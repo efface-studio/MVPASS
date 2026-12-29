@@ -131,10 +131,11 @@ test("운영자 초대부터 수락, 계정 이용 중지, 접속 종료와 권�
     await link(second.getByRole("navigation",exact("계정 종류")),"운영자").click();
     await expect(second.locator(".op-team tbody")).toContainText(login);
     await expect(button(second,"운영자 초대")).toHaveCount(0);
-    await expect(second.locator(".op-team")).toContainText("조회 전용");
+    await expect(second.locator(".op-team-help")).toContainText("조회 전용");
     await button(page,"새로고침").first().click();
     await expect(row).toContainText("이용 중");
-    await button(row,login+" 관리").click();
+    await row.locator(".desk-pick").click();
+    await button(page,login+" 관리").click();
     await button(modal,"이용 중지").click();
     await modal.getByLabel("내 비밀번호",{exact:true}).fill(password!);
     await modal.getByRole("checkbox").check();
