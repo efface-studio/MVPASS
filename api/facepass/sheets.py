@@ -133,6 +133,8 @@ def workbook(filename: str, tables: list[tuple[str, list[str], list[list]]]):
 def table(name, records):
     check_limit(len(records))
     title, columns = TABLES[name]
+    if name == "people" and records and "web_login" in records[0]:
+        columns = {**columns, "회원 아이디": "web_login"}
     if name == "applications" and records:
         kinds = {row["kind"] for row in records}
         omit = set()
@@ -230,6 +232,17 @@ OPERATOR_ACTIONS = {
     "login": "운영자 로그인",
     "logout": "운영자 로그아웃",
     "operator.created": "운영자 등록",
+    "excel.operators": "운영 계정 Excel 저장",
+    "operator.joined": "운영자 초대 수락",
+    "operator.team_invite": "운영자 초대",
+    "operator.team_recover": "운영자 복구 코드 발급",
+    "operator.team_revoke": "운영자 코드 회수",
+    "operator.team_enable": "운영자 이용 재개",
+    "operator.team_disable": "운영자 이용 중지",
+    "operator.team_logout": "운영자 접속 종료",
+    "operator.team_promote": "운영 계정 관리 권한 부여",
+    "operator.team_demote": "운영 계정 관리 권한 해제",
+    "operator.team_review": "운영자 권한 검토",
     "operator.password": "비밀번호 변경",
     "operator.logout_others": "다른 접속 종료",
     "branding": "로고·강조색 변경",
@@ -259,6 +272,26 @@ def operator_action(row):
 
 
 TABLES = {
+    "operators": (
+        "서비스 운영자",
+        {
+            "운영자 아이디": "login",
+            "계정 권한": label("role", {"manager": "계정 관리자", "staff": "운영자"}),
+            "상태": label(
+                "status",
+                {
+                    "active": "활성",
+                    "disabled": "중지",
+                    "invited": "초대 중",
+                    "expired": "초대 필요",
+                },
+            ),
+            "접속 수": "sessions",
+            "최근 로그인": date_cell("last_login"),
+            "검토 일시": date_cell("reviewed_at"),
+            "다음 검토일": lambda r: r["review_due"].isoformat() if r["review_due"] else None,
+        },
+    ),
     "clubs": (
         "동아리 목록",
         {

@@ -165,7 +165,7 @@ def changes(
             strpos(lower(concat_ws(chr(31),c.action,c.snapshot->>'workspace')),%(q)s)>0))
         OR (%(by)s IN ('any','actor') AND strpos(lower(o.login),%(q)s)>0)
         OR (%(by)s IN ('any','target') AND strpos(lower(concat_ws(chr(31),g.name,g.slug,c.org_id,
-           c.snapshot->>'target_id',c.snapshot->>'device_id',c.snapshot->>'site_id',
+           c.snapshot->>'target_id',c.snapshot->>'staff_login',c.snapshot->>'device_id',c.snapshot->>'site_id',
            c.snapshot->>'site',c.snapshot->>'device')),%(q)s)>0)
         OR (%(by)s IN ('any','record') AND strpos(concat_ws(chr(31),c.id,c.snapshot->>'audit_id'),%(q)s)>0)
         ))"""
@@ -196,25 +196,54 @@ def changes(
 
 
 @router.get("/organizations/{org_id}/administrators")
-def administrators(org_id: UUID, ctx: Operator = Depends(operator), excel: bool = False):
+def administrators(
+    org_id: UUID,
+    ctx: Operator = Depends(operator),
+    excel: bool = False,
+    q: str = Query("", max_length=80, pattern=r"^[^\x00-\x1f\x7f]*$"),
+    role: Literal["owner", "manager", "auditor"] | None = None,
+    site_id: UUID | None = None,
+    enabled: bool | None = None,
+    connected: bool | None = None,
+):
     bind(ctx.conn, org_id)
     needed(ctx.conn.execute("SELECT id FROM fp.organizations WHERE id=%s", (org_id,)).fetchone())
     admins = ctx.conn.execute(
-        """SELECT a.id,a.login,a.role,a.enabled,a.site_id,w.name AS site_name,
+        """WITH accounts AS (SELECT a.id,a.login,a.role,a.enabled,a.site_id,w.name AS site_name,
         (SELECT count(*) FROM fp.sessions s WHERE a.org_id=s.org_id AND a.id=s.admin_id
             AND s.expires_at>now() AND s.login_epoch=g.login_epoch) AS sessions
         FROM fp.admins a JOIN fp.organizations g ON g.id=a.org_id
         LEFT JOIN fp.workplaces w ON w.org_id=a.org_id AND w.id=a.site_id
-        WHERE a.org_id=%s AND w.deleted_at IS NULL ORDER BY (a.role='owner') DESC,a.login""",
-        (org_id,),
+        WHERE a.org_id=%(org)s AND w.deleted_at IS NULL)
+        SELECT *, (SELECT count(*) FROM accounts WHERE role='owner' AND enabled) AS owners
+        FROM accounts WHERE (%(role)s::text IS NULL OR role=%(role)s)
+            AND (%(enabled)s::boolean IS NULL OR enabled=%(enabled)s)
+            AND (%(site)s::uuid IS NULL OR site_id=%(site)s)
+            AND (%(connected)s::bool IS NULL OR (sessions>0)=%(connected)s)
+            AND (strpos(lower(login),%(q)s)>0 OR strpos(lower(site_name),%(q)s)>0)
+        ORDER BY (role='owner') DESC,login""",
+        dict(
+            org=org_id,
+            role=role,
+            site=site_id,
+            enabled=enabled,
+            connected=connected,
+            q=q.strip().lower(),
+        ),
     ).fetchall()
+    owner_count = admins[0]["owners"] if admins else 0
+    for row in admins:
+        del row["owners"]
     if excel:
         return sheets.operator_file(ctx, "administrators", admins, org_id=org_id)
     sites = ctx.conn.execute(
         """SELECT id,name,location,enabled FROM fp.workplaces WHERE org_id=%s AND deleted_at IS NULL ORDER BY name""",
         (org_id,),
     ).fetchall()
-    return {"admins": admins, "sites": sites}
+    result = {"admins": admins, "sites": sites}
+    if q or role or site_id or enabled is not None or connected is not None:
+        result["owners"] = owner_count
+    return result
 
 
 def amended(ctx: Operator, org_id: UUID, action: str, subject: str | None = None):
@@ -310,7 +339,7 @@ def account_activity(request: Request, ctx: Operator = Depends(operator)):
         """SELECT action,created_at FROM control.changes
            WHERE operator_id=%s AND org_id IS NULL
            AND action IN ('login','logout','operator.created','operator.password','operator.logout_others',
-               'operator.recovery_issued','operator.recovered','operator.end_session')
+               'operator.recovery_issued','operator.recovered','operator.joined','operator.end_session')
            ORDER BY id DESC LIMIT 8""",
         (ctx.id,),
     ).fetchall()

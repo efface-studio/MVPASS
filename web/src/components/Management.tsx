@@ -271,6 +271,7 @@ export function People({ ctx, initial = "", add, panel, focus }: {
   const [enabled,setEnabled]=useState("");
   const [face,setFace]=useState("");
   const [expiry,setExpiry]=useState("");
+  const [account,setAccount]=useState("all");
   const [webAccounts,showAccounts]=useState(panel==="members");
   const [config,editForm]=useState(panel==="signup");
   const [answers,viewAnswers]=useState<Person>();
@@ -278,7 +279,8 @@ export function People({ ctx, initial = "", add, panel, focus }: {
   const [page,setPage] = useState(0);
   const [dialog,open] = useState<{action:PersonAction;person?:Person} | undefined>(add && ctx.session.role === "owner" ? {action:"add"} : undefined);
   const size = 20;
-  const criteria={q,enabled,face,expiry,site_id:ctx.site};
+  const showLogin = ctx.session.role === "owner" && can(ctx.session,"member");
+  const criteria={q,enabled,face,expiry,site_id:ctx.site,account:showLogin ? account : undefined};
   const data = useResource<Page<Person>>("/people"+query({...criteria,limit:size,offset:page*size}),ctx.revision,10000);
   const details = data.data?.items.find(p=>p.id===selected);
   const owner = ctx.session.role === "owner", writer = ctx.session.role !== "auditor";
@@ -287,7 +289,7 @@ export function People({ ctx, initial = "", add, panel, focus }: {
   const settings = writer && can(ctx.session,"forms") && active;
   return <section className="people-list"><div className="list-tools">
     <form className="actions" onSubmit={e => { e.preventDefault(); setSearch(textField(new FormData(e.currentTarget),"q")); setPage(0); }}>
-      <label className="search"><Search size={16}/><input type="search" name="q" placeholder="이름, 소속, 사용자 번호" aria-label="사용자 검색" value={draft} onChange={e=>editSearch(e.target.value)} maxLength={80}/></label><button className="btn">검색</button>
+      <label className="search"><Search size={16}/><input type="search" name="q" placeholder={showLogin ? "이름, 소속, 번호, 아이디" : "이름, 소속, 사용자 번호"} aria-label="사용자 검색" value={draft} onChange={e=>editSearch(e.target.value)} maxLength={80}/></label><button className="btn">검색</button>
     </form>
     <div className="list-buttons">
       <ExcelButton ctx={ctx} name="사용자" path={"/people"+query({...criteria,excel:"true"})}/>
@@ -304,11 +306,13 @@ export function People({ ctx, initial = "", add, panel, focus }: {
         options={[{value:"",label:"얼굴 등록 전체"},{value:"registered",label:"사업장 등록"},
           ...(ctx.session.operations?.face_sharing?[{value:"shared",label:"다른 사업장 공유"}]:[]),
           {value:"local",label:"기기 내 등록"},{value:"none",label:"얼굴 미등록"}]}/>}
+      {showLogin && <Picker label="회원 아이디 연결" value={account} onChange={value=>{setAccount(value);setPage(0);}}
+        options={[{value:"all",label:"회원 아이디 전체"},{value:"linked",label:"아이디 연결"},{value:"unlinked",label:"아이디 미연결"}]}/>}
       <Picker label="이용 기간" value={expiry} onChange={value=>{setExpiry(value);setPage(0);}}
         options={[{value:"",label:"이용 기간 전체"},{value:"expired",label:"기간 만료"},
           {value:"week",label:"7일 내 만료"},{value:"days30",label:"30일 내 만료"},{value:"month",label:"이번 달 만료"}]}/>
-      {(enabled || face || expiry || q) && <button className="link" type="button" onClick={()=>{
-        editSearch("");setSearch("");setEnabled("");setFace("");setExpiry("");setPage(0);
+      {(enabled || face || expiry || q || account!=="all") && <button className="link" type="button" onClick={()=>{
+        editSearch("");setSearch("");setEnabled("");setFace("");setExpiry("");setAccount("all");setPage(0);
       }}>초기화</button>}
       {data.data && <span className="list-count" role="status">총 <b>{data.data.total.toLocaleString()}명</b></span>}
     </div>
@@ -318,7 +322,8 @@ export function People({ ctx, initial = "", add, panel, focus }: {
         <th>사용자</th><th>소속</th><th>사업장</th>{can(ctx.session,"face") && <th>얼굴 등록</th>}<th>상태</th><th>관리</th>
       </tr></thead><tbody>{data.data.items.map(person => {
         const memberships = person.permissions.filter(p => !ctx.site || p.site_id === ctx.site);
-        return <tr key={person.id}><td data-label="사용자"><b>{person.name}</b><small>{person.employee_no}</small></td><td data-label="소속">{person.affiliation || "—"}</td>
+        return <tr key={person.id}><td data-label="사용자"><b>{person.name}</b><small>{person.employee_no}</small>
+          {person.web_login && <small>아이디 {person.web_login}</small>}</td><td data-label="소속">{person.affiliation || "—"}</td>
           <td data-label="사업장">{memberships.length ? memberships.map(p => <span className="member" key={p.site_id}>{p.site_name}{!p.enabled && " · 이용 중지"}{expiry && <small>{localDate(p.ends).replace("T"," ")} 종료</small>}</span>) : "소속 없음"}</td>
           {can(ctx.session,"face") && <td data-label="얼굴 등록"><FaceRegistration memberships={memberships}/></td>}
           <td data-label="상태"><State current={person.enabled}/></td>
