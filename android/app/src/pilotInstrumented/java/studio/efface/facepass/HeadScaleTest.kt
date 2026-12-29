@@ -3,7 +3,6 @@ package studio.efface.facepass
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.mlkit.vision.face.FaceDetection
 import org.junit.Test
-import java.io.File
 
 /** Separate opt-in experiment; gallery variations never change feature extraction. */
 class HeadScaleTest {
@@ -12,11 +11,11 @@ class HeadScaleTest {
         require(InstrumentationRegistry.getArguments().getString("paired") == "true")
         val batches = inputs.flatMap { HeadFrame.schedule(it, scale = true) }
         require(batches.all { it.first().task in setOf("reference", "probe") })
-        val pairing = HeadPairing()
         val sampler = HeadSampler()
         val sources = sortedMapOf<String, HeadScale>()
         val groups = sortedMapOf<String, HeadScale.Group>()
-        File(inputs.first().parentFile, "scale.tsv").bufferedWriter().use { out ->
+        headEvidence(inputs.first().parentFile, "scale") { out, pairing ->
+            checkNotNull(pairing)
             FaceDetection.getClient(kioskDetectorOptions()).use { detector ->
                 TrialLandmarks(Replay.context).use { mesh ->
                     TrialModels(Replay.context).use { models ->

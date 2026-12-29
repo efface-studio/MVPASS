@@ -20,9 +20,7 @@ internal class HeadScale {
         val labels get() = ids.joinToString("").ifEmpty { "-" }
 
         fun assess(probes: List<Vector>, source: String, visit: HeadFrame, out: Writer, pairing: HeadPairing) {
-            val (decision, scores) = pairing.assess(probes, records)
-            out.evidence("Q", visit.dir.name, visit.visit, source, labels, decision.reason,
-                decision.index?.let(ids::get) ?: "-", scores.joinToString(",") { decimal(it) }.ifEmpty { "-" })
+            pairing.write(probes, records, ids, source, visit, out)
         }
     }
 
