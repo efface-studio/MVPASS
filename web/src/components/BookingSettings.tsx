@@ -10,6 +10,7 @@ import { validateConditions } from "@/lib/conditions";
 import { BookingImpact, type Impact, type Review } from "./BookingImpact";
 import { CalendarEditor, validateCalendar } from "./CalendarEditor";
 import { PolicyPreview } from "./PolicyPreview";
+import { RoomPartySettings } from "./RoomPartySettings";
 import { ConditionsEditor } from "./ConditionsEditor";
 import { Picker } from "./Picker";
 import { Numeric, Toggle } from "./PolicyControls";
@@ -85,6 +86,7 @@ export function BookingSettings({ctx,close}:ManagementProps) {
             <p>키오스크 접수, 당일 예약, 즉시 확정을 켜고 사전 마감을 0분으로 설정하세요.</p>
           </>}
         </>}
+        <RoomPartySettings options={draft.roster} accounts={can(ctx.session,"member")} change={roster=>modify({...draft,roster})}/>
         <h3>세부 이용 조건</h3>
         <ConditionsEditor ctx={ctx} site={site} kind="room" units={assets.data?.find(a=>a.id===room)?.units} automatic={draft.automatic} rules={conditions}
           update={patch=>modify({...draft,conditions:{...conditions,...patch}})}/>

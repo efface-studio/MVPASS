@@ -1,6 +1,7 @@
 export interface Hours { start:number; end:number }
 export interface Block extends Hours { day:string; reason:string }
 export interface Booking {
+  roster?:import("./roomParty").RosterPolicy|null;
   interval:number;
   start_interval?:number|null;
   minimum?:number;
