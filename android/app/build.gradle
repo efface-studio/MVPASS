@@ -45,6 +45,8 @@ android {
             main.assets.srcDir pilotFiles
             test.java.srcDir 'src/pilotTest/java'
             androidTest.java.srcDir 'src/pilotInstrumented/java'
+            // Synthetic/bench comparison code must not enter either kiosk APK.
+            androidTest.java.srcDir 'src/pilotStudy/java'
             androidTest.assets.srcDir '../../.local/android-replay'
         }
         main.assets.srcDirs += '../../common/catalog'
