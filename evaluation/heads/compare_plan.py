@@ -39,6 +39,7 @@ class Candidate:
     repeat_scale_mixed: bool = False
     gallery_revisions: tuple[str, ...] = ()
     enrollment_commit: str | None = None
+    deferred_commit: str | None = None
 
     def __post_init__(self):
         check(self.platform in PLATFORMS, "platform")
@@ -50,6 +51,14 @@ class Candidate:
                 and isinstance(self.enrollment_commit, str)
                 and re.fullmatch(r"[0-9a-f]{40}", self.enrollment_commit),
                 "requires Apple first-sweep registration revision",
+            )
+        if self.deferred_commit is not None:
+            check(
+                self.enrollment_commit
+                and isinstance(self.deferred_commit, str)
+                and self.deferred_commit != self.enrollment_commit
+                and re.fullmatch(r"[0-9a-f]{40}", self.deferred_commit),
+                "requires distinct deferred registration revision",
             )
         if self.gallery_revisions:
             check(

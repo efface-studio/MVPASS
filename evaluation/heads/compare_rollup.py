@@ -18,6 +18,7 @@ from compare_summary import cells, frame_rows, paired, visit_row
 from compare_trials import STAGES, cohorts, compare, registration_rows, verify_primary
 from compare_visibility import describe
 from enrollment_light import record as record_enrollment
+from enrollment_sequence import record as record_sequence
 from evidence import Evidence
 from frame_quality import campaign as optical_campaign
 from frame_quality import summary as optical_summary
@@ -269,6 +270,8 @@ class Report:
                 record_gallery(self, c)
             if c.enrollment_commit:
                 record_enrollment(self, c)
+            if c.deferred_commit:
+                record_sequence(self, c)
             if c.version != "locked":
                 self.entries.append(
                     {
@@ -360,6 +363,8 @@ class Report:
             "phoneExceptions": self.rows["phone_exceptions"],
             "light": self.rows["enrollment_light"],
             "lacking": self.rows["enrollment_unfinished"],
+            "sequence": self.rows["registration_sequence"],
+            "changes": self.rows["registration_change"],
             "motionPanels": self.rows["motion_panels"],
             "risk": self.rows["risk"],
             "confusions": self.rows["risk_groups"],
