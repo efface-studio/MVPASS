@@ -65,6 +65,15 @@ async function inspect(browser, width) {
       }
     }
     const alerts = page.locator("#safety > p");
+    const coverage = data.coverage.filter(candidate);
+    assert.equal(await page.locator("#coverage").isVisible(), !!coverage.length);
+    assert.equal(await page.locator("#coverage-review tr td:last-child").count(), coverage.length);
+    for (const row of [...data.safety.filter(candidate),...data.repeats.filter(candidate)]) {
+      const methods = coverage.filter(x => x.study === row.study && x.repeat === Number("changed_scores" in row));
+      if (!methods.length && engine === "iphone-replay") continue;
+      for (const k of ["total", "members", "nonmembers", "blocked"])
+        assert.equal(methods.reduce((sum, x) => sum + x[k], 0),row[k]);
+    }
     const direct = data.direct.filter(candidate);
     assert.equal(await page.locator("#decisions").isVisible(), !!direct.length);
     if (direct.length) {
