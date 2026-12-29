@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, ChevronsUpDown, X } from "lucide-react";
 import { Picker } from "../Picker";
 import { ExcelButton } from "../ExcelButton";
 import { Empty, Loading, Modal, Pager } from "../Shared";
+import { pickedQuery, SelectPage } from "./PageSelection";
 import { DensityButton, useDetailPanel } from "./WorkspaceFrame";
 
 type Sort = { key:string; descending:boolean };
@@ -33,15 +34,6 @@ interface GridProps<T extends Identified> {
   page:number; move:(page:number)=>void; scope:string; filters:ReactNode;
   file?:string; sheet?:string; empty:ReactNode; inspect:(row:T)=>ReactNode;
   open?:(row:T)=>void; className?:string;
-}
-
-function SelectPage({ total, selected, change }: { total:number; selected:number; change:(checked:boolean)=>void }) {
-  const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (ref.current) ref.current.indeterminate = selected > 0 && selected < total;
-  }, [selected, total]);
-  return <input type="checkbox" ref={ref} aria-label="현재 페이지 전체 선택"
-    checked={selected===total && total>0} onChange={event=>change(event.target.checked)}/>;
 }
 
 function Divider({ set }: {set:(width:number | undefined)=>void}) {
@@ -106,7 +98,7 @@ export function RecordGrid<T extends Identified>(props:GridProps<T>) {
   const split = inline && panel && !!selected;
   const style:CSSProperties & {"--panel-width"?:string} = {"--panel-width":width ? width+"px" : undefined};
   const onScreen = checked.length>0;
-  const exportPath = props.sheet && (props.sheet + checked.map(id=>"&picked="+encodeURIComponent(id)).join(""));
+  const exportPath = props.sheet && (props.sheet + pickedQuery(checked));
   function choose(row:T) {
     pick(row.id);
     if (!inline) show(row.id);
@@ -182,7 +174,7 @@ export function RecordGrid<T extends Identified>(props:GridProps<T>) {
         <table className="desk-table" ref={table}>
           <thead><tr>
             {props.file && <th className="desk-check" scope="col">
-              <SelectPage total={items.length} selected={checked.length} change={on=>select({scope,ids:on?items.map(row=>row.id):[]})}/>
+              <label><SelectPage total={items.length} selected={checked.length} change={on=>select({scope,ids:on?items.map(row=>row.id):[]})}/></label>
             </th>}
             {columns.map(col=>{
               const sorted=grid.order?.key===col.key;
@@ -201,7 +193,7 @@ export function RecordGrid<T extends Identified>(props:GridProps<T>) {
                 if (event.target instanceof Element && !event.target.closest("input,button,a,label") && !window.getSelection()?.toString()) choose(row);
               }}>
               {props.file && <td className="desk-check">
-                <label><input type="checkbox" aria-label={label(row)+" 선택"} checked={checked.includes(row.id)}
+                <label><input className="row-select" type="checkbox" aria-label={label(row)+" 선택"} checked={checked.includes(row.id)}
                   onChange={event=>select({scope,ids:event.target.checked?[...checked,row.id]:checked.filter(id=>id!==row.id)})}/></label>
               </td>}
               {columns.map((column,i)=><td key={column.key} data-label={column.title}>

@@ -117,10 +117,34 @@
 .desk-scroll { border-top: 1px solid var(--desk-stroke); flex: 1 0 0; overflow: auto; min-width: 0; scrollbar-width: thin; }
 .desk-scroll:focus-visible { outline-offset: -2px; }
 .desk-shell .desk-table { width: 100%; min-width: 620px; border-collapse: separate; border-spacing: 0; text-align: left; font-size: 13px; }
-.desk-table :is(th,td) { padding: 0 12px; border-bottom: 1px solid var(--edge); vertical-align: middle; }
+.desk-table :is(th,td) { padding: 0 12px; border-bottom: 1px solid #cbd3df; vertical-align: middle; }
 .desk-table .desk-check { width: 36px; min-width: 36px; padding: 0 0 0 12px; }
 .desk-shell .desk-check label { display: flex; flex-direction: row; justify-content: center; gap: 0; font-size: 0; align-items: center; min-height: calc(var(--desk-row) - 1px); width: 100%; cursor:pointer; }
-.desk-table .desk-check input { display: block; margin: 0 auto; width: 14px; height: 14px; accent-color: var(--color-sea); }
+.desk-shell th.desk-check label { min-height: 35px; }
+.desk-shell input.row-select[type=checkbox] {
+  appearance: none; display: grid; place-items: center; box-sizing: border-box;
+  margin: 0; padding: 0; width: 16px; height: 16px; border: 1px solid #96a2b5; border-radius: 4px;
+  color: white; accent-color: var(--color-sea);
+}
+.desk-shell input.row-select:is(:checked,:indeterminate) {
+  background-color: var(--color-sea); border-color: var(--color-sea);
+}
+.desk-shell input.row-select:checked::after {
+  box-sizing: border-box; width: 9px; height: 5px; transform: translateY(-1px) rotate(-45deg);
+}
+.desk-shell input.row-select:indeterminate::after {
+  content: ""; width: 8px; height: 2px; border: 0; border-radius: 1px;
+  transform: none; background: currentColor;
+}
+.desk-shell label:hover input.row-select { border-color: var(--color-sea); }
+.desk-shell input.row-select:focus-visible { outline: 2px solid var(--color-sea); outline-offset: 2px; }
+@media (pointer: coarse), (max-width: 940px) {
+  .desk-shell input.row-select[type=checkbox] { width: 19px; height: 19px; }
+}
+@media (forced-colors: active) {
+  .desk-shell input.row-select[type=checkbox] { appearance: auto; }
+  .desk-shell input.row-select[type=checkbox]::after { display: none; }
+}
 .desk-table th {
   position: sticky; top: 0; z-index: 1; color: #5d6575; background: var(--table-head);
   height: 36px; font-size: 12px; font-weight: 600; text-align: left; white-space: nowrap;
@@ -289,7 +313,6 @@
   .desk-scroll { border-top: 0; height: auto; max-height: none; min-height: 0; }
   .desk-shell .desk-table, .desk-table tbody { display: block; width: 100%; min-width: 0; }
   .desk-table thead { display: none; }
-  .desk-table .desk-check input { width: 17px; height: 17px; }
   .desk-mobile-order { display: flex; align-items: center; gap: 5px; background: var(--table-head);
     border-block: 1px solid var(--desk-stroke); padding: 4px 10px; }
   .desk-shell .desk-mobile-order .pick-trigger { width: auto; min-width: 0; min-height: 38px; max-width: 60%;
@@ -298,10 +321,9 @@
   .desk-shell label.desk-select-visible {
     flex-direction: row; align-items: center; gap: 8px; font-size: 13px; white-space: nowrap; min-height: 38px; padding-left: 3px;
   }
-  .desk-shell .desk-select-visible input { width: 17px; height: 17px; accent-color: var(--color-sea); }
   .desk-table tbody tr {
     position: relative; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px 12px;
-    border-bottom: 1px solid var(--edge); padding: 14px;
+    border-bottom: 1px solid #cbd3df; padding: 14px;
   }
   .desk-table tbody tr:has(.desk-check) { padding-left: 43px; }
   .desk-shell .desk-table tbody td { padding: 0; border: none; min-width: 0; height: auto; font-size: 12px; white-space: normal; }
