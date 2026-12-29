@@ -139,6 +139,7 @@ struct Checks {
         precondition(NativeDetail.trackingWidth(narrow, crop(68), crop(69, eye: 50)) == 50)
         precondition(NativeDetail.trackingWidth(narrow, crop(68), crop(69, x: 68)) == nil)
         try checkAdmissionGroups(a, b)
+        SurfaceChecks.run()
         print("paired checks passed")
     }
 
