@@ -61,32 +61,32 @@ function CompanyPanel({row,user,mode}:{row:Customer;user:Operator;mode:Mode}) {
   </>;
 }
 
-function PlanSummary({data,user,choose}:{data:Overview;user:Operator;choose:(name:string)=>void}) {
+function PlanSummary({data,user,active,choose}:{data:Overview;user:Operator;active:string;choose:(name:string)=>void}) {
   const counts=tiers.map(plan=>({plan,n:data.plans.find(x=>x.plan===plan)?.total??0}));
   return <div className="desk-plans">
     <div><h2>등급별 기관</h2><a href="#features">등급 보기 <ChevronRight size={13}/></a></div>
     <div className="desk-totals-track" aria-hidden>{counts.map(({plan,n})=>
       n>0?<i key={plan} data-plan={plan} style={{flexGrow:n}}/>:null)}</div>
     <div className="desk-legend">{counts.map(({plan,n})=>
-      <button key={plan} type="button" data-plan={plan} onClick={()=>choose(plan)}>
+      <button key={plan} type="button" data-plan={plan} aria-pressed={active===plan} onClick={()=>choose(active===plan?"":plan)}>
         {user.plans[plan]} <strong>{n.toLocaleString()}</strong>
       </button>)}</div>
   </div>;
 }
 
-function Totals({data,user,select,pending}:{data:Overview;user:Operator;select:(state:string,plan?:string)=>void;
+function Totals({data,user,select,pending,state,plan}:{data:Overview;user:Operator;state:string;plan:string;select:(state:string,plan?:string)=>void;
   pending:{data?:{total:number};error?:string}}) {
   return <>
     <section className="desk-summary" aria-label="기관 현황">
-      <div className="desk-totals">
+      <div className="desk-totals" role="group" aria-label="기관 목록 필터">
         {([["","전체 기관",data.total,Building2],["true","이용 중",data.active,CircleCheck],
           ["false","일시 중지",data.total-data.active,CirclePause],["recent","최근 30일 신규",data.recent,CalendarPlus]] as const)
           .map(([id,label,n,Icon])=>
-            <button key={id} type="button" onClick={()=>select(id)}>
+            <button key={id} type="button" aria-pressed={id===state && (id!=="" || !plan)} onClick={()=>select(id)}>
               <span><Icon aria-hidden/>{label}</span><strong>{n.toLocaleString()}<small>곳</small></strong>
             </button>)}
       </div>
-      <PlanSummary data={data} user={user} choose={plan=>select("",plan)}/>
+      <PlanSummary data={data} user={user} active={plan} choose={plan=>select("",plan)}/>
     </section>
     {data.inbox && <section className="desk-queue" aria-label="상담 및 승인 현황">
       <a href="#inquiries?status=new" title={"24시간 이상 대기 "+data.inbox.waiting_day.toLocaleString()+"건"}>
@@ -150,7 +150,7 @@ export function OrganizationList({user,revision,mode,filters,summary=false}:Work
   </>;
   let top:ReactNode;
   if(summary) {
-    top=overview.data ? <Totals data={overview.data} user={user} select={reset} pending={pending}/> :
+    top=overview.data ? <Totals data={overview.data} user={user} select={reset} pending={pending} state={enabled} plan={plan}/> :
       <Loading shape="dashboard" error={overview.error}/>;
   } else {
     top=<DeskHeading title={pageTitles[mode]}>{mode==="list"&&<AddCustomer/>}</DeskHeading>;

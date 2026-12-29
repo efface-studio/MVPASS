@@ -39,13 +39,23 @@
   align-items: flex-start; padding: 0 clamp(12px,1.65vw,36px); white-space: nowrap;
   border-right: 1px solid var(--desk-stroke);
 }
-.desk-totals button:hover { background: color-mix(in srgb,var(--color-sea) 3%,white); }
+.desk-totals button { position: relative; }
+.desk-totals button::after {
+  content: ""; position: absolute; left: 9%; right: 9%; bottom: -10px;
+  height: 3px; background: transparent; border-radius: 2px;
+}
+.desk-totals button:hover::after { background: #c3c9d5; }
+.desk-totals button[aria-pressed=true]::after { background: var(--color-sea); }
+.desk-totals button[aria-pressed=true] > span { color: var(--color-sea); font-weight: 650; }
 .desk-totals button > span { font-size: 12.5px; gap: 7px; color: #535c6c; font-weight: 500; }
 .desk-totals svg { width: 16px; height: 16px; stroke-width: 1.65; color: var(--color-sea); }
 .desk-totals button:nth-child(2) svg { color: #008461; }
 .desk-totals button:nth-child(3) svg { color: #c16c0a; }
 .desk-totals strong { font-size: 29px; font-weight: 660; line-height: 1.14; letter-spacing: -.04em; margin-left: 1px; }
-.desk-totals button:first-child strong { color: var(--color-sea); }
+.desk-totals button[aria-pressed=true] strong, .desk-totals button[aria-pressed=true] small { color: var(--color-sea); }
+.desk-legend button[aria-pressed=true], .desk-legend button[aria-pressed=true] strong {
+  color: var(--color-sea); font-weight: 650; text-decoration: underline; text-underline-offset: 4px;
+}
 .desk-totals small { margin-left: 6px; font-size: 12px; font-weight: 500; color: var(--desk-muted); }
 .desk-plans { display: flex; flex-direction: column; flex: 1; justify-content: space-between; padding: 0 var(--desk-pad); gap: 8px; }
 .desk-plans > div { justify-content: space-between; }
@@ -243,6 +253,7 @@
   .desk-summary { display: block; padding: 13px 0; }
   .desk-totals button { padding-inline: 14px; min-height: 51px; }
   .desk-totals button:last-child { border-right: none; }
+  .desk-totals button::after { bottom: -5px; left: 13px; right: 13px; }
   .desk-totals strong { font-size: 24px; }
   .desk-plans { padding-top: 13px; margin-top: 13px; border-top: 1px solid var(--edge); }
   .desk-shell .desk-filters .pick-trigger, .desk-find,.desk-reset { min-height: 41px; }
