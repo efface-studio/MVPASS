@@ -3,7 +3,15 @@ import unittest
 from pathlib import Path
 
 from admission_trace import plan
-from gallery_summary import ATTEMPTS, METHODS, VISIT_RANGES, VISITORS, groups, load_gallery, outcome
+from gallery_summary import (
+    ATTEMPTS,
+    METHODS,
+    VISIT_RANGES,
+    VISITORS,
+    groups,
+    load_gallery,
+    outcome,
+)
 
 
 def fixture():
