@@ -441,6 +441,53 @@
       (absent ? " 추가 점검 " + n(absent) + "개 집단은 대상이 없어 미검증이에요." : "");
   }
 
+  function firstSweep(current) {
+    const rows = data.light.filter(current);
+    const target = id("first-sweep");
+    id("enrollment").hidden = !rows.length;
+    target.replaceChildren();
+    if (!rows.length) return {risk: 0, note: ""};
+    const scenes = { original: "기본", dim: "약광", bright: "밝게", sidelight: "측광", backlit: "역광" };
+    const normal = rows.filter(x => !x.control);
+    const controls = rows.filter(x => x.control);
+    const attempts = sum(normal, "attempts");
+    const successes = sum(normal, "registered");
+    const met = sum(normal, "meets_95");
+    const sorted = normal.slice().sort((a, b) => a.mm - b.mm || a.hz - b.hz);
+    const labels = x => n(x.mm / 1000) + "m · " + x.hz + "Hz";
+    const times = x => x.registered ? (x.p95_ms / 1000).toFixed(2) + "초" : "—";
+    const finish = successes && normal.every(x => !x.registered || x.p95_ms <= 5000)
+      ? "가 5초 안에 끝났어요." : "가 완료됐어요.";
+    target.append(el("p", n(attempts) + "회 중 " + n(successes) + "회(" + percent(successes, attempts) +
+      ")" + finish + " 95% 이상 등록된 조건은 " + n(normal.length) + "개 중 " + n(met) + "개예요.", "verdict"));
+    const details = [];
+    const matrix = sorted.filter(x => x.scenario === "light-original").map(x => {
+      const values = Object.entries(scenes).map(([key, name]) => {
+        const item = sorted.find(a => a.mm === x.mm && a.hz === x.hz && a.scenario === "light-" + key);
+        details.push([labels(x), name, times(item), n(item.unfinished), n(item.progress_drop_attempts), n(item.progress_zero_attempts)]);
+        return el("b", ratio(item.registered, item.attempts), item.meets_95 ? "" : "bad");
+      });
+      return [labels(x), ...values];
+    });
+    target.append(table("거리와 조명에 따른 등록 완료", ["거리 · 관측 빈도", ...Object.values(scenes)], matrix));
+    const failures = data.lacking.filter(x => current(x) && x.scenario.startsWith("light-"));
+    const poses = {front: "정면", left: "왼쪽", right: "오른쪽", up: "위", down: "아래", multiple: "여러 방향"};
+    const why = Object.entries(poses).map(([key, label]) =>
+      [label, failures.filter(x => x.lacking === key).length]).filter(([, count]) => count);
+    if (why.length) target.append(el("p", "미완료 " + n(failures.length) + "회에서 표본이 부족했던 방향은 " +
+      why.map(([label, count]) => label + " " + n(count) + "회").join(", ") + "였어요."));
+    const extra = el("details");
+    extra.append(el("summary", "등록 시간과 진행률 초기화 확인"));
+    extra.append(table("각 조건에서 등록에 가장 오래 걸린 시도",
+      ["거리 · 관측 빈도", "조명", "최장 시간", "미완료", "진행률 감소", "초기화"], details));
+    extra.append(el("p", "완료된 시도만 집계한 영상 경과 시간이에요. 15Hz와 30Hz는 같은 장면을 다른 빈도로 읽었어요. 실제 카메라 측정은 남아 있어요. 등록 보완본 " + rows[0].supplement.slice(0, 12)));
+    const risk = sum(controls, "registered");
+    extra.append(el("p", "평면·깊이 누락·RGB 재생 " + n(sum(controls, "attempts")) +
+      "회 중 등록은 " + n(risk) + "회예요. 이 결과로 사진이나 재생 영상의 차단율을 알 수 없어요."));
+    target.append(extra);
+    return {risk, note: risk ? " 대조 입력에서 등록된 사례가 " + n(risk) + "건 있어요." : ""};
+  }
+
   function admissionReview(current) {
     const rows = data.admission.filter(current);
     const target = id("joint-review");
@@ -685,6 +732,7 @@
     const coverageNote = coverage(x => platform(x) && x.version === version);
     const mixed = changingTrack(x => platform(x) && x.version === version);
     const gallery = admissionReview(x => platform(x) && x.version === version);
+    const sweep = firstSweep(x => platform(x) && x.version === version);
     decisionReview(engine, version);
     const dynamic = isPhone ? 0 : audit("dynamic", sessions, data.dynamic.filter(platform), version);
     if (isPhone) {
@@ -697,13 +745,13 @@
     const missed = c.panels.reduce((acc, p) => acc + p.matrix.length - p.passed, fresh.missed);
     const repeats = data.repeats.filter(x => platform(x) && x.version === version);
     const repeated = sum(repeats, "blocked");
-    id("release").textContent = still + dynamic + repeated + mixed + gallery.risk ? "배포 불가" : "배포 보류";
+    id("release").textContent = still + dynamic + repeated + mixed + gallery.risk + sweep.risk ? "배포 불가" : "배포 보류";
     const ranMotion = data.dynamic.some(x => platform(x) && x.version === version && x.total > 0);
     const risk = "전체 명단에서 오선택 " + n(still) + "건" +
       (ranMotion ? ", 연속 인증에서 " + n(dynamic) + "건을 확인했어요." : " · 연속 인증은 미검증이에요.");
     const repeatNote = repeats.length ? " 동일 입력 재검사에서 오선택 " + n(repeated) + "건이에요." : "";
     const mixedNote = id("mixed").hidden ? "" : " 사람 교체 시험에서 " + n(mixed) + "건을 선택했어요.";
-    id("reason").textContent = risk + gallery.note + repeatNote + mixedNote + (missed ? " 주 명단에서 " + missed + "칸이 95% 미만이에요." :
+    id("reason").textContent = risk + gallery.note + sweep.note + repeatNote + mixedNote + (missed ? " 주 명단에서 " + missed + "칸이 95% 미만이에요." :
       " 실제 카메라 검증이 필요해요.") + (fresh.absent ? " 새 명단 " + fresh.absent + "칸은 미검증이에요." : "") + coverageNote;
   }
   id("dismiss").addEventListener("click", () => id("sheet").close());

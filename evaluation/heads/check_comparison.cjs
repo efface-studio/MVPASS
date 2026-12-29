@@ -67,8 +67,23 @@ async function inspect(browser, width) {
     await press("candidate", version);
     const candidate = x => x.engine === engine && x.version === version;
     const admissions = (data.admission || []).filter(candidate);
+    const firstSweeps = (data.light || []).filter(candidate);
+    assert.equal(await page.locator("#enrollment").isVisible(), !!firstSweeps.length);
+    if (firstSweeps.length) {
+      assert.equal(firstSweeps.length, 48);
+      const valid = firstSweeps.filter(x => !x.control);
+      assert.equal(valid.length, 30);
+      const totals = key => valid.reduce((t, x) => t + x[key], 0);
+      const text = await page.locator("#first-sweep .verdict").textContent();
+      assert.ok(text.includes(totals("attempts") + "회 중 " + totals("registered") + "회"));
+      assert.ok(text.includes("30개 중 " + totals("meets_95") + "개"));
+      const tables = page.locator("#first-sweep table");
+      assert.equal(await tables.first().locator("tbody tr").count(), 6);
+      assert.equal(await tables.last().locator("tbody tr").count(), 30);
+    }
     const blocked = [...data.safety, ...data.dynamic, ...data.repeats, ...data.mixed].some(x =>
-      candidate(x) && x.blocked) || admissions.some(x => x.method !== "direct" && (x.wrong || x.duplicate_wrong));
+      candidate(x) && x.blocked) || admissions.some(x => x.method !== "direct" && (x.wrong || x.duplicate_wrong)) ||
+      firstSweeps.some(x => x.control && x.registered);
     assert.equal(await page.locator("#release").textContent(), blocked ? "배포 불가" : "배포 보류");
     assert.equal(await page.locator("#admission").isVisible(), !!admissions.length);
     if (admissions.length) {
