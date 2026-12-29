@@ -10,6 +10,41 @@ from make_comparison import load_manifest, save_manifest
 
 
 class PlanTests(unittest.TestCase):
+    def test_mixed_repeat_requires_both_originals_and_an_independent_file(self):
+        params = {
+            "platform": "ap",
+            "version": "v4",
+            "commit": "abcd123",
+            "studies": ("core",),
+            "direct": True,
+            "scale_commit": "ae7123b",
+            "mixed": ("scale",),
+            "repeats": ("scale",),
+            "repeat_scale_mixed": True,
+        }
+        for key in ("mixed", "repeats"):
+            with self.assertRaises(ValueError):
+                Candidate(**{**params, key: ()})
+        trial = Candidate(**params)
+        with tempfile.TemporaryDirectory() as folder:
+            plan = object.__new__(Inputs)
+            plan.root = Path(folder)
+            plan.digests = {}
+            base = trial.folder(plan.root)
+            (base / "repeat").mkdir(parents=True)
+            first = base / "ap-mixed-scale.tsv"
+            first.write_bytes(b"1")
+            second = base / "repeat" / first.name
+            second.write_bytes(b"1")
+            plan.mixed_log(trial, "scale", direct=False)
+            with self.assertRaises(ValueError):
+                plan.mixed_log(trial, "scale", direct=False, repeat=True)
+            second.write_bytes(b"2")
+            self.assertEqual(
+                plan.mixed_log(trial, "scale", direct=False, repeat=True), second
+            )
+            self.assertIn("v4/repeat/" + first.name, plan.digests)
+
     def test_public_plan_omits_device_folders_and_reloads_revisions(self):
         with tempfile.TemporaryDirectory() as d:
             a = Candidate(
@@ -20,8 +55,10 @@ class PlanTests(unittest.TestCase):
                 ("ap-pairs",),
                 direct=True,
                 independent=("fourth",),
-                repeats=("fourth",),
-                mixed=("third",),
+                scale_commit="abcdef0",
+                repeats=("fourth", "scale"),
+                mixed=("third", "scale"),
+                repeat_scale_mixed=True,
             )
             path = Path(d) / "plan.json"
             with self.assertRaises(ValueError):

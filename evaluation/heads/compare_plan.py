@@ -36,6 +36,7 @@ class Candidate:
     direct: bool = False
     independent: tuple[str, ...] = ()
     mixed: tuple[str, ...] = ()
+    repeat_scale_mixed: bool = False
 
     def __post_init__(self):
         check(self.platform in PLATFORMS, "platform")
@@ -67,6 +68,14 @@ class Candidate:
             len(self.repeats) == len(set(self.repeats))
             and set(self.repeats) <= repeatable,
             "repeat must follow the same fresh trial",
+        )
+        check(
+            type(self.repeat_scale_mixed) is bool
+            and (
+                not self.repeat_scale_mixed
+                or "scale" in set(self.repeats) & set(self.mixed)
+            ),
+            "mixed repeat requires a first mixture and repeated scaling visit",
         )
         if self.scale_commit is not None:
             check(
@@ -227,10 +236,18 @@ class Inputs:
         self.digests[f"{version}/{path.name}"] = digest
         return path
 
-    def mixed_log(self, candidate, study, *, direct):
+    def mixed_log(self, candidate, study, *, direct, repeat=False):
         check(study in candidate.mixed, "undeclared mixed set")
         suffix = "" if study == "third" else "-" + study
         base = candidate.folder(self.root)
+        version = candidate.version
+        if repeat:
+            check(
+                study == "scale" and candidate.repeat_scale_mixed,
+                "undeclared mixed repeat",
+            )
+            base /= "repeat"
+            version += "/repeat"
         name = (
             candidate.platform
             + "-mixed"
@@ -242,9 +259,11 @@ class Inputs:
         check(len(options) == 1, f"expected one file for {name}")
         path = options[0]
         with path.open("rb") as stream:
-            self.digests[f"{candidate.version}/{path.name}"] = hashlib.file_digest(
-                stream, "sha256"
-            ).hexdigest()
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        if repeat:
+            first = self.digests.get(f"{candidate.version}/{path.name}")
+            check(first and first != digest, "missing or copied mixed pass")
+        self.digests[f"{version}/{path.name}"] = digest
         return path
 
     def static(self, platform):
