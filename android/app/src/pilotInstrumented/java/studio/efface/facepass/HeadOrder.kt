@@ -25,6 +25,9 @@ internal class HeadOrder {
             out.evidence("P", source, a, b, if (block) 1 else 0, decimal(pairs.last()),
                 decimal(pairs[12]), pairs.count { it >= TrialMatcher.REFERENCE })
         }
+        val reverse = HeadRoster()
+        for (id in candidates.keys.reversed()) reverse.register(id, candidates.getValue(id))
+        result["reverse-$source"] = reverse
         return result
     }
 }

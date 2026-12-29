@@ -26,6 +26,9 @@ struct Order {
                     pairs.filter { $0 >= LocalMatch.reference }.count)
             }
         }
+        var reverse = Roster()
+        for id in ids.reversed() { _ = reverse.register(id, candidates[id]!) }
+        options["reverse-" + source] = reverse
         return options
     }
 }
