@@ -75,3 +75,58 @@ done
 ```
 
 `rgb`는 영상만 사용한다. `mesh`는 가상 깊이, `plane`은 일정 거리의 평면, `absent`는 모두 0인 깊이 격자다. `solo`와 `pairs`는 매 등록마다 명단을 비우며, 후자만 성공한 등록마다 독립적인 방문 대조를 수행한다.
+
+## Android 경로
+
+JDK 17과 Android SDK, 별도 시험 전용 에뮬레이터가 필요하다. 위와 같은 셸에서 `adb devices`로 확인한 에뮬레이터 일련번호를 `ANDROID_SERIAL`에 지정한다. `android.sh`는 에뮬레이터만 허용한다. 실서비스 설치본이나 실사용 단말에서 실행하지 않는다. DB나 서버 접속은 필요 없다.
+
+```bash
+: "${ANDROID_SERIAL:?시험 에뮬레이터를 지정하세요}"
+export ANDROID_SERIAL
+[[ $ANDROID_SERIAL =~ ^emulator-[0-9]+$ ]] || exit 2
+[[ $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]] || exit 2
+python android/prepare_pilot.py
+(
+  cd android
+  bash gradlew --no-daemon -PrgbPilot=true :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest
+  dir=app/build/rgb/outputs/apk
+  adb install -t "$dir/debug/app-debug.apk"
+  adb install -t "$dir/androidTest/debug/app-debug-androidTest.apk"
+)
+
+bash "$src/android.sh" compare core-{fast,fhd,five,hd,upright,wide} > "$H/out/an-core.tsv"
+for scene in extended stress; do
+  bash "$src/android.sh" compare "$scene-fhd" "$scene-hd" > "$H/out/an-$scene.tsv"
+done
+bash "$src/android.sh" compare bands-fhd > "$H/out/an-bands.tsv"
+bash "$src/android.sh" motion motion-fhd extended-fhd > "$H/out/an-motion.tsv"
+bash "$src/android.sh" motion short-hd extended-hd > "$H/out/an-short.tsv"
+```
+
+각 실행은 프레임 검사와 JUnit 결과를 표준 오류에 남기고 판독 TSV만 표준 출력으로 보낸다. `OK (1 test)`는 비교 실행이 끝났다는 뜻이다. 그 안에서 잘못 선택한 얼굴이나 미완료 촬영이 있을 수 있다.
+
+## 검증 및 집계
+
+```bash
+export PYTHONPATH="$PWD/evaluation"
+python -m unittest discover -s evaluation/heads -p 'test_*.py'
+python evaluation/heads/export_metrics.py "$H/metrics"
+```
+
+`export_metrics.py`는 같은 출력 폴더가 있으면 중단한다. `--base`로 다른 `inputs`와 `out`의 상위 경로를 지정할 수 있다. 14개 입력 묶음, 지정된 18개 판독 이력만 사용한다. 초기 `core` 기록은 순서 대조 전 버전이므로 정순 명단만 있다. 현재 재생기는 추가 명단에도 점수를 계산하지만 표준 집계는 똑같이 정순 명단만 읽는다. 신원 선택은 Swift·Kotlin 대조기가 반환한 결과를 사용한다. `diagnostics.csv`의 별도 점수로 다시 판정하지 않는다.
+
+| 출력 | 읽는 법 |
+| --- | --- |
+| `observations.csv`, `queries.csv` | 카메라별 정적 프레임과 표준 방문 1건당 1행. 등록 프레임은 `reference`, 방문 프레임은 `probe` |
+| `static.csv` | 해상도, 거리, 자세, 인물별 부분 집계. `scope`가 다른 행을 합산할 수 없다 |
+| `galleries.csv`, `transfer.csv` | 개인별·순서별 등록 가능성 및 등록 화질과 방문 화질을 바꾼 대조 |
+| `pixels.csv` | 검출된 프레임의 실제 폭, 3장 모두 측정된 방문의 폭 중앙값. 2m와 2.65m 누적 범위를 구분 |
+| `enrollments.csv`, `scans.csv` | 연속 영상의 시도별 결과. `ap-solo`에만 방향 표본 수가 있고 `ap-pairs`에는 성공 후 후속 비교가 있다 |
+| `attempts.csv`, `visits.csv` | 연속 등록 거리별 요약 및 후속 대조. `mm`이 비어 있는 행이 해당 명단의 전체 방문 |
+| `diagnostics.csv`, `roc-ap.csv`, `roc-an.csv` | 진단용 1대1 지표와 동점 단위 ROC. 빈 `score_ge`는 전체 거부 시작점 |
+| `checksums.csv`, `raw/` | 입력 묶음 및 판독 TSV의 지문, 예정표와 판독 TSV. 사진과 개인별 벡터는 포함하지 않는다 |
+
+명단은 `member`, 처음부터 등록에 쓰지 않은 E·F·K·L은 `unseen`, 나머지 후보 중 현재 명단에 없는 사람은 `not_in_gallery`로 구분한다. `tie`는 선두 한 명을 정할 수 없는 장면이다. `*_incomplete`에는 정적 자료의 표본 부족 또는 연속 영상이 끝날 때까지 판정이 없었던 경우가 들어간다.
+
+- [첫 측정 결과와 해석](../../docs/results/heads-444.md)
+- [3D 모델 파일과 오프라인 뷰어 만들기](VIEWER.md)
