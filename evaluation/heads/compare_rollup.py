@@ -20,6 +20,7 @@ from compare_visibility import describe
 from evidence import Evidence
 from frame_quality import campaign as optical_campaign
 from frame_quality import summary as optical_summary
+from gallery_totals import record as record_gallery
 from mixed_tracks import scenes as mixed_scenes
 from observations import check
 from optical_overlap import Exposure
@@ -262,6 +263,8 @@ class Report:
             self.dynamic(c.key, c)
             if c.scale_commit:
                 self.scale(c)
+            if c.gallery_revisions:
+                record_gallery(self, c)
             if c.version != "locked":
                 self.entries.append(
                     {
@@ -347,6 +350,7 @@ class Report:
             "dynamicDistance": self.rows["motion_distances"],
             "dynamicEnrollment": self.rows["motion_enrollment"],
             "dynamicGalleries": self.rows["motion_galleries"],
+            "admission": self.rows["gallery_summary"],
             "motionPanels": self.rows["motion_panels"],
             "risk": self.rows["risk"],
             "confusions": self.rows["risk_groups"],

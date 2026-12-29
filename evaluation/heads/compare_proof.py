@@ -125,6 +125,31 @@ def proofs(rows, digests):
         yield ""
 
 
+def gallery_notes(items):
+    names = {"front": "정면 보완", "base": "다각도", "pool": "강제 조합"}
+    method = {
+        "review": "두 방식 모두 동의",
+        "region": "다중 근거 진단",
+        "direct": "기존 직접 대조",
+    }
+    yield "## 여덟 인물의 연속 등록 진단"
+    yield ""
+    yield "정적 대조나 실기기 인증과 별도로 시행했다. 같은 인물의 4개 등록 거리와 두 가지 등록 순서가 포함된다. 앞선 등록에서 보류된 사람과 외부인을 분리한다. 강제 조합은 실제로 허용된 다인 명단으로 취급하지 않는다."
+    yield ""
+    yield "| 시험 | 명단 | 방식 | 본인 일치 | 외부인 명시 거부 | 등록 보류자 명시 거부 | 오선택 |"
+    yield "| --- | --- | --- | ---: | ---: | ---: | ---: |"
+    for r in items:
+        held = f"{r['held_rejected']} / {r['held']}" if r["held"] else "해당 없음"
+        yield (
+            f"| {named(r)} | {names[r['arm']]} | {method[r['method']]} | "
+            f"{r['correct']} / {r['members']} | {r['external_rejected']} / {r['external']} | "
+            f"{held} | {r['wrong']} |"
+        )
+    yield ""
+    yield "외부인 전원이 보류된 경우의 명시 거부율은 0%다. 다중 근거 진단의 일치 수를 동시 승인 건수로 해석할 수 없다. 등록·재등록·대조·판정 근거는 `gallery_*.csv`에 있다."
+    yield ""
+
+
 def document(rows, digests):
     lines = [
         "# 합성 얼굴 대조 결과와 재현 기록",
@@ -141,6 +166,8 @@ def document(rows, digests):
         "최초 검증에 사용한 묶음만 `independent`로 표기한다. 공개된 뒤 반복한 촬영과 재검사는 독립 방문 수에 더하지 않았다. 등록이 보류된 사람과 처음 나타난 사람은 서로 다른 집단이다.",
         "",
     ]
+    if rows.get("gallery_summary"):
+        lines.extend(gallery_notes(rows["gallery_summary"]))
     if rows.get("orders"):
         lines.extend(
             [

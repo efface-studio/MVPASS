@@ -10,6 +10,18 @@ from make_comparison import load_manifest, save_manifest
 
 
 class PlanTests(unittest.TestCase):
+    def test_gallery_diagnostics_need_tracking_and_both_source_revisions(self):
+        args = ("ap", "v4", "123abce", ("core",))
+        revisions = ("a" * 40, "b" * 40)
+        for names, revs in (((), revisions), (("ap-laps", "ap-pairs"), ("a",))):
+            with self.assertRaises(ValueError):
+                Candidate(*args, sessions=names, gallery_revisions=revs)
+        trial = Candidate(
+            *args, sessions=("ap-laps", "ap-pairs"), gallery_revisions=revisions
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            save_manifest(Path(folder) / "plan.json", [trial])
+
     def test_mixed_repeat_requires_both_originals_and_an_independent_file(self):
         params = {
             "platform": "ap",

@@ -37,10 +37,22 @@ class Candidate:
     independent: tuple[str, ...] = ()
     mixed: tuple[str, ...] = ()
     repeat_scale_mixed: bool = False
+    gallery_revisions: tuple[str, ...] = ()
 
     def __post_init__(self):
         check(self.platform in PLATFORMS, "platform")
         check(type(self.partial) is bool, "partial flag")
+        if self.gallery_revisions:
+            check(
+                self.platform == "ap"
+                and {"ap-pairs", "ap-laps"} <= set(self.sessions)
+                and len(self.gallery_revisions) == 2
+                and all(
+                    isinstance(v, str) and re.fullmatch(r"[0-9a-f]{40}", v)
+                    for v in self.gallery_revisions
+                ),
+                "requires Apple tracking and gallery revisions",
+            )
         check(
             len(self.independent) == len(set(self.independent))
             and set(self.independent) <= set(self.studies) & set(EXTRA),
