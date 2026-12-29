@@ -6,6 +6,7 @@ import { can } from "@/lib/features";
 import { approvalLabel } from "@/lib/faceApproval";
 import { deviceStatus, deviceTone, needsApproval, needsAttention } from "@/lib/deviceStatus";
 import type { Context, Device } from "@/lib/types";
+import { kioskLabel } from "@/lib/tenantAddress";
 import { ListSearch } from "../ListSearch";
 import { Picker } from "../Picker";
 import { Empty, Pager, Pill } from "../Shared";
@@ -59,7 +60,7 @@ export function DeviceTable({ctx, inspect, children}: Props) {
   const selected = choices.find(option => option.value === state) ?? all;
   const term = query.trim().toLowerCase();
   const rows = ctx.devices.filter(d => selected.matches(d) && (!term ||
-    [d.name, d.kiosk_login, d.site_name, devicePlatforms[d.platform], purposes[d.purpose]]
+    [d.name, d.kiosk_login, kioskLabel(d.kiosk_login ?? ""), d.site_name, devicePlatforms[d.platform], purposes[d.purpose]]
       .some(text => text?.toLowerCase().includes(term))));
   const current = Math.min(page, Math.max(0, Math.ceil(rows.length / pageSize) - 1));
   const filtered = !!term || selected.value !== "all";
@@ -93,7 +94,7 @@ export function DeviceTable({ctx, inspect, children}: Props) {
               return <tr key={d.id}>
                 <td className="device-name"><div>
                   <Icon aria-hidden/>
-                  <span><strong>{d.name}</strong><small>{d.kiosk_login || "일회용 연결"}</small></span>
+                  <span><strong>{d.name}</strong><small>{d.kiosk_login ? kioskLabel(d.kiosk_login) : "일회용 연결"}</small></span>
                 </div></td>
                 <td className="device-location">{d.site_name}<small>{purposes[d.purpose]}</small></td>
                 <td className="device-system">{devicePlatforms[d.platform]}<small>{app ?? "연결 전"}</small></td>
