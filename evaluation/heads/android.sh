@@ -7,6 +7,8 @@ cd "$(dirname "$0")/../.."
 [[ $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]] || exit 2
 method=$1
 shift
+paired="${HEAD_PAIRED:-false}"
+[[ "$paired" == true || "$paired" == false ]] || exit 2
 case "$method" in
   compare) class=HeadReplayTest ;;
   motion) class=HeadMotionTest ;;
@@ -38,7 +40,7 @@ names=$(IFS=,; echo "$*")
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 adb shell -T "
-  am instrument -w -r -e heads '$names' -e class '$pkg.$class#$method' '$runner' &
+  am instrument -w -r -e heads '$names' -e paired '$paired' -e class '$pkg.$class#$method' '$runner' &
   job=\$!
   while kill -0 \"\$job\" 2>/dev/null; do
     echo '...'
