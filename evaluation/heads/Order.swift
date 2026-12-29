@@ -1,0 +1,31 @@
+import Foundation
+
+/// Isolate the effect of order without changing a single enrollment or match
+/// threshold. Never reuse held-out probes to choose a registration order.
+struct Order {
+    var candidates: [String: [Vector]] = [:]
+
+    func alternatives(source: String) -> [String: Roster] {
+        var options: [String: Roster] = [:]
+        let ids = candidates.keys.sorted()
+        var valid: [String] = []
+        for id in ids {
+            var solo = Roster()
+            let status = solo.register(id, candidates[id]!)
+            evidence("I", source, id, status)
+            if status != "registered" { continue }
+            options["single-" + id + "-" + source] = solo
+            valid.append(id)
+        }
+        for (i, a) in valid.enumerated() {
+            for b in valid.dropFirst(i + 1) {
+                let pairs = candidates[a]!.flatMap { view in candidates[b]!.map { view.similarity($0) } }
+                let blocked = LocalMatch.overlaps(candidates[a]!, gallery: [candidates[b]!])
+                evidence(
+                    "P", source, a, b, blocked ? 1 : 0, decimal(pairs.max()!), decimal(pairs.sorted()[12]),
+                    pairs.filter { $0 >= LocalMatch.reference }.count)
+            }
+        }
+        return options
+    }
+}
