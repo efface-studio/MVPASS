@@ -134,7 +134,8 @@ class Report:
         direct = evidence(path, study)
         scope = {**candidate.key, "study": study, "repeat": int(repeat)}
         comparison(self, scope, direct, raw)
-        record_order(self, scope, direct, direct=True, repeat=repeat)
+        if study != "core" or study in candidate.repeats:
+            record_order(self, scope, direct, direct=True, repeat=repeat)
 
     def static(self, key, path, study, candidate=None, *, raw=None):
         if raw is None:

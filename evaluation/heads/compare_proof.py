@@ -8,7 +8,13 @@ ENGINES = {
     "an": "Android 에뮬레이터",
     "iphone-replay": "iPhone 17 Pro 합성 재생",
 }
-STUDIES = {"third": "3차", "fourth": "4차", "fifth": "5차", "scale": "등록 인원 변화"}
+STUDIES = {
+    "core": "기본 6종",
+    "third": "3차",
+    "fourth": "4차",
+    "fifth": "5차",
+    "scale": "등록 인원 변화",
+}
 HASHES = {
     "input_order_sha256": "촬영 자료 순서",
     "frame_order_sha256": "프레임 처리 순서",

@@ -9,6 +9,13 @@ from scale import SENSORS
 
 INPUTS = ("hd", "fhd", "upright", "wide", "five", "fast")
 
+# Public Android core run. Only the camera folders change position on replay.
+CORE_ORDER = ("fast", "fhd", "five", "hd", "upright", "wide")
+CORE_PROOF = (
+    "c03587a9a184cdf76825ff69078a84cd5cad6f03938cbcb72d5ef250d3e59180",
+    "94e2d58436b20ee9ae462071f2d5141b63851003d2177b2f9cdcc0f5aa0ab77c",
+)
+
 # Input-only fingerprints, created before either team sees the reserved visits.
 RESERVES = {
     "fourth": (
@@ -83,6 +90,9 @@ def record_order(report, scope, evidence, *, direct=False, repeat=False):
             first = tuple(dict.fromkeys(ds.split("-")[-1] for ds, _ in evidence.frames))
         check(first in SCALE_INPUTS, "invalid gallery order")
         reserved = SCALE_INPUTS[first]
+    elif study == "core":
+        check(scope["engine"] == "an", "unexpected core recheck platform")
+        first, reserved = CORE_ORDER, CORE_PROOF
     elif study in RESERVES:
         first = INPUTS
         reserved = RESERVES[study]
@@ -112,10 +122,10 @@ def exposure_order(e, repeat, *, initial=INPUTS):
         )
     elif e.study == "core":
         check(
-            not repeat
+            (not repeat or initial == CORE_ORDER)
             and len(initial) == len(CAMERAS)
             and set(initial) == set(CAMERAS) == set(e.cameras),
-            "invalid phone study sequence",
+            "invalid core study sequence",
         )
     else:
         check(

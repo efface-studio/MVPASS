@@ -3,7 +3,14 @@
 import unittest
 from types import SimpleNamespace
 
-from compare_order import INPUTS, SCALE_INPUTS, certificate, exposure_order, input_hash
+from compare_order import (
+    CORE_ORDER,
+    INPUTS,
+    SCALE_INPUTS,
+    certificate,
+    exposure_order,
+    input_hash,
+)
 from decision import Query
 from protocol import probe, references
 
@@ -38,6 +45,19 @@ def control(reverse=False, study="set", cameras=INPUTS):
 
 
 class ReplayOrderTests(unittest.TestCase):
+    def test_reverse_core_requires_all_six_in_the_existing_android_order(self):
+        first = control(False, "core", CORE_ORDER)
+        repeat = control(True, "core", CORE_ORDER)
+        self.assertEqual(exposure_order(first, False, initial=CORE_ORDER), CORE_ORDER)
+        self.assertEqual(
+            exposure_order(repeat, True, initial=CORE_ORDER), CORE_ORDER[::-1]
+        )
+        for wrong in (first, control(True, "core", INPUTS)):
+            with self.assertRaises(ValueError):
+                exposure_order(wrong, True, initial=CORE_ORDER)
+        with self.assertRaises(ValueError):
+            exposure_order(control(True, "core", INPUTS), True, initial=INPUTS)
+
     def test_reversed_scale_follows_the_original_order_for_each_runner(self):
         for order in SCALE_INPUTS:
             replay = control(True, "scale", order)
