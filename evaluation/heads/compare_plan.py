@@ -14,7 +14,8 @@ from observations import STUDIES, check
 from verify import verify
 
 PLATFORMS = {"ap": "apple", "an": "android"}
-CHECKS = ("core", "holdout", "blind", "extended", "stress", "bands")
+EXTRA = (*NOVEL, "third")
+CHECKS = ("core", *EXTRA, "extended", "stress", "bands")
 
 
 @dataclass(frozen=True)
@@ -93,7 +94,7 @@ class Inputs:
             "duplicate phone replay order",
         )
         check(len({p.commit for p in self.phones}) <= 1, "changed phone revision")
-        for study in NOVEL:
+        for study in EXTRA:
             if any(study in c.studies for c in self.candidates):
                 self.verify_extra(study)
 
@@ -101,6 +102,8 @@ class Inputs:
         for camera in CAMERAS:
             folder = self.root / study / f"{study}-{camera}"
             self.digests[folder.name] = verify(folder)
+            if study == "third":
+                continue
             core = self.original / "inputs" / f"core-{camera}"
             for i in range(8):
                 for j in range(5):
@@ -112,7 +115,7 @@ class Inputs:
 
     def source(self, platform, key, candidate=None):
         if candidate is None:
-            if key in NOVEL:
+            if key in EXTRA:
                 path = self.root / PLATFORMS[platform] / f"{platform}-{key}-before.tsv"
             else:
                 path = self.original / "out" / f"{platform}-{key}.tsv"

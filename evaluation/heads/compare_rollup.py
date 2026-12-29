@@ -6,10 +6,13 @@ from camera import CAMERAS
 from compare_incidents import breakdown
 from compare_motion import align, change_rows, panels
 from compare_phone import add_device
+from compare_rosters import fresh, paired_fresh
 from compare_safety import audit_stills, motion_counts, read_motion
 from compare_summary import cells, frame_rows, paired, visit_row
 from compare_trials import STAGES, cohorts, compare, verify_primary
 from evidence import Evidence
+from frame_quality import campaign as optical_campaign
+from frame_quality import summary as optical_summary
 from observations import check
 from registries import validate_orders
 
@@ -74,6 +77,10 @@ def still(path, study):
     if study in STAGES:
         e = Evidence(path, study, tuple(CAMERAS))
         snapshot = verify_primary(e)
+    elif study == "third":
+        e = Evidence(path, study, tuple(CAMERAS))
+        validate_orders(e)
+        snapshot = fresh(e)
     else:
         e = Evidence(path, study)
         validate_orders(e)
@@ -104,6 +111,10 @@ class Report:
         self.append("incidents", {**scope, "type": "static"}, incidents)
         if snapshot:
             self.append("registrations", scope, snapshot.registrations)
+        if study == "third":
+            self.append("fresh_cells", scope, snapshot.cells)
+            self.append("fresh_visits", scope, snapshot.visits)
+            self.append("fresh_frames", scope, snapshot.frames)
         return snapshot
 
     def dynamic(self, key, candidate=None):
@@ -150,7 +161,13 @@ class Report:
             panels = []
             for stage in c.studies:
                 after = self.static(c.key, self.inputs.source(engine, stage, c), stage)
-                if after:
+                if stage == "third":
+                    self.append(
+                        "fresh_changes",
+                        c.key,
+                        paired_fresh(originals[engine][stage], after),
+                    )
+                elif after:
                     panels.append(
                         self.paired(c, stage, originals[engine][stage], after)
                     )
@@ -168,6 +185,11 @@ class Report:
                 )
         for replay in self.inputs.phones:
             add_device(self, replay)
+        if self.rows["fresh_cells"]:
+            self.rows["optical_frames"] = list(
+                optical_campaign(self.inputs.root, "third")
+            )
+            self.rows["optics"] = list(optical_summary(self.rows["optical_frames"]))
         actual = sum(
             r["blocked"] for table in ("motion", "security") for r in self.rows[table]
         )
@@ -180,4 +202,6 @@ class Report:
             "dynamic": self.rows["motion"],
             "motionPanels": self.rows["motion_panels"],
             "risk": self.rows["risk"],
+            "fresh": self.rows["fresh_cells"],
+            "optics": self.rows["optics"],
         }
