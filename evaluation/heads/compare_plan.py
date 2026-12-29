@@ -32,10 +32,16 @@ class Candidate:
     scale_commit: str | None = None
     repeats: tuple[str, ...] = ()
     direct: bool = False
+    independent: tuple[str, ...] = ()
 
     def __post_init__(self):
         check(self.platform in PLATFORMS, "platform")
         check(type(self.partial) is bool, "partial flag")
+        check(
+            len(self.independent) == len(set(self.independent))
+            and set(self.independent) <= set(self.studies) & set(EXTRA),
+            "not a new independent test set",
+        )
         check(
             type(self.direct) is bool and (not self.direct or self.version != "locked"),
             "direct control flag",
@@ -98,11 +104,26 @@ class Candidate:
         return {"engine": self.platform, "version": self.version}
 
 
+def verify_release_order(candidates):
+    """Don't relabel a platform's earlier development data as independent.
+
+    Cross-platform locking is documented separately for each release.
+    """
+    seen = set()
+    for c in candidates:
+        check(
+            not any((c.platform, s) in seen for s in c.independent),
+            "reused study marked independent",
+        )
+        seen.update((c.platform, s) for s in c.studies)
+
+
 class Inputs:
     def __init__(self, original: Path, root: Path, candidates, phones=()):
         self.original = original
         self.root = root
         self.candidates = list(candidates)
+        verify_release_order(self.candidates)
         keys = {(c.platform, c.version) for c in self.candidates}
         check(
             keys and len(keys) == len(self.candidates), "duplicate or missing candidate"

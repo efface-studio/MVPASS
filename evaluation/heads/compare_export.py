@@ -35,6 +35,7 @@ def export(folder: Path, report):
             "scale_commit": getattr(c, "scale_commit", None),
             "repeats": ",".join(getattr(c, "repeats", ())),
             "direct": int(getattr(c, "direct", False)),
+            "independent": ",".join(getattr(c, "independent", ())),
         }
         for c in [*report.inputs.candidates, *report.inputs.phones]
     ]

@@ -4,10 +4,27 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from compare_plan import Candidate, Inputs
+from compare_plan import Candidate, Inputs, verify_release_order
 
 
 class PlanTests(unittest.TestCase):
+    def test_prior_data_cannot_be_redeclared_independent_by_a_later_candidate(self):
+        a = Candidate(
+            "ap", "v1", "abc1234", ("core", "holdout"), independent=("holdout",)
+        )
+        b = Candidate(
+            "an", "v1", "abc1235", ("core", "holdout"), independent=("holdout",)
+        )
+        c = Candidate(
+            "ap", "v2", "abc1236", ("core", "holdout", "blind"), independent=("blind",)
+        )
+        verify_release_order([a, b, c])
+        with self.assertRaises(ValueError):
+            verify_release_order([a, b, c, a])
+        for group in (("core",), ("third",), ("holdout", "holdout")):
+            with self.assertRaises(ValueError):
+                Candidate("an", "v1", "abc1234", ("core", "holdout"), independent=group)
+
     def test_direct_runs_require_the_corresponding_candidate_scope(self):
         args = ("ap", "v4", "abc1234", ("core",))
         with self.assertRaises(ValueError):

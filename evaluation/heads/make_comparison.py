@@ -20,14 +20,21 @@ def load_manifest(path):
     for desc in records:
         check(
             set(desc)
-            - {"motion_commit", "partial", "scale_commit", "repeats", "direct"}
+            - {
+                "motion_commit",
+                "partial",
+                "scale_commit",
+                "repeats",
+                "direct",
+                "independent",
+            }
             == {"platform", "version", "commit", "studies", "sessions"},
             "manifest fields",
         )
         check(
             all(
                 isinstance(desc.get(name, []), list)
-                for name in ("studies", "sessions", "repeats")
+                for name in ("studies", "sessions", "repeats", "independent")
             ),
             "manifest lists",
         )
@@ -42,6 +49,7 @@ def load_manifest(path):
             desc.get("scale_commit"),
             tuple(desc.get("repeats", [])),
             desc.get("direct", False),
+            tuple(desc.get("independent", [])),
         )
 
 

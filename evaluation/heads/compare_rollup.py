@@ -228,6 +228,7 @@ class Report:
                     {
                         **c.key,
                         "commit": c.commit,
+                        "independent": list(c.independent),
                         "scaleCommit": c.scale_commit,
                         "motionCommit": (c.motion_commit or c.commit)
                         if c.sessions
