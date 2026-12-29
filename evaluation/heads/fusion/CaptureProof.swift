@@ -72,6 +72,15 @@ final class CaptureProof {
     }
 
     #if MVPASS_GALLERY_AUDIT
+        #if MVPASS_GALLERY_CAUSES
+            func explain(
+                _ gallery: [PairedTemplate], direct: LocalMatch, supported: PairedMatch
+            ) throws -> GalleryReasons {
+                try GalleryReasons(
+                    frames: available.map(\.view), gallery: gallery, direct: direct, supported: supported)
+            }
+        #endif
+
         // The replay client only asks for this after the production guide
         // increments its frontal count, never on a rejected extraction.
         func frontalSample(at time: Int64) throws -> PairedView {

@@ -139,6 +139,13 @@ struct AdmissionGallery {
             record("direct", String(describing: direct.reason), direct.index)
             record("region", region.reason, region.index)
             record("review", String(describing: review.reason), review.index)
+            #if MVPASS_GALLERY_CAUSES
+                let diagnostic = try session.proof.explain(plan.templates, direct: direct, supported: region)
+                evidence(
+                    "H", first.visit, plan.name, diagnostic.causes, diagnostic.firstPeaks,
+                    diagnostic.firstMajorities, diagnostic.pooled, diagnostic.single,
+                    diagnostic.peakMargin.map(decimal) ?? "-", diagnostic.majorityMargin.map(decimal) ?? "-")
+            #endif
         }
     }
 
