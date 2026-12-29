@@ -307,3 +307,22 @@ python "$audit/visit_alignment.py" "$scan" "$dense" "$dense/report"
 ```
 
 단독 등록 후 대조, 두 종류의 누적 등록 및 고정 명단, 평면·깊이 누락 대조군을 나눠 본다. 동일한 방문과 명단을 반복 대조한 횟수와 고유한 방문 수를 구별한다. `shared`는 두 재생이 종료되기 전 모두 관측한 시점 수다. `after_veto`는 마지막 평면이나 형식 오류 후 남은 유효 깊이 관측 수이며 대조에 채택한 특징 수와는 다를 수 있다. 각 시점은 녹화 영상의 경과 시간으로, 기기에서의 실시간 처리 지연을 의미하지 않는다.
+
+검산 시 판정 직전까지 유효 깊이 관측 세 번이 180~550ms 간격에 들어오고 첫 시점부터 마지막까지 1,200ms 이내인지도 확인한다. 주어진 시점을 모두 순서대로 전달하므로 실제 앱의 프레임 선택 주기나 30fps 처리 성능을 검증하는 실험에는 해당하지 않는다.
+
+## 회전 폭을 줄이고 네 방향을 지날 때 감속하는 안내
+
+좌우 17도, 상하 16도를 기준으로 동작을 미리 정했다. 원본 동작에 있던 좌우 0.6도와 상하 0.4도의 흔들림을 유지한다. 처음 1초 정면 유지, 진입과 복귀에 각 0.5초, 회전에 3.4초를 쓴다. 네 축을 지날 때 각속도를 줄이고 대각선에서 높인다. 실제 카메라 입력이나 이전 판정에 따라 동작을 변경하지 않는다. 앞의 두 동작과는 별개 개발 자료로 취급한다.
+
+```bash
+compact="$work/compact"
+python "$audit/cue_replay.py" "$far" "$work/adm-native-veto/run" "$compact" --movement compact
+python "$audit/native_audit.py" 15 "$compact/half" "$work/front-native-veto" "$compact/native-15.csv"
+python "$audit/native_audit.py" 30 "$compact/rate" "$work/front-native-veto" "$compact/native-30.csv"
+python "$audit/cue_comparison.py" "$before" "$compact" "$compact/paired.csv"
+python "$audit/cue_summary.py" "$compact" --arm Veto "$before" "$before/rate" \
+    --arm Cue "$cue/half" "$cue/rate" --arm Compact "$compact/half" "$compact/rate"
+python "$audit/cue_positions.py" "$before" "$cue" "$compact" "$compact/positions.csv"
+```
+
+`positions.csv`의 각도는 렌더링할 때의 물리적인 회전각이다. 보고용으로 좌우 15도와 상하 12도를 넘긴 구간을 따로 센다. 대각선에서는 두 범위에 들어갈 수 있어 구간별 수를 더하지 않는다. `scheduled_per_visit`는 영상 끝까지 계획한 시점의 수, `observed`는 각 시도에서 판정이 끝나기 전까지 읽은 관측의 합, `sector_shortage`는 해당 방향이 부족한 시도 수다. 각도 구간만으로 방향이 채워지지 않은 이유를 단정할 수 없다.
