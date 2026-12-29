@@ -229,6 +229,29 @@ async function inspect(browser, width) {
         const rows = await first.locator("table").last().locator("tbody th[scope='row']").allTextContents();
         assert.deepEqual(rows.sort(), ["가까이·측광", "안경", "약광·회전", "원거리·상하 기울기"].sort());
       }
+      if (study === "fifth") {
+        const split = data.identitySplit;
+        const previous = split.filter(x => x.set === "previous");
+        const freshPeople = split.filter(x => x.set === "fifth");
+        assert.equal(previous.length,22);
+        assert.equal(freshPeople.length,10);
+        const labels = await primary.locator(".roster-names").allTextContents();
+        assert.equal(labels.length,6);
+        assert.ok(labels.every(names => names === "-" || names.split("·").every(name => /^N50[1-6]$/.test(name))));
+        const content = await page.locator("#rosters").textContent();
+        for (const field of ["skin_mesh_sha256","skin_rgba_sha256"]) {
+          const seen = new Set(previous.map(x => x[field]));
+          for (const x of freshPeople) {
+            assert.ok(!seen.has(x[field]));
+            seen.add(x[field]);
+          }
+        }
+        for (const field of ["min_previous_rms_mm","min_fifth_rms_mm"]) {
+          const nearest = Math.min(...freshPeople.map(x => x[field]));
+          assert.ok(nearest > 0 && content.includes(nearest.toFixed(2) + "mm"));
+        }
+        assert.ok(content.includes("미등록 1조 거부") && content.includes("미등록 2조 거부"));
+      }
       assert.equal(await page.locator("#rosters > details:last-child tbody tr").count(), 6);
       const hashes = data.orders.filter(x => x.engine === engine && x.study === study &&
         (x.version === "original" || x.version === version));

@@ -171,13 +171,18 @@
         const label = [percent(x.hits, x.total), "(" + ratio(x.hits, x.total) + ")"].join(" ");
         return el("b", label, x.meets_95 ? "" : "bad");
       });
-      main.push([name, cells[0].roster, ...scores]);
+      main.push([name, el("span",cells[0].roster,"roster-names"), ...scores]);
     }
     const passed = current.filter(x => x.meets_95).length;
     const counted = current.filter(x => x.meets_95 != null).length;
     target.append(table("카메라별 기준 충족 " + ratio(passed, counted) + "칸" +
       (current.length === counted ? "" : " · 미검증 " + (current.length - counted) + "칸"),
-      ["입력", "명단", ...fields.map(key => groups[key])], main));
+      ["입력", "명단", ...fields.map(k => {
+        if (current[0].study === "fifth" && (k === "unseen" || k === "novel")) {
+          return k === "unseen" ? "미등록 1조 거부" : "미등록 2조 거부";
+        }
+        return groups[k];
+      })], main));
   }
   function newGalleries(current, target) {
     rosterScores(current, target);
@@ -188,6 +193,7 @@
     const names = {
       near: "가까이", far: "멀리", reading: "안경", sidelight: "측광",
       offset: "가까이·측광", eyewear: "안경", dusk: "약광·회전", above: "원거리·상하 기울기",
+      counter: "근거리", doorway: "기울임", lenses: "안경", corridor: "2m",
     };
     for (const metric of ["projection", "scene"]) {
       const filtered = rows.filter(x => x.axis === metric);
@@ -294,6 +300,14 @@
     const current = all.filter(x => x.study === study);
     const target = id("rosters");
     target.replaceChildren();
+    if (study==="fifth") {
+      const prior = data.identitySplit.filter(x=>x.set==="previous");
+      const novel = data.identitySplit.filter(x=>x.set==="fifth");
+      const nearest = field => Math.min(...novel.map(x=>x[field])).toFixed(2);
+      target.append(el("p", "새 가상 인물 " + n(novel.length) + "명을 썼어요. N501~N506은 등록을 시도했고, N507·N508과 N509·N510은 처음 방문한 미등록 두 집단이에요."));
+      target.append(el("p", "이전 " + n(prior.length) + "명과 새 인물 간에 얼굴 메시와 피부 재질 지문이 겹치지 않았어요. 앞면의 공통 정점 간 RMS 거리 최솟값은 이전 인물과 " +
+        nearest("min_previous_rms_mm") + "mm, 새 인물 사이 " + nearest("min_fifth_rms_mm") + "mm예요. 실제 촬영한 사람의 차이를 측정한 값은 아니에요."));
+    }
     newGalleries(current, target);
     repeatBreakdown(x => x.engine === engine && x.version === version && x.study === study, target);
     const source = el("details");
