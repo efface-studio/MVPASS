@@ -167,6 +167,8 @@ class Report:
 
     def scale(self, c):
         e = ScaleEvidence(self.inputs.source(c.platform, "scale", c))
+        if c.direct or "scale" in c.repeats:
+            record_order(self, {**c.key, "study": "scale"}, e)
         if c.direct:
             self.direct(c, "scale", e)
         if "scale" in c.mixed:

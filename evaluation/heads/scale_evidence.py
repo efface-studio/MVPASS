@@ -24,6 +24,9 @@ def expected(method, attempted, eligible, conflicts):
 
 
 class ScaleEvidence:
+    study = "scale"
+    cameras = SENSORS
+
     def __init__(self, path):
         self.plan = schedule("scale", SENSORS)
         self.registrations = {}
