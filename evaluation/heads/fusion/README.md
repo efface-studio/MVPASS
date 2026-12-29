@@ -285,6 +285,13 @@ for rate in half rate; do
 done
 python "$audit/admission_summary.py" "$cue/reports" "${traces[@]}"
 python "$audit/cue_comparison.py" "$before" "$cue" "$cue/reports/paired.csv"
+python "$audit/cue_summary.py" "$work/summary" \
+  --arm C4c "$work/far" "$work/far/rate" \
+  --arm R2 "$work/capture-residual" "$work/capture-residual/rate" \
+  --arm Veto "$before" "$before/rate" \
+  --arm Cue "$cue/half" "$cue/rate"
 ```
 
 검산기는 같은 카메라와 실행 파일, 거리·대상 순서 및 정면 1초의 전체 관측이 일치하는지 확인한다. 무작위 RGB 요청이 달라지는 경우 지시 전까지만 비교한다. 최초 5초 안에 촬영을 마친 경우와 5.4초 전체에서 마친 경우를 구분한다. 두 지시나 두 속도에서 하나씩 성공한 기록을 합치지 않는다.
+
+`summary.csv`는 속도와 거리별로 다섯 조명의 촬영 결과를 집계한다. `observations.csv`는 조명별 세부 결과, `negative.csv`는 평면·결측·녹화 대조군을 담는다. 미완료 한 회에 여러 방향이 부족할 수 있다. 중앙값과 P95는 촬영을 마친 경우의 영상 경과 시간이다.
