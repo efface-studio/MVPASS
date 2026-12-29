@@ -11,6 +11,9 @@ struct HeadSession {
     private(set) var samples: [Vector] = []
     private(set) var result: LocalMatch?
     private(set) var status = "unfinished"
+    #if MVPASS_NEUTRAL_CADENCE
+        private var cadence = NeutralCadence()
+    #endif
     #if MVPASS_PAIRED_REPLAY
         let proof = CaptureProof()
         private let confirmation: [PairedTemplate]
@@ -38,6 +41,9 @@ struct HeadSession {
         let now = frame.ms + 1000
         let started = DispatchTime.now().uptimeNanoseconds
         var count = 0
+        #if MVPASS_NEUTRAL_CADENCE
+            var retained = true
+        #endif
         do {
             #if MVPASS_PAIRED_REPLAY
                 // Use the tip shared by Vision's median line and nasal ridge
@@ -86,9 +92,15 @@ struct HeadSession {
                     #endif
                     try withVirtualSurface(surfaceGrid) { surface in
                         if enrolling {
-                            try capture.frame(
-                                faces, rgb: rgb, surface: surface, now: now,
-                                extract: extract)
+                            #if MVPASS_NEUTRAL_CADENCE
+                                retained = try cadence.advance(
+                                    &capture, faces: faces, rgb: rgb, surface: surface, now: now,
+                                    extract: extract)
+                            #else
+                                try capture.frame(
+                                    faces, rgb: rgb, surface: surface, now: now,
+                                    extract: extract)
+                            #endif
                             if capture.status.step == .registered { samples = capture.samples }
                         } else {
                             result = try scan.frame(
@@ -103,8 +115,14 @@ struct HeadSession {
                 // The original session only increments its vote count on
                 // accepted frames, even if it extracts extra RGB vectors.
                 let votes = progress.holding ? [33: 1, 66: 2][progress.percent] ?? 0 : 0
+                let verified = channel != .rgb || !rgbFlow.checkingPresence
+                #if MVPASS_NEUTRAL_CADENCE
+                    let acceptProof = verified && retained
+                #else
+                    let acceptProof = verified
+                #endif
                 proof.finishFrame(
-                    at: now, enrolling: enrolling, verified: channel != .rgb || !rgbFlow.checkingPresence,
+                    at: now, enrolling: enrolling, verified: acceptProof,
                     accepted: result == nil ? votes : 3)
                 if let verdict = result { result = proof.review(verdict, gallery: confirmation) }
             #endif
@@ -131,11 +149,16 @@ struct HeadSession {
             color
             ? rgbFlow.status.instruction : (enrolling ? capture.status.instruction : scan.status.instruction)
         let front = color ? rgbFlow.preparation?.percent ?? guide.frontPercent : guide.frontPercent
-        let detail =
+        let check =
             color
             ? (rgbFlow.challenge != nil ? "prompt" : "-")
             : (enrolling
                 ? capture.status.captureCheck ?? "-" : scan.depthCheck.map { String(describing: $0) } ?? "-")
+        #if MVPASS_NEUTRAL_CADENCE
+            let detail = retained ? check : "neutral-window"
+        #else
+            let detail = check
+        #endif
         evidence(
             "T", frame.dataset, frame.key, channel.rawValue, source, frame.ms, count,
             enrolling ? front : -1, enrolling ? guide.percent : -1, detail, hint, decimal(elapsed))
