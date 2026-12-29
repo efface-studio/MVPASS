@@ -16,6 +16,7 @@ from conditions import changes
 from crowd import groups
 from holdout import holdout
 from motion import sequence as movement
+from oblique import transfer
 from protocol import core, references
 from scale import scale
 from scene import image
@@ -27,6 +28,8 @@ from third import third
 def visits(suite, profile):
     if suite == "arc":
         return sweep_references(profile)
+    if suite == "oblique":
+        return transfer(profile)
     if suite == "scale":
         return scale(profile)
     if suite == "third":
@@ -58,7 +61,8 @@ def generate(suite, profile, *, root=HERE):
     digest = hashlib.sha256()
     depth_mode = (
         "mesh"
-        if profile == "fhd" and suite not in ("stress", "bands", "third", "arc")
+        if profile == "fhd"
+        and suite not in ("stress", "bands", "third", "arc", "oblique")
         else "-"
     )
     for sequence, visit in enumerate(visits(suite, profile)):
@@ -67,7 +71,7 @@ def generate(suite, profile, *, root=HERE):
             # Keep the exact enrollment gallery when varying the visit environment.
             base = (
                 "extended"
-                if suite in ("stress", "bands") and visit.mode == "reference"
+                if suite in ("stress", "bands", "oblique") and visit.mode == "reference"
                 else suite
             )
             if suite == "arc":
@@ -128,6 +132,7 @@ if __name__ == "__main__":
             "short",
             "stress",
             "arc",
+            "oblique",
             "laps",
             "bands",
             "third",

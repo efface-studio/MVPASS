@@ -24,6 +24,7 @@ def verify(directory: Path) -> str:
     has_depth = name == "fhd" and suite not in (
         "stress",
         "arc",
+        "oblique",
         "bands",
         "holdout",
         "blind",
