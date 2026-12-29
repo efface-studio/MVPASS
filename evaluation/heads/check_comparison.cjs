@@ -114,6 +114,18 @@ async function inspect(browser, width) {
       assert.equal(await tables.first().locator("tbody tr").count(), 6);
       assert.equal(await tables.last().locator("tbody tr").count(), 30);
     }
+    const extra = (data.continuation || []).filter(candidate);
+    assert.equal(await page.locator("#extra-sweep").isVisible(), !!extra.length);
+    if (extra.length) {
+      const normal = extra.filter(x => !x.control);
+      assert.equal(normal.length, 160);
+      assert.equal(extra.length - normal.length, 96);
+      const text = await page.locator("#extra-sweep .verdict").textContent();
+      const count = k => normal.filter(row => row[k]).length;
+      assert.ok(text.includes("5초 안에 끝난 건 " + count("within_5s") + "회"));
+      assert.ok(text.includes("총 " + count("registered") + "회"));
+      assert.equal(await page.locator("#extra-sweep tbody tr").count(), 4);
+    }
     const sequence = (data.sequence || []).filter(candidate);
     assert.equal(await page.locator("#capture-order").isVisible(), !!sequence.length);
     if (sequence.length) {
@@ -130,7 +142,7 @@ async function inspect(browser, width) {
     }
     const blocked = [...data.safety, ...data.dynamic, ...data.repeats, ...data.mixed].some(x =>
       candidate(x) && x.blocked) || admissions.some(x => x.method !== "direct" && (x.wrong || x.duplicate_wrong)) ||
-      firstSweeps.some(x => x.control && x.registered) || sequence.some(x => x.unsafe);
+      firstSweeps.some(x => x.control && x.registered) || sequence.some(x => x.unsafe) || extra.some(x => x.unsafe);
     assert.equal(await page.locator("#release").textContent(), blocked ? "배포 불가" : "배포 보류");
     assert.equal(await page.locator("#admission").isVisible(), !!admissions.length);
     if (admissions.length) {
