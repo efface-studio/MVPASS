@@ -26,9 +26,23 @@ struct Order {
                     pairs.filter { $0 >= LocalMatch.reference }.count)
             }
         }
+        // At most eight distinct subjects. Exhaust every subset of the five-view
+        // sets to show a reproducible upper bound, not a recommended ordering.
+        precondition(ids.count <= 8)
+        var best = Roster()
+        for mask in 0..<(1 << valid.count) where mask.nonzeroBitCount > best.ids.count {
+            var attempt = Roster()
+            for i in valid.indices where mask & (1 << i) != 0 {
+                let id = valid[i]
+                if attempt.register(id, candidates[id]!) != "registered" { break }
+            }
+            if attempt.ids.count == mask.nonzeroBitCount { best = attempt }
+        }
         var reverse = Roster()
         for id in ids.reversed() { _ = reverse.register(id, candidates[id]!) }
         options["reverse-" + source] = reverse
+        options["max-" + source] = best
+        evidence("O", source, reverse.labels, best.labels)
         return options
     }
 }
