@@ -9,10 +9,12 @@ import { applicationKinds, requestTimes, type Receipt } from "@/lib/applications
 import type { LoadSlots } from "@/lib/booking";
 import { won } from "@/lib/conditions";
 import { BookingSlots } from "./BookingSlots";
+import { RoomPartyFields } from "./RoomPartyFields";
+import { readRoster } from "@/lib/roomParty";
 import { Modal } from "./Shared";
 
-type Action="change"|"extend"|"start"|"finish";
-type Adjustment={version:number;action:Action;quantity?:number;starts?:number;ends?:number};
+type Action="roster"|"change"|"extend"|"start"|"finish";
+type Adjustment={version:number;action:Action;roster?:ReturnType<typeof readRoster>;quantity?:number;starts?:number;ends?:number};
 interface Props {
   entry:Receipt;staff?:boolean;now:number;
   load:LoadSlots;
@@ -36,6 +38,7 @@ export function ReceiptPolicy({row}:{row:Receipt}){
     </>}
     {open&&row.cancel_allowed===false?<div><dt>직접 취소</dt><dd>담당자에게 문의하세요.</dd></div>:
       row.cancel_until&&<div><dt>취소 마감</dt><dd>{stamp(row.cancel_until)} 전까지</dd></div>}
+    {open&&row.roster_until&&<div><dt>명단 변경</dt><dd>{stamp(row.roster_until)} 전까지 직접 변경</dd></div>}
     {open&&row.change_until&&<div><dt>변경 마감</dt><dd>{stamp(row.change_until)} 전까지 · 남은 {row.changes_left}회</dd></div>}
     {open&&row.start_from&&row.start_from!==row.starts&&<div><dt>이용 시작 가능</dt><dd>{stamp(row.start_from)}부터</dd></div>}
     {open&&row.deadline&&(!row.rental||row.state==="pending")&&<div><dt>{row.state==="pending"?"승인 기한":"입실 기한"}</dt><dd>{stamp(row.deadline)}까지</dd></div>}
@@ -67,6 +70,7 @@ function AdjustmentDialog({entry:r,staff,action,title,load,send,done,close}:Prop
     if(!available(r,serviceSeconds(),staff).includes(action))throw Error("이용 기한이 지났습니다. 신청 상태를 다시 확인해 주세요.");
     if(!r.version)throw Error("신청을 다시 불러와 주세요.");
     const body:Adjustment={version:r.version,action};
+    if(action==="roster")body.roster=readRoster(form,r.quantity);
     if(action==="change"){
       if(time&&!form.has("ends"))throw Error("예약 가능한 시작·종료 시간을 선택하세요.");
       body.starts=time?koreanTime(textField(form,"starts")):r.starts;
@@ -79,6 +83,10 @@ function AdjustmentDialog({entry:r,staff,action,title,load,send,done,close}:Prop
     <strong>{r.resource_name} · {r.returns?.main.remaining??r.quantity}{type.unit}</strong>
     {action==="finish"&&r.returns?.linked&&<strong>{r.rental?.linked_name} · {r.returns.linked.remaining}개</strong>}
     <p>{requestTimes(r)}</p>
+    {action==="roster"&&<>
+      <p>기존 명단 전체를 교체합니다. 인원수는 유지되며 동반 회원은 새 참여 번호가 필요합니다.</p>
+      <RoomPartyFields policy={r.roster} quantity={r.quantity}/>
+    </>}
     {action==="change"&&<>
       {r.change_quantity&&<label>{type.units}<input min={1} max={100000} type="number" inputMode="numeric" required
         defaultValue={quantity} onChange={e=>change(Number(e.target.value))}/></label>}
@@ -99,6 +107,7 @@ function available(r:Receipt,now:number,staff=false){
   const before=Math.min(r.change_until??r.starts,r.cancel_until??r.starts);
   if(receiptAt(r,now).entry.state==="expired")return [];
   const options:Action[]=[];
+  if(r.roster&&r.roster_until&&(staff?r.starts:r.roster_until)>now&&(r.state==="pending"||r.state==="approved"))options.push("roster");
   if((r.change_time||r.change_quantity)&&before>now)options.push("change");
   if(r.extensions_left&&(staff||r.self_extend)&&now<r.ends&&(!r.extension_window||now>=extend))options.push("extend");
   if(!staff&&r.self_start&&now>=start&&now<(r.deadline??r.ends))options.push("start");
@@ -110,7 +119,7 @@ export function ReceiptActions(props:Props){
   const {entry:r,staff,now}=props;
   const [action,open]=useState<Action>();
   if(!r.resource_id||r.event_id||!r.version)return null;
-  const labels={change:"예약 변경",extend:"이용 연장",start:r.kind==="room"?"입실 확인":"수령 확인",finish:r.kind==="room"?"퇴실 확인":"반납 확인"};
+  const labels={roster:"동반자 변경",change:"예약 변경",extend:"이용 연장",start:r.kind==="room"?"입실 확인":"수령 확인",finish:r.kind==="room"?"퇴실 확인":"반납 확인"};
   const options=available(r,now,staff);
   if(!options.length&&!action)return null;
   return <div className="actions wrap">

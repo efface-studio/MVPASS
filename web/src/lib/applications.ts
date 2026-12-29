@@ -77,6 +77,8 @@ export interface Catalog extends Intake {
 }
 export type ReturnPart={remaining:number;normal:number;damaged:number;missing:number};
 export interface Receipt {
+  roster?:import("./roomParty").RosterPolicy;
+  roster_until?:number;
   returns?:{main:ReturnPart;linked?:ReturnPart};
   decision?:string;
   promoted_at?:number;

@@ -19,6 +19,7 @@ export interface RosterPolicy extends Record<Role,Attribute[]> {
   youth_per_leader:number;
   member_leaders:boolean;
   count_quota:boolean;
+  block_overlap:boolean;
   allow_updates:boolean;
   change_notice:number;
 }
@@ -33,7 +34,7 @@ export interface Companion {
 
 export function defaults(mode:Mode):RosterPolicy {
   return {mode,maximum:100,adult:["name"],youth:["band"],leader:["name","phone"],
-    youth_per_leader:0,member_leaders:false,count_quota:false,allow_updates:false,change_notice:0};
+    youth_per_leader:0,member_leaders:false,count_quota:false,block_overlap:true,allow_updates:false,change_notice:0};
 }
 
 export function memberRequired(options:RosterPolicy,role:Role) {

@@ -44,9 +44,20 @@ export function RoomPartySettings({options,accounts,change}:Props) {
         {options.mode==="mixed"&&<Toggle value={options.member_leaders} change={member_leaders=>patch({member_leaders})}>
           인솔자는 회원 확인 필수
         </Toggle>}
+        <Toggle value={options.block_overlap} change={block_overlap=>patch({block_overlap})}>
+          같은 회원의 다른 대관과 시간이 겹치면 신청 제한
+        </Toggle>
         <Toggle value={options.count_quota} change={count_quota=>patch({count_quota})}>
           동반 회원의 개인 이용 한도에도 반영
         </Toggle>
+      </>}
+      <Toggle value={options.allow_updates} change={allow_updates=>patch(allow_updates?{allow_updates}:{allow_updates,change_notice:0})}>
+        예약 후 동반자 교체 허용
+      </Toggle>
+      {options.allow_updates&&<>
+        <Numeric label="직접 교체 마감 (시작 전 분)" value={options.change_notice} max={525600}
+          change={change_notice=>patch({change_notice})}/>
+        <p>0분은 이용 시작 전까지 허용합니다. 마감 후에는 담당자만 이용 시작 전에 수정할 수 있습니다.</p>
       </>}
       {options.mode!=="members"&&<>
         <h4>간편 입력 시 받을 항목</h4>
