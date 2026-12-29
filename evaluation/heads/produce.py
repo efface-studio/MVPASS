@@ -14,8 +14,8 @@ from sensors import sample_depth
 
 
 def visits(suite, profile):
-    if suite in ("core", "smoke"):
-        return core(profile, smoke=suite == "smoke")
+    if suite in ("core", "smoke", "extended"):
+        return core(profile, smoke=suite == "smoke", extended=suite == "extended")
     raise ValueError(suite)
 
 
@@ -71,7 +71,7 @@ def generate(suite, profile):
 if __name__ == "__main__":
     os.umask(0o077)
     parser = argparse.ArgumentParser()
-    parser.add_argument("suite", choices=["smoke", "core"])
+    parser.add_argument("suite", choices=["smoke", "core", "extended"])
     parser.add_argument("profile", choices=list(CAMERAS))
     args = parser.parse_args()
     generate(args.suite, args.profile)

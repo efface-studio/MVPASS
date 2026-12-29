@@ -39,10 +39,10 @@ class Visit:
     frames: tuple[Exposure, ...]
 
 
-def references(profile):
+def references(profile, enrolled=ENROLLED):
     """One 5-view set per registered subject at each enrollment distance."""
     for mm in (650, 1000):
-        for visitor in ENROLLED:
+        for visitor in enrolled:
             views = tuple(
                 Exposure(
                     i * 400,
@@ -93,9 +93,9 @@ def probe(
     return Visit("probe", profile, visitor, mm, condition, tuple(frames))
 
 
-def core(profile, smoke=False):
-    yield from references(profile)
-    for visitor in SUBJECTS:
+def core(profile, smoke=False, extended=False):
+    yield from references(profile, "ABCDGHIJ" if extended else ENROLLED)
+    for visitor in "ABCDEFGHIJKL" if extended else SUBJECTS:
         for mm in (1000,) if smoke else DISTANCES:
             for name, (yaw, pitch) in VIEWS.items():
                 yield probe(profile, visitor, mm, name, yaw, pitch)
