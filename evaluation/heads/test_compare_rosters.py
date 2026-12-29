@@ -14,6 +14,14 @@ def sample(who, roster, status, winner="-"):
 
 
 class FreshTests(unittest.TestCase):
+    def test_an_empty_gallery_is_never_an_explicit_rejection(self):
+        q = sample("F", "-", "empty")
+        self.assertEqual(list(score_rows(q)), [])
+        self.assertEqual(cell([q])["hits"], 0)
+        self.assertEqual(cell([q])["empty"], 1)
+        with self.assertRaises(ValueError):
+            list(score_rows(sample("F", "-", "unknown")))
+
     def test_only_scheduled_reference_labels_can_enter_the_roster(self):
         check_ids("XS", {"X", "Y", "S"})
         with self.assertRaises(ValueError):

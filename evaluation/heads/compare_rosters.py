@@ -45,6 +45,12 @@ class NewRoster:
 
 
 def score_rows(q):
+    if q.ids == "-":
+        check(
+            q.reason in ("empty", "incomplete") and not q.scores,
+            "result without a gallery",
+        )
+        return
     if q.reason == "incomplete":
         check(not q.scores, "scores without three extracts")
         values = [None] * len(q.ids)
@@ -78,7 +84,7 @@ def fresh(e):
     for t in trials(e, prefix=""):
         q = t.query
         v = q.visit
-        check(q.source == f"{v.profile}-650" and q.ids != "-", "primary gallery")
+        check(q.source == f"{v.profile}-650", "primary gallery")
         check(
             len(t.frames) == 3
             and (q.reason == "incomplete") == any(not f.extracted for f in t.frames),
