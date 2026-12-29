@@ -237,6 +237,19 @@ def evaluate(
             raise HTTPException(409, "동반 회원 자격이 바뀌었습니다. 참여 명단을 확인해 주세요.")
     for person in sorted([*companions, *([member] if member else [])]):
         policy.member_lock(ctx, site, person)
+    if member and kind == "room" and not ctx.contract.has("facility_visit"):
+        room_members.check_overlaps(
+            ctx,
+            site,
+            [member],
+            plan.starts,
+            plan.ends,
+            now,
+            exclude,
+            enforce=bool(
+                policy_roster and policy_roster.mode != "simple" and policy_roster.block_overlap
+            ),
+        )
     if companions and policy_roster:
         room_members.check(
             ctx,
@@ -365,6 +378,16 @@ def public_details(row: dict, now: int, state: str):
     if not data:
         return result
     rules = controls(data)
+    party = data.get("roster")
+    if (
+        party
+        and party.get("allow_updates")
+        and row["quantity"] > 1
+        and state in ("approved", "pending")
+        and now < row["starts"]
+    ):
+        result["roster"] = party
+        result["roster_until"] = row["starts"] - party["change_notice"] * 60
     arrival_time = row["starts"] - rules.arrive_before * 60
     change_until = min(
         row["starts"] - rules.change_notice * 60, row.get("cancel_until") or row["starts"]

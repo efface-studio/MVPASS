@@ -110,6 +110,37 @@ def redeem(
     return result
 
 
+def check_overlaps(
+    ctx: Scope,
+    site: UUID,
+    users: list[UUID],
+    start: int,
+    end: int,
+    now: int,
+    exclude: UUID | None = None,
+    *,
+    enforce: bool = True,
+):
+    if not users:
+        return
+    conflict = ctx.conn.execute(
+        """
+        SELECT 1 FROM applications a WHERE a.org_id=%s AND a.site_id=%s
+        AND a.kind='room' AND a.id IS DISTINCT FROM %s::uuid
+        AND a.state IN ('pending','approved','in_use')
+        AND (a.state='in_use' OR coalesce(a.deadline,a.ends)>%s)
+        AND a.starts<%s AND a.ends>%s
+        AND (%s OR (a.conditions->'roster'->>'block_overlap'='true' AND a.conditions->'roster'->>'mode'<>'simple'))
+        AND (a.member_user=ANY(%s::uuid[]) OR EXISTS(
+           SELECT FROM room_members rm WHERE (rm.org_id,rm.site_id,rm.application_id)=(a.org_id,a.site_id,a.id)
+           AND rm.user_id=ANY(%s::uuid[])))
+        LIMIT 1""",
+        (ctx.org, site, exclude, now, end, start, enforce, users, users),
+    ).fetchone()
+    if conflict:
+        raise HTTPException(409, "참여 회원에게 같은 시간에 다른 대관 예약이 있습니다.")
+
+
 def check(
     ctx: Scope,
     site: UUID,
@@ -122,6 +153,7 @@ def check(
     users: list[UUID],
     exclude: UUID | None = None,
 ):
+    check_overlaps(ctx, site, users, start, end, now, exclude, enforce=options.block_overlap)
     for user in sorted(users):
         data = resource_policy.member_info(
             ctx, site, user, now, end if rules.require_valid_until_end else now

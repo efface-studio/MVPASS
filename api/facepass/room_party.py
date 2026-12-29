@@ -37,6 +37,7 @@ class Policy(Data):
     youth_per_leader: int = Field(default=0, ge=0, le=MAX_COMPANIONS, strict=True)
     member_leaders: StrictBool = False
     count_quota: StrictBool = False
+    block_overlap: StrictBool = True
     change_notice: int = Field(default=0, ge=0, le=525600, strict=True)
     allow_updates: StrictBool = False
 
