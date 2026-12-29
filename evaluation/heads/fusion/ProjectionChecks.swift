@@ -60,6 +60,27 @@ struct ProjectionChecks {
             var clipped = offsets
             clipped[4] = Point(x: 46, y: 21)
             precondition(!near(face(points: clipped), reference))
+            let restore = NativeDetail.correctedCenter
+            let distant = face(scale: 0.58, center: mid + sign * 14)
+            let one = face(scale: 0.58, center: mid + 1)
+            let two = face(scale: 0.58, center: mid - 1)
+            let adjusted = restore(distant, one, two)
+            precondition(adjusted?.center.x == mid && adjusted?.width == distant.width)
+            precondition(adjusted?.marks[2].x == distant.marks[2].x)
+            precondition(adjusted?.originalEyeSpan == NativeDetail.eyeSpan(distant))
+            precondition(restore(distant, one, face(scale: 0.58, center: mid + 7)) == nil)
+            precondition(restore(distant, one, face(scale: 0.58, confidence: 0.94)) == nil)
+            precondition(restore(distant, one, face(scale: 0.58, points: Array(offsets.prefix(4)))) == nil)
+            precondition(restore(face(scale: 0.58, center: mid + 26), one, two) == nil)
+            precondition(restore(distant, one, face(scale: 0.58, points: clipped)) == nil)
+            var unstable = offsets
+            unstable[2] = Point(x: -offsets[2].x, y: offsets[2].y)
+            precondition(restore(distant, one, face(scale: 0.58, points: unstable)) == nil)
+            var limited = distant
+            limited.originalEyeSpan = 9
+            precondition(restore(limited, one, two)?.originalEyeSpan == 9)
+            limited.height = .infinity
+            precondition(restore(limited, one, two) == nil)
             var geometry = try ObliqueProjection(face: face(), reference: reference, compact: false)
             precondition(abs(geometry.degrees - yaw) < 1.5)
             try geometry.refine(face(), imageWidth: 512)
