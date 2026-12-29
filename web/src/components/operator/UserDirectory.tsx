@@ -18,7 +18,7 @@ function dest(view:string,org?:string) {
   return "#users"+query({view,org});
 }
 
-function SelectOrganization({revision,view}:{revision:number;view:View}) {
+function SelectOrganization({revision,user,view}:WorkspaceProps & {view:View}) {
   const [draft,edit] = useState("");
   const [q,search] = useState("");
   const [page,select] = useState(0);
@@ -38,14 +38,18 @@ function SelectOrganization({revision,view}:{revision:number;view:View}) {
     </header>
     {!data ? <Loading shape="table" error={error}/> : <>
       {!data.items.length ? <Empty>조건에 맞는 기관이 없습니다.</Empty> :
+        <>
+        <div className="op-scope-labels" aria-hidden><span>기관명 / 주소</span><span>이용 등급</span><span>사용 기능</span><span>이용 상태</span></div>
         <ul className="op-scope-list">{data.items.map(org=>
           <li key={org.id}><a href={dest(view,org.id)}>
             <Building2 size={20} aria-hidden/>
             <div><strong>{org.name}</strong><small>{tenantLabel(org.slug)}.mvpass.kr</small></div>
-            {!org.enabled && <Pill tone="warn">중지</Pill>}
+            <span className="op-scope-plan">{user.plans[org.plan]}</span>
+            <span className="op-scope-modules">{org.features.length}개</span>
+            <Pill tone={org.enabled?"good":"warn"}>{org.enabled?"이용 중":"일시 중지"}</Pill>
             <ChevronRight size={18} aria-hidden/>
           </a></li>)}
-        </ul>}
+        </ul></> }
       <Pager total={data.total} page={page} size={25} set={select}/>
     </>}
   </section>;
@@ -68,7 +72,7 @@ export default function UserDirectory({filters,...props}:Props) {
   return <div className="op-users desk-page">
     {view!=="team" && heading()}
     {view==="team"? <OperatorTeam {...props} heading={heading}/> : !selected?
-      <SelectOrganization revision={props.revision} view={view}/> :
+      <SelectOrganization revision={props.revision} user={props.user} view={view}/> :
       <>
         <div className="op-current-scope">
           <div>{org&&<><strong>{org.name}</strong><small>{tenantLabel(org.slug)}.mvpass.kr</small></>}</div>
