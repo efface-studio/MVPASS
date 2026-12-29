@@ -26,6 +26,36 @@ def qualified(hits, total):
     return int(100 * hits >= 95 * total) if total else None
 
 
+def gallery_scenes(evidence):
+    """Count each comparison once, retaining its scene and gallery origin."""
+    groups = defaultdict(list)
+    for query in evidence.queries.values():
+        source = query.source
+        method = source_kind(source)
+        camera = query.visit.profile
+        if source == f"{camera}-650":
+            scope = "primary"
+        elif source.split("-")[-2] == camera:
+            scope = "same"
+        else:
+            scope = "cross"
+        groups[query.visit.condition, method, scope].append(query)
+    for (scene, method, scope), rows in sorted(groups.items()):
+        counts = census(rows)
+        # Ambiguity and an explicit refusal have different meanings.
+        members = [q for q in rows if q.category == "member"]
+        held = census(members)
+        yield {
+            "scene": scene,
+            "method": method,
+            "scope": scope,
+            **counts,
+            "member_ambiguous": held["ambiguous"],
+            "member_changed": held["changed"],
+            "member_incomplete": held["incomplete"],
+        }
+
+
 def split(evidence):
     """Each auxiliary decision is assigned exactly once, even when no faces match."""
     buckets = defaultdict(list)
