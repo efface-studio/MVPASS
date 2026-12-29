@@ -26,7 +26,7 @@ xcrun --sdk iphoneos swiftc -swift-version 5 -target "$target" -sdk "$sdk" -O \
     ipad/Sources/FacePassCore/Engine.swift ipad/Lab/{TrialFlow,TrialAttendance,Embedder}.swift \
     ipad/Pilot/{CircularEnrollment,RGBInput,RGBPresence,RelativeDepth,PresentationCheck,RGBSession,PresentationModel}.swift \
     "$work/Vision.swift" "$root"/{Frames,Gallery,Order,Sampler,Compare}.swift \
-    "$root"/fusion/{NativeDetail,PairedSampler,PairedMatch,CompareStudy}.swift \
+    "$root"/fusion/{NativeDetail,AlignedBand,PairedView,PairedSampler,PairedMatch,CompareStudy}.swift \
     "$root"/iphone/{ReplayLog,ReplayApp}.swift "$work/pad.o" "$work/embed.o" \
     -F"$lib" -framework onnxruntime -framework CoreML -framework Accelerate -framework Metal \
     -lc++ -lz -lsqlite3 -Xlinker -dead_strip -o "$out/MovePassReplay"
