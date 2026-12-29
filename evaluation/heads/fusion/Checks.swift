@@ -45,8 +45,13 @@ struct Checks {
             _ = try PairedTemplate([first, first, first])
             preconditionFailure("partial enrollment")
         } catch let r as Retry { precondition(r.reason == "incomplete") }
-        precondition(abs(gallery.support(first) - 1) < 1e-6)
-        precondition(abs(gallery.support(sample(c, d)) - 0.6) < 1e-6)
+        func score(_ views: [PairedView]) -> Double {
+            PairedMatch.assess(views, against: [gallery]).scores[0]
+        }
+        precondition(abs(score(probes) - 1) < 1e-6)
+        precondition(abs(score(Array(repeating: sample(c, d), count: 3)) - 0.6) < 1e-6)
+        let tilted = sample(d, c)
+        precondition(abs(score([first, tilted, first]) - 2.8 / sqrt(8.2)) < 1e-6)
         check(probes, [], "empty")
         check([first, first], [gallery], "incomplete")
         check(probes, [gallery, second], "match", 0)
