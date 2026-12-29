@@ -21,6 +21,7 @@ case "$kind" in
   supported-admission) support=1; admission=1; kind=surface-motion ;;
   supported-depth-admission) support=1; admission=1; kind=surface-motion; depth_enrollment=1 ;;
   supported-neutral-admission) support=1; admission=1; kind=surface-motion; depth_enrollment=1; cadence=1 ;;
+  supported-neutral-cost) support=1; admission=1; kind=surface-motion; depth_enrollment=1; cadence=2 ;;
   supported-gallery) support=1; admission=2; kind=surface-motion; depth_enrollment=1 ;;
   supported-deferred) support=1; admission=3; kind=surface-motion; depth_enrollment=1 ;;
   supported-gallery-causes)
@@ -67,8 +68,9 @@ case "$kind" in
     fi
     if [[ "$kind" == surface-motion ]]; then extras+=(-DMVPASS_SURFACE_REPLAY); fi
     if [[ "$depth_enrollment" == 1 ]]; then extras+=(-DMVPASS_ENROLLMENT_SURFACE); fi
-    if [[ "$cadence" == 1 ]]; then
+    if [[ "$cadence" != 0 ]]; then
       extras+=(-DMVPASS_NEUTRAL_CADENCE evaluation/heads/fusion/{NeutralCadence,NeutralAdmission}.swift)
+      if [[ "$cadence" == 2 ]]; then extras+=(-DMVPASS_OMIT_UNUSED_VIEWS); fi
     fi
     if [[ "$kind" == paired-motion || "$kind" == surface-motion ]]; then
       entry=Motion

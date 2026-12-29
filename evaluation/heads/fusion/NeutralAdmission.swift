@@ -6,10 +6,12 @@ extension NeutralCadence {
     /// insufficient depth, identity conflicts and interrupted progress.
     mutating func advance(
         _ enrollment: inout CircularEnrollment, faces: [Face], rgb: RgbFrame,
-        surface: DepthSurface?, now: Int64, extract: ([Float]) throws -> Vector
+        surface: DepthSurface?, now: Int64, extract: ([Float], Bool) throws -> Vector
     ) throws -> Bool {
         if enrollment.guide.ready {
-            try enrollment.frame(faces, rgb: rgb, surface: surface, now: now, extract: extract)
+            try enrollment.frame(faces, rgb: rgb, surface: surface, now: now) {
+                try extract($0, false)
+            }
             return true
         }
         let pose = faces.count == 1 ? try? TrialPose(faces[0]) : nil
@@ -17,7 +19,9 @@ extension NeutralCadence {
         let before = enrollment.guide.front
         var next = enrollment
         do {
-            try next.frame(faces, rgb: rgb, surface: surface, now: now, extract: extract)
+            try next.frame(faces, rgb: rgb, surface: surface, now: now) {
+                try extract($0, !admit)
+            }
         } catch {
             enrollment = next
             throw error

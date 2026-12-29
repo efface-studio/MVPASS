@@ -14,6 +14,9 @@ struct HeadSession {
     #if MVPASS_NEUTRAL_CADENCE
         private var cadence = NeutralCadence()
     #endif
+    #if MVPASS_OMIT_UNUSED_VIEWS
+        private let isolated: Bool
+    #endif
     #if MVPASS_PAIRED_REPLAY
         let proof = CaptureProof()
         private let confirmation: [PairedTemplate]
@@ -27,6 +30,9 @@ struct HeadSession {
         scan = AttendanceScan(gallery: roster.views)
         #if MVPASS_PAIRED_REPLAY
             confirmation = roster.confirmation
+        #endif
+        #if MVPASS_OMIT_UNUSED_VIEWS
+            isolated = roster.views.isEmpty && roster.ids.isEmpty && roster.confirmation.isEmpty
         #endif
     }
 
@@ -93,9 +99,21 @@ struct HeadSession {
                     try withVirtualSurface(surfaceGrid) { surface in
                         if enrolling {
                             #if MVPASS_NEUTRAL_CADENCE
+                                #if MVPASS_OMIT_UNUSED_VIEWS
+                                    let allowDirectOnly = isolated && faces.count == 1
+                                #endif
                                 retained = try cadence.advance(
-                                    &capture, faces: faces, rgb: rgb, surface: surface, now: now,
-                                    extract: extract)
+                                    &capture, faces: faces, rgb: rgb, surface: surface, now: now
+                                ) { pixels, waiting in
+                                    #if MVPASS_OMIT_UNUSED_VIEWS
+                                        // This exposure was excluded before extraction. Run the
+                                        // original identity checks but build no discarded views.
+                                        if waiting && allowDirectOnly {
+                                            return try sampler.embedder.extract(pixels)
+                                        }
+                                    #endif
+                                    return try extract(pixels)
+                                }
                             #else
                                 try capture.frame(
                                     faces, rgb: rgb, surface: surface, now: now,
