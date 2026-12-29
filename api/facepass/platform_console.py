@@ -17,6 +17,7 @@ from pydantic import Field, field_validator, model_validator
 from . import sheets
 from .auth import client_name, dummy, passwords, session_hash
 from .db import bind, needed
+from .db import connection as tenant_connection
 from .features import ALL, FEATURES, PLANS, Plan, extras, lock_org, selected
 from .schema import MIN_PASSWORD_LENGTH, Code, Data, Label, valid_password
 from .service_policy import YOUTH_PRESET, Operations
@@ -242,6 +243,43 @@ def logout(request: Request, response: Response, ctx: Operator = Depends(operato
         secure=bool(request.app.state.settings.platform_origin)
         or request.app.state.settings.origin.startswith("https://"),
     )
+
+
+@router.get("/account-scopes")
+def account_scopes(
+    view: Literal["people", "staff"],
+    current: UUID | None = None,
+    ctx: Operator = Depends(operator),
+    conn: Connection = Depends(tenant_connection, scope="function"),
+):
+    # Only counts belong in the quick switcher. Never grant the control role
+    # access to member records or open a workspace for a background count.
+    rows = ctx.conn.execute(
+        """SELECT id,name,slug FROM fp.organizations
+        WHERE enabled AND (%(staff)s OR 'people'=ANY(features))
+        ORDER BY (id=%(current)s::uuid) DESC,lower(name),id LIMIT 26""",
+        {"current": current, "staff": view == "staff"},
+    ).fetchall()
+    items = rows[:25]
+    for row in items:
+        org = row["id"]
+        if view == "people":
+            bind(conn, org)
+            count = conn.execute(
+                """SELECT count(*) AS n FROM users u JOIN organizations o ON o.id=u.org_id
+                WHERE u.org_id=%s AND o.enabled AND 'people'=ANY(o.features)""",
+                (org,),
+            )
+        else:
+            bind(ctx.conn, org)
+            count = ctx.conn.execute(
+                """SELECT count(*) AS n FROM fp.admins a
+                LEFT JOIN fp.workplaces w ON (w.org_id,w.id)=(a.org_id,a.site_id)
+                WHERE a.org_id=%s AND w.deleted_at IS NULL""",
+                (org,),
+            )
+        row["count"] = count.fetchone()["n"]
+    return {"items": items, "more": len(rows) > len(items)}
 
 
 @router.get("/organizations")
