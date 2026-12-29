@@ -50,5 +50,6 @@ enum SurfaceChecks {
         narrow.originalEyeSpan = 20
         precondition(condition(grid, [narrow]) == grid)
         SurfaceNoiseChecks.run(face)
+        SurfaceNoiseChecks.run(face, registration: true)
     }
 }
