@@ -47,6 +47,9 @@ struct HeadSession {
         let now = frame.ms + 1000
         let started = DispatchTime.now().uptimeNanoseconds
         var count = 0
+        #if MVPASS_NATIVE_VETO
+            var unfiltered: DepthEvidence?
+        #endif
         #if MVPASS_NEUTRAL_CADENCE
             var retained = true
         #endif
@@ -79,6 +82,19 @@ struct HeadSession {
                         extract: extract)
                     if rgbFlow.status.step == .registered { samples = rgbFlow.samples }
                 } else {
+                    #if MVPASS_NATIVE_VETO
+                        // Read the same native pixels and side-view rule as
+                        // CircularEnrollment, independently of subsequent
+                        // conditioning. Only a label is written to the trace.
+                        if enrolling, faces.count == 1, let face = faces.first,
+                            let pose = try? TrialPose(face)
+                        {
+                            try withVirtualSurface(grid) { surface in
+                                unfiltered = surface.captureEvidence(
+                                    face, rgb: rgb, sideView: abs(pose.offset) >= 0.11)
+                            }
+                        }
+                    #endif
                     #if MVPASS_SURFACE_REPLAY
                         #if MVPASS_ENROLLMENT_SURFACE
                             let surfaceGrid =
@@ -174,6 +190,8 @@ struct HeadSession {
                 ? capture.status.captureCheck ?? "-" : scan.depthCheck.map { String(describing: $0) } ?? "-")
         #if MVPASS_NEUTRAL_CADENCE
             let detail = retained ? check : "neutral-window"
+        #elseif MVPASS_NATIVE_VETO
+            let detail = check + "|raw=" + (unfiltered.map { String(describing: $0) } ?? "missing")
         #else
             let detail = check
         #endif
