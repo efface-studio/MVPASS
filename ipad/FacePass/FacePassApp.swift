@@ -117,17 +117,20 @@ struct StationView: View {
     var body: some View {
         GeometryReader { bounds in
             let horizontal = bounds.size.width >= 960 && bounds.size.width > bounds.size.height
-            terminal(maxWidth:horizontal ? 1200 : (welcoming ? 960 : 896))
+            let capture = horizontal && kiosk.step == .face && screen.hasMenu && screen.services.pilotEnabled
+            terminal(maxWidth:capture ? .infinity : horizontal ? 1200 : (welcoming ? 960 : 896),capture:capture)
         }
     }
 
-    private func terminal(maxWidth: CGFloat) -> some View {
-        VStack(spacing: 16) {
-            KioskHeader(status: kiosk.language(screen.online ? "온라인" : "오프라인"), available: screen.online) {
-                kiosk.beginEditing()
-                configuring = true
+    private func terminal(maxWidth: CGFloat,capture: Bool) -> some View {
+        VStack(spacing: capture ? 6 : 16) {
+            if !capture {
+                KioskHeader(status: kiosk.language(screen.online ? "온라인" : "오프라인"), available: screen.online) {
+                    kiosk.beginEditing()
+                    configuring = true
+                }
+                .disabled(kiosk.linking || kiosk.step == .sending || (screen.services.pilotEnabled && kiosk.step == .face))
             }
-            .disabled(kiosk.linking || kiosk.step == .sending || (screen.services.pilotEnabled && kiosk.step == .face))
             if kiosk.linking || reason == "starting" || reason == "loading" {
                 KioskSkeleton(.startup)
             } else if !screen.paired {
@@ -155,12 +158,12 @@ struct StationView: View {
         .environment(\.visitor,kiosk.language)
         .environment(\.locale,Locale(identifier:kiosk.language.locale))
         .dynamicTypeSize((kiosk.largeText ? DynamicTypeSize.xxxLarge : .xSmall)...)
-        .padding(.horizontal,widthClass == .regular ? 48 : 20).padding(.vertical,16)
+        .padding(.horizontal,capture ? 16 : widthClass == .regular ? 48 : 20).padding(.vertical,capture ? 6 : 16)
         .frame(maxWidth:maxWidth)
         .frame(maxWidth: .infinity,maxHeight: .infinity)
         .background { if welcoming { WelcomeBackground(style:kiosk.welcome.background) } else { Color.white.ignoresSafeArea() } }
         .foregroundStyle(Palette.ink).preferredColorScheme(.light).tint(screen.brand.ink).environment(\.kioskBrand,screen.brand)
-        .sheet(isPresented: $configuring,onDismiss: kiosk.endEditing) {
+        .managementPanel(isPresented:$configuring,onDismiss:kiosk.endEditing) {
             OperatorPanel(kiosk: kiosk)
                 .interactiveDismissDisabled(kiosk.submitting)
         }
@@ -218,6 +221,20 @@ struct StationView: View {
             Button("단말 연결") { kiosk.beginEditing(); configuring = true }.buttonStyle(MainAction())
         } else if kiosk.cameraIssue != nil {
             Button(reason == "permission" ? "설정 열기" : "카메라 시작") { kiosk.cameraAccess() }.buttonStyle(MainAction())
+        }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func managementPanel<Content: View>(isPresented: Binding<Bool>, onDismiss: @escaping () -> Void,
+                                        @ViewBuilder content: @escaping () -> Content) -> some View {
+        // Choose the presentation once per device. Changing orientation must
+        // not dismiss the panel and revoke the current administrator grant.
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            fullScreenCover(isPresented:isPresented,onDismiss:onDismiss,content:content)
+        } else {
+            sheet(isPresented:isPresented,onDismiss:onDismiss,content:content)
         }
     }
 }
@@ -424,20 +441,30 @@ private struct OperatorPanel: View {
 
     var body: some View {
         NavigationStack {
-            ScrollViewReader { proxy in
-                form.font(.title3)
-                    .environment(\.defaultMinListRowHeight,58)
-                    .followField(focus,proxy:proxy)
-            }
-            .safeAreaInset(edge:.bottom,spacing:0) {
-                if let key = focus, !kiosk.screen.paired {
-                    FormDock(inputs:[connection],active:key,focus:$focus,korean:false,touch:{}).id(key)
-                        .padding(.horizontal,16).background(Color(.systemBackground))
-                } else if let key = focus, page == .signup, let grant = kiosk.authorization {
-                    FormDock(inputs:inputs(grant),active:key,focus:$focus,korean:true,touch:{}).id(key)
-                        .padding(.horizontal,16).background(Color(.systemBackground))
+            GeometryReader { bounds in
+                let split = focus != nil && bounds.size.width >= 860 && bounds.size.width > bounds.size.height
+                let layout = split ? AnyLayout(HStackLayout(spacing:8)) : AnyLayout(VStackLayout(spacing:0))
+                layout {
+                    ScrollViewReader { proxy in
+                        form.font(.title3)
+                            .environment(\.defaultMinListRowHeight,58)
+                            .followField(focus,proxy:proxy)
+                            .onChange(of:bounds.size) { _ in
+                                if let focus { DispatchQueue.main.async { proxy.scrollTo(focus,anchor:.center) } }
+                            }
+                    }
+                    if let key = focus, !kiosk.screen.paired {
+                        FormDock(inputs:[connection],active:key,focus:$focus,korean:false,touch:{}).id(key)
+                            .padding(.horizontal,16).frame(width:split ? min(720,bounds.size.width*0.59) : nil)
+                    } else if let key = focus, page == .signup, let grant = kiosk.authorization {
+                        FormDock(inputs:inputs(grant),active:key,focus:$focus,korean:true,touch:{}).id(key)
+                            .padding(.horizontal,16).frame(width:split ? min(720,bounds.size.width*0.59) : nil)
+                    }
                 }
+                .frame(maxWidth:split ? 1220 : 800,maxHeight:.infinity)
+                .frame(maxWidth:.infinity,maxHeight:.infinity)
             }
+            .background(Color(.systemGroupedBackground))
             .privacySensitive()
             .disabled(kiosk.submitting)
             .accessibilityHidden(kiosk.submitting)
