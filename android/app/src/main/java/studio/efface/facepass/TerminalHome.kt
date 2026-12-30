@@ -742,8 +742,7 @@ class TerminalHome(
                 if (trial != null) {
                     guide.showTrial(emptyList())
                     hint.visibility = if (landscape) View.GONE else View.VISIBLE
-                    hint.text = t(if (trial.admin) "화면의 안내에 따라 본인 확인 동작을 해 주세요."
-                        else "화면 색이 바뀌어도 그대로 바라봐 주세요.")
+                    hint.text = t("화면 색이 바뀌어도 그대로 바라봐 주세요.")
                 } else {
                     hint.text = if (next == CheckIn.FACE) host.getString(R.string.privacy)
                         else t("회원 웹에 로그인하고 QR 코드 생성을 눌러 주세요.")
@@ -844,8 +843,7 @@ class TerminalHome(
                 else -> t("남은 방향만 가볍게 움직여 주세요.")
             }
             if (hint.text != help) hint.text = help
-            if (stage != null && !feedback.rechecking) animation.update(emptyList())
-            else animation.update(feedback.progress,listOf("정면","왼쪽","오른쪽","위","아래").map(::t))
+            animation.update(feedback.progress,listOf("정면","왼쪽","오른쪽","위","아래").map(::t))
         }
     }
 
