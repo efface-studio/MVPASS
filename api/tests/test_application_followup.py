@@ -98,8 +98,10 @@ def test_waitlist_inbox_belongs_to_one_member_and_staff_followup_is_separate(tri
     assert t.admin("GET", pending)["total"] == 0
     member.send("POST", "applications/" + queued["id"] + "/cancel")
     row = t.admin("GET", pending)["items"][0]
+    assert t.admin("GET", "/menu-counts")["applications"] == 1
     assert row["notification"] == "desk" and row["id"] == visitor["id"]
     t.admin("POST", f"/applications/{t.site}/{row['id']}/follow-up", {}, 204)
+    assert t.admin("GET", "/menu-counts")["applications"] == 0
     assert t.admin("GET", pending)["total"] == 0
     assert not member.send("GET", "promotions")["items"]
 

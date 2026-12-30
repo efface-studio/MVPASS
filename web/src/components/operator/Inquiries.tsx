@@ -245,7 +245,8 @@ function InquiryDetails({
   );
 }
 
-export function Inquiries({ user, revision, initialStatus, initialReceipt }: WorkspaceProps & {
+export function Inquiries({ user, revision, initialStatus, initialReceipt, onSaved }: WorkspaceProps & {
+  onSaved: () => void;
   initialStatus: string | null; initialReceipt: string | null;
 }) {
   const target = initialReceipt && /^MP-[0-9A-F]{12}$/.test(initialReceipt) ? initialReceipt : "";
@@ -255,10 +256,9 @@ export function Inquiries({ user, revision, initialStatus, initialReceipt }: Wor
   const [page, move] = useState(0);
   const [id, open] = useState("");
   const [notice, notify] = useState("");
-  const [version, refresh] = useState(0);
   const { data, error } = useResource<Queue>(
     "/inquiries" + query({ status, receipt, offset: page * pageSize }),
-    revision + version,
+    revision,
     60000,
     "platform",
   );
@@ -273,7 +273,7 @@ export function Inquiries({ user, revision, initialStatus, initialReceipt }: Wor
   function changed(message: string) {
     open("");
     notify(message);
-    refresh((v) => v + 1);
+    onSaved();
     if (status && data?.items.length === 1 && page > 0) move(page - 1);
   }
   return (

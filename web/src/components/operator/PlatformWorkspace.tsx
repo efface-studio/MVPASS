@@ -82,7 +82,10 @@ export default function Workspace({user,exit}:{user:Operator;exit:()=>void}) {
     go("#list");reload(row.name+(creating?" 기관을 생성했습니다.":" 설정을 저장했습니다."));
   }
   const layout = useMenuPlacement(true);
-  const items = tabs.map(([id, label, short, group]) => ({id, label, short, group, icon: icons[id]}));
+  const counts = useResource<Partial<Record<Tab, number>>>("/menu-counts", revision, 15000, "platform");
+  const items = tabs.map(([id, label, short, group]) => ({
+    id, label, short, group, icon: icons[id], count: counts.data?.[id],
+  }));
   return <WorkspaceFrame className="op-shell" placement={layout.placement} roleName="서비스 운영"
     current={items.find(item=>item.id===tab)?.label ?? ""}>
     <a className="skip" href="#op-content" onClick={event=>{event.preventDefault();main.current?.focus();}}>본문으로 이동</a>
@@ -139,9 +142,9 @@ export default function Workspace({user,exit}:{user:Operator;exit:()=>void}) {
               {sub==="changes"&&<History org={record} {...props}/>}
             </div>
           </>}
-        </>:tab==="dashboard"||tab==="features"?<OverviewPage {...props} key={hash} features={tab==="features"} initialTrends={filters.get("view")==="trends"}/>:
+        </>:tab==="dashboard"||tab==="features"?<OverviewPage {...props} counts={counts.data} key={hash} features={tab==="features"} initialTrends={filters.get("view")==="trends"}/>:
           tab==="users"?<UserDirectory key={hash} {...props} filters={filters} onSaved={reload}/>:
-          tab==="approvals"?<FaceApprovals key={hash} {...props} initialDevice={filters.get("device")} initialStatus={filters.get("status")} onSaved={reload}/>:tab==="inquiries"?<Inquiries key={hash} {...props} initialReceipt={filters.get("receipt")} initialStatus={filters.get("status")}/>:tab==="oauth"?<SocialSettings {...props}/>:tab==="ota"?<Updates {...props}/>:tab==="changes"?<History {...props}/>:tab==="account"?<MyAccount {...props} logout={logout} exit={leave} onChanged={reload}/>:
+          tab==="approvals"?<FaceApprovals key={hash} {...props} initialDevice={filters.get("device")} initialStatus={filters.get("status")} onSaved={reload}/>:tab==="inquiries"?<Inquiries key={hash} {...props} onSaved={()=>refresh(x=>x+1)} initialReceipt={filters.get("receipt")} initialStatus={filters.get("status")}/>:tab==="oauth"?<SocialSettings {...props}/>:tab==="ota"?<Updates {...props}/>:tab==="changes"?<History {...props}/>:tab==="account"?<MyAccount {...props} logout={logout} exit={leave} onChanged={reload}/>:
             <OrganizationList {...props} key={hash} mode={tab} filters={filters}/>}
       </main>
     </div>

@@ -358,10 +358,13 @@ test("키오스크 앱 설치 링크를 발급하고 QR을 다시 본 뒤 회수
 test("키오스크에서 요청한 언어로 직원 호출을 확인하고 닫는다", async ({page}) => {
   const calls = page.getByRole("region",{name:"키오스크 직원 호출"});
   await expect(calls.getByText(/일본어 안내 요청/)).toBeVisible();
+  const badge = page.locator(".rail a[href='#devices'] .menu-count");
+  await expect(badge).toHaveText("1");
   await calls.getByRole("button",{name:"호출 확인"}).click();
   await expect(calls.getByText(/응대 중/)).toBeVisible();
   await calls.getByRole("button",{name:"응대 완료"}).click();
   await expect(calls).toHaveCount(0);
+  await expect(badge).toHaveCount(0);
   await page.getByRole("link",{name:/^키오스크/}).click();
   await button(page,"호출 내역").click();
   const history=page.getByRole("dialog",{name:"직원 호출 내역"});

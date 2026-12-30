@@ -53,6 +53,9 @@ test("운영자만 상담 연락처를 읽고 접수번호로 조회한 후 종�
   await page.getByLabel("비밀번호").fill(password);
   const btn = (name: string) => page.getByRole("button", { name, exact: true });
   await btn("로그인").click();
+  const badge = page.locator(".rail a[href='#inquiries'] .menu-count");
+  await expect(badge).toBeVisible();
+  const initial = Number(await badge.textContent());
   const search = page.getByLabel("문의 접수번호");
   await search.fill(receipt);
   await search.press("Enter");
@@ -70,6 +73,8 @@ test("운영자만 상담 연락처를 읽고 접수번호로 조회한 후 종�
   }
   await btn("상담 시작").click();
   await expect(row).toContainText("상담 중");
+  if (initial === 1) await expect(badge).toHaveCount(0);
+  else await expect(badge).toHaveText(String(initial - 1));
   await row.click();
   await btn("상담 종료").click();
   await btn("취소").click();

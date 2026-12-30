@@ -89,8 +89,11 @@ export default function Workspace({ session, demo, signOut, operatorCsrf }: { se
   const changeSite = (id: string) => { setSite(id); setFilter({}); };
   const ctx: Context = { session, sites: locations, site, devices: devices.data ?? [], revision, demo, refresh, go, changeSite };
   const layout = useMenuPlacement(session.platform);
+  const counts = useResource<Partial<Record<Tab, number>>>(
+    session.role === "auditor" ? null : "/menu-counts" + query({site_id: site}), revision, 15000,
+  );
   const items = nav.filter(([id]) => allowed(session, id))
-    .map(([id, label, icon, short, group]) => ({id, label, icon, short, group}));
+    .map(([id, label, icon, short, group]) => ({id, label, icon, short, group, count: counts.data?.[id]}));
   const name = nav.find(([id]) => id === tab)?.[1];
   const logout = async () => {
     try {

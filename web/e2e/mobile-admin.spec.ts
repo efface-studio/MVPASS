@@ -117,10 +117,11 @@ test("운영자가 승인 대기 기기만 확인한 뒤 승인 이력의 이전
   test.skip(!process.env.FP_TEST_CONTROL_LOGIN, "운영자 테스트 설정이 필요합니다.");
   const item = {
     org_id: "4c9ed385-9c68-4c4e-819a-63fd535c83de", organization: "가상 교육관", site_id: "site", site: "본점",
-    device_id: "75f3a197-4f0a-4456-a63b-4168a8a6cb13", device: "로비", login: "kiosk", slug: "test-center",
+    device_id: "75f3a197-4f0a-4456-a63b-4168a8a6cb13", device: "로비", login: "kiosk", slug: "test-center", kiosk_code: "test-center",
     moveface: false, app_version: "0.5.8", last_seen: null, status: "pending",
     revision: "b".repeat(64), expires: null, reason: null, can_stop: false,
   };
+  await page.route("**/v1/platform/menu-counts", route => route.fulfill({json:{approvals:1, inquiries:0}}));
   await page.route("**/v1/platform/face-approvals**", async route => {
     expect(route.request().method()).toBe("GET");
     const pending = new URL(route.request().url()).searchParams.get("status") === "pending";
@@ -133,6 +134,9 @@ test("운영자가 승인 대기 기기만 확인한 뒤 승인 이력의 이전
   }]}}));
   await login(page,true);
   await page.getByRole("button",{name:"메뉴 열기"}).tap();
+  const approvalBadge = page.getByRole("dialog").getByRole("link",{name:"기기 승인",exact:true});
+  await expect(approvalBadge.locator(".menu-count")).toHaveText("1");
+  await expect(approvalBadge).toHaveAccessibleDescription(/확인할 업무 1건/);
   await page.getByRole("dialog").getByRole("link",{name:"운영 현황",exact:true}).tap();
   await page.getByRole("region",{name:"상담 및 승인 현황"}).getByRole("link",{name:/기기 승인 대기.*1대/}).tap();
   await expect(page.getByLabel("승인 상태")).toHaveText("승인 대기");

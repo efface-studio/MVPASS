@@ -59,7 +59,9 @@ def test_site_and_member_lifecycle(trial):
     b.send("POST", c + "/join", {"motivation": "없음"}, 422)
     rid = b.send("POST", c + "/join", REASON, 201)["id"]
     b.send("POST", c + "/join", REASON, 409)
+    assert t.admin("GET", "/menu-counts")["clubs"] == 1
     b.send("DELETE", c + "/applications/" + rid, expect=204)
+    assert t.admin("GET", "/menu-counts")["clubs"] == 0
     rid = b.send("POST", c + "/join", REASON, 201)["id"]
     t.admin(
         "POST",
@@ -68,6 +70,7 @@ def test_site_and_member_lifecycle(trial):
         204,
     )
     assert any(x["reason"] == "다음 모집" for x in b.send("GET", c)["applications"])
+    assert t.admin("GET", "/menu-counts")["clubs"] == 0
     review = admit(t, b, a, c)
     t.admin("POST", review, {"decision": "approved"}, 409)
     b.send("POST", c + "/join", REASON, 409)
@@ -237,6 +240,7 @@ def test_clubs_without_room_event_or_item(trial):
     assert [item["label"] for item in desk.page["actions"]] == ["동아리"]
     assert desk.go("동아리")["actions"][0]["label"] == BASE_FIELDS["name"]
     t.login()
+    assert t.admin("GET", "/menu-counts")["applications"] == 0
     t.admin("PUT", "/portals/" + t.site + "/kiosk", {"enabled": False})
     assert not d.post("sync", SYNC)["services"]["clubs"]
     b.login()
