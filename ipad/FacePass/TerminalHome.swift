@@ -199,7 +199,9 @@ struct TerminalHome: View {
                 let layout = split ? AnyLayout(HStackLayout(spacing:28)) : AnyLayout(VStackLayout(spacing:16))
                 layout {
                     if !split { qrHeading }
-                    if kiosk.cameraIssue == nil {
+                    if kiosk.cameraIssue == nil && !kiosk.qrPreviewReady {
+                        KioskSkeleton(.startup).accessibilityHidden(true)
+                    } else if kiosk.qrPreviewReady {
                         Feed(session:kiosk.session,fullFrame:split).accessibilityHidden(true)
                             .background(Color.black)
                             .overlay {
