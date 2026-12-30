@@ -42,7 +42,7 @@
             android:layout_marginHorizontal="20dp" android:layout_weight="1" android:background="@drawable/camera_frame"
             android:id="@+id/cameraFrame" android:visibility="gone">
             <androidx.camera.view.PreviewView android:id="@+id/preview" android:layout_width="match_parent"
-                android:layout_height="match_parent" android:contentDescription="@string/preview"/>
+                android:layout_height="match_parent" android:background="@android:color/transparent" android:contentDescription="@string/preview"/>
             <studio.efface.facepass.GuideView android:id="@+id/guide" android:layout_width="match_parent"
                 android:layout_height="match_parent" android:importantForAccessibility="no"/>
         </FrameLayout>
