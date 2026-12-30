@@ -19,7 +19,14 @@
   border-inline-start: 2px solid #b5781b; padding-left: 9px; color: #755218;
   font-size: 13px; line-height: 1.6; margin: 1px var(--column-space) 14px;
 }
-.desk-shell .workarea .people-list > .directory-filters { padding: 0 var(--column-space) 14px; margin: 0; }
+/* Both account views need this layout before the tenant workspace loads. */
+.desk-shell .workarea .people-list > .directory-filters {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 0 var(--column-space) 14px; margin: 0;
+}
+.desk-shell .directory-filters .pick-trigger { width: auto; }
+.desk-shell .directory-filters .link { padding: 8px; color: var(--color-sea); font-size: 14px; }
+.desk-shell .directory-filters .list-count { margin-inline-start: auto; }
 .desk-shell .workarea :is(.desk-register,.device-list) .empty,
 .desk-shell .workarea .surface > .empty {
   display: grid; place-content: center; justify-items: center; min-height: 172px;
@@ -173,14 +180,20 @@
 @media (max-width: 940px) {
   .desk-shell .workarea :is(.desk-register,.people-list,.device-list) { --column-space: 14px; }
   .desk-shell .workarea .people-list > .directory-filters {
-    display: grid; grid-template-columns: repeat(auto-fit,minmax(min(145px,100%),1fr)); align-items: stretch;
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: stretch;
+  }
+  .desk-shell .workarea .people-list .directory-filters .op-scope-filter {
+    grid-column: 1 / -1; max-width: 100%;
   }
   .desk-shell .workarea .people-list .directory-filters .pick-trigger {
-    min-width: 0; padding-inline: 9px; display: flex; gap: 4px; font-size: 13px;
+    min-width: 0; width: 100%; padding-inline: 8px; display: flex; gap: 4px; font-size: 13px;
   }
   .desk-shell .workarea .people-list .directory-filters .pick-trigger span {
     white-space: normal; overflow-wrap: anywhere; word-break: keep-all;
   }
   .desk-shell .workarea .people-summary { grid-column: 1 / -1; margin: 0; min-height: 42px; }
   .desk-shell .workarea .people-summary .desk-clear { min-height: 42px; }
+}
+@media (min-width: 680px) and (max-width: 940px) {
+  .desk-shell .workarea .people-list > .directory-filters { grid-template-columns: repeat(4,minmax(0,1fr)); }
 }
