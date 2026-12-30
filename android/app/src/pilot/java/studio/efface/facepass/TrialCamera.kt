@@ -163,7 +163,7 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
                 val detail = mesh.measure(source, w, h, face, detections[selected].pitch)
                 val quality = inputs.aligned(source, w, h, detail.face, enrolling)
                 val worker = padWorker
-                if (worker == null) {
+                if (enrolling) {
                     TrialObservation(detail.pose, quality, inputs.signature(), { models.embed(inputs.rgb) }) {
                         inputs.presentation(source, w, h, face)
                         models.assess(inputs.bgr)
@@ -173,14 +173,16 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
                     // consume separate tensors. Drain the task even on embedding failure
                     // before the finally block clears or recycles this frame's buffers.
                     inputs.presentation(source, w, h, face)
-                    val check = CompletableFuture.supplyAsync({ models.assess(inputs.bgr) }, worker)
-                    val score: Float
+                    inputs.faceCrop(source, w, h, face)
+                    fun evaluate() = models.assess(inputs.bgr) to models.assessCrop(inputs.crop)
+                    val check = worker?.let { CompletableFuture.supplyAsync({ evaluate() }, it) }
+                    val scores: Pair<Float, Float>
                     val vector = try {
                         models.embed(inputs.rgb)
                     } finally {
-                        score = try { check.join() } catch (_: CompletionException) { throw Retry("model") }
+                        scores = try { check?.join() ?: evaluate() } catch (_: CompletionException) { throw Retry("model") }
                     }
-                    TrialObservation(detail.pose, quality, inputs.signature(), { vector }, { score })
+                    TrialObservation(detail.pose, quality, inputs.signature(), { vector }, scores.second) { scores.first }
                 }
             }
         } finally {

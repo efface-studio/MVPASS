@@ -7,10 +7,10 @@ internal data class TrialProbe(
     val time: Long, val pose: TrialPose, val vector: Vector, val quality: Double
 )
 
-/** A short, visit-local RGB observation. Never accept a pose or a PAD score
- * on its own. This is a relative motion check, not measured metric depth. */
+/** A short, visit-local RGB observation. Cropped and contextual PAD must agree
+ * for a steady visitor. Relative motion is corroboration, not metric depth. */
 internal class TrialAttendance {
-    private data class Reading(val probe: TrialProbe, val score: Float)
+    private data class Reading(val probe: TrialProbe, val score: Float, val crop: Float?)
     private val frames = ArrayDeque<Reading>(6)
     private var previous: Long? = null
     private var observed = 0
@@ -24,9 +24,10 @@ internal class TrialAttendance {
         if (previous?.let { now - it < 95 } == true) return null
         previous = now
         val score = sample.assess()
-        if (score !in 0f..1f) throw Retry("model")
+        val crop = sample.cropScore
+        if (score !in 0f..1f || (crop != null && crop !in 0f..1f)) throw Retry("model")
         observed++
-        if (score < 0.70f) {
+        if (score < 0.70f || (crop != null && crop <= 0.50f)) {
             frames.clear()
             stage = "pad"
             if (++weak >= 3) throw Retry("presentation")
@@ -35,7 +36,7 @@ internal class TrialAttendance {
         weak = 0
         positive++
         if (frames.size == 6) frames.removeFirst()
-        frames.addLast(Reading(TrialProbe(now, sample.pose, vector, sample.quality), score))
+        frames.addLast(Reading(TrialProbe(now, sample.pose, vector, sample.quality), score, crop))
         stage = "collect"
         if (frames.size < 3) return null
         stage = "pad"
@@ -44,6 +45,16 @@ internal class TrialAttendance {
         val prior = frames[last - 1]
         val strongRecent = frames.takeLast(3).count { it.score >= 0.78f }
         if (positive * 3 < observed * 2 || strongRecent < 2) return null
+
+        // A steady visitor need not perform a gesture. Require strong agreement
+        // on each of the three newest, distinct exposures before identity matching.
+        // Missing crop evidence can never qualify via this route.
+        val recent = frames.takeLast(3)
+        if (recent.all { it.score >= 0.78f && (it.crop ?: 0f) >= 0.80f } &&
+            recent.count { it.score >= 0.90f && (it.crop ?: 0f) >= 0.90f } >= 2) {
+            stage = "passive"
+            return recent.map { it.probe }
+        }
 
         // Preserve the start of a gradual movement. Both newest observations
         // are mandatory. A weak score, track reset or interruption clears history.

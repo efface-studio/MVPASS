@@ -7,7 +7,7 @@ import kotlin.math.min
 
 internal data class TrialObservation(
     val pose: TrialPose, val quality: Double, val signature: Long, val embed: () -> Vector,
-    val assess: () -> Float
+    val cropScore: Float? = null, val assess: () -> Float
 )
 
 /** One user and one signed server grant. No proof or template can be reused between visits. */
@@ -48,7 +48,8 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
     private var reference: Vector? = null
     private var base: TrialPose? = null
     private var attendance: TrialAttendance? = null
-    val attendanceStage get() = attendance?.stage ?: "acquire"
+    private var completedStage: String? = null
+    val attendanceStage get() = completedStage ?: attendance?.stage ?: "acquire"
     private val neutralFrames = mutableListOf<TrialProbe>()
     private var nextSide: ViewAngle? = null
     private var firstSideChecked = false
@@ -230,6 +231,7 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
             val probes = evidence.observe(now, sample, vector)
             lastGood = now
             if (probes == null) return prompt("얼굴을 확인하고 있습니다").copy(frontSamples = evidence.count)
+            completedStage = evidence.stage
             attendance = null
             val result = TrialMatcher.identify(probes.map { it.vector }, gallery)
             return when (result.reason) {
