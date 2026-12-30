@@ -75,6 +75,7 @@ function ReviewList({data,path,area,ctx,csrf,refresh,offset,move}:Slice){
           decision:review.approve?"approved":"rejected",reason:textField(form,"reason"),
         },csrf,undefined,area);
         leave();move(0);refresh();
+        ctx?.refresh(review.approve?"가입을 승인했습니다.":"가입을 반려했습니다.");
       }}>
       <p>{data.club.name} · {picked.name}</p>
       <label>신청자에게 보일 사유 (선택)<textarea name="reason" maxLength={300}/></label>
