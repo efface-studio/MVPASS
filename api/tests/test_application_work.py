@@ -3,7 +3,7 @@
 import secrets
 from uuid import UUID
 
-from facepass import application_work, applications
+from facepass import application_work, applications, menu_counts
 from facepass.manage import create_admin
 from facepass.security import epoch
 from tests.test_applications import action, application, apply, portal, resource, submit
@@ -15,7 +15,7 @@ from tests.test_rental_rules import configure, loan, policy
 def test_work_deadlines_and_resolution(trial, monkeypatch):
     t = trial
     now = epoch()
-    for dep in (applications, application_work):
+    for dep in (applications, application_work, menu_counts):
         monkeypatch.setattr(dep, "epoch", lambda: now)
     view = "/application-work"
     assert t.admin("GET", view)["items"] == []
@@ -45,9 +45,12 @@ def test_work_deadlines_and_resolution(trial, monkeypatch):
     action(t, pickup["id"], "start", 409)
     now = due["ends"] + 299
     assert t.admin("GET", view + "?topic=late")["total"] == 0
+    assert t.admin("GET", "/menu-counts")["applications"] == 0
     now += 1
     assert t.admin("GET", view)["items"][0]["topic"] == "late"
+    assert t.admin("GET", "/menu-counts")["applications"] == 1
     action(t, due["id"], "finish")
+    assert t.admin("GET", "/menu-counts")["applications"] == 0
     assert t.admin("GET", view + "?topic=late")["total"] == 0
     now = pickup["pickup_until"] + 86400
     assert t.admin("GET", view)["total"] == 0
@@ -65,10 +68,13 @@ def test_work_exact_receipt_role_and_concurrent_edit(trial):
     local = submit(t, application(t, "room", room))
     view = "/application-work"
     assert t.admin("GET", view)["total"] == 2
+    assert t.admin("GET", "/menu-counts")["applications"] == 2
+    assert t.admin("GET", "/menu-counts?site_id=" + t.site)["applications"] == 1
     assert t.admin("GET", view + "?site_id=" + t.site)["total"] == 1
     row = t.admin("GET", "/applications?ref=" + local)["items"][0]
     change = f"/applications/{t.site}/{local}/action"
     t.admin("POST", change, {"action": "approve", "version": row["version"]})
+    assert t.admin("GET", "/menu-counts")["applications"] == 1
     t.admin("POST", change, {"action": "start", "version": row["version"]}, 409)
     assert t.admin("GET", view + "?topic=entry")["items"][0]["id"] == local
     password = secrets.token_urlsafe(20)
@@ -78,8 +84,13 @@ def test_work_exact_receipt_role_and_concurrent_edit(trial):
     assert visible["total"] == 1 and other_ref not in str(visible)
     assert t.admin("GET", "/applications?ref=" + other_ref)["items"] == []
     t.admin("GET", view + "?site_id=" + other, status=403)
+    assert t.admin("GET", "/menu-counts")["applications"] == 0
+    t.admin("GET", "/menu-counts?site_id=" + other, status=403)
     action(t, local, "start")
     assert t.admin("GET", view)["total"] == 0
+    create_admin(t.slug, "viewer", password, "auditor", UUID(other))
+    t.login("viewer", password)
+    assert t.admin("GET", "/menu-counts") == {}
 
 
 def test_event_queue_is_not_staff_review(trial):
@@ -89,3 +100,4 @@ def test_event_queue_is_not_staff_review(trial):
     apply(t, "submit", {"key": key, **enrollment(t, e)}, 201)
     apply(t, "submit", {"key": key, **enrollment(t, e), "wait": True}, 201)
     assert t.admin("GET", "/application-work")["total"] == 0
+    assert t.admin("GET", "/menu-counts")["applications"] == 0
