@@ -28,5 +28,7 @@ internal data class TrialUpdate(
     val samples: List<Vector> = emptyList(),
     val match: Int? = null,
     val failure: String? = null,
-    val rechecking: Boolean = false
+    val rechecking: Boolean = false,
+    val preparation: String? = null,
+    val frontSamples: Int = 0
 )

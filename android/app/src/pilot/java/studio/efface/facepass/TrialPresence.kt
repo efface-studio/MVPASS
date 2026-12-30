@@ -38,12 +38,12 @@ internal class TrialPresentation {
         recent.takeLast(3).count { it >= 0.70f } >= 2 && recent.sorted()[(recent.size - 1) / 2] >= 0.78f
 }
 
-internal class TrialPresence(private val base: TrialPose, private val began: Long) {
+internal class TrialPresence(private val base: TrialPose, private val began: Long, private val enrolling: Boolean = false) {
     enum class Cue(val sign: Int, val request: String, val back: String) {
         LEFT(1, "고개를 왼쪽으로 돌리고 기다려 주세요", "다시 정면을 바라봐 주세요"),
         RIGHT(-1, "고개를 오른쪽으로 돌리고 기다려 주세요", "다시 정면을 바라봐 주세요"),
-        BLINK(0, "두 눈을 잠깐 감았다 떠 주세요", "눈을 떠 주세요"),
-        MOUTH(0, "입을 살짝 벌렸다 닫아 주세요", "입을 다물어 주세요")
+        BLINK(0, "두 눈을 1초간 감았다 떠 주세요", "눈을 떠 주세요"),
+        MOUTH(0, "입을 살짝 벌려 주세요", "입을 다물어 주세요")
     }
     enum class Step { WAIT, RESTART, PASSED }
 
@@ -64,6 +64,8 @@ internal class TrialPresence(private val base: TrialPose, private val began: Lon
     private var turnSamples = 0
     private var returnPrompt: Long? = null
     private var relief: TrialRelief? = null
+    val completedActions get() = responses
+    val startOfTurn get() = measuredTurn && turnSamples == 1
     val complete get() = responses == order.size && relief != null
     val measuredTurn get() = lastTurn == last
     val cue get() = order.getOrNull(responses)
@@ -72,15 +74,11 @@ internal class TrialPresence(private val base: TrialPose, private val began: Lon
         if (returning) return next.back
         return if (firstTurn != null) "그대로 잠시 멈춰 주세요" else next.request
     }
-    val percent get() = 20 + responses * 40 + when {
-        returning -> 20
-        firstTurn != null -> 10
-        else -> 0
-    }
 
     fun observe(face: TrialPose, now: Long): Step {
         val next = cue ?: return Step.RESTART
         if (now - last !in 1..520 || now - requested > 6000 || now - began > 11000) return Step.RESTART
+        val previousFrame = last
         last = now
         val dx = face.offset - base.offset
         val tip = face.nose - base.nose
@@ -117,7 +115,15 @@ internal class TrialPresence(private val base: TrialPose, private val began: Lon
                 TrialRelief.between(base, face, next.sign) else null
             val lastSeen = lastTurn
             if (depth == null) {
-                if (lastSeen != null && (center || now - lastSeen > 220)) return Step.RESTART
+                if (lastSeen != null && (center || now - lastSeen > 220)) {
+                    if (!enrolling) return Step.RESTART
+                    // A short, incomplete turn is not a proof. Require a fresh streak within
+                    // the original challenge deadline, without repeating the preceding gesture.
+                    firstTurn = null
+                    lastTurn = null
+                    action = null
+                    turnSamples = 0
+                }
                 return Step.WAIT
             }
             if (now - requested < 155) return Step.RESTART
@@ -130,7 +136,18 @@ internal class TrialPresence(private val base: TrialPose, private val began: Lon
                 turnSamples = 1
                 return Step.WAIT
             }
-            if (now - lastSeen > 320) return Step.RESTART
+            if (now - lastSeen > 320) {
+                if (!enrolling) return Step.RESTART
+                // Consecutive, consistent measurements at a low camera rate still have
+                // to satisfy the 520 ms continuity guard, hold time and three-frame minimum.
+                if (lastSeen != previousFrame || !depth.agrees(initial)) {
+                    firstTurn = depth
+                    lastTurn = now
+                    action = now
+                    turnSamples = 1
+                    return Step.WAIT
+                }
+            }
             if (!depth.agrees(initial) || now - lastSeen < 42) return Step.WAIT
             lastTurn = now
             turnSamples++
