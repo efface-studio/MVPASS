@@ -23,6 +23,22 @@ async function noOverflow(page:Page, widths=[320,390,760,1366]) {
       ".op-users, .op-scope, .op-team, .op-account-filters, .op-members, .staff-heading, dialog[open]",
     )].filter(n=>n.clientWidth>0 && n.scrollWidth>n.clientWidth+2).map(n=>n.className || n.tagName));
     expect(clipped, "width "+width).toEqual([]);
+    const filters=page.locator(".op-users .directory-filters");
+    if(await filters.isVisible()) {
+      const positions=await filters.locator(".pick-trigger").evaluateAll(buttons=>buttons.map(button=>{
+        const {top,left,right,bottom}=button.getBoundingClientRect();
+        return {top,left,right,bottom};
+      }));
+      expect(positions.length).toBeGreaterThanOrEqual(3);
+      if(width>=1366) expect(new Set(positions.map(p=>p.top)).size,"한 줄 필터").toBe(1);
+      if(width<=390) expect(positions[1]?.top).toBe(positions[2]?.top);
+      for(const [i,current] of positions.entries()){
+        const prev=positions[i-1];
+        if(!prev) continue;
+        const gap=current.top===prev.top ? current.left-prev.right : current.top-prev.bottom;
+        expect(gap,"필터 간격 "+width).toBeGreaterThanOrEqual(8);
+      }
+    }
     const excel=page.locator(".op-users :is(.people-list,.staff-heading) .excel-button").first();
     if(await excel.isVisible()) {
       const bounds=(await excel.boundingBox())!;
