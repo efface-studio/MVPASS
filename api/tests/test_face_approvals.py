@@ -60,10 +60,13 @@ def test_approval_lifecycle_keeps_consented_expiry_and_rejects_stale_consent(tri
     csrf = staff(t)
     page = listing(t, status="pending", q=t.slug + ".face")
     assert page["total"] == 1 and page["items"][0]["app_version"] == VERSION
+    pending = t.http.get(BASE + "/menu-counts").json()["approvals"]
+    assert pending > 0
     assert not page["items"][0]["can_stop"]
     today = date.fromisoformat(page["today"])
     end = today + timedelta(days=186)
     assert change(t, unit, csrf, until=end.isoformat()) == "face.approved"
+    assert t.http.get(BASE + "/menu-counts").json()["approvals"] == pending - 1
     ready = unit.post("moveface-ready", HELLO)
     assert ready["action"] == "ready" and ready["expires"] == int(
         datetime.combine(end + timedelta(days=1), time.min, KST).timestamp()

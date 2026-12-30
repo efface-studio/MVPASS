@@ -71,6 +71,8 @@ def test_workspace_is_an_explicit_tenant_and_session_bound_request(trial):
     assert h.get(root + "/people", headers=op).status_code == 403
     first = enter(t, op)
     assert h.get(root + "/me", headers=first).json()["csrf"] == first["x-workspace"]
+    assert h.get(root + "/menu-counts", headers=op).status_code == 403
+    assert h.get(root + "/menu-counts", headers=first).json() == t.admin("GET", "/menu-counts")
     assert h.get(root + "/people", headers=op).status_code == 403
     assert h.get(root + "/people", headers={**op, "x-workspace": "invalid"}).status_code == 403
     assert (
