@@ -58,13 +58,13 @@ def devices(
         limit=sheets.FETCH_ROWS if excel else 25,
     )
     condition = """
-        FROM control.face_devices
+        FROM control.face_devices JOIN (SELECT id AS org_id,kiosk_code FROM fp.organizations) codes USING(org_id)
         WHERE (%(org)s::uuid IS NULL OR org_id=%(org)s)
           AND (%(device)s::uuid IS NULL OR device_id=%(device)s)
           AND (%(status)s::text IS NULL OR status=%(status)s)
           AND (%(term)s='' OR slug=%(account)s
-               OR strpos(slug||'.'||login,%(account)s)>0 OR strpos(lower(concat_ws(' ',organization,site,device,
-                   slug,slug||'.'||login,regexp_replace(app_version,'^moveface-','','i'),
+               OR strpos(kiosk_code||'.'||login,%(account)s)>0 OR strpos(lower(concat_ws(' ',organization,site,device,
+                   slug,kiosk_code||'.'||login,regexp_replace(app_version,'^moveface-','','i'),
                    CASE WHEN moveface THEN '출석 미기록' ELSE '무브패스' END,
                    CASE camera WHEN 'rgb_challenge_v1' THEN 'RGB 일반 카메라 동작 확인 시험'
                         WHEN 'depth' THEN 'TrueDepth 깊이' END,

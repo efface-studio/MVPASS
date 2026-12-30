@@ -49,7 +49,7 @@ def ledger(ctx: Admin, site: UUID | None, filters: History, action: str, limit: 
         "actor": ctx.actor,
         "owner": ctx.role == "owner",
         "kiosk": ctx.contract.has("kiosk"),
-        "slug": ctx.slug,
+        "slug": ctx.kiosk_code,
         "account": kiosk_term(filters.term),
         "action": FACE_CLIENT_LINK if action == FACE_LINK else action,
         "client_link": FACE_CLIENT_LINK,

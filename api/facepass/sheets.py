@@ -396,9 +396,7 @@ TABLES = {
             "기관 주소": lambda r: display_slug(r["slug"]) if r["slug"] else None,
             "사업장": "site",
             "기기 이름": "device",
-            "키오스크 아이디": lambda r: (
-                display_slug(r["slug"]) + "." + r["login"] if r["login"] else None
-            ),
+            "키오스크 아이디": lambda r: r["kiosk_code"] + "." + r["login"] if r["login"] else None,
             "운영체제": label("platform", {"ios": "iOS", "ipados": "iPadOS", "android": "Android"}),
             "앱": label("moveface", {True: "출석 미기록", False: "무브패스"}),
             "앱 버전": lambda r: app_version(r["app_version"]),

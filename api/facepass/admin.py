@@ -443,7 +443,7 @@ def devices(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
     return ctx.conn.execute(
         """SELECT d.id,d.name,d.platform,d.purpose,d.local_sync,d.site_id,w.name AS site_name,d.app_version,d.model_version,
             d.state,d.health,d.memory_mb,d.last_seen,coalesce(d.last_seen>now()-interval '135 seconds',false) AS online,
-            o.slug || '.' || a.login AS kiosk_login,
+            o.kiosk_code || '.' || a.login AS kiosk_login,
             CASE WHEN f.device_id IS NOT NULL THEN jsonb_build_object(
                 'moveface',f.moveface,'status',f.status,'reason',f.reason,'expires',f.expires
             ) || CASE WHEN f.camera IS NOT NULL THEN jsonb_build_object('camera',f.camera)
