@@ -43,7 +43,7 @@ def new(t, slug="lobby", platform="android"):
 
 def issue(t, data):
     created = t.admin("POST", CREATE, data, 201)
-    login = t.slug + "." + data["account"]["login"]
+    login = t.admin("GET", "/me")["kiosk_code"] + "." + data["account"]["login"]
     assert set(created) == {"device_id", "kiosk_login"} and created["kiosk_login"] == login
     return created["device_id"], dict(data["account"], login=login, platform=data["platform"])
 
