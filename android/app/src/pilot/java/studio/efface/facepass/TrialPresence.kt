@@ -32,6 +32,9 @@ internal class TrialPresentation {
         return score >= 0.60f
     }
 
+    fun frontSupported() = initial >= 3 && positive * 3 >= count * 2 &&
+        recent.sorted()[(recent.size - 1) / 2] >= 0.78f
+
     fun supported() = count >= 6 && initial >= 1 && turned >= 2 && positive * 3 >= count * 2 &&
         recent.takeLast(3).count { it >= 0.70f } >= 2 && recent.sorted()[(recent.size - 1) / 2] >= 0.78f
 }
