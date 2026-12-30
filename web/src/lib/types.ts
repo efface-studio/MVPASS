@@ -7,6 +7,7 @@ export interface Session extends Entitlements {
   platform?: boolean;
   expires_at: number;
   slug: string;
+  kiosk_code?: string;
   login: string;
   role: "owner" | "manager" | "auditor";
   organization: string;

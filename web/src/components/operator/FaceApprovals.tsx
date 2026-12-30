@@ -11,7 +11,7 @@ import { appVersion, approvalStates, approvalReasons, approvalLabel, cameraLabel
 type Device = FaceApproval & {
   platform: "ios" | "ipados" | "android";
   approved_camera?: FaceCamera | null;
-  org_id: string; organization: string; slug: string; site_id: string; site: string;
+  org_id: string; organization: string; slug: string; kiosk_code: string; site_id: string; site: string;
   device_id: string; device: string; login: string | null; app_version: string | null;
   last_seen: string | null; revision: string;
   stopped_at: number | null; can_stop: boolean;
@@ -42,7 +42,7 @@ function expiry(seconds: number) {
   return value.endsWith("T00:00") ? localDate(seconds - 1).slice(0, 10) : value.replace("T", " ");
 }
 function account(item: Device) {
-  return tenantLabel(item.slug) + "." + (item.login ?? "mvpass.kr");
+  return item.login ? item.kiosk_code + "." + item.login : tenantLabel(item.slug) + ".mvpass.kr";
 }
 function appLabel(item: Device) {
   if (!item.moveface && item.reason === "connect") return "앱 연결 전";

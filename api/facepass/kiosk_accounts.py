@@ -14,7 +14,6 @@ from .features import Contract, contract_for
 from .schema import KioskAccount, KioskLogin, valid_password
 from .security import b64, public_bytes
 from .tenant_address import display_kiosk
-from .tenants import resolve
 
 # Keep memory-hard verification on the unauthenticated endpoint bounded.
 _verifications = BoundedSemaphore(3)
@@ -57,10 +56,11 @@ def require_new_password(digest: str, password: str):
 
 
 def save_account(ctx: Admin, site: UUID, device: UUID, account: KioskAccount):
-    full = f"{ctx.slug}.{account.login}"
+    full = f"{ctx.kiosk_code}.{account.login}"
+    legacy = f"{ctx.slug}.{account.login}"
     if not valid_password(account.login, account.password) or normalize(
         "NFC", account.password
-    ) in (full, display_kiosk(full)):
+    ) in (full, legacy, display_kiosk(legacy)):
         raise HTTPException(422, "아이디와 다른 8자 이상의 비밀번호를 입력해 주세요.")
     if not account.password.isprintable():
         raise HTTPException(422, "키오스크에서 입력할 수 있는 비밀번호를 사용해 주세요.")
@@ -79,16 +79,20 @@ def save_account(ctx: Admin, site: UUID, device: UUID, account: KioskAccount):
     return {"device_id": device, "kiosk_login": full}
 
 
+def resolve_kiosk(conn, code: str):
+    return conn.execute("SELECT fp.resolve_kiosk(%s) AS id", (code,)).fetchone()["id"]
+
+
 def _login(data: KioskLogin, request: Request):
     cfg = request.app.state.settings
     slug, login = data.login.split(".")
     with request.app.state.pool.connection() as conn:
-        org = resolve(conn, slug)
+        org = resolve_kiosk(conn, slug)
         if not org:
             return None
         bind(conn, org)
         policy = contract_for(conn, org)
-        if not policy.has("kiosk") or resolve(conn, slug) != org:
+        if not policy.has("kiosk") or resolve_kiosk(conn, slug) != org:
             return None
         account = conn.execute(
             """SELECT site_id,device_id,password_hash FROM kiosk_accounts

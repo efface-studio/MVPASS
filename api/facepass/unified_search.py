@@ -198,15 +198,15 @@ def platform_search(q: Term, offset: Offset = 0, ctx: Operator = Depends(operato
             args,
         ).fetchall(),
         "approvals": ctx.conn.execute(
-            """SELECT device_id,device,organization,site,slug||'.'||login AS account
-               FROM control.face_devices
+            """SELECT device_id,device,organization,site,kiosk_code||'.'||login AS account
+               FROM control.face_devices JOIN (SELECT id AS org_id,kiosk_code FROM fp.organizations) codes USING(org_id)
                WHERE device_id::text=%(q)s OR slug=%(slug)s OR
-                 strpos(slug||'.'||login,%(account)s)>0 OR
-                 lower(translate(concat_ws(chr(31),organization,site,device,slug,slug||'.'||login,
+                 strpos(kiosk_code||'.'||login,%(account)s)>0 OR
+                 lower(translate(concat_ws(chr(31),organization,site,device,slug,kiosk_code||'.'||login,
                     regexp_replace(app_version,'^moveface-','','i'),
                     CASE WHEN moveface THEN '출석 미기록' ELSE '무브패스' END),
                     ' ·ㆍ','')) LIKE ALL(%(words)s)
-               ORDER BY (lower(coalesce(slug||'.'||login,''))=%(account)s) DESC,
+               ORDER BY (lower(coalesce(kiosk_code||'.'||login,''))=%(account)s) DESC,
                 device,device_id LIMIT %(limit)s OFFSET %(offset)s""",
             args,
         ).fetchall(),
