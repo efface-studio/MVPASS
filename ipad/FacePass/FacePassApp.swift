@@ -115,6 +115,13 @@ struct StationView: View {
     }
 
     var body: some View {
+        GeometryReader { bounds in
+            let horizontal = bounds.size.width >= 960 && bounds.size.width > bounds.size.height
+            terminal(maxWidth:horizontal ? 1200 : (welcoming ? 960 : 896))
+        }
+    }
+
+    private func terminal(maxWidth: CGFloat) -> some View {
         VStack(spacing: 16) {
             KioskHeader(status: kiosk.language(screen.online ? "온라인" : "오프라인"), available: screen.online) {
                 kiosk.beginEditing()
@@ -149,7 +156,7 @@ struct StationView: View {
         .environment(\.locale,Locale(identifier:kiosk.language.locale))
         .dynamicTypeSize((kiosk.largeText ? DynamicTypeSize.xxxLarge : .xSmall)...)
         .padding(.horizontal,widthClass == .regular ? 48 : 20).padding(.vertical,16)
-        .frame(maxWidth: welcoming ? 960 : 896)
+        .frame(maxWidth:maxWidth)
         .frame(maxWidth: .infinity,maxHeight: .infinity)
         .background { if welcoming { WelcomeBackground(style:kiosk.welcome.background) } else { Color.white.ignoresSafeArea() } }
         .foregroundStyle(Palette.ink).preferredColorScheme(.light).tint(screen.brand.ink).environment(\.kioskBrand,screen.brand)

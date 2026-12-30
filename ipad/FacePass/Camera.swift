@@ -69,6 +69,9 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
     private var operationID = 0
     let session = AVCaptureSession()
     private var configuredForQR: Bool?
+    private var rotationSource: AnyObject?
+    private var rotationChange: NSKeyValueObservation?
+    private var interfaceOrientation = AVCaptureVideoOrientation.portrait
     private let queue = DispatchQueue(label: "studio.efface.facepass.station",qos: .userInitiated)
     private let path = NWPathMonitor()
     private var timer: DispatchSourceTimer?
@@ -142,6 +145,13 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
             timer.resume()
             self.timer = timer
             let center = NotificationCenter.default
+            if #unavailable(iOS 17) {
+                updateInterfaceOrientation()
+                warnings.append(center.addObserver(forName: UIDevice.orientationDidChangeNotification,
+                                                    object:nil,queue:.main) { [weak self] _ in
+                    self?.updateInterfaceOrientation()
+                })
+            }
             for signal in [AVCaptureSession.runtimeErrorNotification,AVCaptureSession.wasInterruptedNotification] {
                 warnings.append(center.addObserver(forName: signal,object: session,queue: nil) { [weak self] _ in
                     self?.queue.async { [weak self] in self?.problem("camera") }
@@ -610,6 +620,26 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         DispatchQueue.main.async { self.cameraIssue = message }
     }
 
+    // Keep the ordinary QR / camera session separate from the synchronized depth session.
+    private func updateInterfaceOrientation() {
+        let target: AVCaptureVideoOrientation
+        switch UIDevice.current.orientation {
+        case .portrait: target = .portrait
+        case .portraitUpsideDown: target = .portraitUpsideDown
+        case .landscapeLeft: target = .landscapeRight
+        case .landscapeRight: target = .landscapeLeft
+        default: return
+        }
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.interfaceOrientation = target
+            guard let connection = self.session.outputs.first?.connection(with:.video),
+                  connection.isVideoOrientationSupported, connection.videoOrientation != target else { return }
+            connection.videoOrientation = target
+            self.qrConfirmation = QRConfirmation()
+        }
+    }
+
     private func configure() {
         guard !paused, !suppressCamera else { return }
         qrConfirmation = QRConfirmation()
@@ -626,6 +656,9 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         if let previous = configuredForQR, previous != qr {
             if session.isRunning { session.stopRunning() }
             session.beginConfiguration()
+            rotationChange?.invalidate()
+            rotationChange = nil
+            rotationSource = nil
             session.outputs.forEach { session.removeOutput($0) }
             session.inputs.forEach { session.removeInput($0) }
             session.commitConfiguration()
@@ -665,7 +698,20 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
                     let rotation = AVCaptureDevice.RotationCoordinator(device: camera,previewLayer: nil)
                     let angle = rotation.videoRotationAngleForHorizonLevelCapture
                     if connection.isVideoRotationAngleSupported(angle) { connection.videoRotationAngle = angle }
-                } else if connection.isVideoOrientationSupported { connection.videoOrientation = .portrait }
+                    rotationSource = rotation
+                    rotationChange = rotation.observe(\.videoRotationAngleForHorizonLevelCapture,options:[.new]) {
+                        [weak self, weak connection] source,_ in
+                        let angle = source.videoRotationAngleForHorizonLevelCapture
+                        self?.queue.async { [weak self, weak connection] in
+                            guard let self, let connection,
+                                  self.session.outputs.first?.connection(with:.video) === connection,
+                                  connection.videoRotationAngle != angle,
+                                  connection.isVideoRotationAngleSupported(angle) else { return }
+                            connection.videoRotationAngle = angle
+                            self.qrConfirmation = QRConfirmation()
+                        }
+                    }
+                } else if connection.isVideoOrientationSupported { connection.videoOrientation = interfaceOrientation }
             }
             session.commitConfiguration()
             configuredForQR = qr
