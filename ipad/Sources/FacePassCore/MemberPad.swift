@@ -41,7 +41,6 @@ struct MemberPad {
     // Never expose the contents of a login or password step to the form renderer.
     var response: String? { field == nil ? nil : value }
 
-    private var enteringAddress: Bool { connecting && !secret && !value.contains(".") }
     private var connecting = false
     init(connecting: Bool = false) { self.connecting = connecting }
 
@@ -75,7 +74,7 @@ struct MemberPad {
         guard field == nil else { return false }
         if secret { return ((connecting ? 8 : 1)...256).contains(value.unicodeScalars.count) }
         if connecting {
-            return value.range(of: #"^[a-zA-Z0-9가-힣](?:[a-zA-Z0-9가-힣-]{0,61}[a-zA-Z0-9가-힣])?\.[a-zA-Z0-9][a-zA-Z0-9_-]{1,31}$"#,
+            return value.range(of: #"^(?![xX][nN]--)[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.[a-zA-Z0-9][a-zA-Z0-9_-]{1,31}$"#,
                                options:.regularExpression) != nil
         }
         return AttendanceOptions.validLogin(value)
@@ -106,10 +105,8 @@ struct MemberPad {
 
     var rows: [[String]] {
         func keys(_ text: String) -> [String] { text.map { String($0) } }
-        let accountKeys = enteringAddress
-            ? ["123",layout == .hangul ? "ABC" : "한글",".","-","_"] : ["123",".","-","_"]
         let controls = full ? ["123", layout == .symbols ? "ABC" : "#+=",
-            layout == .hangul ? "ABC" : "한글","공백",field == "long" ? "↵" : "!","@","."] : accountKeys
+            layout == .hangul ? "ABC" : "한글","공백",field == "long" ? "↵" : "!","@","."] : ["123",".","-","_"]
         let letters: [String]
         switch layout {
         case .digits:
@@ -137,7 +134,7 @@ struct MemberPad {
         case "ABC": layout = .letters
         case "123": layout = .digits
         case "#+=": if full { layout = .symbols }
-        case "한글": if full || enteringAddress { layout = .hangul }
+        case "한글": if full { layout = .hangul }
         case "⇧": shifted.toggle(); return
         case "지우기": raw = ""; value = ""
         case "⌫":
@@ -145,13 +142,9 @@ struct MemberPad {
             value = Self.compose(raw)
         default:
             let c = key == "공백" ? " " : key == "↵" && field == "long" ? "\n" : key
-            guard c.count == 1, let character = c.first else { return }
-            let jamo = enteringAddress && layout == .hangul &&
-                (Self.initial.contains(character) || Self.vowels.contains(character))
-            guard full || jamo || AttendanceOptions.validLogin(c) else { return }
-            let next = full || enteringAddress ? Self.compose(raw+c) : value+c
+            guard c.count == 1, full || AttendanceOptions.validLogin(c) else { return }
+            let next = full ? Self.compose(raw+c) : value+c
             guard next.unicodeScalars.count <= limit else { return }
-            if enteringAddress && c == "." { layout = .letters }
             raw += c
             value = next
         }

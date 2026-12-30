@@ -189,9 +189,9 @@ struct MoveFaceView: View {
     private var credentials: some View {
         VStack(alignment:.leading,spacing:12) {
             Text(step == .connect ? "키오스크 계정" : "회원 계정").font(.headline)
-            TextField(step == .connect ? "기관주소.키오스크아이디" : "회원 아이디",text:$login)
+            TextField(step == .connect ? "영문기관코드.키오스크아이디" : "회원 아이디",text:$login)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
-                .keyboardType(step == .connect ? .default : .asciiCapable).focused($focus,equals:.login)
+                .keyboardType(.asciiCapable).focused($focus,equals:.login)
                 .modifier(InputStyle()).submitLabel(.next).onSubmit { focus = .secret }
             SecureField("비밀번호",text:$secret).textContentType(.password)
                 .focused($focus,equals:.secret).modifier(InputStyle())
@@ -283,8 +283,8 @@ struct MoveFaceView: View {
         focus = nil
         if step == .connect {
             guard Self.supportsService else { error = Self.message("hardware_key"); return }
-            let id = login.trimmingCharacters(in:.whitespacesAndNewlines).precomposedStringWithCanonicalMapping.lowercased()
-            guard id.range(of:"^[a-z0-9가-힣](?:[a-z0-9가-힣-]{0,61}[a-z0-9가-힣])?\\.[a-z0-9][a-z0-9_-]{1,31}$",options:.regularExpression) != nil,
+            let id = login.trimmingCharacters(in:.whitespacesAndNewlines).lowercased()
+            guard id.range(of:"^(?!xn--)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.[a-z0-9][a-z0-9_-]{1,31}$",options:.regularExpression) != nil,
                   (8...256).contains(secret.unicodeScalars.count) else {
                 error = Self.message("account_invalid")
                 return
@@ -298,7 +298,7 @@ struct MoveFaceView: View {
         secret = ""
         if step == .connect {
             guard Self.supportsService else { return }
-            perform("기기 연결 중",{ try $0.pair(id:id.precomposedStringWithCanonicalMapping,password:password) }) { info in
+            perform("기기 연결 중",{ try $0.pair(id:id,password:password) }) { info in
                 login = ""
                 show(info)
             }
