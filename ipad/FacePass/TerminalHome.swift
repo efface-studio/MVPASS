@@ -131,8 +131,9 @@ struct TerminalHome: View {
         case .menu:
             GeometryReader { proxy in
                 let wide = proxy.size.width >= 560
+                let horizontal = proxy.size.width >= 860 && proxy.size.width > proxy.size.height
                 ScrollView {
-                    VStack(alignment:.leading, spacing:wide ? 22 : 16) {
+                    VStack(alignment:.leading, spacing:horizontal ? 12 : wide ? 22 : 16) {
                         VStack(alignment:.leading, spacing:10) {
                             Text(options.heading).font(wide ? .title3.weight(.medium) : .headline).foregroundStyle(Palette.muted)
                             Text(t(options.shortcuts.isEmpty && !options.frontdesk ? "출석 방법을 선택하세요" : "이용할 서비스를 선택하세요"))
@@ -144,7 +145,7 @@ struct TerminalHome: View {
                         if screen.state == "ready" || options.showsFace || options.qr || options.login {
                             VStack(alignment:.leading, spacing:12) {
                                 if !options.shortcuts.isEmpty { sectionTitle("출석 체크") }
-                                methods(width:proxy.size.width, wide:wide)
+                                methods(width:proxy.size.width, wide:wide, horizontal:horizontal)
                             }
                             .onDisappear { showFaceNotice = false }
                         }
@@ -152,10 +153,10 @@ struct TerminalHome: View {
                             VStack(alignment:.leading, spacing:12) {
                                 sectionTitle("이용 신청")
                                 let count = options.shortcuts.count
-                                let columns = wide && count == 3 ? 3 : min(count,2)
+                                let columns = horizontal ? min(count,count == 4 ? 4 : 3) : (wide && count == 3 ? 3 : min(count,2))
                                 LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:12),count:columns),spacing:12) {
                                     ForEach(options.shortcuts,id:\.rawValue) { entry in
-                                        service(entry,wide:wide,inline:wide && columns < 3)
+                                        service(entry,wide:wide,inline:horizontal || (wide && columns < 3))
                                     }
                                 }
                             }
@@ -172,8 +173,8 @@ struct TerminalHome: View {
                                 .foregroundStyle(Palette.warning)
                         }
                     }
-                    .padding(.vertical,18)
-                    .frame(maxWidth: 800)
+                    .padding(.vertical,horizontal ? 6 : 18)
+                    .frame(maxWidth:horizontal ? .infinity : 800)
                     .frame(maxWidth:.infinity,minHeight:proxy.size.height)
                 }
             }
@@ -239,7 +240,7 @@ struct TerminalHome: View {
     }
 
     @ViewBuilder
-    private func methods(width: CGFloat, wide: Bool) -> some View {
+    private func methods(width: CGFloat, wide: Bool, horizontal: Bool) -> some View {
         let canScan = screen.state == "ready" || options.face || (options.pilotEnabled && screen.online)
         let showFace = canScan || options.showsFace
         let compact = !wide && showFace && options.qr && options.login
@@ -248,13 +249,13 @@ struct TerminalHome: View {
         layout {
             if showFace {
                 let note = canScan ? nil : (options.faceStatus == "unsupported" ? "지원 안 됨" : "준비 중")
-                method("얼굴 인증","faceid",.face,wide,vertical,compact,note)
+                method("얼굴 인증","faceid",.face,wide,vertical || horizontal,compact,note)
             }
             if options.qr {
-                method("QR 출석","qrcode.viewfinder",.qr,wide,vertical,compact).disabled(!screen.online)
+                method("QR 출석","qrcode.viewfinder",.qr,wide,vertical || horizontal,compact).disabled(!screen.online)
             }
             if options.login {
-                method("회원 로그인","person.crop.circle",.login,wide,vertical,compact).disabled(!screen.online)
+                method("회원 로그인","person.crop.circle",.login,wide,vertical || horizontal,compact).disabled(!screen.online)
             }
         }
         if showFaceNotice && showFace && !canScan {
@@ -460,22 +461,27 @@ struct MemberLogin: View {
     var body: some View {
         GeometryReader { frame in
             let wide = frame.size.width >= 540
+            let split = frame.size.width >= 860 && frame.size.width > frame.size.height
             let tall = wide && frame.size.height >= 780
             let compact = frame.size.height < 560
             let gap: CGFloat = compact ? 8 : tall ? 32 : 16
             let actionHeight: CGFloat = compact ? 52 : tall ? 86 : 60
             VStack(spacing:gap) {
                 ScrollView {
-                    VStack(spacing:gap) {
-                        VStack(spacing:compact ? 4 : 10) {
-                            Text(t(purpose) + (pad.secret ? "   2 / 2" : "   1 / 2"))
-                                .font(wide ? .title2.bold() : .headline).foregroundStyle(brand.ink)
-                            Text(t(prompt))
-                                .font(wide ? .system(size:kiosk.largeText ? 46 : 38,weight:.bold) : .title2.bold())
-                                .accessibilityAddTraits(.isHeader).accessibilityFocused($prompting)
-                                .multilineTextAlignment(.center)
+                    let layout = split ? AnyLayout(HStackLayout(spacing:32)) : AnyLayout(VStackLayout(spacing:gap))
+                    layout {
+                        VStack(spacing:gap) {
+                            VStack(spacing:compact ? 4 : 10) {
+                                Text(t(purpose) + (pad.secret ? "   2 / 2" : "   1 / 2"))
+                                    .font(wide ? .title2.bold() : .headline).foregroundStyle(brand.ink)
+                                Text(t(prompt))
+                                    .font(wide ? .system(size:split ? (kiosk.largeText ? 36 : 30) : (kiosk.largeText ? 46 : 38),weight:.bold) : .title2.bold())
+                                    .accessibilityAddTraits(.isHeader).accessibilityFocused($prompting)
+                                    .multilineTextAlignment(.center)
+                            }
+                            display(wide:wide,height:compact ? 52 : tall ? 92 : 66)
                         }
-                        display(wide:wide,height:compact ? 52 : tall ? 92 : 66)
+                        .frame(width:split ? frame.size.width * 0.35 : nil)
                         MemberKeys(pad:$pad,wide:wide,tall:tall,touch:{ kiosk.touch() },compact:compact)
                     }
                     .frame(maxWidth:.infinity,minHeight:max(0,frame.size.height-actionHeight-gap))
@@ -494,7 +500,7 @@ struct MemberLogin: View {
                 }.font(wide ? .system(size:25,weight:.bold) : .headline).buttonStyle(KioskMenuStyle())
                     .fixedSize(horizontal:false,vertical:true)
             }
-            .privacySensitive().frame(maxWidth:700).frame(maxWidth:.infinity)
+            .privacySensitive().frame(maxWidth:split ? .infinity : 700).frame(maxWidth:.infinity)
         }
         .onDisappear { pad = MemberPad(connecting:connecting) }
         if confirm == nil && size == .regular { DeskFooter(kiosk:kiosk,back:false,done:false) }
