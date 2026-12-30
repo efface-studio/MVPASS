@@ -109,10 +109,6 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
             val constrained = power.isPowerSaveMode || power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
             if (elapsed < pacing.delay(constrained)) return lastUpdate
         }
-        // The next colour cannot be sampled until the UI has rendered it.
-        // A stalled draw must still reach the session's timeout.
-        if (lastUpdate.light?.ready(nowMs) == false && real != null && real - previousWorkMs < 300)
-            return lastUpdate
         lastCapture = captured
         lastWork = nowMs
         fun plane(i: Int) = proxy.planes[i].let { TrialYuv.Plane(it.buffer, it.rowStride, it.pixelStride) }
@@ -125,7 +121,7 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
             // Opt-in ADB diagnostics only. No user, gallery position, images or model scores.
             val phase = when {
                 observation.failure == "check_timeout" -> "timeout"
-                observation.failure == "reflection" -> "reflection"
+                observation.failure == "motion" -> "motion"
                 observation.failure == "presentation" -> "presentation"
                 observation.failure == "capture_gap" -> "gap"
                 observation.failure != null -> "retry"
@@ -161,8 +157,7 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
                 val face = faces[selected]
                 val detail = mesh.measure(source, w, h, face, detections[selected].pitch)
                 val quality = inputs.aligned(source, w, h, detail.face, enrolling)
-                TrialObservation(detail.pose, quality, inputs.signature(), { models.embed(inputs.rgb) },
-                    arrived, { TrialReflection.measure(inputs.rgb) }) {
+                TrialObservation(detail.pose, quality, inputs.signature(), { models.embed(inputs.rgb) }) {
                     inputs.presentation(source, w, h, face)
                     models.assess(inputs.bgr)
                 }
