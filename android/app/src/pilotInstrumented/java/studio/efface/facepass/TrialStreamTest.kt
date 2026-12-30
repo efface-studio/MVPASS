@@ -275,11 +275,12 @@ class TrialStreamTest {
                         val result = trial.process(data.input(), data.source, w, h, now)
                         attempts++
                         if (result.boxes.isNotEmpty()) boxes++
-                        if (result.light != null) challenged++
+                        if (enrolling) assertTrue(result.light == null)
+                        if (result.light != null || result.frontSamples > 0) challenged++
                         assertTrue(result.samples.isEmpty() && result.match == null)
                         assertTrue(result.boxes.none { it.state == "green" })
                         if (result.failure != null) {
-                            assertEquals("presentation", result.failure)
+                            assertTrue(result.failure == "presentation" || (enrolling && result.failure == "front_timeout"))
                             trial.close()
                             failures++
                             trial = TrialCamera(Replay.context, enrolling, gallery, visitDetector)
