@@ -742,7 +742,7 @@ class TerminalHome(
                 if (trial != null) {
                     guide.showTrial(emptyList())
                     hint.visibility = if (landscape) View.GONE else View.VISIBLE
-                    hint.text = t("화면 색이 바뀌어도 그대로 바라봐 주세요.")
+                    hint.text = t(if (trial.mode == TrialMode.ENROLL) "정면 확인 중" else "화면 색이 바뀌어도 그대로 바라봐 주세요.")
                 } else {
                     hint.text = if (next == CheckIn.FACE) host.getString(R.string.privacy)
                         else t("회원 웹에 로그인하고 QR 코드 생성을 눌러 주세요.")
