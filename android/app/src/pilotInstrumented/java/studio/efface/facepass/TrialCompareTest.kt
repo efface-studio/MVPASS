@@ -117,7 +117,6 @@ class TrialCompareTest {
                                 assertTrue(result.samples.isEmpty() && result.match == null)
                                 assertTrue(result.boxes.none { it.state == "green" })
                                 if (moved < 0 && result.frontSamples > 0) moved = i
-                                assertTrue(result.light == null)
                                 if (ready < 0 && result.preparation == null) {
                                     ready = i
                                 }

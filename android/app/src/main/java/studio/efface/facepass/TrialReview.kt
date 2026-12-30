@@ -21,7 +21,7 @@ internal fun TerminalHome.trialReview(
     val end = DateTimeFormatter.ofPattern("yyyy.MM.dd HH:mm").withZone(ZoneId.of("Asia/Seoul"))
         .format(Instant.ofEpochSecond(visit.permit.expires-1)) + " (KST)"
     label("얼굴 출석을 위해 본인의 얼굴을 등록해 주세요.",size,bold=true,center=false)
-    label("일반 카메라로 화면 빛에 대한 얼굴 반응과 고개 움직임을 확인합니다. 사진과 영상은 저장하거나 전송하지 않습니다. 얼굴 특징값은 서버에 암호화해 보관하고 기기에서 대조합니다.",size,center=false)
+    label("일반 카메라로 얼굴의 특징과 움직임을 확인합니다. 사진과 영상은 저장하거나 전송하지 않습니다. 얼굴 특징값은 서버에 암호화해 보관하고 기기에서 대조합니다.",size,center=false)
     label(if (visit.permit.sharing == "organization")
         "이 기관에서 이용 권한이 있는 지점의 승인된 키오스크에 얼굴 특징값을 동기화합니다."
         else "이 지점의 승인된 키오스크에 얼굴 특징값을 동기화합니다.",size,center=false)
@@ -62,7 +62,10 @@ internal fun trialFailure(reason: String?) = when (reason) {
     "linked" -> "이 계정에는 이미 얼굴이 등록되어 있습니다."
     "absent" -> "이 지점에 등록한 얼굴 정보가 없습니다. 등록하신 지점에서 철회해 주세요."
     "front_timeout" -> "정면 확인이 지연됐어요. 카메라를 눈높이에 맞추고 다시 시작해 주세요."
-    "presentation" -> "실제 얼굴인지 확인하지 못했어요. 밝은 곳에서 카메라를 직접 바라봐 주세요."
+    "check_timeout" -> "얼굴 확인 시간이 초과됐어요. 다시 시도하거나 다른 출석 방법을 선택해 주세요."
+    "motion" -> "얼굴을 확실히 확인하지 못했어요. 다시 시도하거나 다른 출석 방법을 선택해 주세요."
+    "capture_gap" -> "촬영이 잠시 끊겼어요. 카메라를 바라보고 다시 시도해 주세요."
+    "presentation" -> "실제 얼굴인지 확인하지 못했어요. 얼굴 전체가 보이도록 카메라를 바라봐 주세요."
     "model" -> "얼굴 확인 기능을 불러오지 못했어요. 관리자에게 알려 주세요."
     "similar" -> "다른 얼굴과 구분하기 어려워 등록을 멈췄어요. 관리자에게 확인을 요청해 주세요."
     "heat" -> "기기가 뜨겁습니다. 잠시 후 다시 시도해 주세요."

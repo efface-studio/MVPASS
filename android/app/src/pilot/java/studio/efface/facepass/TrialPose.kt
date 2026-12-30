@@ -49,7 +49,8 @@ internal data class TrialAttitude(val pitch: Double, val yaw: Double, val lipCen
 internal data class TrialPose(
     val offset: Double, val vertical: Double, val lipOffset: Double, val mouth: Double,
     val roll: Double, val yaw: Double, val pitch: Double, val nose: Double, val ridge: Point,
-    val smallerEye: Double, val largerEye: Double, val gap: Double, val attitude: TrialAttitude? = null
+    val smallerEye: Double, val largerEye: Double, val gap: Double, val attitude: TrialAttitude? = null,
+    val projectedTipY: Double? = null
 ) {
     val midline get() = offset - vertical * lipOffset
     val frontHint: String? get() = when {
@@ -150,9 +151,10 @@ internal data class TrialPose(
             if (lip !in 0.65..1.95 || mouth !in 0.35..1.55 || vertical !in 0.18..0.82 ||
                 abs(down(left) - down(right)) >= 0.42 || offset !in -0.55..0.55 ||
                 abs(roll) > Math.toRadians(54.0)) return null
+            val projectedTip = projected(p, tip) ?: return null
             return TrialPose(offset, vertical, (along(left) + along(right)) * 0.5 - 0.5,
-                mouth, roll, face.yaw, pitch, projected(p, tip)?.x ?: return null,
-                projected(p, bridge) ?: return null, min(eye1, eye2), max(eye1, eye2), gap)
+                mouth, roll, face.yaw, pitch, projectedTip.x,
+                projected(p, bridge) ?: return null, min(eye1, eye2), max(eye1, eye2), gap, projectedTipY = projectedTip.y)
         }
     }
 }

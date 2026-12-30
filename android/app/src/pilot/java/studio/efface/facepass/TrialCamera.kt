@@ -8,6 +8,9 @@ import androidx.camera.core.ImageProxy
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetector
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
+import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.min
 
@@ -82,6 +85,8 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
     private var locator: TrialLocator? = null
     private var nearby: TrialLocator? = null
     private val compact = !android.os.Process.is64Bit()
+    private val padWorker = if (compact && !enrolling && Runtime.getRuntime().availableProcessors() >= 6)
+        Executors.newSingleThreadExecutor() else null
     private var singleCloseFace = false
     private var lastUpdate = TrialUpdate("카메라를 바라봐 주세요")
 
@@ -109,7 +114,6 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
             val constrained = power.isPowerSaveMode || power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
             if (elapsed < pacing.delay(constrained)) return lastUpdate
         }
-        if (lastUpdate.light?.ready(nowMs) == false && elapsed != null && elapsed < 220) return lastUpdate
         lastCapture = captured
         lastWork = nowMs
         fun plane(i: Int) = proxy.planes[i].let { TrialYuv.Plane(it.buffer, it.rowStride, it.pixelStride) }
@@ -121,6 +125,10 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
         if (android.util.Log.isLoggable("MvTrialTiming", android.util.Log.DEBUG)) {
             // Opt-in ADB diagnostics only. No user, gallery position, images or model scores.
             val phase = when {
+                observation.failure == "check_timeout" -> "timeout"
+                observation.failure == "motion" -> "motion"
+                observation.failure == "presentation" -> "presentation"
+                observation.failure == "capture_gap" -> "gap"
                 observation.failure != null -> "retry"
                 observation.samples.isNotEmpty() || observation.match != null -> "done"
                 observation.boxes.isEmpty() -> "search"
@@ -128,7 +136,7 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
                 observation.preparation != null -> "front"
                 else -> "sweep"
             }
-            android.util.Log.d("MvTrialTiming", "work=$previousWorkMs gap=$elapsed phase=$phase progress=${observation.progress}")
+            android.util.Log.d("MvTrialTiming", "work=$previousWorkMs gap=$elapsed phase=$phase progress=${observation.progress} stage=${session.attendanceStage}")
         }
         lastUpdate = observation
         return observation
@@ -154,10 +162,27 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
                 val face = faces[selected]
                 val detail = mesh.measure(source, w, h, face, detections[selected].pitch)
                 val quality = inputs.aligned(source, w, h, detail.face, enrolling)
-                TrialObservation(detail.pose, quality, inputs.signature(), { models.embed(inputs.rgb) },
-                    arrived, { TrialReflection.measure(inputs.rgb) }) {
+                val worker = padWorker
+                if (enrolling) {
+                    TrialObservation(detail.pose, quality, inputs.signature(), { models.embed(inputs.rgb) }) {
+                        inputs.presentation(source, w, h, face)
+                        models.assess(inputs.bgr)
+                    }
+                } else {
+                    // Only the camera worker reads the ImageProxy. The two ONNX sessions
+                    // consume separate tensors. Drain the task even on embedding failure
+                    // before the finally block clears or recycles this frame's buffers.
                     inputs.presentation(source, w, h, face)
-                    models.assess(inputs.bgr)
+                    inputs.faceCrop(source, w, h, face)
+                    fun evaluate() = models.assess(inputs.bgr) to models.assessCrop(inputs.crop)
+                    val check = worker?.let { CompletableFuture.supplyAsync({ evaluate() }, it) }
+                    val scores: Pair<Float, Float>
+                    val vector = try {
+                        models.embed(inputs.rgb)
+                    } finally {
+                        scores = try { check?.join() ?: evaluate() } catch (_: CompletionException) { throw Retry("model") }
+                    }
+                    TrialObservation(detail.pose, quality, inputs.signature(), { vector }, scores.second) { scores.first }
                 }
             }
         } finally {
@@ -177,6 +202,7 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
 
     override fun close() {
         inputs.clear()
+        padWorker?.shutdown()
         owned?.close()
     }
 }

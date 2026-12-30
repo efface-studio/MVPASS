@@ -14,7 +14,7 @@ internal class TrialPresentation {
 
     fun observe(now: Long, phase: Phase, infer: () -> Float): Boolean {
         last?.let {
-            if (now - it !in 1..620) throw Retry("presentation")
+            if (now - it !in 1..620) throw Retry("capture_gap")
             if (phase == Phase.FRONT && now - it < 75) return false
         }
         val score = infer()

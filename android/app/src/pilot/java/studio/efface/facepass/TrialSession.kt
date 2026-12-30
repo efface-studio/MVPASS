@@ -7,7 +7,7 @@ import kotlin.math.min
 
 internal data class TrialObservation(
     val pose: TrialPose, val quality: Double, val signature: Long, val embed: () -> Vector,
-    val arrived: Long = 0L, val reflection: (() -> TrialReflection?)? = null, val assess: () -> Float
+    val cropScore: Float? = null, val assess: () -> Float
 )
 
 /** One user and one signed server grant. No proof or template can be reused between visits. */
@@ -41,12 +41,15 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
     private var previous: Long? = null
     private var evidenceTime = 0L
     private var frontStarted: Long? = null
+    private var attendanceStarted: Long? = null
     private var lastGood: Long? = null
     private var lastIdentified: Long? = null
     private var subject: Face? = null
     private var reference: Vector? = null
     private var base: TrialPose? = null
-    private var illumination: TrialLightCheck? = null
+    private var attendance: TrialAttendance? = null
+    private var completedStage: String? = null
+    val attendanceStage get() = completedStage ?: attendance?.stage ?: "acquire"
     private val neutralFrames = mutableListOf<TrialProbe>()
     private var nextSide: ViewAngle? = null
     private var firstSideChecked = false
@@ -72,7 +75,7 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
         subject = null
         reference = null
         base = null
-        illumination = null
+        attendance = null
         neutralFrames.clear()
         nextSide = null
         firstSideChecked = false
@@ -114,6 +117,9 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
         val selected = foreground(faces)
         val update = try {
             if (frontStarted?.let { arrived - it !in 0L..10500L } == true) throw Retry("front_timeout")
+            // No restart or work credit may extend this visit's real capture window.
+            if (attendanceStarted?.let { arrived - it !in 0L..6500L } == true)
+                throw Retry(attendance?.timeoutReason() ?: "check_timeout")
             advance(faces, selected, width, now, previousWorkMs, arrived, observe)
         } catch (e: Retry) {
             when (e.reason) {
@@ -141,7 +147,7 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
             }
             TrialBox(x(-1), y(-1), x(1), y(1), state)
         }
-        return update.copy(boxes = boxes, light = if (finished) null else illumination?.light)
+        return update.copy(boxes = boxes)
     }
 
     private fun advance(faces: List<Face>, selected: Int?, width: Int, captured: Long,
@@ -149,13 +155,15 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
         val delta = previous?.let { captured - it }
         if (delta != null && delta <= 0) return restart()
         // The single worker cannot sample while running inference. Credit only measured
-        // work on a verified frame. Never shorten the real visit or screen exposure timers.
-        val credit = if (enrolling && delta != null && delta <= 1500 && lastIdentified == evidenceTime)
+        // work on a verified frame. The real capture and visit deadlines remain independent.
+        val credit = if (delta != null && delta <= 1500 && lastIdentified == evidenceTime &&
+            (enrolling || attendance != null && lastGood == evidenceTime))
             (min(previousWorkMs, delta) - 150L).coerceIn(0L, 1100L) else 0L
         val now = if (delta == null) captured else evidenceTime + delta - credit
         evidenceTime = now
         val budget = if (enrolling) 4500L else 1750L
-        if (firstEligible?.let { now - it !in 0L..budget } == true) throw Retry("presentation")
+        if (firstEligible?.let { now - it !in 0L..budget } == true)
+            throw Retry(if (enrolling) "front_timeout" else attendance?.timeoutReason() ?: "check_timeout")
         if (lastGood?.let { now - it > 520 } == true ||
             validated?.let { arrived - it !in 0L..18000L } == true) interrupted()
         previous = captured
@@ -196,7 +204,10 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
                 firstEligible = firstEligible ?: now
                 if (enrolling) {
                     if (frontStarted == null) frontStarted = arrived
-                } else illumination = TrialLightCheck()
+                } else {
+                    if (attendanceStarted == null) attendanceStarted = arrived
+                    attendance = TrialAttendance()
+                }
                 reference = vector
                 base = pose
             }
@@ -216,10 +227,12 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
             }
 
             if (abs(pose.yaw) > 26 || abs(pose.pitch) > 22) return prompt(ViewAngle.FRONT.cue)
-            val probes = checkNotNull(illumination).observe(now, sample, vector)
+            val evidence = checkNotNull(attendance)
+            val probes = evidence.observe(now, sample, vector)
             lastGood = now
-            if (probes == null) return prompt("얼굴을 확인하고 있습니다")
-            illumination = null
+            if (probes == null) return prompt("얼굴을 확인하고 있습니다").copy(frontSamples = evidence.count)
+            completedStage = evidence.stage
+            attendance = null
             val result = TrialMatcher.identify(probes.map { it.vector }, gallery)
             return when (result.reason) {
                 "match" -> prompt("얼굴을 확인하고 있습니다").copy(match = checkNotNull(result.index))

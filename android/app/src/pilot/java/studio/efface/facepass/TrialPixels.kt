@@ -103,10 +103,12 @@ internal class TrialLocator(val w: Int, val h: Int, val limit: Int) {
 internal class TrialInputs {
     val rgb = FloatArray(PIXELS)
     val bgr = FloatArray(80 * 80 * 3)
+    val crop = FloatArray(128 * 128 * 3)
     private val gray = DoubleArray(SIDE * SIDE)
     fun clear() {
         rgb.fill(0f)
         bgr.fill(0f)
+        crop.fill(0f)
         gray.fill(0.0)
     }
 
@@ -127,6 +129,25 @@ internal class TrialInputs {
             val lower = ((c ushr shift) and 255) * (1 - dx) + ((d ushr shift) and 255) * dx
             val value = upper * (1 - dy) + lower * dy
             target[channel * plane + index] = if (pad) floor(value + 0.5).toFloat() else value.toFloat()
+        }
+    }
+
+    // Original anti-spoof-mn3 expects a tight RGB face crop, not the wider
+    // BGR context used by MiniFASNet or the warped identity matcher image.
+    fun faceCrop(source: TrialPixels, w: Int, h: Int, face: Face) {
+        val left = face.center.x - face.width / 2
+        val top = face.center.y - face.height / 2
+        if (face.width !in 1.0..w.toDouble() || face.height !in 1.0..h.toDouble() ||
+            left !in 0.0..(w - face.width) || top !in 0.0..(h - face.height)) throw Retry("center")
+        val plane = 128 * 128
+        for (y in 0 until 128) for (x in 0 until 128) {
+            val u = (left + (x + 0.5) * face.width / 128 - 0.5).coerceIn(0.0,w - 1.0)
+            val v = (top + (y + 0.5) * face.height / 128 - 0.5).coerceIn(0.0,h - 1.0)
+            val i = y * 128 + x
+            sample(source, u, v, w, h, i, crop, plane, false)
+            crop[i] = (crop[i] - 151.2405f) / 63.0105f
+            crop[i + plane] = (crop[i + plane] - 119.5950f) / 56.4570f
+            crop[i + 2 * plane] = (crop[i + 2 * plane] - 107.8395f) / 55.0035f
         }
     }
 

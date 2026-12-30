@@ -1,108 +1,125 @@
 package studio.efface.facepass
 
-import java.security.SecureRandom
 import kotlin.math.abs
-
-/** Three independent skin regions, channel means normalized for overall exposure.
- * Only these statistics live for the duration of the screen challenge. */
-internal class TrialReflection(private val channels: DoubleArray) {
-    fun value(region: Int, channel: Int) = channels[region * 3 + channel]
-
-    companion object {
-        fun measure(rgb: FloatArray): TrialReflection? {
-            val result = DoubleArray(9)
-            for (region in 0..2) {
-                // Aligned SFace input, above the eyes and below each eye.
-                val x = when (region) { 0 -> 56; 1 -> 34; else -> 78 }
-                val y = if (region == 0) 32 else 68
-                val offset = region * 3
-                var n = 0
-                for (v in y-6..y+6) for (u in x-6..x+6) {
-                    val i = v * SIDE + u
-                    val r = rgb[i].toDouble()
-                    val g = rgb[i + SIDE*SIDE].toDouble()
-                    val b = rgb[i + 2*SIDE*SIDE].toDouble()
-                    if (minOf(r,g,b) < 8 || maxOf(r,g,b) > 248) continue
-                    val total = r+g+b
-                    result[offset] += r/total
-                    result[offset+1] += g/total
-                    result[offset+2] += b/total
-                    n++
-                }
-                if (n < 100) return null
-                for (channel in offset..offset+2) result[channel] /= n.toDouble()
-            }
-            return TrialReflection(result)
-        }
-    }
-}
+import kotlin.math.tan
 
 internal data class TrialProbe(
     val time: Long, val pose: TrialPose, val vector: Vector, val quality: Double
 )
 
-/** One fresh screen response per session. No templates leave this gate until
- * all three rendered colours and both independent readings have passed. */
-internal class TrialLightCheck {
-    private val order = intArrayOf(0,1,2).also {
-        for (i in 2 downTo 1) {
-            val j = random.nextInt(i + 1)
-            val temp = it[i]
-            it[i] = it[j]
-            it[j] = temp
-        }
-    }
-    private val readings = Array(3) { mutableListOf<TrialReflection>() }
-    private val probes = mutableListOf<TrialProbe>()
-    private val scores = mutableListOf<Float>()
-    private var last = -1L
-    private var stage = 0
-    var light = TrialLight(order[0])
+/** A short, visit-local RGB observation. Cropped and contextual PAD must agree
+ * for a steady visitor. Relative motion is corroboration, not metric depth. */
+internal class TrialAttendance {
+    private data class Reading(val probe: TrialProbe, val score: Float, val crop: Float?)
+    private val frames = ArrayDeque<Reading>(6)
+    private var previous: Long? = null
+    private var observed = 0
+    private var positive = 0
+    private var weak = 0
+    val count get() = minOf(3, frames.size)
+    var stage = "collect"
         private set
 
     fun observe(now: Long, sample: TrialObservation, vector: Vector): List<TrialProbe>? {
-        if (!light.ready(sample.arrived) || (last >= 0 && now - last < 55)) return null
-        val reflection = sample.reflection?.invoke() ?: return null
+        if (previous?.let { now - it < 95 } == true) return null
+        previous = now
         val score = sample.assess()
-        if (score !in 0f..1f) throw Retry("model")
-        scores.add(score)
-        if (scores.size >= 3 && scores.takeLast(3).all { it < 0.45f }) throw Retry("presentation")
-        if (score < 0.70f) return null
-
-        val current = readings[order[stage]]
-        last = now
-        current.add(reflection)
-        if (current.size < 2) return null
-        probes.add(TrialProbe(now, sample.pose, vector, sample.quality))
-        if (++stage < 3) {
-            light = TrialLight(order[stage])
+        val crop = sample.cropScore
+        if (score !in 0f..1f || (crop != null && crop !in 0f..1f)) throw Retry("model")
+        observed++
+        if (score < 0.70f || (crop != null && crop <= 0.50f)) {
+            frames.clear()
+            stage = "pad"
+            if (++weak >= 3) throw Retry("presentation")
             return null
         }
-        if (scores.count { it >= 0.70f } * 3 < scores.size * 2 ||
-            scores.sorted()[(scores.size - 1) / 2] < 0.78f || !responded()) throw Retry("presentation")
-        return probes.toList()
-    }
+        weak = 0
+        positive++
+        if (frames.size == 6) frames.removeFirst()
+        frames.addLast(Reading(TrialProbe(now, sample.pose, vector, sample.quality), score, crop))
+        stage = "collect"
+        if (frames.size < 3) return null
+        stage = "pad"
+        val last = frames.lastIndex
+        val fresh = frames[last]
+        val prior = frames[last - 1]
+        val strongRecent = frames.takeLast(3).count { it.score >= 0.78f }
+        if (positive * 3 < observed * 2 || strongRecent < 2) return null
 
-    private fun responded(): Boolean {
-        // Check both temporal samples separately so one anomalous frame cannot
-        // manufacture the expected colour response. Reject a global exposure ramp.
-        return (0..1).all { sample ->
-            (0..2).count regionCheck@{ region ->
-                var gain = 0.0
-                var positive = 0
-                for (c in 0..2) {
-                    val value = readings[c][sample].value(region,c)
-                    val a = readings[(c+1)%3][sample].value(region,c)
-                    val b = readings[(c+2)%3][sample].value(region,c)
-                    val delta = value - (a+b)*0.5
-                    if (!delta.isFinite() || abs(delta) > 0.15 || delta < -0.001) return@regionCheck false
-                    if (delta >= 0.002) positive++
-                    gain += delta
-                }
-                positive >= 2 && gain >= 0.009
-            } >= 2
+        // A steady visitor need not perform a gesture. Require strong agreement
+        // on each of the three newest, distinct exposures before identity matching.
+        // Missing crop evidence can never qualify via this route.
+        val recent = frames.takeLast(3)
+        if (recent.all { it.score >= 0.78f && (it.crop ?: 0f) >= 0.80f } &&
+            recent.count { it.score >= 0.90f && (it.crop ?: 0f) >= 0.90f } >= 2) {
+            stage = "passive"
+            return recent.map { it.probe }
         }
+
+        // Preserve the start of a gradual movement. Both newest observations
+        // are mandatory. A weak score, track reset or interruption clears history.
+        stage = "rotation"
+        for (i in last - 2 downTo 0) {
+            val start = frames[i]
+            if (listOf(start,prior,fresh).count { it.score >= 0.78f } < 2) continue
+            val a = start.probe.pose
+            val b = prior.probe.pose
+            val c = fresh.probe.pose
+            if (supported(a,b,c) || supported(b,a,c) || supported(c,a,b))
+                return listOf(start.probe,prior.probe,fresh.probe)
+        }
+        return null
     }
 
-    private companion object { val random = SecureRandom() }
+    fun timeoutReason() = when {
+        observed >= 3 && (positive * 3 < observed * 2 || stage == "pad") -> "presentation"
+        stage in listOf("rotation","geometry","agreement") -> "motion"
+        else -> "check_timeout"
+    }
+
+    private fun supported(origin: TrialPose, a: TrialPose, b: TrialPose): Boolean {
+        // Both comparisons must agree on the same axis, with independent
+        // full-frame and mesh rotation estimates for each observation.
+        for (vertical in listOf(false, true)) {
+            val first = relief(origin, a, vertical) ?: continue
+            val second = relief(origin, b, vertical) ?: continue
+            stage = "agreement"
+            if (first.agrees(second)) return true
+        }
+        return false
+    }
+
+    private fun relief(a: TrialPose, b: TrialPose, vertical: Boolean): TrialRelief? {
+        val x = a.attitude ?: return null
+        val y = b.attitude ?: return null
+        val rotation = if (vertical) b.pitch - a.pitch else a.yaw - b.yaw
+        val meshRotation = if (vertical) y.pitch - x.pitch else x.yaw - y.yaw
+        val drift = if (vertical) a.yaw - b.yaw else a.pitch - b.pitch
+        if (abs(rotation) !in 2.5..32.0 || abs(meshRotation) !in 2.0..32.0 ||
+            rotation * meshRotation <= 0 || abs(meshRotation - rotation) > 6.0 ||
+            abs(drift) > 12 || abs(a.roll - b.roll) > 0.22) return null
+        if (stage == "rotation") stage = "geometry"
+        val tip: Double
+        val bridge: Double
+        val middle: Double
+        if (vertical) {
+            val angle = tan(Math.toRadians(b.pitch)) - tan(Math.toRadians(a.pitch))
+            tip = ((b.projectedTipY ?: return null) - (a.projectedTipY ?: return null)) / angle
+            bridge = (b.ridge.y - a.ridge.y) / angle
+            middle = (b.vertical - a.vertical) / angle
+            // Discard lip motion without corresponding motion against the lip centre.
+            val center = (y.lipCenter - x.lipCenter) / angle
+            if (center !in 0.08..0.78 || abs(center - middle) > maxOf(0.08, middle * 0.42) ||
+                abs(a.gap - b.gap) > 0.035) return null
+        } else {
+            val angle = tan(Math.toRadians(a.yaw)) - tan(Math.toRadians(b.yaw))
+            tip = (b.nose - a.nose) / angle
+            bridge = (b.ridge.x - a.ridge.x) / angle
+            middle = (b.midline - a.midline) / angle
+        }
+        if (tip !in 0.08..0.78 || bridge !in 0.018..0.62 || middle !in 0.08..0.78 ||
+            tip - bridge <= 0.04 || bridge < tip * 0.10 || abs(tip - middle) > maxOf(0.08, tip * 0.42))
+            return null
+        return TrialRelief(tip,bridge)
+    }
 }
