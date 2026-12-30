@@ -14,6 +14,14 @@ internal class TerminalLayout(width: Int, height: Int) {
     )
     val contentWidth = (width - 2 * sideInset).coerceAtLeast(1)
 
+    fun <T> serviceRows(shortcuts: List<T>, desk: List<T>) = shortcuts.chunked(2) + desk.chunked(2)
+
+    fun menuRowHeight(rows: Int, otherRows: Int, available: Int): Int {
+        val count = maxOf(rows,otherRows)
+        val height = (available + 12).coerceIn(88 * count,137 * count)
+        return height / rows - 12
+    }
+
     fun shortcutColumns(count: Int, large: Boolean): Int = when {
         split && count == 4 && !large -> 4
         split && count == 4 -> 2
