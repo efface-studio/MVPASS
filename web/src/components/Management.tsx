@@ -430,12 +430,12 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
         const fields = {name:checked(f,"name"),site_id:textField(f,"site_id"),platform:textField(f,"platform"),purpose:textField(f,"purpose")};
         if (legacy) present(await request("/devices","POST",fields,ctx.session.csrf));
         else accountSaved(await request<KioskReceipt>("/devices/accounts","POST",
-          {...fields,account:readAccount(f,ctx.session.slug)},ctx.session.csrf));
+          {...fields,account:readAccount(f,ctx.session.kiosk_code ?? ctx.session.slug)},ctx.session.csrf));
       }}>
       <label>단말 이름<input name="name" placeholder="예시  1층 안내데스크" maxLength={80} required/></label>
       <SiteInput ctx={ctx}/>
       <div className="kiosk-options"><DeviceOptions ctx={ctx}/></div>
-      {!legacy && <AccountFields slug={ctx.session.slug}/>}
+      {!legacy && <AccountFields slug={ctx.session.kiosk_code ?? ctx.session.slug}/>}
       <div className="kiosk-setup">
         <p>{legacy ? "이전 버전 앱은 일회용 연결 정보로 등록할 수 있어요." : "앱에서 처음 로그인한 기기 한 대가 이 계정에 연결됩니다."}</p>
         <button type="button" className="link" onClick={()=>setLegacy(!legacy)}>
@@ -450,7 +450,7 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
         onSave={async f => {
         const base = "/devices/"+segment(dialog.id);
         if (cmd === "account" || cmd === "replace") {
-          const account = readAccount(f,ctx.session.slug,dialog.kiosk_login);
+          const account = readAccount(f,ctx.session.kiosk_code ?? ctx.session.slug,dialog.kiosk_login);
           const replacing = cmd === "replace";
           const receipt = await request<KioskReceipt>(base+"/"+cmd, replacing ? "POST" : "PUT",
             replacing ? {...account,platform:textField(f,"platform")} : account,ctx.session.csrf);
@@ -478,7 +478,7 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
       {cmd === "account" || cmd === "replace" ? <>
         {cmd === "replace" && <label>새 기기 운영체제<Picker label="새 기기 운영체제" name="platform" required defaultValue={dialog.platform}
           options={Object.entries(devicePlatforms).filter(([value])=>value!=="windows"||dialog.purpose==="attendance").map(([value,label])=>({value,label}))}/></label>}
-        <AccountFields slug={ctx.session.slug} current={dialog.kiosk_login}/>
+        <AccountFields slug={ctx.session.kiosk_code ?? ctx.session.slug} current={dialog.kiosk_login}/>
         {cmd === "replace" ? <>
           <p className="notice">기존 단말의 서버 연결을 해제합니다. 다음 통신 때 기존 단말에 남은 명단과 미전송 기록이 삭제됩니다. 서버에 저장된 기록은 유지됩니다.</p>
           <label className="check"><input type="checkbox" required/>기존 단말의 전송 상태와 교체 대상을 확인했습니다.</label>

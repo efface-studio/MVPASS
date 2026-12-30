@@ -213,24 +213,24 @@ test("기관 최고 관리자는 로고와 강조색을 바꿀 수 없다",async
   await expect(page.getByLabel("로고 파일")).toHaveCount(0);
 });
 
-test("한글 기관에서 접두사와 저장된 키오스크 아이디가 한글로 보인다",async({page})=>{
+test("한글 주소에서도 키오스크 아이디는 영문 기관 코드를 사용한다",async({page})=>{
   const name = "중구청소년센터";
   const slug = new URL("https://" + name + ".example").hostname.split(".")[0];
   await page.route("**/v1/admin/me",async route=>{
     const response = await route.fetch();
     const session: Session = await response.json();
-    await route.fulfill({response,json:{...session,slug}});
+    await route.fulfill({response,json:{...session,slug,kiosk_code:"sjyc"}});
   });
   await page.route("**/v1/admin/devices/accounts",async route=>{
     const body = route.request().postDataJSON();
     expect(body.account.login).toBe("desk-01");
-    await route.fulfill({status:201,json:{device_id:crypto.randomUUID(),kiosk_login:slug+".desk-01"}});
+    await route.fulfill({status:201,json:{device_id:crypto.randomUUID(),kiosk_login:"sjyc.desk-01"}});
   });
   await page.reload();
   await page.getByRole("link",{name:/^키오스크/}).click();
   await button(page,"계정 만들기").click();
   const create = page.getByRole("dialog",{name:"키오스크 계정 만들기"});
-  await expect(create).toContainText(name+".");
+  await expect(create).toContainText("sjyc.");
   await expect(create).not.toContainText("xn--");
   await create.getByLabel("단말 이름").fill("안내 데스크");
   await create.getByLabel("키오스크 아이디").fill("Desk-01");
@@ -246,8 +246,8 @@ test("한글 기관에서 접두사와 저장된 키오스크 아이디가 한�
   await create.getByLabel("비밀번호 확인").fill(password);
   await create.getByRole("button",{name:"계정 만들기"}).click();
   const saved = page.getByRole("dialog",{name:"키오스크 계정 저장 완료"});
-  await expect(saved.getByLabel("키오스크 아이디")).toHaveValue(name+".desk-01");
-  await expect(saved.getByRole("button",{name:/이전 앱용 아이디 복사/})).toBeVisible();
+  await expect(saved.getByLabel("키오스크 아이디")).toHaveValue("sjyc.desk-01");
+  await expect(saved.getByRole("button",{name:/이전 앱용 아이디 복사/})).toHaveCount(0);
   await expect(saved).not.toContainText("xn--");
 });
 
