@@ -21,6 +21,13 @@ internal data class TrialBox(
     val left: Float, val top: Float, val right: Float, val bottom: Float, val state: String
 )
 
+/** A draw acknowledgement belongs to one screen colour in one visit. */
+internal class TrialLight(val channel: Int) {
+    @Volatile private var drawn: Long? = null
+    fun displayed(now: Long) { if (drawn == null) drawn = now }
+    fun ready(arrival: Long) = drawn?.let { arrival - it >= 145L } == true
+}
+
 internal data class TrialUpdate(
     val message: String,
     val progress: List<Int> = emptyList(),
@@ -30,5 +37,6 @@ internal data class TrialUpdate(
     val failure: String? = null,
     val rechecking: Boolean = false,
     val preparation: String? = null,
-    val frontSamples: Int = 0
+    val frontSamples: Int = 0,
+    val light: TrialLight? = null
 )

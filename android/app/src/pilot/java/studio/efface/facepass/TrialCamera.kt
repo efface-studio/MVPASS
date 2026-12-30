@@ -105,18 +105,19 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
             val constrained = power.isPowerSaveMode || power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
             if (elapsed < pacing.delay(constrained)) return lastUpdate
         }
+        if (lastUpdate.light?.ready(nowMs) == false && elapsed != null && elapsed < 220) return lastUpdate
         lastCapture = captured
         lastWork = nowMs
         fun plane(i: Int) = proxy.planes[i].let { TrialYuv.Plane(it.buffer, it.rowStride, it.pixelStride) }
         val source = TrialYuv(proxy.width, proxy.height, rotation, plane(0), plane(1), plane(2))
         val input = InputImage.fromMediaImage(image, rotation)
-        val observation = process(input, source, w, h, captured)
+        val observation = process(input, source, w, h, captured, nowMs)
         pacing.observe(SystemClock.elapsedRealtime() - nowMs, observation.boxes.isNotEmpty())
         lastUpdate = observation
         return observation
     }
 
-    internal fun process(input: InputImage, source: TrialYuv, w: Int, h: Int, captured: Long): TrialUpdate {
+    internal fun process(input: InputImage, source: TrialYuv, w: Int, h: Int, captured: Long, arrived: Long = captured): TrialUpdate {
         if (locator?.w != source.w || locator?.h != source.h)
             locator = TrialLocator(source.w, source.h, 960)
         val detections = detector.locate(input, source, locator)
@@ -126,7 +127,8 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
                 val face = faces[selected]
                 val detail = mesh.measure(source, w, h, face, detections[selected].pitch)
                 val quality = inputs.aligned(source, w, h, detail.face, enrolling)
-                TrialObservation(detail.pose, quality, inputs.signature(), { models.embed(inputs.rgb) }) {
+                TrialObservation(detail.pose, quality, inputs.signature(), { models.embed(inputs.rgb) },
+                    arrived, { TrialReflection.measure(inputs.rgb) }) {
                     inputs.presentation(source, w, h, face)
                     models.assess(inputs.bgr)
                 }
