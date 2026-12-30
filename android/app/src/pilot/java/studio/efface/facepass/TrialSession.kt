@@ -41,6 +41,7 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
     private var previous: Long? = null
     private var evidenceTime = 0L
     private var frontStarted: Long? = null
+    private var attendanceStarted: Long? = null
     private var lastGood: Long? = null
     private var lastIdentified: Long? = null
     private var subject: Face? = null
@@ -114,6 +115,8 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
         val selected = foreground(faces)
         val update = try {
             if (frontStarted?.let { arrived - it !in 0L..10500L } == true) throw Retry("front_timeout")
+            // No restart or work credit may extend this visit's real capture window.
+            if (attendanceStarted?.let { arrived - it !in 0L..6500L } == true) throw Retry("check_timeout")
             advance(faces, selected, width, now, previousWorkMs, arrived, observe)
         } catch (e: Retry) {
             when (e.reason) {
@@ -150,12 +153,14 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
         if (delta != null && delta <= 0) return restart()
         // The single worker cannot sample while running inference. Credit only measured
         // work on a verified frame. Never shorten the real visit or screen exposure timers.
-        val credit = if (enrolling && delta != null && delta <= 1500 && lastIdentified == evidenceTime)
+        val credit = if (delta != null && delta <= 1500 && lastIdentified == evidenceTime &&
+            (enrolling || illumination != null && lastGood == evidenceTime))
             (min(previousWorkMs, delta) - 150L).coerceIn(0L, 1100L) else 0L
         val now = if (delta == null) captured else evidenceTime + delta - credit
         evidenceTime = now
         val budget = if (enrolling) 4500L else 1750L
-        if (firstEligible?.let { now - it !in 0L..budget } == true) throw Retry("presentation")
+        if (firstEligible?.let { now - it !in 0L..budget } == true)
+            throw Retry(if (enrolling) "front_timeout" else illumination?.timeoutReason() ?: "check_timeout")
         if (lastGood?.let { now - it > 520 } == true ||
             validated?.let { arrived - it !in 0L..18000L } == true) interrupted()
         previous = captured
@@ -196,7 +201,10 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
                 firstEligible = firstEligible ?: now
                 if (enrolling) {
                     if (frontStarted == null) frontStarted = arrived
-                } else illumination = TrialLightCheck()
+                } else {
+                    if (attendanceStarted == null) attendanceStarted = arrived
+                    illumination = TrialLightCheck()
+                }
                 reference = vector
                 base = pose
             }

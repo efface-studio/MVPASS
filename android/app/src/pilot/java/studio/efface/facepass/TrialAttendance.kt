@@ -57,12 +57,20 @@ internal class TrialLightCheck {
     private val scores = mutableListOf<Float>()
     private var last = -1L
     private var stage = 0
+    private var noReflection = false
+    fun timeoutReason() = when {
+        noReflection -> "reflection"
+        scores.size > readings.sumOf { it.size } -> "presentation"
+        else -> "check_timeout"
+    }
     var light = TrialLight(order[0])
         private set
 
     fun observe(now: Long, sample: TrialObservation, vector: Vector): List<TrialProbe>? {
         if (!light.ready(sample.arrived) || (last >= 0 && now - last < 55)) return null
-        val reflection = sample.reflection?.invoke() ?: return null
+        val reflection = sample.reflection?.invoke()
+        noReflection = reflection == null
+        if (reflection == null) return null
         val score = sample.assess()
         if (score !in 0f..1f) throw Retry("model")
         scores.add(score)
@@ -79,7 +87,8 @@ internal class TrialLightCheck {
             return null
         }
         if (scores.count { it >= 0.70f } * 3 < scores.size * 2 ||
-            scores.sorted()[(scores.size - 1) / 2] < 0.78f || !responded()) throw Retry("presentation")
+            scores.sorted()[(scores.size - 1) / 2] < 0.78f) throw Retry("presentation")
+        if (!responded()) throw Retry("reflection")
         return probes.toList()
     }
 

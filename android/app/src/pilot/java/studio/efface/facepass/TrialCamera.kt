@@ -109,7 +109,10 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
             val constrained = power.isPowerSaveMode || power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
             if (elapsed < pacing.delay(constrained)) return lastUpdate
         }
-        if (lastUpdate.light?.ready(nowMs) == false && elapsed != null && elapsed < 220) return lastUpdate
+        // The next colour cannot be sampled until the UI has rendered it.
+        // A stalled draw must still reach the session's timeout.
+        if (lastUpdate.light?.ready(nowMs) == false && real != null && real - previousWorkMs < 300)
+            return lastUpdate
         lastCapture = captured
         lastWork = nowMs
         fun plane(i: Int) = proxy.planes[i].let { TrialYuv.Plane(it.buffer, it.rowStride, it.pixelStride) }
@@ -121,6 +124,10 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
         if (android.util.Log.isLoggable("MvTrialTiming", android.util.Log.DEBUG)) {
             // Opt-in ADB diagnostics only. No user, gallery position, images or model scores.
             val phase = when {
+                observation.failure == "check_timeout" -> "timeout"
+                observation.failure == "reflection" -> "reflection"
+                observation.failure == "presentation" -> "presentation"
+                observation.failure == "capture_gap" -> "gap"
                 observation.failure != null -> "retry"
                 observation.samples.isNotEmpty() || observation.match != null -> "done"
                 observation.boxes.isEmpty() -> "search"
