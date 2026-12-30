@@ -106,20 +106,23 @@ struct FaceCaptureView: View {
             let wide = space.size.width > space.size.height && (space.size.width >= 740 || space.size.height < 420)
             let side = min(space.size.width * 0.43, min(380,max(284,space.size.width * 0.32)))
             #if MVPASS_FACE_CHECK
+            let centered = false
             let compact = space.size.height < 770
             let spacing: CGFloat = compact ? 8:16
             #else
+            let centered = wide && !enrolling
             let compact = space.size.height < 610
             let spacing: CGFloat = compact ? 12:20
             #endif
-            let layout = wide ? AnyLayout(HStackLayout(spacing:18)) : AnyLayout(VStackLayout(spacing:0))
+            let split = wide && !centered
+            let layout = split ? AnyLayout(HStackLayout(spacing:18)) : AnyLayout(VStackLayout(spacing:0))
             VStack(spacing:0) {
                 toolbar
                 layout {
                     preview(wide:wide)
                         .frame(maxWidth:.infinity,maxHeight:.infinity)
                     let information = VStack(spacing:spacing) {
-                        instructions(compact:compact)
+                        instructions(compact:compact,centered:centered)
                         #if MVPASS_FACE_CHECK
                         if camera.diagnostics {
                             CaptureReadout(camera:camera,enrolling:enrolling)
@@ -127,34 +130,19 @@ struct FaceCaptureView: View {
                             progress
                         }
                         #else
-                        if scanning && camera.feedback == nil {
-                            if enrolling {
-                                progress
-                            } else if let motion = camera.motionProgress {
-                                HStack(spacing:12) {
-                                    Text(text(motion.prompting ? "동작 확인" : "정면 확인 중"))
-                                        .lineLimit(1).minimumScaleFactor(0.7)
-                                    ProgressView(value:Double(motion.percent),total:100)
-                                        .tint(progressInk).frame(maxWidth:240)
-                                        .accessibilityHidden(true)
-                                    Text("\(motion.percent)%").monospacedDigit()
-                                }
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(ink.opacity(0.85))
-                                .accessibilityElement(children:.combine)
-                                .accessibilityIdentifier("trial.motion")
-                            }
+                        if enrolling && scanning && camera.feedback == nil {
+                            progress
                         }
                         #endif
                     }
-                    .padding(.horizontal,wide ? 0:18)
-                    .padding(.vertical,compact ? 8:18)
+                    .padding(.horizontal,split ? 0:18)
+                    .padding(.vertical,centered || compact ? 8:18)
                     ViewThatFits(in:.vertical) {
                         information.fixedSize(horizontal:false,vertical:true)
                         ScrollView { information }
                     }
-                    .frame(width:wide ? side:nil)
-                    .frame(minHeight:wide ? 0 : compact ? 96 : 152)
+                    .frame(width:split ? side:nil)
+                    .frame(minHeight:centered ? 52 : split ? 0 : compact ? 96 : 152)
                     .layoutPriority(1)
                 }
                 if let stop, camera.feedback == nil {
@@ -239,8 +227,8 @@ struct FaceCaptureView: View {
         .padding(.vertical,6)
     }
 
-    private func instructions(compact: Bool) -> some View {
-        let size = min(compact ? 23:36,headline)
+    private func instructions(compact: Bool, centered: Bool) -> some View {
+        let size = centered ? min(34,headline + 2) : min(compact ? 23:36,headline)
         return VStack(spacing:10) {
             HStack(spacing:8) {
                 if let feedback = camera.feedback {
@@ -253,10 +241,10 @@ struct FaceCaptureView: View {
                 .font(.system(size:size,weight:.bold))
                 .tracking(-size*0.035)
                 .multilineTextAlignment(.center)
-                .lineLimit(3).minimumScaleFactor(0.68)
+                .lineLimit(centered ? 1 : 3).minimumScaleFactor(centered ? 0.55 : 0.68)
                 .accessibilityIdentifier("trial.instruction")
             #if !MVPASS_FACE_CHECK
-            if !compact && scanning && !camera.status.interrupted {
+            if !centered && !compact && scanning && !camera.status.interrupted {
                 if camera.motionProgress?.resuming == true {
                     hint("촬영한 방향은 유지돼요. 안내에 따라 다시 확인해 주세요.")
                 } else if camera.motionProgress?.prompting == true {

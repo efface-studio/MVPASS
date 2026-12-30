@@ -118,11 +118,11 @@ struct StationView: View {
         GeometryReader { bounds in
             let horizontal = bounds.size.width >= 960 && bounds.size.width > bounds.size.height
             let capture = horizontal && kiosk.step == .face && screen.hasMenu && screen.services.pilotEnabled
-            terminal(maxWidth:capture ? .infinity : horizontal ? 1200 : (welcoming ? 960 : 896),capture:capture)
+            terminal(maxWidth:capture ? .infinity : horizontal ? 1200 : (welcoming ? 960 : 896),capture:capture,horizontal:horizontal)
         }
     }
 
-    private func terminal(maxWidth: CGFloat,capture: Bool) -> some View {
+    private func terminal(maxWidth: CGFloat,capture: Bool,horizontal: Bool) -> some View {
         VStack(spacing: capture ? 6 : 16) {
             if !capture {
                 KioskHeader(status: kiosk.language(screen.online ? "온라인" : "오프라인"), available: screen.online) {
@@ -143,7 +143,7 @@ struct StationView: View {
             } else if screen.hasMenu && (kiosk.step != .face || screen.services.pilotEnabled) {
                 TerminalHome(kiosk: kiosk)
             } else if kiosk.step == .face || screen.enrolling {
-                faceView
+                faceView(centered:horizontal && !screen.enrolling)
                 if screen.hasMenu {
                     Button(kiosk.language("처음으로")) { kiosk.choose(.home) }.frame(minHeight: 44)
                 }
@@ -184,9 +184,9 @@ struct StationView: View {
         }
     }
 
-    @ViewBuilder private var faceView: some View {
+    @ViewBuilder private func faceView(centered: Bool) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(screen.percentages.isEmpty ? service : "얼굴 등록").font(.title.bold()).tracking(-0.9)
+            Text(screen.enrolling ? "얼굴 등록" : service).font(.title.bold()).tracking(-0.9)
             Spacer()
             TimelineView(.periodic(from: .now,by: 1)) { context in
                 Text(KioskTime.clock(context.date)).font(.headline.monospacedDigit())
@@ -207,16 +207,18 @@ struct StationView: View {
             CameraWindow(session: kiosk.session,active: kiosk.cameraIssue == nil && screen.paired &&
                             !configuring && !["blocked","wiped"].contains(reason),
                          highlight: reason == "scanning" || holding,
-                         message: screen.paired ? "카메라 대기 중" : "사업장 연결 대기",direction: turn)
+                         message: screen.paired ? "카메라 대기 중" : "사업장 연결 대기",direction: turn,fullFrame:centered)
         }
-        if !screen.percentages.isEmpty {
+        if screen.enrolling && !screen.percentages.isEmpty {
             CaptureMeters(titles: ["정면","왼쪽","오른쪽"],values: screen.percentages)
         }
+        let singleLine = centered && !success && kiosk.cameraIssue == nil
         VStack(spacing: 9) {
-            Text(holding && turn != nil ? "그대로 잠시 멈춰 주세요" : instructions[reason] ?? "얼굴을 확인할 수 없습니다").font(.title2.bold())
+            Text(holding && turn != nil ? "그대로 잠시 멈춰 주세요" : instructions[reason] ?? "얼굴을 확인할 수 없습니다").font(singleLine ? .title.bold() : .title2.bold())
+                .lineLimit(singleLine ? 1 : nil).minimumScaleFactor(0.65)
                 .tracking(-0.6).foregroundStyle(success ? Palette.green : Palette.ink)
-            Text(hint).font(.subheadline).foregroundStyle(Palette.muted)
-        }.multilineTextAlignment(.center).frame(minHeight: 76)
+            if !singleLine { Text(hint).font(.subheadline).foregroundStyle(Palette.muted) }
+        }.multilineTextAlignment(.center).frame(minHeight: singleLine ? 52 : 76)
         if !screen.paired {
             Button("단말 연결") { kiosk.beginEditing(); configuring = true }.buttonStyle(MainAction())
         } else if kiosk.cameraIssue != nil {
