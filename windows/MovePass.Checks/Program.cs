@@ -72,23 +72,8 @@ var quantityField = new MemberPad("integer", "12", true);
 quantityField.Press("3");
 Check(quantityField.Response == "3", "수량 교체");
 
-var koreanKiosk = new MemberPad(kiosk: true);
-Check(koreanKiosk.Rows().Last().Contains("한글") && !new MemberPad().Rows().Last().Contains("한글"),
-    "기관 주소에서만 한글 입력");
-koreanKiosk.Press("한글");
-foreach (var ch in "ㅈㅜㅇㄱㅜㅊㅓㅇㅅㅗㄴㅕㄴㅅㅔㄴㅌㅓ") koreanKiosk.Press(ch.ToString());
-Check(koreanKiosk.Display == "중구청소년센터", "기관 주소 조합");
-koreanKiosk.Press("⌫");
-koreanKiosk.Press("ㅓ");
-koreanKiosk.Press(".");
-koreanKiosk.Press("한글");
-Check(koreanKiosk.Mode == MemberPad.Layout.Letters && !koreanKiosk.Rows().Last().Contains("한글"), "구분자 뒤 영문 전환");
-foreach (var ch in "lobby_1") koreanKiosk.Press(ch.ToString());
-koreanKiosk.Advance();
-koreanKiosk.Back();
-Check(koreanKiosk.Ready && koreanKiosk.Display == "중구청소년센터.lobby_1" &&
-    !DeviceClient.IsKioskLogin("기관.로비") && !DeviceClient.IsKioskLogin("-기관.ab"), "기관 주소와 키오스크 아이디 구분");
-
+Check(DeviceClient.IsKioskLogin("sjyc.tab1") && !DeviceClient.IsKioskLogin("중구청소년센터.tab1")
+    && !DeviceClient.IsKioskLogin("xn--abc.tab1"), "키오스크 영문 기관 코드");
 var connect = new MemberPad(kiosk: true);
 foreach (var ch in "center") connect.Press(ch.ToString());
 Check(!connect.Ready, "기관 코드만으로 키오스크 계정 제출 불가");
