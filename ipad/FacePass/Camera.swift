@@ -6,6 +6,7 @@ import Vision
 final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     @Published private(set) var screen = Screen(message: "starting",state: "starting",online: false,paired: false)
     @Published private(set) var cameraIssue: String?
+    @Published private(set) var qrPreviewReady = false
     @Published private(set) var authorization: RegistrationGrant?
     @Published private(set) var operatorError: String?
     @Published private(set) var submitting = false
@@ -300,6 +301,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         pendingDesk = nil
         visitID += 1
         let id = visitID
+        qrPreviewReady = false
         step = next
         touch()
         let menu = screen.hasMenu
@@ -315,6 +317,7 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
             if self.suppressCamera {
                 if self.session.isRunning { self.session.stopRunning() }
             } else if !self.session.isRunning || self.configuredForQR != (next == .qr) { self.configure() }
+            else if next == .qr { self.cameraReady() }
             if refresh && self.session.isRunning { self.station.sync() }
         }
     }
@@ -617,7 +620,12 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         guard !paused, !suppressCamera else { return }
         station.cameraCheck = message == "start" ? .standby : .failed
         station.resetCapture()
-        DispatchQueue.main.async { self.cameraIssue = message }
+        let scan = scanID
+        DispatchQueue.main.async {
+            if let scan, scan != self.visitID { return }
+            self.qrPreviewReady = false
+            self.cameraIssue = message
+        }
     }
 
     // Keep the ordinary QR / camera session separate from the synchronized depth session.
@@ -719,7 +727,18 @@ final class Kiosk: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBuf
         if !session.isRunning { session.startRunning() }
         guard session.isRunning else { problem("camera"); return }
         station.cameraCheck = .ready
-        DispatchQueue.main.async { self.cameraIssue = nil }
+        cameraReady()
+    }
+
+    // Attach the preview layer only after the serial capture queue has
+    // finished configuring and starting this visit's session.
+    private func cameraReady() {
+        let scan = scanID
+        DispatchQueue.main.async {
+            if let scan, scan != self.visitID { return }
+            self.cameraIssue = nil
+            self.qrPreviewReady = scan != nil && self.step == .qr
+        }
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput buffer: CMSampleBuffer, from connection: AVCaptureConnection) {

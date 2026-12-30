@@ -430,8 +430,12 @@ print("얼굴별 회색 표시·앞사람 단독 초록/빨강 표시·가로세
 private func overlayProjectionChecks() {
     let views = [CGRect(x:0,y:0,width:390,height:550),
                  CGRect(x:0,y:0,width:900,height:360),
+                 CGRect(x:0,y:0,width:644,height:483),
+                 CGRect(x:0,y:0,width:735,height:414),
+                 CGRect(x:0,y:0,width:940,height:529),
                  CGRect(x:12,y:34,width:320,height:320)]
-    for size in [CGSize(width:1080,height:1920), CGSize(width:1920,height:1080)] {
+    for size in [CGSize(width:1080,height:1920), CGSize(width:1920,height:1080),
+                 CGSize(width:1280,height:720), CGSize(width:2592,height:1944)] {
         let image = CGRect(origin:.zero,size:size)
         for width: Double in [93,132,240,420] {
             let face = Face(center:Point(x:size.width*0.4,y:size.height*0.55),

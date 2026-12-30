@@ -132,6 +132,9 @@ class MainActivity: ComponentActivity() {
         preview.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         station = Station(applicationContext, detector) { screen -> runOnUiThread { render(screen) } }
         home = TerminalHome(this,worker,station,::toggleCamera)
+        // Keep the full sensor field in the wide pane. Face boxes use
+        // PreviewView.sensorToViewTransform, including the fit offsets.
+        if (home.split) preview.scaleType = PreviewView.ScaleType.FIT_CENTER
         station.updates.refresh={ if (canRefresh()) home.applyUpdate() }
         station.updates.idle={ canRefresh() && SystemClock.elapsedRealtime()-lastTouch>=20000 }
         station.updates.block=::installationScreen

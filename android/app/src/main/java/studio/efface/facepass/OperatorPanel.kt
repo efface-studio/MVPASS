@@ -47,7 +47,16 @@ class OperatorPanel(
     private val dialog = Dialog(owner)
     private val scroll = ScrollView(owner)
     private val body = LinearLayout(owner)
-    private val dock = FormDock(owner,scroll,{blue})
+    private val layout = owner.resources.configuration.let { TerminalLayout(it.screenWidthDp,it.screenHeightDp) }
+    private val dock = FormDock(owner,scroll,{blue}) { editing ->
+        if (layout.split && dialog.isShowing) sizePanel(editing)
+    }
+
+    private fun sizePanel(editing: Boolean) {
+        val available = owner.resources.configuration.screenWidthDp - 32
+        val width = if (layout.split && editing) minOf(available,1200) else minOf(available,560)
+        dialog.window?.setLayout(dp(width),ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
     private val code = StringBuilder()
     private var generation = 0
     private var handedOff = false
@@ -90,10 +99,18 @@ class OperatorPanel(
         scroll.background = shape(Color.WHITE,24)
         scroll.addView(body)
         val container = LinearLayout(owner).apply {
-            orientation = LinearLayout.VERTICAL
+            orientation = if (layout.split) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            isBaselineAligned = false
             background = shape(Color.WHITE,24)
-            addView(scroll,LinearLayout.LayoutParams(-1,-2,1f))
-            addView(dock.view,-1,-2)
+            if (layout.split) {
+                val width = minOf(owner.resources.configuration.screenWidthDp - 32,1200)
+                addView(scroll,LinearLayout.LayoutParams(0,-2,1f))
+                addView(dock.view,dp(width * 59 / 100),-2)
+            } else {
+                addView(scroll,LinearLayout.LayoutParams(-1,-2,1f))
+                addView(dock.view,-1,-2)
+            }
         }
         dialog.setContentView(FrameLayout(owner).apply {
             background = shape(Color.WHITE,24)
@@ -109,8 +126,7 @@ class OperatorPanel(
         }
         if (paired) unlock() else setup()
         dialog.show()
-        val width = minOf(dp(560),owner.resources.displayMetrics.widthPixels - dp(24))
-        dialog.window?.setLayout(width,ViewGroup.LayoutParams.WRAP_CONTENT)
+        sizePanel(dock.view.visibility == View.VISIBLE)
     }
 
     val showing get() = dialog.isShowing
@@ -223,7 +239,8 @@ class OperatorPanel(
         else section("얼굴 등록 코드 입력",ticketFor.expires-epoch())
         text(if (ticketFor == null) "관리자 웹에서 발급한 이 기기의 6자리 키를 입력해 주세요."
             else "본인 확인과 별도 동의를 마친 사용자의 10자리 코드를 입력해 주세요.",16)
-        val keyDiameter = (owner.resources.configuration.screenWidthDp/6).coerceIn(60,82)
+        val config = owner.resources.configuration
+        val keyDiameter = minOf(config.screenWidthDp / 6,(config.screenHeightDp - 372) / 4).coerceIn(56,82)
         val dots=text("",if (length == 6) 26 else 20,ink).apply { gravity = Gravity.CENTER; letterSpacing = 0.12f }
         val note=errorLabel().apply { gravity=Gravity.CENTER }
         fun update() {

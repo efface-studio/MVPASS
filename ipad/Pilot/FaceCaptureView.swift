@@ -89,7 +89,8 @@ struct FaceCaptureView: View {
 
     var body: some View {
         GeometryReader { space in
-            let wide = space.size.width > space.size.height*1.12
+            let wide = space.size.width > space.size.height && (space.size.width >= 740 || space.size.height < 420)
+            let side = min(space.size.width * 0.43, min(380,max(284,space.size.width * 0.32)))
             #if MVPASS_FACE_CHECK
             let compact = space.size.height < 770
             let spacing: CGFloat = compact ? 8:16
@@ -103,7 +104,7 @@ struct FaceCaptureView: View {
                 layout {
                     preview(wide:wide)
                         .frame(maxWidth:.infinity,maxHeight:.infinity)
-                    VStack(spacing:spacing) {
+                    let information = VStack(spacing:spacing) {
                         instructions(compact:compact)
                         #if MVPASS_FACE_CHECK
                         if camera.diagnostics {
@@ -134,7 +135,11 @@ struct FaceCaptureView: View {
                     }
                     .padding(.horizontal,wide ? 0:18)
                     .padding(.vertical,compact ? 8:18)
-                    .frame(width:wide ? space.size.width*0.43:nil)
+                    ViewThatFits(in:.vertical) {
+                        information.fixedSize(horizontal:false,vertical:true)
+                        ScrollView { information }
+                    }
+                    .frame(width:wide ? side:nil)
                     .frame(minHeight:wide ? 0 : compact ? 96 : 152)
                     .layoutPriority(1)
                 }

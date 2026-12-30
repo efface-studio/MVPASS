@@ -133,7 +133,7 @@ struct TerminalHome: View {
                 let wide = proxy.size.width >= 560
                 let horizontal = proxy.size.width >= 860 && proxy.size.width > proxy.size.height
                 ScrollView {
-                    VStack(alignment:.leading, spacing:horizontal ? 12 : wide ? 22 : 16) {
+                    VStack(alignment:.leading, spacing:horizontal ? 10 : wide ? 22 : 16) {
                         VStack(alignment:.leading, spacing:10) {
                             Text(options.heading).font(wide ? .title3.weight(.medium) : .headline).foregroundStyle(Palette.muted)
                             Text(t(options.shortcuts.isEmpty && !options.frontdesk ? "출석 방법을 선택하세요" : "이용할 서비스를 선택하세요"))
@@ -194,45 +194,83 @@ struct TerminalHome: View {
             #endif
         case .login: MemberLogin(kiosk:kiosk)
         case .qr:
-            Text(t("회원 QR을 카메라에 보여 주세요")).font(.title2.bold()).multilineTextAlignment(.center)
-            if kiosk.cameraIssue == nil {
-                Feed(session:kiosk.session).accessibilityHidden(true)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 24).stroke(.white,lineWidth: 3)
-                            .aspectRatio(1,contentMode:.fit).padding(32)
-                    }.clipShape(RoundedRectangle(cornerRadius:20))
-                Text(t("회원 웹에 로그인하고 QR 코드 생성을 눌러 주세요."))
-                    .foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-            } else {
-                Spacer()
-                Text(t("전면 카메라를 켜 주세요.")).font(.headline)
-                Button(t("카메라 설정")) { kiosk.cameraAccess() }.buttonStyle(MainAction())
-                Spacer()
+            GeometryReader { frame in
+                let split = frame.size.width >= 860 && frame.size.width > frame.size.height
+                let layout = split ? AnyLayout(HStackLayout(spacing:28)) : AnyLayout(VStackLayout(spacing:16))
+                layout {
+                    if !split { qrHeading }
+                    if kiosk.cameraIssue == nil && !kiosk.qrPreviewReady {
+                        KioskSkeleton(.startup).accessibilityHidden(true)
+                    } else if kiosk.qrPreviewReady {
+                        Feed(session:kiosk.session,fullFrame:split).accessibilityHidden(true)
+                            .background(Color.black)
+                            .overlay {
+                                RoundedRectangle(cornerRadius:24).stroke(.white,lineWidth:3)
+                                    .aspectRatio(1,contentMode:.fit).padding(split ? 42 : 32)
+                            }.clipShape(RoundedRectangle(cornerRadius:20))
+                    }
+                    let instructions = VStack(spacing:16) {
+                        if split { qrHeading }
+                        if kiosk.cameraIssue == nil {
+                            Text(t("회원 웹에 로그인하고 QR 코드 생성을 눌러 주세요."))
+                                .foregroundStyle(Palette.muted)
+                        } else {
+                            Text(t("전면 카메라를 켜 주세요.")).font(.headline)
+                            Button(t("카메라 설정")) { kiosk.cameraAccess() }.buttonStyle(MainAction())
+                        }
+                        home
+                    }.multilineTextAlignment(.center)
+                    ViewThatFits(in:.vertical) {
+                        instructions.fixedSize(horizontal:false,vertical:true)
+                        ScrollView { instructions }
+                    }
+                    .frame(width:split && kiosk.cameraIssue == nil ? min(360,frame.size.width*0.32) : nil)
+                    .layoutPriority(1)
+                }.frame(maxWidth:.infinity,maxHeight:.infinity)
             }
-            home
         case .sending:
             KioskSkeleton(kiosk.loading)
         case let .done(message,name,time):
-            Spacer()
-            Image(systemName:"checkmark.circle.fill").font(.system(size:74)).foregroundStyle(Palette.green)
-            Text(t(message)).font(.title2.bold()).foregroundStyle(Palette.green)
-            Text(name).privacySensitive().font(.title.bold()).multilineTextAlignment(.center)
-                .lineLimit(4).minimumScaleFactor(0.7)
-            Text(KioskTime.checkIn(time))
-                .font(.title3.monospacedDigit()).foregroundStyle(Palette.muted)
-            Spacer()
-            Button(t("다음 사람 출석")) { kiosk.choose(.home) }.buttonStyle(MainAction())
+            resultPane {
+                Spacer()
+                Image(systemName:"checkmark.circle.fill").font(.system(size:74)).foregroundStyle(Palette.green)
+                Text(t(message)).font(.title2.bold()).foregroundStyle(Palette.green)
+                Text(name).privacySensitive().font(.title.bold()).multilineTextAlignment(.center)
+                    .lineLimit(4).minimumScaleFactor(0.7)
+                Text(KioskTime.checkIn(time))
+                    .font(.title3.monospacedDigit()).foregroundStyle(Palette.muted)
+                Spacer()
+                Button(t("다음 사람 출석")) { kiosk.choose(.home) }.buttonStyle(MainAction())
+            }
         case .error(let text):
-            Spacer()
-            Image(systemName:"exclamationmark.circle").font(.system(size:50)).foregroundStyle(Palette.warning)
-            Text(t(text)).font(.title2.bold()).multilineTextAlignment(.center)
-            Spacer()
-            home
+            resultPane {
+                Spacer()
+                Image(systemName:"exclamationmark.circle").font(.system(size:50)).foregroundStyle(Palette.warning)
+                Text(t(text)).font(.title2.bold()).multilineTextAlignment(.center)
+                Spacer()
+                home
+            }
         }
     }
 
+    private func resultPane<Content: View>(@ViewBuilder content: @escaping () -> Content) -> some View {
+        GeometryReader { area in
+            ScrollView {
+                VStack(spacing:16,content:content)
+                    .frame(maxWidth:.infinity,minHeight:area.size.height)
+            }
+        }
+    }
+
+    private var qrHeading: some View {
+        Text(t("회원 QR을 카메라에 보여 주세요")).font(.title2.bold()).multilineTextAlignment(.center)
+    }
+
     private var home: some View {
-        Button(t("처음으로")) { kiosk.choose(.home) }.frame(minHeight:44)
+        Button { kiosk.choose(.home) } label: {
+            Label(t("처음으로"),systemImage:"house").font(.title3.bold())
+                .frame(minWidth:120,minHeight:62).contentShape(Rectangle())
+        }.buttonStyle(KioskMenuStyle())
     }
 
     private func sectionTitle(_ text: String) -> some View {
@@ -340,7 +378,7 @@ struct KioskTile: View {
             }
         }
         .padding(.vertical,large && wide ? 18 : 10).padding(.horizontal,compact ? 4 : 8)
-        .frame(maxWidth:.infinity,minHeight:wide ? (row ? 114 : large ? 222 : 150) : (row ? 96 : 132),
+        .frame(maxWidth:.infinity,minHeight:wide ? (row ? (large ? 114 : 94) : large ? 222 : 150) : (row ? 96 : 132),
                alignment:row ? .leading : .center)
         .background(large ? Color(red:244/255,green:245/255,blue:247/255) : Color.clear,
                     in:RoundedRectangle(cornerRadius:wide ? 26 : 20,style:.continuous))
