@@ -8,6 +8,9 @@ import androidx.camera.core.ImageProxy
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetector
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
+import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.min
 
@@ -82,6 +85,8 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
     private var locator: TrialLocator? = null
     private var nearby: TrialLocator? = null
     private val compact = !android.os.Process.is64Bit()
+    private val padWorker = if (compact && !enrolling && Runtime.getRuntime().availableProcessors() >= 6)
+        Executors.newSingleThreadExecutor() else null
     private var singleCloseFace = false
     private var lastUpdate = TrialUpdate("카메라를 바라봐 주세요")
 
@@ -157,9 +162,25 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
                 val face = faces[selected]
                 val detail = mesh.measure(source, w, h, face, detections[selected].pitch)
                 val quality = inputs.aligned(source, w, h, detail.face, enrolling)
-                TrialObservation(detail.pose, quality, inputs.signature(), { models.embed(inputs.rgb) }) {
+                val worker = padWorker
+                if (worker == null) {
+                    TrialObservation(detail.pose, quality, inputs.signature(), { models.embed(inputs.rgb) }) {
+                        inputs.presentation(source, w, h, face)
+                        models.assess(inputs.bgr)
+                    }
+                } else {
+                    // Only the camera worker reads the ImageProxy. The two ONNX sessions
+                    // consume separate tensors. Drain the task even on embedding failure
+                    // before the finally block clears or recycles this frame's buffers.
                     inputs.presentation(source, w, h, face)
-                    models.assess(inputs.bgr)
+                    val check = CompletableFuture.supplyAsync({ models.assess(inputs.bgr) }, worker)
+                    val score: Float
+                    val vector = try {
+                        models.embed(inputs.rgb)
+                    } finally {
+                        score = try { check.join() } catch (_: CompletionException) { throw Retry("model") }
+                    }
+                    TrialObservation(detail.pose, quality, inputs.signature(), { vector }, { score })
                 }
             }
         } finally {
@@ -179,6 +200,7 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
 
     override fun close() {
         inputs.clear()
+        padWorker?.shutdown()
         owned?.close()
     }
 }
