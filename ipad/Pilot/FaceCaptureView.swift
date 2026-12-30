@@ -72,12 +72,14 @@ struct FaceCaptureView: View {
     private let ink = Color.white
     private let control = Color.white.opacity(0.09)
     private let progressInk = RotationOverlay.accepted
+    private let verifiedInk = Color.green
     #else
     static let background = Color.white
     private let scheme = ColorScheme.light
     private let ink = Palette.ink
     private let control = Palette.paper
-    private let progressInk = Color(red:0.02,green:0.45,blue:0.3)
+    private let progressInk = Palette.green
+    private let verifiedInk = Palette.green
     #endif
     private var guide: RotationGuide { camera.guide }
     private var scanning: Bool { camera.live && camera.captureSize != nil }
@@ -243,7 +245,7 @@ struct FaceCaptureView: View {
             HStack(spacing:8) {
                 if let feedback = camera.feedback {
                     Image(systemName:feedback.verified ? "checkmark.circle.fill" : "xmark.circle.fill")
-                        .foregroundStyle(feedback.verified ? progressInk : Color.red)
+                        .foregroundStyle(feedback.verified ? verifiedInk : Color.red)
                         .accessibilityHidden(true)
                 }
                 Text(instruction)
