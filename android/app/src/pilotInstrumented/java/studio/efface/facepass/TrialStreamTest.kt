@@ -275,7 +275,7 @@ class TrialStreamTest {
                         val result = trial.process(data.input(), data.source, w, h, now)
                         attempts++
                         if (result.boxes.isNotEmpty()) boxes++
-                        if (result.message in TrialPresence.Cue.entries.map { it.request }) challenged++
+                        if (result.light != null) challenged++
                         assertTrue(result.samples.isEmpty() && result.match == null)
                         assertTrue(result.boxes.none { it.state == "green" })
                         if (result.failure != null) {
