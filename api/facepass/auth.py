@@ -71,6 +71,12 @@ class Admin(Scope):
     expires_at: int
     platform: bool = False
 
+    @property
+    def kiosk_code(self) -> str:
+        return self.conn.execute(
+            "SELECT kiosk_code FROM fp.organizations WHERE id=%s", (self.org,)
+        ).fetchone()["kiosk_code"]
+
     def csrf(self) -> str:
         return self.cfg.mac("csrf", self.token.encode()).hex()
 
@@ -80,6 +86,7 @@ class Admin(Scope):
             "login": self.login,
             "organization": self.organization,
             "slug": self.slug,
+            "kiosk_code": self.kiosk_code,
             "org_id": self.org,
             "expires_at": self.expires_at,
             "role": self.role,
