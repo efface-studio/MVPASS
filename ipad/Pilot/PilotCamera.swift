@@ -35,6 +35,8 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     var usesMotion: Bool { approvedCamera == .motion }
     private var rgbSession: RGBSession?
     private var presentation: PresentationModel?
+    private var cropModel: FaceCropModel?
+    private let tablet = UIDevice.current.userInterfaceIdiom == .pad
     @Published private(set) var motionProgress: RGBSession.Preparation?
     var motionPrompt: ((String) -> Void)?
 
@@ -130,7 +132,9 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                 switch self.approvedCamera {
                 case .motion:
                     self.presentation = try PresentationModel()
-                    self.rgbSession = RGBSession(enrolling:templates == nil,gallery:templates ?? existing)
+                    self.cropModel = self.tablet ? try FaceCropModel() : nil
+                    self.rgbSession = RGBSession(enrolling:templates == nil,gallery:templates ?? existing,
+                                                 tablet:self.tablet)
                     self.lastGuide = nil
                     try KioskFaceCamera.configureMotion(self.session,video:self.video)
                     self.video.setSampleBufferDelegate(self,queue:self.worker)
@@ -412,6 +416,7 @@ final class PilotCamera: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         let motionBoxes = rgbSession?.boxes
         rgbSession = nil
         presentation = nil
+        cropModel = nil
         #endif
         #if MVPASS_FACE_CHECK
         // The service tab must recheck the roster before showing success.
@@ -769,7 +774,7 @@ extension PilotCamera: AVCaptureVideoDataOutputSampleBufferDelegate {
                     return
                 }
                 result = try rgbSession?.frame(faces,rgb:rgb,now:captured,
-                                               assess:presentation.score,extract:engine.extract)
+                                               assess:presentation.score,assessCrop:cropModel?.score,extract:engine.extract)
                 guard let current = rgbSession else { return }
                 if current.enrolling {
                     let count = current.subjectIndex == nil ? 0 : 1

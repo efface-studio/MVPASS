@@ -38,6 +38,7 @@ struct MockFeed {
     var calls = 0
     var checks = 0
     var score: Float = 0.98
+    var crop: Float?
     var bystanders: [Face] = []
     var result: LocalMatch?
     var seed: UInt32 = 17
@@ -45,8 +46,9 @@ struct MockFeed {
     var texture: [UInt8]
 
     init(_ gallery: [[Vector]] = [views], enrolling: Bool = false,
-         width: Int = fixtureSize, height: Int = fixtureSize, padding: Int = 0) {
-        scan = RGBSession(enrolling:enrolling,gallery:gallery)
+         tablet: Bool = false, width: Int = fixtureSize, height: Int = fixtureSize, padding: Int = 0) {
+        scan = RGBSession(enrolling:enrolling,gallery:gallery,tablet:tablet)
+        crop = tablet ? 0.98 : nil
         self.width = width
         self.height = height
         row = width*4+padding
@@ -70,6 +72,7 @@ struct MockFeed {
         let subject = Face(center:placed(f.center),width:f.width,yaw:f.yaw,marks:f.marks.map(placed),
                            height:f.height,pitch:f.pitch,confidence:f.confidence,
                            originalEyeSpan:f.originalEyeSpan,expression:f.expression)
+        let second: ((Face,RgbFrame) throws -> Float)? = crop.map { value in { _,_ in value } }
         let response = try texture.withUnsafeBufferPointer { p in
             let image = RgbFrame(width:width,height:height,stride:row,pixels:p)
             var people = Array(repeating:subject,count:count)
@@ -78,7 +81,7 @@ struct MockFeed {
                 precondition(observed.width == subject.width)
                 checks += 1
                 return score
-            }) { pixels in
+            },assessCrop:second) { pixels in
                 precondition(pixels.count == pixelCount)
                 calls += 1
                 return identity
@@ -539,3 +542,58 @@ for (hz,work) in [(24,65),(25,40),(30,74),(60,54)] {
     precondition(accepted.count == 5 && ok.result?.reason == .match && unknown.result?.reason == .unknown)
     print("Simulated frame budget",hz,"Hz",work,"ms, accepted every",skip,"frames")
 }
+
+// iPad RGB. The two isolated scores are inputs, not a measured PAD accuracy.
+for roster in [[views],[unknown],[views,views]] {
+    var tab = MockFeed(roster,tablet:true)
+    try tab.show()
+    try tab.show(after:190,same:true)
+    try tab.show(after:190)
+    precondition(tab.result == nil && tab.scan.challenge == nil)
+    try tab.show(after:190)
+    precondition(tab.result != nil && (tab.result?.index != nil) == (roster.count == 1 && roster[0][0].similarity(first) > 0.99))
+}
+for weakCrop in [true,false] {
+    var tab = MockFeed(tablet:true)
+    if weakCrop { tab.crop = 0.2 } else { tab.score = 0.2 }
+    do {
+        for _ in 0..<3 { try tab.show(after:190) }
+        fatalError("one model alone must not approve")
+    } catch let failure as Retry { precondition(failure.reason == "presentation") }
+    precondition(tab.result == nil)
+}
+var unavailable = MockFeed(tablet:true)
+unavailable.crop = nil
+do { try unavailable.show(); fatalError("missing second model") }
+catch let failure as Retry { precondition(failure.reason == "model") }
+var tabSwitched = MockFeed(tablet:true)
+try tabSwitched.show()
+try tabSwitched.show(after:190)
+try tabSwitched.show(after:190,identity:stranger)
+precondition(tabSwitched.result == nil && tabSwitched.scan.preparation?.percent == 0)
+try tabSwitched.show(after:190)
+try tabSwitched.show(after:190)
+try tabSwitched.show(after:190,count:2)
+precondition(tabSwitched.result == nil && tabSwitched.scan.preparation?.percent == 0)
+try tabSwitched.show()
+try tabSwitched.show(after:190)
+try tabSwitched.show(after:600)
+precondition(tabSwitched.result == nil && tabSwitched.scan.preparation?.percent == 33)
+var tabletEnroll = MockFeed([],enrolling:true,tablet:true)
+try tabletEnroll.prepare()
+guard let direction = tabletEnroll.scan.challenge?.cue, direction.isTurn else { fatalError("turn required") }
+tabletEnroll.crop = 0.69
+try tabletEnroll.show(face(direction),after:230)
+for _ in 0..<8 where tabletEnroll.scan.challenge?.holdingTurn == true { try tabletEnroll.show(face(direction)) }
+precondition(tabletEnroll.scan.samples.isEmpty)
+tabletEnroll.crop = 0.98
+try tabletEnroll.show(after:200)
+try tabletEnroll.show()
+precondition(!tabletEnroll.scan.checkingPresence)
+for _ in 0..<3 { try tabletEnroll.show(after:175) }
+precondition(tabletEnroll.scan.guide.ready)
+for pose in [face(.left),face(pitch:1),face(.right),face(pitch:-1)] {
+    for _ in 0..<3 { try tabletEnroll.show(pose,after:175) }
+}
+precondition(tabletEnroll.scan.samples.count == 5)
+print("iPad RGB dual PAD state and five-view enrollment passed")

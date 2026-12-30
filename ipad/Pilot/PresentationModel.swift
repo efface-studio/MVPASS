@@ -55,3 +55,52 @@ final class PresentationModel {
         return input
     }
 }
+
+/// Separate, tight RGB crop. Never substitute a second context-model vote.
+final class FaceCropModel {
+    private let model: OpaquePointer
+
+    init() throws {
+        guard let url = Bundle.main.url(forResource:"anti-spoof-mn3",withExtension:"onnx"),
+              let data = try? Data(contentsOf:url,options:.mappedIfSafe),
+              SHA256.hash(data:data).map({ String(format:"%02x",$0) }).joined()
+                == "c4c99af04603b62d7e44f6f4daeb33e0daeccc696008c0b1d62f6f5cebbb3262",
+              let handle = url.path.withCString({ FPCropCreate($0) }) else { throw Retry("model") }
+        model = handle
+    }
+
+    deinit { FPPresentationDestroy(model) }
+
+    func score(_ face: Face, _ frame: RgbFrame) throws -> Float {
+        let w = Double(frame.width), h = Double(frame.height)
+        guard w > 1, h > 1, frame.stride >= frame.width*4,
+              frame.pixels.count >= frame.height*frame.stride,
+              let height = face.height, (1...h).contains(height), (1...w).contains(face.width)
+        else { throw Retry("center") }
+        // Vision's square can place the eyes near its midpoint. Include
+        // forehead and chin, while keeping the 2.7x context model separate.
+        let scale = min(1.5,w/face.width,h/height)
+        let width = face.width*scale, extent = height*scale
+        let left = min(w-width,max(0,face.center.x-width/2))
+        let top = min(h-extent,max(0,face.center.y-extent/2))
+        guard abs(left+width/2-face.center.x) <= face.width/4,
+              abs(top+extent/2-face.center.y) <= height/4 else { throw Retry("center") }
+        let plane = 128*128
+        var input = [Float](repeating:0,count:3*plane)
+        defer { _ = input.withUnsafeMutableBytes { $0.initializeMemory(as:UInt8.self,repeating:0) } }
+        for y in 0..<128 {
+            let v = min((h-1).nextDown,max(0,top+(Double(y)+0.5)*extent/128-0.5))
+            for x in 0..<128 {
+                let u = min((w-1).nextDown,max(0,left+(Double(x)+0.5)*width/128-0.5))
+                let i = y*128+x
+                input[i] = (Float(frame.sample(u,v,2))-151.2405)/63.0105
+                input[i+plane] = (Float(frame.sample(u,v,1))-119.5950)/56.4570
+                input[i+2*plane] = (Float(frame.sample(u,v,0))-107.8395)/55.0035
+            }
+        }
+        var live: Float = 0
+        guard FPCropScore(model,input,input.count,&live), (0...1).contains(live)
+        else { throw Retry("model") }
+        return live
+    }
+}

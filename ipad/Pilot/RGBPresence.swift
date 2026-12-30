@@ -120,13 +120,13 @@ struct RGBPresence {
     private(set) var relief: RelativeDepth?
     private(set) var complete = false
 
-    init(front: Reading, now: Int64) {
+    init(front: Reading, now: Int64, turnOnly: Bool = false) {
         baseline = front
         // Each fresh attempt gets a new side, expression and order. Pick a
         // mouth challenge if the open-eye baseline is too small for blinks.
         let side: Cue = Bool.random() ? .left : .right
         let gesture: Cue = front.expression.smallerEye >= 0.18 && Bool.random() ? .blink : .mouth
-        order = Bool.random() ? [side, gesture] : [gesture, side]
+        order = turnOnly ? [side] : (Bool.random() ? [side, gesture] : [gesture, side])
         holdTime = Int64.random(in:240...580)
         requested = now
         began = now
@@ -146,7 +146,10 @@ struct RGBPresence {
         case .mouth: return "입을 다물어 주세요"
         }
     }
-    var progress: Int { 20 + responses*40 + (returning ? 20 : (turnStart == nil ? 0 : 10)) }
+    var progress: Int {
+        let step = 80/order.count
+        return 20 + responses*step + (returning ? step/2 : (turnStart == nil ? 0 : step/4))
+    }
 
     enum Step { case waiting, restart, passed }
 

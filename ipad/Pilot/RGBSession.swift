@@ -25,6 +25,8 @@ struct RGBSession {
     private var advancedAt: Int64?
     private var repeatedSector = false
     private var presentation = PresentationCheck()
+    private let tablet: Bool
+    private var passive = TabletPresence()
     private var recent: [Int] = []
     private var probes: [Vector] = []
     private var previousProbe: Int64?
@@ -44,6 +46,7 @@ struct RGBSession {
         var resuming = false
     }
     var preparation: Preparation? {
+        if tablet && !enrolling { return Preparation(percent:passive.percent,prompting:false) }
         if checkingPresence {
             if enrollmentAnchor != nil {
                 return Preparation(percent:80 + guide.frontPercent/5,
@@ -55,14 +58,15 @@ struct RGBSession {
         return Preparation(percent:80 + guide.frontPercent/5,prompting:false)
     }
 
-    init(enrolling: Bool, gallery: [[Vector]]) {
+    init(enrolling: Bool, gallery: [[Vector]], tablet: Bool = false) {
+        self.tablet = tablet
         self.enrolling = enrolling
         self.gallery = gallery
         self.status = TrialStatus(step:enrolling ? .register : .compare)
     }
 
     mutating func reset(_ instruction: String = "정면을 바라봐 주세요") {
-        self = RGBSession(enrolling:enrolling,gallery:gallery)
+        self = RGBSession(enrolling:enrolling,gallery:gallery,tablet:tablet)
         status.instruction = instruction
     }
 
@@ -143,6 +147,7 @@ struct RGBSession {
 
     mutating func frame(_ faces: [Face], rgb: RgbFrame, now: Int64,
                         assess: (Face,RgbFrame) throws -> Float,
+                        assessCrop: ((Face,RgbFrame) throws -> Float)? = nil,
                         extract: ([Float]) throws -> Vector) throws -> LocalMatch? {
         guard !complete else { return nil }
         if let previous, now <= previous { interrupt(); return nil }
@@ -179,6 +184,7 @@ struct RGBSession {
         }
         if !face.yaw.isFinite { face.yaw = pose.offset*65 }
 
+        if tablet && !enrolling && !passive.due(now) { return nil }
         var pixels: [Float] = []
         defer { _ = pixels.withUnsafeMutableBytes { $0.initializeMemory(as:UInt8.self,repeating:0) } }
         let score: Double
@@ -208,6 +214,42 @@ struct RGBSession {
             return nil
         }
         priorFace = face
+        var captureAllowed = true
+        if tablet {
+            guard let assessCrop else { throw Retry("model") }
+            let crop: Float
+            do { crop = try assessCrop(face,rgb) }
+            catch let failure as Retry where failure.reason == "center" {
+                status.instruction = quality.hint("center")
+                return nil
+            }
+            guard (0...1).contains(crop) else { throw Retry("model") }
+            if !enrolling {
+                if reference == nil { reference = vector }
+                lastGood = now
+                status.instruction = "얼굴을 확인하고 있습니다"
+                do {
+                    guard let verified = try passive.observe(face,vector:vector,at:now,
+                                                             context:assess(face,rgb),crop:crop) else {
+                        if passive.percent >= 90 { status.instruction = "카메라를 직접 바라봐 주세요" }
+                        return nil
+                    }
+                    let result = LocalMatch.identify(verified,gallery:gallery)
+                    complete = true
+                    tint = result.reason == .match && result.index != nil ? .verified : .rejected
+                    return result
+                } catch { tint = .rejected; throw error }
+            }
+            // Enrollment retains the random turn, measured relief and per-view
+            // context check. Require tight-crop evidence before accepting a view.
+            // During the turn only, continue tracking the same face through
+            // oblique views. No sample can be saved until both checks pass.
+            captureAllowed = crop >= 0.80
+            guard captureAllowed || (checkingPresence && challenge != nil && crop > 0.50) else {
+                status.instruction = "카메라를 직접 바라봐 주세요"
+                return nil
+            }
+        }
         if checkingPresence {
             // Use the detector's original angles. The fallback yaw above is
             // for pixel alignment only and is not independent pose evidence.
@@ -221,7 +263,7 @@ struct RGBSession {
                         front.removeAll(); firstReading = nil; reference = nil
                         presentation = PresentationCheck()
                     }
-                    status.instruction = hint
+                    status.instruction = tablet ? (RGBPresence.frontHint(pose) ?? "편하게 정면을 바라봐 주세요") : hint
                     return nil
                 }
                 if let first = front.first, !reading.pose.stable(since:first.pose) {
@@ -238,7 +280,7 @@ struct RGBSession {
                     interrupt("눈과 입이 보이도록 해 주세요")
                     return nil
                 }
-                challenge = RGBPresence(front:front[1],now:now)
+                challenge = RGBPresence(front:front[1],now:now,turnOnly:tablet)
                 status.instruction = challenge?.message ?? "정면을 바라봐 주세요"
                 return nil
             }
@@ -255,6 +297,10 @@ struct RGBSession {
             case .passed:
                 break
             }
+        }
+        guard captureAllowed else {
+            status.instruction = "카메라를 직접 바라봐 주세요"
+            return nil
         }
         guard challenge?.complete == true, challenge?.relief != nil, let reference else { return nil }
         do {
