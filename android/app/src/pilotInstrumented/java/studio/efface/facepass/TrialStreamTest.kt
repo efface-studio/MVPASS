@@ -202,6 +202,51 @@ class TrialStreamTest {
         }
     }
 
+    @Test fun translatedStillCannotQualifyForPassiveAttendance() {
+        val image = Replay.upright("T1.jpg")
+        val frame = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(frame)
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+        val data = CameraFixture(frame.width, frame.height)
+        val scale = minOf(frame.width.toFloat() / image.width, frame.height.toFloat() / image.height)
+        val x = (frame.width - scale * image.width) / 2
+        val y = (frame.height - scale * image.height) / 2
+        fun render(dx: Float) {
+            canvas.drawColor(0xff777777.toInt())
+            canvas.drawBitmap(image, null, RectF(x + dx, y, frame.width - x + dx, frame.height - y), paint)
+            data.update(frame)
+        }
+        try {
+            render(0f)
+            TrialWeights(Replay.context).use { weights ->
+                val hit = visitDetector.locate(data.input(), data.source, TrialLocator(1280,720,960)).single()
+                val detail = weights.mesh.measure(data.source,1280,720,hit.face,hit.pitch)
+                val inputs = TrialInputs()
+                val reference = try {
+                    inputs.aligned(data.source,1280,720,detail.face,false)
+                    weights.models.embed(inputs.rgb)
+                } finally { inputs.clear() }
+                val gallery = listOf(List(3) { reference })
+                assertEquals(0,TrialMatcher.identify(gallery.single(),gallery).index)
+                TrialCamera(Replay.context,false,gallery,visitDetector,weights).use { camera ->
+                    for (i in 0..6) {
+                        render(i * 1.35f)
+                        val result = camera.process(data.input(),data.source,1280,720,i * 160L)
+                        assertTrue(result.boxes.isNotEmpty())
+                        assertTrue(result.match == null && result.boxes.none { it.state == "green" })
+                        if (result.failure != null) {
+                            assertTrue(result.failure == "presentation")
+                            break
+                        }
+                    }
+                }
+            }
+        } finally {
+            image.recycle()
+            frame.recycle()
+        }
+    }
+
     @Test fun recordedVideoCannotFinish() {
         for (video in listOf("scan.mp4", "enroll.mp4", "portrait-960.mp4")) checkVideo(video)
     }
