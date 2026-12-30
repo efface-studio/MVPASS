@@ -135,13 +135,36 @@ class TrialSessionTest {
         assertTrue(expired.samples.isEmpty())
     }
 
+    @Test fun slowBlinkAndOneOutlyingBoxDoNotDiscardTheVerifiedSweep() {
+        val feed = Feed(true)
+        feed.next()
+        assertEquals(33, feed.next(base.copy(smallerEye=0.03), after=740, work=720).progress.first())
+        assertEquals(67, feed.next(after=730, work=715).progress.first())
+        feed.next(after=740, work=730)
+        val side = feed.firstSign
+        feed.take(turn(side))
+        val saved = feed.result.progress
+        val outlier = main.copy(center = Point(444.0,180.0))
+        assertEquals(saved, feed.next(faces=listOf(outlier)).progress)
+        val back = feed.next(after=280,work=276)
+        assertEquals(saved,back.progress)
+        assertNull(back.preparation)
+        val swapped = feed.next(vector=stranger)
+        assertTrue(swapped.rechecking)
+        assertTrue(swapped.samples.isEmpty())
+    }
+
     @Test fun wrongOrderDoesNotSatisfyTheFreshSideChallenge() {
         val feed = Feed(true)
         feed.valid()
         val side = feed.firstSign
         feed.take(turn(-side))
+        val completed = if (side == 1) 2 else 1
+        assertEquals(100,feed.result.progress[completed])
         feed.take(up)
         feed.take(turn(side))
+        assertEquals(100,feed.result.progress[completed])
+        assertTrue(feed.result.rechecking)
         feed.take(down)
         assertTrue(feed.result.samples.isEmpty())
         feed.take(turn(-side))
@@ -248,8 +271,8 @@ class TrialSessionTest {
             assertTrue(feed.next(vector = stranger).samples.isEmpty())
             assertEquals(100, feed.result.progress[if (sign == 1) 1 else 2])
             feed.valid()
-            assertFalse(feed.result.rechecking)
             val second = feed.firstSign
+            assertEquals(sign == second, feed.result.rechecking)
             feed.take(turn(second))
             feed.take(up.copy(offset = 0.11))
             feed.take(down)
@@ -323,7 +346,9 @@ class TrialSessionTest {
         feed.take(turn(-sign).copy(ridge=base.ridge))
         feed.take(down)
         assertTrue(feed.result.samples.isEmpty())
-        assertFalse(feed.result.progress.all { it == 100 })
+        assertTrue(feed.result.progress.all { it == 100 })
+        assertTrue(feed.result.rechecking)
+        assertTrue(feed.result.boxes.none { it.state == "green" })
         feed.take(turn(sign))
         assertTrue(feed.result.samples.isEmpty())
         feed.take(turn(-sign))
@@ -357,13 +382,13 @@ class TrialSessionTest {
             val saved = feed.result.progress
             val resumed = feed.next(after = gap)
             assertTrue(resumed.rechecking)
-            assertEquals(33, resumed.progress.first())
-            assertEquals(saved.drop(1), resumed.progress.drop(1))
+            assertEquals(saved, resumed.progress)
+            assertEquals(1, resumed.frontSamples)
             assertTrue(resumed.samples.isEmpty())
             val tie = feed.next(faces = listOf(main, main.copy(center = Point(100.0, 100.0))))
             assertTrue(tie.boxes.all { it.state == "gray" })
-            assertEquals(0, tie.progress.first())
-            assertEquals(saved.drop(1), tie.progress.drop(1))
+            assertEquals(saved, tie.progress)
+            assertEquals(0, tie.frontSamples)
             repeat(4) { assertTrue(feed.next(turn(-1)).samples.isEmpty()) }
             assertEquals(tie.progress, feed.result.progress)
             assertTrue(feed.result.rechecking)

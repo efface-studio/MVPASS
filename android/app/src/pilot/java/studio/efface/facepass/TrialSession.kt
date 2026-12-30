@@ -42,6 +42,7 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
     private var evidenceTime = 0L
     private var frontStarted: Long? = null
     private var lastGood: Long? = null
+    private var lastIdentified: Long? = null
     private var subject: Face? = null
     private var reference: Vector? = null
     private var base: TrialPose? = null
@@ -67,6 +68,7 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
     fun interrupted() {
         previous = null
         lastGood = null
+        lastIdentified = null
         subject = null
         reference = null
         base = null
@@ -91,9 +93,10 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
     private fun prompt(message: String): TrialUpdate {
         if (!enrolling) return TrialUpdate(message)
         val progress = takes.map { (it.count * 100 + 1) / 3 }.toMutableList()
-        if (validated == null) progress[0] = (neutralFrames.size * 100 + 1) / 3
-        nextSide?.let { side -> progress[side.ordinal] = min(progress[side.ordinal], 67) }
-        return TrialUpdate(message, progress, rechecking = anchor != null && validated == null,
+        // Counts describe retained captures. A fresh proof has its own instruction.
+        if (anchor == null) progress[0] = (neutralFrames.size * 100 + 1) / 3
+        val provingAgain = nextSide?.let { takes[it.ordinal].count == 3 } == true
+        return TrialUpdate(message, progress, rechecking = anchor != null && (validated == null || provingAgain),
             preparation = if (validated == null) "정면 확인 중" else null,
             frontSamples = if (validated != null) 3 else neutralFrames.size)
     }
@@ -147,7 +150,7 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
         if (delta != null && delta <= 0) return restart()
         // The single worker cannot sample while running inference. Credit only measured
         // work on a verified frame. Never shorten the real visit or screen exposure timers.
-        val credit = if (enrolling && delta != null && delta <= 1500 && lastGood == evidenceTime)
+        val credit = if (enrolling && delta != null && delta <= 1500 && lastIdentified == evidenceTime)
             (min(previousWorkMs, delta) - 150L).coerceIn(0L, 1100L) else 0L
         val now = if (delta == null) captured else evidenceTime + delta - credit
         evidenceTime = now
@@ -161,7 +164,15 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
         val face = faces[selected]
         subject?.let {
             val limit = min(it.width, face.width) * if (faces.size > 1) 0.24 else 0.30
-            if (abs(it.width - face.width) >= limit || it.center.distance(face.center) >= limit) return restart()
+            if (abs(it.width - face.width) >= limit || it.center.distance(face.center) >= limit) {
+                // Discard one outlying box during a turn. Require the original track
+                // and identity to return inside the existing continuity window.
+                if (enrolling && faces.size == 1 && validated != null && lastIdentified == lastGood) {
+                    lastIdentified = null
+                    return prompt("얼굴을 확인하고 있습니다")
+                }
+                return restart()
+            }
         }
         if (face.width < 64 || (face.eyeSpan ?: 26.0) < 26) throw Retry("closer")
         if (face.width > width * 0.88) throw Retry("farther")
@@ -174,6 +185,9 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
         if (anchor?.let { it.similarity(vector) < TrialMatcher.REFERENCE } == true)
             return restart("처음 촬영한 분이 같은 방향으로 다시 시도해 주세요")
         if (reference?.let { it.similarity(vector) < TrialMatcher.REFERENCE } == true) return restart()
+        // A blink or a transitional pose still cost a full identity inference.
+        // They do not count as an accepted sample or extend the lastGood deadline.
+        lastIdentified = now
         subject = face
         val pose = sample.pose
         if (validated == null) {
