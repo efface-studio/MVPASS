@@ -218,6 +218,34 @@ class TrialSessionTest {
         }
     }
 
+    @Test fun gradualMotionRetainsAnEarlierVerifiedOrigin() {
+        for (direction in listOf(-1,1)) {
+            val feed = Feed(false, gallery)
+            for (i in 0..3) assertNull(feed.next(natural(direction * i * 0.9)).match)
+            assertEquals(1,feed.next(natural(direction * 3.6)).match)
+            assertEquals(5,feed.evaluations)
+        }
+    }
+
+    @Test fun rejectedOrInterruptedFramesCannotBridgeSlowMotion() {
+        for (reason in listOf("pad","interrupt","changed")) {
+            val feed = Feed(false, gallery)
+            repeat(3) { feed.next(natural(0.0)) }
+            when (reason) {
+                "pad" -> feed.next(natural(0.0),pad=0.6f)
+                "interrupt" -> feed.engine.interrupted()
+                else -> feed.next(natural(0.0),vector=stranger)
+            }
+            repeat(3) { assertNull(feed.next(natural(4.0)).match) }
+        }
+    }
+
+    @Test fun weakPresentationIsNotReportedAsMissingMotion() {
+        val feed = Feed(false, gallery)
+        repeat(3) { feed.next(natural(it * 3.0),pad=0.71f) }
+        assertEquals("presentation",feed.next(after=6600).failure)
+    }
+
     @Test fun processingCannotExtendWallClockOrHideAStalledCamera() {
         val feed = Feed(false,gallery)
         feed.next()
@@ -225,7 +253,7 @@ class TrialSessionTest {
             assertNull(feed.next(after=1120,work=1110).match)
         }
         val expired = feed.next(after=1120,work=1110)
-        assertEquals("check_timeout",expired.failure)
+        assertEquals("motion",expired.failure)
         assertNull(expired.match)
 
         val idle = Feed(false,gallery)
