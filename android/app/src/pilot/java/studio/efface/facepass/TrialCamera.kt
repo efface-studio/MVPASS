@@ -77,6 +77,7 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
     private var pacing = TrialPacer()
     private var lastCapture: Long? = null
     private var lastWork: Long? = null
+    private var previousWorkMs = 0L
     private var geometry: Triple<Int, Int, Int>? = null
     private var locator: TrialLocator? = null
     private var lastUpdate = TrialUpdate("카메라를 바라봐 주세요")
@@ -105,14 +106,18 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
             val constrained = power.isPowerSaveMode || power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
             if (elapsed < pacing.delay(constrained)) return lastUpdate
         }
-        if (lastUpdate.light?.ready(nowMs) == false && elapsed != null && elapsed < 220) return lastUpdate
+        // A slow inference may finish before the UI has drawn the next colour.
+        // Wait for the actual draw, but keep checking deadlines if drawing stalls.
+        val waitLimit = if (enrolling) previousWorkMs + 300L else 220L
+        if (lastUpdate.light?.ready(nowMs) == false && elapsed != null && elapsed < waitLimit) return lastUpdate
         lastCapture = captured
         lastWork = nowMs
         fun plane(i: Int) = proxy.planes[i].let { TrialYuv.Plane(it.buffer, it.rowStride, it.pixelStride) }
         val source = TrialYuv(proxy.width, proxy.height, rotation, plane(0), plane(1), plane(2))
         val input = InputImage.fromMediaImage(image, rotation)
         val observation = process(input, source, w, h, captured, nowMs)
-        pacing.observe(SystemClock.elapsedRealtime() - nowMs, observation.boxes.isNotEmpty())
+        previousWorkMs = SystemClock.elapsedRealtime() - nowMs
+        pacing.observe(previousWorkMs, observation.boxes.isNotEmpty())
         lastUpdate = observation
         return observation
     }
@@ -123,7 +128,7 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
         val detections = detector.locate(input, source, locator)
         val faces = detections.map { it.face }
         return try {
-            session.frame(faces, w, h, captured) { selected ->
+            session.frame(faces, w, h, captured, previousWorkMs, arrived) { selected ->
                 val face = faces[selected]
                 val detail = mesh.measure(source, w, h, face, detections[selected].pitch)
                 val quality = inputs.aligned(source, w, h, detail.face, enrolling)
@@ -142,6 +147,7 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
         session.interrupted()
         lastCapture = null
         lastWork = null
+        previousWorkMs = 0L
         lastUpdate = TrialUpdate("정면을 한 번 더 확인할게요")
         pacing = TrialPacer()
     }

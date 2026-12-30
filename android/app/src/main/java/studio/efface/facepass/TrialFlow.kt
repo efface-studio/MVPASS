@@ -85,7 +85,7 @@ internal class TrialFlow(private val context: Context, private val service: Tria
         prepared = false
         closeCamera()
         result.failure?.let { reason ->
-            if (visit.mode == TrialMode.ENROLL && reason in setOf("presentation","inconsistent","similar")) {
+            if (visit.mode == TrialMode.ENROLL && reason in setOf("presentation","front_timeout","inconsistent","similar")) {
                 service.checkCapture()
                 throw TrialRetake(reason)
             }

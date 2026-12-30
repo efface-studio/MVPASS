@@ -38,6 +38,8 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
     private var repeatedSector = false
     private var advancedAt = 0L
     private var previous: Long? = null
+    private var evidenceTime = 0L
+    private var frontStarted: Long? = null
     private var lastGood: Long? = null
     private var subject: Face? = null
     private var reference: Vector? = null
@@ -95,12 +97,14 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
     }
 
     fun frame(faces: List<Face>, width: Int, height: Int, now: Long,
+              previousWorkMs: Long = 0, arrived: Long = now,
               observe: (Int) -> TrialObservation): TrialUpdate {
         check(!finished)
         require(width >= 2 && height >= 2 && now >= 0)
         val selected = foreground(faces)
         val update = try {
-            process(faces, selected, width, now, observe)
+            if (frontStarted?.let { arrived - it !in 0L..10500L } == true) throw Retry("front_timeout")
+            advance(faces, selected, width, now, previousWorkMs, arrived, observe)
         } catch (e: Retry) {
             when (e.reason) {
                 "closer" -> prompt("조금 더 가까이 와 주세요")
@@ -130,14 +134,21 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
         return update.copy(boxes = boxes, light = if (finished) null else illumination?.light)
     }
 
-    private fun process(faces: List<Face>, selected: Int?, width: Int, now: Long,
-                        observe: (Int) -> TrialObservation): TrialUpdate {
+    private fun advance(faces: List<Face>, selected: Int?, width: Int, captured: Long,
+                        previousWorkMs: Long, arrived: Long, observe: (Int) -> TrialObservation): TrialUpdate {
+        val delta = previous?.let { captured - it }
+        if (delta != null && delta <= 0) return restart()
+        // The single worker cannot sample while running inference. Credit only measured
+        // work on a verified frame. Never shorten the real visit or screen exposure timers.
+        val credit = if (enrolling && delta != null && delta <= 1500 && lastGood == evidenceTime)
+            (min(previousWorkMs, delta) - 150L).coerceIn(0L, 1100L) else 0L
+        val now = if (delta == null) captured else evidenceTime + delta - credit
+        evidenceTime = now
         val budget = if (enrolling) 4500L else 1750L
         if (firstEligible?.let { now - it !in 0L..budget } == true) throw Retry("presentation")
-        if (previous?.let { now <= it } == true) return restart()
         if (lastGood?.let { now - it > 520 } == true ||
-            validated?.let { now - it > 18000 } == true) interrupted()
-        previous = now
+            validated?.let { arrived - it !in 0L..18000L } == true) interrupted()
+        previous = captured
         if (selected == null) return if (faces.isEmpty()) prompt("카메라를 바라봐 주세요")
             else restart("인증할 분만 한 걸음 앞으로 와 주세요")
         val face = faces[selected]
@@ -162,6 +173,7 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
             if (illumination == null) {
                 (if (enrolling) pose.restHint else pose.frontHint)?.let { return prompt(it) }
                 firstEligible = firstEligible ?: now
+                if (enrolling && frontStarted == null) frontStarted = arrived
                 illumination = TrialLightCheck()
                 reference = vector
                 base = pose
@@ -183,7 +195,7 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
                     else -> throw Retry("unknown")
                 }
             }
-            return acceptFront(probes, now)
+            return acceptFront(probes, now, arrived)
         }
 
         val baseline = checkNotNull(base)
@@ -197,7 +209,7 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
         return collect(TrialProbe(now, pose, vector, sample.quality))
     }
 
-    private fun acceptFront(probes: List<TrialProbe>, now: Long): TrialUpdate {
+    private fun acceptFront(probes: List<TrialProbe>, now: Long, arrived: Long): TrialUpdate {
         // Each probe is the second usable frame under a different light.
         // Never promote a partial or unverified sequence into a template.
         val neutral = Take()
@@ -212,7 +224,8 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
         if (takes[0].count == 0) takes[0] = neutral
         base = probes[1].pose
         firstEligible = null
-        validated = now
+        frontStarted = null
+        validated = arrived
         advancedAt = now
         return instruction(probes.last())
     }
