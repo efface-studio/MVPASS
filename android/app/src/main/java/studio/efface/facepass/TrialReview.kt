@@ -21,7 +21,7 @@ internal fun TerminalHome.trialReview(
     val end = DateTimeFormatter.ofPattern("yyyy.MM.dd HH:mm").withZone(ZoneId.of("Asia/Seoul"))
         .format(Instant.ofEpochSecond(visit.permit.expires-1)) + " (KST)"
     label("얼굴 출석을 위해 본인의 얼굴을 등록해 주세요.",size,bold=true,center=false)
-    label("일반 카메라로 화면 빛에 대한 얼굴 반응과 고개 움직임을 확인합니다. 사진과 영상은 저장하거나 전송하지 않습니다. 얼굴 특징값은 서버에 암호화해 보관하고 기기에서 대조합니다.",size,center=false)
+    label("일반 카메라로 얼굴의 특징과 움직임을 확인합니다. 사진과 영상은 저장하거나 전송하지 않습니다. 얼굴 특징값은 서버에 암호화해 보관하고 기기에서 대조합니다.",size,center=false)
     label(if (visit.permit.sharing == "organization")
         "이 기관에서 이용 권한이 있는 지점의 승인된 키오스크에 얼굴 특징값을 동기화합니다."
         else "이 지점의 승인된 키오스크에 얼굴 특징값을 동기화합니다.",size,center=false)
