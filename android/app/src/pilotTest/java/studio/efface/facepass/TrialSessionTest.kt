@@ -43,14 +43,17 @@ class TrialSessionTest {
         }
     }
 
+    private fun natural(degrees: Double) = base.copy(
+        offset = degrees * 0.006, nose = base.nose + degrees * 0.006,
+        ridge = Point(base.ridge.x + degrees * 0.002, base.ridge.y),
+        yaw = -degrees, attitude = TrialAttitude(0.0, -degrees, 0.55))
+
     private inner class Feed(enrolling: Boolean, records: List<List<Vector>> = emptyList()) {
         val engine = TrialSession(enrolling, records)
         var t = 1000L
         var signature = 0L
         var inferenceCount = 0
         var result = TrialUpdate("")
-        var display = true
-        var response = 1
         var evaluations = 0
         val firstSign get() = when (result.message) {
             ViewAngle.LEFT.cue -> 1
@@ -60,7 +63,7 @@ class TrialSessionTest {
 
         fun look(interval: Long = 100, identity: Vector = original, score: Float = 0.92f): TrialUpdate {
             repeat(60) {
-                val update = next(after = interval, vector = identity, pad = score)
+                val update = next(natural((evaluations % 3) * 3.0),after = interval, vector = identity, pad = score)
                 assertFalse(update.message.contains("눈") || update.message.contains("입을"))
                 if (update.match != null || update.failure != null) return update
             }
@@ -68,17 +71,11 @@ class TrialSessionTest {
         }
         fun next(pose: TrialPose = base, after: Long = 100, vector: Vector = original, pad: Float = 0.92f,
                  faces: List<Face> = household, repeated: Boolean = false, work: Long = 0): TrialUpdate {
-            val light = result.light
-            if (display) light?.displayed(t + work)
             t += after
             result = engine.frame(faces, 640, 480, t, work) { i ->
                 assertEquals(main, faces[i])
                 if (!repeated) signature++
-                TrialObservation(pose, 0.90, signature, { inferenceCount++; vector }, t, {
-                    TrialReflection(DoubleArray(9) { channel ->
-                        0.33 + if (light?.channel == channel % 3) response * 0.02 else 0.0
-                    })
-                }) { evaluations++; pad }
+                TrialObservation(pose, 0.90, signature, { inferenceCount++; vector }) { evaluations++; pad }
             }
             return result
         }
@@ -89,13 +86,13 @@ class TrialSessionTest {
                 assertFalse(step.message.contains("눈") || step.message.contains("입을"))
                 if (step.failure != null || step.preparation == null) return
             }
-            error("Light check did not finish")
+            error("Front capture did not finish")
         }
 
         fun valid(interval: Long = 100) {
             front(interval)
             assertNull(result.failure)
-            assertNull(result.light)
+
             assertNull(result.preparation)
             assertEquals(100, result.progress.first())
         }
@@ -105,8 +102,8 @@ class TrialSessionTest {
 
     @Test fun slowProcessedFramesCanFinishWithoutLosingTheRealTimeCutoff() {
         val feed = Feed(true)
-        feed.display = false
-        feed.response = 0
+
+
         assertEquals(33,feed.next().progress.first())
         assertEquals(67,feed.next(after=1260,work=1230).progress.first())
         assertEquals(100,feed.next(after=782,work=752).progress.first())
@@ -115,7 +112,7 @@ class TrialSessionTest {
         for (pose in listOf(turn(sign), up, turn(-sign), down)) repeat(3) {
             val work = times.next()
             val result = feed.next(pose,after=work+30,work=work)
-            assertNull(result.light)
+
             assertNull(result.failure)
         }
         assertEquals(5,feed.result.samples.size)
@@ -171,13 +168,13 @@ class TrialSessionTest {
         assertEquals(5,feed.result.samples.size)
     }
 
-    @Test fun authenticationNeedsThreeDistinctResponsesButNoVisitorGesture() {
+    @Test fun authenticationNeedsThreeDistinctViewsButNoPromptedGesture() {
         for (interval in listOf(42L, 67L, 100L, 134L, 160L, 200L, 250L)) repeat(12) {
             val feed = Feed(false, gallery)
             val final = feed.look(interval)
             assertEquals(1, final.match)
-            assertNull(final.light)
-            assertEquals(6, feed.evaluations)
+
+            assertEquals(3, feed.evaluations)
             assertTrue(feed.t - 1000 - interval in 100L..1750L)
             assertEquals(listOf("gray","green"),final.boxes.map { it.state })
             assertTrue(final.boxes[0].right - final.boxes[0].left < final.boxes[1].right - final.boxes[1].left)
@@ -185,67 +182,56 @@ class TrialSessionTest {
         }
     }
 
-    @Test fun noApprovalWithoutDrawnLightLiveScoresAndSynchronizedResponse() {
-        for (kind in listOf("not-drawn","static","opposite","spoof","slow")) {
+    @Test fun staticPrintFlatMotionAndDisagreeingAnglesCannotQualify() {
+        for (kind in listOf("still","flat","noMesh","wrong","weak","spoof")) {
             val feed = Feed(false, gallery)
-            feed.display = kind != "not-drawn"
-            feed.response = when (kind) { "static" -> 0; "opposite" -> -1; else -> 1 }
-            val final = feed.look(if (kind == "slow") 320L else 100L,
-                score = if (kind == "spoof") 0.11f else 0.97f)
-            assertNull(final.match)
-            assertNull(final.light)
-            val expected = when (kind) {
-                "static","opposite" -> "reflection"
-                "spoof" -> "presentation"
-                else -> "check_timeout"
+            for (i in 0..20) {
+                val angle = (i % 3) * 3.0
+                val pose = natural(angle)
+                val input = when (kind) {
+                    "still" -> natural(0.0)
+                    "flat" -> pose.copy(ridge = base.ridge)
+                    "noMesh" -> pose.copy(attitude = null)
+                    "wrong" -> pose.copy(attitude = TrialAttitude(0.0,angle,0.55))
+                    else -> pose
+                }
+                val score = when (kind) {
+                    "spoof" -> 0.11f
+                    "weak" -> 0.71f
+                    else -> 0.95f
+                }
+                val step = feed.next(input,pad=score)
+                assertNull(kind,step.match)
+                if (step.failure != null) break
             }
-            assertEquals(kind, expected, final.failure)
+            assertNotNull(kind,feed.result.failure)
         }
     }
 
-    @Test fun measuredInferenceCanSpanSixIndependentReadingsWithoutChangingTheGate() {
-        // SM-T510-sized work times. Drawing happens only after the preceding analysis.
-        for (response in listOf(1,0,-1)) {
+    @Test fun measuredInferenceCanSpanThreeFreshViewsWithoutChangingTheGate() {
+        for (sign in listOf(-1,1)) {
             val feed = Feed(false, gallery)
-            feed.response = response
-            feed.next()
-            val costs = listOf(777L,731L,661L,690L,720L,658L)
-            for ((index,work) in costs.withIndex()) {
-                val wait = if (index % 2 == 0) 200L else 20L
-                val result = feed.next(after=work+wait,work=work)
-                assertEquals(index+1,feed.evaluations)
-                if (index < 5) {
-                    assertNull(result.failure)
-                    assertNull(result.match)
-                }
-            }
-            if (response == 1) assertEquals(1,feed.result.match)
-            else {
-                assertNull(feed.result.match)
-                assertEquals("reflection",feed.result.failure)
-            }
+            feed.next(natural(0.0))
+            assertNull(feed.next(natural(sign*3.0),after=796,work=777).match)
+            assertEquals(1,feed.next(natural(sign*6.0),after=729,work=731).match)
+            assertEquals(3,feed.evaluations)
         }
     }
 
     @Test fun processingCannotExtendWallClockOrHideAStalledCamera() {
         val feed = Feed(false,gallery)
         feed.next()
-        repeat(5) { i ->
-            val wait = if (i % 2 == 0) 170L else 10L
-            assertNull(feed.next(after=1110+wait,work=1110).match)
+        repeat(5) {
+            assertNull(feed.next(after=1120,work=1110).match)
         }
         val expired = feed.next(after=1120,work=1110)
         assertEquals("check_timeout",expired.failure)
         assertNull(expired.match)
-        assertEquals(5,feed.evaluations)
 
         val idle = Feed(false,gallery)
-        idle.next()
-        idle.next(after=850,work=650)
-        assertEquals(1,idle.evaluations)
-        val light = idle.result.light
-        assertNotSame(light,idle.next(after=900,work=200).light)
-        assertEquals(1,idle.evaluations)
+        idle.next(natural(0.0))
+        assertEquals(2,idle.next(natural(3.0),after=700,work=650).frontSamples)
+        assertEquals(1,idle.next(natural(6.0),after=900,work=200).frontSamples)
         assertNull(idle.result.match)
     }
 
@@ -257,27 +243,14 @@ class TrialSessionTest {
         }.reason)
     }
 
-    @Test fun realAlignedPixelsNeedIndependentRegionalColourChanges() {
-        val rgb = FloatArray(PIXELS) { 115f }
-        val baseColor = checkNotNull(TrialReflection.measure(rgb))
-        for (i in rgb.indices) rgb[i] *= 1.12f
-        val brighter = checkNotNull(TrialReflection.measure(rgb))
-        for (region in 0..2) for (c in 0..2)
-            assertEquals(baseColor.value(region,c),brighter.value(region,c),1e-6)
-        for (i in 0 until SIDE*SIDE) rgb[i] += 7f
-        val warmer = checkNotNull(TrialReflection.measure(rgb))
-        for (region in 0..2) assertTrue(warmer.value(region,0) > brighter.value(region,0))
-        rgb.fill(0f)
-        assertNull(TrialReflection.measure(rgb))
-    }
-
-    @Test fun changingPeopleCannotPoolChallengeResponses() {
-        val feed = Feed(false, gallery)
-        repeat(5) { feed.next() }
-        repeat(3) { feed.next(vector = stranger) }
-        val result = feed.look()
+    @Test fun changingPeopleCannotPoolMotionOrApproval() {
+        val feed = Feed(false,gallery)
+        feed.next(natural(0.0))
+        feed.next(natural(3.0))
+        val result = feed.next(natural(6.0), vector=stranger)
         assertNull(result.match)
-        assertEquals("check_timeout",result.failure)
+        assertEquals(0,result.frontSamples)
+        assertNull(feed.next(natural(3.0)).match)
     }
 
     // Simulated capture times, not an estimate of hardware throughput or of human response time.
@@ -294,7 +267,7 @@ class TrialSessionTest {
                     for (n in 1..14) {
                         val step = feed.next(pose,interval)
                         assertNull("interval=$interval",step.failure)
-                        assertNull(step.light)
+
                         if (step.progress[sector] == 100) break
                     }
                     assertEquals(100, feed.result.progress[sector])
@@ -369,11 +342,10 @@ class TrialSessionTest {
     @Test fun enrollmentNeverUsesScreenLightAndRejectsWeakPresentation() {
         for (score in listOf(0.12f, 0.71f)) {
             val feed = Feed(true)
-            feed.display = false
+
             feed.front(score = score)
             assertEquals("presentation", feed.result.failure)
             assertTrue(feed.result.samples.isEmpty())
-            assertNull(feed.result.light)
         }
     }
 
@@ -389,7 +361,7 @@ class TrialSessionTest {
             assertEquals(progress,result.progress.first())
         }
         val changed = feed.next(vector=stranger)
-        assertNull(changed.light)
+
         assertEquals(0,changed.progress.first())
         assertEquals(33,feed.next().progress.first())
         feed.valid()
