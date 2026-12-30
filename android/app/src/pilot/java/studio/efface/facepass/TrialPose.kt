@@ -60,11 +60,9 @@ internal data class TrialPose(
             "카메라와 눈높이를 맞춰 주세요"
         else -> null
     }
-    val restHint: String? get() = frontHint ?: when {
-        smallerEye < 0.12 -> "눈을 떠 주세요"
-        gap >= 0.095 -> "입을 다물어 주세요"
-        else -> null
-    }
+    // Skip blinks and speech without asking the visitor to perform a gesture.
+    val restHint: String? get() = frontHint ?: if (smallerEye < 0.12 || gap >= 0.095)
+        ViewAngle.FRONT.cue else null
 
     fun stable(base: TrialPose) = abs(offset - base.offset) <= 0.095 &&
         abs(vertical - base.vertical) <= 0.075 && abs(roll - base.roll) <= 0.14 && abs(mouth - base.mouth) <= 0.19

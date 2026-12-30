@@ -116,7 +116,7 @@ class TrialCompareTest {
                                 assertTrue(result.samples.isEmpty() && result.match == null)
                                 assertTrue(result.boxes.none { it.state == "green" })
                                 if (moved < 0 && result.frontSamples > 0) moved = i
-                                if (ready < 0 && TrialPresence.Cue.entries.any { it.request == result.message }) {
+                                if (ready < 0 && result.light != null) {
                                     ready = i
                                 }
                                 if (ready < 0) reasons[result.message] = (reasons[result.message] ?: 0) + 1
@@ -125,7 +125,7 @@ class TrialCompareTest {
                         }
                         Replay.report("PREP $file ${scene.w} ${scene.span} movement=$moved cue=$ready hints=$reasons")
                         // The front-facing, closed-mouth controls must progress regardless of size.
-                        // Both kiosk side views and the open-mouth control must not start a challenge.
+                        // Both kiosk side views and the open-mouth control must not start the light check.
                         val neutral = file == "scan.mp4" || file == "portrait-960.mp4"
                         if (neutral) assertTrue("Front capture stalled: $file $scene", moved >= 0 && ready >= moved)
                         else assertTrue("Unexpected frontal baseline: $file $scene", ready < 0)

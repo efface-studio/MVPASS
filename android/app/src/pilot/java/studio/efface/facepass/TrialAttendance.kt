@@ -37,9 +37,13 @@ internal class TrialReflection(private val channels: DoubleArray) {
     }
 }
 
-/** Attendance alone. No approval from a single frame, an unrendered light, or a
- * successful identity comparison alone. No probe or challenge is shared between visits. */
-internal class TrialAttendance {
+internal data class TrialProbe(
+    val time: Long, val pose: TrialPose, val vector: Vector, val quality: Double
+)
+
+/** One fresh screen response per session. No templates leave this gate until
+ * all three rendered colours and both independent readings have passed. */
+internal class TrialLightCheck {
     private val order = intArrayOf(0,1,2).also {
         for (i in 2 downTo 1) {
             val j = random.nextInt(i + 1)
@@ -49,18 +53,20 @@ internal class TrialAttendance {
         }
     }
     private val readings = Array(3) { mutableListOf<TrialReflection>() }
-    private val probes = mutableListOf<Vector>()
+    private val probes = mutableListOf<TrialProbe>()
     private val scores = mutableListOf<Float>()
     private var last = -1L
     private var stage = 0
+    val samples get() = readings.sumOf { it.size }
     var light = TrialLight(order[0])
         private set
 
-    fun observe(now: Long, sample: TrialObservation, vector: Vector, gallery: List<List<Vector>>): Int? {
+    fun observe(now: Long, sample: TrialObservation, vector: Vector, enrollment: TrialPresentation?): List<TrialProbe>? {
         if (!light.ready(sample.arrived) || (last >= 0 && now - last < 55)) return null
         val reflection = sample.reflection?.invoke() ?: return null
         val score = sample.assess()
         if (score !in 0f..1f) throw Retry("model")
+        enrollment?.observe(now, TrialPresentation.Phase.FRONT) { score }
         scores.add(score)
         if (scores.size >= 3 && scores.takeLast(3).all { it < 0.45f }) throw Retry("presentation")
         if (score < 0.70f) return null
@@ -69,19 +75,14 @@ internal class TrialAttendance {
         last = now
         current.add(reflection)
         if (current.size < 2) return null
-        probes.add(vector)
+        probes.add(TrialProbe(now, sample.pose, vector, sample.quality))
         if (++stage < 3) {
             light = TrialLight(order[stage])
             return null
         }
         if (scores.count { it >= 0.70f } * 3 < scores.size * 2 ||
             scores.sorted()[(scores.size - 1) / 2] < 0.78f || !responded()) throw Retry("presentation")
-        val result = TrialMatcher.identify(probes, gallery)
-        return when (result.reason) {
-            "match" -> checkNotNull(result.index)
-            "ambiguous" -> throw Retry("ambiguous")
-            else -> throw Retry("unknown")
-        }
+        return probes.toList()
     }
 
     private fun responded(): Boolean {

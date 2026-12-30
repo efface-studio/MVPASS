@@ -46,7 +46,6 @@ class TrialSessionTest {
     private inner class Feed(enrolling: Boolean, records: List<List<Vector>> = emptyList()) {
         val engine = TrialSession(enrolling, records)
         var t = 1000L
-        var side = 0
         var signature = 0L
         var inferenceCount = 0
         var result = TrialUpdate("")
@@ -57,7 +56,7 @@ class TrialSessionTest {
         fun look(interval: Long = 100, identity: Vector = original, score: Float = 0.92f): TrialUpdate {
             repeat(60) {
                 val update = next(after = interval, vector = identity, pad = score)
-                assertFalse(TrialPresence.Cue.entries.any { it.request == update.message || it.back == update.message })
+                assertFalse(update.message.contains("눈") || update.message.contains("입을"))
                 if (update.match != null || update.failure != null) return update
             }
             error("Attendance did not finish")
@@ -79,44 +78,21 @@ class TrialSessionTest {
             return result
         }
 
-        fun ready() {
-            repeat(3) { next() }
-            assertTrue(result.message, TrialPresence.Cue.entries.any { it.request == result.message })
+        fun front(interval: Long = 100, score: Float = 0.92f) {
+            repeat(60) {
+                val step = next(after = interval, pad = score)
+                assertFalse(step.message.contains("눈") || step.message.contains("입을"))
+                if (step.failure != null || step.preparation == null) return
+            }
+            error("Light check did not finish")
         }
 
-        fun valid(interval: Long = 100, missedTurn: Boolean = false, smallTurn: Boolean = false) {
-            ready()
-            repeat(2) {
-                val expected = TrialPresence.Cue.entries.single { it.request == result.message }
-                next()
-                when (expected) {
-                    TrialPresence.Cue.LEFT, TrialPresence.Cue.RIGHT -> {
-                        side = expected.sign
-                        if (missedTurn) {
-                            val step = result.preparation
-                            next(turn(side))
-                            next(after = 250)
-                            assertEquals(step, result.preparation)
-                            assertEquals(expected.request, result.message)
-                        }
-                        for (i in 0..7) {
-                            val pose = turn(side)
-                            next(if (smallTurn) pose.copy(offset = 0.11 * side,
-                                nose = 0.50 + 0.12 * side, ridge = Point(0.50 + 0.04 * side,0.3)) else pose,
-                                after = interval)
-                            if (result.message == expected.back) break
-                        }
-                    }
-                    else -> {
-                        val action = if (expected == TrialPresence.Cue.BLINK) base.copy(smallerEye = 0.03, largerEye = 0.05)
-                            else base.copy(gap = 0.18)
-                        repeat(2) { next(action) }
-                    }
-                }
-                assertEquals(expected.back, result.message)
-                next(after = 180)
-                next()
-            }
+        fun valid(interval: Long = 100) {
+            front(interval)
+            assertNull(result.failure)
+            assertNull(result.light)
+            assertNull(result.preparation)
+            assertEquals(100, result.progress.first())
         }
 
         fun take(pose: TrialPose, n: Int = 3) = repeat(n) { next(pose, after = 180) }
@@ -173,47 +149,25 @@ class TrialSessionTest {
     }
 
     // Simulated capture times, not an estimate of hardware throughput or of human response time.
-    @Test fun sparseFramesCanStillCompleteEveryStepWithoutSkippingTheChallenge() {
-        for (interval in listOf(42L, 67L, 100L, 134L, 200L, 300L)) {
-            repeat(20) {
+    @Test fun oneSweepInEitherDirectionCompletesWithoutGestureOrExtraFront() {
+        for (interval in listOf(42L, 67L, 100L, 134L, 200L, 250L, 300L, 400L, 500L)) {
+            for (sign in listOf(1,-1)) repeat(6) {
                 val feed = Feed(true)
-                fun frame(pose: TrialPose = base) {
-                    val result = feed.next(pose, interval)
-                    assertNull("interval=$interval", result.failure)
-                }
-                for (n in 1..8) {
-                    frame()
-                    if (TrialPresence.Cue.entries.any { it.request == feed.result.message }) break
-                }
-                repeat(2) {
-                    val cue = TrialPresence.Cue.entries.single { it.request == feed.result.message }
-                    val action = when (cue) {
-                        TrialPresence.Cue.LEFT, TrialPresence.Cue.RIGHT -> turn(cue.sign)
-                        TrialPresence.Cue.BLINK -> base.copy(smallerEye = 0.03, largerEye = 0.04)
-                        TrialPresence.Cue.MOUTH -> base.copy(gap = 0.18)
-                    }
-                    repeat((160 / interval).toInt()) { frame() }
-                    for (n in 1..18) {
-                        frame(action)
-                        if (feed.result.message == cue.back) break
-                    }
-                    assertEquals(cue.back, feed.result.message)
-                    assertNull(feed.result.match)
-                    assertTrue(feed.result.samples.isEmpty())
-                    repeat((120 / interval).toInt()) { frame(action) }
-                    for (n in 1..4) {
-                        frame()
-                        if (feed.result.message != cue.back) break
-                    }
-                }
-                for ((sector, pose) in listOf(base, turn(1), turn(-1), up, down).withIndex()) {
+                feed.valid(interval)
+                assertEquals(6, feed.evaluations)
+                assertEquals(listOf(100,0,0,0,0), feed.result.progress)
+                for (pose in listOf(turn(sign), up, turn(-sign), down)) {
+                    val sector = ViewAngle.entries.drop(1).single { pose.covers(it,base,false) }.ordinal
                     for (n in 1..14) {
-                        frame(pose)
-                        if (feed.result.progress[sector] == 100) break
+                        val step = feed.next(pose,interval)
+                        assertNull("interval=$interval",step.failure)
+                        assertNull(step.light)
+                        if (step.progress[sector] == 100) break
                     }
                     assertEquals(100, feed.result.progress[sector])
                 }
                 assertEquals(5, feed.result.samples.size)
+                if (interval <= 250) assertTrue(feed.t - 1000 <= 5000)
             }
         }
     }
@@ -234,7 +188,7 @@ class TrialSessionTest {
             feed.valid()
             feed.take(base, 2)
             feed.take(turn(1))
-            assertEquals(listOf(100, 100, if (feed.side == -1) 100 else 0, 0, 0), feed.result.progress)
+            assertEquals(listOf(100, 100, 0, 0, 0), feed.result.progress)
             assertFalse(feed.result.rechecking)
             feed.engine.interrupted()
             assertEquals(100, feed.next(faces = emptyList()).progress[1])
@@ -245,8 +199,7 @@ class TrialSessionTest {
             assertFalse(feed.result.rechecking)
             feed.take(up.copy(offset = 0.11))
             feed.take(down)
-            // The random right-turn challenge may have already supplied the last view.
-            if (feed.result.progress[2] < 100) feed.take(turn(-1))
+            feed.take(turn(-1))
             val result = feed.result
             assertEquals(listOf(100, 100, 100, 100, 100), result.progress)
             assertEquals(5, result.samples.size)
@@ -255,45 +208,70 @@ class TrialSessionTest {
         }
     }
 
-    @Test fun liveTurnCountsOnlyAfterVerifiedFrontAndSurvivesSparseFrames() {
-        for (interval in listOf(100L, 321L, 400L, 500L)) repeat(12) {
+    @Test fun continuousEllipseNeedsNoPausesOrReturnToCenter() {
+        // Synthetic landmark trajectories, not camera/biometric accuracy measurements.
+        for (interval in listOf(67L,100L,134L,160L,200L)) for (side in listOf(-1,1)) {
             val feed = Feed(true)
-            feed.valid(interval, missedTurn = true)
-            val sector = if (feed.side == 1) 1 else 2
-            assertNull(feed.result.preparation)
-            assertEquals(0, feed.result.progress[sector])
-            assertEquals(33, feed.result.progress[0])
-            assertEquals(67, feed.next().progress[0])
-            assertEquals(100, feed.next().progress[sector])
-            assertEquals(0, feed.result.progress[3 - sector])
-            assertTrue(feed.result.samples.isEmpty())
-            val gentle = turn(-feed.side).copy(offset = -0.11 * feed.side, yaw = 14.0 * feed.side,
-                attitude = TrialAttitude(0.0, 14.0 * feed.side, 0.55))
-            repeat(3) { feed.next(gentle) }
-            assertEquals(100, feed.result.progress[3 - sector])
-            feed.take(up)
-            feed.take(down)
-            assertEquals(5, feed.result.samples.size)
+            feed.valid(interval)
+            for (i in 0..(3000L / interval).toInt()) {
+                val radians = 2 * Math.PI * i * interval / 3000.0
+                val x = side * kotlin.math.cos(radians)
+                val y = kotlin.math.sin(radians)
+                val pose = base.copy(offset=0.19*x, nose=0.50+0.19*x, ridge=Point(0.50+0.06*x,0.30),
+                    yaw=-24*x, pitch=-11*y, vertical=0.55-0.09*y,
+                    attitude=TrialAttitude(-11*y,-24*x,0.55-0.09*y))
+                val result = feed.next(pose,interval)
+                assertNull(result.failure)
+                if (result.samples.isNotEmpty()) break
+            }
+            assertEquals("interval=$interval side=$side progress=${feed.result.progress}",5,feed.result.samples.size)
+            assertTrue(feed.t - 1000 <= 5000)
         }
     }
 
-    @Test fun discontinuityDiscardsUncommittedTurnAndRequiresNewProof() {
-        repeat(12) {
+    @Test fun enrollmentRejectsUndrawnOrStaticLightAndSpoofedFaces() {
+        for (kind in listOf("not-drawn","static","opposite","spoof")) {
             val feed = Feed(true)
-            feed.valid()
-            val before = feed.result.progress
-            assertEquals(listOf(33,0,0,0,0), before)
-            for (observation in listOf(feed.next(after = 521), feed.next(vector = stranger))) {
-                assertTrue(observation.rechecking)
-                assertEquals(before, observation.progress)
-                assertTrue(observation.samples.isEmpty())
-            }
-            // This new live turn has enough relief for the challenge but is too small
-            // to count as a side capture. The previous full turn must not be credited.
-            feed.valid(smallTurn = true)
-            feed.next()
-            assertEquals(listOf(100,0,0,0,0), feed.result.progress)
+            feed.display = kind != "not-drawn"
+            feed.response = when (kind) { "static" -> 0; "opposite" -> -1; else -> 1 }
+            feed.front(score = if (kind == "spoof") 0.12f else 0.95f)
+            assertEquals("presentation", feed.result.failure)
+            assertTrue(feed.result.samples.isEmpty())
+            assertNull(feed.result.light)
         }
+    }
+
+    @Test fun interruptedFrontCannotReuseAColourAndBlinksDoNotRequestExpressions() {
+        val feed = Feed(true)
+        repeat(5) { feed.next() }
+        val progress = feed.result.progress.first()
+        val before = feed.evaluations
+        assertTrue(progress in 1..99)
+        for (pose in listOf(base.copy(smallerEye=0.03),base.copy(gap=0.19))) {
+            val result = feed.next(pose)
+            assertEquals(ViewAngle.FRONT.cue,result.message)
+            assertEquals(progress,result.progress.first())
+        }
+        val old = feed.result.light
+        val changed = feed.next(vector=stranger)
+        assertNull(changed.light)
+        assertEquals(0,changed.progress.first())
+        assertNotSame(old,feed.next().light)
+        feed.valid()
+        assertEquals(before + 6,feed.evaluations)
+    }
+
+    @Test fun completingEveryAngleWithoutParallaxDoesNotPublishTemplates() {
+        val feed = Feed(true)
+        feed.valid()
+        feed.take(turn(1).copy(ridge=base.ridge))
+        feed.take(up)
+        feed.take(turn(-1).copy(ridge=base.ridge))
+        feed.take(down)
+        assertTrue(feed.result.samples.isEmpty())
+        assertFalse(feed.result.progress.all { it == 100 })
+        feed.take(turn(1))
+        assertEquals(5,feed.result.samples.size)
     }
 
     @Test fun gentlePoseNeedsIndependentRotationAndMatchingNoseMotion() {
@@ -347,18 +325,16 @@ class TrialSessionTest {
 
     @Test fun duplicateNeedsThreeFreshAcceptedFronts() {
         val feed = Feed(true, gallery)
-        feed.valid()
-        assertNull(feed.result.failure)
-        feed.next(after = 180)
-        assertNull(feed.result.failure)
-        val final = feed.next(after = 180)
+        feed.front()
+        val final = feed.result
+        assertEquals(6, feed.evaluations)
         assertEquals("enrolled", final.failure)
         assertTrue(final.samples.isEmpty())
     }
 
     @Test fun presentationRejectsBeforeEverPublishingAVector() {
         val feed = Feed(true)
-        feed.ready()
+        feed.valid()
         val failed = runCatching {
             repeat(10) {
                 feed.next(pad = 0.01f)
@@ -384,16 +360,14 @@ class TrialSessionTest {
             assertNull(TrialRelief.between(base, rotated.copy(nose = base.nose), side))
             assertNull(TrialRelief.between(base, rotated, -side))
         }
-        repeat(20) {
-            val challenge = TrialPresence(base, 10)
-            val cue = checkNotNull(challenge.cue)
-            val early = when (cue) {
-                TrialPresence.Cue.LEFT, TrialPresence.Cue.RIGHT -> turn(cue.sign)
-                TrialPresence.Cue.BLINK -> base.copy(smallerEye = 0.02, largerEye = 0.03)
-                TrialPresence.Cue.MOUTH -> base.copy(gap = 0.2)
-            }
-            assertEquals(TrialPresence.Step.RESTART, challenge.observe(early, 80))
-        }
+        val evidence = TrialTurn()
+        for (i in 1..12) evidence.observe(base, turn(if (i % 2 == 0) 1 else -1), i*100L, true)
+        assertFalse(evidence.verified)
+        for (i in 1..3) evidence.observe(base,turn(1),2000L+i*44,true)
+        assertFalse(evidence.verified)
+        evidence.observe(base,turn(1),2300L,false)
+        evidence.observe(base,turn(1),2400L,true)
+        assertFalse(evidence.verified)
     }
 
     @Test fun replayedFramesCannotStartAChallengeOrSurviveAnExposureGap() {
