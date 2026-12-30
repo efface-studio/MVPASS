@@ -17,6 +17,25 @@ class TerminalLayoutTest {
         }
     }
 
+    @Test fun landscapeRowsKeepAllEnabledServicesAndAlignBothGroups() {
+        val window = TerminalLayout(1280,728)
+        for (count in 0..6) for (desk in listOf(emptyList(),listOf(7,8))) {
+            val services = (1..count).toList()
+            val rows = window.serviceRows(services,desk)
+            assertEquals(services + desk,rows.flatten())
+            if (desk.isNotEmpty()) assertEquals(desk,rows.last())
+            if (rows.isEmpty()) continue
+            for (methods in 1..3) for (available in listOf(170,406,422,610)) {
+                fun span(n: Int, m: Int): Int {
+                    val height = window.menuRowHeight(n,m,available)
+                    assertTrue(height >= 76)
+                    return n * (height + 12) - 12
+                }
+                assertTrue(kotlin.math.abs(span(methods,rows.size)-span(rows.size,methods)) < 4)
+            }
+        }
+    }
+
     @Test fun captureAndKeyboardHaveSeparateSpaceInWideWindows() {
         for (width in listOf(960,1024,1100,1280,1366,1600)) {
             val window = TerminalLayout(width,600)

@@ -5,6 +5,11 @@ struct RotationOverlay: View {
     let guide: RotationGuide
     @Environment(\.accessibilityReduceMotion) private var reduced
     static let accepted = Color(red:0.32,green:0.96,blue:0.76)
+    #if MVPASS_FACE_CHECK
+    private let outerShade = Color.black.opacity(0.55)
+    #else
+    private let outerShade = Color.white.opacity(0.25)
+    #endif
     private let turns: [HeadTurn] = [.right,.down,.left,.up]
 
     var body: some View {
@@ -19,7 +24,7 @@ struct RotationOverlay: View {
                 Canvas { canvas,size in
                     var shade = Path(CGRect(origin:.zero,size:size))
                     shade.addEllipse(in:CGRect(x:center.x-radius,y:center.y-radius,width:diameter,height:diameter))
-                    canvas.fill(shade,with:.color(.black.opacity(0.55)),style:FillStyle(eoFill:true))
+                    canvas.fill(shade,with:.color(outerShade),style:FillStyle(eoFill:true))
                 }
                 ForEach(turns, id:\.self) { turn in
                     let i = turns.firstIndex(of:turn) ?? 0

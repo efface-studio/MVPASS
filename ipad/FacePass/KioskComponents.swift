@@ -246,7 +246,7 @@ struct CameraWindow: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                Color(red: 0.10, green: 0.125, blue: 0.165)
+                Palette.paper
                 if active {
                     Feed(session: session,fullFrame:fullFrame).accessibilityHidden(true)
                     if fullFrame {
@@ -260,7 +260,7 @@ struct CameraWindow: View {
                                               width:width,height:width*1.26)
                             var path = Path(CGRect(origin: .zero,size: size))
                             path.addEllipse(in: area)
-                            ctx.fill(path, with: .color(.black.opacity(0.36)), style: FillStyle(eoFill: true))
+                            ctx.fill(path, with: .color(.white.opacity(0.25)), style: FillStyle(eoFill: true))
                             ctx.stroke(Path(ellipseIn: area), with: .color(highlight ? .mint : .white.opacity(0.92)),
                                        style: .init(lineWidth: highlight ? 3 : 1.7))
                         }.accessibilityHidden(true)
@@ -279,7 +279,7 @@ struct CameraWindow: View {
                     VStack(spacing: 17) {
                         Image(systemName: "viewfinder").font(.system(size: 55, weight: .light))
                         Text(message ?? "카메라 대기 중").font(.headline).multilineTextAlignment(.center)
-                    }.padding(.horizontal,20).foregroundStyle(.white)
+                    }.padding(.horizontal,20).foregroundStyle(Palette.muted)
                 }
             }
         }.clipShape(RoundedRectangle(cornerRadius: 23,style: .continuous))
