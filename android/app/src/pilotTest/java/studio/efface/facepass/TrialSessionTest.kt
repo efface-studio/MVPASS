@@ -69,7 +69,7 @@ class TrialSessionTest {
         fun next(pose: TrialPose = base, after: Long = 100, vector: Vector = original, pad: Float = 0.92f,
                  faces: List<Face> = household, repeated: Boolean = false, work: Long = 0): TrialUpdate {
             val light = result.light
-            if (display) light?.displayed(t)
+            if (display) light?.displayed(t + work)
             t += after
             result = engine.frame(faces, 640, 480, t, work) { i ->
                 assertEquals(main, faces[i])
@@ -194,8 +194,67 @@ class TrialSessionTest {
                 score = if (kind == "spoof") 0.11f else 0.97f)
             assertNull(final.match)
             assertNull(final.light)
-            assertEquals("presentation", final.failure)
+            val expected = when (kind) {
+                "static","opposite" -> "reflection"
+                "spoof" -> "presentation"
+                else -> "check_timeout"
+            }
+            assertEquals(kind, expected, final.failure)
         }
+    }
+
+    @Test fun measuredInferenceCanSpanSixIndependentReadingsWithoutChangingTheGate() {
+        // SM-T510-sized work times. Drawing happens only after the preceding analysis.
+        for (response in listOf(1,0,-1)) {
+            val feed = Feed(false, gallery)
+            feed.response = response
+            feed.next()
+            val costs = listOf(777L,731L,661L,690L,720L,658L)
+            for ((index,work) in costs.withIndex()) {
+                val wait = if (index % 2 == 0) 200L else 20L
+                val result = feed.next(after=work+wait,work=work)
+                assertEquals(index+1,feed.evaluations)
+                if (index < 5) {
+                    assertNull(result.failure)
+                    assertNull(result.match)
+                }
+            }
+            if (response == 1) assertEquals(1,feed.result.match)
+            else {
+                assertNull(feed.result.match)
+                assertEquals("reflection",feed.result.failure)
+            }
+        }
+    }
+
+    @Test fun processingCannotExtendWallClockOrHideAStalledCamera() {
+        val feed = Feed(false,gallery)
+        feed.next()
+        repeat(5) { i ->
+            val wait = if (i % 2 == 0) 170L else 10L
+            assertNull(feed.next(after=1110+wait,work=1110).match)
+        }
+        val expired = feed.next(after=1120,work=1110)
+        assertEquals("check_timeout",expired.failure)
+        assertNull(expired.match)
+        assertEquals(5,feed.evaluations)
+
+        val idle = Feed(false,gallery)
+        idle.next()
+        idle.next(after=850,work=650)
+        assertEquals(1,idle.evaluations)
+        val light = idle.result.light
+        assertNotSame(light,idle.next(after=900,work=200).light)
+        assertEquals(1,idle.evaluations)
+        assertNull(idle.result.match)
+    }
+
+    @Test fun enrollmentCaptureGapsAreNotPresentationFailures() {
+        val pad = TrialPresentation()
+        pad.observe(100L,TrialPresentation.Phase.FRONT) { 0.95f }
+        assertEquals("capture_gap", assertThrows(Retry::class.java) {
+            pad.observe(721L,TrialPresentation.Phase.TURN) { 0.95f }
+        }.reason)
     }
 
     @Test fun realAlignedPixelsNeedIndependentRegionalColourChanges() {
@@ -218,7 +277,7 @@ class TrialSessionTest {
         repeat(3) { feed.next(vector = stranger) }
         val result = feed.look()
         assertNull(result.match)
-        assertEquals("presentation",result.failure)
+        assertEquals("check_timeout",result.failure)
     }
 
     // Simulated capture times, not an estimate of hardware throughput or of human response time.

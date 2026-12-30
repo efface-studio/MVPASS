@@ -280,7 +280,9 @@ class TrialStreamTest {
                         assertTrue(result.samples.isEmpty() && result.match == null)
                         assertTrue(result.boxes.none { it.state == "green" })
                         if (result.failure != null) {
-                            assertTrue(result.failure == "presentation" || (enrolling && result.failure == "front_timeout"))
+                            assertTrue(result.failure == "presentation" || if (enrolling)
+                                result.failure in setOf("front_timeout","capture_gap")
+                            else result.failure in setOf("check_timeout","reflection"))
                             trial.close()
                             failures++
                             trial = TrialCamera(Replay.context, enrolling, gallery, visitDetector)
