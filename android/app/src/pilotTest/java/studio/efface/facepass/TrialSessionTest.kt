@@ -46,6 +46,7 @@ class TrialSessionTest {
     private inner class Feed(enrolling: Boolean, records: List<List<Vector>> = emptyList()) {
         val engine = TrialSession(enrolling, records)
         var t = 1000L
+        var side = 0
         var signature = 0L
         var inferenceCount = 0
         var result = TrialUpdate("")
@@ -65,15 +66,26 @@ class TrialSessionTest {
             assertTrue(result.message, TrialPresence.Cue.entries.any { it.request == result.message })
         }
 
-        fun valid() {
+        fun valid(interval: Long = 100, missedTurn: Boolean = false, smallTurn: Boolean = false) {
             ready()
             repeat(2) {
                 val expected = TrialPresence.Cue.entries.single { it.request == result.message }
                 next()
                 when (expected) {
                     TrialPresence.Cue.LEFT, TrialPresence.Cue.RIGHT -> {
+                        side = expected.sign
+                        if (missedTurn) {
+                            val step = result.preparation
+                            next(turn(side))
+                            next(after = 250)
+                            assertEquals(step, result.preparation)
+                            assertEquals(expected.request, result.message)
+                        }
                         for (i in 0..7) {
-                            next(turn(expected.sign))
+                            val pose = turn(side)
+                            next(if (smallTurn) pose.copy(offset = 0.11 * side,
+                                nose = 0.50 + 0.12 * side, ridge = Point(0.50 + 0.04 * side,0.3)) else pose,
+                                after = interval)
                             if (result.message == expected.back) break
                         }
                     }
@@ -178,7 +190,7 @@ class TrialSessionTest {
             feed.valid()
             feed.take(base, 2)
             feed.take(turn(1))
-            assertEquals(listOf(100, 100, 0, 0, 0), feed.result.progress)
+            assertEquals(listOf(100, 100, if (feed.side == -1) 100 else 0, 0, 0), feed.result.progress)
             assertFalse(feed.result.rechecking)
             feed.engine.interrupted()
             assertEquals(100, feed.next(faces = emptyList()).progress[1])
@@ -189,12 +201,72 @@ class TrialSessionTest {
             assertFalse(feed.result.rechecking)
             feed.take(up.copy(offset = 0.11))
             feed.take(down)
-            feed.take(turn(-1))
+            // The random right-turn challenge may have already supplied the last view.
+            if (feed.result.progress[2] < 100) feed.take(turn(-1))
             val result = feed.result
             assertEquals(listOf(100, 100, 100, 100, 100), result.progress)
             assertEquals(5, result.samples.size)
             assertTrue(TrialMatcher.consistent(result.samples))
             assertTrue(result.samples.all { it.similarity(original) > 0.99 })
+        }
+    }
+
+    @Test fun liveTurnCountsOnlyAfterVerifiedFrontAndSurvivesSparseFrames() {
+        for (interval in listOf(100L, 321L, 400L, 500L)) repeat(12) {
+            val feed = Feed(true)
+            feed.valid(interval, missedTurn = true)
+            val sector = if (feed.side == 1) 1 else 2
+            assertNull(feed.result.preparation)
+            assertEquals(0, feed.result.progress[sector])
+            assertEquals(33, feed.result.progress[0])
+            assertEquals(67, feed.next().progress[0])
+            assertEquals(100, feed.next().progress[sector])
+            assertEquals(0, feed.result.progress[3 - sector])
+            assertTrue(feed.result.samples.isEmpty())
+            val gentle = turn(-feed.side).copy(offset = -0.11 * feed.side, yaw = 14.0 * feed.side,
+                attitude = TrialAttitude(0.0, 14.0 * feed.side, 0.55))
+            repeat(3) { feed.next(gentle) }
+            assertEquals(100, feed.result.progress[3 - sector])
+            feed.take(up)
+            feed.take(down)
+            assertEquals(5, feed.result.samples.size)
+        }
+    }
+
+    @Test fun discontinuityDiscardsUncommittedTurnAndRequiresNewProof() {
+        repeat(12) {
+            val feed = Feed(true)
+            feed.valid()
+            val before = feed.result.progress
+            assertEquals(listOf(33,0,0,0,0), before)
+            for (observation in listOf(feed.next(after = 521), feed.next(vector = stranger))) {
+                assertTrue(observation.rechecking)
+                assertEquals(before, observation.progress)
+                assertTrue(observation.samples.isEmpty())
+            }
+            // This new live turn has enough relief for the challenge but is too small
+            // to count as a side capture. The previous full turn must not be credited.
+            feed.valid(smallTurn = true)
+            feed.next()
+            assertEquals(listOf(100,0,0,0,0), feed.result.progress)
+        }
+    }
+
+    @Test fun gentlePoseNeedsIndependentRotationAndMatchingNoseMotion() {
+        val level = base.copy(attitude = TrialAttitude(0.0,0.0,0.55))
+        for (sign in listOf(1,-1)) {
+            val side = if (sign > 0) ViewAngle.LEFT else ViewAngle.RIGHT
+            val gentle = turn(sign).copy(offset = 0.11 * sign, yaw = -14.0 * sign,
+                attitude = TrialAttitude(0.0,-13.0 * sign,0.55))
+            assertTrue(gentle.covers(side,level,false))
+            assertFalse(gentle.copy(nose=level.nose).covers(side,level,false))
+            assertFalse(gentle.copy(attitude=TrialAttitude(0.0,14.0 * sign,0.55)).covers(side,level,false))
+            val angle = if (sign > 0) ViewAngle.DOWN else ViewAngle.UP
+            val tilt = level.copy(offset=0.11, pitch=7.0 * sign, vertical=0.55 + 0.04 * sign,
+                attitude=TrialAttitude(8.0 * sign,0.0,0.55))
+            assertTrue(tilt.covers(angle,level,false))
+            assertFalse(tilt.copy(vertical=level.vertical).covers(angle,level,false))
+            assertFalse(tilt.copy(attitude=null).covers(angle,level,false))
         }
     }
 
@@ -285,7 +357,8 @@ class TrialSessionTest {
         feed.next()
         repeat(4) { feed.next(repeated = true) }
         assertEquals(1, feed.inferenceCount)
-        assertTrue(feed.result.progress.first() < 10)
+        assertEquals(1, feed.result.frontSamples)
+        assertTrue(feed.result.progress.all { it == 0 })
         val attendance = Feed(false, gallery)
         attendance.valid()
         attendance.next(after = 200)
