@@ -112,6 +112,20 @@ class TrialPixelsTest {
         assertTrue(inputs.bgr.all { it == 0f } && inputs.rgb.all { it == 0f })
     }
 
+    @Test fun tightCropIsNormalizedRgbAndClearedAfterUse() {
+        val inputs = TrialInputs()
+        val source = TrialPixels { _,_ -> 0xff1664dc.toInt() }
+        inputs.faceCrop(source,112,112,face)
+        assertEquals((22f-151.2405f)/63.0105f,inputs.crop.first(),0.0001f)
+        assertEquals((100f-119.595f)/56.457f,inputs.crop[128*128],0.0001f)
+        assertEquals((220f-107.8395f)/55.0035f,inputs.crop.last(),0.0001f)
+        assertThrows(Retry::class.java) {
+            inputs.faceCrop(source,112,112,face.copy(center=Point(0.0,0.0)))
+        }
+        inputs.clear()
+        assertTrue(inputs.crop.all { it == 0f })
+    }
+
     @Test fun pacingKeepsTheNewestExposureAndRecoversFromThermalLimits() {
         val pacer = TrialPacer()
         assertEquals(30L,pacer.delay(false))
