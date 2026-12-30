@@ -83,7 +83,11 @@ private class TrialNetwork private constructor(
 internal class TrialModels(context: Context) : AutoCloseable {
     private val identity = TrialNetwork.open(context, "face_recognition_sface_2021dec_int8.onnx",
         BuildConfig.SFACE_SHA256, 112, "data", "fc1", DIM,
-        if (Runtime.getRuntime().availableProcessors() >= 4) 2 else 1)
+        when {
+            !android.os.Process.is64Bit() && Runtime.getRuntime().availableProcessors() >= 6 -> 4
+            Runtime.getRuntime().availableProcessors() >= 4 -> 2
+            else -> 1
+        })
     private val pad = try {
         TrialNetwork.open(context, "minifasnet_v2.onnx", BuildConfig.PAD_SHA256, 80, "input", "output", 3, 1)
     } catch (failure: Throwable) {

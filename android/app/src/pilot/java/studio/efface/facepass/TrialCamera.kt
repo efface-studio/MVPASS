@@ -80,6 +80,9 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
     private var previousWorkMs = 0L
     private var geometry: Triple<Int, Int, Int>? = null
     private var locator: TrialLocator? = null
+    private var nearby: TrialLocator? = null
+    private val compact = !android.os.Process.is64Bit()
+    private var singleCloseFace = false
     private var lastUpdate = TrialUpdate("카메라를 바라봐 주세요")
 
     fun analyze(proxy: ImageProxy, nowMs: Long): TrialUpdate {
@@ -132,9 +135,19 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
     }
 
     internal fun process(input: InputImage, source: TrialYuv, w: Int, h: Int, captured: Long, arrived: Long = captured): TrialUpdate {
-        if (locator?.w != source.w || locator?.h != source.h)
+        if (locator?.w != source.w || locator?.h != source.h) {
             locator = TrialLocator(source.w, source.h, 960)
-        val detections = detector.locate(input, source, locator)
+            nearby = null
+            singleCloseFace = false
+        }
+        // Reduce only the full-field locator on slow 32-bit tablets. Keep the
+        // original pixels for landmarks, PAD and identity, and reacquire at 960.
+        val limit = max(w,h) * 0.18
+        val quick = if (singleCloseFace) nearby ?: TrialLocator(source.w, source.h, 640).also { nearby = it } else null
+        var detections = detector.locate(input, source, quick ?: locator)
+        if (quick != null && (detections.singleOrNull()?.face?.width ?: 0.0) < limit)
+            detections = detector.locate(input, source, locator)
+        singleCloseFace = compact && (detections.singleOrNull()?.face?.width ?: 0.0) >= limit
         val faces = detections.map { it.face }
         return try {
             session.frame(faces, w, h, captured, previousWorkMs, arrived) { selected ->
@@ -154,6 +167,7 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
 
     fun interrupted() {
         session.interrupted()
+        singleCloseFace = false
         lastCapture = null
         lastWork = null
         previousWorkMs = 0L
