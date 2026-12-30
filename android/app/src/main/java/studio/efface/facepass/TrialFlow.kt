@@ -29,7 +29,7 @@ internal class TrialRetake(val reason: String) : Exception(reason)
 // Bound to the station's serial worker. Keep templates and match indices here,
 // not in a view, a saved activity, the legacy model cache or its offline queue.
 internal class TrialFlow(private val context: Context, private val service: TrialService,
-                         private val detector: FaceDetector) : AutoCloseable {
+                         private val detector: FaceDetector, private val weights: () -> TrialWeights) : AutoCloseable {
     val visit get() = service.visit
     private var camera: TrialCamera? = null
     private var final: TrialUpdate? = null
@@ -49,7 +49,7 @@ internal class TrialFlow(private val context: Context, private val service: Tria
 
     private fun openCamera(templates: List<List<Vector>>) {
         camera = try {
-            TrialCamera(context, visit.mode == TrialMode.ENROLL, templates, detector)
+            TrialCamera(context, visit.mode == TrialMode.ENROLL, templates, detector, weights())
         } catch (_: Exception) { throw Retry("model") }
           catch (_: LinkageError) { throw Retry("model") }
         service.checkCapture()

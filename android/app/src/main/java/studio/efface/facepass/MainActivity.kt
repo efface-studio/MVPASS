@@ -551,6 +551,7 @@ class MainActivity: ComponentActivity() {
         camera?.unbindAll()
         worker.execute {
             station.cameraCheck = station.cameraCheck.onStop()
+            station.releaseTrialWeights()
             station.resetCapture()
             pixels = IntArray(0)
         }

@@ -55,11 +55,20 @@ class Station(private val context: Context, private val detector: FaceDetector,
     @Volatile internal var trialPermit: TrialPermit? = null
         private set
     private var trialFlow: TrialFlow? = null
+    private var trialWeights: TrialWeights? = null
+
+    internal fun releaseTrialWeights() {
+        if (trialFlow != null) return
+        val previous = trialWeights
+        trialWeights = null
+        runCatching { previous?.close() }
+    }
 
     private fun updatePermit(permit: TrialPermit?) {
         if (trialPermit == permit) return
         trialPermit = permit
         trialFlow?.let { finishTrial(it.visit) }
+        releaseTrialWeights()
     }
 
     internal fun trial(visit: TrialVisit): TrialFlow {
@@ -76,7 +85,9 @@ class Station(private val context: Context, private val detector: FaceDetector,
             if (operation == "trial-attend" || operation == "trial-enroll") checkTrialCamera()
             api.post(operation,body)
         },::uptime)
-        return TrialFlow(context, service, detector).also { trialFlow = it }
+        return TrialFlow(context, service, detector) {
+            trialWeights ?: TrialWeights(context).also { trialWeights = it }
+        }.also { trialFlow = it }
     }
 
     internal fun checkTrialCamera() {
@@ -544,5 +555,6 @@ class Station(private val context: Context, private val detector: FaceDetector,
     override fun close() {
         updates.close()
         invalidate("closed")
+        releaseTrialWeights()
     }
 }
