@@ -36,6 +36,15 @@ class TerminalLayoutTest {
         }
     }
 
+    @Test fun centerOnlyLandscapeFaceAuthentication() {
+        for (window in listOf(TerminalLayout(1280,728),TerminalLayout(960,600),TerminalLayout(850,540))) {
+            assertTrue(window.centerPreview(face=true,enrolling=false))
+            assertFalse(window.centerPreview(face=true,enrolling=true))
+            assertFalse(window.centerPreview(face=false,enrolling=false))
+        }
+        assertFalse(TerminalLayout(800,1280).centerPreview(face=true,enrolling=false))
+    }
+
     @Test fun captureAndKeyboardHaveSeparateSpaceInWideWindows() {
         for (width in listOf(960,1024,1100,1280,1366,1600)) {
             val window = TerminalLayout(width,600)

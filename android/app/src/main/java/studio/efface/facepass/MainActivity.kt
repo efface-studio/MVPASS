@@ -461,7 +461,7 @@ class MainActivity: ComponentActivity() {
         if (cameraError) return
         findViewById<Button>(R.id.setup).text = if (paired) "관리자 메뉴" else "단말 연결"
         findViewById<TextView>(R.id.heading).text = if (screen.progress.isEmpty()) purpose.title else "얼굴 등록"
-        findViewById<StepView>(R.id.steps).update(screen.progress)
+        findViewById<StepView>(R.id.steps).update(if (screen.enrolling) screen.progress else emptyList())
         clearGreeting()
         screen.greeting?.let { value ->
             findViewById<TextView>(R.id.greeting).apply {

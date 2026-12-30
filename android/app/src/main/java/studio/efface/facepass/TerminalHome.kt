@@ -151,28 +151,48 @@ class TerminalHome(
     internal val split get() = window.split
     internal val sideInset get() = window.sideInset
 
-    internal fun showCamera(visible: Boolean, statusOnly: Boolean = false) {
+    private var centeredPreview = false
+
+    internal fun showCamera(visible: Boolean, statusOnly: Boolean = false, centered: Boolean = false) {
         capture.visibility = if (visible || statusOnly) View.VISIBLE else View.GONE
         frame.visibility = if (visible) View.VISIBLE else View.GONE
+        if (centeredPreview != centered) {
+            centeredPreview = centered
+            feedbackPanel.setPadding(dp(20),dp(if (centered) 10 else 17),dp(20),0)
+            if (centered) {
+                // Reserve one line so changing instructions never resize the camera.
+                message.minHeight = dp(scale(if (wide) 44f else 36f).roundToInt())
+                message.maxLines = 1
+                message.setAutoSizeTextTypeUniformWithConfiguration(
+                    15,scale(if (wide) 28f else 22f).roundToInt(),1,android.util.TypedValue.COMPLEX_UNIT_SP)
+            } else {
+                message.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE)
+                message.minHeight = 0
+                message.maxLines = Int.MAX_VALUE
+                message.textSize = 22f
+            }
+        }
         if (!split) return
-        val direction = if (visible) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-        if (capture.orientation == direction) return
-        capture.orientation = direction
+        val beside = visible && !centered
+        val direction = if (beside) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        val footerDirection = if (visible) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         // Keep home and help in one row below the live preview.
         val help = host.findViewById<LinearLayout>(R.id.assistBar)
         val nav = bottom.parent as LinearLayout
         val footer = help.parent as LinearLayout
-        footer.orientation = direction
+        if (capture.orientation == direction && footer.orientation == footerDirection) return
+        capture.orientation = direction
+        footer.orientation = footerDirection
         footer.gravity = Gravity.CENTER
         footer.setPadding(dp(20),dp(if (visible) 4 else 17),dp(20),dp(10))
         help.layoutParams = if (visible) LinearLayout.LayoutParams(0,-2,2f) else LinearLayout.LayoutParams(-1,-2)
         nav.layoutParams = if (visible) LinearLayout.LayoutParams(0,-2,1f) else LinearLayout.LayoutParams(-1,-2)
         frame.layoutParams = (frame.layoutParams as LinearLayout.LayoutParams).apply {
-            width = if (visible) 0 else -1
-            height = if (visible) -1 else 0
-            weight = if (visible) window.cameraShare else 1f
+            width = if (beside) 0 else -1
+            height = if (beside) -1 else 0
+            weight = if (beside) window.cameraShare else 1f
         }
-        feedbackPanel.layoutParams = if (visible) LinearLayout.LayoutParams(0,-1,1f-window.cameraShare)
+        feedbackPanel.layoutParams = if (beside) LinearLayout.LayoutParams(0,-1,1f-window.cameraShare)
             else LinearLayout.LayoutParams(-1,-2)
     }
 
@@ -777,13 +797,14 @@ class TerminalHome(
             station.choseFace = next == CheckIn.FACE && trial == null
             station.resetCapture()
         }
-        showCamera(useCamera)
+        val centered = window.centerPreview(next == CheckIn.FACE, trial?.mode == TrialMode.ENROLL)
+        showCamera(useCamera,centered=centered)
         guide.showTrial(null)
         guide.visibility = if (next == CheckIn.FACE) View.VISIBLE else View.GONE
         animation.update(emptyList())
         animation.visibility = View.GONE
         message.visibility = frame.visibility
-        hint.visibility = frame.visibility
+        hint.visibility = if (centered) View.GONE else frame.visibility
         formArea.visibility = if (useCamera) View.GONE else View.VISIBLE
         val root = next == CheckIn.HOME || next == CheckIn.MENU
         setting.visibility = if (root) View.VISIBLE else View.GONE
@@ -839,7 +860,7 @@ class TerminalHome(
                 message.text = t(if (next == CheckIn.FACE) "카메라를 바라봐 주세요." else "회원 QR을 카메라에 보여 주세요.")
                 if (trial != null) {
                     guide.showTrial(emptyList())
-                    hint.visibility = if (landscape && !split) View.GONE else View.VISIBLE
+                    hint.visibility = if (centered || (landscape && !split)) View.GONE else View.VISIBLE
                     hint.text = t(if (trial.mode == TrialMode.ENROLL) "정면 확인 중" else "카메라를 직접 바라봐 주세요")
                 } else {
                     hint.text = if (next == CheckIn.FACE) host.getString(R.string.privacy)
@@ -932,7 +953,7 @@ class TerminalHome(
         guide.showTrial(boxes)
         val stage = feedback.preparation?.let(::t)
         val action = t(feedback.message)
-        val instruction = if (landscape && !split && stage != null) "$stage · $action" else action
+        val instruction = if (task.mode == TrialMode.ENROLL && landscape && !split && stage != null) "$stage · $action" else action
         if (message.text != instruction) message.text = instruction
         if (task.mode == TrialMode.ENROLL && feedback.progress.size == 5) {
             val help = when {
