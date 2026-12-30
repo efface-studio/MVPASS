@@ -70,12 +70,13 @@ class TrialSessionTest {
             error("Attendance did not finish")
         }
         fun next(pose: TrialPose = base, after: Long = 100, vector: Vector = original, pad: Float = 0.92f,
-                 faces: List<Face> = household, repeated: Boolean = false, work: Long = 0): TrialUpdate {
+                 faces: List<Face> = household, repeated: Boolean = false, work: Long = 0,
+                 crop: Float? = null): TrialUpdate {
             t += after
             result = engine.frame(faces, 640, 480, t, work) { i ->
                 assertEquals(main, faces[i])
                 if (!repeated) signature++
-                TrialObservation(pose, 0.90, signature, { inferenceCount++; vector }) { evaluations++; pad }
+                TrialObservation(pose, 0.90, signature, { inferenceCount++; vector }, crop) { evaluations++; pad }
             }
             return result
         }
@@ -215,6 +216,48 @@ class TrialSessionTest {
             assertNull(feed.next(natural(sign*3.0),after=796,work=777).match)
             assertEquals(1,feed.next(natural(sign*6.0),after=729,work=731).match)
             assertEquals(3,feed.evaluations)
+        }
+    }
+
+    @Test fun steadyHeadNeedsThreeFreshExposuresAndBothClassifiers() {
+        val feed = Feed(false,gallery)
+        assertNull(feed.next(crop=0.95f).match)
+        assertNull(feed.next(crop=0.95f,repeated=true).match)
+        assertNull(feed.next(crop=0.97f).match)
+        assertEquals(1,feed.next(crop=0.94f).match)
+        assertEquals(3,feed.evaluations)
+    }
+
+    @Test fun neitherClassifierCanApproveAloneOrOverrideIdentity() {
+        for ((pad,crop) in listOf(0.95f to 0.78f, 0.77f to 0.98f, 0.99f to null)) {
+            val feed = Feed(false,gallery)
+            repeat(6) { assertNull(feed.next(pad=pad,crop=crop).match) }
+        }
+        for (records in listOf(gallery.take(1),listOf(gallery.last(),gallery.last()))) {
+            val feed = Feed(false,records)
+            repeat(3) { assertNull(feed.next(crop=0.99f).match) }
+            assertTrue(feed.result.failure in listOf("unknown","ambiguous"))
+        }
+    }
+
+    @Test fun explicitCropRejectionCannotBeOverriddenByTurning() {
+        val feed = Feed(false,gallery)
+        repeat(3) { assertNull(feed.next(natural(it * 4.0),crop=0.12f).match) }
+        assertEquals("presentation",feed.result.failure)
+        val invalid = Feed(false,gallery)
+        assertEquals("model",invalid.next(crop=Float.NaN).failure)
+    }
+
+    @Test fun passiveEvidenceCannotSurviveAWeakFrameSwapOrInterruption() {
+        for (reason in listOf("low","changed","gap")) {
+            val feed = Feed(false,gallery)
+            repeat(2) { feed.next(crop=0.98f) }
+            when (reason) {
+                "low" -> feed.next(crop=0.31f)
+                "changed" -> feed.next(crop=0.98f,vector=stranger)
+                else -> feed.engine.interrupted()
+            }
+            repeat(2) { assertNull(feed.next(crop=0.98f).match) }
         }
     }
 
