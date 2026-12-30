@@ -1,5 +1,6 @@
 """User lists, scoped registration status and Korean name search."""
 
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
 from unicodedata import normalize
@@ -7,9 +8,11 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import Query
+from psycopg import Connection
 
 from .auth import Admin
 from .db import bind
+from .features import Contract
 from .security import epoch
 
 KST = ZoneInfo("Asia/Seoul")
@@ -63,12 +66,19 @@ class Directory:
         return now + 1, now + 1 + (7 if self.expiry == "week" else 30) * 86400
 
 
-def shared_members(ctx: Admin, site: UUID | None, now: int) -> list[str]:
+@dataclass(frozen=True)
+class DirectoryReader:
+    conn: Connection
+    org: UUID
+    site: UUID | None
+    contract: Contract
+
+
+def shared_members(ctx: DirectoryReader, site: UUID | None, now: int) -> list[str]:
     # Only return destination permission IDs. As in face_roster, temporarily
     # widen the source read, never the candidate user search or its result.
     if not ctx.contract.has("face") or not ctx.contract.operations.face_sharing:
         return []
-    site = ctx.allow_site(site)
     if ctx.site:
         bind(ctx.conn, ctx.org)
     try:
@@ -116,6 +126,24 @@ def directory(
         ctx.contract.require("member")
     if f.face:
         ctx.contract.require("face")
+    return directory_rows(
+        DirectoryReader(ctx.conn, ctx.org, ctx.site, ctx.contract),
+        ctx.allow_site(site),
+        f,
+        limit,
+        offset,
+        picked,
+    )
+
+
+def directory_rows(
+    ctx: DirectoryReader,
+    site: UUID | None,
+    f: Directory,
+    limit: int,
+    offset: int,
+    picked: list[UUID] | None = None,
+):
     now = epoch()
     start, end = f.time_range(now)
     # Filter on a single permission before pagination. NOT MATERIALIZED lets

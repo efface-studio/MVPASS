@@ -45,7 +45,7 @@ export function ExcelButton(props:ExcelProps) {
   return <>
     <button type="button" className="btn excel-button" disabled={disabled||busy} aria-busy={busy}
       title={props.name+" Excel 다운로드"} onClick={download}>
-      <ExcelLabel/>{props.selectionLabel && <span>{props.selectionLabel}</span>}{busy&&<span role="status" className="sr-only">준비 중</span>}
+      <ExcelLabel/>{props.selectionLabel && <span className="excel-selection">{props.selectionLabel}</span>}{busy&&<span role="status" className="sr-only">준비 중</span>}
     </button>
     {error&&<span className="excel-error" role="alert">{error}</span>}
   </>;

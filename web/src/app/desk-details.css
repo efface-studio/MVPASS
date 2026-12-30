@@ -1,6 +1,6 @@
 /* The list and the controls operating on it share one boundary. Keep
    popovers and dialog portals outside any clipped scrolling region. */
-.desk-shell .workarea :is(.people-list,.device-list,.desk-register,.op-current-scope) {
+.desk-shell .workarea :is(.people-list,.device-list,.desk-register) {
   min-width: 0; border: 1px solid var(--desk-stroke); border-radius: var(--section-radius); background: white;
 }
 .desk-shell .workarea :is(.people-list,.device-list,.desk-register) > :is(.surface,.op-directory) {
@@ -19,7 +19,14 @@
   border-inline-start: 2px solid #b5781b; padding-left: 9px; color: #755218;
   font-size: 13px; line-height: 1.6; margin: 1px var(--column-space) 14px;
 }
-.desk-shell .workarea .people-list > .directory-filters { padding: 0 var(--column-space) 14px; margin: 0; }
+/* Both account views need this layout before the tenant workspace loads. */
+.desk-shell .workarea .people-list > .directory-filters {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 0 var(--column-space) 14px; margin: 0;
+}
+.desk-shell .directory-filters .pick-trigger { width: auto; }
+.desk-shell .directory-filters .link { padding: 8px; color: var(--color-sea); font-size: 14px; }
+.desk-shell .directory-filters .list-count { margin-inline-start: auto; }
 .desk-shell .workarea :is(.desk-register,.device-list) .empty,
 .desk-shell .workarea .surface > .empty {
   display: grid; place-content: center; justify-items: center; min-height: 172px;
@@ -56,8 +63,6 @@
 .desk-shell .workarea .pending-filter[aria-pressed=true] {
   color: var(--color-sea); background: white; border-color: currentColor; box-shadow: inset 0 0 0 .5px currentColor;
 }
-.desk-shell .workarea .op-current-scope { margin-bottom: var(--desk-space); padding: 14px var(--column-space); gap: 12px; }
-.desk-shell .op-current-scope strong { font-size: 15px; }
 @media (min-width: 941px) {
   .desk-shell .workarea { --control: 34px; font-size: 13px; }
   .desk-shell .workarea .stack { gap: var(--desk-space); }
@@ -118,12 +123,19 @@
   .desk-shell .workarea dialog > form > footer .btn { min-width: 76px; padding-inline: 15px; }
 }
 .desk-shell .people-list .people-mobile-select { display: none; }
-/* Reserve the width of the two-digit selection count before the first check. */
-@media (min-width: 761px) {
-  .desk-shell .people-list .list-buttons .excel-button { min-width: 158px; }
+/* The selection count also appears alongside the list total. */
+.desk-shell .workarea .people-list .list-buttons > .btn.excel-button,
+.desk-shell .workarea :is(.people-list,.op-users) .btn.excel-button {
+  min-width: 0; width: max-content; flex: none; justify-self: end; gap: 5px;
+  padding-inline: 10px; font-size: 13px;
+}
+@media (max-width: 560px) {
+  .desk-shell .workarea .people-list .list-buttons > .btn.excel-button { min-height: 44px; justify-self: start; }
+}
+.desk-shell :is(.people-list,.op-users) .excel-button .excel-mark {
+  width: 16px; height: 16px; flex-basis: 16px;
 }
 @media (min-width: 941px) {
-  .desk-shell .people-list .list-buttons .excel-button { min-width: 145px; }
   .desk-shell .people-list .people-summary { min-width: 160px; }
 }
 .desk-shell .people-list .people-select {
@@ -168,16 +180,20 @@
 @media (max-width: 940px) {
   .desk-shell .workarea :is(.desk-register,.people-list,.device-list) { --column-space: 14px; }
   .desk-shell .workarea .people-list > .directory-filters {
-    display: grid; grid-template-columns: repeat(auto-fit,minmax(min(145px,100%),1fr)); align-items: stretch;
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: stretch;
+  }
+  .desk-shell .workarea .people-list .directory-filters .op-scope-filter {
+    grid-column: 1 / -1; max-width: 100%;
   }
   .desk-shell .workarea .people-list .directory-filters .pick-trigger {
-    min-width: 0; padding-inline: 9px; display: flex; gap: 4px; font-size: 13px;
+    min-width: 0; width: 100%; padding-inline: 8px; display: flex; gap: 4px; font-size: 13px;
   }
   .desk-shell .workarea .people-list .directory-filters .pick-trigger span {
     white-space: normal; overflow-wrap: anywhere; word-break: keep-all;
   }
   .desk-shell .workarea .people-summary { grid-column: 1 / -1; margin: 0; min-height: 42px; }
   .desk-shell .workarea .people-summary .desk-clear { min-height: 42px; }
-  .desk-shell .workarea .op-current-scope > div { flex: 1 0 100%; }
-  .desk-shell .workarea .op-current-scope .link { margin-left: auto; }
+}
+@media (min-width: 680px) and (max-width: 940px) {
+  .desk-shell .workarea .people-list > .directory-filters { grid-template-columns: repeat(4,minmax(0,1fr)); }
 }

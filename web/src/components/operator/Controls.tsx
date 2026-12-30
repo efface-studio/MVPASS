@@ -6,7 +6,7 @@ import { ExcelButton } from "../ExcelButton";
 import { StaffCodes, adminRoles, type StaffTask, type Administrator, type PendingCode } from "./StaffCodes";
 import { useHistorySearch } from "@/lib/audit";
 import { HistoryFilters } from "../HistoryFilters";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { ChevronRight, LogOut } from "lucide-react";
 import { errorText, localDate, query, request, textField, useResource } from "@/lib/api";
 import { customerAddress, tenantLabel } from "@/lib/tenantAddress";
@@ -21,7 +21,7 @@ type AccountAction="disable"|"enable"|"logout";
 type OrganizationData={owners?:number;admins:Administrator[];sites:{id:string;name:string;location:string;enabled:boolean}[]};
 const adminActions={disable:"이용 중지",enable:"이용 재개",logout:"강제 로그아웃"};
 
-export function Administrators({user,org,revision,onSaved}:ControlProps) {
+export function Administrators({user,org,revision,onSaved,scopePicker}:ControlProps & {scopePicker?:ReactNode}) {
   const endpoint="/organizations/"+org.id+"/administrators";
   const [task,manage]=useState<StaffTask>();
   const pending=useResource<PendingCode[]>("/organizations/"+org.id+"/staff-codes",revision,60000,"platform");
@@ -73,6 +73,7 @@ export function Administrators({user,org,revision,onSaved}:ControlProps) {
       <p>이용 중지 시 해당 관리자의 모든 세션이 종료됩니다. 활성 조직 관리자는 최소 한 명이 필요합니다.</p>
       <AccountFilters label="아이디, 사업장 검색" roles={adminRoles} statuses={{true:"이용 중",false:"중지"}}
         value={filters} onChange={next=>{select(next);move(0);}}>
+        {scopePicker}
         <Picker label="담당 사업장" value={site_id} onChange={site_id=>{select({...filters,site_id});move(0);}}
           options={[{value:"",label:"모든 사업장"},...(data?.sites ?? []).map(s=>({value:s.id,label:s.name}))]}/>
       </AccountFilters>
