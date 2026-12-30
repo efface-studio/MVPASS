@@ -50,13 +50,31 @@ class TrialSessionTest {
         var signature = 0L
         var inferenceCount = 0
         var result = TrialUpdate("")
+        var display = true
+        var response = 1
+        var evaluations = 0
+
+        fun look(interval: Long = 100, identity: Vector = original, score: Float = 0.92f): TrialUpdate {
+            repeat(60) {
+                val update = next(after = interval, vector = identity, pad = score)
+                assertFalse(TrialPresence.Cue.entries.any { it.request == update.message || it.back == update.message })
+                if (update.match != null || update.failure != null) return update
+            }
+            error("Attendance did not finish")
+        }
         fun next(pose: TrialPose = base, after: Long = 100, vector: Vector = original, pad: Float = 0.92f,
                  faces: List<Face> = household, repeated: Boolean = false): TrialUpdate {
+            val light = result.light
+            if (display) light?.displayed(t)
             t += after
             result = engine.frame(faces, 640, 480, t) { i ->
                 assertEquals(main, faces[i])
                 if (!repeated) signature++
-                TrialObservation(pose, 0.90, signature, { inferenceCount++; vector }) { pad }
+                TrialObservation(pose, 0.90, signature, { inferenceCount++; vector }, t, {
+                    TrialReflection(DoubleArray(9) { channel ->
+                        0.33 + if (light?.channel == channel % 3) response * 0.02 else 0.0
+                    })
+                }) { evaluations++; pad }
             }
             return result
         }
@@ -104,26 +122,61 @@ class TrialSessionTest {
         fun take(pose: TrialPose, n: Int = 3) = repeat(n) { next(pose, after = 180) }
     }
 
-    @Test fun authenticatesOnlyForegroundAndOnlyAfterThreeProbes() {
-        repeat(30) {
+    @Test fun authenticationNeedsThreeDistinctResponsesButNoVisitorGesture() {
+        for (interval in listOf(42L, 67L, 100L, 134L, 160L, 200L, 250L)) repeat(12) {
             val feed = Feed(false, gallery)
-            feed.valid()
-            assertNull(feed.result.match)
-            assertNull(feed.next(after = 179).match)
-            assertNull(feed.next(after = 1).match)
-            val final = feed.next(after = 180)
+            val final = feed.look(interval)
             assertEquals(1, final.match)
-            assertEquals(listOf("gray", "green"), final.boxes.map { it.state })
+            assertNull(final.light)
+            assertEquals(6, feed.evaluations)
+            assertTrue(feed.t - 1000 - interval in 100L..1750L)
+            assertEquals(listOf("gray","green"),final.boxes.map { it.state })
             assertTrue(final.boxes[0].right - final.boxes[0].left < final.boxes[1].right - final.boxes[1].left)
             assertThrows(IllegalStateException::class.java) { feed.next() }
         }
     }
 
+    @Test fun noApprovalWithoutDrawnLightLiveScoresAndSynchronizedResponse() {
+        for (kind in listOf("not-drawn","static","opposite","spoof","slow")) {
+            val feed = Feed(false, gallery)
+            feed.display = kind != "not-drawn"
+            feed.response = when (kind) { "static" -> 0; "opposite" -> -1; else -> 1 }
+            val final = feed.look(if (kind == "slow") 320L else 100L,
+                score = if (kind == "spoof") 0.11f else 0.97f)
+            assertNull(final.match)
+            assertNull(final.light)
+            assertEquals("presentation", final.failure)
+        }
+    }
+
+    @Test fun realAlignedPixelsNeedIndependentRegionalColourChanges() {
+        val rgb = FloatArray(PIXELS) { 115f }
+        val baseColor = checkNotNull(TrialReflection.measure(rgb))
+        for (i in rgb.indices) rgb[i] *= 1.12f
+        val brighter = checkNotNull(TrialReflection.measure(rgb))
+        for (region in 0..2) for (c in 0..2)
+            assertEquals(baseColor.value(region,c),brighter.value(region,c),1e-6)
+        for (i in 0 until SIDE*SIDE) rgb[i] += 7f
+        val warmer = checkNotNull(TrialReflection.measure(rgb))
+        for (region in 0..2) assertTrue(warmer.value(region,0) > brighter.value(region,0))
+        rgb.fill(0f)
+        assertNull(TrialReflection.measure(rgb))
+    }
+
+    @Test fun changingPeopleCannotPoolChallengeResponses() {
+        val feed = Feed(false, gallery)
+        repeat(5) { feed.next() }
+        repeat(3) { feed.next(vector = stranger) }
+        val result = feed.look()
+        assertNull(result.match)
+        assertEquals("presentation",result.failure)
+    }
+
     // Simulated capture times, not an estimate of hardware throughput or of human response time.
     @Test fun sparseFramesCanStillCompleteEveryStepWithoutSkippingTheChallenge() {
         for (interval in listOf(42L, 67L, 100L, 134L, 200L, 300L)) {
-            for (enrolling in listOf(true, false)) repeat(20) {
-                val feed = Feed(enrolling, if (enrolling) emptyList() else gallery)
+            repeat(20) {
+                val feed = Feed(true)
                 fun frame(pose: TrialPose = base) {
                     val result = feed.next(pose, interval)
                     assertNull("interval=$interval", result.failure)
@@ -153,22 +206,14 @@ class TrialSessionTest {
                         if (feed.result.message != cue.back) break
                     }
                 }
-                if (enrolling) {
-                    for ((sector, pose) in listOf(base, turn(1), turn(-1), up, down).withIndex()) {
-                        for (n in 1..14) {
-                            frame(pose)
-                            if (feed.result.progress[sector] == 100) break
-                        }
-                        assertEquals(100, feed.result.progress[sector])
+                for ((sector, pose) in listOf(base, turn(1), turn(-1), up, down).withIndex()) {
+                    for (n in 1..14) {
+                        frame(pose)
+                        if (feed.result.progress[sector] == 100) break
                     }
-                    assertEquals(5, feed.result.samples.size)
-                } else {
-                    for (n in 1..12) {
-                        frame()
-                        if (feed.result.match != null) break
-                    }
-                    assertEquals(1, feed.result.match)
+                    assertEquals(100, feed.result.progress[sector])
                 }
+                assertEquals(5, feed.result.samples.size)
             }
         }
     }
@@ -176,8 +221,7 @@ class TrialSessionTest {
     @Test fun physicalMotionDoesNotGrantAnUnknownPersonOrResolveTwoCandidates() {
         for ((records, reason) in listOf(listOf(gallery.first()) to "unknown", listOf(gallery.last(), gallery.last()) to "ambiguous")) {
             val feed = Feed(false, records)
-            feed.valid()
-            feed.take(base, 2)
+            feed.look()
             assertNull(feed.result.match)
             assertEquals(reason, feed.result.failure)
             assertEquals(listOf("gray", "red"), feed.result.boxes.map { it.state })
@@ -360,7 +404,7 @@ class TrialSessionTest {
         assertEquals(1, feed.result.frontSamples)
         assertTrue(feed.result.progress.all { it == 0 })
         val attendance = Feed(false, gallery)
-        attendance.valid()
+        repeat(5) { attendance.next() }
         attendance.next(after = 200)
         assertNull(attendance.next(after = 521).match)
         assertNull(attendance.next(after = 0).match)

@@ -22,6 +22,7 @@
   "얼굴 확인 기능을 불러오지 못했어요. 관리자에게 알려 주세요.": ["Face verification couldn't start. Please tell a staff member.","无法启动人脸验证，请联系管理员。","顔の確認を開始できませんでした。管理者にお知らせください。"],
   "고개를 왼쪽으로 살짝 돌려 주세요": ["Turn your head slightly to your left.","请将头稍微向左转。","顔を少し左に向けてください。"],
   "고개를 오른쪽으로 살짝 돌려 주세요": ["Turn your head slightly to your right.","请将头稍微向右转。","顔を少し右に向けてください。"],
+  "화면 색이 바뀌어도 그대로 바라봐 주세요.": ["Keep looking at the camera as the screen changes color.","屏幕颜色变化时，请继续看摄像头。","画面の色が変わってもカメラを見ていてください。"],
   "본인 확인 1/2": ["Live check 1/2","活体检测 1/2","本人確認 1/2"],
   "본인 확인 2/2": ["Live check 2/2","活体检测 2/2","本人確認 2/2"],
   "두 눈을 1초간 감았다 떠 주세요": ["Close both eyes for a second, then open them.","请闭上双眼一秒后再睁开。","両目を1秒間閉じてから開けてください。"],

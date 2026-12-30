@@ -5,7 +5,8 @@ import kotlin.math.hypot
 import kotlin.math.min
 
 internal data class TrialObservation(
-    val pose: TrialPose, val quality: Double, val signature: Long, val embed: () -> Vector, val assess: () -> Float
+    val pose: TrialPose, val quality: Double, val signature: Long, val embed: () -> Vector,
+    val arrived: Long = 0L, val reflection: (() -> TrialReflection?)? = null, val assess: () -> Float
 )
 
 /** One user and one signed server grant. No proof or template can be reused between visits. */
@@ -54,8 +55,8 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
     private var pad = TrialPresentation()
     private var validated: Long? = null
     private val seen = ArrayDeque<Long>(72)
-    private val probes = mutableListOf<Vector>()
-    private var lastProbe: Long? = null
+    private var attendance: TrialAttendance? = null
+    private var firstEligible: Long? = null
     private var conflict: Long? = null
     private val overlaps = mutableListOf<Capture>()
     private var finished = false
@@ -77,8 +78,7 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
         pendingTurn = null
         pad = TrialPresentation()
         validated = null
-        probes.clear()
-        lastProbe = null
+        attendance = null
         seen.clear()
         clearConflict()
     }
@@ -140,14 +140,15 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
             }
             TrialBox(x(-1), y(-1), x(1), y(1), state)
         }
-        return update.copy(boxes = boxes)
+        return update.copy(boxes = boxes, light = if (finished) null else attendance?.light)
     }
 
     private fun process(faces: List<Face>, selected: Int?, width: Int, now: Long,
                         observe: (Int) -> TrialObservation): TrialUpdate {
+        if (firstEligible?.let { now - it !in 0L..1750L } == true) throw Retry("presentation")
         if (previous?.let { now <= it } == true) return restart()
         if (lastGood?.let { now - it > 520 } == true ||
-            validated?.let { now - it > (if (enrolling) 18000 else 1900) } == true) interrupted()
+            validated?.let { now - it > 18000 } == true) interrupted()
         previous = now
         if (selected == null) return if (faces.isEmpty()) prompt("카메라를 바라봐 주세요")
             else restart("인증할 분만 한 걸음 앞으로 와 주세요")
@@ -169,10 +170,22 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
         if (reference?.let { it.similarity(vector) < TrialMatcher.REFERENCE } == true) return restart()
         subject = face
         val pose = sample.pose
+        if (!enrolling) {
+            if (attendance == null) {
+                pose.frontHint?.let { return prompt(it) }
+                firstEligible = firstEligible ?: now
+                attendance = TrialAttendance()
+                reference = vector
+            }
+            if (abs(pose.yaw) > 26 || abs(pose.pitch) > 22) return prompt(ViewAngle.FRONT.cue)
+            val match = checkNotNull(attendance).observe(now, sample, vector, gallery)
+            lastGood = now
+            return prompt("얼굴을 확인하고 있습니다").copy(match = match)
+        }
         val current = challenge
         if (current == null) {
             pose.restHint?.let {
-                if (!enrolling || now - first > 520) return restart(it)
+                if (now - first > 520) return restart(it)
                 return prompt(it)
             }
             if (front.isNotEmpty() && !pose.stable(front.first())) {
@@ -188,7 +201,7 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
             }
             if (front.size < 3) front.add(pose)
             if (front.size < 3 || now - first < 110) return prompt(ViewAngle.FRONT.cue)
-            val request = TrialPresence(front[1], now, enrolling)
+            val request = TrialPresence(front[1], now, enrolling = true)
             challenge = request
             return prompt(request.instruction)
         }
@@ -198,7 +211,7 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
                 TrialPresence.Step.WAIT -> {
                     val phase = if (current.measuredTurn) TrialPresentation.Phase.TURN else TrialPresentation.Phase.ACTION
                     val live = pad.observe(now, phase, sample.assess)
-                    if (enrolling && current.measuredTurn && takes[0].count < 3) {
+                    if (current.measuredTurn && takes[0].count < 3) {
                         if (current.startOfTurn) pendingTurn = null
                         if (live) stageTurn(current, Capture(now, pose, vector, sample.quality))
                     }
@@ -218,7 +231,7 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
         }
         lastGood = now
         val frame = Capture(now, pose, vector, sample.quality)
-        return if (enrolling) collect(frame) else match(frame)
+        return collect(frame)
     }
 
     private fun stageTurn(current: TrialPresence, frame: Capture) {
@@ -240,24 +253,6 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
         if (takes[angle.ordinal].count == 0 &&
             take.compatible(checkNotNull(takes[0].best), checkNotNull(anchor))) {
             takes[angle.ordinal] = take
-        }
-    }
-
-    private fun match(capture: Capture): TrialUpdate {
-        val message = "얼굴을 확인하고 있습니다"
-        if (abs(capture.pose.offset - front[1].offset) > 0.16) return prompt("다시 정면을 바라봐 주세요")
-        lastProbe?.let {
-            if (capture.time - it < 180) return prompt(message)
-            if (capture.time - it > 550) probes.clear()
-        }
-        lastProbe = capture.time
-        probes.add(capture.vector)
-        if (probes.size < 3) return prompt(message)
-        val result = TrialMatcher.identify(probes, gallery)
-        return when (result.reason) {
-            "match" -> prompt(message).copy(match = checkNotNull(result.index))
-            "ambiguous" -> throw Retry("ambiguous")
-            else -> throw Retry("unknown")
         }
     }
 

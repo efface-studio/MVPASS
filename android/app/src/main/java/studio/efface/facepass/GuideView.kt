@@ -31,8 +31,10 @@ class GuideView(context: Context, attrs: AttributeSet): View(context,attrs) {
     private var since = 0L
     private var trial: List<TrialBox>? = null
 
-    internal fun showTrial(boxes: List<TrialBox>?) {
-        if (trial == boxes) return
+    private var light: TrialLight? = null
+    internal fun showTrial(boxes: List<TrialBox>?, illumination: TrialLight? = null) {
+        if (trial == boxes && light === illumination) return
+        light = illumination
         trial = boxes
         invalidate()
     }
@@ -48,6 +50,23 @@ class GuideView(context: Context, attrs: AttributeSet): View(context,attrs) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         trial?.let { boxes ->
+            light?.let {
+                // Leave the middle of the live preview unobscured. No flash or brightness override.
+                circle.color = when (it.channel) {
+                    0 -> 0xE8FF8696.toInt()
+                    1 -> 0xE87AC68C.toInt()
+                    else -> 0xE88B9FFF.toInt()
+                }
+                val w = width.toFloat()
+                val h = height.toFloat()
+                val x = w * 0.15f
+                val y = h * 0.12f
+                canvas.drawRect(0f,0f,w,y,circle)
+                canvas.drawRect(0f,h-y,w,h,circle)
+                canvas.drawRect(0f,y,x,h-y,circle)
+                canvas.drawRect(w-x,y,w,h-y,circle)
+                it.displayed(SystemClock.elapsedRealtime())
+            }
             for (box in boxes) {
                 pen.color = when (box.state) {
                     "green" -> 0xFF45EB94.toInt()

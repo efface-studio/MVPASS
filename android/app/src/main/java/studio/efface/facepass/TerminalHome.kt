@@ -742,7 +742,8 @@ class TerminalHome(
                 if (trial != null) {
                     guide.showTrial(emptyList())
                     hint.visibility = if (landscape) View.GONE else View.VISIBLE
-                    hint.text = t("화면의 안내에 따라 본인 확인 동작을 해 주세요.")
+                    hint.text = t(if (trial.admin) "화면의 안내에 따라 본인 확인 동작을 해 주세요."
+                        else "화면 색이 바뀌어도 그대로 바라봐 주세요.")
                 } else {
                     hint.text = if (next == CheckIn.FACE) host.getString(R.string.privacy)
                         else t("회원 웹에 로그인하고 QR 코드 생성을 눌러 주세요.")
@@ -831,7 +832,7 @@ class TerminalHome(
 
     internal fun trialFeedback(task: TrialVisit, feedback: TrialFeedback, boxes: List<TrialBox>) {
         if (trialScan !== task || task.cancelled) return
-        guide.showTrial(boxes)
+        guide.showTrial(boxes,feedback.light)
         val stage = feedback.preparation?.let(::t)
         val action = t(feedback.message)
         val instruction = if (landscape && stage != null) "$stage · $action" else action

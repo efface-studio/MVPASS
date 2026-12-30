@@ -49,18 +49,31 @@ internal class TrialPacer {
     }
 }
 
-/** Synchronous on the kiosk's serial worker. The caller owns and closes the ImageProxy. */
-@androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
-internal class TrialCamera(context: Context, private val enrolling: Boolean,
-                           gallery: List<List<Vector>>, private val detector: FaceDetector) : AutoCloseable {
-    private val power = context.getSystemService(PowerManager::class.java)
-    private val session = TrialSession(enrolling, gallery)
-    private val inputs = TrialInputs()
-    private val models = TrialModels(context)
-    private val mesh = try { TrialLandmarks(context) } catch (e: Throwable) {
+/** Only stateless inference engines are shared on the serial worker. Input buffers
+ * are wiped by each model. Galleries, images and challenge state stay per visit. */
+internal class TrialWeights(context: Context) : AutoCloseable {
+    val models = TrialModels(context)
+    val mesh = try { TrialLandmarks(context) } catch (e: Throwable) {
         models.close()
         throw e
     }
+    override fun close() {
+        try { mesh.close() } finally { models.close() }
+    }
+}
+
+/** Synchronous on the kiosk's serial worker. The caller owns and closes the ImageProxy. */
+@androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
+internal class TrialCamera(context: Context, private val enrolling: Boolean,
+                           gallery: List<List<Vector>>, private val detector: FaceDetector,
+                           shared: TrialWeights? = null) : AutoCloseable {
+    private val power = context.getSystemService(PowerManager::class.java)
+    private val session = TrialSession(enrolling, gallery)
+    private val inputs = TrialInputs()
+    private val owned = if (shared == null) TrialWeights(context) else null
+    private val engines = shared ?: checkNotNull(owned)
+    private val models = engines.models
+    private val mesh = engines.mesh
     private var pacing = TrialPacer()
     private var lastCapture: Long? = null
     private var lastWork: Long? = null
@@ -92,18 +105,19 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
             val constrained = power.isPowerSaveMode || power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
             if (elapsed < pacing.delay(constrained)) return lastUpdate
         }
+        if (lastUpdate.light?.ready(nowMs) == false && elapsed != null && elapsed < 220) return lastUpdate
         lastCapture = captured
         lastWork = nowMs
         fun plane(i: Int) = proxy.planes[i].let { TrialYuv.Plane(it.buffer, it.rowStride, it.pixelStride) }
         val source = TrialYuv(proxy.width, proxy.height, rotation, plane(0), plane(1), plane(2))
         val input = InputImage.fromMediaImage(image, rotation)
-        val observation = process(input, source, w, h, captured)
+        val observation = process(input, source, w, h, captured, nowMs)
         pacing.observe(SystemClock.elapsedRealtime() - nowMs, observation.boxes.isNotEmpty())
         lastUpdate = observation
         return observation
     }
 
-    internal fun process(input: InputImage, source: TrialYuv, w: Int, h: Int, captured: Long): TrialUpdate {
+    internal fun process(input: InputImage, source: TrialYuv, w: Int, h: Int, captured: Long, arrived: Long = captured): TrialUpdate {
         if (locator?.w != source.w || locator?.h != source.h)
             locator = TrialLocator(source.w, source.h, 960)
         val detections = detector.locate(input, source, locator)
@@ -113,7 +127,8 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
                 val face = faces[selected]
                 val detail = mesh.measure(source, w, h, face, detections[selected].pitch)
                 val quality = inputs.aligned(source, w, h, detail.face, enrolling)
-                TrialObservation(detail.pose, quality, inputs.signature(), { models.embed(inputs.rgb) }) {
+                TrialObservation(detail.pose, quality, inputs.signature(), { models.embed(inputs.rgb) },
+                    arrived, { TrialReflection.measure(inputs.rgb) }) {
                     inputs.presentation(source, w, h, face)
                     models.assess(inputs.bgr)
                 }
@@ -133,7 +148,6 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
 
     override fun close() {
         inputs.clear()
-        // The kiosk worker owns the stateless ML Kit detector, not this visit.
-        try { mesh.close() } finally { models.close() }
+        owned?.close()
     }
 }

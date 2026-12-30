@@ -51,7 +51,7 @@ class TrialStreamTest {
     @org.junit.After fun closeDetector() = visitDetector.close()
 
     // Share the stateless detector on the kiosk worker. All capture and match state is new per visit.
-    @Test fun openAndCloseTwelveIndependentVisits() {
+    private fun fullHdFixture(): CameraFixture {
         val image = Replay.upright("T1.jpg")
         val frame = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888)
         val data = CameraFixture(frame.width, frame.height)
@@ -68,6 +68,37 @@ class TrialStreamTest {
             image.recycle()
             frame.recycle()
         }
+        return data
+    }
+
+    @Test fun separateVisitsShareOnlyWeights() {
+        val data = fullHdFixture()
+        val cold = mutableListOf<Long>()
+        val warm = mutableListOf<Long>()
+        val ready = mutableListOf<Long>()
+        fun measure(shared: TrialWeights?, timings: MutableList<Long>) {
+            val start = SystemClock.elapsedRealtime()
+            TrialCamera(Replay.context,false,emptyList(),visitDetector,shared).use { camera ->
+                val loaded = SystemClock.elapsedRealtime()
+                val result = camera.process(data.input(),data.source,1920,1080,1000)
+                val end = SystemClock.elapsedRealtime()
+                timings.add(end-start)
+                if (shared != null) ready.add(end-loaded)
+                assertTrue(result.boxes.isNotEmpty() && result.match == null && result.samples.isEmpty())
+                assertTrue(result.failure == null)
+            }
+        }
+        measure(null,mutableListOf())
+        repeat(8) { measure(null,cold) }
+        TrialWeights(Replay.context).use { weights ->
+            measure(weights,mutableListOf())
+            repeat(12) { measure(weights,warm) }
+        }
+        Replay.report("VISIT_TIMING reopenMs=$cold reuseMs=$warm processMs=$ready")
+    }
+
+    @Test fun openAndCloseTwelveIndependentVisits() {
+        val data = fullHdFixture()
         val latencies = ArrayList<Long>()
         val heap = ArrayList<Long>()
         val pss = ArrayList<Long>()

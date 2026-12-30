@@ -378,7 +378,7 @@ class MainActivity: ComponentActivity() {
             if (!frame.finished) return
             // The serial executor cannot run this task until analyze's finally
             // block has released the proxy. No camera buffer is held for HTTP.
-            val feedbackUntil = SystemClock.elapsedRealtime()+500
+            val feedbackUntil = SystemClock.elapsedRealtime() + if (visit.admin) 500L else 120L
             worker.execute {
                 if (!current()) return@execute
                 // Show the outline briefly, then unbind the preview even if
@@ -551,6 +551,7 @@ class MainActivity: ComponentActivity() {
         camera?.unbindAll()
         worker.execute {
             station.cameraCheck = station.cameraCheck.onStop()
+            station.releaseTrialWeights()
             station.resetCapture()
             pixels = IntArray(0)
         }
