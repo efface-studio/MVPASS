@@ -65,49 +65,58 @@ struct DeskView: View {
 
     @ViewBuilder private var form: some View {
         let fields = inputs
-        ScrollViewReader { proxy in
-            VStack(spacing:0) {
-                ScrollView {
-                    VStack(alignment:.leading,spacing:wide ? 24 : 18) {
-                        heading.id("heading")
-                        if let ticket = page.ticket, !ticket.isEmpty { receipt(ticket) }
-                        if !warning.isEmpty {
-                            Label(t(warning),systemImage:"exclamationmark.circle")
-                                .font(.headline).foregroundStyle(Palette.warning)
-                        }
-                        if let month = page.calendar {
-                            DeskCalendar(kiosk:kiosk,month:month,wide:wide) {
-                                proxy.scrollTo("heading",anchor:.top)
+        GeometryReader { bounds in
+            let split = focus != nil && bounds.size.width >= 860 &&
+                bounds.size.width > bounds.size.height && bounds.size.height >= 390
+            ScrollViewReader { proxy in
+                let layout = split ? AnyLayout(HStackLayout(spacing:24)) : AnyLayout(VStackLayout(spacing:0))
+                layout {
+                    ScrollView {
+                        VStack(alignment:.leading,spacing:wide ? 24 : 18) {
+                            heading.id("heading")
+                            if let ticket = page.ticket, !ticket.isEmpty { receipt(ticket) }
+                            if !warning.isEmpty {
+                                Label(t(warning),systemImage:"exclamationmark.circle")
+                                    .font(.headline).foregroundStyle(Palette.warning)
                             }
-                        }
-                        ForEach(fields) { item in
-                            DeskControl(field:item.field,value:item.value,focus:$focus)
-                                .id(item.id)
-                        }
-                        VStack(alignment:.leading,spacing:0) {
-                            if intake && page.actions.contains(where:{ $0.graphic != "history" }) {
-                                section("새로 신청하기")
-                            }
-                            ForEach(page.actions.indices,id:\.self) { index in
-                                let action = page.actions[index]
-                                if intake && hasHistory && action.graphic == "history" {
-                                    section("신청·이용 내역").padding(.top,index == 0 ? 0 : 22)
+                            if let month = page.calendar {
+                                DeskCalendar(kiosk:kiosk,month:month,wide:wide) {
+                                    proxy.scrollTo("heading",anchor:.top)
                                 }
-                                actionButton(action,proxy:proxy)
                             }
-                        }
-                    }.frame(maxWidth:.infinity,alignment:.leading)
-                        .padding(.top,wide ? 26 : 8).padding(.bottom,24)
+                            ForEach(fields) { item in
+                                DeskControl(field:item.field,value:item.value,focus:$focus)
+                                    .id(item.id)
+                            }
+                            VStack(alignment:.leading,spacing:0) {
+                                if intake && page.actions.contains(where:{ $0.graphic != "history" }) {
+                                    section("새로 신청하기")
+                                }
+                                ForEach(page.actions.indices,id:\.self) { index in
+                                    let action = page.actions[index]
+                                    if intake && hasHistory && action.graphic == "history" {
+                                        section("신청·이용 내역").padding(.top,index == 0 ? 0 : 22)
+                                    }
+                                    actionButton(action,proxy:proxy)
+                                }
+                            }
+                        }.frame(maxWidth:.infinity,alignment:.leading)
+                            .padding(.top,wide ? 26 : 8).padding(.bottom,24)
+                    }
+                    if let key = focus {
+                        FormDock(inputs:fields,active:key,focus:$focus,korean:kiosk.language == .ko) {
+                            kiosk.touch()
+                        }.id(key)
+                            .frame(width:split ? min(740,bounds.size.width*0.59) : nil)
+                    } else {
+                        DeskFooter(kiosk:kiosk,back:!page.finished && kiosk.canGoBack,done:page.finished)
+                    }
                 }
-                if let key = focus {
-                    FormDock(inputs:fields,active:key,focus:$focus,korean:kiosk.language == .ko) {
-                        kiosk.touch()
-                    }.id(key)
-                } else {
-                    DeskFooter(kiosk:kiosk,back:!page.finished && kiosk.canGoBack,done:page.finished)
+                .followField(focus,proxy:proxy)
+                .onChange(of:bounds.size) { _ in
+                    if let focus { DispatchQueue.main.async { proxy.scrollTo(focus,anchor:.center) } }
                 }
             }
-            .followField(focus,proxy:proxy)
         }.privacySensitive()
             .onDisappear { focus = nil; values.removeAll(); warning = "" }
     }
@@ -373,9 +382,10 @@ struct ServiceEntry: View {
     var body: some View {
         GeometryReader { frame in
             let wide = frame.size.width >= 560 && !typeSize.isAccessibilitySize
+            let landscape = wide && frame.size.width >= 860 && frame.size.width > frame.size.height
             let across = wide || (methods.count == 2 && frame.size.width >= 340 && !typeSize.isAccessibilitySize)
             ScrollView {
-                VStack(alignment:.leading,spacing:wide ? 36 : 24) {
+                VStack(alignment:.leading,spacing:landscape ? 20 : wide ? 36 : 24) {
                     VStack(alignment:.leading,spacing:12) {
                         Text(t(kiosk.shortcut.map { kiosk.screen.services.display($0) } ?? "현장 접수"))
                             .font(wide ? .title2.weight(.semibold) : .headline).foregroundStyle(Palette.muted)
@@ -388,16 +398,16 @@ struct ServiceEntry: View {
                         ForEach(methods,id:\.self) { method in
                             switch method {
                             case .login:
-                                tile("회원 로그인","person.crop.circle","아이디와 비밀번호로 확인",wide,across) {
+                                tile("회원 로그인","person.crop.circle","아이디와 비밀번호로 확인",wide,across && !landscape) {
                                     kiosk.choose(.login)
                                 }
                             case .qr:
-                                tile("회원 QR","qrcode","회원 웹에서 발급한 QR로 확인",wide,across) {
+                                tile("회원 QR","qrcode","회원 웹에서 발급한 QR로 확인",wide,across && !landscape) {
                                     kiosk.choose(.qr)
                                 }
                             case .guest:
                                 tile(history ? "접수번호 조회" : facility ? "회원 정보로 확인" : "비회원 신청",history ? "doc.text.magnifyingglass" : "person",
-                                    history ? "접수번호로 확인" : facility ? "본인 정보만 입력해 주세요." : "회원가입 없이 신청",wide,across) {
+                                    history ? "접수번호로 확인" : facility ? "본인 정보만 입력해 주세요." : "회원가입 없이 신청",wide,across && !landscape) {
                                     kiosk.openDesk()
                                 }
                             }
@@ -570,13 +580,13 @@ struct FormDock: View {
                 HStack(spacing:16) {
                     Button { focus = nil; touch() } label: {
                         Image(systemName:"keyboard.chevron.compact.down")
-                            .font(.title2).frame(width:50,height:48)
+                            .font(.title2).frame(width:50,height:48).contentShape(Rectangle())
                     }.accessibilityLabel(t("키보드 닫기"))
                     Text(t(current.field.label)).font(.headline).lineLimit(1)
                     Spacer(minLength:0)
                     if pad.layout != .digits {
                         Button { binding.wrappedValue.press("지우기"); touch() } label: {
-                            Image(systemName:"delete.left.fill").font(.title3).frame(width:48,height:48)
+                            Image(systemName:"delete.left.fill").font(.title3).frame(width:48,height:48).contentShape(Rectangle())
                         }.accessibilityLabel(t("전체 지우기"))
                     }
                     Button { focus = next; touch() } label: {
