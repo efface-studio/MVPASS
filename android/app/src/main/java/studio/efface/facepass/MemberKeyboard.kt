@@ -183,7 +183,7 @@ internal class PadKeys(
     fun buildKeys() {
         keys.removeAllViews()
         val numeric = pad.layout == MemberPad.Layout.DIGITS
-        val gap = dp(if (wide) 8 else 4)
+        val gap = dp(if (wide && !(compact && host.resources.configuration.screenWidthDp < 1100)) 8 else 4)
         val height = dp(when {
             docked && host.resources.configuration.screenHeightDp < 700 -> 48
             numeric && wide && !compact -> 94

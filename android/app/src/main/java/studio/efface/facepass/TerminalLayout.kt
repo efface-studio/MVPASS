@@ -5,6 +5,9 @@ internal class TerminalLayout(width: Int, height: Int) {
     val wide = width >= 620
     val landscape = width > height
     val split = landscape && width >= 960 && height >= 480
+    // Keep a usable ten-key row and at least 320dp of form after padding.
+    val dockWidth = if (split) (width * 59 / 100).coerceAtMost(784) else 0
+    val cameraShare = if (split) (1f - (width * 0.32f).coerceIn(304f,420f) / width) else 1f
     val sideInset = maxOf(
         if (landscape) 32 else if (wide) 48 else 20,
         (width - if (split) 1120 else if (landscape) 1024 else 700) / 2

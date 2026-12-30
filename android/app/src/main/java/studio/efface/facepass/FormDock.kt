@@ -150,7 +150,9 @@ internal class FormDock(
                 if (next == null) close() else open(next)
             }.apply { textSize = scale(18f) },dp(if (wide) 108 else 78),-1)
         }
-        val width = if (host.resources.configuration.screenWidthDp > 810) dp(740) else -1
+        val config = host.resources.configuration
+        val split = TerminalLayout(config.screenWidthDp,config.screenHeightDp).split
+        val width = if (!split && config.screenWidthDp > 810) dp(740) else -1
         view.addView(actions,width,dp(if (wide) 54 else 48))
         board.buildKeys()
         view.addView(board.keys,LinearLayout.LayoutParams(width,-2).apply { topMargin=dp(8) })

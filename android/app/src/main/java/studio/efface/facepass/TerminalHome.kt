@@ -40,7 +40,9 @@ class TerminalHome(
     internal fun applyUpdate() {
         if (idle) select(CheckIn.HOME)
     }
+    private val window = host.resources.configuration.let { TerminalLayout(it.screenWidthDp,it.screenHeightDp) }
     private val panel = host.findViewById<ScrollView>(R.id.memberPanel)
+    private val formArea: View
     private val welcomeActions = host.findViewById<LinearLayout>(R.id.welcomeActions)
     private val heading = host.findViewById<TextView>(R.id.heading)
     private val bottom = host.findViewById<Button>(R.id.home)
@@ -81,6 +83,16 @@ class TerminalHome(
         { support.language == VisitorLanguage.KOREAN },::t,::scale,{ touch() }) { shown ->
         val footer = host.findViewById<View>(R.id.assistBar).parent as View
         footer.visibility = if (shown && landscape) View.GONE else View.VISIBLE
+        if (split) {
+            val full = dp(window.contentWidth)
+            val oldWidth = if (shown) full else -1
+            for (index in 0 until inner.childCount) {
+                val child = inner.getChildAt(index)
+                if (child.layoutParams.width == oldWidth) {
+                    child.layoutParams = child.layoutParams.apply { width = if (shown) -1 else full }
+                }
+            }
+        }
     }
     private val desk = DeskRenderer(this)
     private var confirmation: android.app.Dialog? = null
@@ -105,7 +117,26 @@ class TerminalHome(
     init {
         panel.addView(inner)
         val root = panel.parent as LinearLayout
-        root.addView(formDock.view,root.indexOfChild(panel)+1,LinearLayout.LayoutParams(-1,-2))
+        val index = root.indexOfChild(panel)
+        if (split) {
+            // Mount once, before any EditText can receive focus. Hiding the
+            // dock gives the entire row back to the scrollable form.
+            val row = LinearLayout(host).apply {
+                isBaselineAligned = false
+                gravity = Gravity.CENTER
+                visibility = panel.visibility
+            }
+            val original = panel.layoutParams
+            root.removeView(panel)
+            root.addView(row,index,original)
+            row.addView(panel,LinearLayout.LayoutParams(0,-1,1f))
+            panel.visibility = View.VISIBLE
+            row.addView(formDock.view,LinearLayout.LayoutParams(dp(window.dockWidth),-2))
+            formArea = row
+        } else {
+            root.addView(formDock.view,index+1,LinearLayout.LayoutParams(-1,-2))
+            formArea = panel
+        }
         previousButton.isAllCaps = false
         previousButton.setOnClickListener { deskBack() }
         bottom.isAllCaps = false
@@ -115,7 +146,6 @@ class TerminalHome(
 
     internal fun dp(value: Int) = (value * host.resources.displayMetrics.density).roundToInt()
 
-    private val window = host.resources.configuration.let { TerminalLayout(it.screenWidthDp,it.screenHeightDp) }
     internal val wide get() = window.wide
     internal val landscape get() = window.landscape
     internal val split get() = window.split
@@ -128,12 +158,21 @@ class TerminalHome(
         val direction = if (visible) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         if (capture.orientation == direction) return
         capture.orientation = direction
+        // Keep home and help in one row below the live preview.
+        val help = host.findViewById<LinearLayout>(R.id.assistBar)
+        val nav = bottom.parent as LinearLayout
+        val footer = help.parent as LinearLayout
+        footer.orientation = direction
+        footer.gravity = Gravity.CENTER
+        footer.setPadding(dp(20),dp(if (visible) 4 else 17),dp(20),dp(10))
+        help.layoutParams = if (visible) LinearLayout.LayoutParams(0,-2,2f) else LinearLayout.LayoutParams(-1,-2)
+        nav.layoutParams = if (visible) LinearLayout.LayoutParams(0,-2,1f) else LinearLayout.LayoutParams(-1,-2)
         frame.layoutParams = (frame.layoutParams as LinearLayout.LayoutParams).apply {
             width = if (visible) 0 else -1
             height = if (visible) -1 else 0
-            weight = if (visible) 0.61f else 1f
+            weight = if (visible) window.cameraShare else 1f
         }
-        feedbackPanel.layoutParams = if (visible) LinearLayout.LayoutParams(0,-1,0.39f)
+        feedbackPanel.layoutParams = if (visible) LinearLayout.LayoutParams(0,-1,1f-window.cameraShare)
             else LinearLayout.LayoutParams(-1,-2)
     }
 
@@ -167,7 +206,8 @@ class TerminalHome(
 
     internal fun add(view: View, gap: Int = 12, height: Int = LinearLayout.LayoutParams.WRAP_CONTENT,
                      pinned: Boolean = false) {
-        val width = dp(window.contentWidth)
+        // A receipt lookup focuses its only field before adding the submit button.
+        val width = if (!pinned && split && formDock.view.visibility == View.VISIBLE) -1 else dp(window.contentWidth)
         val target = if (pinned) welcomeActions else inner
         target.addView(view,LinearLayout.LayoutParams(width,height).apply {
             topMargin = dp(gap)
@@ -559,7 +599,7 @@ class TerminalHome(
         back.isEnabled = false
         clearFields()
         handler.removeCallbacks(reset)
-        panel.visibility = View.GONE
+        formArea.visibility = View.GONE
         bottom.visibility = View.GONE
         previousButton.visibility = View.GONE
         showCamera(false)
@@ -618,7 +658,7 @@ class TerminalHome(
         back.isEnabled = step == CheckIn.LOGIN
         surface.background = null
         inner.gravity = Gravity.CENTER
-        panel.visibility = View.VISIBLE
+        formArea.visibility = View.VISIBLE
         showCamera(false)
         listOf(heading,setting,message,hint,guide,animation,bottom,previousButton).forEach {
             it.visibility = View.GONE
@@ -709,11 +749,11 @@ class TerminalHome(
         animation.visibility = View.GONE
         message.visibility = frame.visibility
         hint.visibility = frame.visibility
-        panel.visibility = if (useCamera) View.GONE else View.VISIBLE
+        formArea.visibility = if (useCamera) View.GONE else View.VISIBLE
         val root = next == CheckIn.HOME || next == CheckIn.MENU
         setting.visibility = if (root) View.VISIBLE else View.GONE
         heading.visibility = if (root || next in setOf(CheckIn.LOGIN, CheckIn.REVIEW, CheckIn.DESK, CheckIn.TICKET, CheckIn.RECEIPT, CheckIn.SENDING) ||
-            (trialScan != null && landscape)) View.GONE else View.VISIBLE
+            (trialScan != null && landscape) || (useCamera && split)) View.GONE else View.VISIBLE
         bottom.visibility = if (root || (next == CheckIn.SENDING && trial == null)) View.GONE else View.VISIBLE
         bottom.setTextColor(accent)
         heading.text = t(when (next) {
