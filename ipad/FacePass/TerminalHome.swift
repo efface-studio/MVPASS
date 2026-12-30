@@ -203,7 +203,7 @@ struct TerminalHome: View {
                         KioskSkeleton(.startup).accessibilityHidden(true)
                     } else if kiosk.qrPreviewReady {
                         Feed(session:kiosk.session,fullFrame:split).accessibilityHidden(true)
-                            .background(Color.black)
+                            .background(Palette.paper)
                             .overlay {
                                 RoundedRectangle(cornerRadius:24).stroke(.white,lineWidth:3)
                                     .aspectRatio(1,contentMode:.fit).padding(split ? 42 : 32)
