@@ -48,6 +48,7 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
     private var reference: Vector? = null
     private var base: TrialPose? = null
     private var attendance: TrialAttendance? = null
+    val attendanceStage get() = attendance?.stage ?: "acquire"
     private val neutralFrames = mutableListOf<TrialProbe>()
     private var nextSide: ViewAngle? = null
     private var firstSideChecked = false
@@ -116,7 +117,8 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
         val update = try {
             if (frontStarted?.let { arrived - it !in 0L..10500L } == true) throw Retry("front_timeout")
             // No restart or work credit may extend this visit's real capture window.
-            if (attendanceStarted?.let { arrived - it !in 0L..6500L } == true) throw Retry("check_timeout")
+            if (attendanceStarted?.let { arrived - it !in 0L..6500L } == true)
+                throw Retry(attendance?.timeoutReason() ?: "check_timeout")
             advance(faces, selected, width, now, previousWorkMs, arrived, observe)
         } catch (e: Retry) {
             when (e.reason) {

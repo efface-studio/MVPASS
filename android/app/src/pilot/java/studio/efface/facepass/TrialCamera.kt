@@ -131,7 +131,7 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
                 observation.preparation != null -> "front"
                 else -> "sweep"
             }
-            android.util.Log.d("MvTrialTiming", "work=$previousWorkMs gap=$elapsed phase=$phase progress=${observation.progress}")
+            android.util.Log.d("MvTrialTiming", "work=$previousWorkMs gap=$elapsed phase=$phase progress=${observation.progress} stage=${session.attendanceStage}")
         }
         lastUpdate = observation
         return observation
