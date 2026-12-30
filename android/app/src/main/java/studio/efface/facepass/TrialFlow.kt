@@ -21,7 +21,7 @@ internal fun TrialBox.unrotate(degrees: Int): TrialBox? {
 
 internal class TrialFeedback(
     val message: String, val progress: List<Int>, val boxes: List<TrialBox>, val finished: Boolean,
-    val rechecking: Boolean, val preparation: String?, val light: TrialLight?
+    val rechecking: Boolean, val preparation: String?
 )
 
 internal class TrialRetake(val reason: String) : Exception(reason)
@@ -74,7 +74,7 @@ internal class TrialFlow(private val context: Context, private val service: Tria
         service.checkCapture()
         val done = state.match != null || state.failure != null || state.samples.isNotEmpty()
         if (done) final = state
-        return TrialFeedback(state.message,state.progress,state.boxes,done,state.rechecking,state.preparation,state.light)
+        return TrialFeedback(state.message,state.progress,state.boxes,done,state.rechecking,state.preparation)
     }
 
     // Called only after CameraX has received its image back. Stop consuming
