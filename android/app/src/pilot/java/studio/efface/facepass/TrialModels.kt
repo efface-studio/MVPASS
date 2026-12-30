@@ -95,6 +95,22 @@ internal class TrialModels(context: Context) : AutoCloseable {
         throw failure
     }
 
+    // Original Open Model Zoo ONNX. Its output is already softmax-normalized.
+    private val cropPad = try {
+        TrialNetwork.open(context, "anti-spoof-mn3.onnx", BuildConfig.CROP_PAD_SHA256,
+            128, "actual_input_1", "output1", 2, 2)
+    } catch (failure: Throwable) {
+        try { pad.close() } finally { identity.close() }
+        throw failure
+    }
+
+    fun assessCrop(normalized: FloatArray): Float {
+        val probabilities = cropPad.run(normalized)
+        if (probabilities.any { it !in 0f..1f } || kotlin.math.abs(probabilities.sum() - 1f) > 0.001f)
+            throw Retry("model")
+        return probabilities[0]
+    }
+
     fun embed(rgb: FloatArray): Vector {
         val features = identity.run(rgb)
         return try { Vector.from(features) } finally { features.fill(0f) }
@@ -108,6 +124,8 @@ internal class TrialModels(context: Context) : AutoCloseable {
     }
 
     override fun close() {
-        try { pad.close() } finally { identity.close() }
+        try { cropPad.close() } finally {
+            try { pad.close() } finally { identity.close() }
+        }
     }
 }
