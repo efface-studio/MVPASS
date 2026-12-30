@@ -106,10 +106,7 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
             val constrained = power.isPowerSaveMode || power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
             if (elapsed < pacing.delay(constrained)) return lastUpdate
         }
-        // A slow inference may finish before the UI has drawn the next colour.
-        // Wait for the actual draw, but keep checking deadlines if drawing stalls.
-        val waitLimit = if (enrolling) previousWorkMs + 300L else 220L
-        if (lastUpdate.light?.ready(nowMs) == false && elapsed != null && elapsed < waitLimit) return lastUpdate
+        if (lastUpdate.light?.ready(nowMs) == false && elapsed != null && elapsed < 220) return lastUpdate
         lastCapture = captured
         lastWork = nowMs
         fun plane(i: Int) = proxy.planes[i].let { TrialYuv.Plane(it.buffer, it.rowStride, it.pixelStride) }
@@ -118,6 +115,18 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
         val observation = process(input, source, w, h, captured, nowMs)
         previousWorkMs = SystemClock.elapsedRealtime() - nowMs
         pacing.observe(previousWorkMs, observation.boxes.isNotEmpty())
+        if (android.util.Log.isLoggable("MvTrialTiming", android.util.Log.DEBUG)) {
+            // Opt-in ADB diagnostics only. No user, gallery position, images or model scores.
+            val phase = when {
+                observation.failure != null -> "retry"
+                observation.samples.isNotEmpty() || observation.match != null -> "done"
+                observation.boxes.isEmpty() -> "search"
+                !enrolling -> "check"
+                observation.preparation != null -> "front"
+                else -> "sweep"
+            }
+            android.util.Log.d("MvTrialTiming", "work=$previousWorkMs gap=$elapsed phase=$phase progress=${observation.progress}")
+        }
         lastUpdate = observation
         return observation
     }
