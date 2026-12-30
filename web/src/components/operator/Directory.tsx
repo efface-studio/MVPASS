@@ -84,8 +84,10 @@ function PlanSummary({data,user,active,choose}:{data:Overview;user:Operator;acti
   </div>;
 }
 
-function Totals({data,user,select,pending,state,plan}:{data:Overview;user:Operator;state:string;plan:string;select:(state:string,plan?:string)=>void;
-  pending:{data?:{total:number};error?:string}}) {
+type QueueCounts = { inquiries?: number; approvals?: number };
+
+function Totals({data,user,select,counts,state,plan}:{data:Overview;user:Operator;state:string;plan:string;select:(state:string,plan?:string)=>void;
+  counts?:QueueCounts}) {
   return <>
     <section className="desk-summary" aria-label="기관 현황">
       <div className="desk-totals" role="group" aria-label="기관 목록 필터">
@@ -100,17 +102,17 @@ function Totals({data,user,select,pending,state,plan}:{data:Overview;user:Operat
     </section>
     {data.inbox && <section className="desk-queue" aria-label="상담 및 승인 현황">
       <a href="#inquiries?status=new" title={"24시간 이상 대기 "+data.inbox.waiting_day.toLocaleString()+"건"}>
-        <Inbox/>신규 문의<strong>{data.inbox.new.toLocaleString()}건</strong><ChevronRight/></a>
+        <Inbox/>신규 문의<strong>{(counts?.inquiries ?? data.inbox.new).toLocaleString()}건</strong><ChevronRight/></a>
       <a href="#inquiries?status=active" title={"오늘 전체 접수 "+data.inbox.today.toLocaleString()+"건"}>
         <Clock3/>상담 중<strong>{data.inbox.active.toLocaleString()}건</strong><ChevronRight/></a>
-      <a href="#approvals?status=pending" title={pending.error?"승인 목록에서 확인":"얼굴인식 사용 신청"}>
-        <ScanFace/>기기 승인 대기<strong>{pending.data ? pending.data.total.toLocaleString() + "대" : "—"}</strong><ChevronRight/></a>
+      <a href="#approvals?status=pending" title={counts?.approvals===undefined?"승인 목록에서 확인":"얼굴인식 사용 신청"}>
+        <ScanFace/>기기 승인 대기<strong>{counts?.approvals!==undefined ? counts.approvals.toLocaleString() + "대" : "—"}</strong><ChevronRight/></a>
     </section>}
   </>;
 }
 
-export function OrganizationList({user,revision,mode,filters,summary=false,accounts}:WorkspaceProps & {
-  mode:Mode;filters:URLSearchParams;summary?:boolean;accounts?:Accounts;
+export function OrganizationList({user,revision,mode,filters,summary=false,accounts,counts}:WorkspaceProps & {
+  mode:Mode;filters:URLSearchParams;summary?:boolean;accounts?:Accounts;counts?:QueueCounts;
 }) {
   const [page,setPage]=useState(0);
   const [draft,edit]=useState(filters.get("q")?.slice(0,80)??"");
@@ -123,7 +125,6 @@ export function OrganizationList({user,revision,mode,filters,summary=false,accou
   const path="/organizations"+query({...criteria,offset:page*25});
   const {data,error}=useResource<Directory>(path,revision,60000,"platform");
   const overview=useResource<Overview>(summary?"/overview":null,revision,60000,"platform");
-  const pending=useResource<{total:number}>(summary?"/face-approvals?status=pending":null,revision,60000,"platform");
   function applyQuery(text:string) {
     const trimmed=text.trim().replace(/^https?:\/\//i,"").replace(/\.mvpass\.kr(?:\/.*)?$/i,"");
     search(trimmed);setPage(0);
@@ -160,7 +161,7 @@ export function OrganizationList({user,revision,mode,filters,summary=false,accou
   </>;
   let top:ReactNode;
   if(summary) {
-    top=overview.data ? <Totals data={overview.data} user={user} select={reset} pending={pending} state={enabled} plan={plan}/> :
+    top=overview.data ? <Totals data={overview.data} user={user} select={reset} counts={counts} state={enabled} plan={plan}/> :
       <Loading shape="dashboard" error={overview.error}/>;
   } else if(!accounts) {
     top=<DeskHeading title={pageTitles[mode]}>{mode==="list"&&<AddCustomer/>}</DeskHeading>;
@@ -179,7 +180,7 @@ export function OrganizationList({user,revision,mode,filters,summary=false,accou
 
 type OverviewProps = Pick<WorkspaceProps, "user" | "revision"> & { features?: boolean };
 
-export function OverviewPage({ user, revision, features, initialTrends=false }: OverviewProps & { initialTrends?: boolean }) {
+export function OverviewPage({ user, revision, features, counts, initialTrends=false }: OverviewProps & { initialTrends?: boolean; counts?:QueueCounts }) {
   const [showStats, selectView] = useState(initialTrends);
   if (features) return <FeatureUsage user={user} revision={revision}/>;
   return <div className="dashboard-body desk-page">
@@ -194,7 +195,7 @@ export function OverviewPage({ user, revision, features, initialTrends=false }: 
       { key: "plans", label: "신규 기관 이용 등급", names: user.plans, unit: "곳" },
       { key: "availability", label: "신규 기관 이용 상태", names: { enabled: "이용 중", paused: "일시 중지" }, unit: "곳" },
       { key: "inquiries", label: "도입 문의 상태", names: inquiryStatuses, unit: "건" },
-    ]}/> : <OrganizationList user={user} revision={revision} mode="list" filters={new URLSearchParams()} summary/>}
+    ]}/> : <OrganizationList user={user} revision={revision} mode="list" filters={new URLSearchParams()} summary counts={counts}/>}
   </div>;
 }
 
