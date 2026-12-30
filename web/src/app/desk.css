@@ -50,6 +50,22 @@
   display: flex; align-items: center; justify-content: space-between; min-height: 32px;
   padding: 0 12px; font-size: 12px; color: var(--desk-muted); font-weight: 600; width: 100%;
 }
+.menu-count {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px;
+  color: white; background: var(--color-sea); font-size: 11px; font-weight: 700;
+  font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: 0;
+}
+.nav-group .menu-count { margin-inline-start: auto; }
+.nav-heading .menu-count { margin-inline-end: 6px; }
+a[aria-current] > .menu-count { color: var(--color-sea); background: white; }
+.rail[data-compact=false] .nav-group > a:has(.menu-count) { padding-right: 7px; }
+.rail[data-compact=false] .nav-full:has(+ .menu-count) { margin-right: -5px; }
+.rail[data-compact=true] .nav-group > a { position: relative; }
+.rail[data-compact=true] a:has(.menu-count) .rail-icon { transform: translateX(-9px); }
+.rail[data-compact=true] .menu-count {
+  position: absolute; left: 50%; top: 3px; min-width: 16px; height: 16px; padding: 0 3px; font-size: 10px;
+}
 .desk-shell .nav-heading:is(:hover,:focus-visible) { color: var(--color-sea); }
 .desk-shell .nav-heading[aria-expanded=false] svg { transform: rotate(-90deg); }
 .desk-shell :is(.drawer,.rail[data-compact=false]) .nav-heading[aria-expanded=false] ~ a { display: none; }

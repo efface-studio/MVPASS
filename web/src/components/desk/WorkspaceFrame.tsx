@@ -5,7 +5,7 @@ import {
   ChevronDown, ChevronRight, Keyboard, Maximize2, Minimize2, PanelRight, Plus, Rows3, Rows4, X,
 } from "lucide-react";
 import { focusDialogTrigger, Modal } from "../Shared";
-import type { MenuItem } from "../WorkspaceNavigation";
+import { countDescription, MenuCount, type MenuItem } from "../WorkspaceNavigation";
 
 interface Layout {
   compact: boolean;
@@ -163,8 +163,8 @@ export function WindowStrip<T extends string>({ items, current, navigate, route,
         const Icon = item.icon;
         return <div key={key} className="desk-window" data-active={current===key}>
           <button type="button" aria-current={current===key?"page":undefined}
-            aria-label={item.label+" 작업 탭"} ref={current===key ? selected : null}
-            onClick={()=>{ if(current!==key) visit(key); }}><Icon aria-hidden/>{item.label}</button>
+            aria-label={item.label+" 작업 탭"} title={countDescription(item.count, item.id)} ref={current===key ? selected : null}
+            onClick={()=>{ if(current!==key) visit(key); }}><Icon aria-hidden/>{item.label}<MenuCount count={item.count}/></button>
           {key !== first && <button type="button" className="desk-window-close" aria-label={item.label+" 탭 닫기"}
             onClick={()=>closeTab(key)}><X/></button>}
         </div>;
