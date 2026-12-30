@@ -832,13 +832,19 @@ class TerminalHome(
     internal fun trialFeedback(task: TrialVisit, feedback: TrialFeedback, boxes: List<TrialBox>) {
         if (trialScan !== task || task.cancelled) return
         guide.showTrial(boxes)
-        val instruction = t(feedback.message)
+        val stage = feedback.preparation?.let(::t)
+        val action = t(feedback.message)
+        val instruction = if (landscape && stage != null) "$stage · $action" else action
         if (message.text != instruction) message.text = instruction
         if (task.mode == TrialMode.ENROLL && feedback.progress.size == 5) {
-            val help = t(if (feedback.rechecking) "촬영한 방향은 유지돼요. 안내에 따라 다시 확인해 주세요."
-                else "화면의 안내에 따라 본인 확인 동작을 해 주세요.")
+            val help = when {
+                feedback.rechecking -> t("촬영한 방향은 유지돼요. 안내에 따라 다시 확인해 주세요.")
+                stage != null -> stage
+                else -> t("남은 방향만 가볍게 움직여 주세요.")
+            }
             if (hint.text != help) hint.text = help
-            animation.update(feedback.progress,listOf("정면","왼쪽","오른쪽","위","아래").map(::t))
+            if (stage != null && !feedback.rechecking) animation.update(emptyList())
+            else animation.update(feedback.progress,listOf("정면","왼쪽","오른쪽","위","아래").map(::t))
         }
     }
 

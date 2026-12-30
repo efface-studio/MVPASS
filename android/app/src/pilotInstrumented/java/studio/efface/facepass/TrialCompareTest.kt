@@ -115,7 +115,7 @@ class TrialCompareTest {
                                 val result = camera.process(data.input(), data.source, scene.w, scene.h, 100L * i)
                                 assertTrue(result.samples.isEmpty() && result.match == null)
                                 assertTrue(result.boxes.none { it.state == "green" })
-                                if (moved < 0 && result.progress.firstOrNull()?.let { it > 0 } == true) moved = i
+                                if (moved < 0 && result.frontSamples > 0) moved = i
                                 if (ready < 0 && TrialPresence.Cue.entries.any { it.request == result.message }) {
                                     ready = i
                                 }

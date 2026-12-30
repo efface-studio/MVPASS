@@ -79,14 +79,27 @@ internal data class TrialPose(
                 // Left is the visitor's left, to the right in unmirrored camera pixels.
                 val sign = if (angle == ViewAngle.LEFT) 1.0 else -1.0
                 val turned = abs(yaw) >= 24 && abs(yaw - base.yaw) >= 18
+                val travel = min(offset * sign, dx * sign)
+                val corroborated = attitude?.let { mesh ->
+                    -yaw * sign >= 13 && (base.yaw - yaw) * sign >= 12 &&
+                        -mesh.yaw * sign >= 12 && abs(mesh.yaw - yaw) <= 8 &&
+                        (midline - base.midline) * sign >= 0.08 && (nose - base.nose) * sign >= 0.065
+                } == true
                 abs(dy) < 0.14 && abs(pitch) <= 20 &&
-                    min(offset * sign, dx * sign) >= (if (turned) 0.115 else 0.175) * scale
+                    (travel >= (if (turned) 0.115 else 0.175) * scale ||
+                        (corroborated && travel >= 0.105 * scale))
             }
             ViewAngle.UP, ViewAngle.DOWN -> {
                 val sign = if (angle == ViewAngle.UP) -1 else 1
                 val delta = (pitch - base.pitch) * sign
                 val travel = dy * sign
-                (abs(dx) < 0.10 && abs(yaw) <= 16 && delta >= -4 &&
+                val baseline = base.attitude
+                val corroborated = baseline != null && attitude != null &&
+                    (attitude.pitch - baseline.pitch) * sign >= 7 * scale &&
+                    abs(attitude.pitch - pitch) <= 8 && abs(attitude.yaw) <= 16 &&
+                    delta >= 6 * scale && travel >= 0.025 * scale
+                (corroborated && abs(dx) < 0.135 && abs(yaw) <= 18) ||
+                    (abs(dx) < 0.10 && abs(yaw) <= 16 && delta >= -4 &&
                     ((delta >= 8 * scale && travel >= 0.025 * scale) || travel >= 0.075 * scale)) ||
                     (abs(dx) < 0.135 && abs(yaw) <= 18 && delta >= 8 && travel >= 0.075)
             }
