@@ -17,9 +17,20 @@ class TerminalLayoutTest {
         }
     }
 
+    @Test fun captureAndKeyboardHaveSeparateSpaceInWideWindows() {
+        for (width in listOf(960,1024,1100,1280,1366,1600)) {
+            val window = TerminalLayout(width,600)
+            assertTrue(width - window.dockWidth - 40 >= 320)
+            assertTrue(window.dockWidth - 44 - 9*(if (width < 1100) 4 else 8) >= 480)
+            assertTrue(width * (1f - window.cameraShare) in 303f..421f)
+            assertTrue(width * window.cameraShare - 40 >= 600)
+        }
+    }
+
     @Test fun keepSinglePaneInPortraitOrSmallWindows() {
         for ((w,h) in listOf(800 to 1280,900 to 900,920 to 630,960 to 430,360 to 800)) {
             assertFalse(TerminalLayout(w,h).split)
+            assertEquals(0,TerminalLayout(w,h).dockWidth)
         }
         assertEquals(700,TerminalLayout(800,1280).contentWidth)
         assertEquals(2,TerminalLayout(960,600).shortcutColumns(4,true))
