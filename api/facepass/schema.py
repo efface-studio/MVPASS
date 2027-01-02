@@ -1,7 +1,16 @@
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
+
+from .tenant_address import address
 
 Label = Annotated[
     str,
@@ -134,6 +143,14 @@ class KioskLogin(Data):
     login: str = Field(pattern=r"^[a-z0-9-]{1,63}\.[a-z0-9][a-z0-9_-]{1,31}$")
     password: str = Field(min_length=1, max_length=256, repr=False)
     platform: DevicePlatform
+
+    @field_validator("login")
+    @classmethod
+    def canonical_login(cls, value: str) -> str:
+        label, suffix = value.split(".")
+        if label.startswith("xn--"):
+            raise ValueError("영문 기관 코드를 입력하세요.")
+        return f"{address(label)}.{suffix}"
 
 
 class HelpRequest(Data):

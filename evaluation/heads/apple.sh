@@ -1,0 +1,29 @@
+#!/bin/bash
+# Same model binaries and source files as evaluation/device/rgb.sh.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/../.."
+lib=$(cd "$1" && pwd)
+kind=$2
+shift 2
+extras=()
+case "$kind" in
+  compare) entry=Compare ;;
+  motion) entry=Motion; extras=(evaluation/heads/{Depth,Session}.swift) ;;
+  *) exit 2 ;;
+esac
+work=$(mktemp -d)
+trap 'rm -f "$work"/{run,libonnxruntime.1.dylib,Vision.swift,embed.o,pad.o,face_recognition_sface_2021dec_int8.onnx,minifasnet_v2.onnx}; rmdir "$work"' EXIT
+ln -s "$lib/libonnxruntime.dylib" "$work/libonnxruntime.1.dylib"
+ln -s "$PWD/.local/lab/face_recognition_sface_2021dec_int8.onnx" "$work/"
+ln -s "$PWD/.local/motion/minifasnet_v2.onnx" "$work/"
+headers=.local/lab/onnxruntime.xcframework/ios-arm64/onnxruntime.framework/Headers
+sed '/^final class FeedView/,$d' ipad/FacePass/VisionFrame.swift > "$work/Vision.swift"
+clang++ -O3 -std=c++17 -I"$headers" -c ipad/Lab/SFace.cpp -o "$work/embed.o"
+clang++ -O3 -std=c++17 -I"$headers" -c ipad/Pilot/Presentation.cpp -o "$work/pad.o"
+swiftc -O -DMVPASS_DEVICE_BENCH -DMVPASS_FACE_TRIAL -import-objc-header ipad/Pilot/FaceModels.h \
+    ipad/Sources/FacePassCore/Engine.swift ipad/Lab/{TrialFlow,TrialAttendance,Embedder}.swift \
+    ipad/Pilot/{CircularEnrollment,RGBInput,RGBPresence,RelativeDepth,PresentationCheck,RGBSession,PresentationModel}.swift \
+    "$work/Vision.swift" evaluation/heads/{Frames,Gallery,Order,Sampler}.swift "evaluation/heads/$entry.swift" ${extras[@]+"${extras[@]}"} \
+    "$work/pad.o" "$work/embed.o" -L"$lib" -lonnxruntime -lc++ -Xlinker -rpath -Xlinker "$work" -o "$work/run"
+"$work/run" "$@"

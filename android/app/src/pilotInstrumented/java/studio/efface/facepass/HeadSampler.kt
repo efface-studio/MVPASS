@@ -1,0 +1,58 @@
+package studio.efface.facepass
+
+import android.os.SystemClock
+import com.google.mlkit.vision.face.FaceDetector
+import java.io.Writer
+import kotlin.math.roundToInt
+
+/** Single-frame evidence for a synthetic gallery. No attendance or PAD decision. */
+internal class HeadSampler {
+    private val decoder = HeadInput()
+    private val images = TrialInputs()
+    private var locator: TrialLocator? = null
+    private var dimensions = 0 to 0
+
+    fun sample(
+        e: HeadFrame, detector: FaceDetector, mesh: TrialLandmarks, models: TrialModels, output: Writer
+    ): Vector? {
+        val data = decoder.decode(e)
+        val w = data.w
+        val h = data.h
+        var count = 0
+        var width = 0
+        var center = -1
+        var phase = "ok"
+        var ready = false
+        var score = "-"
+        var result: Vector? = null
+        val start = SystemClock.elapsedRealtimeNanos()
+        try {
+            if (dimensions != (w to h)) {
+                locator = TrialLocator(w, h, 960)
+                dimensions = w to h
+            }
+            val found = detector.locate(data.input(), data.source, locator)
+            val faces = found.map { it.face }
+            count = faces.size
+            val index = foreground(faces) ?: throw Retry(if (count == 0) "none" else "crowd")
+            val face = faces[index]
+            width = face.width.roundToInt()
+            center = face.center.x.roundToInt()
+            val detail = mesh.measure(data.source, w, h, face, found[index].pitch)
+            images.aligned(data.source, w, h, detail.face, e.task == "reference")
+            result = models.embed(images.rgb)
+            ready = detail.pose.restHint == null
+            images.presentation(data.source, w, h, face)
+            score = decimal(models.assess(images.bgr).toDouble())
+        } catch (skip: Retry) {
+            if (skip.reason == "model") throw skip
+            phase = skip.reason
+        } finally {
+            images.clear()
+        }
+        val ms = (SystemClock.elapsedRealtimeNanos() - start) / 1e6
+        output.evidence("F", e.dir.name, e.key, count, width, center, phase,
+            if (result == null) 0 else 1, if (ready) 1 else 0, score, decimal(ms))
+        return result
+    }
+}

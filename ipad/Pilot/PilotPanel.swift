@@ -91,7 +91,7 @@ struct PilotPanel: View {
                 result(title:task == .attendance ? "얼굴 인증을 마치지 못했어요" : "다시 확인해 주세요",detail:message,success:false)
             }
         }
-        .frame(maxWidth:700,maxHeight:.infinity)
+        .frame(maxWidth:stage == .scanning || stage == .login ? .infinity : 700,maxHeight:.infinity)
         .padding(.horizontal,task.admin && stage != .scanning ? 20:0)
         .padding(.vertical,task.admin && stage != .scanning ? 12:0)
         .frame(maxWidth:task.admin && stage == .scanning ? .infinity : nil)
@@ -188,7 +188,7 @@ struct PilotPanel: View {
     }
 
     private func result(title: String, detail: String, success: Bool) -> some View {
-        VStack(spacing:22) {
+        let body = VStack(spacing:22) {
             Spacer()
             Image(systemName:success ? "checkmark.circle.fill" : stage == .empty ? "faceid" : "exclamationmark.circle.fill")
                 .font(.system(size:74,weight:.medium))
@@ -218,6 +218,10 @@ struct PilotPanel: View {
                 Button(t(task.admin ? "잠그고 나가기" : "다른 출석 방법 선택"),action:close).buttonStyle(MainAction())
             }
         }.multilineTextAlignment(.center)
+        return ViewThatFits(in:.vertical) {
+            body
+            ScrollView { body.fixedSize(horizontal:false,vertical:true) }
+        }
     }
 
     private func seconds(_ milliseconds: Int64) -> String {

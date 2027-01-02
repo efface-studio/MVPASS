@@ -72,6 +72,8 @@ var quantityField = new MemberPad("integer", "12", true);
 quantityField.Press("3");
 Check(quantityField.Response == "3", "수량 교체");
 
+Check(DeviceClient.IsKioskLogin("sjyc.tab1") && !DeviceClient.IsKioskLogin("중구청소년센터.tab1")
+    && !DeviceClient.IsKioskLogin("xn--abc.tab1"), "키오스크 영문 기관 코드");
 var connect = new MemberPad(kiosk: true);
 foreach (var ch in "center") connect.Press(ch.ToString());
 Check(!connect.Ready, "기관 코드만으로 키오스크 계정 제출 불가");

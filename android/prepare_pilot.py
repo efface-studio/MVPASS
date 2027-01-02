@@ -72,6 +72,17 @@ def main():
     cached = CACHE / "lab"
     with TemporaryDirectory(dir=CACHE) as folder:
         tmp = Path(folder)
+        # Open Model Zoo anti-spoof-mn3, original ONNX and upstream Apache 2.0 license.
+        stage(
+            tmp, "anti-spoof-mn3.onnx", CACHE / "anti-spoof-mn3.onnx",
+            "https://storage.openvinotoolkit.org/repositories/open_model_zoo/public/"
+            "2022.1/anti-spoof-mn3/anti-spoof-mn3.onnx",
+        )
+        stage(
+            tmp, "anti-spoof-mn3-LICENSE.txt", CACHE / "anti-spoof-mn3-LICENSE.txt",
+            "https://raw.githubusercontent.com/kirillProkofiev/training_extensions/"
+            "kp/antispoofing/LICENSE",
+        )
         stage(tmp, "face_landmarker.task", CACHE / "face_landmarker.task", MP)
         stage(tmp, "MediaPipe-Notice.txt", ROOT / "android/MediaPipe-Notice.txt")
         stage(
@@ -105,7 +116,7 @@ def main():
             (tmp / name).replace(OUT / name)
     if {p.name for p in OUT.iterdir()} != set(PINS):
         raise ValueError("시험 모델 폴더의 추가 파일을 확인해 주세요.")
-    print("Android 시험 모델 3종과 고지 파일 검증 완료")
+    print("Android 시험 모델 4종과 고지 파일 검증 완료")
 
 
 if __name__ == "__main__":

@@ -19,6 +19,15 @@ MOTION_SOURCE = (
     "d29c87568ca9b5662da803b10f217c4db20b142b/"
 )
 MOTION_FILES = {
+    "anti-spoof-mn3.onnx": (
+        "https://storage.openvinotoolkit.org/repositories/open_model_zoo/public/"
+        "2022.1/anti-spoof-mn3/anti-spoof-mn3.onnx",
+        "c4c99af04603b62d7e44f6f4daeb33e0daeccc696008c0b1d62f6f5cebbb3262",
+    ),
+    "anti-spoof-mn3-LICENSE.txt": (
+        "https://raw.githubusercontent.com/kirillProkofiev/training_extensions/kp/antispoofing/LICENSE",
+        "4d10fe5f3aa176b05b229a248866bad70b834c173f1252a814ff4748d8a13837",
+    ),
     "minifasnet_v2.onnx": (
         "minifasnet_v2.onnx",
         "d7b3cd9ba8a7ceb13baa8c4720902e27ca3112eff52f926c08804af6b6eecc7b",
@@ -44,8 +53,8 @@ def prepare_motion():
             subprocess.run(
                 [
                     "curl", "-q", "-fsSL", "--proto", "=https", "--retry", "2",
-                    "--max-time", "90", "--max-filesize", "2500000",
-                    "-o", str(path), MOTION_SOURCE + source,
+                    "--max-time", "90", "--max-filesize", "16000000" if name == "anti-spoof-mn3.onnx" else "2500000",
+                    "-o", str(path), source if source.startswith("https://") else MOTION_SOURCE + source,
                 ],
                 check=True,
             )
@@ -135,7 +144,7 @@ def make():
             SWIFT_OBJC_BRIDGING_HEADER="Pilot/FaceModels.h",
             SWIFT_ACTIVE_COMPILATION_CONDITIONS="$(inherited) MVPASS_FACE_TRIAL",
             MARKETING_VERSION="0.5.8",
-            CURRENT_PROJECT_VERSION="43",
+            CURRENT_PROJECT_VERSION="44",
             CODE_SIGN_IDENTITY="Apple Development",
             SKIP_INSTALL="NO",
             PRODUCT_NAME="FacePassPilot",

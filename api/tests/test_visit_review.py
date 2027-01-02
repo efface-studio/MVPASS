@@ -135,7 +135,9 @@ def test_missed_help_can_be_accepted_without_clearing_the_next_call(trial, monke
         d.post("help", {"language": "ja"})
         path = f"/help-calls/{d.id}"
         t.admin("POST", path, dict(id=first["id"], action="accept"), 204)
+        assert t.admin("GET", "/menu-counts")["devices"] == 2
         t.admin("POST", path, dict(id=first["id"], action="complete"), 204)
+        assert t.admin("GET", "/menu-counts")["devices"] == 1
         [finished] = t.admin("GET", "/help-calls?state=done")["items"]
         assert finished["accepted_at"] - first["requested_at"] == HELP_LIFETIME + 2
         assert finished["handler"] == "owner"

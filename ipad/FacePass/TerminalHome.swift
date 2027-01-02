@@ -131,40 +131,47 @@ struct TerminalHome: View {
         case .menu:
             GeometryReader { proxy in
                 let wide = proxy.size.width >= 560
+                let horizontal = proxy.size.width >= 860 && proxy.size.width > proxy.size.height
+                let grouped = horizontal && (!options.shortcuts.isEmpty || options.guestDesk)
                 ScrollView {
-                    VStack(alignment:.leading, spacing:wide ? 22 : 16) {
+                    VStack(alignment:.leading, spacing:horizontal ? 10 : wide ? 22 : 16) {
                         VStack(alignment:.leading, spacing:10) {
                             Text(options.heading).font(wide ? .title3.weight(.medium) : .headline).foregroundStyle(Palette.muted)
                             Text(t(options.shortcuts.isEmpty && !options.frontdesk ? "출석 방법을 선택하세요" : "이용할 서비스를 선택하세요"))
                                 .font(wide ? .largeTitle.bold() : .title2.bold()).tracking(-0.9)
-                            if kiosk.largeText {
+                            if kiosk.largeText && !grouped {
                                 Text(t("원하는 메뉴를 누르면 다음 단계가 표시돼요.")).foregroundStyle(Palette.muted)
                             }
                         }
-                        if screen.state == "ready" || options.showsFace || options.qr || options.login {
-                            VStack(alignment:.leading, spacing:12) {
-                                if !options.shortcuts.isEmpty { sectionTitle("출석 체크") }
-                                methods(width:proxy.size.width, wide:wide)
+                        if grouped {
+                            landscapeMenu(size:proxy.size)
+                                .padding(.top,12)
+                        } else {
+                            if methodCount > 0 {
+                                VStack(alignment:.leading, spacing:12) {
+                                    if !options.shortcuts.isEmpty { sectionTitle("출석 체크") }
+                                    methods(width:proxy.size.width, wide:wide, horizontal:horizontal)
+                                }
+                                .onDisappear { showFaceNotice = false }
                             }
-                            .onDisappear { showFaceNotice = false }
-                        }
-                        if !options.shortcuts.isEmpty {
-                            VStack(alignment:.leading, spacing:12) {
-                                sectionTitle("이용 신청")
-                                let count = options.shortcuts.count
-                                let columns = wide && count == 3 ? 3 : min(count,2)
-                                LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:12),count:columns),spacing:12) {
-                                    ForEach(options.shortcuts,id:\.rawValue) { entry in
-                                        service(entry,wide:wide,inline:wide && columns < 3)
+                            if !options.shortcuts.isEmpty {
+                                VStack(alignment:.leading, spacing:12) {
+                                    sectionTitle("이용 신청")
+                                    let count = options.shortcuts.count
+                                    let columns = horizontal ? min(count,count == 4 ? 4 : 3) : (wide && count == 3 ? 3 : min(count,2))
+                                    LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:12),count:columns),spacing:12) {
+                                        ForEach(options.shortcuts,id:\.rawValue) { entry in
+                                            service(entry,wide:wide,inline:horizontal || (wide && columns < 3))
+                                        }
                                     }
                                 }
                             }
-                        }
-                        if options.guestDesk {
-                            Divider()
-                            HStack(spacing:12) {
-                                deskLink("신청 내역","doc.text.magnifyingglass",.history,wide)
-                                deskLink("현장 접수","person",nil,wide)
+                            if options.guestDesk {
+                                Divider()
+                                HStack(spacing:12) {
+                                    deskLink("신청 내역","doc.text.magnifyingglass",.history,wide)
+                                    deskLink("현장 접수","person",nil,wide)
+                                }
                             }
                         }
                         if !screen.online {
@@ -172,8 +179,8 @@ struct TerminalHome: View {
                                 .foregroundStyle(Palette.warning)
                         }
                     }
-                    .padding(.vertical,18)
-                    .frame(maxWidth: 800)
+                    .padding(.vertical,horizontal ? 6 : 18)
+                    .frame(maxWidth:horizontal ? .infinity : 800)
                     .frame(maxWidth:.infinity,minHeight:proxy.size.height)
                 }
             }
@@ -193,68 +200,146 @@ struct TerminalHome: View {
             #endif
         case .login: MemberLogin(kiosk:kiosk)
         case .qr:
-            Text(t("회원 QR을 카메라에 보여 주세요")).font(.title2.bold()).multilineTextAlignment(.center)
-            if kiosk.cameraIssue == nil {
-                Feed(session:kiosk.session).accessibilityHidden(true)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 24).stroke(.white,lineWidth: 3)
-                            .aspectRatio(1,contentMode:.fit).padding(32)
-                    }.clipShape(RoundedRectangle(cornerRadius:20))
-                Text(t("회원 웹에 로그인하고 QR 코드 생성을 눌러 주세요."))
-                    .foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-            } else {
-                Spacer()
-                Text(t("전면 카메라를 켜 주세요.")).font(.headline)
-                Button(t("카메라 설정")) { kiosk.cameraAccess() }.buttonStyle(MainAction())
-                Spacer()
+            GeometryReader { frame in
+                let split = frame.size.width >= 860 && frame.size.width > frame.size.height
+                let layout = split ? AnyLayout(HStackLayout(spacing:28)) : AnyLayout(VStackLayout(spacing:16))
+                layout {
+                    if !split { qrHeading }
+                    if kiosk.cameraIssue == nil && !kiosk.qrPreviewReady {
+                        KioskSkeleton(.startup).accessibilityHidden(true)
+                    } else if kiosk.qrPreviewReady {
+                        Feed(session:kiosk.session,fullFrame:split).accessibilityHidden(true)
+                            .background(Palette.paper)
+                            .overlay {
+                                RoundedRectangle(cornerRadius:24).stroke(.white,lineWidth:3)
+                                    .aspectRatio(1,contentMode:.fit).padding(split ? 42 : 32)
+                            }.clipShape(RoundedRectangle(cornerRadius:20))
+                    }
+                    let instructions = VStack(spacing:16) {
+                        if split { qrHeading }
+                        if kiosk.cameraIssue == nil {
+                            Text(t("회원 웹에 로그인하고 QR 코드 생성을 눌러 주세요."))
+                                .foregroundStyle(Palette.muted)
+                        } else {
+                            Text(t("전면 카메라를 켜 주세요.")).font(.headline)
+                            Button(t("카메라 설정")) { kiosk.cameraAccess() }.buttonStyle(MainAction())
+                        }
+                        home
+                    }.multilineTextAlignment(.center)
+                    ViewThatFits(in:.vertical) {
+                        instructions.fixedSize(horizontal:false,vertical:true)
+                        ScrollView { instructions }
+                    }
+                    .frame(width:split && kiosk.cameraIssue == nil ? min(360,frame.size.width*0.32) : nil)
+                    .layoutPriority(1)
+                }.frame(maxWidth:.infinity,maxHeight:.infinity)
             }
-            home
         case .sending:
             KioskSkeleton(kiosk.loading)
         case let .done(message,name,time):
-            Spacer()
-            Image(systemName:"checkmark.circle.fill").font(.system(size:74)).foregroundStyle(Palette.green)
-            Text(t(message)).font(.title2.bold()).foregroundStyle(Palette.green)
-            Text(name).privacySensitive().font(.title.bold()).multilineTextAlignment(.center)
-                .lineLimit(4).minimumScaleFactor(0.7)
-            Text(KioskTime.checkIn(time))
-                .font(.title3.monospacedDigit()).foregroundStyle(Palette.muted)
-            Spacer()
-            Button(t("다음 사람 출석")) { kiosk.choose(.home) }.buttonStyle(MainAction())
+            resultPane {
+                Spacer()
+                Image(systemName:"checkmark.circle.fill").font(.system(size:74)).foregroundStyle(Palette.green)
+                Text(t(message)).font(.title2.bold()).foregroundStyle(Palette.green)
+                Text(name).privacySensitive().font(.title.bold()).multilineTextAlignment(.center)
+                    .lineLimit(4).minimumScaleFactor(0.7)
+                Text(KioskTime.checkIn(time))
+                    .font(.title3.monospacedDigit()).foregroundStyle(Palette.muted)
+                Spacer()
+                Button(t("다음 사람 출석")) { kiosk.choose(.home) }.buttonStyle(MainAction())
+            }
         case .error(let text):
-            Spacer()
-            Image(systemName:"exclamationmark.circle").font(.system(size:50)).foregroundStyle(Palette.warning)
-            Text(t(text)).font(.title2.bold()).multilineTextAlignment(.center)
-            Spacer()
-            home
+            resultPane {
+                Spacer()
+                Image(systemName:"exclamationmark.circle").font(.system(size:50)).foregroundStyle(Palette.warning)
+                Text(t(text)).font(.title2.bold()).multilineTextAlignment(.center)
+                Spacer()
+                home
+            }
         }
     }
 
+    private func resultPane<Content: View>(@ViewBuilder content: @escaping () -> Content) -> some View {
+        GeometryReader { area in
+            ScrollView {
+                VStack(spacing:16,content:content)
+                    .frame(maxWidth:.infinity,minHeight:area.size.height)
+            }
+        }
+    }
+
+    private var qrHeading: some View {
+        Text(t("회원 QR을 카메라에 보여 주세요")).font(.title2.bold()).multilineTextAlignment(.center)
+    }
+
     private var home: some View {
-        Button(t("처음으로")) { kiosk.choose(.home) }.frame(minHeight:44)
+        Button { kiosk.choose(.home) } label: {
+            Label(t("처음으로"),systemImage:"house").font(.title3.bold())
+                .frame(minWidth:120,minHeight:62).contentShape(Rectangle())
+        }.buttonStyle(KioskMenuStyle())
     }
 
     private func sectionTitle(_ text: String) -> some View {
         Text(t(text)).font(.title3.weight(.semibold)).foregroundStyle(Palette.muted).accessibilityAddTraits(.isHeader)
     }
 
+    private var canScan: Bool { screen.state == "ready" || options.face || (options.pilotEnabled && screen.online) }
+    private var showFace: Bool { canScan || options.showsFace }
+    private var methodCount: Int { [showFace,options.qr,options.login].filter { $0 }.count }
+
+    private func landscapeMenu(size: CGSize) -> some View {
+        let shortcuts = options.shortcuts
+        let pairs = (shortcuts.count + 1) / 2
+        let serviceRows = pairs + (options.guestDesk ? 1 : 0)
+        let rows = CGFloat(max(methodCount,serviceRows))
+        let available = size.height - (kiosk.largeText ? 174 : 152)
+        let span = min(137 * rows,max(88 * rows,available + 12))
+        let leftWidth = (size.width - 32) * 0.36
+        return HStack(alignment:.top,spacing:32) {
+            if methodCount > 0 {
+                VStack(alignment:.leading,spacing:12) {
+                    sectionTitle("출석 체크")
+                    methods(width:leftWidth,wide:true,horizontal:true,stacked:true)
+                }
+                .frame(width:leftWidth)
+                .environment(\.menuRowHeight,span / CGFloat(methodCount) - 12)
+                .onDisappear { showFaceNotice = false }
+            }
+            VStack(alignment:.leading,spacing:12) {
+                sectionTitle("이용 신청")
+                ForEach(0..<pairs,id:\.self) { row in
+                    HStack(spacing:12) {
+                        ForEach(Array(shortcuts.dropFirst(row*2).prefix(2)),id:\.rawValue) { entry in
+                            service(entry,wide:true,inline:true)
+                        }
+                    }
+                }
+                if options.guestDesk {
+                    HStack(spacing:12) {
+                        deskLink("신청 내역","doc.text.magnifyingglass",.history,true)
+                        deskLink("현장 접수","person",nil,true)
+                    }
+                }
+            }
+            .environment(\.menuRowHeight,span / CGFloat(serviceRows) - 12)
+        }
+    }
+
     @ViewBuilder
-    private func methods(width: CGFloat, wide: Bool) -> some View {
-        let canScan = screen.state == "ready" || options.face || (options.pilotEnabled && screen.online)
-        let showFace = canScan || options.showsFace
+    private func methods(width: CGFloat, wide: Bool, horizontal: Bool, stacked: Bool = false) -> some View {
         let compact = !wide && showFace && options.qr && options.login
-        let vertical = width < 305 || (!wide && kiosk.largeText)
-        let layout = vertical ? AnyLayout(VStackLayout(spacing:10)) : AnyLayout(HStackLayout(spacing:wide ? 12 : 8))
+        let vertical = stacked || width < 305 || (!wide && kiosk.largeText)
+        let layout = vertical ? AnyLayout(VStackLayout(spacing:stacked ? 12 : 10)) : AnyLayout(HStackLayout(spacing:wide ? 12 : 8))
         layout {
             if showFace {
                 let note = canScan ? nil : (options.faceStatus == "unsupported" ? "지원 안 됨" : "준비 중")
-                method("얼굴 인증","faceid",.face,wide,vertical,compact,note)
+                method("얼굴 인증","faceid",.face,wide,vertical || horizontal,compact,note)
             }
             if options.qr {
-                method("QR 출석","qrcode.viewfinder",.qr,wide,vertical,compact).disabled(!screen.online)
+                method("QR 출석","qrcode.viewfinder",.qr,wide,vertical || horizontal,compact).disabled(!screen.online)
             }
             if options.login {
-                method("회원 로그인","person.crop.circle",.login,wide,vertical,compact).disabled(!screen.online)
+                method("회원 로그인","person.crop.circle",.login,wide,vertical || horizontal,compact).disabled(!screen.online)
             }
         }
         if showFaceNotice && showFace && !canScan {
@@ -290,7 +375,19 @@ struct TerminalHome: View {
     }
 }
 
+private struct MenuRowHeight: EnvironmentKey {
+    static let defaultValue: CGFloat? = nil
+}
+
+private extension EnvironmentValues {
+    var menuRowHeight: CGFloat? {
+        get { self[MenuRowHeight.self] }
+        set { self[MenuRowHeight.self] = newValue }
+    }
+}
+
 struct KioskTile: View {
+    @Environment(\.menuRowHeight) private var menuHeight
     @Environment(\.visitor) private var t
     let title: String
     let icon: String
@@ -311,10 +408,16 @@ struct KioskTile: View {
     }()
 
     var body: some View {
+        let grouped = menuHeight != nil
         let row = horizontal && (large || wide)
+        let shape = RoundedRectangle(cornerRadius:grouped ? 18 : wide ? 26 : 20,style:.continuous)
+        let primary = grouped ? Color(red:239/255,green:245/255,blue:1) : Color(red:244/255,green:245/255,blue:247/255)
+        let secondary: Color = grouped ? .white : .clear
         let layout = row ? AnyLayout(HStackLayout(spacing:wide ? 16 : 10)) : AnyLayout(VStackLayout(spacing:wide ? 14 : 9))
-        let iconSize: CGFloat = compact ? 54 : wide ? (large && !row ? 110 : 74) : (large && !row ? 68 : 54)
-        let fontSize = compact ? min(tileSize * 0.72, 18) : wide ? min(tileSize + (large ? 5 : 0),38) : min(tileSize * (large ? 0.85 : 0.75),28)
+        let iconSize: CGFloat = grouped ? (large ? 64 : 52) : compact ? 54 : wide ? (large && !row ? 110 : 74) : (large && !row ? 68 : 54)
+        let baseSize = compact ? min(tileSize * 0.72, 18) : wide ? min(tileSize + (large ? 5 : 0),38) : min(tileSize * (large ? 0.85 : 0.75),28)
+        let fontSize = grouped ? min(tileSize + (large ? 2 : -2),large ? 31 : 26) : baseSize
+        let baseHeight: CGFloat = wide ? (row ? (large ? 114 : 94) : large ? 222 : 150) : (row ? 96 : 132)
         layout {
             Group {
                 if let artwork = Self.illustrations[icon] {
@@ -333,16 +436,20 @@ struct KioskTile: View {
                         .foregroundStyle(Palette.muted)
                 }
             }
-            if row && !large {
+            if row && (grouped ? large && note == nil : !large) {
                 Spacer(minLength:0)
-                Image(systemName:"chevron.right").font(.headline).foregroundStyle(Palette.muted).accessibilityHidden(true)
+                Image(systemName:"chevron.right").font(.headline).foregroundStyle(grouped ? Color.accentColor : Palette.muted).accessibilityHidden(true)
             }
         }
-        .padding(.vertical,large && wide ? 18 : 10).padding(.horizontal,compact ? 4 : 8)
-        .frame(maxWidth:.infinity,minHeight:wide ? (row ? 114 : large ? 222 : 150) : (row ? 96 : 132),
-               alignment:row ? .leading : .center)
-        .background(large ? Color(red:244/255,green:245/255,blue:247/255) : Color.clear,
-                    in:RoundedRectangle(cornerRadius:wide ? 26 : 20,style:.continuous))
+        .padding(.vertical,grouped ? 6 : large && wide ? 18 : 10)
+        .padding(.horizontal,grouped ? 18 : compact ? 4 : 8)
+        .frame(maxWidth:.infinity,minHeight:menuHeight ?? baseHeight,alignment:row ? .leading : .center)
+        .background(large ? primary : secondary,in:shape)
+        .overlay {
+            if grouped && !large {
+                shape.strokeBorder(Color(red:220/255,green:227/255,blue:236/255),lineWidth:1)
+            }
+        }
         .contentShape(Rectangle())
     }
 }
@@ -460,22 +567,27 @@ struct MemberLogin: View {
     var body: some View {
         GeometryReader { frame in
             let wide = frame.size.width >= 540
+            let split = frame.size.width >= 860 && frame.size.width > frame.size.height
             let tall = wide && frame.size.height >= 780
             let compact = frame.size.height < 560
             let gap: CGFloat = compact ? 8 : tall ? 32 : 16
             let actionHeight: CGFloat = compact ? 52 : tall ? 86 : 60
             VStack(spacing:gap) {
                 ScrollView {
-                    VStack(spacing:gap) {
-                        VStack(spacing:compact ? 4 : 10) {
-                            Text(t(purpose) + (pad.secret ? "   2 / 2" : "   1 / 2"))
-                                .font(wide ? .title2.bold() : .headline).foregroundStyle(brand.ink)
-                            Text(t(prompt))
-                                .font(wide ? .system(size:kiosk.largeText ? 46 : 38,weight:.bold) : .title2.bold())
-                                .accessibilityAddTraits(.isHeader).accessibilityFocused($prompting)
-                                .multilineTextAlignment(.center)
+                    let layout = split ? AnyLayout(HStackLayout(spacing:32)) : AnyLayout(VStackLayout(spacing:gap))
+                    layout {
+                        VStack(spacing:gap) {
+                            VStack(spacing:compact ? 4 : 10) {
+                                Text(t(purpose) + (pad.secret ? "   2 / 2" : "   1 / 2"))
+                                    .font(wide ? .title2.bold() : .headline).foregroundStyle(brand.ink)
+                                Text(t(prompt))
+                                    .font(wide ? .system(size:split ? (kiosk.largeText ? 36 : 30) : (kiosk.largeText ? 46 : 38),weight:.bold) : .title2.bold())
+                                    .accessibilityAddTraits(.isHeader).accessibilityFocused($prompting)
+                                    .multilineTextAlignment(.center)
+                            }
+                            display(wide:wide,height:compact ? 52 : tall ? 92 : 66)
                         }
-                        display(wide:wide,height:compact ? 52 : tall ? 92 : 66)
+                        .frame(width:split ? frame.size.width * 0.35 : nil)
                         MemberKeys(pad:$pad,wide:wide,tall:tall,touch:{ kiosk.touch() },compact:compact)
                     }
                     .frame(maxWidth:.infinity,minHeight:max(0,frame.size.height-actionHeight-gap))
@@ -494,7 +606,7 @@ struct MemberLogin: View {
                 }.font(wide ? .system(size:25,weight:.bold) : .headline).buttonStyle(KioskMenuStyle())
                     .fixedSize(horizontal:false,vertical:true)
             }
-            .privacySensitive().frame(maxWidth:700).frame(maxWidth:.infinity)
+            .privacySensitive().frame(maxWidth:split ? .infinity : 700).frame(maxWidth:.infinity)
         }
         .onDisappear { pad = MemberPad(connecting:connecting) }
         if confirm == nil && size == .regular { DeskFooter(kiosk:kiosk,back:false,done:false) }

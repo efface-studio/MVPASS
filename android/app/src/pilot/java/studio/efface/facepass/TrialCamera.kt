@@ -8,6 +8,9 @@ import androidx.camera.core.ImageProxy
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetector
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
+import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.min
 
@@ -49,23 +52,42 @@ internal class TrialPacer {
     }
 }
 
-/** Synchronous on the kiosk's serial worker. The caller owns and closes the ImageProxy. */
-@androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
-internal class TrialCamera(context: Context, private val enrolling: Boolean,
-                           gallery: List<List<Vector>>, private val detector: FaceDetector) : AutoCloseable {
-    private val power = context.getSystemService(PowerManager::class.java)
-    private val session = TrialSession(enrolling, gallery)
-    private val inputs = TrialInputs()
-    private val models = TrialModels(context)
-    private val mesh = try { TrialLandmarks(context) } catch (e: Throwable) {
+/** Only stateless inference engines are shared on the serial worker. Input buffers
+ * are wiped by each model. Galleries, images and challenge state stay per visit. */
+internal class TrialWeights(context: Context) : AutoCloseable {
+    val models = TrialModels(context)
+    val mesh = try { TrialLandmarks(context) } catch (e: Throwable) {
         models.close()
         throw e
     }
+    override fun close() {
+        try { mesh.close() } finally { models.close() }
+    }
+}
+
+/** Synchronous on the kiosk's serial worker. The caller owns and closes the ImageProxy. */
+@androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
+internal class TrialCamera(context: Context, private val enrolling: Boolean,
+                           gallery: List<List<Vector>>, private val detector: FaceDetector,
+                           shared: TrialWeights? = null) : AutoCloseable {
+    private val power = context.getSystemService(PowerManager::class.java)
+    private val session = TrialSession(enrolling, gallery)
+    private val inputs = TrialInputs()
+    private val owned = if (shared == null) TrialWeights(context) else null
+    private val engines = shared ?: checkNotNull(owned)
+    private val models = engines.models
+    private val mesh = engines.mesh
     private var pacing = TrialPacer()
     private var lastCapture: Long? = null
     private var lastWork: Long? = null
+    private var previousWorkMs = 0L
     private var geometry: Triple<Int, Int, Int>? = null
     private var locator: TrialLocator? = null
+    private var nearby: TrialLocator? = null
+    private val compact = !android.os.Process.is64Bit()
+    private val padWorker = if (compact && !enrolling && Runtime.getRuntime().availableProcessors() >= 6)
+        Executors.newSingleThreadExecutor() else null
+    private var singleCloseFace = false
     private var lastUpdate = TrialUpdate("카메라를 바라봐 주세요")
 
     fun analyze(proxy: ImageProxy, nowMs: Long): TrialUpdate {
@@ -97,25 +119,70 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
         fun plane(i: Int) = proxy.planes[i].let { TrialYuv.Plane(it.buffer, it.rowStride, it.pixelStride) }
         val source = TrialYuv(proxy.width, proxy.height, rotation, plane(0), plane(1), plane(2))
         val input = InputImage.fromMediaImage(image, rotation)
-        val observation = process(input, source, w, h, captured)
-        pacing.observe(SystemClock.elapsedRealtime() - nowMs, observation.boxes.isNotEmpty())
+        val observation = process(input, source, w, h, captured, nowMs)
+        previousWorkMs = SystemClock.elapsedRealtime() - nowMs
+        pacing.observe(previousWorkMs, observation.boxes.isNotEmpty())
+        if (android.util.Log.isLoggable("MvTrialTiming", android.util.Log.DEBUG)) {
+            // Opt-in ADB diagnostics only. No user, gallery position, images or model scores.
+            val phase = when {
+                observation.failure == "check_timeout" -> "timeout"
+                observation.failure == "motion" -> "motion"
+                observation.failure == "presentation" -> "presentation"
+                observation.failure == "capture_gap" -> "gap"
+                observation.failure != null -> "retry"
+                observation.samples.isNotEmpty() || observation.match != null -> "done"
+                observation.boxes.isEmpty() -> "search"
+                !enrolling -> "check"
+                observation.preparation != null -> "front"
+                else -> "sweep"
+            }
+            android.util.Log.d("MvTrialTiming", "work=$previousWorkMs gap=$elapsed phase=$phase progress=${observation.progress} stage=${session.attendanceStage}")
+        }
         lastUpdate = observation
         return observation
     }
 
-    internal fun process(input: InputImage, source: TrialYuv, w: Int, h: Int, captured: Long): TrialUpdate {
-        if (locator?.w != source.w || locator?.h != source.h)
+    internal fun process(input: InputImage, source: TrialYuv, w: Int, h: Int, captured: Long, arrived: Long = captured): TrialUpdate {
+        if (locator?.w != source.w || locator?.h != source.h) {
             locator = TrialLocator(source.w, source.h, 960)
-        val detections = detector.locate(input, source, locator)
+            nearby = null
+            singleCloseFace = false
+        }
+        // Reduce only the full-field locator on slow 32-bit tablets. Keep the
+        // original pixels for landmarks, PAD and identity, and reacquire at 960.
+        val limit = max(w,h) * 0.18
+        val quick = if (singleCloseFace) nearby ?: TrialLocator(source.w, source.h, 640).also { nearby = it } else null
+        var detections = detector.locate(input, source, quick ?: locator)
+        if (quick != null && (detections.singleOrNull()?.face?.width ?: 0.0) < limit)
+            detections = detector.locate(input, source, locator)
+        singleCloseFace = compact && (detections.singleOrNull()?.face?.width ?: 0.0) >= limit
         val faces = detections.map { it.face }
         return try {
-            session.frame(faces, w, h, captured) { selected ->
+            session.frame(faces, w, h, captured, previousWorkMs, arrived) { selected ->
                 val face = faces[selected]
                 val detail = mesh.measure(source, w, h, face, detections[selected].pitch)
                 val quality = inputs.aligned(source, w, h, detail.face, enrolling)
-                TrialObservation(detail.pose, quality, inputs.signature(), { models.embed(inputs.rgb) }) {
+                val worker = padWorker
+                if (enrolling) {
+                    TrialObservation(detail.pose, quality, inputs.signature(), { models.embed(inputs.rgb) }) {
+                        inputs.presentation(source, w, h, face)
+                        models.assess(inputs.bgr)
+                    }
+                } else {
+                    // Only the camera worker reads the ImageProxy. The two ONNX sessions
+                    // consume separate tensors. Drain the task even on embedding failure
+                    // before the finally block clears or recycles this frame's buffers.
                     inputs.presentation(source, w, h, face)
-                    models.assess(inputs.bgr)
+                    inputs.faceCrop(source, w, h, face)
+                    fun evaluate() = models.assess(inputs.bgr) to models.assessCrop(inputs.crop)
+                    val check = worker?.let { CompletableFuture.supplyAsync({ evaluate() }, it) }
+                    val scores: Pair<Float, Float>
+                    val vector = try {
+                        models.embed(inputs.rgb)
+                    } finally {
+                        scores = try { check?.join() ?: evaluate() } catch (_: CompletionException) { throw Retry("model") }
+                    }
+                    TrialObservation(detail.pose, quality, inputs.signature(), { vector }, scores.second) { scores.first }
                 }
             }
         } finally {
@@ -125,15 +192,17 @@ internal class TrialCamera(context: Context, private val enrolling: Boolean,
 
     fun interrupted() {
         session.interrupted()
+        singleCloseFace = false
         lastCapture = null
         lastWork = null
+        previousWorkMs = 0L
         lastUpdate = TrialUpdate("정면을 한 번 더 확인할게요")
         pacing = TrialPacer()
     }
 
     override fun close() {
         inputs.clear()
-        // The kiosk worker owns the stateless ML Kit detector, not this visit.
-        try { mesh.close() } finally { models.close() }
+        padWorker?.shutdown()
+        owned?.close()
     }
 }

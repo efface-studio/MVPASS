@@ -59,7 +59,7 @@
     width:100%;
     gap:8px;
   }
-  .shell :is(.people-list, .device-list) .list-buttons:has(> .excel-button) > .btn {
+  .shell :is(.people-list, .device-list) .list-buttons:has(> .excel-button) > .btn:not(.people-list .excel-button) {
     width:100%; min-width:0; margin:0; min-height:44px;
   }
   .shell :is(.people-list,.device-list) .list-buttons:has(> .excel-button) > .btn:last-child:nth-child(odd) {
@@ -70,4 +70,8 @@
   .shell .device-list .list-filters .search{grid-column:1/-1;}
   .shell .device-list .list-filters .list-count {order:1;justify-self:end;}
   .shell .device-list .list-filters .pick-trigger {width:100%;}
+}
+.desk-shell :is(.people-list,.staff-heading) .excel-selection {
+  position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
 }

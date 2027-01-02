@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import type { Device, Person, Permission } from "../src/lib/types";
+import type { Device, Person, Permission, Session } from "../src/lib/types";
 
 const button = (page:Page,name:string) => page.getByRole("button",{name,exact:true});
 
@@ -213,6 +213,44 @@ test("기관 최고 관리자는 로고와 강조색을 바꿀 수 없다",async
   await expect(page.getByLabel("로고 파일")).toHaveCount(0);
 });
 
+test("한글 주소에서도 키오스크 아이디는 영문 기관 코드를 사용한다",async({page})=>{
+  const name = "중구청소년센터";
+  const slug = new URL("https://" + name + ".example").hostname.split(".")[0];
+  await page.route("**/v1/admin/me",async route=>{
+    const response = await route.fetch();
+    const session: Session = await response.json();
+    await route.fulfill({response,json:{...session,slug,kiosk_code:"sjyc"}});
+  });
+  await page.route("**/v1/admin/devices/accounts",async route=>{
+    const body = route.request().postDataJSON();
+    expect(body.account.login).toBe("desk-01");
+    await route.fulfill({status:201,json:{device_id:crypto.randomUUID(),kiosk_login:"sjyc.desk-01"}});
+  });
+  await page.reload();
+  await page.getByRole("link",{name:/^키오스크/}).click();
+  await button(page,"계정 만들기").click();
+  const create = page.getByRole("dialog",{name:"키오스크 계정 만들기"});
+  await expect(create).toContainText("sjyc.");
+  await expect(create).not.toContainText("xn--");
+  await create.getByLabel("단말 이름").fill("안내 데스크");
+  await create.getByLabel("키오스크 아이디").fill("Desk-01");
+  for(const width of [320,390,768,1360]){
+    await page.setViewportSize({width,height:820});
+    await expect.poll(()=>create.locator(".kiosk-login-id").evaluate(element=>{
+      const input=element.querySelector("input");
+      return element.scrollWidth<=element.clientWidth+1 && !!input && input.clientWidth>=60;
+    })).toBe(true);
+  }
+  const password = crypto.randomUUID();
+  await create.getByLabel("비밀번호",{exact:true}).fill(password);
+  await create.getByLabel("비밀번호 확인").fill(password);
+  await create.getByRole("button",{name:"계정 만들기"}).click();
+  const saved = page.getByRole("dialog",{name:"키오스크 계정 저장 완료"});
+  await expect(saved.getByLabel("키오스크 아이디")).toHaveValue("sjyc.desk-01");
+  await expect(saved.getByRole("button",{name:/이전 앱용 아이디 복사/})).toHaveCount(0);
+  await expect(saved).not.toContainText("xn--");
+});
+
 test("관리자는 키오스크별 아이디를 만들고 비밀번호를 재설정할 수 있다", async ({page})=>{
   await page.getByRole("link",{name:/^키오스크/}).click();
   await button(page,"계정 만들기").click();
@@ -320,10 +358,13 @@ test("키오스크 앱 설치 링크를 발급하고 QR을 다시 본 뒤 회수
 test("키오스크에서 요청한 언어로 직원 호출을 확인하고 닫는다", async ({page}) => {
   const calls = page.getByRole("region",{name:"키오스크 직원 호출"});
   await expect(calls.getByText(/일본어 안내 요청/)).toBeVisible();
+  const badge = page.locator(".rail a[href='#devices'] .menu-count");
+  await expect(badge).toHaveText("1");
   await calls.getByRole("button",{name:"호출 확인"}).click();
   await expect(calls.getByText(/응대 중/)).toBeVisible();
   await calls.getByRole("button",{name:"응대 완료"}).click();
   await expect(calls).toHaveCount(0);
+  await expect(badge).toHaveCount(0);
   await page.getByRole("link",{name:/^키오스크/}).click();
   await button(page,"호출 내역").click();
   const history=page.getByRole("dialog",{name:"직원 호출 내역"});

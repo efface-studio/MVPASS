@@ -8,6 +8,7 @@ import "./applications.css";
 import "../console.css";
 import "./devices.css";
 import "./management.css";
+import "../desk.css";
 
 export const metadata = {
   title: "MovePass · 관리자",

@@ -2,6 +2,7 @@
 !requirements.txt
 !facepass/
 !facepass/*.py
+!facepass/facility_layout.xlsx
 !migrations/
 !migrations/*.sql
 !container.py

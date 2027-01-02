@@ -25,6 +25,11 @@ const button=(page:Page,name:string)=>page.getByRole("button",{name,exact:true})
 const option=(page:Page,name:string)=>page.getByRole("checkbox",{name,exact:true});
 const heading=(page:Page,name:string)=>page.getByRole("heading",{name,exact:true});
 
+async function modifyCompany(page:Page, row:ReturnType<Page["locator"]>) {
+  await row.locator(".desk-pick").click();
+  await page.getByRole("link",{name:"기관 정보 수정",exact:true}).click();
+}
+
 test("운영자가 기관을 개설하고 사용 중인 기관의 기능과 이용 상태를 제어한다",async({page,context})=>{
   const username=process.env.FP_TEST_CONTROL_LOGIN, key=process.env.FP_TEST_CONTROL_PASSWORD;
   test.skip(!username?.startsWith("browser-")||!key,"격리된 운영자 테스트 DB 설정 필요");
@@ -38,7 +43,7 @@ test("운영자가 기관을 개설하고 사용 중인 기관의 기능과 이�
   await page.getByLabel("운영자 아이디").fill(username);
   await page.getByLabel("비밀번호").fill(key);
   await button(page,"로그인").click();
-  await expect(heading(page,"기업·기관 관리")).toBeVisible();
+  await expect(heading(page,"기업·기관 목록")).toBeVisible();
   await expect(page.locator(".brand-link img")).toHaveAttribute("src",logo);
   await page.getByRole("link",{name:"기관 추가"}).click();
   await page.getByLabel("기업·기관명",{exact:true}).fill("테스트 교육관");
@@ -108,7 +113,7 @@ test("운영자가 기관을 개설하고 사용 중인 기관의 기능과 이�
   await option(page,"담당자 수동 출석").check();
   await expect(option(page,"사용자 관리")).toBeChecked();
   await button(page,"기관 생성").click();
-  const link=page.getByRole("link",{name:new RegExp(code+"\\.mvpass\\.kr")}).filter({hasText:"테스트 교육관"});
+  const link=page.locator(".desk-companies tbody tr").filter({hasText:code+".mvpass.kr"}).filter({hasText:"테스트 교육관"});
   await expect(page.getByRole("link",{name:"https://"+code+".mvpass.kr/admin"})).toBeVisible();
   await expect(link).toBeVisible();
 
@@ -138,7 +143,7 @@ test("운영자가 기관을 개설하고 사용 중인 기관의 기능과 이�
 
   await page.bringToFront();
   await page.setViewportSize({width:390,height:844});
-  await link.click();
+  await modifyCompany(page,link);
   await expect(heading(page,"테스트 교육관")).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
   const settingsNav=page.locator(".op-sections");
@@ -206,7 +211,7 @@ test("운영자가 기관을 개설하고 사용 중인 기관의 기능과 이�
   await expect(heading(customer,"예약 관리")).toBeVisible();
   expect(failed).toEqual([]);
   await page.bringToFront();
-  await link.click();
+  await modifyCompany(page,link);
   await button(page,"기관 이용 일시 중지").click();
   await page.getByRole("dialog").getByRole("button",{name:"일시 중지",exact:true}).click();
   await expect(link.getByText("일시 중지")).toBeVisible();
@@ -214,11 +219,11 @@ test("운영자가 기관을 개설하고 사용 중인 기관의 기능과 이�
   await customer.evaluate(()=>window.dispatchEvent(new Event("focus")));
   await expect(heading(customer,"관리자 로그인")).toBeVisible();
   await page.bringToFront();
-  await link.click();
+  await modifyCompany(page,link);
   await button(page,"기관 이용 재개").click();
   await page.getByRole("dialog").getByRole("button",{name:"이용 재개",exact:true}).click();
   await expect(link.getByText("이용 중")).toBeVisible();
-  await link.click();
+  await modifyCompany(page,link);
   await page.getByRole("link",{name:"주소·이용 정책",exact:true}).first().click();
   const settings=page.locator(".op-settings");
   await settings.locator('input[name=admin_hours]').fill("2");
@@ -397,7 +402,7 @@ test("운영자는 임의 기관에 시설 운영 예시를 적용하고 개별 
   await expect(page.locator(".op-hours")).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
   await button(page,"기관 생성").click();
-  await page.getByRole("link",{name:new RegExp(code+"\\.mvpass\\.kr")}).filter({hasText:"테스트 창작소"}).click();
+  await modifyCompany(page,page.locator(".desk-companies tbody tr").filter({hasText:code+".mvpass.kr"}).filter({hasText:"테스트 창작소"}));
   await expect(page.getByLabel("거주지 기준 지역")).toHaveValue("서구");
   await expect(page.getByLabel("공간 예약 메뉴")).toHaveValue("작업실 사용");
   await expect(option(page,"동반 회원 등록·현장 대조")).not.toBeChecked();
@@ -408,8 +413,8 @@ test("운영자는 임의 기관에 시설 운영 예시를 적용하고 개별 
   await expect(page.getByRole("group",{name:"기관 관리자가 선택할 수 있는 단위"}).getByLabel("15분")).toBeChecked();
   await page.getByLabel("거주지 기준 지역").fill("연수구");
   await button(page,"변경 사항 저장").click();
-  await expect(heading(page,"기업·기관 관리")).toBeVisible();
+  await expect(heading(page,"기업·기관 목록")).toBeVisible();
   await page.reload();
-  await page.getByRole("link",{name:new RegExp(code+"\\.mvpass\\.kr")}).filter({hasText:"테스트 창작소"}).click();
+  await modifyCompany(page,page.locator(".desk-companies tbody tr").filter({hasText:code+".mvpass.kr"}).filter({hasText:"테스트 창작소"}));
   await expect(page.getByLabel("거주지 기준 지역")).toHaveValue("연수구");
 });

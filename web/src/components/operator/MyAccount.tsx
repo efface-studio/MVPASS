@@ -4,7 +4,8 @@ import {
 } from "lucide-react";
 import { SessionDevices } from "../SessionDevices";
 import { request, useResource } from "@/lib/api";
-import { Loading, Modal } from "../Shared";
+import { Loading, Modal, Pill } from "../Shared";
+import { DeskHeading } from "../desk/DeskHeading";
 import PasswordField from "../member/PasswordField";
 import { actions, updated, type WorkspaceProps } from "./options";
 
@@ -42,7 +43,7 @@ export function MyAccount({user, revision, logout, exit, onChanged}: Props) {
   const close = () => open(undefined);
   const expiry = new Date((data?.expires_at ?? user.expires_at) * 1000).toISOString();
   return <div className="operator-account">
-    <h1>내 계정</h1>
+    <DeskHeading title="내 계정"/>
     <header className="operator-identity">
       <span aria-hidden>{user.login.charAt(0).toUpperCase()}</span>
       <div><strong>{user.login}</strong><p>무브패스 서비스 운영자</p></div>
@@ -58,7 +59,7 @@ export function MyAccount({user, revision, logout, exit, onChanged}: Props) {
         <div className="security-line">
           <Clock3 aria-hidden/>
           <div><h3>현재 로그인 만료</h3><p><time dateTime={expiry}>{updated(expiry)}</time></p></div>
-          <span className="session-badge">접속 중</span>
+          <Pill tone="good">접속 중</Pill>
         </div>
         <div className="security-line">
           <Monitor aria-hidden/>

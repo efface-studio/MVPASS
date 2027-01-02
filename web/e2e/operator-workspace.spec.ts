@@ -17,10 +17,11 @@ async function directory(page: Page) {
   await page.getByLabel("운영자 아이디").fill(operator);
   await page.getByLabel("비밀번호").fill(password);
   await button(page, "로그인").click();
-  const entry = page.locator(".op-workspaces li");
+  const entry = page.locator(".desk-companies tbody tr");
   await expect(entry).toHaveCount(1);
   await expect(entry).toContainText(organization + ".mvpass.kr");
-  return entry;
+  await entry.locator(".desk-pick").click();
+  return page.locator(".desk-inspect-body");
 }
 
 test.beforeEach(() => {
@@ -81,8 +82,8 @@ test("운영자 화면에서 기관 사용자 정보와 상태를 변경하고 �
 test("작은 화면에서 전체 업무로 이동하며 운영자 로그아웃 시 다른 탭의 기관 화면도 닫는다", async ({page,context}) => {
   await page.setViewportSize({width:320,height:740});
   const entry = await directory(page);
-  const href = await entry.locator("a.op-row").getAttribute("href");
-  await entry.locator("a.op-row").click();
+  const href = await entry.getByRole("link",exact("기관 정보 수정")).getAttribute("href");
+  await entry.getByRole("link",exact("기관 정보 수정")).click();
   await page.getByRole("link",{name:/기관 업무 열기$/}).click();
   await expect(page.locator(".managed-shell")).toBeVisible();
   await button(page,"메뉴 열기").click();

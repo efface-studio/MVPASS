@@ -178,13 +178,18 @@ def people(
     offset: int = Query(0, ge=0, le=1000000),
     ctx: Admin = Depends(admin),
     excel: bool = False,
+    picked: list[UUID] | None = Query(None, max_length=25),
 ):
+    if picked and not excel:
+        raise HTTPException(422, "선택 항목은 Excel 저장 시에만 지정할 수 있습니다.")
     if excel:
         sheets.require(ctx)
         limit, offset = sheets.FETCH_ROWS, 0
     ctx.contract.require("people")
     site = ctx.allow_site(site_id)
-    rows = directory(ctx, site, filters, limit, offset)
+    rows = directory(ctx, site, filters, limit, offset, picked)
+    if picked and (len(rows) != len(picked) or {r["id"] for r in rows} != set(picked)):
+        raise HTTPException(409, "선택한 사용자가 변경되었습니다. 목록을 다시 확인해 주세요.")
     if not filters.account:
         for row in rows:
             row.pop("web_login")
@@ -438,7 +443,7 @@ def devices(site_id: UUID | None = None, ctx: Admin = Depends(admin)):
     return ctx.conn.execute(
         """SELECT d.id,d.name,d.platform,d.purpose,d.local_sync,d.site_id,w.name AS site_name,d.app_version,d.model_version,
             d.state,d.health,d.memory_mb,d.last_seen,coalesce(d.last_seen>now()-interval '135 seconds',false) AS online,
-            o.slug || '.' || a.login AS kiosk_login,
+            o.kiosk_code || '.' || a.login AS kiosk_login,
             CASE WHEN f.device_id IS NOT NULL THEN jsonb_build_object(
                 'moveface',f.moveface,'status',f.status,'reason',f.reason,'expires',f.expires
             ) || CASE WHEN f.camera IS NOT NULL THEN jsonb_build_object('camera',f.camera)
@@ -533,7 +538,7 @@ def replace_device(device_id: UUID, data: KioskReplacement, ctx: Admin = Depends
     if data.platform == "windows" and row["purpose"] != "attendance":
         raise HTTPException(422, "Windows 키오스크는 출석 체크만 지원합니다.")
     if row["moveface"] and data.platform != "ios":
-        raise HTTPException(422, "무브페이스는 전용 iOS 기기로만 교체할 수 있습니다.")
+        raise HTTPException(422, "이 계정에는 전용 iOS 기기만 연결할 수 있습니다.")
     require_new_password(row["password_hash"], data.password)
     # Retire the old identity and any grants before exposing the new login.
     # Both changes, including the forced wipe, roll back if creation fails.

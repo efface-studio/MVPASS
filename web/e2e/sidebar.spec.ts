@@ -63,6 +63,8 @@ for (const operator of [false, true]) {
     if (!organization?.startsWith("qa-") || !username || !password || (operator && !username.startsWith("browser-"))) {
       throw Error("격리된 브라우저 계정이 필요합니다.");
     }
+    const counts = operator ? { inquiries: 103, approvals: 2 } : { applications: 103, clubs: 2 };
+    await page.route("**/menu-counts**", route => route.fulfill({json: counts}));
     await page.goto(operator ? "/operator" : "/admin");
     if (!operator) await page.getByLabel("조직 코드").fill(organization);
     await page.getByLabel(operator ? "운영자 아이디" : "계정", {exact:true}).fill(username);
@@ -73,6 +75,15 @@ for (const operator of [false, true]) {
     const top = page.getByRole("button",{name:"상단 메뉴",exact:true});
     const side = page.getByRole("button",{name:"사이드 메뉴",exact:true});
     await expect(side).toHaveAttribute("aria-pressed","true");
+    const name = operator ? "도입 문의" : "신청 관리";
+    const queue = rail.getByRole("link",{name,exact:true});
+    await expect(queue.locator(".menu-count")).toHaveText("99+");
+    await expect(queue).toHaveAccessibleDescription(/확인할 업무 103건/);
+    const heading = rail.getByRole("button",{name:operator?"운영 관리":"업무",exact:true});
+    await heading.click();
+    await expect(queue).toBeHidden();
+    await expect(heading).toHaveAccessibleDescription("확인할 업무 105건");
+    await heading.click();
     await checkResize(page,rail);
     await checkSelection(rail);
     const identity = page.locator(operator ? ".topbar .op-badge" : ".topbar .workspace-organization");
@@ -90,6 +101,8 @@ for (const operator of [false, true]) {
     expect(await labelStyle()).toEqual(initial);
     if (operator) await expect(page.locator(".topbar").getByText("서비스 운영",{exact:true})).toHaveCount(1);
     const groups = page.getByRole("navigation",{name:"업무 영역"});
+    await expect(groups.getByRole("link",{name:"업무",exact:true})).toHaveAccessibleDescription("확인할 업무 105건");
+    await expect(page.locator(".workspace-subnav").getByRole("link",{name,exact:true}).locator(".menu-count")).toHaveText("99+");
     await groups.getByRole("link",{name:operator?"기관 설정":"기관 관리",exact:true}).click();
     const bar = page.locator(".workspace-subnav");
     const target = operator ? "등급·기능" : "사업장";
@@ -161,7 +174,7 @@ for (const operator of [false, true]) {
         await expect(identity).toBeVisible();
         await expect(identity).toHaveCSS("font-size",initial.fontSize);
         if (width >= 1160) {
-          if (width >= 1360) expect((await rail.boundingBox())!.width).toBeGreaterThanOrEqual(300);
+          expect((await rail.boundingBox())!.width).toBe(208);
           await page.getByRole("button",{name:"사이드바 접기"}).press("Enter");
           await expect(rail).toHaveCSS("width","120px");
           await page.getByRole("button",{name:"사이드바 펼치기"}).press("Enter");

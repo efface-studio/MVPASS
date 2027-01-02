@@ -5,7 +5,7 @@ import { Picker } from "./Picker";
 import { ApplicationWork } from "./ApplicationWork";
 import { CalendarField } from "./CalendarField";
 import { useState, type FormEvent } from "react";
-import { ArrowRight, ChevronRight, Search, Tablet, UserRoundCheck, WifiOff, X } from "lucide-react";
+import { ArrowRight, CalendarCheck, ChevronRight, ShieldAlert, Search, Tablet, UserRoundCheck, WifiOff, X } from "lucide-react";
 import { koreanTime, query, stamp, textField, useResource } from "@/lib/api";
 import { deviceStatus, deviceTone, needsApproval, needsAttention } from "@/lib/deviceStatus";
 import type { Audit, Context, Filter, Log, Page, Summary, Visit } from "@/lib/types";
@@ -82,13 +82,13 @@ function Today({ ctx }: { ctx: Context }) {
   const terminals = ctx.devices.filter(x => x.state !== "wiped").sort((a, b) => priority(a) - priority(b));
   return <div className="stack">
     {(usage||kiosk) && <section className="metrics" aria-label="운영 요약">
-      {attendance && <button onClick={()=>ctx.go("visits",{purpose:"attendance",day:d.date})}><span>오늘 출석</span>
+      {attendance && <button onClick={()=>ctx.go("visits",{purpose:"attendance",day:d.date})}><span><UserRoundCheck aria-hidden/>오늘 출석</span>
         <strong>{d.attendance.toLocaleString()}<small>건</small></strong><em>활성 사용자 {d.people.toLocaleString()}명</em></button>}
-      {reservations && <button onClick={()=>ctx.go("bookings")}><span>예약 이용</span>
+      {reservations && <button onClick={()=>ctx.go("bookings")}><span><CalendarCheck aria-hidden/>예약 이용</span>
         <strong>{d.redeemed.toLocaleString()}<small>건</small></strong><em>남은 예약 {d.scheduled.toLocaleString()}건</em></button>}
-      {kiosk && <button onClick={()=>ctx.go("devices")}><span>온라인 키오스크</span>
+      {kiosk && <button onClick={()=>ctx.go("devices")}><span><Tablet aria-hidden/>온라인 키오스크</span>
         <strong>{d.online}<small>/ {d.devices}대</small></strong><em>오프라인 {d.offline}대 · 오류 {d.errors}대</em></button>}
-      {can(ctx.session,"face") && <button onClick={()=>ctx.go("logs",{result:"denied",day:d.date})}><span>서버 인증 실패</span>
+      {can(ctx.session,"face") && <button onClick={()=>ctx.go("logs",{result:"denied",day:d.date})}><span><ShieldAlert aria-hidden/>서버 인증 실패</span>
         <strong className={d.denied ? "negative" : ""}>{d.denied.toLocaleString()}<small>건</small></strong><em>미확인 {d.unconfirmed}건</em></button>}
     </section>}
     {usage && d.unique_visitors != null && <section className="today-brief" aria-label="오늘 이용 요약">
@@ -200,7 +200,7 @@ export function AuditPage({ ctx }: { ctx: Context }) {
     </>;
   }
 
-  return <section aria-label="최근 관리 작업">
+  return <section aria-label="최근 관리 작업" className="desk-register">
     <div className="list-tools export-row">
       <span className="list-count" role="status">{data && <>총 <b>{data.total.toLocaleString()}건</b> · </>}한국 시간 기준</span>
       <ExcelButton ctx={ctx} name="감사 기록" disabled={state.pending || !data} path={"/audit"+query({...params,excel:"true"})}/>

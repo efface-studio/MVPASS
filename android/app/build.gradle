@@ -25,7 +25,7 @@ android {
         if (rgbPilot) {
             testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
             ['LANDMARK': 'face_landmarker.task', 'SFACE': 'face_recognition_sface_2021dec_int8.onnx',
-             'PAD': 'minifasnet_v2.onnx'].each { key, asset ->
+             'PAD': 'minifasnet_v2.onnx', 'CROP_PAD': 'anti-spoof-mn3.onnx'].each { key, asset ->
                 buildConfigField 'String', key + '_SHA256', '"' + pinnedFiles[asset] + '"'
             }
         }

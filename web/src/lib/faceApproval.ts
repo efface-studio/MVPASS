@@ -1,3 +1,8 @@
+// Keep the build number visible without exposing the internal client identifier.
+export function appVersion(value: string | null | undefined) {
+  return value?.replace(/^moveface-/i, "");
+}
+
 export const approvalStates = {
   pending: "승인 대기", changed: "재승인 필요", active: "승인됨",
   expired: "기간 만료", stopped: "승인 중지", unavailable: "승인 불가",

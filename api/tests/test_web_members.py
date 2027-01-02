@@ -156,7 +156,9 @@ def test_membership_approval_and_custom_fields(trial):
     web.send("POST", "login", web.auth, 403)
     review = t.admin("POST", f"/members/{t.site}/{ref}/review")
     assert review["answers"][0]["value"] == "중등" and "password" not in review
+    assert t.admin("GET", "/menu-counts")["people"] == 1
     web.approve(ref)
+    assert t.admin("GET", "/menu-counts")["people"] == 0
     t.admin("POST", web.path + "/review", status=404)
     web.login()
     assert web.send("GET", "me")["qr"]

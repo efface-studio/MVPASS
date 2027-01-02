@@ -12,7 +12,7 @@ from .auth import Admin, admin
 from .directory import initials
 from .platform_console import Operator, operator
 from .security import epoch
-from .tenants import address
+from .tenant_address import address, kiosk_term
 
 router = APIRouter(tags=["통합 검색"])
 Term = Annotated[str, Query(min_length=1, max_length=80, pattern=r"^[^\x00-\x1f\x7f]+$")]
@@ -181,6 +181,7 @@ def platform_search(q: Term, offset: Offset = 0, ctx: Operator = Depends(operato
     if not args["words"]:
         return {}
     term = args["q"]
+    args["account"] = kiosk_term(term)
     try:
         args["slug"] = address(term)
     except ValueError:
@@ -197,13 +198,15 @@ def platform_search(q: Term, offset: Offset = 0, ctx: Operator = Depends(operato
             args,
         ).fetchall(),
         "approvals": ctx.conn.execute(
-            """SELECT device_id,device,organization,site,slug||'.'||login AS account
-               FROM control.face_devices
+            """SELECT device_id,device,organization,site,kiosk_code||'.'||login AS account
+               FROM control.face_devices JOIN (SELECT id AS org_id,kiosk_code FROM fp.organizations) codes USING(org_id)
                WHERE device_id::text=%(q)s OR slug=%(slug)s OR
-                 lower(translate(concat_ws(chr(31),organization,site,device,slug,slug||'.'||login,
-                    app_version,CASE WHEN moveface THEN '무브페이스' ELSE '무브패스' END),
+                 strpos(kiosk_code||'.'||login,%(account)s)>0 OR
+                 lower(translate(concat_ws(chr(31),organization,site,device,slug,kiosk_code||'.'||login,
+                    regexp_replace(app_version,'^moveface-','','i'),
+                    CASE WHEN moveface THEN '출석 미기록' ELSE '무브패스' END),
                     ' ·ㆍ','')) LIKE ALL(%(words)s)
-               ORDER BY (lower(coalesce(slug||'.'||login,''))=%(q)s) DESC,
+               ORDER BY (lower(coalesce(kiosk_code||'.'||login,''))=%(account)s) DESC,
                 device,device_id LIMIT %(limit)s OFFSET %(offset)s""",
             args,
         ).fetchall(),

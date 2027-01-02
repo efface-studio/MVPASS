@@ -222,7 +222,7 @@ final class FeedView: UIView {
         }
         #endif
         guard let preview = layer as? AVCaptureVideoPreviewLayer,
-              preview.videoGravity == .resizeAspect, let connection = preview.connection,
+              let connection = preview.connection,
               let input = connection.inputPorts.first?.input as? AVCaptureDeviceInput else { return }
         if #available(iOS 17, *) {
             if previewDevice !== input.device {
@@ -274,6 +274,7 @@ struct Feed: UIViewRepresentable {
             let gravity: AVLayerVideoGravity = fullFrame ? .resizeAspect : .resizeAspectFill
             if layer.videoGravity != gravity { layer.videoGravity = gravity }
             mirrorPreview(layer)
+            view.setNeedsLayout()
             #if MVPASS_FACE_TRIAL
             view.showFaces(overlay)
             #endif

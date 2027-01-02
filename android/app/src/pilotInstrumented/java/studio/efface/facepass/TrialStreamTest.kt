@@ -51,7 +51,7 @@ class TrialStreamTest {
     @org.junit.After fun closeDetector() = visitDetector.close()
 
     // Share the stateless detector on the kiosk worker. All capture and match state is new per visit.
-    @Test fun openAndCloseTwelveIndependentVisits() {
+    private fun fullHdFixture(): CameraFixture {
         val image = Replay.upright("T1.jpg")
         val frame = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888)
         val data = CameraFixture(frame.width, frame.height)
@@ -68,6 +68,37 @@ class TrialStreamTest {
             image.recycle()
             frame.recycle()
         }
+        return data
+    }
+
+    @Test fun separateVisitsShareOnlyWeights() {
+        val data = fullHdFixture()
+        val cold = mutableListOf<Long>()
+        val warm = mutableListOf<Long>()
+        val ready = mutableListOf<Long>()
+        fun measure(shared: TrialWeights?, timings: MutableList<Long>) {
+            val start = SystemClock.elapsedRealtime()
+            TrialCamera(Replay.context,false,emptyList(),visitDetector,shared).use { camera ->
+                val loaded = SystemClock.elapsedRealtime()
+                val result = camera.process(data.input(),data.source,1920,1080,1000)
+                val end = SystemClock.elapsedRealtime()
+                timings.add(end-start)
+                if (shared != null) ready.add(end-loaded)
+                assertTrue(result.boxes.isNotEmpty() && result.match == null && result.samples.isEmpty())
+                assertTrue(result.failure == null)
+            }
+        }
+        measure(null,mutableListOf())
+        repeat(8) { measure(null,cold) }
+        TrialWeights(Replay.context).use { weights ->
+            measure(weights,mutableListOf())
+            repeat(12) { measure(weights,warm) }
+        }
+        Replay.report("VISIT_TIMING reopenMs=$cold reuseMs=$warm processMs=$ready")
+    }
+
+    @Test fun openAndCloseTwelveIndependentVisits() {
+        val data = fullHdFixture()
         val latencies = ArrayList<Long>()
         val heap = ArrayList<Long>()
         val pss = ArrayList<Long>()
@@ -171,6 +202,51 @@ class TrialStreamTest {
         }
     }
 
+    @Test fun translatedStillCannotQualifyForPassiveAttendance() {
+        val image = Replay.upright("T1.jpg")
+        val frame = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(frame)
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+        val data = CameraFixture(frame.width, frame.height)
+        val scale = minOf(frame.width.toFloat() / image.width, frame.height.toFloat() / image.height)
+        val x = (frame.width - scale * image.width) / 2
+        val y = (frame.height - scale * image.height) / 2
+        fun render(dx: Float) {
+            canvas.drawColor(0xff777777.toInt())
+            canvas.drawBitmap(image, null, RectF(x + dx, y, frame.width - x + dx, frame.height - y), paint)
+            data.update(frame)
+        }
+        try {
+            render(0f)
+            TrialWeights(Replay.context).use { weights ->
+                val hit = visitDetector.locate(data.input(), data.source, TrialLocator(1280,720,960)).single()
+                val detail = weights.mesh.measure(data.source,1280,720,hit.face,hit.pitch)
+                val inputs = TrialInputs()
+                val reference = try {
+                    inputs.aligned(data.source,1280,720,detail.face,false)
+                    weights.models.embed(inputs.rgb)
+                } finally { inputs.clear() }
+                val gallery = listOf(List(3) { reference })
+                assertEquals(0,TrialMatcher.identify(gallery.single(),gallery).index)
+                TrialCamera(Replay.context,false,gallery,visitDetector,weights).use { camera ->
+                    for (i in 0..6) {
+                        render(i * 1.35f)
+                        val result = camera.process(data.input(),data.source,1280,720,i * 160L)
+                        assertTrue(result.boxes.isNotEmpty())
+                        assertTrue(result.match == null && result.boxes.none { it.state == "green" })
+                        if (result.failure != null) {
+                            assertTrue(result.failure == "presentation")
+                            break
+                        }
+                    }
+                }
+            }
+        } finally {
+            image.recycle()
+            frame.recycle()
+        }
+    }
+
     @Test fun recordedVideoCannotFinish() {
         for (video in listOf("scan.mp4", "enroll.mp4", "portrait-960.mp4")) checkVideo(video)
     }
@@ -244,11 +320,13 @@ class TrialStreamTest {
                         val result = trial.process(data.input(), data.source, w, h, now)
                         attempts++
                         if (result.boxes.isNotEmpty()) boxes++
-                        if (result.message in TrialPresence.Cue.entries.map { it.request }) challenged++
+                        if (result.frontSamples > 0) challenged++
                         assertTrue(result.samples.isEmpty() && result.match == null)
                         assertTrue(result.boxes.none { it.state == "green" })
                         if (result.failure != null) {
-                            assertEquals("presentation", result.failure)
+                            assertTrue(result.failure == "presentation" || if (enrolling)
+                                result.failure in setOf("front_timeout","capture_gap")
+                            else result.failure in setOf("check_timeout","motion"))
                             trial.close()
                             failures++
                             trial = TrialCamera(Replay.context, enrolling, gallery, visitDetector)

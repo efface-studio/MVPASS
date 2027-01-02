@@ -77,6 +77,9 @@ def directory(
     role: Literal["manager", "staff"] | None = None,
     connected: bool | None = None,
     review: bool | None = None,
+    sort: Literal["login", "role", "status", "sessions", "last_login", "review_due"] | None = None,
+    descending: bool = False,
+    picked: list[UUID] | None = Query(None, max_length=25),
     offset: int = Query(0, ge=0, le=10_000_000),
     excel: bool = False,
     ctx: Operator = Depends(operator),
@@ -88,8 +91,22 @@ def directory(
         raise HTTPException(401, "다시 로그인해 주세요.")
     if excel and not can_manage["account_manager"]:
         raise HTTPException(403, "운영 계정 내보내기 권한이 필요합니다.")
+    if picked and not excel:
+        raise HTTPException(422, "선택 항목은 Excel 저장 시에만 지정할 수 있습니다.")
+    order = "self DESC,lower(login)"
+    if sort:
+        column = {
+            "login": "lower(login)",
+            "role": "role",
+            "status": "status",
+            "sessions": "sessions",
+            "last_login": "last_login",
+            "review_due": "review_due",
+        }[sort]
+        order = column + (" DESC" if descending else " ASC") + " NULLS LAST"
     params = dict(
         q=q.strip().lower(),
+        picked=picked,
         status=status,
         role=role,
         connected=connected,
@@ -98,7 +115,8 @@ def directory(
         limit=sheets.FETCH_ROWS if excel else PAGE,
         offset=0 if excel else offset,
     )
-    sql = """WITH team AS (
+    sql = (
+        """WITH team AS (
         SELECT o.id,o.login,o.id=%(me)s AS self,o.revision,o.review_due,o.reviewed_at,
            coalesce(o.review_due<=(now() AT TIME ZONE 'Asia/Seoul')::date,false) AS due,
            CASE WHEN o.account_manager THEN 'manager' ELSE 'staff' END AS role,
@@ -117,9 +135,15 @@ def directory(
         AND (%(status)s::text IS NULL OR status=%(status)s)
         AND (%(connected)s::bool IS NULL OR (sessions>0)=%(connected)s)
         AND (%(review)s::bool IS NULL OR due=%(review)s)
-      ORDER BY self DESC,lower(login),id LIMIT %(limit)s OFFSET %(offset)s"""
+        AND (%(picked)s::uuid[] IS NULL OR id=ANY(%(picked)s))
+      ORDER BY """
+        + order
+        + ",id LIMIT %(limit)s OFFSET %(offset)s"
+    )
     rows = ctx.conn.execute(sql, params).fetchall()
     if excel:
+        if picked and len(rows) != len(picked):
+            raise HTTPException(409, "선택한 운영자가 변경되었습니다. 목록을 다시 확인해 주세요.")
         return sheets.operator_file(ctx, "operators", rows)
     total = rows[0]["total"] if rows else 0
     if not rows and offset:

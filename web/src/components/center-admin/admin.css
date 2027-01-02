@@ -46,6 +46,18 @@
   .yc-admin .yc-controls>.btn.primary { width:100%; }
   .yc-admin .yc-blocks li>div:first-child { width:100%; }
 }
+.yc-program-team {
+  display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:12px;
+  min-width:0; margin:0; padding:10px 0 16px; border:0; border-bottom:1px solid var(--color-line);
+}
+.yc-program-team details { grid-column:1/-1; }
+.yc-program-team summary { cursor:pointer; color:var(--color-primary); }
+.yc-program-team details label { margin-top:8px; }
+.yc-program-team legend { font-weight:650; overflow-wrap:anywhere; }
+.yc-program-team :is(label,.pick-trigger,input) { min-width:0; width:100%; }
+@media (max-width:480px) {
+  .yc-program-team { grid-template-columns:minmax(0,1fr); }
+}
 .yc-legacy { margin:20px 0; }
 .yc-legacy>summary { padding-block:14px; cursor:pointer; font-weight:650; }
 .yc-legacy[open]>summary { color:var(--color-sea); }

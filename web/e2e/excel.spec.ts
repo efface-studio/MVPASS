@@ -61,7 +61,7 @@ test("운영자 기관·변경·문의·승인·기능·업데이트 목록의 E
   await page.getByLabel("운영자 아이디").fill(login);
   await page.getByLabel("비밀번호").fill(password);
   await page.getByRole("button",{name:"로그인",exact:true}).click();
-  await expect(page.getByRole("heading",{name:"기업·기관 관리"})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"기업·기관 목록"})).toBeVisible();
   for(const tab of ["list","inquiries","changes","approvals","features","ota"]){
     await page.goto("/operator#"+tab);
     await expectExcel(page,names[tab]!);
@@ -82,7 +82,8 @@ test("운영자 기관·변경·문의·승인·기능·업데이트 목록의 E
   const org=process.env.FP_TEST_ORGANIZATION;
   if(!org?.startsWith("qa-"))throw Error("격리된 기관이 필요합니다.");
   await page.goto("/operator#staff?q="+org);
-  await page.locator(".op-row").filter({hasText:org}).click();
+  await page.locator(".desk-companies tbody tr").filter({hasText:org}).locator(".desk-pick").click();
+  await page.locator(".desk-inspect-body .desk-edit").click();
   await expectExcel(page,"관리자 계정");
 });
 }

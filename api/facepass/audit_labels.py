@@ -1,5 +1,14 @@
 """Management action names for on-screen history, search and spreadsheets."""
 
+# Keep stored event codes immutable. Reports use a stable, product-neutral action.
+FACE_CLIENT_LINK = "device.moveface"
+FACE_LINK = "device.face_compare"
+
+
+def display_action(code: str) -> str:
+    return FACE_LINK if code == FACE_CLIENT_LINK else code
+
+
 ACTIONS = {
     "portal.paused": "신규 신청 중지",
     "portal.resumed": "신규 신청 재개",
@@ -106,7 +115,7 @@ ACTIONS = {
     "local.retired": "단말 등록 해제",
     "local.attended": "단말 출석 동기화",
     "device.local_sync": "출석 동기화 설정",
-    "device.moveface": "무브페이스 연결",
+    FACE_CLIENT_LINK: "얼굴 대조 기기 연결",
     "install.issued": "앱 설치 링크 발급",
     "install.shared": "앱 설치 링크 다시 보기",
     "install.revoked": "앱 설치 링크 회수",

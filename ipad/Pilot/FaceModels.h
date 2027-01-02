@@ -8,6 +8,8 @@ extern "C" {
 #endif
 struct FPPresentation;
 struct FPPresentation *FPPresentationCreate(const char *path);
+struct FPPresentation *FPCropCreate(const char *path);
+bool FPCropScore(struct FPPresentation *session, const float *rgb, size_t count, float *live);
 void FPPresentationDestroy(struct FPPresentation *session);
 bool FPPresentationScore(struct FPPresentation *session, const float *bgr,
                          size_t count, float *live);

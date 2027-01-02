@@ -48,6 +48,32 @@ class TrialGeometryTest {
         }
     }
 
+    @Test fun smallPitchAndYawRequireRealRelativeMotionOnTheSameAxis() {
+        val vector = Vector.from(FloatArray(DIM).apply { this[0] = 1f })
+        for (distance in listOf(30.0,50.0,100.0,150.0,200.0))
+            for (roll in listOf(-18.0,0.0,18.0))
+                for (direction in listOf(-1,1))
+                    for (vertical in listOf(true,false))
+                        for (kind in listOf("modeled","plane","opposite","noBridge","lips")) {
+                            if (!vertical && kind == "lips") continue
+                            val trial = TrialAttendance()
+                            var accepted = false
+                            for (i in 0..2) {
+                                val angle = direction * i * 3.0
+                                val p = project(distance,roll,if (vertical) 0.0 else angle,
+                                    if (vertical) angle else 0.0,kind == "plane")
+                                val sign = if (kind == "opposite") -1 else 1
+                                val attitude = TrialAttitude(p.pitch * sign,p.yaw * sign,
+                                    if (kind == "lips") 0.5 else p.vertical)
+                                val pose = p.copy(attitude = attitude, ridge =
+                                    if (kind == "noBridge") project(distance,roll).ridge else p.ridge)
+                                val sample = TrialObservation(pose,0.99,i.toLong(),{ vector }) { 0.97f }
+                                if (trial.observe(100L * i,sample,vector) != null) accepted = true
+                            }
+                            assertEquals("$distance $roll $direction $vertical $kind",kind == "modeled",accepted)
+                        }
+    }
+
     @Test fun aFlatPresentationNeverProducesRelativeDepth() {
         for (distance in listOf(30.0,50.0,100.0,150.0,200.0)) for (roll in listOf(-18.0,0.0,18.0)) {
             val front = project(distance,roll,flat=true)

@@ -1,7 +1,8 @@
 import "./account-access.css";
 import PasswordField from "./member/PasswordField";
 import { DirectoryImport } from "./DirectoryImport";
-import { ExcelButton } from "./ExcelButton";
+import { canExport, ExcelButton } from "./ExcelButton";
+import { pickedQuery, SelectPage } from "./desk/PageSelection";
 import { AccountFields, AccountSaved, readAccount, type KioskReceipt } from "./KioskAccount";
 import { CallHistory } from "./StaffCalls";
 import { AppDownloads } from "./AppDownloads";
@@ -13,7 +14,8 @@ import { enabledSites } from "./ApplicationSettings";
 import { allowed, can } from "@/lib/features";
 import { Picker } from "./Picker";
 import { CalendarField } from "./CalendarField";
-import { useEffect, useState } from "react";
+import { PeopleFilters, emptyPeopleFilters } from "./PeopleFilters";
+import { useEffect, useState, type ReactNode } from "react";
 import { ChevronRight, Plus, Search } from "lucide-react";
 import { z } from "zod";
 import { koreanTime, localDate, query, request, segment, stamp, textField, useResource } from "@/lib/api";
@@ -262,16 +264,15 @@ function PersonDialog({ action, person, ctx, close, saved }: { saved: () => void
   </Modal>;
 }
 
-export function People({ ctx, initial = "", add, panel, focus }: {
+export function People({ ctx, initial = "", add, panel, focus, scopePicker }: {
+  scopePicker?:ReactNode;
   ctx: Context; initial?:string; add?:boolean; panel?:Filter["peoplePanel"]; focus?:string;
 }) {
   const [q,setSearch] = useState(initial);
   const [draft,editSearch]=useState(initial);
   const [batch,importing]=useState(false);
-  const [enabled,setEnabled]=useState("");
-  const [face,setFace]=useState("");
-  const [expiry,setExpiry]=useState("");
-  const [account,setAccount]=useState("all");
+  const [filters,setFilters]=useState(emptyPeopleFilters);
+  const {enabled,face,expiry,account}=filters;
   const [webAccounts,showAccounts]=useState(panel==="members");
   const [config,editForm]=useState(panel==="signup");
   const [answers,viewAnswers]=useState<Person>();
@@ -281,7 +282,21 @@ export function People({ ctx, initial = "", add, panel, focus }: {
   const size = 20;
   const showLogin = ctx.session.role === "owner" && can(ctx.session,"member");
   const criteria={q,enabled,face,expiry,site_id:ctx.site,account:showLogin ? account : undefined};
-  const data = useResource<Page<Person>>("/people"+query({...criteria,limit:size,offset:page*size}),ctx.revision,10000);
+  const path="/people"+query({...criteria,limit:size,offset:page*size});
+  const data = useResource<Page<Person>>(path,ctx.revision,10000);
+  const selectable=canExport(ctx);
+  const scope=ctx.session.org_id+path;
+  const [selection,setSelection]=useState<{scope:string; ids:string[]}>({scope,ids:[]});
+  if (selection.scope!==scope) setSelection({scope,ids:[]});
+  const items=data.data?.items??[];
+  const picked=selection.ids;
+  const current=items.filter(row=>picked.includes(row.id));
+  const stale=picked.length!==current.length;
+  const pageCheck=selectable && <SelectPage total={items.length} selected={current.length}
+    change={on=>setSelection({scope,ids:on?items.map(row=>row.id):[]})}/>;
+  function toggle(id:string) {
+    setSelection(prev=>({scope,ids:prev.ids.includes(id)?prev.ids.filter(key=>key!==id):[...prev.ids,id]}));
+  }
   const details = data.data?.items.find(p=>p.id===selected);
   const owner = ctx.session.role === "owner", writer = ctx.session.role !== "auditor";
   const active = enabledSites(ctx).length>0;
@@ -292,7 +307,10 @@ export function People({ ctx, initial = "", add, panel, focus }: {
       <label className="search"><Search size={16}/><input type="search" name="q" placeholder={showLogin ? "이름, 소속, 번호, 아이디" : "이름, 소속, 사용자 번호"} aria-label="사용자 검색" value={draft} onChange={e=>editSearch(e.target.value)} maxLength={80}/></label><button className="btn">검색</button>
     </form>
     <div className="list-buttons">
-      <ExcelButton ctx={ctx} name="사용자" path={"/people"+query({...criteria,excel:"true"})}/>
+      <ExcelButton ctx={ctx} name={picked.length?"선택 사용자":"사용자"}
+        selectionLabel={picked.length?picked.length+"명 선택":undefined}
+        disabled={!items.length || stale}
+        path={"/people"+query({...criteria,excel:"true"})+pickedQuery(picked)}/>
       {owner&&active&&<button type="button" className="btn" aria-haspopup="dialog" onClick={()=>importing(true)}>일괄 등록</button>}
       {accounts&&<button className="btn" onClick={()=>showAccounts(true)}>회원 웹 관리</button>}
       {settings&&<button className="btn" onClick={()=>editForm(true)}>회원가입 항목 설정</button>}
@@ -300,30 +318,42 @@ export function People({ ctx, initial = "", add, panel, focus }: {
     </div>
   </div>
     <div className="directory-filters" role="group" aria-label="사용자 필터">
-      <Picker label="계정 상태" value={enabled} onChange={value=>{setEnabled(value);setPage(0);}}
-        options={[{value:"",label:"모든 계정"},{value:"true",label:"활성 계정"},{value:"false",label:"중지 계정"}]}/>
-      {can(ctx.session,"face") && <Picker label="얼굴 등록 상태" value={face} onChange={value=>{setFace(value);setPage(0);}}
-        options={[{value:"",label:"얼굴 등록 전체"},{value:"registered",label:"사업장 등록"},
-          ...(ctx.session.operations?.face_sharing?[{value:"shared",label:"다른 사업장 공유"}]:[]),
-          {value:"local",label:"기기 내 등록"},{value:"none",label:"얼굴 미등록"}]}/>}
-      {showLogin && <Picker label="회원 아이디 연결" value={account} onChange={value=>{setAccount(value);setPage(0);}}
-        options={[{value:"all",label:"회원 아이디 전체"},{value:"linked",label:"아이디 연결"},{value:"unlinked",label:"아이디 미연결"}]}/>}
-      <Picker label="이용 기간" value={expiry} onChange={value=>{setExpiry(value);setPage(0);}}
-        options={[{value:"",label:"이용 기간 전체"},{value:"expired",label:"기간 만료"},
-          {value:"week",label:"7일 내 만료"},{value:"days30",label:"30일 내 만료"},{value:"month",label:"이번 달 만료"}]}/>
+      {scopePicker}
+      <PeopleFilters value={filters} showFace={can(ctx.session,"face")} sharing={ctx.session.operations?.face_sharing}
+        showLogin={showLogin} change={patch=>{setFilters({...filters,...patch});setPage(0);}}/>
       {(enabled || face || expiry || q || account!=="all") && <button className="link" type="button" onClick={()=>{
-        editSearch("");setSearch("");setEnabled("");setFace("");setExpiry("");setAccount("all");setPage(0);
+        editSearch("");setSearch("");setFilters(emptyPeopleFilters);setPage(0);
       }}>초기화</button>}
-      {data.data && <span className="list-count" role="status">총 <b>{data.data.total.toLocaleString()}명</b></span>}
+      {data.data && <div className="people-summary">
+        {picked.length>0 && <button className="desk-clear" type="button"
+          onClick={()=>setSelection({scope,ids:[]})}>{picked.length}명 선택 해제</button>}
+        <span className="list-count" role="status">총 <b>{data.data.total.toLocaleString()}명</b>
+          {picked.length>0 && <span className="sr-only"> 중 {picked.length}명 선택</span>}
+        </span>
+      </div>}
     </div>
+    {data.data && stale && <p role="alert" className="selection-notice">목록이 변경됐습니다. 선택을 해제하고 다시 선택해 주세요.</p>}
     <div className="surface">
     {!data.data ? <Loading error={data.error}/> : !data.data.items.length ? <Empty>조건에 맞는 사용자가 없습니다.</Empty> :
-      <div className="table-scroll" role="region" tabIndex={0} aria-label="사용자 표"><table className="record-list"><thead><tr>
-        <th>사용자</th><th>소속</th><th>사업장</th>{can(ctx.session,"face") && <th>얼굴 등록</th>}<th>상태</th><th>관리</th>
+      <div className="table-scroll" role="region" tabIndex={0} aria-label="사용자 표">
+      {selectable && <label className="people-mobile-select">{pageCheck}현재 페이지 전체 선택</label>}
+      <table className="record-list"><thead><tr>
+        <th scope="col">{selectable?<label className="people-select">{pageCheck}사용자</label>:"사용자"}</th><th>소속</th><th>사업장</th>{can(ctx.session,"face") && <th>얼굴 등록</th>}<th>상태</th><th>관리</th>
       </tr></thead><tbody>{data.data.items.map(person => {
         const memberships = person.permissions.filter(p => !ctx.site || p.site_id === ctx.site);
-        return <tr key={person.id}><td data-label="사용자"><b>{person.name}</b><small>{person.employee_no}</small>
-          {person.web_login && <small>아이디 {person.web_login}</small>}</td><td data-label="소속">{person.affiliation || "—"}</td>
+        const checked=picked.includes(person.id);
+        const identity=<span><b>{person.name}</b><small>{person.employee_no}</small>
+          {person.web_login && <small>아이디 {person.web_login}</small>}</span>;
+        return <tr key={person.id} data-picked={selectable?checked:undefined} onClick={event=>{
+          if (!(event.target instanceof Element) || event.target.closest("label,input,button,select,a") || window.getSelection()?.toString()) return;
+          if (ctx.session.platform) select(person.id);
+          else if (selectable) toggle(person.id);
+        }}>
+          <td data-label="사용자"><div className="people-select">
+            {selectable&&<label><input className="row-select" type="checkbox" checked={checked} onChange={()=>toggle(person.id)}
+              aria-label={person.name+" "+person.employee_no+" 선택"}/></label>}
+            <button type="button" className="person-identity" aria-haspopup="dialog" onClick={()=>select(person.id)}>{identity}</button>
+          </div></td><td data-label="소속">{person.affiliation || "—"}</td>
           <td data-label="사업장">{memberships.length ? memberships.map(p => <span className="member" key={p.site_id}>{p.site_name}{!p.enabled && " · 이용 중지"}{expiry && <small>{localDate(p.ends).replace("T"," ")} 종료</small>}</span>) : "소속 없음"}</td>
           {can(ctx.session,"face") && <td data-label="얼굴 등록"><FaceRegistration memberships={memberships}/></td>}
           <td data-label="상태"><State current={person.enabled}/></td>
@@ -400,12 +430,12 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
         const fields = {name:checked(f,"name"),site_id:textField(f,"site_id"),platform:textField(f,"platform"),purpose:textField(f,"purpose")};
         if (legacy) present(await request("/devices","POST",fields,ctx.session.csrf));
         else accountSaved(await request<KioskReceipt>("/devices/accounts","POST",
-          {...fields,account:readAccount(f,ctx.session.slug)},ctx.session.csrf));
+          {...fields,account:readAccount(f,ctx.session.kiosk_code ?? ctx.session.slug)},ctx.session.csrf));
       }}>
       <label>단말 이름<input name="name" placeholder="예시  1층 안내데스크" maxLength={80} required/></label>
       <SiteInput ctx={ctx}/>
       <div className="kiosk-options"><DeviceOptions ctx={ctx}/></div>
-      {!legacy && <AccountFields slug={ctx.session.slug}/>}
+      {!legacy && <AccountFields slug={ctx.session.kiosk_code ?? ctx.session.slug}/>}
       <div className="kiosk-setup">
         <p>{legacy ? "이전 버전 앱은 일회용 연결 정보로 등록할 수 있어요." : "앱에서 처음 로그인한 기기 한 대가 이 계정에 연결됩니다."}</p>
         <button type="button" className="link" onClick={()=>setLegacy(!legacy)}>
@@ -420,7 +450,7 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
         onSave={async f => {
         const base = "/devices/"+segment(dialog.id);
         if (cmd === "account" || cmd === "replace") {
-          const account = readAccount(f,ctx.session.slug,dialog.kiosk_login);
+          const account = readAccount(f,ctx.session.kiosk_code ?? ctx.session.slug,dialog.kiosk_login);
           const replacing = cmd === "replace";
           const receipt = await request<KioskReceipt>(base+"/"+cmd, replacing ? "POST" : "PUT",
             replacing ? {...account,platform:textField(f,"platform")} : account,ctx.session.csrf);
@@ -448,7 +478,7 @@ export function Devices({ ctx, focus, add }: { ctx: Context; focus?:string; add?
       {cmd === "account" || cmd === "replace" ? <>
         {cmd === "replace" && <label>새 기기 운영체제<Picker label="새 기기 운영체제" name="platform" required defaultValue={dialog.platform}
           options={Object.entries(devicePlatforms).filter(([value])=>value!=="windows"||dialog.purpose==="attendance").map(([value,label])=>({value,label}))}/></label>}
-        <AccountFields slug={ctx.session.slug} current={dialog.kiosk_login}/>
+        <AccountFields slug={ctx.session.kiosk_code ?? ctx.session.slug} current={dialog.kiosk_login}/>
         {cmd === "replace" ? <>
           <p className="notice">기존 단말의 서버 연결을 해제합니다. 다음 통신 때 기존 단말에 남은 명단과 미전송 기록이 삭제됩니다. 서버에 저장된 기록은 유지됩니다.</p>
           <label className="check"><input type="checkbox" required/>기존 단말의 전송 상태와 교체 대상을 확인했습니다.</label>

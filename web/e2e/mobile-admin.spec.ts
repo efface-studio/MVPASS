@@ -52,6 +52,51 @@ test("기관 관리자가 모바일에서 메뉴와 사업장 수정 창을 연�
   await expect(dialog).toHaveCount(0);
 });
 
+test("사용자 선택과 전체 선택을 구별하고 선택한 행만 Excel로 저장한다", async ({page}) => {
+  await login(page,false);
+  await page.goto("/admin#people");
+  const table=page.getByRole("region",{name:"사용자 표"});
+  const rows=table.locator("tbody tr");
+  const header=table.getByRole("checkbox",{name:"현재 페이지 전체 선택"});
+  const save=page.getByTitle("선택 사용자 Excel 다운로드",{exact:true});
+  const first=rows.first().getByRole("checkbox");
+  await expect(first).toBeVisible();
+  const top=()=>table.evaluate(el=>el.getBoundingClientRect().top+window.scrollY);
+  const start=await top();
+  await first.tap();
+  await expect(first).toBeChecked();
+  await expect(header).toHaveJSProperty("indeterminate",true);
+  await expect(save).toContainText("1명 선택");
+  await fits(page);
+  expect(Math.abs(await top()-start)).toBeLessThan(2);
+  const [request,download]=await Promise.all([
+    page.waitForRequest(req=>req.url().includes("/people?")&&req.url().includes("excel=true")),
+    page.waitForEvent("download"),save.tap(),
+  ]);
+  expect(new URL(request.url()).searchParams.getAll("picked")).toHaveLength(1);
+  expect(download.suggestedFilename().normalize("NFC")).toBe("MovePass-선택 사용자.xlsx");
+  expect(await download.failure()).toBeNull();
+  await header.tap();
+  await expect(header).toBeChecked();
+  await expect(table.locator("tbody input:checked")).toHaveCount(await rows.count());
+  await header.tap();
+  await expect(first).not.toBeChecked();
+  await expect(save).toHaveCount(0);
+  await page.setViewportSize({width:1366,height:860});
+  await rows.first().locator('[data-label="사업장"]').click();
+  await expect(first).toBeChecked();
+  await expect(header).toHaveJSProperty("indeterminate",true);
+  await rows.first().getByRole("button",{name:/ 관리$/}).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(first).toBeChecked();
+  await page.getByRole("searchbox",{name:"사용자 검색"}).fill("TEST01");
+  await page.getByRole("searchbox",{name:"사용자 검색"}).press("Enter");
+  await expect(rows).toHaveCount(1);
+  await expect(header).not.toBeChecked();
+  await expect(page.getByTitle("사용자 Excel 다운로드",{exact:true})).toBeEnabled();
+});
+
 test("운영자가 모바일 기관 설정에서 등급·기능·저장 영역으로 이동한다", async ({page}) => {
   test.skip(!process.env.FP_TEST_CONTROL_LOGIN, "운영자 테스트 DB 필요");
   await login(page, true);
@@ -72,10 +117,11 @@ test("운영자가 승인 대기 기기만 확인한 뒤 승인 이력의 이전
   test.skip(!process.env.FP_TEST_CONTROL_LOGIN, "운영자 테스트 설정이 필요합니다.");
   const item = {
     org_id: "4c9ed385-9c68-4c4e-819a-63fd535c83de", organization: "가상 교육관", site_id: "site", site: "본점",
-    device_id: "75f3a197-4f0a-4456-a63b-4168a8a6cb13", device: "로비", login: "kiosk", slug: "test-center",
+    device_id: "75f3a197-4f0a-4456-a63b-4168a8a6cb13", device: "로비", login: "kiosk", slug: "test-center", kiosk_code: "test-center",
     moveface: false, app_version: "0.5.8", last_seen: null, status: "pending",
     revision: "b".repeat(64), expires: null, reason: null, can_stop: false,
   };
+  await page.route("**/v1/platform/menu-counts", route => route.fulfill({json:{approvals:1, inquiries:0}}));
   await page.route("**/v1/platform/face-approvals**", async route => {
     expect(route.request().method()).toBe("GET");
     const pending = new URL(route.request().url()).searchParams.get("status") === "pending";
@@ -88,8 +134,11 @@ test("운영자가 승인 대기 기기만 확인한 뒤 승인 이력의 이전
   }]}}));
   await login(page,true);
   await page.getByRole("button",{name:"메뉴 열기"}).tap();
+  const approvalBadge = page.getByRole("dialog").getByRole("link",{name:"기기 승인",exact:true});
+  await expect(approvalBadge.locator(".menu-count")).toHaveText("1");
+  await expect(approvalBadge).toHaveAccessibleDescription(/확인할 업무 1건/);
   await page.getByRole("dialog").getByRole("link",{name:"운영 현황",exact:true}).tap();
-  await page.getByRole("link",{name:/얼굴인식 기기 승인.*1대/}).tap();
+  await page.getByRole("region",{name:"상담 및 승인 현황"}).getByRole("link",{name:/기기 승인 대기.*1대/}).tap();
   await expect(page.getByLabel("승인 상태")).toHaveText("승인 대기");
   await expect(page.getByText("test-center.kiosk")).toBeVisible();
   await expect(page.getByText("test-center.other")).toHaveCount(0);

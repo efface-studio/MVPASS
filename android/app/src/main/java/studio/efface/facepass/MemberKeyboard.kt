@@ -31,11 +31,21 @@ internal class MemberKeyboard(
     private val surface = 0xFFF2F4F6.toInt()
     private val board = PadKeys(host,pad,wide,compact,false,ui.accent,ui::t,ui::scale,::refresh)
     private val keys = board.keys
-    private val context = ui.label(title,if (wide) 21f else 17f,ui.accent,true)
-    private val prompt = ui.label("",if (wide) 38f else 26f,bold=true,gap=14)
+    private val details = if (ui.split) LinearLayout(host).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+    } else null
+    private val context = ui.label(title,if (wide) 21f else 17f,ui.accent,true,parent=details)
+    private val prompt = ui.label("",if (ui.split) 29f else if (wide) 38f else 26f,bold=true,gap=14,parent=details)
+
+    private fun place(view: View, gap: Int, height: Int) {
+        if (details == null) ui.add(view,gap,height)
+        else details.addView(view,LinearLayout.LayoutParams(-1,height).apply { topMargin = ui.dp(gap) })
+    }
+
     private val entryLabel = TextView(host).apply {
         gravity = Gravity.CENTER
-        textSize = ui.scale(if (wide) 40f else 29f)
+        textSize = ui.scale(if (wide && !ui.split) 40f else 29f)
         setTextColor(ink)
         setTypeface(typeface,Typeface.BOLD)
         includeFontPadding = false
@@ -55,22 +65,38 @@ internal class MemberKeyboard(
         val input = LinearLayout(host).apply {
             gravity = Gravity.CENTER_VERTICAL
             isBaselineAligned = false
-            setPadding(ui.dp(50),0,0,0)
+            setPadding(if (ui.split) 0 else ui.dp(50),0,0,0)
             addView(entryLabel,LinearLayout.LayoutParams(0,-1,1f))
             addView(board.key("×",muted,surface) {
                 pad.press("지우기")
                 refresh()
             }.apply { contentDescription = ui.t("전체 지우기"); textSize = 28f },ui.dp(50),ui.dp(50))
         }
-        ui.add(input,if (compact) 12 else 36,ui.dp(if (wide && !compact) 92 else 68))
-        ui.add(View(host).apply { setBackgroundColor(ui.accent) },0,ui.dp(2))
-        ui.add(keys,if (compact) 17 else 34)
+        place(input,if (compact) 12 else 36,ui.dp(if (wide && !compact) 92 else 68))
+        place(View(host).apply { setBackgroundColor(ui.accent) },0,ui.dp(2))
+        if (details == null) {
+            ui.add(keys,if (compact) 17 else 34)
+        } else {
+            ui.add(LinearLayout(host).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                isBaselineAligned = false
+                addView(details,LinearLayout.LayoutParams(0,-2,0.36f))
+                addView(keys,LinearLayout.LayoutParams(0,-2,0.64f).apply { marginStart = ui.dp(32) })
+            },0)
+        }
         val actions = LinearLayout(host).apply {
             isBaselineAligned = false
             addView(board.key("이전",ink,surface) { back() },LinearLayout.LayoutParams(0,-1,1f))
             addView(next,LinearLayout.LayoutParams(0,-1,2.5f).apply { marginStart = ui.dp(12) })
         }
-        ui.add(actions,if (compact) 18 else 34,ui.dp(if (wide && !compact) 86 else 64))
+        if (ui.split) {
+            for (i in 0 until actions.childCount) {
+                val button = actions.getChildAt(i) as Button
+                button.textSize = ui.scale(19f)
+                button.minHeight = ui.dp(64)
+            }
+        }
+        place(actions,if (compact) 18 else 34,if (ui.split) -2 else ui.dp(if (wide && !compact) 86 else 64))
         render()
     }
 
@@ -157,7 +183,7 @@ internal class PadKeys(
     fun buildKeys() {
         keys.removeAllViews()
         val numeric = pad.layout == MemberPad.Layout.DIGITS
-        val gap = dp(if (wide) 8 else 4)
+        val gap = dp(if (wide && !(compact && host.resources.configuration.screenWidthDp < 1100)) 8 else 4)
         val height = dp(when {
             docked && host.resources.configuration.screenHeightDp < 700 -> 48
             numeric && wide && !compact -> 94

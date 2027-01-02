@@ -1,20 +1,25 @@
 """Service-wide operational settings. No tenant content or impersonation."""
 
+from copy import copy
 from typing import Literal
 from uuid import UUID
 
 from argon2.exceptions import VerificationError
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from psycopg import Connection
 from pydantic import Field, field_validator
 
 from . import branding, sheets
 from .audit_labels import ACTIONS
 from .auth import passwords, session_hash
 from .db import bind, needed
-from .features import FEATURES
+from .db import connection as tenant_connection
+from .directory import Directory, DirectoryReader, directory_rows
+from .features import FEATURES, contract_for
 from .history import History
 from .platform_console import COLUMNS, COOKIE, Operator, lock_customer, operator
 from .schema import MIN_PASSWORD_LENGTH, Code, Data, valid_password
+from .tenant_address import display_slug
 from .tenants import address
 
 router = APIRouter(prefix="/v1/platform", tags=["서비스 운영"])
@@ -195,6 +200,53 @@ def changes(
     return {"items": rows, "total": total}
 
 
+def staff_rows(
+    ctx: Operator,
+    org_id: UUID,
+    q: str,
+    role: str | None,
+    site_id: UUID | None,
+    enabled: bool | None,
+    connected: bool | None,
+    picked: list[UUID] | None,
+    limit: int | None = None,
+    offset: int = 0,
+):
+    admins = ctx.conn.execute(
+        """WITH accounts AS (SELECT a.id,a.login,a.role,a.enabled,a.site_id,w.name AS site_name,
+        (SELECT count(*) FROM fp.sessions s WHERE a.org_id=s.org_id AND a.id=s.admin_id
+            AND s.expires_at>now() AND s.login_epoch=g.login_epoch) AS sessions
+        FROM fp.admins a JOIN fp.organizations g ON g.id=a.org_id
+        LEFT JOIN fp.workplaces w ON w.org_id=a.org_id AND w.id=a.site_id
+        WHERE a.org_id=%(org)s AND w.deleted_at IS NULL)
+        SELECT *, count(*) OVER() AS total, (SELECT count(*) FROM accounts WHERE role='owner' AND enabled) AS owners
+        FROM accounts WHERE (%(role)s::text IS NULL OR role=%(role)s)
+            AND (%(picked)s::uuid[] IS NULL OR id=ANY(%(picked)s))
+            AND (%(enabled)s::boolean IS NULL OR enabled=%(enabled)s)
+            AND (%(site)s::uuid IS NULL OR site_id=%(site)s)
+            AND (%(connected)s::bool IS NULL OR (sessions>0)=%(connected)s)
+            AND (strpos(lower(login),%(q)s)>0 OR strpos(lower(site_name),%(q)s)>0)
+        ORDER BY (role='owner') DESC,login,id LIMIT %(limit)s OFFSET %(offset)s""",
+        dict(
+            org=org_id,
+            limit=limit,
+            offset=offset,
+            role=role,
+            site=site_id,
+            enabled=enabled,
+            connected=connected,
+            picked=picked,
+            q=q.strip().lower(),
+        ),
+    ).fetchall()
+    owner_count = admins[0]["owners"] if admins else 0
+    total = admins[0]["total"] if admins else 0
+    for row in admins:
+        del row["total"]
+        del row["owners"]
+    return admins, owner_count, total
+
+
 @router.get("/organizations/{org_id}/administrators")
 def administrators(
     org_id: UUID,
@@ -205,36 +257,16 @@ def administrators(
     site_id: UUID | None = None,
     enabled: bool | None = None,
     connected: bool | None = None,
+    picked: list[UUID] | None = Query(None, max_length=25),
 ):
+    if picked and not excel:
+        raise HTTPException(422, "선택 항목은 Excel 저장 시에만 지정할 수 있습니다.")
     bind(ctx.conn, org_id)
     needed(ctx.conn.execute("SELECT id FROM fp.organizations WHERE id=%s", (org_id,)).fetchone())
-    admins = ctx.conn.execute(
-        """WITH accounts AS (SELECT a.id,a.login,a.role,a.enabled,a.site_id,w.name AS site_name,
-        (SELECT count(*) FROM fp.sessions s WHERE a.org_id=s.org_id AND a.id=s.admin_id
-            AND s.expires_at>now() AND s.login_epoch=g.login_epoch) AS sessions
-        FROM fp.admins a JOIN fp.organizations g ON g.id=a.org_id
-        LEFT JOIN fp.workplaces w ON w.org_id=a.org_id AND w.id=a.site_id
-        WHERE a.org_id=%(org)s AND w.deleted_at IS NULL)
-        SELECT *, (SELECT count(*) FROM accounts WHERE role='owner' AND enabled) AS owners
-        FROM accounts WHERE (%(role)s::text IS NULL OR role=%(role)s)
-            AND (%(enabled)s::boolean IS NULL OR enabled=%(enabled)s)
-            AND (%(site)s::uuid IS NULL OR site_id=%(site)s)
-            AND (%(connected)s::bool IS NULL OR (sessions>0)=%(connected)s)
-            AND (strpos(lower(login),%(q)s)>0 OR strpos(lower(site_name),%(q)s)>0)
-        ORDER BY (role='owner') DESC,login""",
-        dict(
-            org=org_id,
-            role=role,
-            site=site_id,
-            enabled=enabled,
-            connected=connected,
-            q=q.strip().lower(),
-        ),
-    ).fetchall()
-    owner_count = admins[0]["owners"] if admins else 0
-    for row in admins:
-        del row["owners"]
+    admins, owner_count, _ = staff_rows(ctx, org_id, q, role, site_id, enabled, connected, picked)
     if excel:
+        if picked and len(admins) != len(picked):
+            raise HTTPException(409, "선택한 관리자가 변경되었습니다. 목록을 다시 확인해 주세요.")
         return sheets.operator_file(ctx, "administrators", admins, org_id=org_id)
     sites = ctx.conn.execute(
         """SELECT id,name,location,enabled FROM fp.workplaces WHERE org_id=%s AND deleted_at IS NULL ORDER BY name""",
@@ -244,6 +276,127 @@ def administrators(
     if q or role or site_id or enabled is not None or connected is not None:
         result["owners"] = owner_count
     return result
+
+
+@router.get("/accounts")
+def all_accounts(
+    view: Literal["people", "staff"],
+    filters: Directory = Depends(),
+    role: Literal["owner", "manager", "auditor"] | None = None,
+    connected: bool | None = None,
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    picked: list[str] | None = Query(None, max_length=25),
+    excel: bool = False,
+    ctx: Operator = Depends(operator),
+    conn: Connection = Depends(tenant_connection, scope="function"),
+):
+    """Read active organizations one RLS scope at a time without opening admin sessions."""
+    staff = view == "staff"
+    if (staff and (filters.account or filters.face or filters.expiry)) or (
+        not staff and (role or connected is not None)
+    ):
+        raise HTTPException(422, "계정 종류에 맞는 필터를 선택해 주세요.")
+    selection: dict[UUID, list[UUID]] = {}
+    if picked:
+        if not excel:
+            raise HTTPException(422, "선택 항목은 Excel 저장 시에만 지정할 수 있습니다.")
+        for key in picked:
+            try:
+                tenant, person = key.split("/")
+                selection.setdefault(UUID(tenant), []).append(UUID(person))
+            except ValueError as exc:
+                raise HTTPException(422, "선택한 계정을 확인해 주세요.") from exc
+    orgs = ctx.conn.execute(
+        """SELECT id,name,slug FROM fp.organizations
+        WHERE enabled AND (%s OR 'people'=ANY(features))
+        ORDER BY lower(name),id""",
+        (staff,),
+    ).fetchall()
+    rows = []
+    total = 0
+    exportable = True
+    skip = 0 if excel else offset
+    size = sheets.FETCH_ROWS if excel else limit
+    for org in orgs:
+        oid = org["id"]
+        ids = selection.get(oid)
+        if selection and not ids:
+            continue
+        bind(conn, oid)
+        policy = contract_for(conn, oid, missing_status=404)
+        if not policy.enabled:
+            continue
+        criteria = copy(filters)
+        if staff:
+            bind(ctx.conn, oid)
+        else:
+            if not policy.has("people") or (criteria.face and not policy.has("face")):
+                continue
+            if not policy.has("member"):
+                if criteria.account in ("linked", "unlinked"):
+                    continue
+                criteria.account = None
+            else:
+                criteria.account = criteria.account or "all"
+
+        # Use the window count even for organizations outside this page. Fetch
+        # only one row for their count, and never materialize the skipped prefix.
+        space = size - len(rows)
+        take = space if space and not skip else 1
+        if staff:
+            batch, _, count = staff_rows(
+                ctx, oid, criteria.q, role, None, criteria.enabled, connected, ids, take
+            )
+        else:
+            reader = DirectoryReader(conn, oid, None, policy)
+            batch = directory_rows(reader, None, criteria, take, 0, ids)
+            count = batch[0]["total"] if batch else 0
+        total += count
+        if count and not staff and not policy.has("xlsx"):
+            exportable = False
+            if excel:
+                raise HTTPException(403, "Excel을 사용할 수 있는 기관의 사용자만 선택해 주세요.")
+        if not space or skip >= count:
+            skip = max(0, skip - count)
+            continue
+        if excel:
+            sheets.check_limit(total)
+        if skip:
+            if staff:
+                batch, _, _ = staff_rows(
+                    ctx, oid, criteria.q, role, None, criteria.enabled, connected, ids, space, skip
+                )
+            else:
+                batch = directory_rows(reader, None, criteria, space, skip, ids)
+            skip = 0
+        for row in batch:
+            row.pop("total", None)
+            if not staff and not excel:
+                permissions = row.pop("permissions")
+                row["sites"] = [p["site_name"] for p in permissions]
+                row["registered"] = (
+                    any(
+                        p["enrolled"] or p["local_enrolled"] or p["shared_enrolled"]
+                        for p in permissions
+                    )
+                    if policy.has("face")
+                    else None
+                )
+            row.update(
+                org_id=oid,
+                org_name=org["name"],
+                org_address=display_slug(org["slug"]) + ".mvpass.kr",
+                exportable=staff or policy.has("xlsx"),
+            )
+            rows.append(row)
+    if excel:
+        if picked and len(rows) != len(picked):
+            raise HTTPException(409, "선택한 계정이 변경되었습니다. 목록을 다시 확인해 주세요.")
+        if not staff:
+            sheets.prepare_people(rows)
+        return sheets.operator_file(ctx, "administrators" if staff else "people", rows)
+    return {"items": rows, "total": total, "exportable": exportable}
 
 
 def amended(ctx: Operator, org_id: UUID, action: str, subject: str | None = None):

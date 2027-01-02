@@ -132,7 +132,7 @@ for (const operator of [false, true]) {
   test((operator ? "운영자" : "기관 관리자") + " 홈의 기간 비교와 요일·시간대 집계는 원본 합계를 유지한다", async ({ page }) => {
     test.skip(operator && !process.env.FP_TEST_CONTROL_LOGIN, "격리된 운영자 계정이 필요합니다.");
     await signIn(page, operator);
-    const brief = page.locator(".today-brief");
+    const brief = page.getByRole("region",{name:operator ? "상담 및 승인 현황" : "오늘 이용 요약"});
     await expect(brief).toBeVisible();
     if (operator) {
       await brief.getByRole("link", {name:/신규 문의/}).click();

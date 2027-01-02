@@ -60,6 +60,14 @@ final class MemberPadTests: XCTestCase {
         }
     }
 
+    func testEnglishKioskCode() {
+        for id in ["sjyc.tab1","xn--abc.tab1","중구청소년센터.tab1","-org.tab1"] {
+            var pad = MemberPad(connecting:true)
+            id.forEach { pad.press(String($0)) }
+            XCTAssertEqual(pad.ready, id == "sjyc.tab1")
+        }
+    }
+
     func testKioskAccountFormsAndClearing() {
         var pad = MemberPad(connecting:true)
         "youth".forEach { pad.press(String($0)) }

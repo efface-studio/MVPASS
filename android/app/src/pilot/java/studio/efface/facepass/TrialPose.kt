@@ -49,7 +49,8 @@ internal data class TrialAttitude(val pitch: Double, val yaw: Double, val lipCen
 internal data class TrialPose(
     val offset: Double, val vertical: Double, val lipOffset: Double, val mouth: Double,
     val roll: Double, val yaw: Double, val pitch: Double, val nose: Double, val ridge: Point,
-    val smallerEye: Double, val largerEye: Double, val gap: Double, val attitude: TrialAttitude? = null
+    val smallerEye: Double, val largerEye: Double, val gap: Double, val attitude: TrialAttitude? = null,
+    val projectedTipY: Double? = null
 ) {
     val midline get() = offset - vertical * lipOffset
     val frontHint: String? get() = when {
@@ -60,11 +61,9 @@ internal data class TrialPose(
             "카메라와 눈높이를 맞춰 주세요"
         else -> null
     }
-    val restHint: String? get() = frontHint ?: when {
-        smallerEye < 0.12 -> "눈을 떠 주세요"
-        gap >= 0.095 -> "입을 다물어 주세요"
-        else -> null
-    }
+    // Skip blinks and speech without asking the visitor to perform a gesture.
+    val restHint: String? get() = frontHint ?: if (smallerEye < 0.12 || gap >= 0.095)
+        ViewAngle.FRONT.cue else null
 
     fun stable(base: TrialPose) = abs(offset - base.offset) <= 0.095 &&
         abs(vertical - base.vertical) <= 0.075 && abs(roll - base.roll) <= 0.14 && abs(mouth - base.mouth) <= 0.19
@@ -79,14 +78,27 @@ internal data class TrialPose(
                 // Left is the visitor's left, to the right in unmirrored camera pixels.
                 val sign = if (angle == ViewAngle.LEFT) 1.0 else -1.0
                 val turned = abs(yaw) >= 24 && abs(yaw - base.yaw) >= 18
+                val travel = min(offset * sign, dx * sign)
+                val corroborated = attitude?.let { mesh ->
+                    -yaw * sign >= 13 && (base.yaw - yaw) * sign >= 12 &&
+                        -mesh.yaw * sign >= 12 && abs(mesh.yaw - yaw) <= 8 &&
+                        (midline - base.midline) * sign >= 0.08 && (nose - base.nose) * sign >= 0.065
+                } == true
                 abs(dy) < 0.14 && abs(pitch) <= 20 &&
-                    min(offset * sign, dx * sign) >= (if (turned) 0.115 else 0.175) * scale
+                    (travel >= (if (turned) 0.115 else 0.175) * scale ||
+                        (corroborated && travel >= 0.105 * scale))
             }
             ViewAngle.UP, ViewAngle.DOWN -> {
                 val sign = if (angle == ViewAngle.UP) -1 else 1
                 val delta = (pitch - base.pitch) * sign
                 val travel = dy * sign
-                (abs(dx) < 0.10 && abs(yaw) <= 16 && delta >= -4 &&
+                val baseline = base.attitude
+                val corroborated = baseline != null && attitude != null &&
+                    (attitude.pitch - baseline.pitch) * sign >= 7 * scale &&
+                    abs(attitude.pitch - pitch) <= 8 && abs(attitude.yaw) <= 16 &&
+                    delta >= 6 * scale && travel >= 0.025 * scale
+                (corroborated && abs(dx) < 0.135 && abs(yaw) <= 18) ||
+                    (abs(dx) < 0.10 && abs(yaw) <= 16 && delta >= -4 &&
                     ((delta >= 8 * scale && travel >= 0.025 * scale) || travel >= 0.075 * scale)) ||
                     (abs(dx) < 0.135 && abs(yaw) <= 18 && delta >= 8 && travel >= 0.075)
             }
@@ -139,9 +151,10 @@ internal data class TrialPose(
             if (lip !in 0.65..1.95 || mouth !in 0.35..1.55 || vertical !in 0.18..0.82 ||
                 abs(down(left) - down(right)) >= 0.42 || offset !in -0.55..0.55 ||
                 abs(roll) > Math.toRadians(54.0)) return null
+            val projectedTip = projected(p, tip) ?: return null
             return TrialPose(offset, vertical, (along(left) + along(right)) * 0.5 - 0.5,
-                mouth, roll, face.yaw, pitch, projected(p, tip)?.x ?: return null,
-                projected(p, bridge) ?: return null, min(eye1, eye2), max(eye1, eye2), gap)
+                mouth, roll, face.yaw, pitch, projectedTip.x,
+                projected(p, bridge) ?: return null, min(eye1, eye2), max(eye1, eye2), gap, projectedTipY = projectedTip.y)
         }
     }
 }

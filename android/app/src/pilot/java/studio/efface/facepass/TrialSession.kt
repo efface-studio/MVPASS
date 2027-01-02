@@ -1,31 +1,33 @@
 package studio.efface.facepass
 
+import java.security.SecureRandom
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
 
 internal data class TrialObservation(
-    val pose: TrialPose, val quality: Double, val signature: Long, val embed: () -> Vector, val assess: () -> Float
+    val pose: TrialPose, val quality: Double, val signature: Long, val embed: () -> Vector,
+    val cropScore: Float? = null, val assess: () -> Float
 )
 
 /** One user and one signed server grant. No proof or template can be reused between visits. */
 internal class TrialSession(private val enrolling: Boolean, private val gallery: List<List<Vector>>) {
-    private data class Capture(val time: Long, val pose: TrialPose, val vector: Vector, val quality: Double)
     private class Take {
-        private val items = mutableListOf<Capture>()
+        private val items = mutableListOf<TrialProbe>()
         val count get() = items.size
         val best get() = items.maxByOrNull { it.quality }?.vector
         fun ready(time: Long, pose: TrialPose?, moving: Boolean): Boolean {
             val last = items.lastOrNull() ?: return true
             val delta = time - last.time
-            if (delta >= 160) return true
+            // Three distinct, independently checked images must still span at least 200 ms.
+            if (delta >= 100 && (count < 2 || time - items.first().time >= 200)) return true
             if (!moving || pose == null) return false
             val motion = hypot(pose.offset - last.pose.offset, pose.vertical - last.pose.vertical)
             val span = time - items.first().time
             return (count == 2 && delta >= 66 && span >= 196 && motion >= 0.028) ||
                 (delta >= 96 && motion >= 0.018 && (count < 2 || span >= 192))
         }
-        fun add(frame: Capture): Boolean {
+        fun add(frame: TrialProbe): Boolean {
             if (items.any { it.vector.similarity(frame.vector) < TrialMatcher.REFERENCE }) return false
             items.add(frame)
             return true
@@ -37,19 +39,27 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
     private var repeatedSector = false
     private var advancedAt = 0L
     private var previous: Long? = null
+    private var evidenceTime = 0L
+    private var frontStarted: Long? = null
+    private var attendanceStarted: Long? = null
     private var lastGood: Long? = null
+    private var lastIdentified: Long? = null
     private var subject: Face? = null
     private var reference: Vector? = null
-    private val front = mutableListOf<TrialPose>()
-    private var first = 0L
-    private var challenge: TrialPresence? = null
+    private var base: TrialPose? = null
+    private var attendance: TrialAttendance? = null
+    private var completedStage: String? = null
+    val attendanceStage get() = completedStage ?: attendance?.stage ?: "acquire"
+    private val neutralFrames = mutableListOf<TrialProbe>()
+    private var nextSide: ViewAngle? = null
+    private var firstSideChecked = false
+    private var turn = TrialTurn()
     private var pad = TrialPresentation()
     private var validated: Long? = null
     private val seen = ArrayDeque<Long>(72)
-    private val probes = mutableListOf<Vector>()
-    private var lastProbe: Long? = null
+    private var firstEligible: Long? = null
     private var conflict: Long? = null
-    private val overlaps = mutableListOf<Capture>()
+    private val overlaps = mutableListOf<TrialProbe>()
     private var finished = false
     private var previousConflict: Pair<Int, Long>? = null
 
@@ -57,19 +67,22 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
         require(gallery.size <= 32 && gallery.all { it.size == 3 || it.size == 5 })
     }
 
-    // A new motion challenge is required. Keep only already verified, identity-bound directions.
+    // A fresh challenge is required after a break. Saved angles stay bound to the original face.
     fun interrupted() {
         previous = null
         lastGood = null
+        lastIdentified = null
         subject = null
         reference = null
-        front.clear()
-        first = 0
-        challenge = null
+        base = null
+        attendance = null
+        neutralFrames.clear()
+        nextSide = null
+        firstSideChecked = false
+        turn = TrialTurn()
         pad = TrialPresentation()
         validated = null
-        probes.clear()
-        lastProbe = null
+        if (enrolling) firstEligible = null
         seen.clear()
         clearConflict()
     }
@@ -83,10 +96,12 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
     private fun prompt(message: String): TrialUpdate {
         if (!enrolling) return TrialUpdate(message)
         val progress = takes.map { (it.count * 100 + 1) / 3 }.toMutableList()
-        // The first 70% of the front segment is live preparation, not saved poses.
-        val prep = if (validated != null) 70 else (challenge?.percent ?: (front.size * 6)) * 7 / 10
-        progress[0] = if (anchor != null) 70 + takes[0].count * 10 else prep
-        return TrialUpdate(message, progress, rechecking = anchor != null && validated == null)
+        // Counts describe retained captures. A fresh proof has its own instruction.
+        if (anchor == null) progress[0] = (neutralFrames.size * 100 + 1) / 3
+        val provingAgain = nextSide?.let { takes[it.ordinal].count == 3 } == true
+        return TrialUpdate(message, progress, rechecking = anchor != null && (validated == null || provingAgain),
+            preparation = if (validated == null) "정면 확인 중" else null,
+            frontSamples = if (validated != null) 3 else neutralFrames.size)
     }
 
     private fun restart(message: String = "정면을 한 번 더 확인할게요"): TrialUpdate {
@@ -95,12 +110,17 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
     }
 
     fun frame(faces: List<Face>, width: Int, height: Int, now: Long,
+              previousWorkMs: Long = 0, arrived: Long = now,
               observe: (Int) -> TrialObservation): TrialUpdate {
         check(!finished)
         require(width >= 2 && height >= 2 && now >= 0)
         val selected = foreground(faces)
         val update = try {
-            process(faces, selected, width, now, observe)
+            if (frontStarted?.let { arrived - it !in 0L..10500L } == true) throw Retry("front_timeout")
+            // No restart or work credit may extend this visit's real capture window.
+            if (attendanceStarted?.let { arrived - it !in 0L..6500L } == true)
+                throw Retry(attendance?.timeoutReason() ?: "check_timeout")
+            advance(faces, selected, width, now, previousWorkMs, arrived, observe)
         } catch (e: Retry) {
             when (e.reason) {
                 "closer" -> prompt("조금 더 가까이 와 주세요")
@@ -130,101 +150,141 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
         return update.copy(boxes = boxes)
     }
 
-    private fun process(faces: List<Face>, selected: Int?, width: Int, now: Long,
-                        observe: (Int) -> TrialObservation): TrialUpdate {
-        if (previous?.let { now <= it } == true) return restart()
+    private fun advance(faces: List<Face>, selected: Int?, width: Int, captured: Long,
+                        previousWorkMs: Long, arrived: Long, observe: (Int) -> TrialObservation): TrialUpdate {
+        val delta = previous?.let { captured - it }
+        if (delta != null && delta <= 0) return restart()
+        // The single worker cannot sample while running inference. Credit only measured
+        // work on a verified frame. The real capture and visit deadlines remain independent.
+        val credit = if (delta != null && delta <= 1500 && lastIdentified == evidenceTime &&
+            (enrolling || attendance != null && lastGood == evidenceTime))
+            (min(previousWorkMs, delta) - 150L).coerceIn(0L, 1100L) else 0L
+        val now = if (delta == null) captured else evidenceTime + delta - credit
+        evidenceTime = now
+        val budget = if (enrolling) 4500L else 1750L
+        if (firstEligible?.let { now - it !in 0L..budget } == true)
+            throw Retry(if (enrolling) "front_timeout" else attendance?.timeoutReason() ?: "check_timeout")
         if (lastGood?.let { now - it > 520 } == true ||
-            validated?.let { now - it > (if (enrolling) 18000 else 1900) } == true) interrupted()
-        previous = now
+            validated?.let { arrived - it !in 0L..18000L } == true) interrupted()
+        previous = captured
         if (selected == null) return if (faces.isEmpty()) prompt("카메라를 바라봐 주세요")
             else restart("인증할 분만 한 걸음 앞으로 와 주세요")
         val face = faces[selected]
         subject?.let {
             val limit = min(it.width, face.width) * if (faces.size > 1) 0.24 else 0.30
-            if (abs(it.width - face.width) >= limit || it.center.distance(face.center) >= limit) return restart()
+            if (abs(it.width - face.width) >= limit || it.center.distance(face.center) >= limit) {
+                // Discard one outlying box during a turn. Require the original track
+                // and identity to return inside the existing continuity window.
+                if (enrolling && faces.size == 1 && validated != null && lastIdentified == lastGood) {
+                    lastIdentified = null
+                    return prompt("얼굴을 확인하고 있습니다")
+                }
+                return restart()
+            }
         }
         if (face.width < 64 || (face.eyeSpan ?: 26.0) < 26) throw Retry("closer")
         if (face.width > width * 0.88) throw Retry("farther")
         val sample = observe(selected)
         if (sample.quality !in 0.0..1.0) throw Retry("landmarks")
-        if (seen.contains(sample.signature)) return prompt(challenge?.instruction ?: "카메라를 직접 바라봐 주세요")
+        if (seen.contains(sample.signature)) return prompt("카메라를 직접 바라봐 주세요")
         if (seen.size == 72) seen.removeFirst()
         seen.addLast(sample.signature)
         val vector = sample.embed()
         if (anchor?.let { it.similarity(vector) < TrialMatcher.REFERENCE } == true)
             return restart("처음 촬영한 분이 같은 방향으로 다시 시도해 주세요")
         if (reference?.let { it.similarity(vector) < TrialMatcher.REFERENCE } == true) return restart()
+        // A blink or a transitional pose still cost a full identity inference.
+        // They do not count as an accepted sample or extend the lastGood deadline.
+        lastIdentified = now
         subject = face
         val pose = sample.pose
-        val current = challenge
-        if (current == null) {
-            pose.restHint?.let {
-                if (!enrolling || now - first > 520) return restart(it)
-                return prompt(it)
-            }
-            if (front.isNotEmpty() && !pose.stable(front.first())) {
-                front.clear()
-                pad = TrialPresentation()
-                reference = null
-            }
-            pad.observe(now, TrialPresentation.Phase.FRONT, sample.assess)
-            lastGood = now
-            if (front.isEmpty()) {
-                first = now
-                reference = vector
-            }
-            if (front.size < 3) front.add(pose)
-            if (front.size < 3 || now - first < 110) return prompt(ViewAngle.FRONT.cue)
-            val request = TrialPresence(front[1], now)
-            challenge = request
-            return prompt(request.instruction)
-        }
-        if (!current.complete) {
-            when (current.observe(pose, now)) {
-                TrialPresence.Step.RESTART -> return restart()
-                TrialPresence.Step.WAIT -> {
-                    val phase = if (current.measuredTurn) TrialPresentation.Phase.TURN else TrialPresentation.Phase.ACTION
-                    pad.observe(now, phase, sample.assess)
-                    lastGood = now
-                    return prompt(current.instruction)
-                }
-                TrialPresence.Step.PASSED -> Unit
-            }
-        }
-        if (!current.complete || reference == null) return restart()
-        val live = pad.observe(now, TrialPresentation.Phase.CAPTURE, sample.assess)
-        if (!pad.supported() || (validated == null && !live)) throw Retry("presentation")
-        if (!live) return prompt("카메라를 직접 바라봐 주세요")
         if (validated == null) {
-            validated = now
-            advancedAt = now
+            if (base == null) {
+                (if (enrolling) pose.restHint else pose.frontHint)?.let { return prompt(it) }
+                firstEligible = firstEligible ?: now
+                if (enrolling) {
+                    if (frontStarted == null) frontStarted = arrived
+                } else {
+                    if (attendanceStarted == null) attendanceStarted = arrived
+                    attendance = TrialAttendance()
+                }
+                reference = vector
+                base = pose
+            }
+            if (enrolling) {
+                pose.restHint?.let { return prompt(it) }
+                if (!pose.stable(checkNotNull(base))) return prompt(ViewAngle.FRONT.cue)
+                lastGood = now
+                if (neutralFrames.lastOrNull()?.let { now - it.time < 100 } == true)
+                    return prompt(ViewAngle.FRONT.cue)
+                val score = sample.assess()
+                pad.observe(now, TrialPresentation.Phase.FRONT) { score }
+                if (score < 0.70f) return prompt("카메라를 직접 바라봐 주세요")
+                neutralFrames.add(TrialProbe(now, pose, vector, sample.quality))
+                if (neutralFrames.size < 3) return prompt(ViewAngle.FRONT.cue)
+                if (!pad.frontSupported()) throw Retry("presentation")
+                return acceptFront(neutralFrames.toList(), now, arrived)
+            }
+
+            if (abs(pose.yaw) > 26 || abs(pose.pitch) > 22) return prompt(ViewAngle.FRONT.cue)
+            val evidence = checkNotNull(attendance)
+            val probes = evidence.observe(now, sample, vector)
+            lastGood = now
+            if (probes == null) return prompt("얼굴을 확인하고 있습니다").copy(frontSamples = evidence.count)
+            completedStage = evidence.stage
+            attendance = null
+            val result = TrialMatcher.identify(probes.map { it.vector }, gallery)
+            return when (result.reason) {
+                "match" -> prompt("얼굴을 확인하고 있습니다").copy(match = checkNotNull(result.index))
+                "ambiguous" -> throw Retry("ambiguous")
+                else -> throw Retry("unknown")
+            }
         }
+
+        val baseline = checkNotNull(base)
+        val lateral = abs(pose.offset - baseline.offset) >= 0.105
+        val phase = if (lateral) TrialPresentation.Phase.TURN else TrialPresentation.Phase.CAPTURE
+        val score = sample.assess()
+        val live = pad.observe(now, phase) { score }
+        nextSide?.let { side ->
+            val expected = if (side == ViewAngle.LEFT) 1 else -1
+            turn.observe(baseline, pose, now, score >= 0.70f && (pose.offset - baseline.offset) * expected > 0)
+            if (turn.verified) {
+                nextSide = if (firstSideChecked) null else if (side == ViewAngle.LEFT) ViewAngle.RIGHT else ViewAngle.LEFT
+                firstSideChecked = true
+                turn = TrialTurn()
+            }
+        }
+        if (!live) return prompt("카메라를 직접 바라봐 주세요")
         lastGood = now
-        val frame = Capture(now, pose, vector, sample.quality)
-        return if (enrolling) collect(frame) else match(frame)
+        return collect(TrialProbe(now, pose, vector, sample.quality))
     }
 
-    private fun match(capture: Capture): TrialUpdate {
-        val message = "얼굴을 확인하고 있습니다"
-        if (abs(capture.pose.offset - front[1].offset) > 0.16) return prompt("다시 정면을 바라봐 주세요")
-        lastProbe?.let {
-            if (capture.time - it < 180) return prompt(message)
-            if (capture.time - it > 550) probes.clear()
+    private fun acceptFront(probes: List<TrialProbe>, now: Long, arrived: Long): TrialUpdate {
+        // Never promote a partial or unverified sequence into a template.
+        val neutral = Take()
+        var conflictFound = false
+        for (frame in probes) {
+            if (!neutral.ready(frame.time, frame.pose, false) || !neutral.add(frame)) return restart()
+            if (!available(frame, 0)) conflictFound = true
         }
-        lastProbe = capture.time
-        probes.add(capture.vector)
-        if (probes.size < 3) return prompt(message)
-        val result = TrialMatcher.identify(probes, gallery)
-        return when (result.reason) {
-            "match" -> prompt(message).copy(match = checkNotNull(result.index))
-            "ambiguous" -> throw Retry("ambiguous")
-            else -> throw Retry("unknown")
-        }
+        if (conflictFound) throw Retry("similar")
+        val best = checkNotNull(neutral.best)
+        if (anchor == null) anchor = best
+        if (takes[0].count == 0) takes[0] = neutral
+        base = probes[1].pose
+        neutralFrames.clear()
+        nextSide = if (random.nextBoolean()) ViewAngle.LEFT else ViewAngle.RIGHT
+        firstEligible = null
+        frontStarted = null
+        validated = arrived
+        advancedAt = now
+        return instruction(probes.last())
     }
 
-    private fun available(frame: Capture, sector: Int): Boolean {
+    private fun available(frame: TrialProbe, sector: Int): Boolean {
         val last = previousConflict
-        if (last != null && last.first == sector && frame.time - last.second < 180) return false
+        if (sector != 0 && last != null && last.first == sector && frame.time - last.second < 180) return false
         if (!TrialMatcher.overlaps(listOf(frame.vector), gallery)) {
             clearConflict()
             return true
@@ -245,12 +305,18 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
 
     private fun missing() = ViewAngle.entries.drop(1).filter { takes[it.ordinal].count < 3 }
 
-    private fun instruction(now: Long): TrialUpdate {
-        if (takes[0].count < 3) return prompt(ViewAngle.FRONT.cue)
+    private fun instruction(frame: TrialProbe): TrialUpdate {
         val pending = missing()
+        val side = nextSide
+        if (side != null && (!firstSideChecked || pending.isEmpty() || pending.none { it == side } ||
+            frame.time - advancedAt > 1300)) return prompt(side.cue)
         if (pending.isEmpty()) return prompt("얼굴을 확인하고 있습니다")
-        return prompt(if (pending.size <= 2 || now - advancedAt > 1300) pending.first().cue
-            else "코끝으로 원을 그려 주세요")
+        val partial = pending.filter { takes[it.ordinal].count > 0 }
+        return prompt(when {
+            partial.any { frame.pose.covers(it, checkNotNull(base), true) } -> "고개를 천천히 돌려 주세요"
+            pending.size <= 2 || frame.time - advancedAt > 1300 -> (partial.firstOrNull() ?: pending.first()).cue
+            else -> "코끝으로 원을 그려 주세요"
+        })
     }
 
     private fun retrySector(sector: Int): TrialUpdate {
@@ -260,28 +326,28 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
         return prompt(ViewAngle.entries[sector].cue)
     }
 
-    private fun collect(frame: Capture): TrialUpdate {
+    private fun collect(frame: TrialProbe): TrialUpdate {
         val pose = frame.pose
-        val base = front[1]
-        val sector = if (takes[0].count < 3) {
-            pose.frontHint?.let { return prompt(it) }
-            0
-        } else {
-            val vertical = abs((pose.vertical - base.vertical) / 0.075) > abs((pose.offset - base.offset) / 0.175)
-            val choices = missing().filter { pose.covers(it, base, takes[it.ordinal].count != 0) }
-            val direction = choices.firstOrNull { (it == ViewAngle.UP || it == ViewAngle.DOWN) == vertical }
-                ?: choices.firstOrNull() ?: return instruction(frame.time)
-            direction.ordinal
-        }
+        val base = checkNotNull(this.base)
+        if (missing().isEmpty()) return finish(frame)
+        val vertical = abs((pose.vertical - base.vertical) / 0.075) > abs((pose.offset - base.offset) / 0.175)
+        val choices = missing().filter { pose.covers(it, base, takes[it.ordinal].count != 0) }
+        val direction = choices.firstOrNull { (it == ViewAngle.UP || it == ViewAngle.DOWN) == vertical }
+            ?: choices.firstOrNull() ?: return instruction(frame)
+        val sector = direction.ordinal
         val take = takes[sector]
-        if (!take.ready(frame.time, pose, sector != 0)) return instruction(frame.time)
+        if (!take.ready(frame.time, pose, true)) return instruction(frame)
         if (!available(frame, sector)) return prompt("정면을 한 번 더 확인할게요")
         val chosen = takes[0].best ?: checkNotNull(reference)
         if (chosen.similarity(frame.vector) < TrialMatcher.REFERENCE) return restart()
-        if (!take.add(frame)) return if (sector != 0) retrySector(sector) else restart()
-        if (anchor == null) anchor = frame.vector
+        if (!take.add(frame)) return retrySector(sector)
         advancedAt = frame.time
-        if (takes.any { it.count < 3 }) return instruction(frame.time)
+        return finish(frame)
+    }
+
+    private fun finish(frame: TrialProbe): TrialUpdate {
+        if (takes.any { it.count < 3 } || nextSide != null) return instruction(frame)
+        if (!pad.supported()) throw Retry("presentation")
         val views = takes.map { checkNotNull(it.best) }
         if (!TrialMatcher.consistent(views)) {
             val unsupported = TrialMatcher.unsupported(views)
@@ -289,6 +355,8 @@ internal class TrialSession(private val enrolling: Boolean, private val gallery:
             throw Retry("inconsistent")
         }
         if (TrialMatcher.overlaps(views, gallery)) throw Retry("similar")
-        return instruction(frame.time).copy(samples = views)
+        return instruction(frame).copy(samples = views)
     }
+
+    private companion object { val random = SecureRandom() }
 }

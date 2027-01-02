@@ -61,10 +61,14 @@ def test_private_inquiry_lifecycle(trial):
     # The organization administrator is already signed in, but has no staff session.
     assert http.get(PUBLIC).status_code == 405
     assert http.get(search).status_code == 401
+    counts = "/v1/platform/menu-counts"
+    assert http.get(counts).status_code == 401
     assert http.get(url).status_code == 401
     assert http.put(url + "/status", json={"status": "closed", "revision": 1}).status_code == 401
     csrf = staff(trial)
     queue = http.get(search)
+    before = http.get(counts).json()["inquiries"]
+    assert before > 0
     assert queue.json()["counts"] == {"new": 1, "active": 0, "closed": 0}
     assert data["email"] not in queue.text and data["name"] not in queue.text
     assert queue.json()["items"][0]["organization"] == data["organization"]
@@ -83,6 +87,7 @@ def test_private_inquiry_lifecycle(trial):
         == 403
     )
     assert http.put(url + "/status", json=change, headers=csrf).json()["revision"] == 2
+    assert http.get(counts).json()["inquiries"] == before - 1
     assert http.put(url + "/status", json=change, headers=csrf).status_code == 409
     assert http.get(search + "&status=active").json()["items"][0]["handler"]
     assert (

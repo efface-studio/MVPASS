@@ -6,7 +6,7 @@ import { query, stamp } from "@/lib/api";
 import { applicationKinds, requestStatus, type RequestState } from "@/lib/applications";
 import { deviceStatus } from "@/lib/deviceStatus";
 import { can } from "@/lib/features";
-import { tenantDomain, tenantLabel } from "@/lib/tenantAddress";
+import { kioskLabel, tenantDomain, tenantLabel } from "@/lib/tenantAddress";
 import { compact, featureTerms, jump, matches, shortcuts } from "./consoleShortcuts";
 import { devicePlatforms, purposes } from "./devices/options";
 import type { Context, Filter, Tab } from "@/lib/types";
@@ -51,7 +51,7 @@ function adminResults(ctx: Context, term: string, data: Matches, slice: Slice): 
   const sites = ctx.sites.filter(s => (!site || s.id === site) &&
     (s.id === term.toLowerCase() || matches(term, s.name, s.location)));
   const kiosks = can(ctx.session, "kiosk") ? ctx.devices.filter(d => (!site || d.site_id === site)
-    && (d.id === term.toLowerCase() || matches(term, d.name, d.site_name, d.kiosk_login ?? "", devicePlatforms[d.platform],
+    && (d.id === term.toLowerCase() || matches(term, d.name, d.site_name, d.kiosk_login ?? "", kioskLabel(d.kiosk_login ?? ""), devicePlatforms[d.platform],
       platformNames[d.platform], purposes[d.purpose], deviceStatus(d)))) : [];
   return [
     { label: "사용자", rows: (data.people ?? []).map(p => ({
@@ -63,7 +63,7 @@ function adminResults(ctx: Context, term: string, data: Matches, slice: Slice): 
       visit: () => go("sites", { site_id: s.id }),
     })) },
     { label: "키오스크", rows: slice(kiosks).map(d => ({
-      key: d.id, title: d.name, hint: join(d.site_name, d.kiosk_login), icon: Tablet,
+      key: d.id, title: d.name, hint: join(d.site_name, kioskLabel(d.kiosk_login ?? "")), icon: Tablet,
       visit: () => go("devices", { device_id: d.id }),
     })) },
     { label: "예약", rows: (data.bookings ?? []).map(b => ({
@@ -103,7 +103,7 @@ function platformResults(user: Operator, term: string, data: Matches, slice: Sli
       href:"?workspace="+encodeURIComponent(org.id)+"#search",
     })) },
     { label: "기기 승인", rows: (data.approvals ?? []).map(d => ({
-      key: d.device_id, title: d.device, hint: join(d.organization, d.site, d.account), icon: Tablet,
+      key: d.device_id, title: d.device, hint: join(d.organization, d.site, kioskLabel(d.account ?? "")), icon: Tablet,
       visit: jump("approvals" + query({ device: d.device_id })),
     })) },
     { label: "도입 문의", rows: (data.inquiries ?? []).map(item => ({

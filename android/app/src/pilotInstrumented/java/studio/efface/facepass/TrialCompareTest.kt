@@ -108,6 +108,7 @@ class TrialCompareTest {
                         val reasons = mutableMapOf<String,Int>()
                         var moved = -1
                         var ready = -1
+                        var blocked = false
                         TrialCamera(Replay.context, true, emptyList(), detector).use { camera ->
                             for (i in 0 until 20) {
                                 val frame = render(image, original, scene, i)
@@ -115,19 +116,22 @@ class TrialCompareTest {
                                 val result = camera.process(data.input(), data.source, scene.w, scene.h, 100L * i)
                                 assertTrue(result.samples.isEmpty() && result.match == null)
                                 assertTrue(result.boxes.none { it.state == "green" })
-                                if (moved < 0 && result.progress.firstOrNull()?.let { it > 0 } == true) moved = i
-                                if (ready < 0 && TrialPresence.Cue.entries.any { it.request == result.message }) {
+                                if (moved < 0 && result.frontSamples > 0) moved = i
+                                if (ready < 0 && result.preparation == null) {
                                     ready = i
                                 }
                                 if (ready < 0) reasons[result.message] = (reasons[result.message] ?: 0) + 1
-                                if (result.failure != null) break
+                                if (result.failure != null) {
+                                    blocked = result.failure == "presentation"
+                                    break
+                                }
                             }
                         }
                         Replay.report("PREP $file ${scene.w} ${scene.span} movement=$moved cue=$ready hints=$reasons")
                         // The front-facing, closed-mouth controls must progress regardless of size.
-                        // Both kiosk side views and the open-mouth control must not start a challenge.
+                        // Side views and open mouths must not enter the sweep. A still may fail PAD earlier.
                         val neutral = file == "scan.mp4" || file == "portrait-960.mp4"
-                        if (neutral) assertTrue("Front capture stalled: $file $scene", moved >= 0 && ready >= moved)
+                        if (neutral) assertTrue("Front capture stalled: $file $scene", (moved >= 0 && ready >= moved) || blocked)
                         else assertTrue("Unexpected frontal baseline: $file $scene", ready < 0)
                     }
                 } finally { image.recycle() }

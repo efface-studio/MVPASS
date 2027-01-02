@@ -245,7 +245,8 @@ function InquiryDetails({
   );
 }
 
-export function Inquiries({ user, revision, initialStatus, initialReceipt }: WorkspaceProps & {
+export function Inquiries({ user, revision, initialStatus, initialReceipt, onSaved }: WorkspaceProps & {
+  onSaved: () => void;
   initialStatus: string | null; initialReceipt: string | null;
 }) {
   const target = initialReceipt && /^MP-[0-9A-F]{12}$/.test(initialReceipt) ? initialReceipt : "";
@@ -255,10 +256,9 @@ export function Inquiries({ user, revision, initialStatus, initialReceipt }: Wor
   const [page, move] = useState(0);
   const [id, open] = useState("");
   const [notice, notify] = useState("");
-  const [version, refresh] = useState(0);
   const { data, error } = useResource<Queue>(
     "/inquiries" + query({ status, receipt, offset: page * pageSize }),
-    revision + version,
+    revision,
     60000,
     "platform",
   );
@@ -273,7 +273,7 @@ export function Inquiries({ user, revision, initialStatus, initialReceipt }: Wor
   function changed(message: string) {
     open("");
     notify(message);
-    refresh((v) => v + 1);
+    onSaved();
     if (status && data?.items.length === 1 && page > 0) move(page - 1);
   }
   return (
@@ -287,6 +287,7 @@ export function Inquiries({ user, revision, initialStatus, initialReceipt }: Wor
           <ExcelButton area="platform" name="도입 문의" path={"/inquiries"+query({status,receipt,excel:"true"})}/>
         </div>
       </div>
+      <section className="desk-register" aria-label="문의 목록">
       <div className="op-tools inquiry-tools">
         <div role="group" aria-label="상담 상태">
           {filters.map((key) => (
@@ -401,6 +402,7 @@ export function Inquiries({ user, revision, initialStatus, initialReceipt }: Wor
           <Pager page={page} set={move} total={status ? data.counts[status] : total} size={pageSize} />
         </>
       )}
+      </section>
       {id && (
         <InquiryDetails id={id} user={user} revision={revision} dismiss={() => open("")} changed={changed} />
       )}

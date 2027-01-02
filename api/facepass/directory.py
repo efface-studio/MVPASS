@@ -1,5 +1,6 @@
 """User lists, scoped registration status and Korean name search."""
 
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
 from unicodedata import normalize
@@ -7,9 +8,11 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import Query
+from psycopg import Connection
 
 from .auth import Admin
 from .db import bind
+from .features import Contract
 from .security import epoch
 
 KST = ZoneInfo("Asia/Seoul")
@@ -63,12 +66,19 @@ class Directory:
         return now + 1, now + 1 + (7 if self.expiry == "week" else 30) * 86400
 
 
-def shared_members(ctx: Admin, site: UUID | None, now: int) -> list[str]:
+@dataclass(frozen=True)
+class DirectoryReader:
+    conn: Connection
+    org: UUID
+    site: UUID | None
+    contract: Contract
+
+
+def shared_members(ctx: DirectoryReader, site: UUID | None, now: int) -> list[str]:
     # Only return destination permission IDs. As in face_roster, temporarily
     # widen the source read, never the candidate user search or its result.
     if not ctx.contract.has("face") or not ctx.contract.operations.face_sharing:
         return []
-    site = ctx.allow_site(site)
     if ctx.site:
         bind(ctx.conn, ctx.org)
     try:
@@ -103,12 +113,37 @@ def shared_members(ctx: Admin, site: UUID | None, now: int) -> list[str]:
     return [r["pair"] for r in pairs]
 
 
-def directory(ctx: Admin, site: UUID | None, f: Directory, limit: int, offset: int):
+def directory(
+    ctx: Admin,
+    site: UUID | None,
+    f: Directory,
+    limit: int,
+    offset: int,
+    picked: list[UUID] | None = None,
+):
     if f.account:
         ctx.owner()
         ctx.contract.require("member")
     if f.face:
         ctx.contract.require("face")
+    return directory_rows(
+        DirectoryReader(ctx.conn, ctx.org, ctx.site, ctx.contract),
+        ctx.allow_site(site),
+        f,
+        limit,
+        offset,
+        picked,
+    )
+
+
+def directory_rows(
+    ctx: DirectoryReader,
+    site: UUID | None,
+    f: Directory,
+    limit: int,
+    offset: int,
+    picked: list[UUID] | None = None,
+):
     now = epoch()
     start, end = f.time_range(now)
     # Filter on a single permission before pagination. NOT MATERIALIZED lets
@@ -136,6 +171,7 @@ def directory(ctx: Admin, site: UUID | None, f: Directory, limit: int, offset: i
                 AND (m.org_id,m.user_id)=(u.org_id,u.id)
                 AND (%(site)s::uuid IS NULL OR m.site_id=%(site)s)
             WHERE u.org_id=%(org)s AND (%(enabled)s::bool IS NULL OR u.enabled=%(enabled)s)
+            AND (%(picked)s::uuid[] IS NULL OR u.id=ANY(%(picked)s))
             AND CASE %(account)s::text WHEN 'linked' THEN m.id IS NOT NULL
                 WHEN 'unlinked' THEN m.id IS NULL ELSE true END
             AND (%(q)s='' OR strpos(lower(u.name),lower(%(q)s))>0
@@ -167,6 +203,7 @@ def directory(ctx: Admin, site: UUID | None, f: Directory, limit: int, offset: i
             org=ctx.org,
             site=site,
             enabled=f.enabled,
+            picked=picked,
             account=f.account,
             face=f.face,
             start=start,

@@ -74,7 +74,7 @@ struct MemberPad {
         guard field == nil else { return false }
         if secret { return ((connecting ? 8 : 1)...256).contains(value.unicodeScalars.count) }
         if connecting {
-            return value.range(of: #"^[a-zA-Z0-9-]{1,63}\.[a-zA-Z0-9][a-zA-Z0-9_-]{1,31}$"#,
+            return value.range(of: #"^(?![xX][nN]--)[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.[a-zA-Z0-9][a-zA-Z0-9_-]{1,31}$"#,
                                options:.regularExpression) != nil
         }
         return AttendanceOptions.validLogin(value)

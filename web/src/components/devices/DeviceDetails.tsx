@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { ChevronDown, ChevronRight, History, KeyRound, MonitorCog, ScanFace, ShieldAlert, UserRoundCheck } from "lucide-react";
 import { stamp, localDate } from "@/lib/api";
 import { allowed, can } from "@/lib/features";
-import { approvalLabel, approvalReasons, cameraLabels, type FaceApproval } from "@/lib/faceApproval";
+import { appVersion, approvalLabel, approvalReasons, cameraLabels, type FaceApproval } from "@/lib/faceApproval";
 import { deviceStatus, deviceTone, healthText } from "@/lib/deviceStatus";
 import type { Context, Device } from "@/lib/types";
+import { kioskLabel } from "@/lib/tenantAddress";
 import { CopyValue } from "../CopyValue";
 import { Modal, Pill } from "../Shared";
 import { commands, devicePlatforms, purposes, type Command } from "./options";
@@ -16,7 +17,7 @@ function faceGuide(approval: FaceApproval) {
       (approval.status === "pending" ? "승인을" : "재승인을") + " 요청하세요. 승인 후 앱에서 기기를 동기화하세요.";
   }
   return approval.moveface
-    ? "무브페이스에서 승인 상태를 확인하세요. 얼굴을 대조해도 출석은 기록되지 않습니다."
+    ? "기기에서 승인 상태를 확인하세요. 이 기기는 얼굴을 대조해도 출석이 기록되지 않습니다."
     : "무브패스 앱의 관리자 메뉴에서 기기를 동기화한 뒤 ‘회원 얼굴 등록’을 선택하세요.";
 }
 
@@ -72,7 +73,7 @@ export function DeviceDetails({ctx, device: d, close, command}: Props) {
   const hasFace = can(session, "face") && d.platform !== "windows";
   const signed = hasFace && !d.local_sync;
   const visits = allowed(session, "visits") && d.purpose !== "access";
-  const app = d.face_approval?.moveface ? "무브페이스" : "무브패스";
+  const version = appVersion(d.app_version);
   const status = deviceStatus(d);
   const record = {device_id:d.id, label:d.name};
   return <Modal title={d.name} close={close} inspector>
@@ -81,9 +82,9 @@ export function DeviceDetails({ctx, device: d, close, command}: Props) {
         <Pill tone={deviceTone(d)}>{status}</Pill></div>
       <dl className="details">
         <dt>키오스크 아이디</dt>
-        <dd>{d.kiosk_login ? <CopyValue label="키오스크 아이디" value={d.kiosk_login}/> : "계정 없음"}</dd>
+        <dd>{d.kiosk_login ? <CopyValue label="키오스크 아이디" value={kioskLabel(d.kiosk_login)}/> : "계정 없음"}</dd>
         <dt>운영체제 · 앱</dt>
-        <dd>{devicePlatforms[d.platform]}{d.app_version && " · " + app + " " + d.app_version.replace(/^moveface-/, "")}</dd>
+        <dd>{devicePlatforms[d.platform]}{version && " · " + (d.face_approval?.moveface ? version + " · 출석 미기록" : "무브패스 " + version)}</dd>
         <dt>마지막 통신</dt>
         <dd>{d.last_seen ? stamp(Date.parse(d.last_seen) / 1000) : "연결 기록 없음"}</dd>
         {d.intake_paused && <><dt>현장 접수</dt><dd>일시 정지</dd></>}

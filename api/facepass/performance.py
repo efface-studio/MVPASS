@@ -17,6 +17,7 @@ from reportlab.pdfgen.canvas import Canvas
 
 from .auth import Admin, admin
 from .reporting import ZONE
+from .sheets import EXCEL_BASE, EXCEL_HEADER, EXCEL_TOTAL
 
 router = APIRouter(prefix="/v1/admin", tags=["운영 실적"])
 FONT = "MovePassReport"
@@ -142,27 +143,22 @@ def excel(report: dict) -> bytes:
         sheet.set_column(0, 0, 23)
         sheet.set_column(1, 1, 9)
         sheet.set_column(2, 5, 14)
-        base = {"font_name": "맑은 고딕", "valign": "vcenter", "font_color": "#182439"}
-        title = book.add_format({**base, "bold": True, "font_size": 21})
+        base = EXCEL_BASE
+        title = book.add_format({**EXCEL_HEADER, "bg_color": "#1F4E78", "font_size": 18})
         meta = book.add_format({**base, "font_size": 11, "text_wrap": True})
-        header = book.add_format(
-            {
-                **base,
-                "bold": True,
-                "font_color": "#ffffff",
-                "bg_color": "#154832",
-                "align": "center",
-            }
-        )
+        header = book.add_format(EXCEL_HEADER)
+        month = book.add_format({**EXCEL_HEADER, "bg_color": "#C65911"})
+        summary = book.add_format({**EXCEL_HEADER, "bg_color": "#548235"})
+        headings = [header, header, month, month, month, summary]
         cell = {
             **base,
             "border": 1,
-            "border_color": "#CADCD4",
+            "border_color": "#CCD9E9",
             "align": "center",
             "num_format": "#,##0",
         }
         value = book.add_format(cell)
-        total = book.add_format({**cell, "bold": True, "bg_color": "#E2F3E9"})
+        total = book.add_format({**cell, **EXCEL_TOTAL})
         for n, content in enumerate(
             ["운영 실적 보고서", report["organization"], report["site"], report["period"]]
         ):
@@ -171,7 +167,7 @@ def excel(report: dict) -> bytes:
         for i, row in enumerate(table(report), 5):
             sheet.set_row(i, 34)
             for j, item in enumerate(row):
-                sheet.write(i, j, item, header if i == 5 else total if j == 5 else value)
+                sheet.write(i, j, item, headings[j] if i == 5 else total if j == 5 else value)
         for i, note in enumerate(
             [*report["notes"], "생성 일시  " + report["generated"]], 7 + len(report["rows"])
         ):

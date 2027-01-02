@@ -8,8 +8,9 @@ from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, Query
 
-from .audit_labels import ACTIONS
+from .audit_labels import ACTIONS, FACE_CLIENT_LINK, FACE_LINK, display_action
 from .auth import Admin
+from .tenant_address import display_kiosk, kiosk_term
 
 KST = ZoneInfo("Asia/Seoul")
 SearchText = Query("", max_length=100, pattern=r"^[^\x00-\x1f\x7f]*$")
@@ -48,8 +49,11 @@ def ledger(ctx: Admin, site: UUID | None, filters: History, action: str, limit: 
         "actor": ctx.actor,
         "owner": ctx.role == "owner",
         "kiosk": ctx.contract.has("kiosk"),
-        "slug": ctx.slug,
-        "action": action,
+        "slug": ctx.kiosk_code,
+        "account": kiosk_term(filters.term),
+        "action": FACE_CLIENT_LINK if action == FACE_LINK else action,
+        "client_link": FACE_CLIENT_LINK,
+        "face_link": FACE_LINK,
         "limit": limit,
         "offset": offset,
     }
@@ -78,18 +82,24 @@ def ledger(ctx: Admin, site: UUID | None, filters: History, action: str, limit: 
           AND (%(end)s::timestamptz IS NULL OR l.created_at<%(end)s)
         ) SELECT j.*,count(*) OVER() AS total FROM journal j WHERE
           %(q)s='' OR (%(by)s='any' AND (
-             j.action=ANY(%(labels)s::text[]) OR strpos(lower(j.action),%(q)s)>0
+             j.action=ANY(%(labels)s::text[])
+             OR strpos(lower(CASE j.action WHEN %(client_link)s THEN %(face_link)s ELSE j.action END),%(q)s)>0
              OR strpos(lower(j.site_name),%(q)s)>0))
           OR (%(by)s IN ('any','record') AND strpos(j.id::text,%(q)s)>0)
           OR (%(by)s IN ('any','actor') AND
-             strpos(lower(concat_ws(chr(31),j.actor_id,j.actor_name,j.actor_kiosk)),%(q)s)>0)
+             (strpos(lower(concat_ws(chr(31),j.actor_id,j.actor_name,j.actor_kiosk)),%(q)s)>0
+              OR strpos(j.actor_kiosk,%(account)s)>0))
           OR (%(by)s IN ('any','target') AND
-             strpos(lower(concat_ws(chr(31),j.target_id,j.target_name,j.target_kiosk)),%(q)s)>0)
+             (strpos(lower(concat_ws(chr(31),j.target_id,j.target_name,j.target_kiosk)),%(q)s)>0
+              OR strpos(j.target_kiosk,%(account)s)>0))
         ORDER BY j.created_at DESC,j.id DESC LIMIT %(limit)s OFFSET %(offset)s""",
         params,
     ).fetchall()
     for row in rows:
         row["title"] = ACTIONS.get(row["action"], row["action"])
+        row["action"] = display_action(row["action"])
+        for key in ("actor_kiosk", "target_kiosk"):
+            row[key] = display_kiosk(row[key])
     return rows
 
 
@@ -99,4 +109,4 @@ def known_actions(ctx: Admin, site: UUID | None):
            WHERE org_id=%s AND (%s::uuid IS NULL OR site_id=%s)""",
         (ctx.org, site, site),
     ).fetchall()
-    return {r["action"]: ACTIONS.get(r["action"], r["action"]) for r in entries}
+    return {display_action(r["action"]): ACTIONS.get(r["action"], r["action"]) for r in entries}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import type { Context, Device, Filter, Session, Site } from "@/lib/types";
 import { allowed, can } from "@/lib/features";
@@ -10,9 +10,9 @@ import { Visits } from "../Services";
 import { OrganizationAccess } from "./OrganizationWorkspace";
 import type { WorkspaceProps } from "./options";
 
-type Props = {org:string; onSaved:(note:string)=>void} & WorkspaceProps;
+type Props = {org:string; scopePicker:ReactNode; onSaved:(note:string)=>void} & WorkspaceProps;
 
-function Members({session, revision, onSaved}:Pick<Props,"revision"|"onSaved"> & {session:Session}) {
+function Members({session, revision, onSaved,scopePicker}:Pick<Props,"scopePicker"|"revision"|"onSaved"> & {session:Session}) {
   const [site, choose] = useState(session.site_id ?? "");
   const [visits, history] = useState<Filter>();
   const sites = useResource<Site[]>("/sites",revision,30000);
@@ -38,14 +38,14 @@ function Members({session, revision, onSaved}:Pick<Props,"revision"|"onSaved"> &
       <SitePicker ctx={ctx}/>
     </div>
     <div hidden={Boolean(visits)}>
-      <People key={site} ctx={ctx}/>
+      <People key={site} ctx={ctx} scopePicker={scopePicker}/>
     </div>
     {visits && <Visits key={visits.user_id || "all"} ctx={ctx} filter={visits}/>}
   </div>;
 }
 
-export default function DirectoryMembers({org, user, onSaved, revision}:Props) {
+export default function DirectoryMembers({org, user, onSaved, revision, scopePicker}:Props) {
   return <OrganizationAccess org={org} user={user} embedded key={org}>
-    {session=><Members key={session.revision} session={session} revision={revision} onSaved={onSaved}/>}
+    {session=><Members scopePicker={scopePicker} key={session.revision} session={session} revision={revision} onSaved={onSaved}/>}
   </OrganizationAccess>;
 }

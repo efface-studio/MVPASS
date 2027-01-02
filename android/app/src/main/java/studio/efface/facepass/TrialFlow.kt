@@ -21,7 +21,7 @@ internal fun TrialBox.unrotate(degrees: Int): TrialBox? {
 
 internal class TrialFeedback(
     val message: String, val progress: List<Int>, val boxes: List<TrialBox>, val finished: Boolean,
-    val rechecking: Boolean
+    val rechecking: Boolean, val preparation: String?
 )
 
 internal class TrialRetake(val reason: String) : Exception(reason)
@@ -29,7 +29,7 @@ internal class TrialRetake(val reason: String) : Exception(reason)
 // Bound to the station's serial worker. Keep templates and match indices here,
 // not in a view, a saved activity, the legacy model cache or its offline queue.
 internal class TrialFlow(private val context: Context, private val service: TrialService,
-                         private val detector: FaceDetector) : AutoCloseable {
+                         private val detector: FaceDetector, private val weights: () -> TrialWeights) : AutoCloseable {
     val visit get() = service.visit
     private var camera: TrialCamera? = null
     private var final: TrialUpdate? = null
@@ -49,7 +49,7 @@ internal class TrialFlow(private val context: Context, private val service: Tria
 
     private fun openCamera(templates: List<List<Vector>>) {
         camera = try {
-            TrialCamera(context, visit.mode == TrialMode.ENROLL, templates, detector)
+            TrialCamera(context, visit.mode == TrialMode.ENROLL, templates, detector, weights())
         } catch (_: Exception) { throw Retry("model") }
           catch (_: LinkageError) { throw Retry("model") }
         service.checkCapture()
@@ -74,7 +74,7 @@ internal class TrialFlow(private val context: Context, private val service: Tria
         service.checkCapture()
         val done = state.match != null || state.failure != null || state.samples.isNotEmpty()
         if (done) final = state
-        return TrialFeedback(state.message,state.progress,state.boxes,done,state.rechecking)
+        return TrialFeedback(state.message,state.progress,state.boxes,done,state.rechecking,state.preparation)
     }
 
     // Called only after CameraX has received its image back. Stop consuming
@@ -85,7 +85,7 @@ internal class TrialFlow(private val context: Context, private val service: Tria
         prepared = false
         closeCamera()
         result.failure?.let { reason ->
-            if (visit.mode == TrialMode.ENROLL && reason in setOf("presentation","inconsistent","similar")) {
+            if (visit.mode == TrialMode.ENROLL && reason in setOf("presentation","front_timeout","capture_gap","inconsistent","similar")) {
                 service.checkCapture()
                 throw TrialRetake(reason)
             }

@@ -8,7 +8,7 @@ import javax.net.ssl.HttpsURLConnection
 /** Only the official devices host receives kiosk credentials, never a pasted invitation. */
 internal object KioskAccount {
     const val origin = "https://devices.mvpass.kr"
-    private val account = Regex("[a-z0-9-]{1,63}[.][a-z0-9][a-z0-9_-]{1,31}")
+    private val account = Regex("(?!xn--)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?[.][a-z0-9][a-z0-9_-]{1,31}")
     private val fields = setOf("url", "org_id", "device_id", "server_key", "code")
 
     fun validLogin(value: String) = account.matches(value.lowercase(Locale.ROOT))

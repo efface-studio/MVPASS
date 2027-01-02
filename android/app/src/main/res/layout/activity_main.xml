@@ -35,29 +35,37 @@
     <LinearLayout android:id="@+id/welcomeActions" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center_horizontal"
         android:paddingBottom="8dp" android:visibility="gone"/>
-    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
-        android:layout_marginHorizontal="20dp" android:layout_weight="1" android:background="@drawable/camera_frame"
-        android:id="@+id/cameraFrame" android:visibility="gone">
-        <androidx.camera.view.PreviewView android:id="@+id/preview" android:layout_width="match_parent"
-            android:layout_height="match_parent" android:contentDescription="@string/preview"/>
-        <studio.efface.facepass.GuideView android:id="@+id/guide" android:layout_width="match_parent"
-            android:layout_height="match_parent" android:importantForAccessibility="no"/>
-    </FrameLayout>
+    <LinearLayout android:id="@+id/captureArea" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical"
+        android:visibility="gone" android:baselineAligned="false" android:gravity="bottom">
+        <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_marginHorizontal="20dp" android:layout_weight="1" android:background="@drawable/camera_frame"
+            android:id="@+id/cameraFrame" android:visibility="gone">
+            <androidx.camera.view.PreviewView android:id="@+id/preview" android:layout_width="match_parent"
+                android:layout_height="match_parent" android:background="@android:color/transparent" android:contentDescription="@string/preview"/>
+            <studio.efface.facepass.GuideView android:id="@+id/guide" android:layout_width="match_parent"
+                android:layout_height="match_parent" android:importantForAccessibility="no"/>
+        </FrameLayout>
+        <LinearLayout android:id="@+id/cameraFeedback" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical"
+            android:paddingHorizontal="20dp" android:paddingTop="17dp" android:gravity="center">
+            <studio.efface.facepass.StepView android:id="@+id/steps" android:layout_width="match_parent"
+                android:layout_height="45dp" android:layout_marginBottom="12dp" android:visibility="gone"/>
+            <TextView android:id="@+id/message" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:accessibilityLiveRegion="polite" android:gravity="center" android:text="@string/position"
+                android:textStyle="bold" android:textSize="22sp" android:textColor="#101D35"/>
+            <TextView android:id="@+id/greeting" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:gravity="center" android:layout_marginTop="6dp" android:maxLines="3" android:ellipsize="end"
+                android:saveEnabled="false" android:textSize="22sp" android:textStyle="bold"
+                android:textColor="#101D35" android:visibility="gone"/>
+            <TextView android:id="@+id/hint" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:gravity="center" android:text="@string/privacy"
+                android:textSize="15sp" android:textColor="#56667C"/>
+        </LinearLayout>
+    </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:paddingHorizontal="20dp" android:gravity="center_horizontal"
         android:paddingTop="17dp" android:paddingBottom="10dp">
-        <studio.efface.facepass.StepView android:id="@+id/steps" android:layout_width="match_parent"
-            android:layout_height="45dp" android:layout_marginBottom="12dp" android:visibility="gone"/>
-        <TextView android:id="@+id/message" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:accessibilityLiveRegion="polite" android:gravity="center" android:text="@string/position"
-            android:textStyle="bold" android:textSize="22sp" android:textColor="#101D35"/>
-        <TextView android:id="@+id/greeting" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:gravity="center" android:layout_marginTop="6dp" android:maxLines="3" android:ellipsize="end"
-            android:saveEnabled="false" android:textSize="22sp" android:textStyle="bold"
-            android:textColor="#101D35" android:visibility="gone"/>
-        <TextView android:id="@+id/hint" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="8dp" android:gravity="center" android:text="@string/privacy"
-            android:textSize="15sp" android:textColor="#56667C"/>
         <LinearLayout android:id="@+id/assistBar" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:orientation="horizontal"
             android:gravity="center" android:baselineAligned="false" android:visibility="gone"/>

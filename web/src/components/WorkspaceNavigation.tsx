@@ -1,5 +1,5 @@
 import { useState, type ReactNode, type RefObject, type MouseEvent } from "react";
-import { LayoutGrid, PanelLeft, PanelTop, X, type LucideIcon } from "lucide-react";
+import { ChevronDown, LayoutGrid, PanelLeft, PanelTop, X, type LucideIcon } from "lucide-react";
 import { WorkspaceRail } from "./WorkspaceRail";
 import { Brand } from "./Shared";
 
@@ -9,6 +9,31 @@ export interface MenuItem<T> {
   short: string;
   group: string;
   icon: LucideIcon;
+  count?: number;
+}
+
+const queueLabels: Record<string, string> = {
+  applications: "승인 대기, 이용 기한 초과, 행사 대기자 확정 안내",
+  clubs: "동아리 가입 심사",
+  people: "회원 가입 및 추가 등록 심사",
+  devices: "응대가 끝나지 않은 직원 호출",
+  inquiries: "신규 도입 문의",
+  approvals: "기기 승인 대기",
+};
+
+export function countDescription(count = 0, id?: string) {
+  if (count <= 0) return undefined;
+  const total = "확인할 업무 " + count.toLocaleString("ko-KR") + "건";
+  return id && queueLabels[id] ? total + " · " + queueLabels[id] : total;
+}
+
+export function MenuCount({ count = 0 }: { count?: number }) {
+  if (count <= 0) return null;
+  return <span className="menu-count" aria-hidden="true">{count > 99 ? "99+" : count}</span>;
+}
+
+function groupCount<T>(items: MenuItem<T>[], group: string) {
+  return items.reduce((sum, item) => item.group === group ? sum + (item.count ?? 0) : sum, 0);
 }
 
 type Placement = "side" | "top";
@@ -56,8 +81,10 @@ export function HeaderMenu<T extends string>({ items, current, navigate, layout 
         const first = items.find(item => item.group === group);
         if (!first) return null;
         const id = group === active ? current : first.id;
+        const count = groupCount(items, group);
         return <a key={group} href={"#" + id} aria-current={group === active ? "true" : undefined}
-          onClick={event => follow(event, id, navigate)}>{group}</a>;
+          title={countDescription(count)}
+          onClick={event => follow(event, id, navigate)}>{group}<MenuCount count={count}/></a>;
       })}
     </nav>}
     <div className="menu-placement" role="group" aria-label="메뉴 배치">
@@ -84,20 +111,35 @@ export function WorkspaceNavigation<T extends string>({
 }: NavigationProps<T>) {
   const label = operator ? "운영 메뉴" : "관리 메뉴";
   const active = items.find(item => item.id === current)?.group;
-  const itemLink = ({id, icon: Icon, short, label}: MenuItem<T>) =>
+  const itemLink = ({id, icon: Icon, short, label, count}: MenuItem<T>) =>
     <a key={id} href={"#" + id} aria-current={current === id ? "page" : undefined}
-      aria-label={label} title={label} onClick={event => follow(event, id, navigate)}>
+      aria-label={label}
+      title={countDescription(count, id) ?? label} onClick={event => follow(event, id, navigate)}>
       <span className="rail-icon"><Icon aria-hidden="true" /></span>
       <span className="nav-short" aria-hidden="true">{short}</span>
       <span className="nav-full">{label}</span>
+      <MenuCount count={count}/>
     </a>;
+  const [folded, fold] = useState<string[]>([]);
+  const [previous, setPrevious] = useState(current);
+  if (previous !== current) {
+    setPrevious(current);
+    if (active && folded.includes(active)) fold(folded.filter(group=>group!==active));
+  }
   const links = <nav aria-label={label}>
-    {Array.from(new Set(items.map(item => item.group))).map(group =>
-      <div className="nav-group" key={group}>
-        <p>{group}</p>
-        {items.filter(item => item.group === group).map(itemLink)}
-      </div>
-    )}
+    {Array.from(new Set(items.map(item => item.group))).map(group => {
+      const count = folded.includes(group) ? groupCount(items, group) : 0;
+      return <div className="nav-group" key={group}>
+        <button className="nav-heading" type="button" aria-expanded={!folded.includes(group)}
+          title={countDescription(count)}
+          onClick={()=>fold(folded.includes(group) ? folded.filter(value=>value!==group) : [...folded,group])}>
+          {operator && group === "업무" ? "운영 관리" : group}<MenuCount count={count}/><ChevronDown size={14} aria-hidden/>
+        </button>
+        {items.filter(item => item.group === group && item.id !== "account").map(itemLink)}
+      </div>;
+    })}
+    {items.filter(item => item.id === "account").map(item=>
+      <div className="nav-group nav-account" key={item.id}>{itemLink(item)}</div>)}
   </nav>;
   const allMenus = <button type="button" className="rail-toggle" aria-label="전체 메뉴"
     aria-haspopup="dialog" onClick={() => drawer.current?.showModal()}>

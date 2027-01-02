@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react";
+import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { ChartColumn, Table2 } from "lucide-react";
 import type { Summary } from "@/lib/types";
 import "./activity.css";
@@ -11,6 +11,8 @@ type Graph = {
   series: string[];
   unit: "건" | "곳";
   hourly?: boolean;
+  controls?: ReactNode;
+  summary?: ReactNode;
   comparison?: Comparison;
   customComparison?: boolean;
   onPoint?: (index:number)=>void;
@@ -35,12 +37,13 @@ function move(event: KeyboardEvent<HTMLButtonElement>, index: number, size: numb
   if (cell instanceof HTMLButtonElement) cell.focus({ preventScroll: true });
 }
 
-export function ActivityChart({ title, points, series, unit, hourly, comparison, customComparison, onPoint }: Graph) {
+export function ActivityChart({ title, points, series, unit, hourly, comparison, customComparison, onPoint, controls, summary }: Graph) {
   const compareLabel=customComparison?"비교 기간":"직전 기간";
   const [table, setTable] = useState(false);
   const [compare, setCompare] = useState(true);
   const prior = compare ? comparison?.values : undefined;
-  const bars = hourly || (comparison && comparison.axis !== "날짜");
+  const shortRange = comparison?.axis === "날짜" && points.length <= 14;
+  const bars = hourly || !!(comparison && comparison.axis !== "날짜") || shortRange;
   const [hidden, hide] = useState<number>();
   const [active, inspect] = useState<number>();
   const [cursor, focus] = useState<number>();
@@ -49,7 +52,7 @@ export function ActivityChart({ title, points, series, unit, hourly, comparison,
   const high = Math.max(...totals);
   const timed = hourly || comparison?.axis === "시간대";
   const sparse = timed && totals.filter((n, i) => n > 0 || (prior?.[i] ?? 0) > 0).length <= 4;
-  const pairedBars = bars && prior?.some(n => n > 0);
+  const pairedBars = bars && !shortRange && prior?.some(n => n > 0);
   const peak = totals.indexOf(high);
   const sum = totals.reduce((s, n) => s + n, 0);
   const largest = Math.max(high, ...(prior ?? []));
@@ -64,7 +67,7 @@ export function ActivityChart({ title, points, series, unit, hourly, comparison,
     p.label, ...columns.map(i => series[i] + " " + format(p.values[i] ?? 0) + unit),
     ...(prior ? [(customComparison?"비교 ":"직전 ") + (p.priorLabel ?? "") + " " + format(prior[index] ?? 0) + unit] : []),
   ].join(", ");
-  return <section className="surface usage-graph" aria-label={title} data-hourly={timed} data-bars={!!bars} data-sparse={sparse}>
+  return <section className="surface usage-graph" aria-label={title} data-hourly={timed} data-bars={bars} data-short-range={shortRange} data-sparse={sparse}>
     <header>
       <div>
         <h2>{title}</h2>
@@ -72,6 +75,7 @@ export function ActivityChart({ title, points, series, unit, hourly, comparison,
           {high > 0 && <span>최다 {points[peak]?.label} · {format(high)}{unit}</span>}
         </p>
       </div>
+      {controls}
       <button type="button" className="usage-switch" onClick={() => { setTable(!table); inspect(undefined); }}>
         {table ? <ChartColumn aria-hidden/> : <Table2 aria-hidden/>}{table ? "그래프" : "표로 보기"}
       </button>
@@ -109,10 +113,10 @@ export function ActivityChart({ title, points, series, unit, hourly, comparison,
         <div className="usage-drawing">
           <div aria-hidden className="usage-rules">{ticks.map(n =>
             <span key={n} style={{ bottom: y(n) + "%" }}><i>{format(n)}</i></span>)}</div>
-          {!bars && <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" className="usage-line">
-            <polygon points={x(0) + ",100 " + line(totals) + " " + x(points.length - 1) + ",100"}/>
+          {(!bars || (shortRange && prior)) && <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" className="usage-line">
+            {!bars && <polygon points={x(0) + ",100 " + line(totals) + " " + x(points.length - 1) + ",100"}/>}
             {prior && <polyline className="usage-prior-line" points={line(prior)} vectorEffect="non-scaling-stroke"/>}
-            <polyline points={line(totals)} vectorEffect="non-scaling-stroke"/>
+            {!bars && <polyline points={line(totals)} vectorEffect="non-scaling-stroke"/>}
           </svg>}
           <div className="usage-hits" role="group" aria-label={title + " · 좌우 방향키로 이동"}
             onPointerLeave={() => inspect(undefined)} onBlur={() => inspect(undefined)}>
@@ -142,6 +146,7 @@ export function ActivityChart({ title, points, series, unit, hourly, comparison,
           </div>}
         </div>
       </div>}
+    {summary}
     <footer>한국 시간 기준 · 단위 {unit}</footer>
   </section>;
 }

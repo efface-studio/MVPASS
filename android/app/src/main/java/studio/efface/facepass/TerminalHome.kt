@@ -40,7 +40,9 @@ class TerminalHome(
     internal fun applyUpdate() {
         if (idle) select(CheckIn.HOME)
     }
+    private val window = host.resources.configuration.let { TerminalLayout(it.screenWidthDp,it.screenHeightDp) }
     private val panel = host.findViewById<ScrollView>(R.id.memberPanel)
+    private val formArea: View
     private val welcomeActions = host.findViewById<LinearLayout>(R.id.welcomeActions)
     private val heading = host.findViewById<TextView>(R.id.heading)
     private val bottom = host.findViewById<Button>(R.id.home)
@@ -48,6 +50,8 @@ class TerminalHome(
     private val setting = host.findViewById<View>(R.id.operatorShortcut)
     private val message = host.findViewById<TextView>(R.id.message)
     private val hint = host.findViewById<TextView>(R.id.hint)
+    private val capture = host.findViewById<LinearLayout>(R.id.captureArea)
+    private val feedbackPanel = host.findViewById<LinearLayout>(R.id.cameraFeedback)
     private val frame = host.findViewById<FrameLayout>(R.id.cameraFrame)
     private val guide = host.findViewById<GuideView>(R.id.guide)
     private val animation = host.findViewById<StepView>(R.id.steps)
@@ -79,6 +83,16 @@ class TerminalHome(
         { support.language == VisitorLanguage.KOREAN },::t,::scale,{ touch() }) { shown ->
         val footer = host.findViewById<View>(R.id.assistBar).parent as View
         footer.visibility = if (shown && landscape) View.GONE else View.VISIBLE
+        if (split) {
+            val full = dp(window.contentWidth)
+            val oldWidth = if (shown) full else -1
+            for (index in 0 until inner.childCount) {
+                val child = inner.getChildAt(index)
+                if (child.layoutParams.width == oldWidth) {
+                    child.layoutParams = child.layoutParams.apply { width = if (shown) -1 else full }
+                }
+            }
+        }
     }
     private val desk = DeskRenderer(this)
     private var confirmation: android.app.Dialog? = null
@@ -103,7 +117,26 @@ class TerminalHome(
     init {
         panel.addView(inner)
         val root = panel.parent as LinearLayout
-        root.addView(formDock.view,root.indexOfChild(panel)+1,LinearLayout.LayoutParams(-1,-2))
+        val index = root.indexOfChild(panel)
+        if (split) {
+            // Mount once, before any EditText can receive focus. Hiding the
+            // dock gives the entire row back to the scrollable form.
+            val row = LinearLayout(host).apply {
+                isBaselineAligned = false
+                gravity = Gravity.CENTER
+                visibility = panel.visibility
+            }
+            val original = panel.layoutParams
+            root.removeView(panel)
+            root.addView(row,index,original)
+            row.addView(panel,LinearLayout.LayoutParams(0,-1,1f))
+            panel.visibility = View.VISIBLE
+            row.addView(formDock.view,LinearLayout.LayoutParams(dp(window.dockWidth),-2))
+            formArea = row
+        } else {
+            root.addView(formDock.view,index+1,LinearLayout.LayoutParams(-1,-2))
+            formArea = panel
+        }
         previousButton.isAllCaps = false
         previousButton.setOnClickListener { deskBack() }
         bottom.isAllCaps = false
@@ -113,10 +146,55 @@ class TerminalHome(
 
     internal fun dp(value: Int) = (value * host.resources.displayMetrics.density).roundToInt()
 
-    internal val wide get() = host.resources.configuration.screenWidthDp >= 620
-    internal val landscape get() = host.resources.configuration.let { it.screenHeightDp < 770 && it.screenWidthDp > it.screenHeightDp }
-    internal val sideInset get() = maxOf(if (landscape) 32 else if (wide) 48 else 20,
-        (host.resources.configuration.screenWidthDp - if (landscape) 1024 else 700) / 2)
+    internal val wide get() = window.wide
+    internal val landscape get() = window.landscape
+    internal val split get() = window.split
+    internal val sideInset get() = window.sideInset
+
+    private var centeredPreview = false
+
+    internal fun showCamera(visible: Boolean, statusOnly: Boolean = false, centered: Boolean = false) {
+        capture.visibility = if (visible || statusOnly) View.VISIBLE else View.GONE
+        frame.visibility = if (visible) View.VISIBLE else View.GONE
+        if (centeredPreview != centered) {
+            centeredPreview = centered
+            feedbackPanel.setPadding(dp(20),dp(if (centered) 10 else 17),dp(20),0)
+            if (centered) {
+                // Reserve one line so changing instructions never resize the camera.
+                message.minHeight = dp(scale(if (wide) 44f else 36f).roundToInt())
+                message.maxLines = 1
+                message.setAutoSizeTextTypeUniformWithConfiguration(
+                    15,scale(if (wide) 28f else 22f).roundToInt(),1,android.util.TypedValue.COMPLEX_UNIT_SP)
+            } else {
+                message.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE)
+                message.minHeight = 0
+                message.maxLines = Int.MAX_VALUE
+                message.textSize = 22f
+            }
+        }
+        if (!split) return
+        val beside = visible && !centered
+        val direction = if (beside) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        val footerDirection = if (visible) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        // Keep home and help in one row below the live preview.
+        val help = host.findViewById<LinearLayout>(R.id.assistBar)
+        val nav = bottom.parent as LinearLayout
+        val footer = help.parent as LinearLayout
+        if (capture.orientation == direction && footer.orientation == footerDirection) return
+        capture.orientation = direction
+        footer.orientation = footerDirection
+        footer.gravity = Gravity.CENTER
+        footer.setPadding(dp(20),dp(if (visible) 4 else 17),dp(20),dp(10))
+        help.layoutParams = if (visible) LinearLayout.LayoutParams(0,-2,2f) else LinearLayout.LayoutParams(-1,-2)
+        nav.layoutParams = if (visible) LinearLayout.LayoutParams(0,-2,1f) else LinearLayout.LayoutParams(-1,-2)
+        frame.layoutParams = (frame.layoutParams as LinearLayout.LayoutParams).apply {
+            width = if (beside) 0 else -1
+            height = if (beside) -1 else 0
+            weight = if (beside) window.cameraShare else 1f
+        }
+        feedbackPanel.layoutParams = if (beside) LinearLayout.LayoutParams(0,-1,1f-window.cameraShare)
+            else LinearLayout.LayoutParams(-1,-2)
+    }
 
     internal fun resultMark(success:Boolean) {
         val badge = TextView(host).apply {
@@ -148,7 +226,8 @@ class TerminalHome(
 
     internal fun add(view: View, gap: Int = 12, height: Int = LinearLayout.LayoutParams.WRAP_CONTENT,
                      pinned: Boolean = false) {
-        val width = dp((host.resources.configuration.screenWidthDp - 2 * sideInset).coerceAtLeast(1))
+        // A receipt lookup focuses its only field before adding the submit button.
+        val width = if (!pinned && split && formDock.view.visibility == View.VISIBLE) -1 else dp(window.contentWidth)
         val target = if (pinned) welcomeActions else inner
         target.addView(view,LinearLayout.LayoutParams(width,height).apply {
             topMargin = dp(gap)
@@ -156,7 +235,7 @@ class TerminalHome(
     }
 
     internal fun label(copy: String, size: Float, color: Int = 0xFF182336.toInt(), bold: Boolean = false,
-                      center: Boolean = true, gap: Int = 12) = TextView(host).apply {
+                      center: Boolean = true, gap: Int = 12, parent: LinearLayout? = null) = TextView(host).apply {
         text = t(copy)
         includeFontPadding = false
         textSize = scale(size)
@@ -164,7 +243,8 @@ class TerminalHome(
         if (bold) setTypeface(typeface,Typeface.BOLD)
         setTextColor(color)
         isSaveEnabled = false
-        add(this,gap)
+        if (parent == null) add(this,gap)
+        else parent.addView(this,LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(gap) })
     }
 
     internal fun button(copy: String, main: Boolean = true, enabled: Boolean = true,
@@ -246,16 +326,38 @@ class TerminalHome(
         host.assets.open("menu/$file.png").use { checkNotNull(BitmapFactory.decodeStream(it)) }
     }
 
-    private fun menuRow(entries: List<MenuItem>, attendance: Boolean = false) {
+    private fun landscapeMenu(attendance: List<MenuItem>, services: List<List<MenuItem>>) {
+        val group = LinearLayout(host).apply { isBaselineAligned = false }
+        val available = host.resources.configuration.screenHeightDp - if (support.large) 322 else 306
+        fun column(title: String, rows: List<List<MenuItem>>, primary: Boolean) {
+            if (rows.isEmpty()) return
+            val panel = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL }
+            label(title,18f,0xFF52647D.toInt(),true,false,0,panel).isAccessibilityHeading = true
+            val height = window.menuRowHeight(rows.size,if (primary) services.size else attendance.size,available)
+            rows.forEach { menuRow(it,primary,panel,height) }
+            group.addView(panel,LinearLayout.LayoutParams(0,-2,if (primary) 0.36f else 0.64f).apply {
+                if (group.childCount > 0) marginStart = dp(32)
+            })
+        }
+        column("출석 체크",attendance.map { listOf(it) },true)
+        column("이용 신청",services,false)
+        add(group,22)
+    }
+
+    private fun menuRow(entries: List<MenuItem>, attendance: Boolean = false,
+                        panel: LinearLayout? = null, rowHeight: Int = 0) {
+        val grouped = panel != null
         if (entries.isEmpty()) return
         val config = host.resources.configuration
         val space = (config.screenWidthDp - sideInset*2) / entries.size
         val compact = attendance && entries.size == 3 && space < 180
-        val inline = !attendance && space >= (if (support.large) 338 else 272)
+        val inline = grouped || !attendance && space >= (if (support.large) 338 else 272)
         val rowLayout = inline || (entries.size == 1 && space >= 320) || (landscape && attendance && space > 270)
         val tall = wide && config.screenHeightDp >= 930
         val size = when {
+            grouped -> if (attendance) 64 else 52
             compact -> 54
+            split -> if (attendance) 76 else 54
             landscape -> if (attendance) 56 else 47
             attendance -> if (tall) 110 else if (wide) 86 else 68
             inline -> if (tall) 74 else 58
@@ -271,32 +373,39 @@ class TerminalHome(
                 orientation = if (rowLayout) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
                 gravity = if (inline) Gravity.CENTER_VERTICAL or Gravity.START else Gravity.CENTER
                 minimumHeight = dp(when {
+                    grouped -> rowHeight
+                    split && attendance -> 122
                     landscape -> if (rowLayout) 82 else 105
                     attendance -> if (tall) 222 else if (wide) 170 else 136
                     inline -> if (tall) 114 else 92
                     else -> if (tall) 150 else if (wide) 118 else 100
                 })
                 val pad = dp(if (landscape || (!wide && !attendance)) 6 else if (attendance && tall) 18 else 10)
-                setPadding(dp(if (inline || compact) 4 else 8),pad,dp(if (compact) 4 else 8),pad)
+                if (grouped) setPadding(dp(18),pad,dp(18),pad)
+                else setPadding(dp(if (inline || compact) 4 else 8),pad,dp(if (compact) 4 else 8),pad)
                 isSaveEnabled = false
                 contentDescription = t(entry.title) + (entry.note?.let { ", " + t(it) } ?: "")
                 isFocusable = true
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
                 background = RippleDrawable(ColorStateList.valueOf(0x1F121923),GradientDrawable().apply {
-                    setColor(if (attendance) 0xFFF4F5F7.toInt() else Color.WHITE)
-                    cornerRadius = dp(if (attendance) 26 else 16).toFloat()
+                    if (grouped) {
+                        setColor(if (attendance) 0xFFEFF5FF.toInt() else Color.WHITE)
+                        if (!attendance) setStroke(dp(1),0xFFDCE3EC.toInt())
+                    } else setColor(if (attendance) 0xFFF4F5F7.toInt() else Color.WHITE)
+                    cornerRadius = dp(if (grouped) 18 else if (attendance) 26 else 16).toFloat()
                 },null)
                 addView(ImageView(host).apply {
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     setImageBitmap(illustration(entry.icon))
                 },dp(size),dp(size))
-                val gap = dp(if (landscape) 7 else if (wide) 15 else 9)
+                val gap = dp(if (grouped) 14 else if (landscape) 7 else if (wide) 15 else 9)
                 addView(TextView(host).apply {
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     text = t(entry.title)
                     includeFontPadding = false
                     textSize = scale(when {
                         compact -> if (space < 125) 16f else 19f
+                        split -> if (attendance) 25f else 20f
                         landscape -> if (attendance) 22f else 18f
                         attendance -> if (wide) 28f else 20f
                         else -> if (wide) 23f else 17f
@@ -319,12 +428,12 @@ class TerminalHome(
                         gravity = Gravity.CENTER
                     })
                 }
-                if (inline) {
+                if (inline && (!grouped || attendance && entry.note == null)) {
                     addView(TextView(host).apply {
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                         text = "›"
                         textSize = 32f
-                        setTextColor(0xFF758296.toInt())
+                        setTextColor(if (grouped) accent else 0xFF758296.toInt())
                     })
                 }
                 setOnClickListener { entry.action() }
@@ -338,10 +447,11 @@ class TerminalHome(
                 }
             }
             row.addView(item,LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.MATCH_PARENT,1f).apply {
-                if (row.childCount > 0) marginStart = dp(if (wide) 16 else 10)
+                if (row.childCount > 0) marginStart = dp(if (grouped) 12 else if (wide) 16 else 10)
             })
         }
-        add(row,if (inline || landscape) 4 else if (wide) 12 else 8)
+        if (panel != null) panel.addView(row,LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(12) })
+        else add(row,if (inline || landscape) 4 else if (wide) 12 else 8)
     }
 
     private fun welcome(current: Screen) {
@@ -349,7 +459,7 @@ class TerminalHome(
         val tall = config.screenHeightDp >= 810
         val room = config.screenWidthDp - sideInset*2
         val title = edition.title(support.language.code,t("{기관명}에\n방문하신 것을 환영합니다!"),current.options.welcomeName)
-        val points = (room / 11.65f).coerceIn(25f, if(tall) 64f else if (landscape) 36f else 48f)
+        val points = (room / 11.65f).coerceIn(25f, if(tall) 64f else if (split) 52f else if (landscape) 36f else 48f)
         val top = if (tall) (config.screenHeightDp * .085).roundToInt() else if (landscape) 4 else 16
         label("",points,0xFF151B27.toInt(),true,false,top).apply {
             text = title
@@ -390,9 +500,9 @@ class TerminalHome(
     private fun homeMenu(current: Screen) {
         val opts = current.options
         val muted = 0xFF52647D.toInt()
-        if (!landscape && opts.heading.isNotBlank()) label("",if (wide) 20f else 17f,muted,center=false).text = opts.heading
+        if ((!landscape || split) && opts.heading.isNotBlank()) label("",if (wide) 20f else 17f,muted,center=false).text = opts.heading
         label(if (opts.shortcuts.isEmpty() && !opts.frontdesk) "출석 방법을 선택하세요" else "이용할 서비스를 선택하세요",
-            if (wide && !landscape) 34f else 25f,bold=true,center=false,gap=if (landscape) 1 else 8).isAccessibilityHeading = true
+            if (split) 30f else if (wide && !landscape) 34f else 25f,bold=true,center=false,gap=if (landscape) 1 else 8).isAccessibilityHeading = true
         if (support.large && !landscape) label("원하는 메뉴를 누르면 다음 단계가 표시돼요.",if(wide) 19f else 16f,
             muted,center=false,gap=12)
         val permit = current.trial?.takeIf { current.online && epoch() < it.expires }
@@ -410,16 +520,46 @@ class TerminalHome(
             if (opts.qr) add(MenuItem("QR 출석",R.drawable.menu_qr,current.online) { select(CheckIn.QR) })
             if (opts.login) add(MenuItem("회원 로그인",R.drawable.menu_login,current.online) { select(CheckIn.LOGIN) })
         }
-        if (!landscape && attendance.isNotEmpty() && opts.shortcuts.isNotEmpty()) {
-            label("출석 체크",if (wide) 20f else 16f,muted,true,false,24).isAccessibilityHeading = true
+        val shortcuts = opts.shortcuts.map { entry ->
+            val icon = when (entry) {
+                DeskShortcut.ROOM -> R.drawable.menu_room
+                DeskShortcut.EVENT -> R.drawable.menu_event
+                DeskShortcut.ITEM -> R.drawable.menu_item
+                DeskShortcut.CLUBS -> R.drawable.menu_clubs
+                DeskShortcut.HISTORY -> R.drawable.menu_history
+                DeskShortcut.JOIN -> R.drawable.menu_login
+            }
+            MenuItem(opts.display(entry),icon,current.online) {
+                shortcut = entry
+                if (entry == DeskShortcut.JOIN) {
+                    service = true
+                    this.entry = entry
+                    openDesk()
+                } else select(CheckIn.SERVICE)
+            }
         }
-        val width = host.resources.configuration.screenWidthDp - sideInset * 2
-        val methodColumns = when {
-            support.large && width < 550 -> 1
-            width >= 310 -> 3
-            else -> 2
+        val desk = if (opts.guestDesk) listOf(
+            MenuItem("신청 내역",R.drawable.menu_history,current.online) {
+                shortcut=DeskShortcut.HISTORY
+                select(CheckIn.SERVICE)
+            },
+            MenuItem("현장 접수",R.drawable.menu_desk,current.online) { select(CheckIn.SERVICE) }
+        ) else emptyList()
+        val grouped = split && (shortcuts.isNotEmpty() || desk.isNotEmpty())
+        if (grouped) {
+            landscapeMenu(attendance,window.serviceRows(shortcuts,desk))
+        } else {
+            if (!landscape && attendance.isNotEmpty() && opts.shortcuts.isNotEmpty()) {
+                label("출석 체크",if (wide) 20f else 16f,muted,true,false,24).isAccessibilityHeading = true
+            }
+            val width = host.resources.configuration.screenWidthDp - sideInset * 2
+            val methodColumns = when {
+                support.large && width < 550 -> 1
+                width >= 310 -> 3
+                else -> 2
+            }
+            attendance.chunked(methodColumns).forEach { menuRow(it,attendance=true) }
         }
-        attendance.chunked(methodColumns).forEach { menuRow(it,attendance=true) }
         if (opts.showsFace && !canScan) {
             val next = if (current.online && (opts.login || opts.qr)) "다른 출석 방법을 선택해 주세요."
                 else "기관 담당자에게 문의해 주세요."
@@ -429,38 +569,15 @@ class TerminalHome(
                 text = t(opts.faceNotice) + " " + t(next)
             }
         }
-        if (opts.shortcuts.isNotEmpty()) {
-            if (!landscape) label("이용 신청",if (wide) 20f else 16f,muted,true,false,if (wide) 22 else 14).isAccessibilityHeading = true
-            val shortcuts = opts.shortcuts.map { entry ->
-                val icon = when (entry) {
-                    DeskShortcut.ROOM -> R.drawable.menu_room
-                    DeskShortcut.EVENT -> R.drawable.menu_event
-                    DeskShortcut.ITEM -> R.drawable.menu_item
-                    DeskShortcut.CLUBS -> R.drawable.menu_clubs
-                    DeskShortcut.HISTORY -> R.drawable.menu_history
-                    DeskShortcut.JOIN -> R.drawable.menu_login
-                }
-                MenuItem(opts.display(entry),icon,current.online) {
-                    shortcut = entry
-                    if (entry == DeskShortcut.JOIN) {
-                        service = true
-                        this.entry = entry
-                        openDesk()
-                    } else select(CheckIn.SERVICE)
-                }
+        if (!grouped) {
+            if (opts.shortcuts.isNotEmpty()) {
+                if (!landscape) label("이용 신청",if (wide) 20f else 16f,muted,true,false,if (wide) 22 else 14).isAccessibilityHeading = true
+                shortcuts.chunked(window.shortcutColumns(shortcuts.size,support.large)).forEach { menuRow(it) }
             }
-            val columns = if (wide && (!support.large || host.resources.configuration.screenWidthDp >= 760)) 3 else 2
-            shortcuts.chunked(if (landscape && host.resources.configuration.screenWidthDp >= 800) 4 else if (shortcuts.size > columns) 2 else columns).forEach { menuRow(it) }
-        }
-        if (opts.guestDesk) {
-            divider(if (landscape) 5 else if (wide) 20 else 10)
-            menuRow(listOf(
-                MenuItem("신청 내역",R.drawable.menu_history,current.online) {
-                    shortcut=DeskShortcut.HISTORY
-                    select(CheckIn.SERVICE)
-                },
-                MenuItem("현장 접수",R.drawable.menu_desk,current.online) { select(CheckIn.SERVICE) }
-            ))
+            if (opts.guestDesk) {
+                divider(if (landscape) 5 else if (wide) 20 else 10)
+                menuRow(desk)
+            }
         }
         if (!current.online) label("회원 확인과 현장 접수는 인터넷 연결이 필요합니다.",17f)
     }
@@ -537,10 +654,10 @@ class TerminalHome(
         back.isEnabled = false
         clearFields()
         handler.removeCallbacks(reset)
-        panel.visibility = View.GONE
+        formArea.visibility = View.GONE
         bottom.visibility = View.GONE
         previousButton.visibility = View.GONE
-        frame.visibility = View.GONE
+        showCamera(false)
         guide.visibility = View.GONE
         message.visibility = View.GONE
         hint.visibility = View.GONE
@@ -596,8 +713,9 @@ class TerminalHome(
         back.isEnabled = step == CheckIn.LOGIN
         surface.background = null
         inner.gravity = Gravity.CENTER
-        panel.visibility = View.VISIBLE
-        listOf(heading,setting,frame,message,hint,guide,animation,bottom,previousButton).forEach {
+        formArea.visibility = View.VISIBLE
+        showCamera(false)
+        listOf(heading,setting,message,hint,guide,animation,bottom,previousButton).forEach {
             it.visibility = View.GONE
         }
         touch()
@@ -679,18 +797,19 @@ class TerminalHome(
             station.choseFace = next == CheckIn.FACE && trial == null
             station.resetCapture()
         }
-        frame.visibility = if (useCamera) View.VISIBLE else View.GONE
+        val centered = window.centerPreview(next == CheckIn.FACE, trial?.mode == TrialMode.ENROLL)
+        showCamera(useCamera,centered=centered)
         guide.showTrial(null)
         guide.visibility = if (next == CheckIn.FACE) View.VISIBLE else View.GONE
         animation.update(emptyList())
         animation.visibility = View.GONE
         message.visibility = frame.visibility
-        hint.visibility = frame.visibility
-        panel.visibility = if (useCamera) View.GONE else View.VISIBLE
+        hint.visibility = if (centered) View.GONE else frame.visibility
+        formArea.visibility = if (useCamera) View.GONE else View.VISIBLE
         val root = next == CheckIn.HOME || next == CheckIn.MENU
         setting.visibility = if (root) View.VISIBLE else View.GONE
         heading.visibility = if (root || next in setOf(CheckIn.LOGIN, CheckIn.REVIEW, CheckIn.DESK, CheckIn.TICKET, CheckIn.RECEIPT, CheckIn.SENDING) ||
-            (trialScan != null && landscape)) View.GONE else View.VISIBLE
+            (trialScan != null && landscape) || (useCamera && split)) View.GONE else View.VISIBLE
         bottom.visibility = if (root || (next == CheckIn.SENDING && trial == null)) View.GONE else View.VISIBLE
         bottom.setTextColor(accent)
         heading.text = t(when (next) {
@@ -741,8 +860,8 @@ class TerminalHome(
                 message.text = t(if (next == CheckIn.FACE) "카메라를 바라봐 주세요." else "회원 QR을 카메라에 보여 주세요.")
                 if (trial != null) {
                     guide.showTrial(emptyList())
-                    hint.visibility = if (landscape) View.GONE else View.VISIBLE
-                    hint.text = t("화면의 안내에 따라 본인 확인 동작을 해 주세요.")
+                    hint.visibility = if (centered || (landscape && !split)) View.GONE else View.VISIBLE
+                    hint.text = t(if (trial.mode == TrialMode.ENROLL) "정면 확인 중" else "카메라를 직접 바라봐 주세요")
                 } else {
                     hint.text = if (next == CheckIn.FACE) host.getString(R.string.privacy)
                         else t("회원 웹에 로그인하고 QR 코드 생성을 눌러 주세요.")
@@ -832,11 +951,16 @@ class TerminalHome(
     internal fun trialFeedback(task: TrialVisit, feedback: TrialFeedback, boxes: List<TrialBox>) {
         if (trialScan !== task || task.cancelled) return
         guide.showTrial(boxes)
-        val instruction = t(feedback.message)
+        val stage = feedback.preparation?.let(::t)
+        val action = t(feedback.message)
+        val instruction = if (task.mode == TrialMode.ENROLL && landscape && !split && stage != null) "$stage · $action" else action
         if (message.text != instruction) message.text = instruction
         if (task.mode == TrialMode.ENROLL && feedback.progress.size == 5) {
-            val help = t(if (feedback.rechecking) "촬영한 방향은 유지돼요. 안내에 따라 다시 확인해 주세요."
-                else "화면의 안내에 따라 본인 확인 동작을 해 주세요.")
+            val help = when {
+                feedback.rechecking -> t("촬영한 방향은 유지돼요. 안내에 따라 다시 확인해 주세요.")
+                stage != null -> stage
+                else -> t("남은 방향만 가볍게 움직여 주세요.")
+            }
             if (hint.text != help) hint.text = help
             animation.update(feedback.progress,listOf("정면","왼쪽","오른쪽","위","아래").map(::t))
         }

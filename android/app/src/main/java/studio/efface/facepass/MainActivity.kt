@@ -132,6 +132,9 @@ class MainActivity: ComponentActivity() {
         preview.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         station = Station(applicationContext, detector) { screen -> runOnUiThread { render(screen) } }
         home = TerminalHome(this,worker,station,::toggleCamera)
+        // Keep the full sensor field in the wide pane. Face boxes use
+        // PreviewView.sensorToViewTransform, including the fit offsets.
+        if (home.split) preview.scaleType = PreviewView.ScaleType.FIT_CENTER
         station.updates.refresh={ if (canRefresh()) home.applyUpdate() }
         station.updates.idle={ canRefresh() && SystemClock.elapsedRealtime()-lastTouch>=20000 }
         station.updates.block=::installationScreen
@@ -378,7 +381,7 @@ class MainActivity: ComponentActivity() {
             if (!frame.finished) return
             // The serial executor cannot run this task until analyze's finally
             // block has released the proxy. No camera buffer is held for HTTP.
-            val feedbackUntil = SystemClock.elapsedRealtime()+500
+            val feedbackUntil = SystemClock.elapsedRealtime() + if (visit.admin) 500L else 120L
             worker.execute {
                 if (!current()) return@execute
                 // Show the outline briefly, then unbind the preview even if
@@ -449,17 +452,16 @@ class MainActivity: ComponentActivity() {
         }
         if (!screen.hasMenu) {
             toggleCamera(screen.enrolling)
-            findViewById<View>(R.id.cameraFrame).visibility = if (screen.enrolling) View.VISIBLE else View.GONE
+            home.showCamera(screen.enrolling,statusOnly = !screen.enrolling)
             findViewById<View>(R.id.guide).visibility = if (screen.enrolling) View.VISIBLE else View.GONE
             findViewById<View>(R.id.heading).visibility = View.VISIBLE
             findViewById<View>(R.id.message).visibility = View.VISIBLE
             findViewById<View>(R.id.hint).visibility = View.VISIBLE
-            findViewById<View>(R.id.starting).visibility = if (screen.enrolling) View.GONE else View.INVISIBLE
         }
         if (cameraError) return
         findViewById<Button>(R.id.setup).text = if (paired) "관리자 메뉴" else "단말 연결"
         findViewById<TextView>(R.id.heading).text = if (screen.progress.isEmpty()) purpose.title else "얼굴 등록"
-        findViewById<StepView>(R.id.steps).update(screen.progress)
+        findViewById<StepView>(R.id.steps).update(if (screen.enrolling) screen.progress else emptyList())
         clearGreeting()
         screen.greeting?.let { value ->
             findViewById<TextView>(R.id.greeting).apply {
@@ -551,6 +553,7 @@ class MainActivity: ComponentActivity() {
         camera?.unbindAll()
         worker.execute {
             station.cameraCheck = station.cameraCheck.onStop()
+            station.releaseTrialWeights()
             station.resetCapture()
             pixels = IntArray(0)
         }

@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException, Response
 
 from .features import FEATURES, PLANS
+from .tenant_address import display_kiosk, display_slug
 
 if TYPE_CHECKING:
     from .auth import Admin
@@ -20,6 +21,10 @@ if TYPE_CHECKING:
 MAX_ROWS = 10_000
 FETCH_ROWS = MAX_ROWS + 1
 ZONE = ZoneInfo("Asia/Seoul")
+
+
+def app_version(value: str | None):
+    return value.removeprefix("moveface-") if value else None
 
 
 def check_limit(length: int):
@@ -61,6 +66,22 @@ def spreadsheet(title: str, filename: str, columns: list[str], rows: list[list])
     return workbook(filename, [(title, columns, rows)])
 
 
+EXCEL_BASE = {
+    "font_name": "맑은 고딕",
+    "font_size": 10,
+    "valign": "vcenter",
+    "font_color": "#182439",
+}
+EXCEL_HEADER = {
+    **EXCEL_BASE,
+    "bold": True,
+    "font_color": "white",
+    "bg_color": "#1F3A5F",
+    "align": "center",
+}
+EXCEL_TOTAL = {"bold": True, "bg_color": "#E2F0D9"}
+
+
 def workbook(filename: str, tables: list[tuple[str, list[str], list[list]]]):
     """Use the same typed cells and allowlisted column names on every sheet."""
     import xlsxwriter
@@ -71,17 +92,10 @@ def workbook(filename: str, tables: list[tuple[str, list[str], list[list]]]):
     with xlsxwriter.Workbook(
         out, {"in_memory": True, "strings_to_formulas": False, "strings_to_urls": False}
     ) as book:
-        header = book.add_format(
-            {
-                "bold": True,
-                "font_color": "white",
-                "bg_color": "#124337",
-                "valign": "vcenter",
-                "indent": 1,
-            }
-        )
+        header = book.add_format(EXCEL_HEADER)
+        summary = book.add_format({**EXCEL_HEADER, "bg_color": "#548235"})
         formats = {}
-        for stripe, color in enumerate(["#FFFFFF", "#F2F7F5"]):
+        for stripe, color in enumerate(["#FFFFFF", "#F3F7FC", EXCEL_TOTAL["bg_color"]]):
             for key, props in (
                 ("text", {}),
                 ("day", {"num_format": "yyyy-mm-dd"}),
@@ -90,13 +104,31 @@ def workbook(filename: str, tables: list[tuple[str, list[str], list[list]]]):
                 ("number", {"num_format": "#,##0"}),
             ):
                 formats[stripe, key] = book.add_format(
-                    {"bg_color": color, "valign": "vcenter", "font_color": "#142B2B", **props}
+                    {
+                        **EXCEL_BASE,
+                        "bg_color": color,
+                        "bold": stripe == 2,
+                        "bottom": 1,
+                        "bottom_color": "#DCE6F1",
+                        **props,
+                    }
                 )
         for title, columns, rows in tables:
             sheet = book.add_worksheet(title)
             sheet.set_default_row(20)
             sheet.set_row(0, 28)
-            sheet.write_row(0, 0, columns, header)
+            sheet.set_paper(9)
+            if len(columns) > 6:
+                sheet.set_landscape()
+            sheet.fit_to_pages(1, 0)
+            sheet.repeat_rows(0)
+            totals = {
+                i
+                for i, name in enumerate(columns)
+                if name in ("유아 계", "청소년계", "성인 계", "합계", "총계")
+            }
+            for i, name in enumerate(columns):
+                sheet.write_string(0, i, name, summary if i in totals else header)
             sheet.hide_gridlines(2)
             sheet.freeze_panes(1, 0)
             for col, name in enumerate(columns):
@@ -104,19 +136,20 @@ def workbook(filename: str, tables: list[tuple[str, list[str], list[list]]]):
                 sheet.set_column(col, col, min(52, max(13, size)))
             for i, row in enumerate(rows, 1):
                 for j, value in enumerate(row):
+                    style = 2 if j in totals else i % 2
                     if value is None:
-                        sheet.write_blank(i, j, None, formats[i % 2, "text"])
+                        sheet.write_blank(i, j, None, formats[style, "text"])
                     elif isinstance(value, datetime):
-                        sheet.write_datetime(i, j, value, formats[i % 2, "date"])
+                        sheet.write_datetime(i, j, value, formats[style, "date"])
                     elif isinstance(value, date):
-                        sheet.write_datetime(i, j, value, formats[i % 2, "day"])
+                        sheet.write_datetime(i, j, value, formats[style, "day"])
                     elif isinstance(value, float):
-                        sheet.write_number(i, j, value, formats[i % 2, "decimal"])
+                        sheet.write_number(i, j, value, formats[style, "decimal"])
                     elif isinstance(value, int) and not isinstance(value, bool):
-                        sheet.write_number(i, j, value, formats[i % 2, "number"])
+                        sheet.write_number(i, j, value, formats[style, "number"])
                     else:
                         # Preserve leading zeros and literal formula/URL prefixes.
-                        sheet.write_string(i, j, str(value), formats[i % 2, "text"])
+                        sheet.write_string(i, j, str(value), formats[style, "text"])
             sheet.autofilter(0, 0, len(rows), len(columns) - 1)
     return Response(
         out.getvalue(),
@@ -132,6 +165,8 @@ def workbook(filename: str, tables: list[tuple[str, list[str], list[list]]]):
 def table(name, records):
     check_limit(len(records))
     title, columns = TABLES[name]
+    if name in ("people", "administrators") and records and "org_address" in records[0]:
+        columns = {"기관명": "org_name", "기관 주소": "org_address", **columns}
     if name == "people" and records and "web_login" in records[0]:
         columns = {**columns, "회원 아이디": "web_login"}
     if name == "applications" and records:
@@ -171,7 +206,7 @@ def operator_file(ctx: Operator, name: str, records: list[dict], *, org_id: UUID
     return response
 
 
-def people(ctx, site, records):
+def prepare_people(records, site=None):
     for r in records:
         permissions = [p for p in r["permissions"] if not site or p["site_id"] == str(site)]
         r["sites"] = ", ".join(p["site_name"] for p in permissions)
@@ -179,6 +214,10 @@ def people(ctx, site, records):
             f"{p['site_name']} · {local(p['ends']):%Y-%m-%d %H:%M}" for p in permissions
         )
         r["active_sites"] = ", ".join(p["site_name"] for p in permissions if p["enabled"])
+
+
+def people(ctx, site, records):
+    prepare_people(records, site)
     return admin_file(ctx, "people", site, records)
 
 
@@ -206,6 +245,7 @@ INTERESTS = {
 SYSTEM_NAMES = {"android": "Android", "ipados": "iPadOS", "ios": "iOS·iPadOS", "windows": "Windows"}
 OPERATOR_ACTIONS = {
     "excel.organizations": "기관 목록 Excel 저장",
+    "excel.people": "사용자 Excel 저장",
     "excel.administrators": "관리자 계정 Excel 저장",
     "excel.publications": "전체 발행 기록 Excel 저장",
     "excel.approvals": "기기 승인 Excel 저장",
@@ -353,13 +393,13 @@ TABLES = {
         "기기 승인",
         {
             "기관명": "organization",
-            "기관 주소": "slug",
+            "기관 주소": lambda r: display_slug(r["slug"]) if r["slug"] else None,
             "사업장": "site",
             "기기 이름": "device",
-            "키오스크 아이디": lambda r: r["slug"] + "." + r["login"] if r["login"] else None,
+            "키오스크 아이디": lambda r: r["kiosk_code"] + "." + r["login"] if r["login"] else None,
             "운영체제": label("platform", {"ios": "iOS", "ipados": "iPadOS", "android": "Android"}),
-            "앱": label("moveface", {True: "무브페이스", False: "무브패스"}),
-            "앱 버전": "app_version",
+            "앱": label("moveface", {True: "출석 미기록", False: "무브패스"}),
+            "앱 버전": lambda r: app_version(r["app_version"]),
             "인증 방식": label(
                 "camera",
                 {
@@ -397,7 +437,7 @@ TABLES = {
             ),
             "연결": label("online", {True: "온라인", False: "오프라인"}),
             "최근 접속": date_cell("last_seen"),
-            "앱 버전": lambda r: r["version"] or r["app_version"],
+            "앱 버전": lambda r: app_version(r["version"] or r["app_version"]),
             "빌드": "build",
             "환영 화면 번호": "display_revision",
             "앱 발행 번호": "app_revision",
@@ -469,7 +509,7 @@ TABLES = {
         {
             "사업장": SITE,
             "기기 이름": "name",
-            "키오스크 아이디": "kiosk_login",
+            "키오스크 아이디": lambda r: display_kiosk(r["kiosk_login"]),
             "운영체제": label(
                 "platform",
                 {"ios": "iOS", "ipados": "iPadOS", "windows": "Windows", "android": "Android"},
@@ -491,7 +531,7 @@ TABLES = {
             "네트워크": lambda r: (
                 ("온라인" if r["online"] else "오프라인") if r["state"] == "paired" else None
             ),
-            "앱 버전": "app_version",
+            "앱 버전": lambda r: app_version(r["app_version"]),
             "마지막 연결": date_cell("last_seen"),
         },
     ),
@@ -709,7 +749,7 @@ TABLES = {
         "기관 목록",
         {
             "기관명": "name",
-            "기관 주소": "slug",
+            "기관 주소": lambda r: display_slug(r["slug"]) if r["slug"] else None,
             "요금제": label("plan", PLANS),
             "상태": STATUS,
             "사용 기능": lambda r: ", ".join(
@@ -737,7 +777,7 @@ TABLES = {
             "처리 일시": date_cell("created_at"),
             "담당자": "login",
             "기관명": "name",
-            "기관 주소": "slug",
+            "기관 주소": lambda r: display_slug(r["slug"]) if r["slug"] else None,
             "작업": lambda r: r.get("workspace_title") or operator_action(r),
             "기록 번호": "id",
             "기관 감사 기록 ID": lambda r: (r.get("snapshot") or {}).get("audit_id"),

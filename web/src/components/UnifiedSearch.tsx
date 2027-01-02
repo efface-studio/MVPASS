@@ -14,10 +14,13 @@ export function UnifiedSearch(scope: SearchScope) {
   },[open]);
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
-      if (e.key !== "/" || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey ||
+      const command = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k";
+      if ((!command && (e.key !== "/" || e.ctrlKey || e.metaKey)) || e.defaultPrevented || e.isComposing || e.altKey ||
         document.querySelector("dialog[open], .picker-layer") ||
-        (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable]"))) return;
+        (!command && e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable]"))) return;
       e.preventDefault();
+      const local = document.querySelector<HTMLInputElement>(".desk-shell [data-list-search]");
+      if (!command && local) { local.focus(); local.select(); return; }
       show(true);
     }
     window.addEventListener("keydown", shortcut);
@@ -25,8 +28,8 @@ export function UnifiedSearch(scope: SearchScope) {
   }, []);
   return <>
     <button type="button" className="directory-search" aria-label="통합 검색 열기"
-      aria-haspopup="dialog" aria-keyshortcuts="/" onClick={() => show(true)}>
-      <Search size={17} aria-hidden/><span>통합 검색</span><kbd aria-hidden>/</kbd>
+      aria-haspopup="dialog" aria-keyshortcuts="/ Control+k Meta+k" onClick={() => show(true)}>
+      <Search size={16} aria-hidden/><span>{scope.area==="platform"?"메뉴, 기관, 사용자 검색":"메뉴, 사용자, 키오스크 검색"}</span><kbd aria-hidden>Ctrl K</kbd>
     </button>
     {open && <SearchDialog scope={scope} close={()=>show(false)}/>}
   </>;

@@ -23,6 +23,28 @@ async function noOverflow(page:Page, widths=[320,390,760,1366]) {
       ".op-users, .op-scope, .op-team, .op-account-filters, .op-members, .staff-heading, dialog[open]",
     )].filter(n=>n.clientWidth>0 && n.scrollWidth>n.clientWidth+2).map(n=>n.className || n.tagName));
     expect(clipped, "width "+width).toEqual([]);
+    const filters=page.locator(".op-users .directory-filters");
+    if(await filters.isVisible()) {
+      const positions=await filters.locator(".pick-trigger").evaluateAll(buttons=>buttons.map(button=>{
+        const {top,left,right,bottom}=button.getBoundingClientRect();
+        return {top,left,right,bottom};
+      }));
+      expect(positions.length).toBeGreaterThanOrEqual(3);
+      if(width>=1366) expect(new Set(positions.map(p=>p.top)).size,"한 줄 필터").toBe(1);
+      if(width<=390) expect(positions[1]?.top).toBe(positions[2]?.top);
+      for(const [i,current] of positions.entries()){
+        const prev=positions[i-1];
+        if(!prev) continue;
+        const gap=current.top===prev.top ? current.left-prev.right : current.top-prev.bottom;
+        expect(gap,"필터 간격 "+width).toBeGreaterThanOrEqual(8);
+      }
+    }
+    const excel=page.locator(".op-users :is(.people-list,.staff-heading) .excel-button").first();
+    if(await excel.isVisible()) {
+      const bounds=(await excel.boundingBox())!;
+      expect(bounds.width,"Excel width at "+width).toBeLessThan(100);
+      expect(bounds.height,"Excel height at "+width).toBeLessThanOrEqual(48);
+    }
     const rows=await page.getByRole("navigation",exact("계정 종류"))
       .getByRole("link").evaluateAll(links=>links.map(item=>item.getBoundingClientRect().top));
     expect(rows).toHaveLength(3);
@@ -42,14 +64,25 @@ test("사용자 관리에서 기관, 회원 아이디와 관리자 필터를 전
   const tenant:string[]=[];
   page.on("request", r=>{if(new URL(r.url()).pathname.startsWith("/v1/admin/")) tenant.push(r.method());});
   const nav=page.getByRole("navigation",exact("계정 종류"));
-  const scope=page.getByLabel("기관 이름 또는 주소");
+  await expect(button(page,"조회 기관")).toHaveText("전체 기관");
+  await expect(page.locator(".all-accounts .person-identity").first()).toBeVisible();
+  await noOverflow(page);
+  await link(page,"사용 기관 목록").click();
+  const scope=page.getByLabel("기관명 또는 기관 주소");
   await scope.fill(organization!);
   await scope.press("Enter");
-  const choices=page.locator(".op-scope-list li");
+  const choices=page.locator(".op-users .desk-table tbody tr");
   await expect(choices).toHaveCount(1);
   await noOverflow(page);
-  await choices.getByRole("link").click();
-  await expect(page.locator(".op-current-scope")).toContainText(organization!);
+  await choices.getByRole("checkbox").check();
+  await expect(button(page,"1개 선택 해제")).toBeVisible();
+  await choices.locator(".desk-pick").click();
+  await link(page,"사용자 명단 보기").click();
+  await expect(page.locator(".desk-heading-actions")).toContainText(organization!);
+  await expect(page.locator(".directory-filters .op-scope-filter")).toBeVisible();
+  const excel=page.getByTitle("사용자 Excel 다운로드",{exact:true});
+  await expect(excel).toBeVisible();
+  expect((await excel.boundingBox())!.width).toBeLessThan(100);
   await expect(button(page,"회원 아이디 연결")).toBeVisible();
   await noOverflow(page);
   const name="관리시험"+randomUUID().slice(0,5);
@@ -76,6 +109,12 @@ test("사용자 관리에서 기관, 회원 아이디와 관리자 필터를 전
   await find.press("Enter");
   const row=page.locator(".record-list tbody tr").filter({hasText:name});
   await expect(row).toContainText("아이디 "+login);
+  await row.getByRole("checkbox").check();
+  await row.locator(".person-identity").click();
+  await expect(form).toContainText(login);
+  await expect(form).toContainText(organization!);
+  await page.keyboard.press("Escape");
+  await expect(row.getByRole("checkbox")).toBeChecked();
   await button(row,"이력").click();
   await button(page,"사용자 목록").click();
   await expect(row).toBeVisible();
@@ -87,10 +126,41 @@ test("사용자 관리에서 기관, 회원 아이디와 관리자 필터를 전
   await page.getByRole("option",exact("조직 관리자")).click();
   await expect(page.locator(".op-admin-list").first()).toContainText("owner");
   await expect(button(page,"이용 중지")).toBeDisabled();
+  const staff=page.locator(".staff-accounts li").first();
+  await staff.getByRole("checkbox").check();
+  await staff.locator(".staff-identity").click();
+  await expect(form).toContainText("기관 관리자 정보");
+  await expect(form).toContainText(organization!);
+  await noOverflow(page);
+  await page.keyboard.press("Escape");
+  const [download,request]=await Promise.all([
+    page.waitForEvent("download"),
+    page.waitForRequest(r=>r.url().includes("/administrators?")&&r.url().includes("excel=true")),
+    page.getByTitle("관리자 계정 Excel 다운로드").click(),
+  ]);
+  expect(new URL(request.url()).searchParams.getAll("picked")).toHaveLength(1);
+  await expect(download.failure()).resolves.toBeNull();
   await noOverflow(page);
   await link(nav,"기관 사용자").click();
   await expect(row).toBeVisible();
-  await link(page,"기관 변경").click();
+  await button(page,"조회 기관").click();
+  await page.getByRole("option",exact("전체 기관")).click();
+  await expect(page.locator(".all-accounts")).toBeVisible();
+  await find.fill(login);
+  await find.press("Enter");
+  await expect(row).toContainText(organization!);
+  await row.getByRole("checkbox").check();
+  const [book]=await Promise.all([page.waitForEvent("download"),page.getByTitle("선택 사용자 Excel 다운로드").click()]);
+  expect(await book.failure()).toBeNull();
+  await row.locator(".person-identity").click();
+  await expect(form).toContainText(login);
+  await page.keyboard.press("Escape");
+  await link(nav,"기관 관리자").click();
+  await expect(button(page,"조회 기관")).toHaveText("전체 기관");
+  await expect(page.locator(".all-accounts .person-identity").first()).toBeVisible();
+  await noOverflow(page);
+  await link(nav,"기관 사용자").click();
+  await link(page,"사용 기관 목록").click();
   await expect(scope).toBeVisible();
   await expect(row).toHaveCount(0);
   expect(tenant).toEqual([]);
@@ -131,10 +201,11 @@ test("운영자 초대부터 수락, 계정 이용 중지, 접속 종료와 권�
     await link(second.getByRole("navigation",exact("계정 종류")),"운영자").click();
     await expect(second.locator(".op-team tbody")).toContainText(login);
     await expect(button(second,"운영자 초대")).toHaveCount(0);
-    await expect(second.locator(".op-team")).toContainText("조회 전용");
+    await expect(second.locator(".op-team-help")).toContainText("조회 전용");
     await button(page,"새로고침").first().click();
     await expect(row).toContainText("이용 중");
-    await button(row,login+" 관리").click();
+    await row.locator(".desk-pick").click();
+    await button(page,login+" 관리").click();
     await button(modal,"이용 중지").click();
     await modal.getByLabel("내 비밀번호",{exact:true}).fill(password!);
     await modal.getByRole("checkbox").check();
