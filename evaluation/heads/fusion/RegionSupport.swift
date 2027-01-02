@@ -88,6 +88,9 @@ struct RegionSupport {
     let score: Double
     let frames: [Double]
     let minimum: Double
+    #if MVPASS_ARC_REPLAY
+        let arcEvidence: [ArcEvidence]
+    #endif
 
     private static func support(_ values: [Measures], template: Group) -> Measures {
         var result = Measures()
@@ -108,11 +111,25 @@ struct RegionSupport {
         let references = template.regions
         var projection = Array(repeating: Measures(), count: references.views.count)
         var frameScores = [Measures]()
+        #if MVPASS_ARC_REPLAY
+            var raw = [ArcEvidence]()
+        #endif
         for probe in probes.views {
             let row = references.views.map { Measures.cosine(probe, $0) }
+            #if MVPASS_ARC_REPLAY
+                // Give the front and both turns equal treatment. Do not choose
+                // a reference using the query score, direction label or identity.
+                let count = 2 * Double(row.count)
+                raw.append(ArcEvidence(
+                    interior: row.reduce(0.0) { $0 + $1[.oval] + $1[.balanced] } / count,
+                    partial: row.reduce(0.0) { $0 + $1[.pairedEyes] + $1[.pairedLower] } / count))
+            #endif
             for i in row.indices { projection[i].add(row[i]) }
             frameScores.append(Self.support(row, template: references))
         }
+        #if MVPASS_ARC_REPLAY
+            arcEvidence = raw
+        #endif
         for i in projection.indices {
             for axis in Axis.allCases {
                 projection[i][axis] /= probes.lengths[axis.rawValue]

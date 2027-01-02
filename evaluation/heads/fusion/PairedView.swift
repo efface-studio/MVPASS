@@ -3,6 +3,9 @@ import Foundation
 /// One measurement has two orientations. They share a timestamp and cannot
 /// count as two votes, two people, or an additional liveness observation.
 struct PairedView {
+    #if MVPASS_ARC_REPLAY
+        let turn: Double
+    #endif
     let direct: Vector
     let reflected: Vector
     let lowDirect: Vector
@@ -19,6 +22,10 @@ struct PairedView {
 extension PairedView {
     init(face: Face, pixels: [Float], model: Embedder, compact: Bool, trackingWidth: Double? = nil) throws {
         guard pixels.count == pixelCount else { throw Retry("vector") }
+        #if MVPASS_ARC_REPLAY
+            guard let offset = face.noseOffset else { throw Retry("landmarks") }
+            turn = offset
+        #endif
         self.width = trackingWidth ?? face.width
         self.center = face.center
         self.compact = compact

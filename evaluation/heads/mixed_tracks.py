@@ -19,6 +19,7 @@ DEVELOPMENT = (
     "extended",
     "bands",
     "stress",
+    "oblique",
 )
 
 

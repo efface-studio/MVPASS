@@ -18,10 +18,15 @@ struct TrackAudit {
         let views: [PairedView]
     }
 
+    private let resolve: ([PairedView], [Gallery]) -> [Gallery]
     private var seen: [Key: [Sample]] = [:]
     private(set) var orderChecks = 0
     private(set) var replacements = 0
     private(set) var comparisons = 0
+
+    init(resolve: @escaping ([PairedView], [Gallery]) -> [Gallery] = { _, galleries in galleries }) {
+        self.resolve = resolve
+    }
 
     mutating func reverse(
         _ probes: [PairedView], ids: [String], gallery: [PairedTemplate], original: PairedMatch
@@ -64,7 +69,9 @@ struct TrackAudit {
             replacements += 1
             let vectors = mixed.map(\.direct)
             let track = RegionTrack.consistent(mixed)
-            for (name, ids, templates) in galleries {
+            // Resolve the bank from the mixed observations themselves.
+            // Inheriting a recipient's turn would skip a route change.
+            for (name, ids, templates) in resolve(mixed, galleries) {
                 comparisons += 1
                 func record(_ type: String, _ reason: String, _ index: Int?) {
                     evidence(

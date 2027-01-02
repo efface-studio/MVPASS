@@ -34,6 +34,76 @@ struct NativeDetail: AlignmentRules {
         return nil
     }
 
+    /// Reconcile a wandering rectangle only when all three native landmark
+    /// sets still identify the same location. A box on its own cannot vote.
+    static func correctedCenter(_ face: Face, first: Face, second: Face) -> Face? {
+        let three = [face, first, second]
+        let span = three.map(eyeSpan)
+        let widths = three.map(\.width)
+        guard let minimum = widths.min(), let maximum = widths.max(),
+            minimum >= 40, maximum <= minimum * 1.32,
+            widths.allSatisfy({ $0.isFinite && $0 > 0 }),
+            let lo = span.min(), let hi = span.max(), lo > 0, hi <= 1.15 * lo, hi.isFinite,
+            let turn = face.noseOffset, abs(turn) > 0.32,
+            let h = face.height, h.isFinite, h > 0,
+            three.allSatisfy({ current in
+                guard let confidence = current.confidence, (0.95...1).contains(confidence),
+                    let height = current.height, height.isFinite, height > 0,
+                    min(height, h) >= 0.72 * max(height, h),
+                    current.marks.count == 5, let offset = current.noseOffset, turn * offset > 0,
+                    abs(turn - offset) <= 0.12,
+                    hypot(current.center.x - face.center.x, current.center.y - face.center.y) <= 0.45
+                        * minimum
+                else { return false }
+                return zip(face.marks, current.marks).allSatisfy { a, b in
+                    hypot(a.x - b.x, a.y - b.y) <= min(0.1 * minimum, 0.3 * lo)
+                }
+            }),
+            coincides(first, second),
+            hypot(first.center.x - second.center.x, first.center.y - second.center.y) <= 0.08 * minimum,
+            zip(first.marks, second.marks).allSatisfy({ a, b in
+                hypot(a.x - b.x, a.y - b.y) <= 0.08 * minimum
+            })
+        else { return nil }
+        let center = Point(
+            x: (first.center.x + second.center.x) / 2,
+            y: (first.center.y + second.center.y) / 2)
+        guard
+            face.marks.allSatisfy({ p in
+                abs(p.x - center.x) < face.width / 2 && abs(p.y - center.y) < h / 2
+            })
+        else { return nil }
+        return Face(
+            center: center, width: face.width, yaw: face.yaw, marks: face.marks,
+            height: h, pitch: face.pitch, confidence: face.confidence,
+            originalEyeSpan: min(lo, face.originalEyeSpan ?? lo), expression: face.expression)
+    }
+
+    static func recenter(_ face: Face, windows: inout Windows) throws -> Face {
+        let image = windows.image
+        let w = CVPixelBufferGetWidth(image)
+        let h = CVPixelBufferGetHeight(image)
+        guard abs(face.noseOffset ?? 0) > 0.32, face.width * 5 < Double(min(w, h)),
+            NativeDetail().distance(face, width: w) == nil
+        else { return face }
+        func regionAt(_ size: Int) throws -> Face? {
+            let views = try windows.read(face, size: size)
+            if views.count > 1 { throw Retry("crowd") }
+            guard let candidate = views.first,
+                NativeDetail().distance(candidate, width: w) == nil
+            else { return nil }
+            return candidate
+        }
+        let firstSize = max(160, Int(ceil(3 * face.width)))
+        let secondSize = Int(ceil(5 * face.width))
+        guard secondSize > firstSize, let first = try regionAt(firstSize),
+            hypot(first.center.x - face.center.x, first.center.y - face.center.y) > 0.12
+                * min(first.width, face.width),
+            let second = try regionAt(secondSize)
+        else { return face }
+        return correctedCenter(face, first: first, second: second) ?? face
+    }
+
     private static func region(_ image: CVPixelBuffer, left: Int, top: Int, size: Int) throws
         -> [Face]
     {
@@ -135,30 +205,61 @@ struct NativeDetail: AlignmentRules {
         return trackingWidth(face, other, third)
     }
 
+    /// Confined to one decoded exposure. An exact repeat of a rectangle is
+    /// one observation, even when two geometry checks need the same crop.
+    struct Windows {
+        let image: CVPixelBuffer
+        private var prior: (left: Int, top: Int, side: Int, observations: [Face])?
+
+        init(_ image: CVPixelBuffer) {
+            self.image = image
+        }
+
+        mutating func read(_ face: Face, size: Int) throws -> [Face] {
+            let w = CVPixelBufferGetWidth(image)
+            let h = CVPixelBufferGetHeight(image)
+            guard size > 0, size <= min(w, h),
+                (0..<Double(w)).contains(face.center.x), (0..<Double(h)).contains(face.center.y)
+            else { throw Retry("landmarks") }
+            let left = min(w - size, max(0, Int(face.center.x) - size / 2))
+            let top = min(h - size, max(0, Int(face.center.y) - size / 2))
+            if let prior, prior.left == left, prior.top == top, prior.side == size {
+                return prior.observations
+            }
+            let observed = try region(image, left: left, top: top, size: size)
+            prior = (left, top, size, observed)
+            return observed
+        }
+    }
+
     /// Re-measure all five points locally. Preserve native framing and confidence.
-    static func measured(_ face: Face, image: CVPixelBuffer) throws -> (face: Face, trackingWidth: Double) {
+    static func measured(
+        _ face: Face, windows: inout Windows, includeContext: Bool = false,
+        verifyPair: (Face, Face) throws -> Void = { _, _ in },
+        ratios: (Face) throws -> (offset: Double, vertical: Double) = { current in
+            let pose = try TrialPose(current)
+            return (pose.offset, pose.vertical)
+        }
+    ) throws -> (face: Face, trackingWidth: Double) {
+        let image = windows.image
         let w = CVPixelBufferGetWidth(image)
         let h = CVPixelBufferGetHeight(image)
         let rules = NativeDetail()
         if let reason = rules.distance(face, width: w) { throw Retry(reason) }
-        func local(_ size: Int) throws -> [Face] {
-            let x = min(w - size, max(0, Int(face.center.x) - size / 2))
-            let y = min(h - size, max(0, Int(face.center.y) - size / 2))
-            return try region(image, left: x, top: y, size: size)
-        }
-        var size = min(w, h, max(160, Int(ceil(3 * face.width))))
-        var detections = try local(size)
+        let span = includeContext ? 4.0 : 3.0
+        var size = min(w, h, max(160, Int(ceil(span * face.width))))
+        var detections = try windows.read(face, size: size)
         // A narrow window can miss a backlit subject. Restore context on
         // a complete miss only. Never search past a conflicting observation.
         let wider = min(w, h, Int(ceil(5 * face.width)))
         if detections.isEmpty, wider > size {
             size = wider
-            detections = try local(size)
+            detections = try windows.read(face, size: size)
         }
         let inner = max(128, Int(ceil(2 * face.width)))
         if detections.isEmpty, inner < size {
             size = inner
-            detections = try local(size)
+            detections = try windows.read(face, size: size)
         }
         guard detections.count == 1, let other = detections.first,
             rules.distance(other, width: w) == nil
@@ -171,8 +272,9 @@ struct NativeDetail: AlignmentRules {
         } else {
             throw Retry("landmarks")
         }
-        let a = try TrialPose(face)
-        let b = try TrialPose(other)
+        try verifyPair(face, other)
+        let a = try ratios(face)
+        let b = try ratios(other)
         guard abs(a.offset - b.offset) <= 0.12, abs(a.vertical - b.vertical) <= 0.12
         else { throw Retry("landmarks") }
         let mean = zip(face.marks, other.marks).map { p, q in

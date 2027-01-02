@@ -7,6 +7,7 @@ import zlib
 
 from PIL import Image
 
+from arc import sweep_references
 from assets import HERE
 from bands import sweep
 from blind import blind
@@ -19,6 +20,7 @@ from fourth import SEED as FOURTH_SEED
 from fourth import fourth
 from holdout import holdout
 from motion import sequence as movement
+from oblique import transfer
 from protocol import core, references
 from scale import scale
 from scene import image
@@ -28,6 +30,10 @@ from third import third
 
 
 def visits(suite, profile):
+    if suite == "arc":
+        return sweep_references(profile)
+    if suite == "oblique":
+        return transfer(profile)
     if suite == "fourth":
         return fourth(profile)
     if suite == "fifth":
@@ -64,7 +70,9 @@ def generate(suite, profile, *, root=HERE):
     digest = hashlib.sha256()
     depth_mode = (
         "mesh"
-        if profile == "fhd" and not fresh and suite not in ("stress", "bands")
+        if profile == "fhd"
+        and not fresh
+        and suite not in ("stress", "bands", "arc", "oblique")
         else "-"
     )
     for sequence, visit in enumerate(visits(suite, profile)):
@@ -73,9 +81,11 @@ def generate(suite, profile, *, root=HERE):
             # Keep the exact enrollment gallery when varying the visit environment.
             base = (
                 "extended"
-                if suite in ("stress", "bands") and visit.mode == "reference"
+                if suite in ("stress", "bands", "oblique") and visit.mode == "reference"
                 else suite
             )
+            if suite == "arc":
+                base = "arc/v1"
             if suite == "laps":
                 base = "motion"
             if suite == "third":
@@ -135,6 +145,8 @@ if __name__ == "__main__":
             "motion",
             "short",
             "stress",
+            "arc",
+            "oblique",
             "laps",
             "bands",
             "third",

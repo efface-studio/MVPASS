@@ -14,7 +14,7 @@ internal class HeadSampler {
 
     fun sample(
         e: HeadFrame, detector: FaceDetector, mesh: TrialLandmarks, models: TrialModels, output: Writer,
-        pairing: HeadPairing? = null
+        pairing: HeadPairing? = null, sweep: Boolean = false
     ): Vector? {
         val data = decoder.decode(e)
         val w = data.w
@@ -42,7 +42,13 @@ internal class HeadSampler {
             width = face.width.roundToInt()
             center = face.center.x.roundToInt()
             if (pairing != null) {
-                val reading = pairing.camera.read(data.source, w, h, found, detector, mesh, models, e.task == "reference")
+                val reading = pairing.camera.read(
+                    data.source, w, h, found, detector, mesh, models, e.task == "reference", sweep
+                )
+                if (sweep && reading.presentation !in 0.60f..1.0f) {
+                    reading.view.regions?.clear()
+                    throw Retry("presentation")
+                }
                 pairing.remember(reading.view)
                 result = reading.view.direct
                 ready = reading.resting

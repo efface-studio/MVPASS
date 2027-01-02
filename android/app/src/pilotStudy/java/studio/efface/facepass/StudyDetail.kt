@@ -58,8 +58,8 @@ internal object StudyDetail {
 
     fun refined(
         detector: FaceDetector, mesh: TrialLandmarks, inputs: TrialInputs, source: TrialPixels,
-        w: Int, h: Int, initial: TrialDetection
-    ): TrialPose {
+        w: Int, h: Int, initial: TrialDetection, profile: StudyOblique? = null
+    ): StudyOblique.Sample {
         val face = initial.face
         if (!supports(face)) throw Retry("closer")
         // Change context only if the detector saw nobody. A crowd, conflicting
@@ -87,14 +87,16 @@ internal object StudyDetail {
         val measured = crop.copy(center = scale(crop.center), width = 2 * crop.width,
             marks = crop.marks.map(::scale), height = 2 * crop.height)
         val patch = NativePatch(source, x0, y0, side)
-        val detail = mesh.measure(patch, side * 2, side * 2, measured, nearby.pitch)
-        val marks = detail.face.marks.map { Point(it.x / 2, it.y / 2) }
+        val detail = StudyOblique.capture(
+            mesh, profile, patch, side * 2, side * 2, measured, nearby.pitch, compact = true, probe = true
+        )
+        val marks = detail.measured.marks.map { Point(it.x / 2, it.y / 2) }
         if (!supports(crop.copy(marks = marks))) throw Retry("closer")
         if ((0..1).any { marks[it].distance(crop.marks[it]) > width * 0.14 ||
                 restore(marks[it]).distance(face.marks[it]) > width * 0.14 })
             throw Retry("changed")
-        inputs.aligned(patch, side * 2, side * 2, detail.face, false)
-        return detail.pose
+        inputs.aligned(patch, side * 2, side * 2, detail.aligned, false)
+        return detail
     }
 
     // Interpolate only the fractional sensor positions touched by alignment. The

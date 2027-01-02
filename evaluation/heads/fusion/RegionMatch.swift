@@ -59,6 +59,17 @@ enum RegionMatch {
                 else { return reject("ambiguous") }
             }
         }
+        #if MVPASS_ARC_REPLAY
+            if ArcReference.usesTurn(probes) {
+                switch ArcEvidence.check(
+                    winner.arcEvidence, floor: PairedTemplate.minimumSupport, margin: margin)
+                {
+                case .incompatible: return reject("unknown")
+                case .inconclusive: return reject("ambiguous")
+                case .consistent: break
+                }
+            }
+        #endif
         return PairedMatch(reason: "match", index: best, scores: scores)
     }
 }

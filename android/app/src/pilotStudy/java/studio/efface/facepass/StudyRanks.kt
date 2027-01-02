@@ -53,6 +53,10 @@ internal class StudyVisit(private val probes: List<StudyView>) {
         }
     }
 
+    // Fast rejection for negative controls only. This uses the same test
+    // as compare(), including every pair of the mixed track.
+    fun stableObservations(): Boolean = stable
+
     // A visit consists of three distinct, nearby observations. Even a crop which
     // resembles the same reference must also agree with both adjacent observations.
     // Each exposure contributes once to the original and once to the regional mean.

@@ -15,6 +15,7 @@ paired="${HEAD_PAIRED:-false}"
 [[ "$paired" == true || "$paired" == false ]] || exit 2
 case "$method" in
   compare) class=HeadReplayTest ;;
+  arc) class=HeadArcTest ;;
   scale) class=HeadScaleTest ;;
   mixed) class=HeadMixedTest ;;
   motion) class=HeadMotionTest ;;
@@ -25,6 +26,19 @@ if [[ -n "$direct" ]]; then
   [[ "$paired" == true && "$method" != motion && -d "$(dirname "$direct")" ]] || exit 2
   [[ ! -L "$direct" && ( ! -e "$direct" || ( -f "$direct" && ! -s "$direct" ) ) ]] || exit 2
   additional="-e corroborated true"
+fi
+case "${HEAD_OBLIQUE:-false}" in
+  true) [[ -n "$direct" || "$method" == arc ]] || exit 2
+        additional="$additional -e oblique true" ;;
+  false) ;;
+  *) exit 2 ;;
+esac
+# The arc audit uses a single stream with paired Q/D and X/Y rows.
+if [[ "$method" == arc ]]; then
+  [[ -z "$direct" && "$paired" == true && ${HEAD_OBLIQUE:-false} == true ]] || exit 2
+  audit=${HEAD_ARC_AUDIT:-false}
+  [[ "$audit" == false || "$audit" == true ]] || exit 2
+  additional="$additional -e arc true -e audit $audit"
 fi
 record=Q
 if [[ "$method" == mixed ]]; then

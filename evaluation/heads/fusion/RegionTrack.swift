@@ -17,6 +17,20 @@ enum RegionTrack {
         return acos(min(1, cosine))
     }
 
+    #if MVPASS_ARC_REPLAY
+        /// Rotation has a known change in viewpoint. Compare both neighbours
+        /// to the existing absolute continuity floor, including endpoints.
+        /// Do not use a stationary track's equal-angle test while turning.
+        static func continuousTurn(_ frames: [PairedView]) -> Bool {
+            guard frames.count == 6 else { return false }
+            for i in 1..<frames.count {
+                guard angle(frames[i - 1], frames[i]) != nil else { return false }
+                if i >= 2, angle(frames[i - 2], frames[i]) == nil { return false }
+            }
+            return true
+        }
+    #endif
+
     static func consistent(_ views: [PairedView]) -> Bool {
         guard views.count == 3,
             let first = angle(views[0], views[1]),

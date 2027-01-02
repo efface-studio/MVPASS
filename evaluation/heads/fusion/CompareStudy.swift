@@ -15,9 +15,18 @@ struct CompareStudy {
         func sample(_ visit: [Exposure]) throws -> [PairedView] {
             try visit.compactMap { frame in try autoreleasepool { try sampler.paired(frame) } }
         }
+        #if MVPASS_ARC_REPLAY
+            var arc = ArcStudy()
+        #endif
         for batch in visits where batch[0].task == "reference" {
             let e = batch[0]
             let name = "\(e.camera)-\(e.range)"
+            #if MVPASS_ARC_REPLAY
+                if e.dataset.hasPrefix("arc-") {
+                    try arc.append(batch, sample(batch))
+                    continue
+                }
+            #endif
             guard observations[name]?[e.subject] == nil else { throw Retry("duplicate-reference") }
             let paired = try sample(batch)
             let vectors = paired.map(\.direct)
@@ -28,6 +37,9 @@ struct CompareStudy {
             evidence("R", e.dataset, e.visit, name, roster.labels, status)
         }
         guard !rosters.isEmpty else { throw Retry("missing-reference") }
+        #if MVPASS_ARC_REPLAY
+            try arc.prepare(observations)
+        #endif
         var galleries: [(String, [String], [PairedTemplate])] = []
         for name in orders.keys.sorted() {
             guard let order = orders[name], let original = rosters[name], let samples = observations[name]
@@ -50,12 +62,19 @@ struct CompareStudy {
             for (source, ids) in groups {
                 let gallery = ids.compactMap { templates[$0] }
                 guard gallery.count == ids.count else { throw Retry("incomplete") }
+                #if MVPASS_ARC_REPLAY
+                    arc.add(source, source: name, ids: ids)
+                #endif
                 galleries.append((source, ids, gallery))
             }
         }
         galleries.sort { $0.0 < $1.0 }
         #if MVPASS_TRACK_AUDIT
-            var audit = TrackAudit()
+            #if MVPASS_ARC_REPLAY
+                var audit = TrackAudit(resolve: arc.resolve)
+            #else
+                var audit = TrackAudit()
+            #endif
         #endif
         for batch in visits where batch[0].task != "reference" {
             let e = batch[0]
@@ -63,6 +82,9 @@ struct CompareStudy {
             let probe = try sample(batch)
             #if MVPASS_TRACK_AUDIT
                 try audit.insert(batch, probes: probe, galleries: galleries)
+            #endif
+            #if MVPASS_ARC_REPLAY
+                let galleries = arc.choose(galleries, probes: probe, visit: e)
             #endif
             for (name, ids, gallery) in galleries {
                 #if MVPASS_SUPPORT_REPLAY
