@@ -2,11 +2,17 @@ import Foundation
 
 /// Diagnostic experiment using static synthetic input only. Gallery admission
 /// reuses the unchanged single-orientation rules and all ordering controls.
-@main
+#if !MVPASS_REPLAY_APP
+    @main
+#endif
 struct CompareStudy {
     static func main() throws {
+        try run(Array(CommandLine.arguments.dropFirst()))
+    }
+
+    static func run(_ paths: [String]) throws {
         let sampler = try Sampler()
-        let visits = try CommandLine.arguments.dropFirst().flatMap {
+        let visits = try paths.flatMap {
             try Exposure.schedule(URL(fileURLWithPath: $0))
         }
         var rosters: [String: Roster] = [:]

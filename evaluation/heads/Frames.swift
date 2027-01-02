@@ -93,7 +93,12 @@ final class Decoder {
 }
 
 func evidence(_ values: Any...) {
-    print(values.map { String(describing: $0) }.joined(separator: "\t"))
+    let record = values.map { String(describing: $0) }.joined(separator: "\t")
+    #if MVPASS_REPLAY_APP
+        ReplayLog.write(record)
+    #else
+        print(record)
+    #endif
 }
 
 func decimal(_ value: Double) -> String { String(format: "%.5f", value) }

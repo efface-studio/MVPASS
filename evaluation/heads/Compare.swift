@@ -26,13 +26,19 @@ final class Comparison {
     }
 }
 
-@main
+#if !MVPASS_REPLAY_APP
+    @main
+#endif
 struct Compare {
     static func main() throws {
+        try run(Array(CommandLine.arguments.dropFirst()))
+    }
+
+    static func run(_ paths: [String]) throws {
         let test = try Comparison()
         // Read every enrollment before any comparison, so the gallery is
         // identical for every visit independent of input argument order.
-        let visits = try CommandLine.arguments.dropFirst().flatMap {
+        let visits = try paths.flatMap {
             try Exposure.schedule(URL(fileURLWithPath: $0))
         }
         for task in ["reference", "probe"] {
