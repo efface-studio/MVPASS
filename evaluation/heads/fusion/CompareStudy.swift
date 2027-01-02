@@ -3,7 +3,7 @@ import Foundation
 /// Diagnostic experiment using static synthetic input only. Gallery admission
 /// reuses the unchanged single-orientation rules and all ordering controls.
 #if !MVPASS_REPLAY_APP
-@main
+    @main
 #endif
 struct CompareStudy {
     static func main() throws {

@@ -27,7 +27,7 @@ final class Comparison {
 }
 
 #if !MVPASS_REPLAY_APP
-@main
+    @main
 #endif
 struct Compare {
     static func main() throws {
