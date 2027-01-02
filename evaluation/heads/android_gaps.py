@@ -3,8 +3,10 @@
 import argparse
 import json
 from collections import Counter, defaultdict
+from dataclasses import replace
 from pathlib import Path
 
+from arc_audit import summary
 from arc_log import ArcLog
 from oblique import PAIRINGS
 from observations import check
@@ -58,10 +60,66 @@ def gaps(replay):
     }
 
 
+def recovery(before, after):
+    """Check every previous success before attributing any gain to a new observation."""
+    check(before.plan == after.plan, "visit schedule changed")
+    check(before.registrations == after.registrations, "registrations changed")
+    check(before.rosters == after.rosters, "gallery changed")
+    check(before.queries.keys() == after.queries.keys(), "query schedule changed")
+    check(before.frames.keys() == after.frames.keys(), "frame schedule changed")
+    recovered = Counter()
+    visits = set()
+    for key, old in before.frames.items():
+        new = after.frames[key]
+        if old.extracted or old.visit.mode == "reference":
+            check(old == replace(new, ms=old.ms), "previously measured frame changed")
+        elif new.extracted:
+            check(
+                old.phase in {"geometry:length", "geometry:shape", "geometry:mesh"},
+                "unexpected retry phase",
+            )
+            check(
+                old.faces == new.faces == 1
+                and old.width == new.width
+                and old.center == new.center,
+                "foreground changed",
+            )
+            recovered[old.phase] += 1
+            visits.add((key[0], key[1][:5]))
+
+    unchanged = 0
+    resumed = []
+    missing = 0
+    for key, old in before.queries.items():
+        new = after.queries[key]
+        if old.reason != "incomplete":
+            check(old == new, "previously complete query changed")
+            unchanged += 1
+        elif new.reason == "incomplete":
+            missing += 1
+        else:
+            check(key[:2] in visits, "query resumed without new evidence")
+            resumed.append(new)
+    return {
+        "recovered_frames": recovered,
+        "unchanged_queries": unchanged,
+        "remaining_incomplete": missing,
+        "resumed_queries": summary(resumed),
+    }
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
     parser.add_argument("--pair", choices=tuple(PAIRINGS))
+    parser.add_argument("--before", type=Path, help="prior arc log on the same inputs")
     args = parser.parse_args()
     log = ArcLog(args.log, args.pair)
-    print(json.dumps(gaps(log.candidate), indent=2, sort_keys=True))
+    result = gaps(log.candidate)
+    if args.before:
+        previous = ArcLog(args.before, args.pair)
+        check(log.swaps == previous.swaps, "registration swaps changed")
+        check(log.registrations == previous.registrations, "rotation banks changed")
+        result["recovery"] = recovery(previous.candidate, log.candidate)
+        result["direct_recovery"] = recovery(previous.direct, log.direct)
+    print(json.dumps(result, indent=2, sort_keys=True))
