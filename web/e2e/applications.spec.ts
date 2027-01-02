@@ -1008,7 +1008,15 @@ test("동반자 규칙과 일회용 참여 번호를 모바일 신청서와 관�
       await button(user,label).click();
       await user.getByRole("option").first().click();
     }
-    await fill(user,"동반 신청 확인용",false);
+    // The intake settings scenario replaces phone with required email in this tenant.
+    const email=user.locator('input[type=email]');
+    if(await email.count()){
+      await expect(user.locator('[name=phone]')).toHaveCount(0);
+      await user.getByLabel("신청자 이름").fill("동반 신청 확인용");
+      await email.fill("party@example.org");
+    }else{
+      await fill(user,"동반 신청 확인용",false);
+    }
     await user.locator("[name=agree]").check();
     expect(await user.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
     await button(user,"장소 대관 신청").click();
