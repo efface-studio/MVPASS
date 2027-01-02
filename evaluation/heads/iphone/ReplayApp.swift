@@ -49,7 +49,10 @@ struct ReplayApp: App {
     @MainActor private func begin() {
         guard !running, let inputs = Bundle.main.url(forResource: "Inputs", withExtension: nil),
             let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
-        else { status = "시험 자료를 확인해 주세요."; return }
+        else {
+            status = "시험 자료를 확인해 주세요."
+            return
+        }
         running = true
         interrupted = false
         completed = 0
@@ -61,7 +64,16 @@ struct ReplayApp: App {
         UIApplication.shared.isIdleTimerDisabled = true
         DispatchQueue.global(qos: .userInitiated).async {
             do {
-                try ReplayLog.run(source: inputs, destination: target, candidateFirst: first) {
+                try ReplayLog.run(
+                    source: inputs, destination: target, candidateFirst: first,
+                    publish: { staging, destination in
+                        try DispatchQueue.main.sync {
+                            guard !interrupted, UIApplication.shared.applicationState == .active
+                            else { throw CancellationError() }
+                            try FileManager.default.moveItem(at: staging, to: destination)
+                        }
+                    }
+                ) {
                     name, n, limit in
                     DispatchQueue.main.async {
                         status = name == "before" ? "기존 방식 측정 중" : "개선 후보 측정 중"
@@ -70,13 +82,12 @@ struct ReplayApp: App {
                     }
                 }
                 DispatchQueue.main.async {
-                    if interrupted {
-                        try? FileManager.default.removeItem(at: target)
-                        status = "측정 중 화면을 벗어나 결과를 제외했어요. 다시 측정해 주세요."
-                    } else {
-                        status = "비교가 끝났어요. 결과는 기기 안에 저장했어요."
-                        reverse.toggle()
-                    }
+                    status = "비교가 끝났어요. 결과는 기기 안에 저장했어요."
+                    reverse.toggle()
+                }
+            } catch is CancellationError {
+                DispatchQueue.main.async {
+                    status = "측정 중 화면을 벗어나 결과를 제외했어요. 다시 측정해 주세요."
                 }
             } catch {
                 DispatchQueue.main.async { status = "측정을 마치지 못했어요. 입력 자료와 저장 공간을 확인해 주세요." }

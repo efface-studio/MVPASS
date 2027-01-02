@@ -24,6 +24,7 @@ final class ReplayLog {
 
     static func run(
         source: URL, destination: URL, candidateFirst: Bool,
+        publish: (URL, URL) throws -> Void = FileManager.default.moveItem(at:to:),
         progress: @escaping (String, Int, Int) -> Void
     ) throws {
         let files = FileManager.default
@@ -98,7 +99,7 @@ final class ReplayLog {
         let json = try JSONSerialization.data(
             withJSONObject: meta, options: [.prettyPrinted, .sortedKeys])
         try json.write(to: staging.appendingPathComponent("run.json"), options: .atomic)
-        // A partial or interrupted run must not replace a complete result.
-        try files.moveItem(at: staging, to: destination)
+        // Until the foreground check and rename succeed, only staging exists.
+        try publish(staging, destination)
     }
 }
