@@ -48,7 +48,9 @@ internal class StudyCamera(
             (!enrolling || sweep) && detections.size == 1 && kotlin.math.abs(face.yaw) in 30.0..53.0
         }
         return try {
-            val sample = StudyOblique.capture(mesh, profile, source, width, height, face, selected.pitch)
+            val sample = StudyOblique.capture(
+                mesh, profile, source, width, height, face, selected.pitch, probe = !enrolling
+            )
             inputs.aligned(source, width, height, sample.aligned, enrolling)
             Alignment(face, sample, false)
         } catch (issue: Retry) {

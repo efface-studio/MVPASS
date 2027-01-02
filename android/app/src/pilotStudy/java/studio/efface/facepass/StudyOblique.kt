@@ -6,7 +6,6 @@ import com.google.mediapipe.framework.image.MPImage
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import kotlin.math.abs
-import kotlin.math.max
 import kotlin.math.roundToInt
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -29,13 +28,15 @@ internal class StudyOblique(private val context: Context) : AutoCloseable {
 
         fun capture(
             mesh: TrialLandmarks, profile: StudyOblique?, source: TrialPixels, w: Int, h: Int,
-            face: Face, pitch: Double, compact: Boolean = false
+            face: Face, pitch: Double, compact: Boolean = false, probe: Boolean = false
         ): Sample {
             if (profile == null) {
                 val detail = mesh.measure(source, w, h, face, pitch)
                 return Sample(detail.face, detail.face, detail.pose.restHint == null)
             }
-            return profile.measure(source, w, h, face, pitch, compact)
+            return StudyRecapture.acquire(face, minOf(w, h), compact, probe) { side, filtered ->
+                profile.measure(source, w, h, face, pitch, side, filtered)
+            }
         }
     }
 
@@ -79,10 +80,8 @@ internal class StudyOblique(private val context: Context) : AutoCloseable {
     }
 
     private fun measure(
-        source: TrialPixels, width: Int, height: Int, face: Face, pitch: Double, compact: Boolean
+        source: TrialPixels, width: Int, height: Int, face: Face, pitch: Double, side: Int, filtered: Boolean
     ): Sample {
-        val contextRatio = if (compact) 2.5 else 2.0
-        val side = minOf(width, height, (max(face.width, face.height) * contextRatio).roundToInt())
         if (side < 64) throw Retry("closer")
         val left = (face.center.x - side * 0.5).roundToInt().coerceIn(0, width - side)
         val top = (face.center.y - side * 0.5).roundToInt().coerceIn(0, height - side)
@@ -95,7 +94,7 @@ internal class StudyOblique(private val context: Context) : AutoCloseable {
                 val py = top + ((2 * y + 1) * side / (2 * SIZE))
                 for (x in 0 until SIZE) {
                     val col = if (flipped) SIZE - 1 - x else x
-                    val color = if (compact) interpolate(source, left, top, side, col, y)
+                    val color = if (filtered) interpolate(source, left, top, side, col, y)
                         else source.argb(left + ((2 * col + 1) * side / (2 * SIZE)), py)
                     // Android arm64 and x86_64 store this ABGR int as RGBA bytes.
                     tile.putInt((color and 0xff00ff00.toInt()) or

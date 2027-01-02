@@ -88,7 +88,7 @@ internal object StudyDetail {
             marks = crop.marks.map(::scale), height = 2 * crop.height)
         val patch = NativePatch(source, x0, y0, side)
         val detail = StudyOblique.capture(
-            mesh, profile, patch, side * 2, side * 2, measured, nearby.pitch, compact = true
+            mesh, profile, patch, side * 2, side * 2, measured, nearby.pitch, compact = true, probe = true
         )
         val marks = detail.measured.marks.map { Point(it.x / 2, it.y / 2) }
         if (!supports(crop.copy(marks = marks))) throw Retry("closer")
