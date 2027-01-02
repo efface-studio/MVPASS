@@ -53,6 +53,10 @@ struct ReplayApp: App {
             status = "시험 자료를 확인해 주세요."
             return
         }
+        guard FPReplayDisableTelemetry() else {
+            status = "진단 정보 전송을 끄지 못해 측정을 시작하지 않았어요."
+            return
+        }
         running = true
         interrupted = false
         completed = 0
