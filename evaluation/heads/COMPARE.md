@@ -4,6 +4,41 @@
 
 [기존 측정](README.md)과 [원본 화면](VIEWER.md)을 먼저 준비한다. #448은 같은 입력을 여러 판정 방식으로 비교하는 독립 시험 도구다. 운영 사용자·출석 자료를 읽거나 카메라로 촬영하지 않는다. 실제 기기에서 합성 이미지를 재생했더라도 카메라로 촬영한 성적과는 구분한다.
 
+## 안경테와 자세를 분리해서 검증하기
+
+[4·5차 후속 시험](../../docs/results/heads-448-eyewear.md)은 최초 결과를 그대로 두고 두 변수만 바꾼다. [준비 절차](README.md)에 따라 Apple Silicon Mac에서 합성 자료, 모델과 런타임을 준비한다. 아래 Bash 명령은 원본 4·5차 입력과 Apple 원본 로그가 있는 `RUN`을 사용한다. `apple/v4`에는 원본과 직접 대조 로그가 모두 필요하다. 기존 파일이 없다면 [기본 입력](README.md)과 [판독 방법](fusion/README.md)의 `supported` 방식으로 4·5차를 먼저 재생한다.
+
+```bash
+set -euC -o pipefail
+umask 077
+export PYTHONPATH="$PWD/evaluation"
+src=evaluation/heads
+H="$PWD/.local/heads"
+RUN="$H"
+work=$(mktemp -d "$H/eyewear.XXXXXXXX")
+bash "$src/apple.sh" "$H" supported --build-only "$work/bin"
+for study in fourth fifth; do
+  for arm in bare front front-bare; do
+    trial="$work/$study-$arm"
+    mkdir "$trial"
+    python "$src/eyewear_input.py" "$RUN/$study" "$trial/input" "$study" "$arm" > "$trial/generation.log"
+    folders=()
+    for camera in hd fhd upright wide five fast; do
+      folders+=("$trial/input/$study-$camera")
+    done
+    "$work/bin/run" "${folders[@]}" > "$trial/trace.tsv"
+    python "$src/fusion/split_trace.py" "$trial/trace.tsv" "$trial/results" "$study"
+  done
+done
+python "$src/eyewear_review.py" "$RUN" "$work" "$work/report"
+```
+
+원본 로그가 있는 환경에서는 `--android`를 마지막 명령에 추가하면 Android 4D의 **기존 결과만** 별도로 검산한다. 입력 묶음이 누락되거나 지문, 고정 명단, 수정하지 않은 관측과 판정이 하나라도 바뀌면 비교를 중단한다.
+
+- `proof.csv`는 순서, 입력, 명단, 판정과 파일 지문을 구분한다.
+- `comparisons.csv`에서 `candidate`와 `direct`는 같은 촬영을 다른 규칙으로 판독한 결과다. `all`은 전체, `optical`은 안경이 있던 방문, `unchanged`는 나머지 방문이다. 인물과 카메라 등 중첩된 집계를 더하지 않는다.
+- `cross.csv`는 안경을 벗은 상태에서 자세만 바꾸거나, 정면에서 안경테만 바꾼 대조다. `primary.csv`에는 주 명단의 6개 카메라와 네 집단별 95% 기준을 유지한다. 명시 거부만 명단 밖 정답으로 인정한다.
+
 ## 비교 화면 다시 만들기
 
 새 결과 화면을 만들 때는 원본 입력과 로그를 그대로 둔다. Bash에서 [기본 준비](README.md)를 마친 뒤 저장소 루트에서 실행한다.
