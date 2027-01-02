@@ -139,6 +139,13 @@ def test_member_pass_session_room_role_privacy_and_single_use(trial):
     apply(t, "submit", reservation(t, key, ref, old), 422)
     old = confirm(b, ref)
     live = confirm(b, ref, "leader")
+    with t.http.app.state.pool.connection() as db:
+        query = "SELECT 1 FROM room_invitations WHERE resource_id=%s"
+        bind(db, UUID(t.org), UUID(t.site))
+        assert db.execute(query, (ref,)).fetchone()
+        for org, site in ((uuid4(), None), (UUID(t.org), uuid4())):
+            bind(db, org, site)
+            assert not db.execute(query, (ref,)).fetchone()
     guest = {"role": "adult", "name": "동반 신청"}
     for invalid in (
         old,
@@ -165,10 +172,11 @@ def test_member_pass_session_room_role_privacy_and_single_use(trial):
         assert db.execute(
             "SELECT user_id FROM room_members WHERE application_id=%s", (result["id"],)
         ).fetchone()["user_id"] == UUID(b.person)
-        bind(db, UUID(t.org), uuid4())
-        assert not db.execute(
-            "SELECT FROM room_members WHERE application_id=%s", (result["id"],)
-        ).fetchone()
+        for org, site in ((uuid4(), None), (UUID(t.org), uuid4())):
+            bind(db, org, site)
+            assert not db.execute(
+                "SELECT FROM room_members WHERE application_id=%s", (result["id"],)
+            ).fetchone()
     action(t, result["id"], "cancel")
     with t.http.app.state.pool.connection() as db:
         bind(db, UUID(t.org), UUID(t.site))

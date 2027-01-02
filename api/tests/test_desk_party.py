@@ -70,6 +70,13 @@ def test_private_progress_and_editing(trial, monkeypatch):
 def test_home_restart_expiry_and_changed_settings(trial, monkeypatch):
     t = trial
     desk, ref = start(t, monkeypatch)
+    ref_id = draft(t)["ref"]
+    with t.http.app.state.pool.connection() as db:
+        for org, site in ((uuid4(), None), (UUID(t.org), uuid4())):
+            bind(db, org, site)
+            assert not db.execute(
+                "SELECT 1 FROM room_party_drafts WHERE ref=%s", (ref_id,)
+            ).fetchone()
     cmd = desk.args("일반")
     desk.go()
     assert draft(t) is None
