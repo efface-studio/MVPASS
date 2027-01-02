@@ -15,19 +15,20 @@ internal data class HeadFrame(
     companion object {
         private val tag = Regex("[0-9]{5}_[0-9]{4}")
 
-        fun schedule(dir: File): List<List<HeadFrame>> {
+        fun schedule(dir: File, scale: Boolean = false): List<List<HeadFrame>> {
+            if (scale) require(dir.name.startsWith("scale-"))
             val rows = File(dir, "frames.tsv").readLines().map { row ->
                 val r = row.split('\t')
                 require(r.size == 8 && tag.matches(r[0]) && r[1] in listOf("reference", "probe", "scan", "enroll"))
                 require(r[2] in listOf("hd", "fhd", "upright", "wide", "fast", "five"))
-                require(r[3].length == 1 && r[3] in "ABCDEFGHIJKL" && r[4].toInt() in 400..4000)
+                require(r[3].length == 1 && r[3] in "ABCDEFGHIJKLMNOPQRSTUV" && r[4].toInt() in 400..4000)
                 HeadFrame(dir, r[0], r[1], r[2], r[3], r[4].toInt(), r[5], r[6].toLong())
             }
             require(rows.size in 1..100_000)
             return rows.groupBy { it.visit }.toSortedMap().values.onEach { batch ->
                 val first = batch.first()
                 require(batch.size <= 600 && first.ms == 0L)
-                require(first.task != "reference" || (batch.size == 5 && first.subject in "ABCDGHIJ"))
+                require(first.task != "reference" || (batch.size == 5 && (scale || first.subject in "ABCDGHIJSTUV")))
                 require(first.task != "probe" || batch.size == 3)
                 batch.forEachIndexed { i, e ->
                     require(e.key == first.visit + "_" + i.toString().padStart(4, '0'))

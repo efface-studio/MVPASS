@@ -13,6 +13,7 @@ import numpy as np
 from PIL import Image
 
 from assets import HERE
+from fifth_specs import PEOPLE, traits
 
 
 @dataclass(frozen=True)
@@ -233,6 +234,108 @@ SUBJECTS = {
 }
 
 
+# Unseen shapes for the independent camera replay. Keep the initial 12
+# subjects unchanged, including consumers that iterate over SUBJECTS.
+HOLDOUT_SUBJECTS = {
+    "M": Subject(
+        "middleage_african_male",
+        0.42,
+        64,
+        "short01",
+        5,
+        "brownlight",
+        {
+            "head-triangular": 0.29,
+            "chin-width-incr": 0.25,
+            "nose-curve-concave": 0.27,
+            "mouth-scale-vert-incr": 0.19,
+            "eye-height2-decr": 0.17,
+            "cheek-volume-incr": 0.27,
+        },
+    ),
+    "N": Subject(
+        "old_african_female",
+        0.78,
+        60,
+        "braid01",
+        9,
+        "brown",
+        {
+            "head-rectangular": 0.28,
+            "chin-height-incr": 0.18,
+            "nose-point-up": 0.21,
+            "mouth-angles-up": 0.16,
+            "eye-bag-incr": 0.29,
+            "cheek-bones-incr": 0.33,
+        },
+    ),
+    "O": Subject(
+        "old_asian_female",
+        0.76,
+        62,
+        "ponytail01",
+        5,
+        "brown",
+        {
+            "head-diamond": 0.22,
+            "chin-width-decr": 0.32,
+            "nose-curve-convex": 0.27,
+            "mouth-scale-horiz-decr": 0.16,
+            "eye-corner2-down": 0.20,
+            "cheek-volume-incr": 0.21,
+        },
+    ),
+    "P": Subject(
+        "old_african_male",
+        0.81,
+        65,
+        "short02",
+        3,
+        "brownlight",
+        {
+            "head-oval": 0.38,
+            "chin-prominent-incr": 0.26,
+            "nose-scale-horiz-incr": 0.24,
+            "mouth-scale-vert-decr": 0.27,
+            "eye-height2-decr": 0.22,
+            "cheek-bones-incr": 0.30,
+        },
+    ),
+    "Q": Subject(
+        "middleage_asian_male",
+        0.45,
+        63,
+        "short04",
+        4,
+        "brown",
+        {
+            "head-square": 0.31,
+            "chin-width-incr": 0.29,
+            "nose-curve-convex": 0.21,
+            "mouth-angles-up": 0.12,
+            "eye-height2-decr": 0.22,
+            "cheek-bones-incr": 0.28,
+        },
+    ),
+    "R": Subject(
+        "middleage_caucasian_female",
+        0.49,
+        62,
+        "long01",
+        7,
+        "grey",
+        {
+            "head-round": 0.34,
+            "chin-height-decr": 0.20,
+            "nose-point-up": 0.28,
+            "mouth-scale-vert-decr": 0.18,
+            "eye-corner2-up": 0.14,
+            "cheek-volume-incr": 0.25,
+        },
+    ),
+}
+
+
 @dataclass
 class Mesh:
     role: str
@@ -419,8 +522,98 @@ def make_mesh(role, points, cells, uv, texture, subdivide=False):
     )
 
 
+# New geometry is independent of model choice. Additional materials are blended
+# from the same synthetic texture atlas, with two distinct variants for visitors.
+FOURTH = {
+    "S": Subject(
+        "middleage_asian_male",
+        0.37,
+        64,
+        "short04",
+        7,
+        "brown",
+        {
+            "head-triangular": 0.29,
+            "chin-height-incr": 0.15,
+            "nose-curve-concave": 0.27,
+            "mouth-lowerlip-height-incr": 0.21,
+            "eye-height2-decr": 0.17,
+            "cheek-volume-incr": 0.28,
+        },
+    ),
+    "T": Subject(
+        "young_african_female",
+        0.15,
+        60.5,
+        "long01",
+        1,
+        "brown",
+        {
+            "head-round": 0.25,
+            "chin-width-incr": 0.23,
+            "eye-corner2-down": 0.23,
+            "nose-scale-depth-incr": 0.15,
+            "mouth-upperlip-height-incr": 0.22,
+            "cheek-inner-decr": 0.17,
+        },
+    ),
+    "U": Subject(
+        "young_caucasian_female",
+        0.21,
+        63.5,
+        "long01",
+        3,
+        "grey",
+        {
+            "head-oval": 0.22,
+            "chin-prominent-incr": 0.2,
+            "eye-corner2-up": 0.19,
+            "nose-point-down": 0.18,
+            "cheek-bones-incr": 0.32,
+            "eyebrows-trans-down": 0.13,
+        },
+    ),
+    "V": Subject(
+        "young_caucasian_male",
+        0.12,
+        65.5,
+        "short04",
+        4,
+        "brown",
+        {
+            "head-diamond": 0.28,
+            "chin-width-incr": 0.18,
+            "nose-scale-depth-incr": 0.21,
+            "mouth-scale-horiz-incr": 0.25,
+            "cheek-volume-decr": 0.24,
+            "eye-height1-incr": 0.12,
+        },
+    ),
+}
+MATERIALS = {
+    "S": ("young_asian_male", 0.48),
+    "T": ("middleage_african_female", 0.39),
+    "U": ("young_caucasian_female2", 1.0),
+    "V": ("young_caucasian_male2", 1.0),
+}
+
+
+FIFTH = {}
+for label, (skin, other, fraction, age, ipd, hair, brows, iris) in PEOPLE.items():
+    FIFTH[label] = Subject(skin, age, ipd, hair, brows, iris, traits(label))
+    MATERIALS[label] = (other, fraction)
+
+
+def resident(label):
+    if label in FIFTH:
+        return FIFTH[label]
+    if label in FOURTH:
+        return FOURTH[label]
+    return HOLDOUT_SUBJECTS[label] if label in HOLDOUT_SUBJECTS else SUBJECTS[label]
+
+
 def head(label, fringe=False):
-    s = SUBJECTS[label]
+    s = resident(label)
     poses, origin, unit = shape(s)
     parts = []
     with ZipFile(HERE / "official.zip") as archive:
@@ -442,13 +635,25 @@ def head(label, fringe=False):
             for name in archive.namelist()
             if name.startswith(f"skins/{s.skin}/") and name.endswith(".png")
         ]
+        surface = rgba(skin)
+        if label in MATERIALS:
+            variant, weight = MATERIALS[label]
+            (key,) = [
+                name
+                for name in archive.namelist()
+                if name.startswith(f"skins/{variant}/") and name.endswith(".png")
+            ]
+            alt = rgba(key)
+            surface = np.asarray(
+                Image.blend(Image.fromarray(surface), Image.fromarray(alt), weight)
+            )
         parts.append(
             make_mesh(
                 "skin",
                 xyz[:, used],
                 indices.reshape(-1, 4),
                 coords[keep],
-                rgba(skin),
+                surface,
                 True,
             )
         )

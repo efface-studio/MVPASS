@@ -6,7 +6,7 @@ import java.io.Writer
 internal class HeadOrder {
     val candidates = sortedMapOf<String, List<Vector>>()
 
-    fun alternatives(source: String, out: Writer): Map<String, HeadRoster> {
+    fun isolated(source: String, out: Writer): Map<String, HeadRoster> {
         val result = mutableMapOf<String, HeadRoster>()
         val valid = mutableListOf<String>()
         for ((label, views) in candidates) {
@@ -25,7 +25,13 @@ internal class HeadOrder {
             out.evidence("P", source, a, b, if (block) 1 else 0, decimal(pairs.last()),
                 decimal(pairs[12]), pairs.count { it >= TrialMatcher.REFERENCE })
         }
+        return result
+    }
+
+    fun alternatives(source: String, out: Writer): Map<String, HeadRoster> {
         require(candidates.size <= 8)
+        val result = isolated(source, out).toMutableMap()
+        val valid = result.values.map { it.ids.single() }
         var best = HeadRoster()
         for (mask in 0 until (1 shl valid.size)) {
             if (mask.countOneBits() <= best.ids.size) continue

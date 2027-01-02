@@ -9,16 +9,37 @@ from PIL import Image
 
 from assets import HERE
 from bands import sweep
+from blind import blind
 from camera import CAMERAS
 from conditions import changes
 from crowd import groups
+from fifth import fifth
+from fifth_specs import SEED as FIFTH_SEED
+from fourth import SEED as FOURTH_SEED
+from fourth import fourth
+from holdout import holdout
 from motion import sequence as movement
 from protocol import core, references
+from scale import scale
 from scene import image
 from sensors import sample_depth
+from third import SEED as THIRD_SEED
+from third import third
 
 
 def visits(suite, profile):
+    if suite == "fourth":
+        return fourth(profile)
+    if suite == "fifth":
+        return fifth(profile)
+    if suite == "scale":
+        return scale(profile)
+    if suite == "third":
+        return third(profile)
+    if suite == "blind":
+        return blind(profile)
+    if suite == "holdout":
+        return holdout(profile)
     if suite in ("core", "smoke", "extended"):
         return core(profile, smoke=suite == "smoke", extended=suite == "extended")
     if suite == "bands":
@@ -34,14 +55,17 @@ def visits(suite, profile):
     raise ValueError(suite)
 
 
-def generate(suite, profile):
+def generate(suite, profile, *, root=HERE):
     camera = CAMERAS[profile]
-    dest = HERE / "inputs" / f"{suite}-{profile}"
-    dest.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fresh = suite in ("third", "fourth", "fifth")
+    dest = root / (suite if fresh else "inputs") / f"{suite}-{profile}"
+    dest.mkdir(mode=0o700, parents=True, exist_ok=not fresh)
     rows = []
     digest = hashlib.sha256()
     depth_mode = (
-        "mesh" if profile == "fhd" and suite not in ("stress", "bands") else "-"
+        "mesh"
+        if profile == "fhd" and not fresh and suite not in ("stress", "bands")
+        else "-"
     )
     for sequence, visit in enumerate(visits(suite, profile)):
         for i, step in enumerate(visit.frames):
@@ -54,6 +78,12 @@ def generate(suite, profile):
             )
             if suite == "laps":
                 base = "motion"
+            if suite == "third":
+                base = THIRD_SEED
+            if suite == "fourth":
+                base = FOURTH_SEED
+            if suite == "fifth":
+                base = FIFTH_SEED
             seed = int.from_bytes(
                 hashlib.sha256(f"{base}/{profile}/{tag}".encode()).digest()[:8],
                 "little",
@@ -107,6 +137,9 @@ if __name__ == "__main__":
             "stress",
             "laps",
             "bands",
+            "third",
+            "fourth",
+            "fifth",
         ],
     )
     parser.add_argument("profile", choices=list(CAMERAS))

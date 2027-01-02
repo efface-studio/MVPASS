@@ -17,7 +17,11 @@ internal class HeadRoster {
         return "registered"
     }
 
-    fun assess(probes: List<Vector>, source: String, visit: HeadFrame, output: Writer) {
+    fun assess(probes: List<Vector>, source: String, visit: HeadFrame, output: Writer, pairing: HeadPairing?) {
+        if (pairing != null) {
+            pairing.write(probes, records, ids, source, visit, output)
+            return
+        }
         val result = when {
             probes.size != 3 -> TrialMatcher.Result("incomplete")
             records.isEmpty() -> TrialMatcher.Result("empty")

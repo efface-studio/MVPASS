@@ -7,6 +7,9 @@ struct Motion {
     func replay(_ visit: [Exposure], _ mode: Observation, source: String, roster: inout Roster) throws {
         let first = visit[0]
         let before = roster.labels
+        #if MVPASS_PAIRED_REPLAY
+            guard roster.confirmation.count == roster.views.count else { throw Retry("missing-reference") }
+        #endif
         var session = HeadSession(mode, enrolling: first.task == "enroll", roster: roster)
         var last: Int64 = 0
         for frame in visit {
@@ -21,6 +24,9 @@ struct Motion {
         if session.status == "registered" {
             guard session.enrolling, roster.register(first.subject, session.samples) == "registered"
             else { throw Retry("invalid-registration") }
+            #if MVPASS_PAIRED_REPLAY
+                roster.confirmation.append(try session.proof.registration(session.samples))
+            #endif
         }
         let id = session.result?.index.map { roster.ids[$0] } ?? "-"
         evidence(
@@ -45,8 +51,14 @@ struct Motion {
         let refs = clips.filter { $0[0].task == "reference" && $0[0].range == 650 }
         var baseline = Roster()
         for ref in refs.sorted(by: { $0[0].subject > $1[0].subject }) {
-            let views = try ref.compactMap { e in try autoreleasepool { try sampler.sample(e) } }
-            let result = baseline.register(ref[0].subject, views)
+            #if MVPASS_PAIRED_REPLAY
+                let views = try ref.compactMap { e in try autoreleasepool { try sampler.paired(e) } }
+                let result = baseline.register(ref[0].subject, views.map(\.direct))
+                if result == "registered" { baseline.confirmation.append(try PairedTemplate(views)) }
+            #else
+                let views = try ref.compactMap { e in try autoreleasepool { try sampler.sample(e) } }
+                let result = baseline.register(ref[0].subject, views)
+            #endif
             evidence("B", ref[0].camera, ref[0].subject, result, baseline.labels)
         }
         guard !baseline.ids.isEmpty else { throw Retry("no-control") }

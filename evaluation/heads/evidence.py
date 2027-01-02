@@ -11,6 +11,7 @@ class Evidence:
         self.study = study
         self.cameras = cameras or STUDIES[study]
         self.plan = schedule(study, self.cameras)
+        allowed = {v.subject for v in self.plan.values() if v.mode == "reference"}
         self.frames = {}
         self.registrations = {}
         self.rosters = {}
@@ -28,7 +29,7 @@ class Evidence:
                     v.mode == "reference" and src == f"{v.profile}-{v.mm}",
                     "registration source",
                 )
-                check_ids(ids)
+                check_ids(ids, allowed)
                 before = self.rosters.get(src, "-").strip("-")
                 check(
                     status in ("registered", "overlap", "incomplete", "inconsistent"),
@@ -44,7 +45,7 @@ class Evidence:
             elif kind == "I":
                 _, src, subject, status = row
                 check(
-                    src in self.rosters and len(subject) == 1 and subject in "ABCDGHIJ",
+                    src in self.rosters and len(subject) == 1 and subject in allowed,
                     "invalid subject",
                 )
                 unique(self.singles, (src, subject), status)
@@ -64,7 +65,7 @@ class Evidence:
             elif kind == "O":
                 _, src, reverse, largest = row
                 for prefix, ids in [("reverse-", reverse), ("max-", largest)]:
-                    check_ids(ids)
+                    check_ids(ids, allowed)
                     unique(self.rosters, prefix + src, ids)
             elif kind == "Q":
                 _, ds, key, src, *_ = row
