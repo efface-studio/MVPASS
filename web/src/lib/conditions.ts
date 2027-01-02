@@ -20,9 +20,11 @@ export interface Conditions {
   require_valid_until_end?:boolean;
   instructions?:string;agreement?:string;
   minimum?:number;maximum?:number;step?:number;reserve?:number;
+  capacity_mode?:"strict"|"advisory";capacity_ceiling?:number;review_excess?:boolean;
   shared?:boolean;before?:number;after?:number;
   hold_pending?:boolean;review_minutes?:number;arrive_before?:number;arrive_after?:number;
   allow_cancel?:boolean;
+  reopen_delay?:number;rebook_delay?:number;
   change_count?:number;change_notice?:number;change_time?:boolean;change_quantity?:boolean;review_changes?:boolean;
   self_start?:boolean;self_finish?:boolean;extension_count?:number;extension_minutes?:number;
   extension_window?:number;self_extend?:boolean;overdue_grace?:number;
@@ -45,7 +47,27 @@ export const scopeNames={resource:"선택한 장소·물품별",kind:"사업장 
 export const quotaLabels={daily:"하루 신청 횟수",weekly:"주간 신청 횟수",monthly:"월간 신청 횟수",
   daily_minutes:"하루 이용 시간 (분)",concurrent:"진행 중인 신청 건수",active_units:"진행 중인 총 인원·수량"};
 
-export function validateConditions(r:Conditions,kind:"room"|"item"){
+export function roomLimit(units:number,r?:Conditions){
+  const advisory=r?.capacity_mode==="advisory";
+  const available=(advisory?(r?.capacity_ceiling||100000):units)-(r?.reserve??0);
+  const maximum=Math.min(available,r?.maximum||100000);
+  const limited=!advisory||!!r?.capacity_ceiling||!!r?.maximum;
+  return {advisory,maximum,limited};
+}
+
+export function validateConditions(r:Conditions,kind:"room"|"item",units?:number){
+  if(kind==="room"&&r.rebook_delay){
+    if(r.audience==="guests"||r.allow_cancel===false)throw Error("회원의 직접 취소를 허용할 때 재신청 대기를 설정할 수 있습니다.");
+    if(r.rebook_delay<=(r.reopen_delay??0))throw Error("같은 회원의 재신청 대기는 전체 대기 시간보다 길게 설정하세요.");
+  }
+  if(kind==="room"&&r.capacity_mode==="advisory"){
+    if(r.reserve&&!r.capacity_ceiling)throw Error("예비 자리를 두려면 수용 상한을 입력하세요.");
+    if(r.capacity_ceiling){
+      const cap=r.capacity_ceiling-(r.reserve??0);
+      if(cap<(units??1))throw Error("예비 자리를 뺀 수용 상한이 권장 인원보다 작습니다.");
+      if(cap<Math.max(r.minimum??1,r.maximum??0))throw Error("한 번에 신청할 인원을 실제 수용 범위 안에서 설정하세요.");
+    }
+  }
   if(r.channels&&!r.channels.length)throw Error("신청 경로를 하나 이상 선택하세요.");
   if(r.audience==="members"&&r.channels?.every(v=>v==="public"))throw Error("회원 확인을 할 수 있는 경로를 선택하세요.");
   if(r.audience==="guests"&&r.channels?.every(v=>v==="member"))throw Error("비회원 신청이 가능한 경로를 선택하세요.");

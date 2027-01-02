@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { localDate } from "@/lib/api";
-import { clock, type Calendar, type Hours } from "@/lib/booking";
+import { clock, type Calendar, type Hours, type WeeklyBreak } from "@/lib/booking";
 import { CalendarField } from "./CalendarField";
 import { Picker } from "./Picker";
 import { Numeric, Section, Toggle } from "./PolicyControls";
@@ -32,10 +32,29 @@ function Range({label,row,change}:{label:string;row:Hours;change:(h:Hours)=>void
 }
 
 
+function weekday(day:string){
+  return (new Date(day+"T00:00:00Z").getUTCDay()+6)%7;
+}
+function matches(row:WeeklyBreak,day:string){
+  return weekday(day)===row.weekday&&(!row.first||row.first<=day)&&(!row.last||day<=row.last);
+}
+function repeatError(row:WeeklyBreak){
+  const {first,last,exceptions=[]}=row;
+  if(first&&last){
+    const offset=(row.weekday-weekday(first)+7)%7;
+    if(Date.parse(last)-Date.parse(first)<offset*86400000)return "반복 기간에 "+days[row.weekday]+"요일이 포함되어야 합니다.";
+  }
+  if(exceptions.some(day=>!matches(row,day)))return "기간과 요일에 맞지 않는 예외일을 삭제하거나 반복 설정을 변경해 주세요.";
+}
+
 export function validateCalendar(policy:Calendar,limit:number){
   if(!policy.weekly.some(Boolean)&&!policy.special?.some(d=>d.hours))throw Error("운영하는 요일이나 특별 운영일을 선택하세요.");
   if(policy.weekly.some(h=>h&&h.end-h.start<(policy.minimum||policy.interval)))throw Error("요일별 운영 시간이 최소 이용 시간보다 짧습니다.");
   if([...policy.blocks,...(policy.breaks??[])].some(b=>b.start>=b.end))throw Error("휴관·점검 종료 시간은 시작 시간 이후로 입력하세요.");
+  for(const [i,row] of (policy.breaks??[]).entries()){
+    const error=repeatError(row);
+    if(error)throw Error("휴게 시간 "+(i+1)+" · "+error);
+  }
   if(policy.maximum<policy.interval||policy.maximum%policy.interval)throw Error("최대 이용 시간은 예약 단위의 배수로 입력하세요.");
   if((policy.minimum??0)>policy.maximum||(policy.minimum??0)%policy.interval)throw Error("최소 이용 시간은 최대 시간 이내의 예약 단위 배수로 입력하세요.");
   if(policy.advance_days>limit)throw Error("기관의 사전 예약 한도는 "+limit+"일입니다.");
@@ -52,12 +71,34 @@ function Remove({label,remove}:{label:string;remove:()=>void}){
 }
 function OptionalDay({label,value,change}:{label:string;value?:string|null;change:(day:string|null)=>void}){
   return <div className="policy-block">{label}
-    <CalendarField key={value??""} name={label} label={label} defaultValue={value??""} onChange={change}/>
+    <CalendarField key={value??""} name={label} label={label} defaultValue={value??""} onChange={day=>change(day||null)}/>
     {value&&<button type="button" className="link" onClick={()=>change(null)}>{label} 해제</button>}
   </div>;
 }
 
+function RepeatPeriod({row,label,patch}:{row:WeeklyBreak;label:string;patch:(change:Partial<WeeklyBreak>)=>void}){
+  const {first,last,exceptions=[]}=row;
+  const error=repeatError(row);
+  const status=first||last?(first||"시작일 제한 없음")+" ~ "+(last||"계속"):"매주 적용";
+  return <Section title="반복 기간과 예외일" status={exceptions.length?"예외 "+exceptions.length+"일":first||last?"기간 지정":"매주"}>
+    <p>{status} · 예외일에는 이 시간의 제한만 해제합니다.</p>
+    <div className="policy-grid">
+      <OptionalDay label={label+" 시작일"} value={first} change={first=>patch({first})}/>
+      <OptionalDay label={label+" 종료일"} value={last} change={last=>patch({last})}/>
+    </div>
+    {exceptions.length<100&&<CalendarField name={label+" 예외일"} label={label+" 예외일 추가"} value=""
+      available={day=>matches(row,day)&&!exceptions.includes(day)}
+      onChange={day=>{if(day)patch({exceptions:[...exceptions,day].sort()});}}/>}
+    {exceptions.map(day=><div key={day} className="actions">
+      <span className={!matches(row,day)?"error":undefined}>{day} ({days[weekday(day)]})</span>
+      <Remove label={label+" 예외일 "+day} remove={()=>patch({exceptions:exceptions.filter(d=>d!==day)})}/>
+    </div>)}
+    {error&&<p role="alert" className="notice error">{error}</p>}
+  </Section>;
+}
+
 interface Props { draft:Calendar;limit:number;update:(patch:Partial<Calendar>)=>void;hoursOnly?:boolean }
+const intervals=[5,10,15,20,30,45,60,90,120,180,240].map(n=>({value:String(n),label:n+"분"}));
 export function CalendarEditor({draft,limit,update,hoursOnly=false}:Props){
   const [epoch,rekey]=useState(0);
   const {breaks=[],closures=[],special=[]}=draft;
@@ -77,7 +118,10 @@ export function CalendarEditor({draft,limit,update,hoursOnly=false}:Props){
       <h3>이용 시간과 신청 마감</h3>
       <div className="policy-grid">
         <label>예약 단위<Picker label="예약 단위" value={String(draft.interval)}
-          options={[5,10,15,20,30,45,60,90,120,180,240].map(n=>({value:String(n),label:n+"분"}))} onChange={v=>update({interval:Number(v)})}/></label>
+          options={intervals} onChange={v=>update({interval:Number(v)})}/></label>
+        <label>예약 시작 간격<Picker label="예약 시작 간격" value={String(draft.start_interval??"follow")}
+          options={[{value:"follow",label:"예약 단위와 동일"},...intervals]}
+          onChange={v=>update({start_interval:v==="follow"?null:Number(v)})}/></label>
         <Numeric label="최소 이용 시간 (분)" max={1440} value={draft.minimum} change={minimum=>update({minimum})}/>
         <Numeric label="최대 이용 시간 (분)" min={1} max={1440} value={draft.maximum} change={maximum=>update({maximum})}/>
         <Numeric label="사전 예약 기간 (일)" max={limit} value={draft.advance_days} change={advance_days=>update({advance_days})}/>
@@ -86,7 +130,8 @@ export function CalendarEditor({draft,limit,update,hoursOnly=false}:Props){
         <Numeric label="취소 마감 (시작 몇 분 전)" max={525600} value={draft.cancel_notice} change={cancel_notice=>update({cancel_notice})}/>
         {draft.same_day&&<label>당일 예약 마감<Time label="당일 예약 마감" value={draft.cutoff} set={cutoff=>update({cutoff})} end/></label>}
       </div>
-      <p>최소 시간이 0이면 예약 단위를 따릅니다. 최대 {limit}일 전부터 신청할 수 있습니다. 마감이 0분이면 시작 전까지 가능합니다.</p>
+      <p>운영 시작부터 {draft.start_interval??draft.interval}분마다 예약을 시작할 수 있고, 이용 시간은 {draft.interval}분씩 늘어납니다.
+        {" "}최소 시간이 0이면 예약 단위를 따릅니다. 최대 {limit}일 전부터 신청할 수 있습니다. 마감이 0분이면 시작 전까지 가능합니다.</p>
       <Toggle value={draft.same_day} change={same_day=>update({same_day})}>당일 예약 허용</Toggle>
       <Toggle value={draft.automatic} change={automatic=>update({automatic})}>담당자 승인 없이 즉시 확정</Toggle>
     </>}
@@ -114,11 +159,13 @@ export function CalendarEditor({draft,limit,update,hoursOnly=false}:Props){
       {breaks.map((row,i)=>{
         function patch(data:Partial<typeof row>){update({breaks:breaks.map((v,j)=>i===j?{...v,...data}:v)});}
         const label="휴게 시간 "+(i+1);
-        return <div key={epoch+"-"+i} className="policy-break">
+        return <div key={epoch+"-"+i} className="policy-editor"><div className="policy-break">
           <Picker label={label+" 요일"} value={String(row.weekday)} onChange={value=>patch({weekday:Number(value)})}
             options={days.map((v,j)=>({value:String(j),label:v+"요일"}))}/>
           <Range label={label} row={row} change={patch}/>
           <Remove label={label} remove={()=>{rekey(epoch+1);update({breaks:breaks.filter((_,j)=>i!==j)});}}/>
+          </div>
+          <RepeatPeriod label={label} row={row} patch={patch}/>
         </div>;
       })}
       <button type="button" className="btn" disabled={breaks.length>=56} onClick={()=>update({breaks:[...breaks,{weekday:0,...hours(720,780)}]})}><Plus/>휴게 시간 추가</button>

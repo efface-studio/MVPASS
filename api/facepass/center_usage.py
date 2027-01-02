@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 from fastapi import HTTPException
 from psycopg.types.json import Jsonb
 
-from . import applications, booking_rules, center_members, occupancy
+from . import applications, booking_rules, center_intervals, center_members, occupancy
 from . import center_spaces as spaces
 from .db import Scope, needed
 from .device import Terminal
@@ -39,7 +39,14 @@ def live(ctx: Scope, site: UUID, ref: UUID, now: int):
     ).fetchall()
 
 
-def location(ctx: Scope, site: UUID, asset: dict, user: dict, now: int) -> Choice:
+def location(
+    ctx: Scope,
+    site: UUID,
+    asset: dict,
+    user: dict,
+    now: int,
+    units: center_intervals.Units | None = None,
+) -> Choice:
     ctx.contract.require("facility_visit", "room", "onsite")
     if asset["kind"] != "room" or asset["archived"]:
         raise HTTPException(409, "이용할 수 없는 공간입니다.")
@@ -54,7 +61,7 @@ def location(ctx: Scope, site: UUID, asset: dict, user: dict, now: int) -> Choic
         return Choice("closed", "이용 중지")
     day = center_members.today(now)
     policy = ctx.contract.operations
-    rules = booking_rules.center_rules(ctx, asset)
+    rules = booking_rules.center_rules(ctx, site, asset, units)
     # A saved reservation keeps its original early/late window, even if the
     # operator changes the default timetable after confirmation. Minimum
     # registration time is still limited to today's actual opening when early.
@@ -214,7 +221,7 @@ def register(
     else:
         _, free = allowance(t, t.site, resource, leader, now)
         day = center_members.today(now)
-        rules = booking_rules.center_rules(t, asset)
+        rules = booking_rules.center_rules(t, t.site, asset)
         window, _ = rules.hours(day)
         if not window:
             raise HTTPException(409, "운영 시간이 변경됐습니다. 이용 시간을 확인해 주세요.")

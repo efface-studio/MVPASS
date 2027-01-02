@@ -54,6 +54,10 @@ class Rules(Data):
             raise ValueError("승인 후 인계에는 승인 대기 기한과 직원 인계가 필요합니다.")
         if self.return_in_hours and not self.calendar:
             raise ValueError("반납 시간을 제한하려면 운영 시간표를 설정하세요.")
+        if self.conditions.reopen_delay or self.conditions.rebook_delay:
+            raise ValueError("취소 후 재개방 대기는 장소 대관에서 설정하세요.")
+        if self.conditions.capacity_mode != "strict":
+            raise ValueError("물품 대여에는 실제 보유 수량이 적용됩니다.")
         if self.conditions.shared or self.conditions.maximum:
             raise ValueError("물품 수량은 품목별 대여 한도로 설정해 주세요.")
         if self.mode == "instant" and (

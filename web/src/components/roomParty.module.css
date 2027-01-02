@@ -1,0 +1,23 @@
+.fields {
+  display:flex;
+  flex-wrap:wrap;
+  gap:4px 18px;
+  align-items:center;
+}
+.fields strong {min-width:54px}
+.fields label {min-height:38px}
+.roster, .person {display:grid; gap:12px; min-width:0; margin:0; padding:0; border:0;}
+.roster h3,.roster p {margin:0;line-height:1.55;word-break:keep-all}
+.roster p {font-size:14px;color:#526176}
+.roster .person {border-top:1px solid var(--color-line);padding-block:16px 6px}
+.person legend {float:left;padding:0;font-weight:650;font-size:15px}
+.inputs {display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr))}
+.person label {min-width:0}
+.person input {width:100%;min-width:0}
+.number {border-block:1px solid var(--color-line);padding-block:16px;line-height:1.55}
+.number strong {display:block;font-size:clamp(22px,6vw,30px);font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:.015em}
+.number span {font-size:14px;color:#546378}
+@media (max-width:460px) {
+  .fields {gap:0 14px}
+  .fields strong {flex-basis:100%}
+}

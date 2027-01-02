@@ -35,7 +35,9 @@ export function ServiceRules({selected,rules,update,advanceDays}:Props){
   const check=(key:Keys<boolean>,label:string)=><label className="check">
     <input type="checkbox" checked={rules[key]} onChange={e=>merge({[key]:e.target.checked})}/>{label}</label>;
   const day=(index:number,hours:Hours)=>merge({weekly:rules.weekly.map((h,i)=>i===index?hours:h)});
-  const hoursProblem=has("facility_visit")&&(!rules.weekly.some(Boolean)||rules.weekly.some(h=>h&&h.end-h.start<rules.interval));
+  const choices=rules.facility_intervals??[];
+  const longest=Math.max(rules.interval,...choices);
+  const hoursProblem=has("facility_visit")&&(!rules.weekly.some(Boolean)||rules.weekly.some(h=>h&&h.end-h.start<longest));
   const limitsProblem=rules.age_limits.some((limit,i)=>i>0&&limit<=(rules.age_limits[i-1]??-1));
   return <section className="op-block op-rules">
     <h2>가입·시설 운영 규정</h2>
@@ -71,7 +73,7 @@ export function ServiceRules({selected,rules,update,advanceDays}:Props){
             <TimeInput label={weekdays[i]+" 운영 종료"} end value={hours.end} change={end=>day(i,{...hours,end})}/>
           </div>:<span>휴무</span>}
         </div>)}</div>
-        {hoursProblem&&<p role="alert" className="notice error">운영일을 하나 이상 선택하고 운영 시간을 예약 단위 이상으로 지정해 주세요.</p>}
+        {hoursProblem&&<p role="alert" className="notice error">운영일을 선택하고 각 운영 시간을 {longest}분 이상으로 지정해 주세요.</p>}
         <div className="op-fields">
           <label>예약 단위<Picker label="예약 단위" value={String(rules.interval)} onChange={choice=>{
             const value=Number(choice);
@@ -83,6 +85,16 @@ export function ServiceRules({selected,rules,update,advanceDays}:Props){
           {check("same_day","당일 예약 허용")}
           {rules.same_day&&<label>당일 접수 마감<TimeInput label="당일 접수 마감" end value={rules.cutoff} change={cutoff=>merge({cutoff})}/></label>}
         </div>
+        {has("room_rules")&&<fieldset className="op-unit-options">
+          <legend>기관 관리자가 선택할 수 있는 단위</legend>
+          <p className="op-hint">허용한 단위로 사업장과 방마다 다르게 설정할 수 있습니다. 모두 해제하면 기관 기본값 {rules.interval}분을 적용합니다.</p>
+          <div>{([15,30,60] as const).map(minutes=><label className="check" key={minutes}>
+            <input type="checkbox" checked={choices.includes(minutes)}
+              onChange={e=>merge({facility_intervals:e.target.checked?[...choices,minutes]:choices.filter(n=>n!==minutes)})}/>
+            {minutes}분
+          </label>)}</div>
+          <p className="op-hint">해제한 단위의 설정은 보관합니다. 다시 허용하면 기존 설정이 적용됩니다.</p>
+        </fieldset>}
         {advanceDays!==undefined&&<p className="op-hint">주소·이용 정책에 지정한 기관의 사전 신청 한도 {advanceDays}일을 넘을 수 없습니다. 더 짧은 기간을 적용합니다.</p>}
       </details>
       <details>

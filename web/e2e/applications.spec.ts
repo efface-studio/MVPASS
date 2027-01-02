@@ -422,6 +422,54 @@ test("물품별 수령 규칙과 연계 품목을 모바일로 신청하고 함�
   await visitor.close();
 });
 
+test("권장 인원과 실제 수용 상한을 나누고 초과 신청만 승인 대기로 보낸다",async({page,browser})=>{
+  const place="한도 확인실";
+  await asset(page,"장소",place);
+  const url=await portal(page);
+  await button(page,"장소 대관").click();
+  const label="예약 시간·제한 설정";
+  await button(page,label).click();
+  const editor=dialog(page,label);
+  await button(editor,"적용 범위").click();
+  await page.getByRole("option",{name:place,exact:true}).click();
+  await editor.getByLabel("이 장소에 별도 규칙 적용").check();
+  await editor.getByLabel("담당자 승인 없이 즉시 확정").check();
+  await editor.locator("summary").filter({hasText:"인원과 전후 준비 시간"}).click();
+  await button(editor,"인원 기준").click();
+  await page.getByRole("option",{name:"권장 인원으로 안내",exact:true}).click();
+  await editor.getByLabel("수용 상한 (명)").fill("8");
+  await editor.getByLabel("신청 인원이 권장 인원을 넘으면 담당자 승인").check();
+  await editor.locator("summary").filter({hasText:"취소와 변경"}).click();
+  await editor.getByLabel("취소 후 재개방까지 (분)").fill("5");
+  await editor.getByLabel("같은 회원의 재신청 대기 (분)").fill("20");
+  for(const width of [1366,768,390,320]){
+    await page.setViewportSize({width,height:832});
+    expect(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  }
+  await button(editor,"저장").click();
+  await expect(editor).toHaveCount(0);
+  const visitor=await browser.newPage({viewport:{width:360,height:764}});
+  try {
+    await visitor.goto(url);
+    await button(visitor,"장소 대관").click();
+    await button(visitor,"대관 장소").click();
+    await visitor.getByRole("option",{name:place+" · 권장 4명"}).click();
+    await expect(visitor.getByText("취소한 자리는 5분 후에 다시 열려요.")).toBeVisible();
+    await expect(visitor.getByText("회원이 직접 취소하면 같은 시간대에 20분 후부터 다시 신청할 수 있어요.")).toBeVisible();
+    const amount=visitor.locator('input[name="quantity"]');
+    await expect(amount).toHaveAttribute("max","8");
+    await amount.fill("4");
+    await expect(visitor.locator(".booking-guidance")).toContainText("즉시 확정");
+    await amount.fill("5");
+    await expect(visitor.locator(".booking-guidance")).toContainText("담당자 승인 후 확정");
+    await amount.fill("9");
+    expect(await amount.evaluate(el=>(el as HTMLInputElement).validity.rangeOverflow)).toBe(true);
+    expect(await visitor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  } finally {
+    await visitor.close();
+  }
+});
+
 test("장소별 예약 시간, 제한 구간과 모바일 즉시 확정·취소",async({page,browser})=>{
   const place="예약 시간 검증실";
   await asset(page,"장소",place);
@@ -465,7 +513,8 @@ test("장소별 예약 시간, 제한 구간과 모바일 즉시 확정·취소"
   await button(visitor,"시작 시간").click();
   await visitor.getByRole("option").first().click();
   await button(visitor,"종료 시간").click();
-  await expect(visitor.getByRole("option")).toHaveCount(2);
+  await expect(visitor.getByRole("option")).toHaveCount(4);
+  await expect(visitor.getByRole("option").first()).toContainText("30분");
   await visitor.getByRole("option").last().click();
   expect(await visitor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await fill(visitor,"예약 가능 시간",false);
@@ -477,6 +526,198 @@ test("장소별 예약 시간, 제한 구간과 모바일 즉시 확정·취소"
   await visitor.getByRole("dialog").getByRole("button",{name:"신청 취소",exact:true}).click();
   await expect(visitor.getByRole("heading",{name:"장소 대관 · 취소"})).toBeVisible();
   await visitor.close();
+});
+
+test("시간을 줄일 때 겹치는 기존 예약은 별도 확인 후 보존한다",async({page,browser})=>{
+  const place="일정 변경 검증실";
+  await asset(page,"장소",place);
+  const url=await portal(page);
+  await button(page,"장소 대관").click();
+  const label="예약 시간·제한 설정";
+  const editor=dialog(page,label);
+  async function open(){
+    await button(page,label).click();
+    await button(editor,"적용 범위").click();
+    await page.getByRole("option",{name:place,exact:true}).click();
+  }
+  await open();
+  await editor.getByLabel("이 장소에 별도 규칙 적용").check();
+  await editor.getByLabel("담당자 승인 없이 즉시 확정").check();
+  await editor.getByLabel("당일 예약 허용").uncheck();
+  await button(editor,"저장").click();
+  await expect(editor).toHaveCount(0);
+  const visitor=await browser.newPage({viewport:{width:360,height:764}});
+  try{
+    await visitor.goto(url);
+    await button(visitor,"장소 대관").click();
+    await button(visitor,"대관 장소").click();
+    await visitor.getByRole("option",{name:new RegExp(place)}).click();
+    await button(visitor,"시작 시간").click();
+    await visitor.getByRole("option").first().click();
+    await button(visitor,"종료 시간").click();
+    await visitor.getByRole("option").first().click();
+    await fill(visitor,"기존 예약 지킴",false);
+    await visitor.getByRole("checkbox").check();
+    await button(visitor,"장소 대관 신청").click();
+    await expect(visitor.getByRole("heading",{name:"장소 대관 · 승인"})).toBeVisible();
+    await open();
+    await expect(editor.getByLabel("이 장소에 별도 규칙 적용")).toBeChecked();
+    for(const input of await editor.locator(".policy-week input[aria-label$='요일 시작']").all())await input.fill("11:00");
+    await page.setViewportSize({width:320,height:720});
+    const review=dialog(page,"기존 예약과 겹칩니다");
+    await button(editor,"저장").click();
+    await expect(review).toContainText(place);
+    await expect(review).not.toContainText("기존 예약 지킴");
+    expect(await review.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+    await button(review,"취소").click();
+    await expect(editor.getByLabel("월요일 시작")).toHaveValue("11:00");
+    await button(editor,"저장").click();
+    await button(review,"예약 유지하고 저장").click();
+    await expect(review.getByRole("alert")).toContainText("기존 예약 유지 여부");
+    await review.getByRole("checkbox").check();
+    await button(review,"예약 유지하고 저장").click();
+    await expect(review).toHaveCount(0);
+    await expect(editor).toHaveCount(0);
+    await button(visitor,"신청 취소").click();
+    await button(visitor.getByRole("dialog"),"신청 취소").click();
+    await expect(visitor.getByRole("heading",{name:"장소 대관 · 취소"})).toBeVisible();
+  }finally{
+    await visitor.close();
+  }
+});
+
+test("수요일 휴게 기간 중 한 주만 풀고 다른 요일과 중복 예외를 막는다",async({page})=>{
+  const place="수요일 세미나실";
+  await asset(page,"장소",place);
+  await button(page,"장소 대관").click();
+  const label="예약 시간·제한 설정";
+  const editor=dialog(page,label);
+  async function open(){
+    await button(page,label).click();
+    await button(editor,"적용 범위").click();
+    await page.getByRole("option",{name:place,exact:true}).click();
+  }
+  await open();
+  await editor.getByLabel("이 장소에 별도 규칙 적용").check();
+  const expand=async(title:string)=>editor.locator("summary").filter({hasText:title}).click();
+  await expand("매주 반복");
+  await button(editor,"휴게 시간 추가").click();
+  await button(editor,"휴게 시간 1 요일").click();
+  await page.getByRole("option",{name:"수요일",exact:true}).click();
+  await editor.getByLabel("휴게 시간 1 시작",{exact:true}).fill("15:00");
+  await editor.getByLabel("휴게 시간 1 종료",{exact:true}).fill("17:00");
+  await page.setViewportSize({width:320,height:740});
+  await expand("반복 기간과 예외일");
+  const start="휴게 시간 1 시작일",end="휴게 시간 1 종료일",except="휴게 시간 1 예외일 추가";
+  await button(editor,start).click();
+  const dates=await dialog(page,start).locator(".calendar-days button:not([data-outside])")
+    .evaluateAll(days=>days.map(d=>d.getAttribute("aria-label")||""));
+  const [first,skip,last,beyond]=dates.filter(v=>v.endsWith("수요일"));
+  const thurs=dates.find(v=>v.endsWith("목요일"));
+  if(!first||!skip||!last||!beyond||!thurs)throw Error("달력에 표시된 날짜가 부족합니다.");
+  await button(dialog(page,start),first).click();
+  await button(editor,end).click();
+  await button(dialog(page,end),last).click();
+  await button(editor,except).click();
+  await expect(button(dialog(page,except),thurs)).toBeDisabled();
+  await expect(button(dialog(page,except),beyond)).toBeDisabled();
+  await button(dialog(page,except),skip).click();
+  expect(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await button(editor,"저장").click();
+  await expect(editor).toHaveCount(0);
+  await page.setViewportSize({width:1280,height:864});
+  await open();
+  await expand("매주 반복");
+  await expand("반복 기간과 예외일");
+  await expect(editor).toContainText(skip.slice(0,10));
+  await button(editor,except).click();
+  await expect(button(dialog(page,except),skip)).toBeDisabled();
+  await expect(button(dialog(page,except),last)).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await button(editor,"휴게 시간 1 예외일 "+skip.slice(0,10)+" 삭제").click();
+  await button(editor,start+" 해제").click();
+  await button(editor,end+" 해제").click();
+  await expect(editor).toContainText("매주 적용");
+  await button(editor,"저장").click();
+  await expect(editor).toHaveCount(0);
+});
+
+test("시작 시각을 30분 간격으로 열고 이용 시간은 45분이나 90분으로 제한한다",async({page,browser})=>{
+  const place="활동 교실";
+  await asset(page,"장소",place);
+  const url=await portal(page);
+  await button(page,"장소 대관").click();
+  const label="예약 시간·제한 설정";
+  const editor=dialog(page,label);
+  async function open(){
+    await button(page,label).click();
+    await button(editor,"적용 범위").click();
+    await page.getByRole("option",{name:place,exact:true}).click();
+  }
+  await open();
+  await editor.getByLabel("이 장소에 별도 규칙 적용").check();
+  await expect(button(editor,"예약 시작 간격")).toHaveText("예약 단위와 동일");
+  await button(editor,"예약 단위").click();
+  await page.getByRole("option",{name:"45분",exact:true}).click();
+  await button(editor,"예약 시작 간격").click();
+  await page.getByRole("option",{name:"30분",exact:true}).click();
+  await editor.getByLabel("당일 예약 허용").uncheck();
+  await editor.getByLabel("최대 이용 시간 (분)").fill("90");
+  await expect(editor).toContainText("운영 시작부터 30분마다 예약을 시작할 수 있고, 이용 시간은 45분씩");
+  await button(editor,"저장").click();
+  await expect(editor).toHaveCount(0);
+  await open();
+  await expect(button(editor,"예약 시작 간격")).toHaveText("30분");
+  await expect(button(editor,"예약 단위")).toHaveText("45분");
+  await page.keyboard.press("Escape");
+  const visitor=await browser.newPage({viewport:{width:360,height:764}});
+  try{
+    await visitor.goto(url);
+    await button(visitor,"장소 대관").click();
+    await button(visitor,"대관 장소").click();
+    await visitor.getByRole("option",{name:new RegExp(place)}).click();
+    await expect(visitor.locator(".booking-guidance")).toContainText("시작 30분 간격 · 이용 45분 단위");
+    await button(visitor,"시작 시간").click();
+    await expect(visitor.getByRole("option").nth(1)).toContainText("09:30");
+    await visitor.getByRole("option").nth(1).click();
+    await button(visitor,"종료 시간").click();
+    await expect(visitor.getByRole("option")).toHaveCount(2);
+    await expect(visitor.getByRole("option").first()).toContainText("10:15");
+    await expect(visitor.getByRole("option").last()).toContainText("11:00");
+  }finally{
+    await visitor.close();
+  }
+});
+
+test("현장 입장 종료 기준과 남은 시간의 하한을 장소마다 관리한다",async({page})=>{
+  const place="시간표 확인실";
+  await asset(page,"장소",place);
+  await button(page,"장소 대관").click();
+  const label="예약 시간·제한 설정";
+  const editor=dialog(page,label);
+  async function open(){
+    await button(page,label).click();
+    await button(editor,"적용 범위").click();
+    await page.getByRole("option",{name:place,exact:true}).click();
+  }
+  await open();
+  await editor.getByLabel("이 장소에 별도 규칙 적용").check();
+  await expect(button(editor,"예약 단위")).toHaveText("30분");
+  await editor.getByLabel("담당자 승인 없이 즉시 확정").check();
+  await editor.getByLabel("키오스크에서 빈 장소 즉시 이용 허용").check();
+  await button(editor,"이용 종료 기준").click();
+  await page.getByRole("option",{name:"이용자가 두 방식 중 선택",exact:true}).click();
+  await editor.getByLabel("최소 현장 이용 시간 (분)").fill("10");
+  for(const width of [1366,768,390,320]){
+    await page.setViewportSize({width,height:820});
+    expect(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  }
+  await button(editor,"저장").click();
+  await expect(editor).toHaveCount(0);
+  await open();
+  await expect(button(editor,"이용 종료 기준")).toHaveText("이용자가 두 방식 중 선택");
+  await expect(editor.getByLabel("최소 현장 이용 시간 (분)")).toHaveValue("10");
+  await page.keyboard.press("Escape");
 });
 
 test("규칙을 저장하기 전 가상 신청의 수량과 비용을 확인하고 다음 가능 시간을 선택한다",async({page,browser})=>{
@@ -493,6 +734,8 @@ test("규칙을 저장하기 전 가상 신청의 수량과 비용을 확인하�
   await button(editor,"적용 범위").click();
   await page.getByRole("option",{name:room,exact:true}).click();
   await editor.getByLabel("이 장소에 별도 규칙 적용").check();
+  await button(editor,"예약 단위").click();
+  await page.getByRole("option",{name:"60분",exact:true}).click();
   await editor.getByLabel("당일 예약 허용").uncheck();
   await editor.getByLabel("담당자 승인 없이 즉시 확정").check();
   await editor.getByLabel("일요일",{exact:true}).check();
@@ -702,6 +945,108 @@ test("수집 항목 미리보기와 미수집 연락처가 실제 모바일 대�
   await button(page,"연락처·상세 정보 확인").click();
   await expect(page.getByRole("dialog")).toContainText("reply@example.org");
   await expect(page.getByRole("dialog")).not.toContainText("preview@example.org");
+});
+
+test("동반자 규칙과 일회용 참여 번호를 모바일 신청서와 관리자 명단에 반영한다",async({page,browser})=>{
+  const place="동반 신청 세미나실";
+  await asset(page,"장소",place);
+  const url=await portal(page);
+  await button(page,"장소 대관").click();
+  const label="예약 시간·제한 설정";
+  const editor=dialog(page,label);
+  await button(page,label).click();
+  await button(editor,"적용 범위").click();
+  await page.getByRole("option",{name:place,exact:true}).click();
+  await editor.getByLabel("이 장소에 별도 규칙 적용").check();
+  await editor.getByLabel("당일 예약 허용").uncheck();
+  await editor.locator("summary").filter({hasText:"동반자 명단"}).click();
+  await button(editor,"동반자 확인 방법").click();
+  await page.getByRole("option",{name:"회원·비회원 혼합"}).click();
+  await editor.getByLabel("최대 동반자 수").fill("3");
+  await editor.getByLabel("인솔자는 회원 확인 필수").check();
+  await editor.getByLabel("예약 후 동반자 교체 허용").check();
+  await editor.getByLabel("직접 교체 마감 (시작 전 분)").fill("120");
+  await editor.getByRole("group",{name:"청소년 수집 항목"}).getByLabel("이름").check();
+  await page.setViewportSize({width:360,height:780});
+  expect(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await button(editor,"저장").click();
+  await expect(editor).toHaveCount(0);
+  await page.setViewportSize({width:1280,height:840});
+  const companion=await approvedMember(page,browser);
+  const user=await browser.newPage({viewport:{width:360,height:780}});
+  try{
+    await button(companion,"동반 참여 번호").click();
+    const pass=dialog(companion,"동반 참여 번호");
+    await button(pass,"동반 참여 역할").click();
+    await companion.getByRole("option",{name:"인솔자",exact:true}).click();
+    await pass.getByRole("checkbox").check();
+    await button(pass,"번호 발급").click();
+    await expect(pass.getByRole("button",{name:"미사용 번호 취소"})).toBeVisible();
+    const code=(await pass.locator("strong").innerText()).replace(/\s/g,"");
+    expect(code).toMatch(/^\d{12}$/);
+    await user.goto(url);
+    await button(user,"장소 대관").click();
+    await button(user,"대관 장소").click();
+    await user.getByRole("option",{name:new RegExp(place)}).click();
+    const quantity=user.locator('[name="quantity"]');
+    await expect(quantity).toHaveAttribute("max","4");
+    await quantity.fill("4");
+    await user.locator("[name=guest_2_name]").fill("삭제할 이름");
+    await quantity.fill("3");
+    await expect(user.locator("[name=guest_2_name]")).toHaveCount(0);
+    await button(user,"동반자 1 역할").click();
+    await user.getByRole("option",{name:"인솔자",exact:true}).click();
+    await expect(user.locator("[name=guest_0_name]")).toHaveCount(0);
+    await user.locator("[name=guest_0_code]").fill(code);
+    await button(user,"동반자 2 역할").click();
+    await user.getByRole("option",{name:"청소년",exact:true}).click();
+    await user.locator("[name=guest_1_name]").fill("신청 동반인");
+    await button(user,"동반자 2 연령대").click();
+    await user.getByRole("option",{name:"13~15세"}).click();
+    await user.locator("[name=party_confirmed]").check();
+    for(const label of ["시작 시간","종료 시간"]){
+      await button(user,label).click();
+      await user.getByRole("option").first().click();
+    }
+    // The intake settings scenario replaces phone with required email in this tenant.
+    const email=user.locator('input[type=email]');
+    if(await email.count()){
+      await expect(user.locator('[name=phone]')).toHaveCount(0);
+      await user.getByLabel("신청자 이름").fill("동반 신청 확인용");
+      await email.fill("party@example.org");
+    }else{
+      await fill(user,"동반 신청 확인용",false);
+    }
+    await user.locator("[name=agree]").check();
+    expect(await user.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+    await button(user,"장소 대관 신청").click();
+    await expect(user.getByRole("heading",{name:/장소 대관 · (승인 대기|승인)/})).toBeVisible();
+    await page.getByRole("link",{name:"신청 관리",exact:true}).click();
+    await button(page,"장소 대관").click();
+    const row=page.getByRole("row").filter({hasText:"동반 신청 확인용"});
+    await button(row,"상세").click();
+    await expect(page.getByRole("dialog")).not.toContainText("신청 동반인");
+    await button(page,"연락처·상세 정보 확인").click();
+    for(const text of ["신청 동반인","13~15세","인솔자","회원 확인","홍길동"])
+      await expect(page.getByRole("dialog")).toContainText(text);
+    for(const text of ["삭제할 이름",code])await expect(page.getByRole("dialog")).not.toContainText(text);
+    await expectExcel(page,"대관 동반자");
+    await button(user,"동반자 변경").click();
+    const update=dialog(user,"동반자 변경");
+    await expect(update).not.toContainText("신청 동반인");
+    await update.locator("[name=guest_0_name]").fill("교체한 동반자");
+    await update.locator("[name=guest_1_name]").fill("두 번째 수정");
+    await update.locator("[name=party_confirmed]").check();
+    await button(update,"동반자 변경").click();
+    await expect(update).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await button(row,"상세").click();
+    await button(page,"연락처·상세 정보 확인").click();
+    await expect(page.getByRole("dialog")).toContainText("교체한 동반자");
+    await expect(page.getByRole("dialog")).not.toContainText("신청 동반인");
+  }finally{
+    await user.close();await companion.close();
+  }
 });
 
 async function approvedMember(page:Page,browser:Browser|BrowserContext,login="reader"+Date.now(),password=crypto.randomUUID(),track=false){

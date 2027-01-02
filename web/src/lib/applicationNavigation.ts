@@ -29,7 +29,10 @@ export function applicationActions(session: Session, tab: ApplicationTab) {
   const actions: {id:ApplicationSetup; label:string}[] = [];
   if (session.role === "auditor") return actions;
   if (tab==="item" && can(session,"item_rules")) actions.push({id:"rental", label:"물품별 대여·수령 설정"});
-  if (tab==="room" && !can(session,"facility_visit") && can(session,"room_rules")) actions.push({id:"booking",label:"예약 시간·제한 설정"});
+  if (tab==="room" && can(session,"room_rules")) {
+    if (!can(session,"facility_visit")) actions.push({id:"booking",label:"예약 시간·제한 설정"});
+    else if (session.operations?.facility_intervals?.length) actions.push({id:"booking",label:"예약 단위 설정"});
+  }
   if ((tab==="room" || tab==="item") && can(session,"forms")) actions.push({id:"form",label:"신청 항목 설정"});
   if (can(session,"online","onsite")) actions.push({id:"links",label:"접수 설정"});
   return actions;

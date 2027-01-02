@@ -55,7 +55,10 @@ export function PolicyAudience({ctx,site,kind,rules:r,update}:Props){
         const value=next==="guests"?"guests":next==="members"?"members":"everyone";
         const patch:Conditions={audience:value};
         if(value!=="members")Object.assign(patch,{quota:{},groups:[],require_valid_until_end:false});
-        if(value==="guests")patch.cost={...r.cost,groups:[],discount:0};
+        if(value==="guests"){
+          patch.cost={...r.cost,groups:[],discount:0};
+          patch.rebook_delay=0;
+        }
         update(patch);
       }} options={[{value:"everyone",label:"회원과 비회원 모두"},{value:"members",label:"본인 확인을 마친 회원만",disabled:!membership},
         {value:"guests",label:"비회원만"}]}/></label>

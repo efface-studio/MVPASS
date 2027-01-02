@@ -51,6 +51,8 @@ function CheckDialog({ctx,site,kind,assets,chosen,settings,limit,close}:Props&{c
   const [immediate,setImmediate]=useState(false);
   const offerNow=kind==="room"&&source==="kiosk"&&"walk_in" in settings&&settings.walk_in;
   const walk=!!offerNow&&immediate;
+  const [align,setAlign]=useState(false);
+  const selectable=walk&&"walk_end" in settings&&settings.walk_end==="choice";
   const [identified,verify]=useState(!!loan?.members_only||controls.audience==="members");
   const member=source==="member"||source!=="public"&&identified;
   const [result,show]=useState<Verdict>();
@@ -74,7 +76,7 @@ function CheckDialog({ctx,site,kind,assets,chosen,settings,limit,close}:Props&{c
     const answers=Object.fromEntries(options.flatMap(f=>{
       const v=textField(form,f.key);return v?[[f.key,v]]:[];
     }));
-    const body={kind,settings,source,...(walk?{walk_in:true}:{}),resource_id:resource,quantity:Number(form.get("count")),starts,ends,verified:member,
+    const body={kind,settings,source,...(walk?{walk_in:true}:{}),...(selectable?{boundary:align}:{}),resource_id:resource,quantity:Number(form.get("count")),starts,ends,verified:member,
       answers,agreed:form.has("accepted"),affiliation:member?textField(form,"group"):"",
       ...(loan?{linked_id:textField(form,"companion")||null}:{})};
     show(await request("/policy-preview/"+site,"POST",body,ctx.session.csrf));
@@ -92,6 +94,7 @@ function CheckDialog({ctx,site,kind,assets,chosen,settings,limit,close}:Props&{c
           {cal&&<label>이용 시간 (분)<input type="number" min={1} max={1440} name="minutes" inputMode="numeric" defaultValue={cal.minimum||cal.interval} required/></label>}
         </div>
         {offerNow&&<label className="check"><input type="checkbox" checked={immediate} onChange={e=>setImmediate(e.target.checked)}/>현장에서 지금 바로 이용하는 경우</label>}
+        {selectable&&<label className="check"><input type="checkbox" checked={align} onChange={e=>{setAlign(e.target.checked);show(undefined);}}/>예약 시간표에 맞춰 종료</label>}
         {walk?<p>키오스크 접수 시각부터 이용하는 경우로 점검합니다.</p>:cal?<label>이용 시작 (한국 시간)<CalendarField name="when" label="점검 시작 시각" defaultValue={day+"T"+clock(start)} timed onChange={()=>show(undefined)} required/></label>:
           <p>지금 신청하는 즉시 대여입니다. 직원 인계 시 승인과 수령 대기 시간까지 배정합니다.</p>}
         {!!loan?.linked_ids.length&&<label>함께 빌릴 물품<Picker label="함께 빌릴 물품" name="companion" required={loan.link_required} onChange={()=>show(undefined)}

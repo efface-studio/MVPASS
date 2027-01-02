@@ -1,6 +1,7 @@
 "use client";
 
-import type { Channel } from "@/lib/conditions";
+import { RoomPartyFields } from "./RoomPartyFields";
+import { roomLimit, type Channel } from "@/lib/conditions";
 import { useServiceTime } from "./useServiceTime";
 import { useState, type ReactNode } from "react";
 import { localDate } from "@/lib/api";
@@ -29,15 +30,36 @@ interface FieldsProps {
   loadSlots:LoadSlots;
 }
 
+function approvalNotice(asset: Asset, quantity: number) {
+  if (!asset.conditions?.review_excess) return;
+  if (quantity > asset.units) return "담당자 승인 후 확정";
+  if (asset.conditions.shared) return "동시 이용 인원이 " + asset.units + "명을 넘으면 담당자 승인";
+}
+
+function assetLabel(asset: Asset, unit: string) {
+  if (asset.rental_closed) return "접수 중지";
+  const rental = asset.rental;
+  if (rental) {
+    const prefix = rental.mode === "scheduled" ? "예약 대여 · 최대 " : "현재 ";
+    return prefix + rental.available + "개" + (rental.members_only ? " · 회원 전용" : "");
+  }
+  const advisory = asset.center || asset.conditions?.capacity_mode === "advisory";
+  return (asset.kind === "room" ? (advisory ? "권장 " : "정원 ") : "보유 ") + asset.units + unit;
+}
+
 function RoomFields({asset,load,channel}:{asset:Asset;load:LoadSlots;channel:Channel}){
   const r=asset.conditions;
+  const {advisory,maximum:limit,limited}=roomLimit(asset.units,r);
+  const roster=asset.booking?.roster;
+  const maximum=roster?Math.min(limit,roster.maximum+1):limit;
   const [quantity,set]=useState(r?.minimum??1);
   const [minutes,choose]=useState(0);
   return <>
-    <label>이용 인원<input name="quantity" type="number" inputMode="numeric" min={r?.minimum??1} max={r?.maximum||asset.units-(r?.reserve??0)}
+    <label>이용 인원<input name="quantity" type="number" inputMode="numeric" min={r?.minimum??1} max={maximum}
       step={r?.step??1} required defaultValue={r?.minimum??1} onChange={e=>{set(Number(e.target.value));choose(0);}}/>
-      <small>최소 {r?.minimum??1}명 · 최대 {r?.maximum||asset.units-(r?.reserve??0)}명{(r?.step??1)>1&&" · "+r?.step+"명 단위"}</small></label>
-    <BookingSlots channel={channel} key={quantity} resource={asset.id} policy={asset.booking} load={load} quantity={quantity} onMinutes={choose} cancelable={r?.allow_cancel!==false}/>
+      <small>{advisory&&"권장 "+asset.units+"명 · "}최소 {r?.minimum??1}명{(limited||roster)&&" · 최대 "+maximum+"명"}{(r?.step??1)>1&&" · "+r?.step+"명 단위"}</small></label>
+    <BookingSlots channel={channel} review={approvalNotice(asset,quantity)} key={quantity} resource={asset.id} policy={asset.booking} load={load} quantity={quantity} onMinutes={choose} cancelable={r?.allow_cancel!==false}/>
+    <RoomPartyFields policy={roster} quantity={quantity}/>
     <FeeNotice asset={asset} quantity={quantity} minutes={minutes}/>
   </>;
 }
@@ -89,8 +111,7 @@ export function ApplicationFields({kind,selected,children,onChoose,intake,organi
       {(!selected||channel!=="member")&&<CatalogPhoto photo={asset?.photo}/>}
       {selected&&asset?<input type="hidden" name="resource_id" value={asset.id}/>:<label>{type.object}
         <Picker label={type.object} name="resource_id" value={resource} onChange={pick} required placeholder={type.object+" 선택"}
-          options={choices.map(r => ({ value:r.id, icon:icon(r), disabled:r.rental_closed,label:r.name+" · "+
-            (r.rental_closed?"접수 중지":r.rental?((r.rental.mode==="scheduled"?"예약 대여 · 최대 ":"현재 ")+r.rental.available+"개"+(r.rental.members_only?" · 회원 전용":"")):(kind==="room"?(r.center?"권장 ":"정원 "):"보유 ")+r.units+type.unit) }))}/>
+          options={choices.map(r => ({ value:r.id, icon:icon(r), disabled:r.rental_closed,label:r.name+" · "+assetLabel(r,type.unit) }))}/>
       </label>}
       {!started?null:blocked?<><p className="notice" role="status">{blocked}</p><input type="hidden" name="unavailable" value={blocked}/></>:
         asset?.rental?<RentalFields key={asset.id} asset={asset} items={choices} member={member} channel={channel} load={loadSlots}/>:

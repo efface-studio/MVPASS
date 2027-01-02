@@ -22,6 +22,8 @@ from . import (
     rentals,
     resource_plan,
     resource_policy,
+    room_members,
+    room_party,
     sheets,
 )
 from .admin import page
@@ -85,6 +87,7 @@ class Contact(Data):
 
 class Submission(Data):
     party: center_spaces.Party | None = None
+    roster: room_party.Roster | None = Field(default=None, repr=False)
     wait: bool = Field(default=False, strict=True)
     nonce: Digest
     kind: Kind
@@ -102,6 +105,8 @@ class Submission(Data):
 
     @model_validator(mode="after")
     def valid(self):
+        if self.roster and (self.party or self.kind != "room"):
+            raise ValueError("공간 대관에 맞는 동반자 명단을 입력하세요.")
         if self.wait and not self.event_id:
             raise ValueError("행사에서만 대기 신청이 가능합니다.")
         if self.rental:
@@ -397,7 +402,11 @@ def kiosk_intake(data: Intake, t: Terminal = Depends(terminal)):
     if data.schedule:
         try:
             slots = booking_rules.schedule(
-                t, t.site, data.schedule, source="kiosk", verified=account is not None
+                t,
+                t.site,
+                data.schedule,
+                source="kiosk",
+                member=account["user_id"] if account else None,
             )
         except HTTPException as exc:
             if exc.status_code not in (404, 409, 422):
@@ -688,6 +697,12 @@ def read_contact(ctx: Admin, row: dict, now: int):
     return stored_contact(ctx, row, now)
 
 
+def seal_contact(ctx: Scope, site: UUID, ref: UUID, kind: str, contact: dict) -> bytes:
+    nonce = os.urandom(12)
+    aad = contact_aad(ctx.org, site, ref, kind)
+    return nonce + contact_cipher(ctx.cfg, ctx.org, site).encrypt(nonce, canonical(contact), aad)
+
+
 def stored_contact(ctx: Scope, row: dict, now: int):
     box = row["contact_box"]
     if not box or row["ends"] + KEEP <= now:
@@ -773,6 +788,7 @@ def submit(
     *,
     member: UUID | None = None,
     walk_in: bool = False,
+    walk_until: int | None = None,
 ):
     ctx.contract.require(data.kind)
     center_room = ctx.contract.has("facility_visit") and data.kind == "room"
@@ -788,13 +804,15 @@ def submit(
     digest = receipt_hash(ctx, site, data.nonce)
     body = data.model_dump(mode="json", exclude={"key"})
     # A replay of a request from before the form migration must keep its hash.
-    for key in ("agreement", "linked_agreement", "member_id", "wait", "party"):
+    for key in ("agreement", "linked_agreement", "member_id", "wait", "party", "roster"):
         if not body.get(key):
             body.pop(key, None)
     if walk_in:
         if data.kind != "room" or source != "kiosk":
             raise HTTPException(422, "현장 대관을 확인해 주세요.")
         body["walk_in"] = True
+        if walk_until is not None:
+            body["walk_until"] = walk_until
         body["ends"] = data.ends - data.starts
         body["starts"] = 0
     if member:
@@ -891,11 +909,17 @@ def submit(
             consent=data.agreement,
             linked_consent=data.linked_agreement,
             walk_in=walk_in,
+            boundary=walk_until is not None,
+            expected_end=walk_until,
+            roster=data.roster,
             now=now,
         )
         rental, pickup_until, started_at = decision.rental, decision.pickup, decision.started
         starts, ends, automatic = decision.starts, decision.ends, decision.approved
         cancel_until, conditions, deadline = decision.cancel, decision.snapshot, decision.deadline
+        if data.roster:
+            contact["companions"] = room_members.answers(data.roster, decision.companions or {})
+            contact["party_notice"] = room_party.NOTICE
         if center_room:
             if not automatic or not conditions:
                 raise HTTPException(409, "센터 공통 규정을 확인해 주세요.")
@@ -930,9 +954,7 @@ def submit(
     if answers:
         contact["answers"] = answers
     ref = uuid4()
-    nonce = os.urandom(12)
-    aad = contact_aad(ctx.org, site, ref, data.kind)
-    box = nonce + contact_cipher(ctx.cfg, ctx.org, site).encrypt(nonce, canonical(contact), aad)
+    box = seal_contact(ctx, site, ref, data.kind, contact)
     row = ctx.conn.execute(
         """INSERT INTO applications(org_id,site_id,id,kind,resource_id,resource_name,starts,ends,
             quantity,state,source,receipt_hash,request_hash,contact_box,consent_version,submitted_at,updated_at,intake_device_id,
@@ -973,6 +995,14 @@ def submit(
     ).fetchone()
     if center_room:
         center_spaces.record(ctx, site, ref, participants)
+    elif data.roster and decision.companions:
+        room_members.record(
+            ctx,
+            site,
+            ref,
+            decision.companions,
+            room_party.Policy.model_validate(conditions["roster"]),
+        )
     ctx.audit(
         {
             "public": "application.received",
@@ -1185,9 +1215,13 @@ def transition(
             row["id"],
             controls=rules,
         )
+    release = (
+        resource_plan.cancellation_window(row, rules, now, public) if action == "cancel" else {}
+    )
     updated = ctx.conn.execute(
         """UPDATE applications SET state=%s,updated_at=%s,ends=%s,starts=%s,pickup_until=%s,deadline=%s,version=version+1,
            decline_reason=%s,
+           conditions=CASE WHEN %s THEN conditions || %s ELSE conditions END,
            started_at=CASE WHEN %s THEN %s ELSE started_at END,
            finished_at=CASE WHEN %s THEN %s ELSE finished_at END,
            contact_box=CASE WHEN %s THEN NULL ELSE contact_box END
@@ -1200,6 +1234,8 @@ def transition(
             pickup,
             deadline,
             (reason or "contact") if action == "decline" else None,
+            bool(release),
+            Jsonb(release),
             action in ("start", "attend"),
             now,
             action in ("finish", "attend"),
@@ -1235,6 +1271,40 @@ def handle(site_id: UUID, ref: UUID, data: Change, ctx: Admin = Depends(admin)):
             409, "이 신청을 다른 사람이 변경했습니다. 현재 내역을 다시 확인해 주세요."
         )
     return transition(ctx, row, data.action, reason=data.reason)
+
+
+@router.get("/v1/admin/applications/{site_id}/{ref}/companions.xlsx")
+def companion_sheet(site_id: UUID, ref: UUID, ctx: Admin = Depends(admin)):
+    sheets.require(ctx)
+    ctx.contract.require("room", "room_rules")
+    ctx.allow_site(site_id)
+    active_site(ctx, site_id)
+    row = needed(
+        ctx.conn.execute(
+            """SELECT org_id,site_id,id,kind,resource_name,starts,ends,contact_box
+       FROM applications WHERE org_id=%s AND site_id=%s AND id=%s AND kind='room'""",
+            (ctx.org, site_id, ref),
+        ).fetchone()
+    )
+    contact = needed(read_contact(ctx, row, epoch()))
+    roster = needed(contact.get("companions"))
+    records = [
+        {
+            "place": row["resource_name"],
+            "starts": row["starts"],
+            "ends": row["ends"],
+            "position": i,
+            "role": room_party.ROLES[item["role"]],
+            "method": "회원 확인" if item["member"] else "간편 입력",
+            "name": item.get("name"),
+            "band": room_party.BANDS.get(item.get("band")),
+            "phone": item.get("phone"),
+        }
+        for i, item in enumerate(roster, 1)
+    ]
+    output = sheets.table("room_companions", records)
+    ctx.audit("excel.room_companions", ref, site_id)
+    return output
 
 
 @router.post("/v1/admin/applications/{site_id}/{ref}/contact")

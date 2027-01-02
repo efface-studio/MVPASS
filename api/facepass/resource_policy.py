@@ -13,8 +13,9 @@ from .schema import Data, FieldKey, Label
 
 KST = timezone(timedelta(hours=9))
 Source = Literal["public", "member", "kiosk", "admin"]
-Limit = Annotated[int, Field(ge=0, le=100000, strict=True)]
-Positive = Annotated[int, Field(ge=1, le=100000, strict=True)]
+MAX_UNITS = 100000
+Limit = Annotated[int, Field(ge=0, le=MAX_UNITS, strict=True)]
+Positive = Annotated[int, Field(ge=1, le=MAX_UNITS, strict=True)]
 Minutes = Annotated[int, Field(ge=0, le=525600, strict=True)]
 Buffer = Annotated[int, Field(ge=0, le=1440, strict=True)]
 Amount = Annotated[int, Field(ge=0, le=100000000, strict=True)]
@@ -89,6 +90,9 @@ class Conditions(Data):
     step: Positive = 1
     reserve: Limit = 0
     shared: StrictBool = False
+    capacity_mode: Literal["strict", "advisory"] = "strict"
+    capacity_ceiling: Limit = 0
+    review_excess: StrictBool = False
     before: Buffer = 0
     after: Buffer = 0
     hold_pending: StrictBool = False
@@ -96,6 +100,8 @@ class Conditions(Data):
     arrive_before: Buffer = 0
     arrive_after: Buffer = 0
     allow_cancel: StrictBool = True
+    reopen_delay: Buffer = 0
+    rebook_delay: Buffer = 0
     change_count: int = Field(default=0, ge=0, le=99, strict=True)
     change_notice: Minutes = 0
     change_time: StrictBool = True
@@ -117,6 +123,13 @@ class Conditions(Data):
             raise ValueError("신청 경로가 중복됩니다.")
         if len({c.key for c in self.criteria}) != len(self.criteria):
             raise ValueError("하나의 문항에는 한 가지 조건만 지정하세요.")
+        if self.capacity_mode == "strict" and (self.capacity_ceiling or self.review_excess):
+            raise ValueError("별도 상한과 초과 승인은 권장 인원으로 운영할 때 설정하세요.")
+        if self.capacity_mode == "advisory":
+            if self.reserve and not self.capacity_ceiling:
+                raise ValueError("예비 자리를 지정하려면 실제 수용 상한을 설정하세요.")
+            if self.ceiling(MAX_UNITS) < max(self.minimum, self.maximum):
+                raise ValueError("한 번에 신청할 인원을 실제 수용 범위 안에서 설정하세요.")
         if self.maximum and self.minimum > self.maximum:
             raise ValueError("최대 수량은 최소 수량 이상으로 설정하세요.")
         if self.change_count and not (self.change_time or self.change_quantity):
@@ -125,6 +138,13 @@ class Conditions(Data):
             raise ValueError("연장 횟수와 1회 연장 시간을 함께 설정하세요.")
         if self.arrive_before > self.before:
             raise ValueError("미리 입장하려면 해당 시간만큼 준비 시간을 확보하세요.")
+        if self.rebook_delay:
+            if self.audience == "guests":
+                raise ValueError("같은 회원의 재신청 제한은 회원 신청을 받을 때만 가능합니다.")
+            if self.rebook_delay <= self.reopen_delay or not self.allow_cancel:
+                raise ValueError(
+                    "직접 취소를 허용하고 회원의 재신청 대기를 전체 대기보다 길게 설정하세요."
+                )
         if self.audience == "guests" and (self.groups or self.quota.enabled or self.cost.discount):
             raise ValueError("비회원 전용 설정에 회원 한도나 소속을 지정할 수 없습니다.")
         return self
@@ -157,10 +177,20 @@ class Conditions(Data):
             "quota": self.quota.model_dump(exclude_defaults=True),
         }
 
+    def ceiling(self, units: int) -> int:
+        # Retain the application's storage limit even with no venue-specific cap.
+        total = (self.capacity_ceiling or MAX_UNITS) if self.capacity_mode == "advisory" else units
+        return total - self.reserve
+
+    def request_limit(self, units: int) -> int:
+        return min(self.ceiling(units), self.maximum or MAX_UNITS)
+
     def validate_asset(self, units: int, limit: int = 0):
-        if self.minimum > min(units - self.reserve, limit or units):
+        if self.capacity_mode == "advisory" and self.ceiling(units) < units:
+            raise HTTPException(422, "예비 자리를 뺀 수용 상한이 권장 인원보다 작습니다.")
+        if self.minimum > min(self.ceiling(units), limit or MAX_UNITS):
             raise HTTPException(422, "예비 수량을 제외한 신청 가능 수량이 최소 수량보다 작습니다.")
-        if self.maximum and self.maximum > units - self.reserve:
+        if self.maximum and self.maximum > self.ceiling(units):
             raise HTTPException(422, "신청 한도가 예비 수량을 제외한 정원을 초과합니다.")
 
     def check_config(self, ctx: Scope, form: dict, *, members_only=False):
@@ -180,7 +210,7 @@ class Conditions(Data):
     def check_quantity(self, quantity: int, units: int):
         if quantity < self.minimum or (quantity - self.minimum) % self.step:
             raise HTTPException(422, f"최소 {self.minimum}부터 {self.step}단위로 신청해 주세요.")
-        if quantity > min(self.maximum or units, units - self.reserve):
+        if quantity > self.request_limit(units):
             raise HTTPException(409, "정원 또는 신청 가능 수량을 초과합니다.")
 
     def check_entry(self, source: Source, verified: bool, members_only: bool = False):
@@ -243,15 +273,22 @@ def quota_history(
     exclude: UUID | None = None,
 ):
     return ctx.conn.execute(
-        """SELECT kind,resource_id,linked_id,starts,ends,state,quantity,finished_at,conditions,rental,settled,linked_settled
-           FROM applications WHERE org_id=%s AND site_id=%s AND member_user=%s
+        """SELECT kind,resource_id,linked_id,starts,ends,state,
+                  CASE WHEN member_user=%s THEN quantity ELSE 1 END AS quantity,
+                  finished_at,conditions,rental,settled,linked_settled
+           FROM applications a WHERE org_id=%s AND site_id=%s AND
+            (member_user=%s OR EXISTS (
+                SELECT FROM room_members rm WHERE (rm.org_id,rm.site_id,rm.application_id)=(a.org_id,a.site_id,a.id)
+                AND rm.user_id=%s AND rm.charge_quota))
            AND kind IN ('room','item') AND state NOT IN ('declined','canceled')
            AND id IS DISTINCT FROM %s::uuid AND
               (state='in_use' OR (state IN ('pending','approved') AND coalesce(deadline,pickup_until,ends)>%s)
                 OR (state='completed' AND ((starts>=%s AND starts<%s) OR finished_at>%s)))""",
         (
+            person,
             ctx.org,
             site,
+            person,
             person,
             exclude,
             now,

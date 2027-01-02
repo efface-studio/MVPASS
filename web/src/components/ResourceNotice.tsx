@@ -23,6 +23,8 @@ export function ResourceNotice({asset,linked=false}:{asset:Asset;linked?:boolean
   if(q?.deny_overdue)limits.push("이용 기한 초과 시 신청 제한");
   if(q?.cooldown)limits.push("다음 이용까지 "+q.cooldown+"분 대기");
   return <>
+    {!!r.reopen_delay&&<p>취소한 자리는 {r.reopen_delay}분 후에 다시 열려요.</p>}
+    {!!r.rebook_delay&&<p>회원이 직접 취소하면 같은 시간대에 {r.rebook_delay}분 후부터 다시 신청할 수 있어요.</p>}
     {r.instructions&&<p className="form-notice">{asset.name} · {r.instructions}</p>}
     {r.group_restricted&&<p>등록한 소속에 따라 신청이 제한될 수 있습니다.</p>}
     {limits.length>0&&<p className="booking-guidance">{scopeNames[q?.scope??"resource"]} · {limits.join(" · ")}</p>}

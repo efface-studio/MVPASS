@@ -120,8 +120,9 @@ def month_view(
         linked=linked,
         extra=extra,
         linked_count=linked_count,
+        member=s.member,
     )
-    interval = calendar.interval if calendar else 10
+    interval = calendar.start_step if calendar else 10
     length = minutes * 60
     offsets = [0] * size
     slots = [""] * size

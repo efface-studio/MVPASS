@@ -25,6 +25,7 @@ export interface Member extends PortalOptions {
   site:string;
   csrf:string;
   qr:boolean;
+  room_companions?:boolean;
   clubs?:boolean;
   kinds:Kind[];
   history_kinds?:Kind[];

@@ -16,6 +16,7 @@ export type Operations = {
   birth_lookup:boolean;
   weekly:Hours[];
   interval:15|30|60;
+  facility_intervals: (15|30|60)[];
   advance_days:number;
   same_day:boolean;
   notice:number;

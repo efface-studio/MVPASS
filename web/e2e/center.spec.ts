@@ -193,6 +193,44 @@ test("시설 관리에서 지점별 공간 수정·삭제와 동아리 일정 �
   await expect(row).toHaveCount(0);
 });
 
+test("센터 예약 단위는 허용한 값만 보여주고 지점 기본값과 방 설정을 구분한다", async ({page})=>{
+  test.setTimeout(75000);
+  await page.setViewportSize({width:360,height:800});
+  await admin(page,"applications");
+  await button(page,"공간 이용").click();
+  const dialog=page.getByRole("dialog");
+  const open=async()=>{
+    await button(page,"예약 단위 설정").click();
+    await expect(button(dialog,"예약 시간 단위")).toBeVisible();
+  };
+  const set=async(label:string)=>{
+    await button(dialog,"예약 시간 단위").click();
+    await expect(page.getByRole("option",{name:"60분",exact:true})).toHaveCount(0);
+    await page.getByRole("option",{name:label,exact:true}).click();
+    await checkWidth(page);
+    await button(dialog,"저장").click();
+    await expect(dialog).toHaveCount(0);
+  };
+  const chooseRoom=async()=>{
+    await button(dialog,"적용 범위").click();
+    await page.getByRole("option",{name:"댄스 연습실",exact:true}).click();
+  };
+  await open();
+  await expect(button(dialog,"예약 시간 단위")).toHaveText("기관 기본값 사용 · 60분");
+  await set("30분");
+  await open();
+  await expect(button(dialog,"예약 시간 단위")).toHaveText("30분");
+  await chooseRoom();
+  await expect(button(dialog,"예약 시간 단위")).toHaveText("사업장 기본값 사용 · 30분");
+  await set("15분");
+  await open();
+  await chooseRoom();
+  await expect(button(dialog,"예약 시간 단위")).toHaveText("15분");
+  await set("사업장 기본값 사용 · 30분");
+  await open();
+  await set("기관 기본값 사용 · 60분");
+});
+
 async function day(page:Page,field:"공간 이용일"|"실적 종료일",date:string){
   await page.getByRole("button",{name:new RegExp("^"+field+"(?: · |$)")}).click();
   const choice=page.getByRole("button",{name:new RegExp("^"+date+" ")});

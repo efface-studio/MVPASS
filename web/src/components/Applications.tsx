@@ -12,10 +12,12 @@ import { useReceiptClock } from "./useReceiptClock";
 import { ReceiptActions, ReceiptPolicy } from "./ReceiptActions";
 import { RentalDetails } from "./RentalFields";
 import { BookingSettings } from "./BookingSettings";
+import { CenterIntervalSettings } from "./CenterIntervalSettings";
 import { useEffect, useCallback, useRef, useState, type FormEvent } from "react";
 import { can } from "@/lib/features";
 import { applicationActions, applicationTabs, type ApplicationSetup, type ApplicationTab } from "@/lib/applicationNavigation";
 import type { ManagedEvent } from "@/lib/forms";
+import { bands, roleLabel } from "@/lib/roomParty";
 import { AnswerRows } from "./QuestionFields";
 import { FormEditor } from "./QuestionEditor";
 import { Events } from "./Events";
@@ -127,6 +129,10 @@ export function RequestDetails({ctx,row,close}: ManagementProps & {row:Applicati
     {contact ? <dl className="application-details request-private">
       <div><dt>연락처</dt><dd>{contact.phone||"미수집"}</dd></div>
       <AnswerRows answers={contact.answers}/>
+      {contact.companions?.map((person,i)=><div key={i}>
+        <dt>동반자 {i+1}</dt>
+        <dd>{[roleLabel[person.role],person.member?"회원 확인":null,person.name,person.phone,person.band&&bands[person.band]].filter(Boolean).join(" · ")}</dd>
+      </div>)}
       {contact.host && <div><dt>방문 대상</dt><dd>{contact.host}</dd></div>}
       {contact.purpose && <div><dt>{row.kind==="visitor"?"방문":"이용"} 목적</dt><dd>{contact.purpose}</dd></div>}
     </dl> : row.name!==null && ctx.session.role!=="auditor" && <>
@@ -138,6 +144,10 @@ export function RequestDetails({ctx,row,close}: ManagementProps & {row:Applicati
         finally { busy(false); }
       }}>{loading?"확인 중":"연락처·상세 정보 확인"}</button>
     </>}
+    {!!contact?.companions?.length&&<div className="export-actions">
+      <span>동반자 {contact.companions.length}명</span>
+      <ExcelButton ctx={ctx} name="대관 동반자" path={endpoint(row)+"/companions.xlsx"}/>
+    </div>}
     {ctx.session.role!=="auditor"&&(row.notification==="member"||row.notification==="desk")&&<>
       <p>문자 알림은 발송되지 않습니다. 직접 참가자에게 안내한 뒤 완료로 표시해 주세요.</p>
       <button type="button" className="btn" disabled={loading} onClick={async()=>{
@@ -379,7 +389,7 @@ export function Applications({ctx,filter}: {ctx:Context;filter:Filter}) {
       {modal==="new" && <StaffForm ctx={ctx} kind={tab} close={close} manage={()=>{select(tab==="visitor"?"events":"resources");close();}}/>}
     </>}
     {modal==="rental"&&<RentalSettings ctx={ctx} close={close}/>}
-    {modal==="booking"&&<BookingSettings ctx={ctx} close={close}/>}
+    {modal==="booking"&&(center ? <CenterIntervalSettings ctx={ctx} close={close}/> : <BookingSettings ctx={ctx} close={close}/>)}
     {modal==="links" && <PortalManager ctx={ctx} close={close}/>}
     {modal==="form" && (tab==="room"||tab==="item") && <FormEditor ctx={ctx} kind={tab} close={close}/>}
   </div>;

@@ -11,6 +11,7 @@ from . import (
     applications,
     booking_rules,
     desk_calendar,
+    desk_party,
     event_queue,
     forms,
     rentals,
@@ -142,7 +143,8 @@ def catalog(s: Session, kind: str, after: str | None = None):
                 if loan.get("mode") == "instant" and not loan["available"]:
                     continue
             else:
-                detail = f"정원 {row['units']}명"
+                mode = "권장" if rules.get("capacity_mode") == "advisory" else "정원"
+                detail = f"{mode} {row['units']}명"
                 if t.contract.has("frontdesk") and (row.get("booking") or {}).get("walk_in"):
                     detail += " · 현장 즉시 이용"
             actions.append(
@@ -185,22 +187,45 @@ def asset(s: Session, kind: str, ref: str):
 def prepare(s: Session, kind: str, ref: str):
     t = s.t
     row, c, calendar, loan, _ = asset(s, kind, ref)
-    max_count = min(
-        row["units"] - c.reserve, loan.max_quantity if loan else c.maximum or row["units"]
-    )
+    max_count = c.request_limit(row["units"])
+    roster = calendar.roster if kind == "room" and calendar else None
+    if roster:
+        roster.require_available(s.t)
+        max_count = min(max_count, roster.maximum + 1)
+    if loan:
+        max_count = min(max_count, loan.max_quantity)
     if max_count < c.minimum:
         raise HTTPException(409, "신청할 수 있는 수량이 부족합니다.")
+    limit_text = f"최대 {max_count}"
+    if c.capacity_mode == "advisory":
+        limit_text = f"권장 {row['units']}명"
+        if c.capacity_ceiling or c.maximum or roster:
+            limit_text += f" · 최대 {max_count}명"
+        if c.review_excess:
+            limit_text += " · 권장 초과 시 승인 필요"
     fields = [
         field(
             "quantity",
             "이용 인원" if kind == "room" else "대여 수량",
             "number",
             initial=str(c.minimum),
-            hint=f"최소 {c.minimum} · 최대 {max_count} · {c.step}단위",
+            hint=f"최소 {c.minimum} · {limit_text} · {c.step}단위",
         )
     ]
     fields[0].update(minimum=c.minimum, maximum=max_count, increment=c.step)
     details = [c.instructions]
+    if roster:
+        details.append(
+            "이용 인원에 신청자 한 명을 포함해 주세요. 동반자 정보는 시간 선택 후 입력합니다."
+        )
+        if roster.mode != "simple":
+            details.append("동반 회원은 회원 웹에서 이 공간의 참여 번호를 준비해 주세요.")
+    if c.reopen_delay:
+        details.append(f"취소한 자리는 {c.reopen_delay}분 후에 다시 열립니다.")
+    if s.member and c.rebook_delay:
+        details.append(
+            f"직접 취소하면 같은 시간대에 {c.rebook_delay}분 후부터 다시 신청할 수 있습니다."
+        )
     actions = []
     args = {"kind": kind, "ref": ref}
     if loan:
@@ -247,16 +272,34 @@ def prepare(s: Session, kind: str, ref: str):
             ]
         )
         if kind == "room" and t.contract.has("frontdesk") and calendar.walk_in:
-            actions.append(
-                s.action(
-                    "지금 바로 이용",
-                    "choose",
-                    "예약 날짜 없이 현재 시각부터 이용",
-                    submit=True,
-                    walk=True,
-                    **args,
+            if calendar.walk_end in ("duration", "choice"):
+                actions.append(
+                    s.action(
+                        "지금 바로 이용",
+                        "choose",
+                        "지금부터 입력한 시간만큼 이용",
+                        submit=True,
+                        walk=True,
+                        **args,
+                    )
                 )
-            )
+            if calendar.walk_end in ("boundary", "choice"):
+                actions.append(
+                    s.action(
+                        "시간표에 맞춰 이용" if calendar.walk_end == "choice" else "지금 바로 이용",
+                        "choose",
+                        "현재 이용 중인 시간대의 남은 시간부터 계산합니다.",
+                        submit=True,
+                        walk=True,
+                        boundary=True,
+                        **args,
+                    )
+                )
+                details.append(
+                    f"시간표는 {calendar.start_step}분 간격입니다. 직전 시작 시각부터 이용 시간을 계산합니다."
+                )
+            if calendar.walk_minimum:
+                details.append(f"현장 이용은 최소 {calendar.walk_minimum}분 이상 가능합니다.")
         actions.append(s.action("가능 시간 찾기", "choose", submit=True, **args))
     elif loan:
         details.append(f"수령 후 {loan.duration_minutes}분 이용")
@@ -305,12 +348,20 @@ def read_date(value: str):
 
 
 def choose(
-    s: Session, kind: str, ref: str, options: list[str] | None = None, walk=False, picker=False
+    s: Session,
+    kind: str,
+    ref: str,
+    options: list[str] | None = None,
+    walk=False,
+    picker=False,
+    boundary=False,
 ):
     values = s.values
     row, c, calendar, loan, _ = asset(s, kind, ref)
     qty = number(values.get("quantity", ""), "인원 또는 수량")
     c.check_quantity(qty, row["units"])
+    if kind == "room" and calendar and calendar.roster and qty > calendar.roster.maximum + 1:
+        raise HTTPException(422, f"동반자는 최대 {calendar.roster.maximum}명입니다.")
     if loan and qty > loan.max_quantity:
         raise HTTPException(422, "1회 대여 수량을 확인해 주세요.")
     linked = None
@@ -333,10 +384,10 @@ def choose(
             not calendar
             or kind != "room"
             or not calendar.walk_in
-            or (day and day != datetime.now(KST).date())
+            or (day and day != datetime.fromtimestamp(epoch(), KST).date())
         ):
             raise HTTPException(422, "현장 즉시 이용은 오늘만 가능합니다. 예약 날짜를 비워 두세요.")
-        return form(s, **args, walk=True, minutes=minutes)
+        return form(s, **args, walk=True, minutes=minutes, boundary=boundary)
     if calendar:
         return slots(s, **args, minutes=minutes, day=day)
     if not day or not re.fullmatch(r"[0-9]{2}:[0-9]{2}", values.get("time", "")):
@@ -361,6 +412,8 @@ def calendar_page(
 ):
     row, c, calendar, loan, _ = asset(s, kind, ref)
     c.check_quantity(quantity, row["units"])
+    if kind == "room" and calendar and calendar.roster and quantity > calendar.roster.maximum + 1:
+        raise HTTPException(422, f"동반자는 최대 {calendar.roster.maximum}명입니다.")
     if (loan and not calendar) or (
         calendar and not calendar.minimum_minutes <= minutes <= calendar.maximum
     ):
@@ -406,7 +459,7 @@ def slots(
             from_day=from_day,
         ),
         source="kiosk",
-        verified=bool(s.member),
+        member=s.member,
     )
     picks = [
         start for start, end in result["slots"] if start > after and end - start >= minutes * 60
@@ -465,6 +518,13 @@ def questions(s: Session, form: dict):
     return fields
 
 
+def next_guest(s: Session, **kwargs):
+    result, args = desk_party.save(s, **kwargs)
+    if args:
+        return form(s, **args)
+    return result
+
+
 def form(
     s: Session,
     kind: str,
@@ -474,6 +534,8 @@ def form(
     starts=0,
     minutes=0,
     walk=False,
+    boundary=False,
+    draft: dict | None = None,
 ):
     t = s.t
     t.contract.require(kind)
@@ -513,11 +575,43 @@ def form(
             args["wait"] = True
     else:
         row, rules, calendar, loan, revision = asset(s, kind, ref)
+        if kind == "room" and calendar and calendar.roster and quantity > 1:
+            settings = policy_digest(calendar, loan, None)
+            if not draft:
+                return desk_party.begin(s, calendar.roster, settings, dict(args, boundary=boundary))
+            verified = desk_party.completed(s, draft, ref, quantity, settings)
+            if len(verified.entries) != quantity - 1:
+                raise HTTPException(409, desk_party.EXPIRED)
+            details.append(f"동반자 {quantity - 1}명 입력 완료")
+            agreements.append(
+                field(
+                    "party_confirmed",
+                    "동반자에게 정보 제공을 허락받았습니다.",
+                    "check",
+                    hint="명단을 확인한 후 신청해 주세요.",
+                )
+            )
+            args.update(draft=draft)
+        elif draft:
+            raise HTTPException(409, "대관 규칙이 바뀌었습니다. 장소를 다시 선택해 주세요.")
         title = row["name"]
         definition = forms.site_form(t, t.site, kind)
         details.append(f"{'이용 인원' if kind == 'room' else '수량'} {quantity}")
+        duration = minutes * 60
         if walk:
-            details.append(f"신청 즉시 {minutes}분 이용")
+            if kind != "room" or not calendar:
+                raise HTTPException(409, "현재 이 장소는 현장에서 바로 이용할 수 없습니다.")
+            now = epoch()
+            until = calendar.immediate_end(
+                now, duration, t.contract.advance_days, boundary=boundary
+            )
+            if boundary:
+                # The end is a signed server-issued timestamp, never a visitor input.
+                args["walk_until"] = until
+                duration = until - now
+                details.append(f"신청 즉시 이용 · {when(until)}까지")
+            else:
+                details.append(f"신청 즉시 {minutes}분 이용")
         elif starts:
             details.append(when(starts) + " ~ " + when(starts + minutes * 60))
         if loan:
@@ -525,6 +619,7 @@ def form(
             details.append(f"수령 {loan.pickup} · 반납 {loan.return_place}")
             if not starts:
                 minutes = loan.duration_minutes
+                duration = minutes * 60
                 details.append(f"수령 후 {minutes}분 이용")
         extra = None
         linked_count = 1
@@ -558,9 +653,7 @@ def form(
             else None
         )
         details.append(
-            fee(
-                resource_plan.price(rules, quantity, minutes * 60, affiliation, extra, linked_count)
-            )
+            fee(resource_plan.price(rules, quantity, duration, affiliation, extra, linked_count))
         )
         args["policy"] = policy_digest(calendar, loan, extra)
     args["revision"] = definition["revision"]
@@ -580,7 +673,8 @@ def form(
             [
                 s.action(
                     "대기 신청" if args.get("wait") else "신청하기", "submit", submit=True, **args
-                )
+                ),
+                *([s.action("동반자 수정", "party_review", draft=draft)] if draft else []),
             ],
             "\n".join(filter(None, details)),
             fields,
@@ -613,6 +707,8 @@ def submit(
     agreement=None,
     linked_agreement=None,
     policy=None,
+    walk_until: int | None = None,
+    draft: dict | None = None,
 ):
     t = s.t
     values = s.values
@@ -621,6 +717,7 @@ def submit(
         ("agreement", agreement),
         ("linked_agreement", linked_agreement),
         ("wait", wait),
+        ("party_confirmed", draft),
     ):
         if required and values.get(key) != "확인":
             raise HTTPException(422, "필수 동의 항목을 확인해 주세요.")
@@ -643,6 +740,7 @@ def submit(
     data = applications.Submission(
         kind=kind,
         nonce=s.nonce,
+        roster=desk_party.completed(s, draft, ref, quantity, policy) if draft else None,
         resource_id=None if event else ref,
         event_id=ref if event else None,
         wait=wait,
@@ -656,7 +754,11 @@ def submit(
         linked_agreement=linked_agreement,
         consent=applications.VERSION,
     )
-    row = applications.submit(t, t.site, data, "kiosk", member=s.member, walk_in=walk)
+    row = applications.submit(
+        t, t.site, data, "kiosk", member=s.member, walk_in=walk, walk_until=walk_until
+    )
+    if draft:
+        desk_party.clear(s)
     ticket = ""
     if not s.member:
         ticket = s.ticket("2")

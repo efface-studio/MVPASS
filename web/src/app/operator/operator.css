@@ -313,6 +313,10 @@
 .op-rules h3,.op-rules details>label { display:block; margin-top:20px; }
 .op-rules .op-fields label,.op-limits label { white-space:normal; min-width:0; }
 .op-rules .check { min-height:42px; }
+.op-unit-options { margin:22px 0 0; padding:0; border:0; min-width:0; }
+.op-unit-options legend { padding:0; font-size:14px; font-weight:650; }
+.op-unit-options > div { display:flex; gap:4px 24px; flex-wrap:wrap; margin-top:6px; }
+.op-block .op-unit-options .op-hint { margin-top:5px; }
 .op-hours { margin-top:12px; }
 .op-hours>div,.op-hours>div>div { display:flex; align-items:center; gap:12px; }
 .op-hours>div { padding:6px 0; min-height:54px; border-bottom:1px solid var(--color-line); }

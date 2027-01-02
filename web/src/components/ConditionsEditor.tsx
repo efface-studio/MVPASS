@@ -5,9 +5,11 @@ import { can } from "@/lib/features";
 import type { Context } from "@/lib/types";
 import { GroupList, PolicyAudience } from "./PolicyAudience";
 import { Numeric, Section, Toggle } from "./PolicyControls";
+import { RoomCapacity } from "./RoomCapacity";
 
 interface Props {
   ctx:Context;site:string;kind:AssetKind;rules:Conditions;instant?:boolean;automatic:boolean;
+  units?:number;
   update:(patch:Conditions)=>void;
 }
 
@@ -26,25 +28,28 @@ function FeeEditor({cost,member,change}:{cost:Cost;member:boolean;change:(patch:
   </Section>;
 }
 
-export function ConditionsEditor({ctx,site,kind,rules:r,instant=false,automatic,update}:Props){
+export function ConditionsEditor({ctx,site,kind,rules:r,instant=false,automatic,update,units}:Props){
   const room=kind==="room";
   const unit=room?"인원":"수량";
+  const advisory=room&&r.capacity_mode==="advisory";
+  const needsReview=advisory&&r.review_excess;
   return <>
     <PolicyAudience ctx={ctx} site={site} kind={kind} rules={r} update={update}/>
-    <Section title={unit+"과 전후 준비 시간"} status={room?(r.shared?"정원 내 동시 이용":"한 팀씩 이용"):"예비 "+(r.reserve??0)+"개"}>
+    <Section title={unit+"과 전후 준비 시간"} status={room?((advisory?"권장":"정원")+" · "+(r.shared?"여러 팀":"한 팀")):"예비 "+(r.reserve??0)+"개"}>
+      {room&&<RoomCapacity conditions={r} units={units} update={update} automatic={automatic}/>}
       <div className="policy-grid">
         <Numeric label={"최소 "+unit} min={1} value={r.minimum??1} change={minimum=>update({minimum})}/>
         {room&&<Numeric label="1회 최대 인원" value={r.maximum} change={maximum=>update({maximum})}/>}
         <Numeric label={unit+" 증가 단위"} min={1} value={r.step??1} change={step=>update({step})}/>
-        <Numeric label={"예비 "+(room?"자리":"수량")} value={r.reserve} change={reserve=>update({reserve})}/>
+        {(!advisory||!!r.capacity_ceiling||!!r.reserve)&&<Numeric label={"예비 "+(room?"자리":"수량")} value={r.reserve} change={reserve=>update({reserve})}/>}
         <Numeric label="이용 전 준비 (분)" max={1440} value={r.before} change={before=>update({before})}/>
         <Numeric label="이용 후 정리·점검 (분)" max={1440} value={r.after} change={after=>update({after})}/>
       </div>
-      <p>{room&&"최대 인원이 0이면 장소의 정원을 따릅니다. "}예비 {room?"자리":"수량"}는 배정하지 않습니다. 준비·정리 시간에는 같은 {room?"자리":"물품"}를 다시 배정하지 않습니다.</p>
-      {room&&<Toggle value={r.shared} change={shared=>update({shared})}>남은 정원 내 여러 팀의 동시 이용 허용</Toggle>}
+      <p>{room&&"1회 최대 인원에 0을 입력하면 신청별로 인원을 제한하지 않습니다. "}준비·정리 시간에는 같은 {room?"자리":"물품"}를 다시 배정하지 않습니다.</p>
+      {room&&<Toggle value={r.shared} change={shared=>update({shared})}>같은 시간에 여러 팀 이용 허용</Toggle>}
     </Section>
-    <Section title={room?"승인과 입·퇴실":"승인과 수령·반납"} status={automatic?"즉시 확정":"담당자 승인"}>
-      {!automatic&&<>
+    <Section title={room?"승인과 입·퇴실":"승인과 수령·반납"} status={automatic?(needsReview?"권장 초과 시 승인":"즉시 확정"):"담당자 승인"}>
+      {(!automatic||needsReview)&&<>
         <Toggle value={r.hold_pending} change={hold_pending=>update({hold_pending})}>승인 대기 중에도 {room?"자리":"수량"} 확보</Toggle>
         <Numeric label="승인 대기 기한 (분)" min={instant?1:0} max={525600} value={r.review_minutes} change={review_minutes=>update({review_minutes})}/>
         <p>{instant?"승인 후 수령 기한을 계산합니다.":"0이면 승인 대기 기한을 별도로 두지 않습니다."}</p>
@@ -60,7 +65,18 @@ export function ConditionsEditor({ctx,site,kind,rules:r,instant=false,automatic,
       <p>유예 시간은 지연 집계에만 반영됩니다. 직원 확인이 필요한 경우 직접 처리 옵션을 해제하세요.</p>
     </Section>
     <Section title="취소와 변경" status={(r.allow_cancel===false?"직원만 취소":"직접 취소 가능")+(r.change_count?" · 변경 "+r.change_count+"회":"")}>
-      <Toggle value={r.allow_cancel!==false} change={allow_cancel=>update({allow_cancel})}>신청자 직접 취소 허용</Toggle>
+      <Toggle value={r.allow_cancel!==false} change={allow_cancel=>update(allow_cancel?{allow_cancel}:{allow_cancel,rebook_delay:0})}>신청자 직접 취소 허용</Toggle>
+      {room&&<>
+        <div className="policy-grid">
+          <Numeric label="취소 후 재개방까지 (분)" max={1440} value={r.reopen_delay}
+            change={reopen_delay=>update({reopen_delay})}/>
+          {r.allow_cancel!==false&&r.audience!=="guests"&&
+            <Numeric label="같은 회원의 재신청 대기 (분)" max={1440} value={r.rebook_delay}
+              change={rebook_delay=>update({rebook_delay})}/>}
+        </div>
+        <p>취소한 자리만 {r.reopen_delay?r.reopen_delay+"분 뒤에":"바로"} 다시 열립니다. 대기 중인 신청이 자리를 확보하지 않았다면 취소해도 다른 예약에는 영향이 없습니다.</p>
+        {!!r.rebook_delay&&<p role="status">회원이 직접 취소하면 취소 시점부터 {r.rebook_delay}분 동안 같은 장소의 겹치는 시간에 다시 신청할 수 없습니다. 직원이 취소한 경우에는 전체 대기 시간만 적용됩니다.</p>}
+      </>}
       {!instant?<>
         <Numeric label="변경 가능 횟수" value={r.change_count} max={99} change={change_count=>update({change_count})}/>
         {!!r.change_count&&<>

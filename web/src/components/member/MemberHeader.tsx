@@ -6,6 +6,7 @@ import {CalendarCheck, LogOut, MapPin} from "lucide-react";
 import {request} from "@/lib/api";
 import {Modal} from "../Shared";
 import type {Member} from "./Account";
+import { CompanionPass } from "./CompanionPass";
 import {MemberPass} from "./MemberPass";
 import {PortalName} from "./Portal";
 
@@ -31,6 +32,7 @@ export function MemberHeader({member,organization,exit,children}:{
       {!!member.visit_purposes?.length&&<button type="button" className="link" aria-haspopup="dialog" onClick={()=>view(true)}>
         <CalendarCheck size={16} aria-hidden/>출석 내역
       </button>}
+      {member.room_companions&&<CompanionPass member={member}/>}
       {children}
       <button className="link" type="button" onClick={()=>ask(true)}><LogOut size={16} aria-hidden/>로그아웃</button>
     </div>
