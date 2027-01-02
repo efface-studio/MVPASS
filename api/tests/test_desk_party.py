@@ -88,3 +88,41 @@ def test_home_restart_expiry_and_changed_settings(trial, monkeypatch):
     configure(t, rules(roster={"mode": "members"}), ref, revision=1)
     changed = desk.d.post("desk", desk.args("확인", name="동반 2"))
     assert changed["action"] == "rejected" and "규칙" in changed["reason"]
+
+
+def test_review_across_pages_with_no_personal_fields(trial, monkeypatch):
+    for mod in (applications, booking_rules, desk_applications):
+        monkeypatch.setattr(mod, "epoch", lambda: BASE + 8 * HOUR + 60)
+    ref = resource(trial, units=8)
+    configure(trial, rules(roster={"mode": "simple", "adult": []}), ref)
+    desk = Desk(station(trial))
+    desk.go("장소 대관")
+    setup = desk.go("연습실")
+    request = dict(desk.args(quantity="8", minutes="60"), command=setup["picker"])
+    desk.page = select(desk, slots(desk, request), 570)["page"]
+    for n in range(1, 8):
+        assert desk.page["title"] == f"동반자 {n} / 7"
+        assert desk.go("일반")["fields"] == []
+        desk.go("확인")
+
+    first = desk.go("동반자 수정")
+    assert [a["label"] for a in first["actions"]] == [
+        *(f"{n} · 일반" for n in range(1, 7)),
+        "다음 명단",
+        "신청서로 돌아가기",
+    ]
+    stale = desk.args("다음 명단")
+    last = desk.go("다음 명단")
+    assert [a["label"] for a in last["actions"]] == ["7 · 일반", "이전 명단", "신청서로 돌아가기"]
+    desk.go("7 · 일반")
+    desk.go("청소년")
+    desk.go("확인", band="13~15세")
+    assert desk.d.post("desk", stale)["action"] == "rejected"
+    desk.go("동반자 수정")
+    last = desk.go("다음 명단")
+    assert last["actions"][0]["label"] == "7 · 청소년"
+    assert "13~15세" not in str(last)
+    desk.go("이전 명단")
+    desk.go("신청서로 돌아가기")
+    assert desk.go("신청하기", **CONTACT, party_confirmed="확인")["finished"]
+    assert draft(trial) is None
