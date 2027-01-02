@@ -4,6 +4,7 @@ import argparse
 import json
 from collections import Counter, defaultdict
 from dataclasses import replace
+from hashlib import sha256
 from pathlib import Path
 
 from arc_audit import summary
@@ -60,11 +61,44 @@ def gaps(replay):
     }
 
 
+def event_streams(path):
+    """Stream large X/Y controls without retaining biometric or image data."""
+    order, streams, rows = [], defaultdict(sha256), 0
+    with path.open("rb") as source:
+        for record in source:
+            kind, dataset, _ = record.split(b"\t", 2)
+            if kind == b"F":
+                if not order or order[-1] != dataset:
+                    order.append(dataset)
+                record = record.rsplit(b"\t", 1)[0] + b"\n"
+            streams[kind, dataset].update(record)
+            rows += 1
+    return order, {key: h.digest() for key, h in streams.items()}, rows
+
+
+def reversed_replay(first, second):
+    """The original references, rotation banks and visits each reverse cameras."""
+    order, original, rows = event_streams(first)
+    repeated, streams, count = event_streams(second)
+    # The Android arc runner writes three batches of two cameras. Check the
+    # frames themselves, so a copy or a same-order rerun cannot pass as reversed.
+    check(len(order) == 6 and order[:2] == order[-2:], "missing camera batches")
+    check(
+        all(a != b for a, b in zip(order[::2], order[1::2]))
+        and repeated == order[::-1],
+        "camera order was not reversed",
+    )
+    check(original == streams and count == rows, "reverse replay changed")
+    return {"events": rows, "streams": len(streams)}
+
+
 def recovery(before, after):
     """Check every previous success before attributing any gain to a new observation."""
     check(before.plan == after.plan, "visit schedule changed")
     check(before.registrations == after.registrations, "registrations changed")
     check(before.rosters == after.rosters, "gallery changed")
+    check(before.singles == after.singles, "single admission changed")
+    check(before.pairs == after.pairs, "pair conflict changed")
     check(before.queries.keys() == after.queries.keys(), "query schedule changed")
     check(before.frames.keys() == after.frames.keys(), "frame schedule changed")
     recovered = Counter()
@@ -113,12 +147,25 @@ if __name__ == "__main__":
     parser.add_argument("log", type=Path)
     parser.add_argument("--pair", choices=tuple(PAIRINGS))
     parser.add_argument("--before", type=Path, help="prior arc log on the same inputs")
+    parser.add_argument(
+        "--reverse-of", type=Path, help="same APK in opposite camera order"
+    )
     args = parser.parse_args()
     log = ArcLog(args.log, args.pair)
     result = gaps(log.candidate)
+    if args.reverse_of:
+        result["reverse"] = reversed_replay(args.reverse_of, args.log)
     if args.before:
         previous = ArcLog(args.before, args.pair)
         check(log.swaps == previous.swaps, "registration swaps changed")
+        check(
+            previous.extra.keys() == log.extra.keys()
+            and all(
+                frame == replace(log.extra[key], ms=frame.ms)
+                for key, frame in previous.extra.items()
+            ),
+            "rotation observation changed",
+        )
         check(log.registrations == previous.registrations, "rotation banks changed")
         result["recovery"] = recovery(previous.candidate, log.candidate)
         result["direct_recovery"] = recovery(previous.direct, log.direct)

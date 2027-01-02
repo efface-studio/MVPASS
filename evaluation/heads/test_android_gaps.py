@@ -1,8 +1,10 @@
 import unittest
 from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
-from android_gaps import gaps, recovery
+from android_gaps import gaps, recovery, reversed_replay
 from decision import Query
 from observations import Frame
 from protocol import probe
@@ -42,10 +44,38 @@ def observed(complete):
     return SimpleNamespace(
         plan={key: visit},
         registrations={},
+        singles={},
+        pairs={},
         frames={(key[0], key[1] + "_0000"): frame},
         rosters={"hd-650": "A"},
         queries={(*key, "hd-650"): query},
     )
+
+
+class AndroidOrderTests(unittest.TestCase):
+    def test_replay_requires_reversed_inputs_and_identical_evidence(self):
+        def emit(file, cameras, time):
+            with file.open("w") as stream:
+                for kind in ("ref", "arc", "probe"):
+                    for cam in cameras:
+                        source = f"{'arc' if kind == 'arc' else 'oblique'}-{cam}"
+                        stream.write(f"F\t{source}\t{kind}\tok\t{time}\n")
+                        stream.write(f"X\t{source}\t{kind}\tblocked\n")
+
+        with TemporaryDirectory() as directory:
+            first, second = Path(directory) / "a", Path(directory) / "b"
+            emit(first, ("hd", "fhd"), 100)
+            with self.assertRaisesRegex(ValueError, "order"):
+                reversed_replay(first, first)
+            emit(second, ("fhd", "hd"), 200)
+            self.assertEqual(
+                reversed_replay(first, second), {"events": 12, "streams": 8}
+            )
+            original = second.read_text()
+            for value in ("blocked", "ok"):
+                second.write_text(original.replace(value, "changed", 1))
+                with self.assertRaisesRegex(ValueError, "replay changed"):
+                    reversed_replay(first, second)
 
 
 class AndroidRecoveryTests(unittest.TestCase):
