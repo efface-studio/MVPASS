@@ -1,8 +1,9 @@
+import plistlib
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from audit_replay import source_order, validate
+from audit_replay import source_order, summarize, validate, verify_packaged_inputs
 from iphone.package_replay import collect
 from produce import visits
 
@@ -108,3 +109,67 @@ class ReplayBundleTest(unittest.TestCase):
         for key in ("NSCameraUsageDescription", "CFBundleIdentifier"):
             with self.subTest(key), self.assertRaises(ValueError):
                 validate(self.meta, {**self.info, key: "live"}, self.hashes)
+
+    def test_staged_runs_are_never_complete(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            staged = root / ".partial-run"
+            staged.mkdir()
+            alias = root / "run-link"
+            alias.symlink_to(staged, target_is_directory=True)
+            for folder in (staged, alias):
+                with (
+                    self.subTest(folder),
+                    self.assertRaisesRegex(ValueError, "incomplete"),
+                ):
+                    summarize(folder, root, root)
+
+    def test_bundle_requires_the_verified_jpegs_and_exact_schedule(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            label = "core-fhd"
+            source = root / "source" / label
+            bundle = root / "Bench.app"
+            packaged = bundle / "Inputs" / label
+            source.mkdir(parents=True)
+            (source / "frames.tsv").write_bytes(b"00000_0000\treference\n")
+            (source / "00000_0000.jpg").write_bytes(b"frame")
+            (source / "00000_0000.z").write_bytes(b"not bundled")
+
+            def verify():
+                verify_packaged_inputs(bundle, source.parent, [label])
+
+            with self.assertRaisesRegex(ValueError, "missing bundle inputs"):
+                verify()
+            packaged.mkdir(parents=True)
+            for name in ("frames.tsv", "00000_0000.jpg"):
+                (packaged / name).write_bytes((source / name).read_bytes())
+            verify()
+            for name in ("frames.tsv", "00000_0000.jpg"):
+                item = packaged / name
+                item.write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError, "bundle input"):
+                    verify()
+                item.unlink()
+                with self.assertRaisesRegex(ValueError, "inventory"):
+                    verify()
+                item.symlink_to(source / name)
+                with self.assertRaisesRegex(ValueError, "bundle input type"):
+                    verify()
+                item.unlink()
+                item.write_bytes((source / name).read_bytes())
+            (packaged / "00000_0000.z").write_bytes(b"unexpected")
+            with self.assertRaisesRegex(ValueError, "inventory"):
+                verify()
+
+    def test_metadata_without_an_executable_is_not_a_measured_app(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "run.json").write_text("{}")
+            info = {**self.info, "CFBundleExecutable": "MovePassReplay"}
+            (root / "Info.plist").write_bytes(plistlib.dumps(info))
+            with self.assertRaisesRegex(ValueError, "missing replay executable"):
+                summarize(root, root, root)
+            (root / "MovePassReplay").touch()
+            with self.assertRaisesRegex(ValueError, "missing replay executable"):
+                summarize(root, root, root)

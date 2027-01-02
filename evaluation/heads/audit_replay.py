@@ -53,6 +53,29 @@ def validate(meta, info, hashes):
         check(number(meta["elapsed_ms"][method]) > 0, "duration")
 
 
+def verify_packaged_inputs(bundle, source, labels):
+    """Compare the app's actual JPEGs and schedule to the verified render.
+
+    A reference checksum also covers depth for core-fhd. Those depth files are
+    deliberately absent from this static replay, so check the copied subset.
+    """
+    root = bundle / "Inputs"
+    check(root.is_dir() and not root.is_symlink(), "missing bundle inputs")
+    check({item.name for item in root.iterdir()} == set(labels), "bundle cameras")
+    for label in labels:
+        original, packaged = source / label, root / label
+        check(packaged.is_dir() and not packaged.is_symlink(), "bundle folder")
+        schedule = (original / "frames.tsv").read_text(encoding="ascii").splitlines()
+        expected = {"frames.tsv", *(row.split("\t", 1)[0] + ".jpg" for row in schedule)}
+        check(
+            {item.name for item in packaged.iterdir()} == expected, "bundle inventory"
+        )
+        for name in expected:
+            item = packaged / name
+            check(item.is_file() and not item.is_symlink(), "bundle input type")
+            check(item.read_bytes() == (original / name).read_bytes(), "bundle input")
+
+
 def source_order(path, study, sequence):
     """Read the actual frame order. Do not infer a reverse run from metadata."""
     expected = (
@@ -123,8 +146,20 @@ def expanded_report(data, study):
 
 
 def summarize(run, bundle, source):
+    check(
+        not any(p.name.startswith(".partial-") for p in (run, run.resolve())),
+        "incomplete replay",
+    )
     meta = json.loads((run / "run.json").read_text())
     info = plistlib.loads((bundle / "Info.plist").read_bytes())
+    executable = bundle / "MovePassReplay"
+    check(
+        info.get("CFBundleExecutable") == executable.name
+        and executable.is_file()
+        and not executable.is_symlink()
+        and executable.stat().st_size > 0,
+        "missing replay executable",
+    )
     hashes = {}
     study = info.get("ReplayStudy", "core")
     check(study in STUDIES, "study")
@@ -133,6 +168,7 @@ def summarize(run, bundle, source):
         label = f"{study}-{cam}"
         hashes[label] = verify(source / label)
     validate(meta, info, hashes)
+    verify_packaged_inputs(bundle, source, hashes)
     report = {"run": meta, "release_authorized": False}
     paired = []
     for side in ("before", "after"):
