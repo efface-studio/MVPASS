@@ -16,12 +16,11 @@ from camera import CAMERAS
 from compare_order import INPUTS, confirm_input, input_hash
 from fifth_specs import SEED as FIFTH_SEED
 from observations import check
-from render import Lighting
 from scene import image
 from verify import verify
 
 TRIALS = {"fourth": (fourth, fourth.SEED), "fifth": (fifth, FIFTH_SEED)}
-ARMS = ("bare", "front", "front-bare", "side-light", "front-side-light")
+ARMS = ("bare", "front", "front-bare")
 
 
 def exposure(step, angles, arm):
@@ -38,12 +37,7 @@ def exposure(step, angles, arm):
         roll=pose.roll - roll,
         glasses=not arm.endswith("bare"),
     )
-    light = (
-        Lighting((0.75, 0.43, 0.50), 0.86, 0.46)
-        if arm.endswith("side-light")
-        else step.light
-    )
-    return replace(step, people=(replace(person, pose=pose),), light=light)
+    return replace(step, people=(replace(person, pose=pose),))
 
 
 def jpeg(profile, step, base, tag):
@@ -81,8 +75,7 @@ def prepare(source, output, study, arm):
                         jpeg(profile, step, base, tag) == photo, "base rendering drift"
                     )
                     rendered = exposure(step, target[2:5], arm)
-                    seed = f"{base}/lateral" if arm.endswith("side-light") else base
-                    replacement = jpeg(profile, rendered, seed, tag)
+                    replacement = jpeg(profile, rendered, base, tag)
                     check(replacement != photo, "missing optical change")
                     photo = replacement
                     changed += 1

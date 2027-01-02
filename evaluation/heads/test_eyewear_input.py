@@ -9,7 +9,7 @@ from produce import visits
 
 
 class EyewearInputTests(unittest.TestCase):
-    def test_only_glasses_orientation_and_declared_lighting_differ(self):
+    def test_only_glasses_and_orientation_differ(self):
         for study, (module, _) in TRIALS.items():
             (target,) = (s for s in module.SCHEDULE if s[5])
             for camera in INPUTS:
@@ -34,20 +34,10 @@ class EyewearInputTests(unittest.TestCase):
                         for arm, pose in [
                             ("front", front),
                             ("front-bare", replace(front, glasses=False)),
-                            ("side-light", original.pose),
-                            ("front-side-light", front),
                         ]:
-                            light = frame.light
-                            if arm.endswith("side-light"):
-                                light = changed["side-light"].light
-                                self.assertNotEqual(frame.light, light)
                             self.assertEqual(
                                 changed[arm],
-                                replace(
-                                    frame,
-                                    light=light,
-                                    people=(replace(original, pose=pose),),
-                                ),
+                                replace(frame, people=(replace(original, pose=pose),)),
                             )
 
     def test_no_unannounced_control_or_registration_change(self):
